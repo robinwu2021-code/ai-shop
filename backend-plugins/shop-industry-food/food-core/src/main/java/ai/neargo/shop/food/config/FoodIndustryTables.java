@@ -21,7 +21,6 @@ public final class FoodIndustryTables {
                     "fnb_service_entitlement",
                     "fnb_service_entitlement_event",
                     "fnb_course",
-                    "fnb_banquet_plan",
                     "fnb_banquet_attendance_confirmation",
                     "fnb_queue_ticket",
                     "ind_config_revision",
@@ -51,7 +50,23 @@ public final class FoodIndustryTables {
                     "fnb_print_fact",
                     // 餐饮门店通知（TDD-餐饮点餐事件与旁路 P4）
                     "fnb_notice_rule",
-                    "fnb_notice_delivery");
+                    "fnb_notice_delivery",
+                    // 点餐 15 张（TDD-餐饮点餐表换行业库 §2）
+                    "fnb_table_token",
+                    "fnb_guest_session",
+                    "fnb_check_cart",
+                    "fnb_check_cart_item",
+                    "fnb_order_batch",
+                    "fnb_order_line",
+                    "fnb_order_component",
+                    "fnb_core_order_binding",
+                    "fnb_core_line_allocation",
+                    "fnb_check",
+                    "fnb_seat",
+                    "fnb_check_batch_membership",
+                    "fnb_check_line_membership",
+                    "fnb_check_freeze",
+                    "fnb_operation_receipt");
 
     /** 已改名的旧表 → 行业库新表。主库里可能还留着旧表（私有迁移建的），校验器不再要求、也不当作未知表。 */
     public static final java.util.Map<String, String> RENAMED =
@@ -63,7 +78,9 @@ public final class FoodIndustryTables {
     public static final Set<String> MERGED = Set.of("fnb_dining_entitlement", "fnb_banquet_plan_revision", "fnb_config_revision", "fnb_store_policy",
             "fnb_scheduled_dispatch", "fnb_service_handover", "fnb_service_handover_item",
             "fnb_service_responsibility", "fnb_service_event",
-            "fnb_station_runtime", "fnb_kds_event", "fnb_kds_cursor");
+            "fnb_station_runtime", "fnb_kds_event", "fnb_kds_cursor",
+            // 代客授权并进会话，点餐设备并进 ind_store_device，三张防重表并进 fnb_operation_receipt
+            "fnb_identity_authorization", "fnb_identity_operation", "fnb_dining_device", "fnb_business_command");
 
     /**
      * 直接退役的旧表（交易库 n_trade_full 对齐方案 F-1，2026-11-29）：私有迁移建过，生产与测试代码都不读写。
@@ -88,7 +105,11 @@ public final class FoodIndustryTables {
                     "fnb_stock_sync_config", "fnb_stock_sync_mapping", "fnb_stock_sync_item_state",
                     "fnb_stock_sync_delivery", "fnb_stock_sync_reconciliation", "fnb_stock_sync_difference",
                     "fnb_stock_item", "fnb_stock_balance", "fnb_stock_reservation", "fnb_stock_reservation_item",
-                    "fnb_stock_command", "fnb_stock_movement", "fnb_return_stock_disposition");
+                    "fnb_stock_command", "fnb_stock_movement", "fnb_return_stock_disposition",
+                    // 出品扣料只认库存服务的生产操作，本地不再留账
+                    "fnb_production_consumption", "fnb_production_consumption_line",
+                    // 口味加料只写不读；宴会方案行业库里有、代码不用
+                    "fnb_order_modifier", "fnb_banquet_plan");
 
     /**
      * 并入商品模块的旧表（TDD-餐饮F1商品并入prd）：餐饮经商品模块的端口读写，这些表不再使用。

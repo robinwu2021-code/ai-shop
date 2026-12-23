@@ -15,6 +15,15 @@ spring:
     enabled: false
 
 shop:
+  # 平台要求会员营销句柄显式绑定；本服务不碰会员营销表，绑回自己的主库（同址同账号，不另开连接）。
+  modules:
+    member-marketing:
+      datasource: food-primary
+  datasources:
+    food-primary:
+      url: ${spring.datasource.url}
+      username: ${spring.datasource.username}
+      password: ${spring.datasource.password}
   food:
     enabled: ${SHOP_FOOD_ENABLED:true}
     deployment: standalone

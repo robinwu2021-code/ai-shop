@@ -91,7 +91,7 @@ import java.util.stream.IntStream;
 @Import(FoodNativeHost.class)
 @TestPropertySource(
         properties = {
-            "shop.seed.enabled=true", "shop.merchant.default-market=TW",
+            "shop.seed.enabled=true", "shop.merchant.default-market=TW", "shop.food.business-close.enabled=true",
             "shop.food.menu-publication-enabled=true",
             "shop.food.bundle-publication-enabled=true",
             "shop.food.recipe-publication-enabled=true",
@@ -1576,15 +1576,17 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     .isEqualTo(ledgerBefore + 1);
             String originalEvent =
                     sql.queryForObject(
-                            "SELECT c.source_event_no FROM fnb_production_consumption c JOIN"
-                                    + " " + ind("fnb_kitchen_event") + " e ON c.source_event_no=e.event_no WHERE"
+                            "SELECT c.object_no FROM " + ind("fnb_operation_receipt") + " c JOIN"
+                                    + " " + ind("fnb_kitchen_event") + " e ON c.object_type='PRODUCTION'"
+                                    + " AND c.object_no=e.event_no WHERE"
                                     + " e.task_no=? AND e.event_type='MATERIAL_SUPPLEMENT'",
                             String.class,
                             task);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT status FROM fnb_production_consumption WHERE"
-                                            + " source_event_no=?",
+                                    "SELECT JSON_UNQUOTE(JSON_EXTRACT(result_json,'$.status')) FROM "
+                                            + ind("fnb_operation_receipt")
+                                            + " WHERE object_type='PRODUCTION' AND object_no=?",
                                     String.class,
                                     originalEvent))
                     .isEqualTo("UNKNOWN");
@@ -1621,8 +1623,9 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     .isEqualTo(ledgerBefore + 2);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT status FROM fnb_production_consumption WHERE"
-                                            + " source_event_no=?",
+                                    "SELECT JSON_UNQUOTE(JSON_EXTRACT(result_json,'$.status')) FROM "
+                                            + ind("fnb_operation_receipt")
+                                            + " WHERE object_type='PRODUCTION' AND object_no=?",
                                     String.class,
                                     event))
                     .isEqualTo("UNKNOWN");

@@ -4,6 +4,9 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 
 import java.lang.reflect.Proxy;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import org.springframework.core.env.Environment;
 
@@ -39,6 +42,27 @@ public record FoodFeatures(
                 on(environment, "offline-drafts"),
                 on(environment, "service-entitlements"),
                 on(environment, "channel"));
+    }
+
+    /** 没打开的功能用到的表：启动校验不要求它们。 */
+    public Set<String> unusedTables() {
+        var tables = new HashSet<String>();
+        if (!businessClose) tables.addAll(List.of("fnb_business_day", "fnb_close_run", "fnb_close_balance",
+                "fnb_close_exception", "fnb_close_adjustment"));
+        if (!serviceForms) tables.addAll(List.of("fnb_service_form", "fnb_service_form_batch",
+                "fnb_service_attendee", "fnb_business_organization"));
+        if (!fees) tables.addAll(List.of("fnb_fee_source_binding", "fnb_fee_contract_claim"));
+        if (!delivery) tables.add("fnb_cart_delivery");
+        if (!reservationPreorders) tables.add("fnb_reservation_preorder");
+        if (!operationCases) tables.add("fnb_operation_case");
+        if (!queueNotices) tables.add("fnb_queue_notice");
+        if (!offlineDrafts) tables.addAll(List.of("fnb_offline_signer", "fnb_offline_challenge", "fnb_offline_writer",
+                "fnb_offline_draft", "fnb_offline_line", "fnb_offline_audit"));
+        if (!serviceEntitlements) tables.addAll(List.of("fnb_service_entitlement", "fnb_service_entitlement_event",
+                "fnb_banquet_attendance_confirmation"));
+        if (!channel) tables.addAll(List.of("fnb_channel_party", "fnb_channel_order_source",
+                "fnb_channel_import_guard"));
+        return tables;
     }
 
     private static boolean on(Environment environment, String name) {

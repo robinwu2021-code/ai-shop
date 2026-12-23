@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 import javax.sql.DataSource;
 
 /**
- * 在 H2 测试库上按行业库建表脚本（{@code db/n_industry/V1、V2、V4}）建指定的表（TDD-餐饮域迁移新库 P1-6）。
+ * 在 H2 测试库上按行业库建表脚本（{@code db/n_industry} V1–V4）建指定的表（TDD-餐饮域迁移新库 P1-6）。
  *
  * <p>只取 {@code CREATE TABLE} 语句并清洗 MySQL 方言：去掉列级字符集与排序规则、表选项；H2 的索引名全库唯一，
  * 给索引名加表名前缀。表结构以 MySQL 上的新库测试（{@link FoodIndustryDatabaseTest}）为准，这里只服务 H2 场景测试。
@@ -27,6 +27,7 @@ final class IndustrySchema {
     static void create(DataSource source, String... tables) {
         String scripts = read("db/n_industry/V1__industry_design.sql") + "\n"
                 + read("db/n_industry/V2__industry_supplement.sql") + "\n"
+                + read("db/n_industry/V3__order_tables.sql")
                 + read("db/n_industry/V4__order_exception.sql");
         var db = new JdbcTemplate(source);
         // 一次性 MySQL 库（FOOD_TEST_DISPOSABLE）原生支持 JSON；只有 H2 要把 JSON 列按文本建。

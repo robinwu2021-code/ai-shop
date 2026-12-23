@@ -81,6 +81,8 @@ import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -102,6 +104,8 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
@@ -220,7 +224,55 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         }
     }
 
-    private record Context(JdbcTemplate db, Ledger ledger, BusinessReturnServiceImpl returns,
+    /** 退菜叫厨房停做时出的毛病：没停成；停成了但没收到回音；停成后连厨房的现状也问不到（进程断在定案前）。 */
+    private static final class KitchenFault {
+        boolean refused;
+        boolean replyLost;
+        boolean cutOff;
+        private boolean down;
+        private boolean stopping;
+
+        KitchenTaskService around(KitchenTaskService kitchen) {
+            return (KitchenTaskService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[] {KitchenTaskService.class}, (proxy, method, args) -> {
+                        stopping = "returnAct".equals(method.getName());
+                        if (down || stopping && refused) throw new IllegalStateException("kitchen down");
+                        try {
+                            return method.invoke(kitchen, args);
+                        } catch (InvocationTargetException failure) {
+                            throw failure.getCause();
+                        }
+                    });
+        }
+
+        /** 停做与批次锁同一个事务，真正提交在放锁时；回音丢在提交之后。 */
+        PlatformTransactionManager around(PlatformTransactionManager manager) {
+            return new PlatformTransactionManager() {
+                @Override public TransactionStatus getTransaction(TransactionDefinition definition) {
+                    return manager.getTransaction(definition);
+                }
+
+                @Override public void commit(TransactionStatus status) {
+                    boolean outer = status.isNewTransaction();
+                    manager.commit(status);
+                    if (!outer || !stopping || !(replyLost || cutOff)) return;
+                    stopping = false;
+                    down = cutOff;
+                    throw new IllegalStateException("kitchen reply lost");
+                }
+
+                @Override public void rollback(TransactionStatus status) {
+                    manager.rollback(status);
+                }
+            };
+        }
+
+        void heal() {
+            refused = replyLost = cutOff = down = false;
+        }
+    }
+
+    private record Context(JdbcTemplate db, Ledger ledger, KitchenFault fault, BusinessReturnServiceImpl returns,
             BusinessReturnApprovalServiceImpl approvals, KitchenTaskService kitchen, List<String> events,
             ObjectMapper json, OrderExceptionServiceImpl exceptions) {
         List<ExceptionVO> open() {
@@ -352,6 +404,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             var manager = context.getBean(PlatformTransactionManager.class);
             var json = new ObjectMapper();
             var ledger = new Ledger();
+            var fault = new KitchenFault();
             var events = new ArrayList<String>();
             var batches = sql.getMapper(OrderBatchMapper.class);
             var lines = sql.getMapper(OrderLineMapper.class);
@@ -385,7 +438,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                     mock(CheckCartMapper.class), mock(IndustryAmendmentSourcePort.class),
                     provider(IndustryOrderAmendmentPort.class, null), json, manager);
             approvals.paidReturns(new PaidReturnApproval(intents, returns, items, batches,
-                    new ReturnKitchenSettlement(returns, items, batches, actions, kitchen, manager), paid,
+                    new ReturnKitchenSettlement(returns, items, batches, actions, fault.around(kitchen), manager,
+                            fault.around(manager)), paid,
                     () -> ledger, json, manager).withEvents((event, options) -> {
                         events.add(event.eventType());
                         return null;
@@ -402,7 +456,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             var exceptions = new OrderExceptionServiceImpl(rows, batches, lines, bindings,
                     sql.getMapper(SettlementMapper.class), sql.getMapper(SettlementItemMapper.class), records,
                     () -> kitchen, () -> service, later);
-            test.accept(new Context(db, ledger, service, approvals, kitchen, events, json, exceptions));
+            test.accept(new Context(db, ledger, fault, service, approvals, kitchen, events, json, exceptions));
         });
     }
 
@@ -501,6 +555,61 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.ledger().executed).hasSize(1);
             assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("1");
         });
+    }
+
+    @Test
+    void kitchenThatCouldNotStopTheDishKeepsMoneyAndStockUntouched() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.fault().refused = true;
+            assertThatThrownBy(() -> c.approve(asked, "a1")).isInstanceOf(IllegalStateException.class);
+            untouchedMoneyAndStock(c);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("0");
+
+            c.fault().heal();
+            c.approvals().recover(10);
+            refundedOnce(c, asked);
+        });
+    }
+
+    @Test
+    void lostKitchenReplyIsCheckedAgainstTheKitchenBeforeRefunding() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.fault().replyLost = true;
+            assertThat(c.approve(asked, "a1").refund().status()).isEqualTo("SUCCEEDED");
+            refundedOnce(c, asked);
+        });
+    }
+
+    @Test
+    void crashBetweenKitchenAndReturnIsFinishedByRecoveryWithoutStoppingTwice() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.fault().cutOff = true;
+            assertThatThrownBy(() -> c.approve(asked, "a1")).isInstanceOf(IllegalStateException.class);
+            assertThat(c.task("T1", "void_qty")).as("厨房已经停了").isEqualByComparingTo("1");
+            assertThat(c.text("SELECT kitchen_status FROM fnb_return")).as("还没定案").isNotEqualTo("HANDLED");
+            untouchedMoneyAndStock(c);
+            c.approvals().recover(10);
+            untouchedMoneyAndStock(c);
+
+            c.fault().heal();
+            c.approvals().recover(10);
+            refundedOnce(c, asked);
+        });
+    }
+
+    private static void untouchedMoneyAndStock(Context c) {
+        assertThat(c.ledger().executed).as("没定案不退钱").isEmpty();
+        assertThat(c.ledger().releases).as("没定案不放库存").isEmpty();
+    }
+
+    private static void refundedOnce(Context c, ReturnVO asked) {
+        assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
+        assertThat(c.ledger().executed).hasSize(1);
+        assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("1");
+        assertThat(released(c)).containsOnly(Map.entry(MAIN, "1"), Map.entry(ADDON, "1"));
     }
 
     @Test
