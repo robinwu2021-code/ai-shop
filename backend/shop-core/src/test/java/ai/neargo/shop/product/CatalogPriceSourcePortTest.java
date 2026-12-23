@@ -15,11 +15,16 @@ import ai.neargo.shop.common.pricing.PriceTaxMode;
 import ai.neargo.shop.common.pricing.TaxSettingDefinition;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.product.mapper.CatalogPriceSqlMapper;
+import ai.neargo.shop.product.service.SkuListPrices;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
+import ai.neargo.shop.store.entity.PrdCatalogItemSku;
+import ai.neargo.shop.store.entity.PrdStoreCatalog;
 import ai.neargo.shop.store.entity.PrdStoreSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StoreSkuMapper;
 import ai.neargo.shop.product.port.CatalogPriceSourcePortImpl;
 import ai.neargo.shop.spi.pay.MarketPort;
@@ -81,7 +86,9 @@ class CatalogPriceSourcePortTest {
                                             PrdGoods.class,
                                             PrdSku.class,
                                             PrdStoreSku.class,
-                                            PrdCatalogItem.class)) createTable(sql, type);
+                                            PrdCatalogItem.class,
+                                            PrdStoreCatalog.class,
+                                            PrdCatalogItemSku.class)) createTable(sql, type);
                             sql.update(
                                     "INSERT INTO"
                                         + " prd_goods(id,goods_no,entity_no,store_no,title,on_sale,audit_status,version,deleted)"
@@ -390,6 +397,16 @@ class CatalogPriceSourcePortTest {
         }
 
         @Bean
+        MapperFactoryBean<StoreCatalogMapper> catalogs(SqlSessionTemplate s) {
+            return mapper(StoreCatalogMapper.class, s);
+        }
+
+        @Bean
+        MapperFactoryBean<CatalogPriceSqlMapper> catalogPrices(SqlSessionTemplate s) {
+            return mapper(CatalogPriceSqlMapper.class, s);
+        }
+
+        @Bean
         MapperFactoryBean<CatalogItemMapper> visibility(SqlSessionTemplate s) {
             return mapper(CatalogItemMapper.class, s);
         }
@@ -438,6 +455,7 @@ class CatalogPriceSourcePortTest {
                 SkuMapper s,
                 GoodsMapper g,
                 StoreSkuMapper p,
+                CatalogPriceSqlMapper c,
                 CatalogItemMapper v,
                 StoreDirectoryPort stores,
                 MerchantQueryPort merchants,
@@ -448,6 +466,7 @@ class CatalogPriceSourcePortTest {
                     s,
                     g,
                     p,
+                    new SkuListPrices(p, c, Clock.fixed(NOW, ZoneOffset.UTC)),
                     v,
                     stores,
                     merchants,

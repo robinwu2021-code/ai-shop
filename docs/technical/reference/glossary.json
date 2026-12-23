@@ -43467,6 +43467,20 @@
         "module": "shop-core"
       },
       {
+        "host": "StoreCatalogKinds",
+        "name": "TYPE_STANDARD",
+        "value": "STANDARD",
+        "zh": "类型：常规目录，全天有效。",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoreCatalogKinds",
+        "name": "STATUS_ENABLED",
+        "value": "ENABLED",
+        "zh": "启停：启用",
+        "module": "shop-core"
+      },
+      {
         "host": "StoreCatalogStages",
         "name": "PUBLISHED",
         "value": "PUBLISHED",
@@ -50824,6 +50838,16 @@
         ],
         "zh": "",
         "module": "print"
+      },
+      {
+        "name": "SkuPriceSource",
+        "values": [
+          "CATALOG_PRICE",
+          "STORE_PRICE",
+          "ENTITY_SKU"
+        ],
+        "zh": "一个 SKU 在一家店的标价取自哪一层（TDD-取价顺序统一）。",
+        "module": "shop-base"
       },
       {
         "name": "Slot",
