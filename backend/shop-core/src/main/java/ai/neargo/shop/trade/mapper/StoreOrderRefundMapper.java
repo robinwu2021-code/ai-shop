@@ -76,7 +76,7 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
     @Select("""
             SELECT o.id,o.execution_no,o.store_order_no,o.kind,o.source_no,o.currency,o.amount_minor,
                 o.payload_json AS pay_order_no,o.state,o.authority_proof,o.error_code,o.input_hash,
-                p.method,p.pay_channel,p.source AS pay_source,p.status AS pay_status,t.status AS terminal_status
+                p.method,p.pay_channel,p.source AS pay_source,t.status AS terminal_status
             FROM ord_refund_obligation o
             LEFT JOIN ord_payment p ON p.tenant_no='MAIN' AND p.record_no=o.source_no
             LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN' AND t.refund_attempt_no=o.authority_proof

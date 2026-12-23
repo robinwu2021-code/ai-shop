@@ -1,9 +1,11 @@
 package ai.neargo.shop.storedvalue.service.impl;
 
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort.Attempt;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort.OpenCmd;
@@ -41,11 +43,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -63,8 +65,6 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     private static final String REJECTED = "REJECTED";
     private static final String REFUNDING = "REFUNDING";
     private static final String REFUNDED = "REFUNDED";
-    /** 已经收下过，不能再撤回 */
-    private static final Set<String> TAKEN = Set.of(StoredValueTenderPort.ACCEPTED, StoredValueTenderPort.RETURNED);
     private static final int RECOVER_AFTER_SECONDS = 30;
     private static final int STUCK_MINUTES = 10;
 
@@ -79,12 +79,13 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     private final PersonPort people;
     private final MerchantQueryPort merchants;
     private final StoredValueSettings settings;
+    private final ObjectProvider<ManagerGrantPort> grants;
     private final TransactionTemplate memberTx;
 
     public StoredValuePaymentServiceImpl(UseIntentMapper intents, HoldAllocationMapper holds, UsageMapper usages,
             AccountMapper accounts, StoredValueLedger ledger, StoredValueCustomers customers,
             StoredValueCurrency currencies, StoredValueTenderPort tender, PersonPort people,
-            MerchantQueryPort merchants, StoredValueSettings settings,
+            MerchantQueryPort merchants, StoredValueSettings settings, ObjectProvider<ManagerGrantPort> grants,
             @Qualifier(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER) PlatformTransactionManager manager) {
         this.intents = intents;
         this.holds = holds;
@@ -97,6 +98,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
         this.people = people;
         this.merchants = merchants;
         this.settings = settings;
+        this.grants = grants;
         this.memberTx = new TransactionTemplate(manager);
     }
 
@@ -151,7 +153,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     public PaymentVO cancel(String entityNo, String storeNo, String paymentNo) {
         attempt(entityNo, storeNo, paymentNo);
         Attempt closed = tender.close(paymentNo, false);
-        if (TAKEN.contains(closed.status())) {
+        if (StoredValueTenderPort.ACCEPTED.equals(closed.status())) {
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         }
         drop(paymentNo);
@@ -159,11 +161,31 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     }
 
     @Override
-    public PaymentVO refund(String entityNo, String storeNo, String operatorNo, String paymentNo, String reason) {
-        attempt(entityNo, storeNo, paymentNo);
+    public PaymentVO refund(RefundCmd cmd) {
+        if (cmd.operatorNo() == null || cmd.operatorNo().isBlank()) {
+            throw BizException.of(ErrorCode.PAY_REFUND_OPERATOR_REQUIRED);
+        }
+        String paymentNo = cmd.paymentNo();
+        attempt(cmd.entityNo(), cmd.storeNo(), paymentNo);
         // 顾客刚确认、还没扣完的先扣完，退才有得退
         finish(paymentNo);
-        return view(tender.returnUnpaid(paymentNo, operatorNo, reason), intent(paymentNo));
+        Attempt paid = tender.find(paymentNo).orElseThrow();
+        if (!StoredValueTenderPort.ACCEPTED.equals(paid.status())) {
+            throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        }
+        if (!cmd.canRefund()) requireGrant(cmd);
+        if (!refunded(paymentNo)) tender.refund(paymentNo, cmd.operatorNo(), cmd.reason());
+        return refunded(paymentNo) ? view(paid, REFUNDED) : view(paid, REFUNDING);
+    }
+
+    /** 同一笔付款重发，用过的那张授权单仍然有效 */
+    private void requireGrant(RefundCmd cmd) {
+        ManagerGrantPort port = grants.getIfAvailable();
+        if (cmd.grantNo() == null || cmd.grantNo().isBlank() || port == null) {
+            throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.SV_REFUND));
+        }
+        port.consume(cmd.entityNo(), cmd.storeNo(), cmd.grantNo(), BizPerms.SV_REFUND, cmd.operatorNo(),
+                "SVR:" + cmd.paymentNo());
     }
 
     // ---- 顾客 ----
@@ -217,7 +239,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     public MyPaymentVO reject(String userNo, String paymentNo) {
         requireMine(userNo, paymentNo);
         Attempt closed = tender.close(paymentNo, true);
-        if (TAKEN.contains(closed.status())) {
+        if (StoredValueTenderPort.ACCEPTED.equals(closed.status())) {
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         }
         drop(paymentNo);
@@ -394,8 +416,12 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     }
 
     private PaymentVO view(Attempt a, SvUseIntent i) {
+        return view(a, status(a, i));
+    }
+
+    private PaymentVO view(Attempt a, String status) {
         String url = settings.confirmUrl().isBlank() ? null : settings.confirmUrl() + a.paymentNo();
-        return new PaymentVO(a.paymentNo(), status(a, i), a.storeOrderNo(), a.amountMinor(), a.currency(),
+        return new PaymentVO(a.paymentNo(), status, a.storeOrderNo(), a.amountMinor(), a.currency(),
                 a.expireAt().toEpochMilli(), url);
     }
 
@@ -411,7 +437,6 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     private String status(Attempt a, SvUseIntent i) {
         if (i != null && SvUseIntent.HELD.equals(i.getStatus())) return PROCESSING;
         if (StoredValueTenderPort.ACCEPTED.equals(a.status())) return refunded(a.paymentNo()) ? REFUNDED : SUCCEEDED;
-        if (StoredValueTenderPort.RETURNED.equals(a.status())) return refunded(a.paymentNo()) ? REFUNDED : REFUNDING;
         if (StoredValueTenderPort.WAITING.equals(a.status())) return WAIT_CONFIRM;
         return a.rejected() ? REJECTED : a.status();
     }

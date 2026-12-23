@@ -5,7 +5,6 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.idem.IdempotencyScope;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
@@ -13,7 +12,6 @@ import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.mapper.StoredValueTenderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
@@ -25,13 +23,11 @@ import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import ai.neargo.shop.trade.service.impl.StoreOrderGate;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -58,13 +54,12 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     private final StoreOrderSettlementService settlements;
     private final CollectionAttempts collections;
     private final StoreOrderSplitService splits;
-    private final StoreOrderRefundMapper refundPlans;
     private final StoreOrderRefundService refunds;
     private final TransactionTemplate writes;
 
     public StoredValueTenderPortImpl(StoredValueTenderMapper rows, StoreOwnershipWritePort ownership,
             TerminalPaymentMapper attempts, SubOrderMapper orders, StoreOrderSettlementService settlements,
-            CollectionAttempts collections, StoreOrderSplitService splits, StoreOrderRefundMapper refundPlans,
+            CollectionAttempts collections, StoreOrderSplitService splits,
             StoreOrderRefundService refunds,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.rows = rows;
@@ -74,7 +69,6 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         this.settlements = settlements;
         this.collections = collections;
         this.splits = splits;
-        this.refundPlans = refundPlans;
         this.refunds = refunds;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -145,7 +139,8 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         if (!cmd.currency().equals(order.getCurrency())) {
             throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
         }
-        if (cmd.amountMinor() > due(order)) throw BizException.of(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
+        if (paid(order) > 0) throw BizException.of(ErrorCode.SV_ORDER_UNAVAILABLE);
+        if (cmd.amountMinor() != order.getPayAmount()) throw BizException.of(ErrorCode.SV_PAYMENT_AMOUNT_CHANGED);
         if (attempts.selectCount(new QueryWrapper<OrdTerminalPayment>().eq("tenant_no", TENANT)
                 .eq("store_order_no", cmd.storeOrderNo()).in("status", CollectionAttemptStatus.ACTIVE)) > 0) {
             throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
@@ -190,7 +185,8 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
             }
             // 等确认时扫码的钱晚到、订单被取消：不收，也不留着这一笔再试
             if (order == null || !OrdSubOrder.WAIT_PAY.equals(order.getStatus())
-                    || row.getAmountMinor() > due(order)) {
+                    || paid(order) > 0
+                    || !row.getAmountMinor().equals(order.getPayAmount())) {
                 move(row, CollectionAttemptStatus.CANCELLED, ORDER_CHANGED);
                 return false;
             }
@@ -220,36 +216,12 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     }
 
     @Override
-    public Attempt returnUnpaid(String paymentNo, String operatorNo, String reason) {
-        OrdTerminalPayment found = unscoped(() -> attempt(paymentNo, false));
-        if (found == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        String refundNo = StoreOrderRefundMapper.PREFIX + IdempotencyScope.requestHash("SV_RETURN", paymentNo)
-                .substring(0, 29).toUpperCase(Locale.ROOT);
-        unscoped(() -> writes.execute(tx -> {
-            OrdSubOrder order = lockOrder(found.getStoreOrderNo());
-            OrdTerminalPayment row = attempt(paymentNo, true);
-            if (RETURNED.equals(row.getFailCode())) return null;
-            if (!CollectionAttemptStatus.SUCCEEDED.equals(row.getStatus())
-                    || !OrdSubOrder.WAIT_PAY.equals(order.getStatus())) {
-                throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-            }
-            String recordNo = rows.paymentRecordNo(paymentNo);
-            if (recordNo == null || rows.markPaymentReversed(recordNo) != 1 || rows.insertPaymentReversal(recordNo,
-                    BizKey.next(BizKey.OFFLINE_RECORD), "SV_RETURN:" + paymentNo, LocalDateTime.now(), operatorNo,
-                    reason) != 1) {
-                throw BizException.of(ErrorCode.CONFLICT);
-            }
-            // 先到下面马上执行；中断了一分钟后由退款对账任务接着做
-            refundPlans.insertLeg(refundNo, row.getStoreOrderNo(), PaymentMethods.STORED_VALUE, recordNo,
-                    row.getCurrency(), row.getAmountMinor(), paymentNo, IdempotencyScope.requestHash(paymentNo),
-                    operatorNo, System.currentTimeMillis() + 60_000);
-            attempts.update(null, new UpdateWrapper<OrdTerminalPayment>().eq("id", row.getId())
-                    .set("fail_code", RETURNED).set("updated_at", LocalDateTime.now()).setSql("version=version+1"));
-            return null;
-        }));
-        refunds.get(new StoreOrderRefundService.Scope(found.getEntityNo(), found.getStoreNo(), operatorNo, false,
-                false, true), found.getStoreOrderNo(), refundNo);
-        return find(paymentNo).orElseThrow();
+    public void refund(String paymentNo, String operatorNo, String reason) {
+        OrdTerminalPayment row = unscoped(() -> attempt(paymentNo, false));
+        if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        refunds.refund(new StoreOrderRefundService.Scope(row.getEntityNo(), row.getStoreNo(), operatorNo, false,
+                false, true), new StoreOrderRefundService.RefundCmd(row.getStoreOrderNo(), null, reason,
+                "SVR:" + paymentNo));
     }
 
     @Override
@@ -268,8 +240,8 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
                 .eq("store_order_no", storeOrderNo).last("LIMIT 1 FOR UPDATE"));
     }
 
-    private long due(OrdSubOrder order) {
-        return order.getPayAmount() - settlements.paidMinor(order.getEntityNo(), order.getStoreNo(),
+    private long paid(OrdSubOrder order) {
+        return settlements.paidMinor(order.getEntityNo(), order.getStoreNo(),
                 order.getStoreOrderNo(), order.getCurrency());
     }
 
@@ -287,7 +259,7 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     private Attempt view(OrdTerminalPayment row) {
         boolean expired = !row.getExpireAt().isAfter(LocalDateTime.now());
         String status = switch (row.getStatus()) {
-            case CollectionAttemptStatus.SUCCEEDED -> RETURNED.equals(row.getFailCode()) ? RETURNED : ACCEPTED;
+            case CollectionAttemptStatus.SUCCEEDED -> ACCEPTED;
             case CollectionAttemptStatus.CANCELLED -> CANCELLED;
             case CollectionAttemptStatus.PENDING -> expired ? EXPIRED : WAITING;
             default -> EXPIRED;

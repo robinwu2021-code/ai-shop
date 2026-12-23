@@ -24,7 +24,7 @@ class StoredValuePaymentServiceTest extends StoredValueOrderScenario {
         untouched();
         assertThat(orderStatus(order)).isEqualTo("WAIT_PAY");
 
-        refused(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE, () -> pay(sale(100), 101));
+        refused(ErrorCode.SV_PAYMENT_AMOUNT_CHANGED, () -> pay(sale(200), 101));
         refused(ErrorCode.SV_BALANCE_INSUFFICIENT, () -> pay(sale(20000), BALANCE + 1));
     }
 

@@ -22,26 +22,24 @@ public interface StoredValueTenderPort {
 
     // ---- 用余额付门店订单 ----
 
-    /** 收款尝试的状态：等顾客确认、已收下、已撤回、已过期、已退 */
+    /** 收款尝试的状态：等顾客确认、已收下、已撤回、已过期 */
     String WAITING = "WAITING";
     String ACCEPTED = "ACCEPTED";
     String CANCELLED = "CANCELLED";
     String EXPIRED = "EXPIRED";
-    /** 收下后订单没付清就不要了，收款已冲掉 */
-    String RETURNED = "RETURNED";
 
     /** 这个请求号发起过的那一笔；同号换了内容报冲突 */
     Optional<Attempt> replay(String storeNo, String requestId, String payloadHash);
 
     /**
-     * 占住订单，等顾客确认。同单还没付的收款码先作废；正在刷卡、正在按人分账、不走门店统一收款的单拒绝。
+     * 占住订单，等顾客确认。整张单一次付清，金额要等于应付、之前没收过钱。同单还没付的收款码先作废；正在刷卡、正在按人分账、不走门店统一收款的单拒绝。
      */
     Attempt open(OpenCmd cmd);
 
     Optional<Attempt> find(String paymentNo);
 
     /**
-     * 收下这一笔：记收款、判付清。撤回了、过期了、金额超过还差的数就不收，返回 {@code false}，之后也不会再收。
+     * 收下这一笔：记收款、判付清。撤回了、过期了、订单应付变了就不收，返回 {@code false}，之后也不会再收。
      * 重做时已经收过的返回 {@code true}。
      */
     boolean accept(String paymentNo);
@@ -52,11 +50,8 @@ public interface StoredValueTenderPort {
     /** 把过了有效期还在等的标成已过期，返回它们的付款号 */
     List<String> expire(int limit);
 
-    /**
-     * 订单没付清就不要了：冲掉这笔收款、记下要退的余额，随后加回去（没加成的由退款对账任务接着做）。
-     * 已付清的单走门店统一退款，这里拒绝。重复调用只退一次。
-     */
-    Attempt returnUnpaid(String paymentNo, String operatorNo, String reason);
+    /** 整笔退回余额，走门店统一退款；重复调用只退一次，没退完的由退款对账任务接着做。权限由调用方先判 */
+    void refund(String paymentNo, String operatorNo, String reason);
 
     record OpenCmd(String entityNo, String storeNo, String storeOrderNo, long amountMinor, String currency,
                    String requestId, String payloadHash, String operatorNo, int confirmMinutes) {

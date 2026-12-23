@@ -19,8 +19,8 @@ public interface StoredValuePaymentService {
     /** 店员撤回还没确认的 */
     PaymentVO cancel(String entityNo, String storeNo, String paymentNo);
 
-    /** 订单没付清就不要了：把已付的余额退回去，之后订单能取消。付清了的走门店统一退款 */
-    PaymentVO refund(String entityNo, String storeNo, String operatorNo, String paymentNo, String reason);
+    /** 整笔退回余额。没有储值退款权限的要带店长授权单 */
+    PaymentVO refund(RefundCmd cmd);
 
     /** 等我确认的 */
     List<MyPaymentVO> mine(String userNo);
@@ -37,6 +37,11 @@ public interface StoredValuePaymentService {
 
     /** 没人确认的到点作废，返回作废了几笔 */
     int expire(int limit);
+
+    /** @param operatorNo 员工号；授权单认的是它 */
+    record RefundCmd(String entityNo, String storeNo, String operatorNo, boolean canRefund, String paymentNo,
+                     String reason, String grantNo) {
+    }
 
     record CreateCmd(String entityNo, String storeNo, String operatorNo, String requestId, String storeOrderNo,
                      String customerRef, String memberNo, long amountMinor) {

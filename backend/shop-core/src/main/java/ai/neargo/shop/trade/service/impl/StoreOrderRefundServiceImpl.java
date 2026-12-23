@@ -56,8 +56,6 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private static final String ONLINE = "ONLINE";
     private static final String PENDING = "PENDING", PROCESSING = "PROCESSING", SUCCEEDED = "SUCCEEDED",
             FAILED = "FAILED";
-    /** 收款行的状态：已冲正 */
-    private static final String REVERSED = "REVERSED";
     private static final Set<String> OPEN = Set.of(PENDING, PROCESSING);
     /** 待人工确认：near-pay 给的处理中子原因，记在 {@code error_code} 上 */
     static final String MANUAL_CONFIRM = "MANUAL_CONFIRM";
@@ -450,12 +448,9 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         mark(id, PROCESSING, legKey, null);
         try {
             storedValue.returnPayment(paymentNo, operator);
-            // 没付清就退的，收款行已经冲掉，不再记退款
-            if (!REVERSED.equals(col(leg, "pay_status"))) {
-                settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
-                        "STORE_COLLECT", STORED_VALUE, paymentNo, STORED_VALUE, legKey, (String) col(leg, "source_no"),
-                        num(leg, "amount_minor"), "REFUND", now(), operator));
-            }
+            settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
+                    "STORE_COLLECT", STORED_VALUE, paymentNo, STORED_VALUE, legKey, (String) col(leg, "source_no"),
+                    num(leg, "amount_minor"), "REFUND", now(), operator));
             mark(id, SUCCEEDED, legKey, null);
         } catch (RuntimeException e) {
             log.warn("[store-order-refund] {} 储值付款 {} 还没退完，对账任务会接着做", sub.getStoreOrderNo(), paymentNo, e);

@@ -31,7 +31,6 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PersonPort;
 import ai.neargo.shop.spi.user.PersonPort.PersonView;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
-import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.mapper.StoredValueTenderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.port.StoredValueTenderPortImpl;
@@ -52,6 +51,7 @@ import java.util.concurrent.Future;
 import javax.sql.DataSource;
 import org.mockito.Mockito;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -98,8 +98,7 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
                 .getMapper(StoredValueTenderMapper.class), mock(StoreOwnershipWritePort.class),
                 mock(TerminalPaymentMapper.class), mock(SubOrderMapper.class), mock(StoreOrderSettlementService.class),
                 mock(CollectionAttempts.class), mock(StoreOrderSplitService.class),
-                mock(StoreOrderRefundMapper.class), mock(StoreOrderRefundService.class),
-                new DataSourceTransactionManager(tradeDs));
+                mock(StoreOrderRefundService.class), new DataSourceTransactionManager(tradeDs));
     }
 
     public <T> T mapper(Class<T> type) {
@@ -122,6 +121,7 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
     }
 
     /** 门店订单那一侧由 {@code port} 决定；登录用户号就是人档号 */
+    @SuppressWarnings("unchecked")
     public StoredValuePaymentService payments(StoredValueTenderPort port) {
         var people = mock(PersonPort.class);
         Mockito.when(people.findByUser(any())).thenAnswer(a -> Optional.of(new PersonView(a.getArgument(0), "8000",
@@ -130,7 +130,8 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
         Mockito.when(currencies.of(any())).thenReturn(new StoredValueCurrency.Money("TWD", 2));
         return new StoredValuePaymentServiceImpl(mapper(UseIntentMapper.class), mapper(HoldAllocationMapper.class),
                 mapper(UsageMapper.class), mapper(AccountMapper.class), ledger, customers, currencies, port, people,
-                mock(MerchantQueryPort.class), new StoredValueSettings(true, true, 5, ""), memberTx);
+                mock(MerchantQueryPort.class), new StoredValueSettings(true, true, 5, ""), mock(ObjectProvider.class),
+                memberTx);
     }
 
     /** 给这个人建一张待收款的充值单 */

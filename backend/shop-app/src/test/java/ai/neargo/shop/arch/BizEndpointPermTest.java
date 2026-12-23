@@ -72,6 +72,8 @@ class BizEndpointPermTest {
                     "/biz/store-orders/{storeOrderNo}/terminal-refunds/{refundAttemptNo}",
                     // 退回异常收款（P3 review B5）：同上，有退款权限或凭店长授权单
                     "/biz/store-orders/{storeOrderNo}/terminal-payments/{attemptNo}/return",
+                    // 储值付款整笔退回：有储值退款权限，或凭店长授权单（服务里判）
+                    "/biz/stored-value/payment/refund",
                     // 订单改造 C8 统一退款与查进度：退款要 mch:pay:refund，查给有退款或收款权限的人（控制器内判）
                     "/biz/store-orders/refunds",
                     "/biz/store-orders/refunds/get",
@@ -697,7 +699,6 @@ class BizEndpointPermTest {
                     put("/biz/stored-value/payment/create", BizPerms.SV_CONSUME_CREATE);
                     put("/biz/stored-value/payment/get", BizPerms.SV_CONSUME_CREATE);
                     put("/biz/stored-value/payment/cancel", BizPerms.SV_CONSUME_CREATE);
-                    put("/biz/stored-value/payment/refund", BizPerms.SV_REFUND);
                     put("/biz/stored-value/account/list", BizPerms.SV_ACCOUNT_READ);
                     put("/biz/stored-value/account/get", BizPerms.SV_ACCOUNT_READ);
                     put("/biz/stored-value/record/list", BizPerms.SV_ACCOUNT_READ);

@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
 
 /** 储值在 {@code ord_payment} 里的行。充值收款不挂订单，{@code biz_type=SV_RECHARGE}、{@code biz_no} 是充值单号。 */
 public interface StoredValueTenderMapper extends TradeSqlMapper {
@@ -30,28 +29,4 @@ public interface StoredValueTenderMapper extends TradeSqlMapper {
             @Param("method") String method, @Param("note") String note, @Param("receivedAt") LocalDateTime receivedAt,
             @Param("operator") String operator, @Param("hash") String hash,
             @Param("createdAt") LocalDateTime createdAt);
-
-    // ---- 用余额付的单没付清就不要了 ----
-
-    @Select("SELECT record_no FROM ord_payment WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND purpose='PAY'"
-            + " AND method='STORED_VALUE' AND deleted=0")
-    String paymentRecordNo(@Param("no") String no);
-
-    @Update("UPDATE ord_payment SET status='REVERSED',version=version+1 WHERE tenant_no='MAIN'"
-            + " AND record_no=#{recordNo} AND status='CONFIRMED'")
-    int markPaymentReversed(@Param("recordNo") String recordNo);
-
-    /** 负数行也记 {@code REVERSED}：两行一起不算实收，收款汇总里一进一出 */
-    @Insert("""
-            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,
-                store_order_no,biz_type,biz_no,pay_channel,received_at,status,source,purpose,corrects_record_no,
-                recorded_by,request_key,note)
-            SELECT p.tenant_no,p.entity_no,p.store_no,#{newNo},-p.amount_minor,p.currency,p.method,p.store_order_no,
-                p.biz_type,p.biz_no,p.pay_channel,#{at},'REVERSED',p.source,p.purpose,p.record_no,#{operator},#{key},
-                #{note}
-            FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.record_no=#{recordNo} AND p.status='REVERSED'
-            """)
-    int insertPaymentReversal(@Param("recordNo") String recordNo, @Param("newNo") String newNo,
-            @Param("key") String key, @Param("at") LocalDateTime at, @Param("operator") String operator,
-            @Param("note") String note);
 }

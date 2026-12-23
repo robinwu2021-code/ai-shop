@@ -27,12 +27,12 @@ class StoredValueCollectionTest extends StoredValueOrderScenario {
 
         String second = sale(3000);
         String waiting = pay(second, 3000).paymentNo();
-        String again = pay(second, 2000).paymentNo();
-        assertThat(attemptStatus(waiting)).as("店员改了金额重发").isEqualTo("CANCELLED");
+        String again = pay(second, 3000).paymentNo();
+        assertThat(attemptStatus(waiting)).as("店员重新发起").isEqualTo("CANCELLED");
         attempts.begin(entity, store, second, "QR", "SOC" + id(), 3000, "CNY", Instant.now().plusSeconds(600), "U1",
                 null);
         assertThat(attemptStatus(again)).as("改成出收款码").isEqualTo("CANCELLED");
-        refused(ErrorCode.SV_PAYMENT_EXPIRED, () -> payments.confirm(user, again, 2000));
+        refused(ErrorCode.SV_PAYMENT_EXPIRED, () -> payments.confirm(user, again, 3000));
         untouched();
     }
 
@@ -48,15 +48,12 @@ class StoredValueCollectionTest extends StoredValueOrderScenario {
     }
 
     @Test
-    void stored_value_then_cash_settles_order() {
+    void only_pays_a_whole_unpaid_order() {
         String order = sale(3000);
-        payments.confirm(user, pay(order, 2000).paymentNo(), 2000);
-        assertThat(orderStatus(order)).isEqualTo("WAIT_PAY");
-        refused(ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE, () -> pay(order, 1001));
+        refused(ErrorCode.SV_PAYMENT_AMOUNT_CHANGED, () -> pay(order, 2000));
         cash(order, 1000);
-        assertThat(orderStatus(order)).isNotEqualTo("WAIT_PAY");
-        assertThat(collected(order)).isEqualTo(3000);
-        assertThat(balance()).isEqualTo(BALANCE - 2000);
+        refused(ErrorCode.SV_ORDER_UNAVAILABLE, () -> pay(order, 2000));
+        untouched();
     }
 
     @Test
