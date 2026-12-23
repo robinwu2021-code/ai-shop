@@ -36531,6 +36531,12 @@
           "ar": "المخزون غير كافٍ لهذه الأصناف: {0}"
         },
         {
+          "key": "err.trade.store_online_pay_not_open",
+          "zh-CN": "这家店还没开通线上收款，请到柜台点餐",
+          "en": "This store hasn't enabled online payment yet. Please order at the counter.",
+          "ar": "لم يفعّل هذا المتجر الدفع عبر الإنترنت بعد. يُرجى الطلب من الكاونتر."
+        },
+        {
           "key": "err.trade.store_order_amount_exceeds_due",
           "zh-CN": "收款金额与这张订单的剩余应收不一致",
           "en": "The payment amount does not match the amount still due on this order",
@@ -49562,6 +49568,7 @@
           "STORE_ORDER_TERMINAL_UNAVAILABLE",
           "STORE_ORDER_COLLECTION_PENDING",
           "PAYMENT_COVERS_OTHER_STORES",
+          "STORE_ONLINE_PAY_NOT_OPEN",
           "STORE_ORDER_REFUND_REQUIRED",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
