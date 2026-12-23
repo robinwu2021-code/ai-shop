@@ -51,6 +51,10 @@ public final class BeautyReasons {
     public static final String REDO_FREE = "REDO_FREE";
     /** 选的项目正在另一次结账里，还没付清：接着那一次做，见 {@code service-submission/list}。 */
     public static final String CHECKOUT_IN_PROGRESS = "CHECKOUT_IN_PROGRESS";
+    /** 这次结账建不成门店订单，已经收场或正在收场：重新结账。 */
+    public static final String CHECKOUT_FAILED = "CHECKOUT_FAILED";
+    /** 还不确定这次结账有没有建成订单，暂时不能取消，稍后再试。 */
+    public static final String CHECKOUT_UNCONFIRMED = "CHECKOUT_UNCONFIRMED";
     /** 选的项目已经付过款。 */
     public static final String TASK_BILLED = "TASK_BILLED";
     /** 还没到约定的开始时间，不能记爽约。 */
@@ -142,7 +146,7 @@ public final class BeautyReasons {
             PLAN_START_IN_PAST, CURRENT_HOLD_EXISTS, RESOURCE_PLAN_REQUIRED, ALREADY_PAID, PAYMENT_IN_PROGRESS,
             APPOINTMENT_PAID_CONTACT_STORE, PRICING_QUOTE_FAILED, PRICING_QUOTE_UNAVAILABLE, PRICING_QUOTE_EXPIRED,
             RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, APPOINTMENT_CHANGED, SEARCH_INCOMPLETE,
-            DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, ErrorCode.STOCK_SHORT_ITEMS.name());
+            DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, CHECKOUT_FAILED, ErrorCode.STOCK_SHORT_ITEMS.name());
 
     /** 错误码自己就说明了原因的，明细码照样给，端上只认一处。 */
     private static final Map<ErrorCode, String> OF_CODE = Map.of(

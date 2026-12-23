@@ -1623,6 +1623,47 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("observedAt") LocalDateTime observedAt,
                 @Param("actorNo") String actorNo);
 
+        /**
+         * 认领一次向零售建单，记成建单中：刚写下的（版本 0）、上次已经回来但结果不明的，或上次认领早于 {@code staleBefore} 的。
+         * 返回 0 表示别人正在建，或已经有结果（TDD-美业卡住的结账收场 §2 规则 1）。
+         */
+        @Update(
+                """
+                UPDATE bty_service_submission SET trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PLACING}',
+                trade_observed_at=#{observedAt}, version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
+                AND deleted=0 AND action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                AND version=#{expectedVersion}
+                AND (trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@UNKNOWN}'
+                  OR (trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PLACING}'
+                    AND (version=0 OR trade_observed_at <= #{staleBefore})))
+                """)
+        int beginPlacing(
+                @Param("entityNo") String entityNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("observedAt") LocalDateTime observedAt,
+                @Param("staleBefore") LocalDateTime staleBefore,
+                @Param("actorNo") String actorNo);
+
+        /** 认领着的这一次记下「按原内容建不成」：之后只收场，不再送原内容，也不绑回来的单。 */
+        @Update(
+                """
+                UPDATE bty_service_submission SET failure_code=#{failureCode},
+                trade_observed_at=#{observedAt}, version=version+1, updated_by=#{actorNo}, updated_at=#{observedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND submission_no=#{submissionNo}
+                AND deleted=0 AND action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
+                AND version=#{expectedVersion}
+                AND trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PLACING}'
+                """)
+        int markUnplaceable(
+                @Param("entityNo") String entityNo,
+                @Param("submissionNo") String submissionNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("failureCode") String failureCode,
+                @Param("observedAt") LocalDateTime observedAt,
+                @Param("actorNo") String actorNo);
+
         // ---- 按试算建单与记履约（TDD-美业接零售试算与记履约 §4） ----
 
         /**

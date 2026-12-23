@@ -33,6 +33,7 @@ public final class BeautyAudit {
         WORK_ORDER_GOODS("改商品件數", false),
         WORK_ORDER_CANCEL("撤單", true),
         WORK_ORDER_CLOSE("關單", false),
+        CHECKOUT_ABANDON("取消建不成單的結帳", false),
         CHECKOUT_REPRICE("結帳改價", true),
         AFTERSALE_APPLY("申請售後", false),
         AFTERSALE_APPROVE("批准售後", true),
