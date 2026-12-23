@@ -155,10 +155,10 @@ class BeautyNoIdPathTest {
     @AfterEach void tearDown() { BizContext.clear(); }
 
     @Test void get_paths_take_number_from_query() throws Exception {
-        perform(get("/biz/x/beauty/appointment").param("appointmentNo", "A1")).andExpect(status().isOk());
-        perform(get("/biz/x/beauty/work-order").param("workOrderNo", "W1")).andExpect(status().isOk());
+        perform(get("/biz/x/beauty/appointment/get").param("appointmentNo", "A1")).andExpect(status().isOk());
+        perform(get("/biz/x/beauty/work-order/get").param("workOrderNo", "W1")).andExpect(status().isOk());
         perform(get("/biz/x/beauty/work-order/bill").param("workOrderNo", "W1")).andExpect(status().isOk());
-        perform(get("/biz/x/beauty/operation").param("operationNo", "O1")).andExpect(status().isOk());
+        perform(get("/biz/x/beauty/operation/get").param("operationNo", "O1")).andExpect(status().isOk());
         verify(appointments).getAppointment("E", "S", "U", "A1");
         verify(workOrders).getWorkOrder("E", "S", "U", "W1");
         verify(workOrders).getBill("E", "S", "U", "W1");
@@ -178,38 +178,38 @@ class BeautyNoIdPathTest {
     }
 
     @Test void write_paths_take_number_from_body() throws Exception {
-        perform(json("/biz/x/beauty/appointment/cancellations",
+        perform(json("/biz/x/beauty/appointment/cancel",
                 "{\"appointmentNo\":\"A1\",\"expectedRevision\":3,\"reason\":\"客人改期\"}"))
                 .andExpect(status().isOk());
         verify(appointments).cancelAppointment("E", "S", "U", "A1", new CancelAppointmentReq(3L, "客人改期"), "K1");
 
-        perform(json("/biz/x/beauty/operation/recoveries", "{\"operationNo\":\"O1\"}")).andExpect(status().isOk());
+        perform(json("/biz/x/beauty/operation/resume", "{\"operationNo\":\"O1\"}")).andExpect(status().isOk());
         verify(recoveries).recoverOperation("E", "S", "U", "O1");
     }
 
     @Test void flat_body_keeps_strict_unknown_field_rejection() throws Exception {
-        perform(json("/biz/x/beauty/appointment/work-orders",
+        perform(json("/biz/x/beauty/work-order/create",
                 "{\"appointmentNo\":\"A1\",\"expectedRevision\":1,\"injected\":true}"))
                 .andExpect(jsonPath("$.code").value(10400));
         verifyNoInteractions(appointments);
-        perform(json("/biz/x/beauty/appointment/work-orders", "{\"appointmentNo\":\"A1\",\"expectedRevision\":1}"))
+        perform(json("/biz/x/beauty/work-order/create", "{\"appointmentNo\":\"A1\",\"expectedRevision\":1}"))
                 .andExpect(status().isOk());
         verify(appointments).openWorkOrderFromAppointment("E", "S", "U", "A1",
                 new OpenAppointmentWorkOrderReq(1L, List.of()), "K1");
     }
 
     @Test void missing_number_is_400() throws Exception {
-        perform(get("/biz/x/beauty/appointment")).andExpect(jsonPath("$.code").value(10400));
-        perform(json("/biz/x/beauty/appointment/cancellations", "{\"expectedRevision\":3,\"reason\":\"r\"}"))
+        perform(get("/biz/x/beauty/appointment/get")).andExpect(jsonPath("$.code").value(10400));
+        perform(json("/biz/x/beauty/appointment/cancel", "{\"expectedRevision\":3,\"reason\":\"r\"}"))
                 .andExpect(jsonPath("$.code").value(10400));
-        perform(json("/biz/x/beauty/work-order/service-submissions", "{\"expectedRevision\":1,"
+        perform(json("/biz/x/beauty/service-submission/create", "{\"expectedRevision\":1,"
                 + "\"expectedScopeRevision\":1,\"tasks\":[],\"additions\":[]}"))
                 .andExpect(jsonPath("$.code").value(10400));
         verifyNoInteractions(appointments, workOrders);
     }
 
     @Test void foreign_store_header_is_rejected_on_new_path() throws Exception {
-        perform(get("/biz/x/beauty/appointment").param("appointmentNo", "A1").header("X-Store-No", "FOREIGN"))
+        perform(get("/biz/x/beauty/appointment/get").param("appointmentNo", "A1").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
         verifyNoInteractions(appointments);
     }

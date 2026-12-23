@@ -505,8 +505,6 @@
 /mp/stores/{storeNo}/appointment-slots
 /mp/ticket/{ticketNo}
 /mp/topics/{topicNo}/goods
-/mp/x/beauty/services/{skuNo}
-/mp/x/beauty/stores/{storeNo}
 /mp/x/food/batches/{batchNo}/settlements
 /mp/x/food/quotes/{quoteNo}
 /mp/x/food/quotes/{quoteNo}:confirm
@@ -755,6 +753,5 @@
 /{personnelNo}/account-links
 /{personnelNo}/assignments
 /{personnelNo}/status-changes
-/{workOrderNo}
 # 2026-12-17 用户批准补登记主分支 add8cd32b9 已有的运营订单详情和公开立牌下单路径。
 /public/standee/{code}/orders

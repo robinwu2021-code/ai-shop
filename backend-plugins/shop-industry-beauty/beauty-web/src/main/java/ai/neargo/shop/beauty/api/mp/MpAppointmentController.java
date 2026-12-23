@@ -48,14 +48,14 @@ public class MpAppointmentController {
     }
 
     /** previewMyAppointment retains the approved public contract and delegates business authorization. */
-    @PostMapping("/appointments/previews")
+    @PostMapping("/appointment/preview")
     public AppointmentPreviewVO previewMyAppointment(@Valid @RequestBody PreviewMyAppointmentReq req) {
         requireConsumer();
         return appointmentService.getObject().previewMyAppointment(SecurityUtils.currentUserNo(), req);
     }
 
     /** createMyAppointment retains the approved public contract and delegates business authorization. */
-    @PostMapping("/appointments")
+    @PostMapping("/appointment/create")
     public MyAppointmentVO createMyAppointment(@Valid @RequestBody CreateMyAppointmentReq req,
             @RequestHeader("Idempotency-Key") String idempotencyKey) {
         requireConsumer();
@@ -63,21 +63,21 @@ public class MpAppointmentController {
     }
 
     /** listMyAppointments retains the approved public contract and delegates business authorization. */
-    @GetMapping("/appointments")
+    @GetMapping("/appointment/list")
     public PageData<MyAppointmentVO> listMyAppointments(@Valid @ModelAttribute MyAppointmentQuery query) {
         requireConsumer();
         return appointmentService.getObject().listMyAppointments(SecurityUtils.currentUserNo(), query);
     }
 
     /** getMyAppointment retains the approved public contract and delegates business authorization. */
-    @GetMapping("/appointment")
+    @GetMapping("/appointment/get")
     public MyAppointmentDetailVO getMyAppointment(@RequestParam @NotBlank @Size(max = 32) String appointmentNo) {
         requireConsumer();
         return appointmentService.getObject().getMyAppointment(SecurityUtils.currentUserNo(), appointmentNo);
     }
 
     /** previewMyAppointmentChange retains the approved public contract and delegates business authorization. */
-    @PostMapping("/appointment/changes/previews")
+    @PostMapping("/appointment/change/preview")
     public AppointmentChangePreviewVO previewMyAppointmentChange(@Valid @RequestBody AppointmentTarget<PreviewMyAppointmentChangeReq> req) {
         requireConsumer();
         return appointmentService.getObject().previewMyAppointmentChange(SecurityUtils.currentUserNo(),
@@ -85,7 +85,7 @@ public class MpAppointmentController {
     }
 
     /** changeMyAppointment retains the approved public contract and delegates business authorization. */
-    @PostMapping("/appointment/changes")
+    @PostMapping("/appointment/change/create")
     public MyAppointmentVO changeMyAppointment(@Valid @RequestBody AppointmentTarget<ChangeAppointmentReq> req, @RequestHeader("Idempotency-Key") String idempotencyKey) {
         requireConsumer();
         return appointmentService.getObject().changeMyAppointment(SecurityUtils.currentUserNo(), req.getAppointmentNo(),
@@ -93,7 +93,7 @@ public class MpAppointmentController {
     }
 
     /** cancelMyAppointment retains the approved public contract and delegates business authorization. */
-    @PostMapping("/appointment/cancellations")
+    @PostMapping("/appointment/cancel")
     public CancellationVO cancelMyAppointment(@Valid @RequestBody AppointmentTarget<CancelAppointmentReq> req, @RequestHeader("Idempotency-Key") String idempotencyKey) {
         requireConsumer();
         return appointmentService.getObject().cancelMyAppointment(SecurityUtils.currentUserNo(), req.getAppointmentNo(),
@@ -104,7 +104,7 @@ public class MpAppointmentController {
      * 本人预约去付款（H5 线上付，TDD-美业结账改走零售门店订单 AC13）：没建门店订单先建，再要 near-pay 付款链接；
      * 同一 Idempotency-Key 回同一条。已付回 10409 {@code ALREADY_PAID}。
      */
-    @PostMapping("/appointment/payments")
+    @PostMapping("/appointment/pay")
     public AppointmentPaymentLinkVO payMyAppointment(@Valid @RequestBody PayMyAppointmentReq req,
             @RequestHeader("Idempotency-Key") String idempotencyKey) {
         requireConsumer();

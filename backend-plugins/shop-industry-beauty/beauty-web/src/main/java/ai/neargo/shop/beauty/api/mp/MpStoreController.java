@@ -7,7 +7,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Public read-only catalog; owner resolution happens in the service, never from identity headers. */
@@ -18,8 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class MpStoreController {
     private final ObjectProvider<ServiceCatalogQueryService> services;
     public MpStoreController(ObjectProvider<ServiceCatalogQueryService> services) { this.services = services; }
-    @GetMapping("/mp/x/beauty/stores/{storeNo}")
-    public PublicStoreVO getPublicStore(@PathVariable("storeNo") String storeNo) {
+    @GetMapping("/mp/x/beauty/store/get")
+    public PublicStoreVO getPublicStore(@RequestParam String storeNo) {
         return services.getObject().getPublicStore(storeNo);
     }
 }

@@ -765,15 +765,15 @@ class StoreScopedDailyRoutesFlowTest {
     @DisplayName("★★★ 美业插件 /biz/x/beauty/** 与人员在新模型门店上能进门店（开发计划 B3；26 个接口服务层判权已逐条审计）；已删的资源、排班旧路径不再登记")
     void beautyAndStaffingRoutesPassAdmission() throws Exception {
         String[] o = newModelOwner("15965020121");
-        for (String path : new String[] {"/biz/x/beauty/appointments", "/biz/x/beauty/appointment?appointmentNo=A1",
-                "/biz/x/beauty/work-order/bill?workOrderNo=W1", "/biz/x/beauty/store-policies",
-                "/biz/x/beauty/service-definitions", "/biz/personnel", "/biz/x/beauty/resource/list",
+        for (String path : new String[] {"/biz/x/beauty/appointment/list", "/biz/x/beauty/appointment/get?appointmentNo=A1",
+                "/biz/x/beauty/work-order/bill?workOrderNo=W1", "/biz/x/beauty/store-policy",
+                "/biz/x/beauty/service-definition/list", "/biz/personnel", "/biz/x/beauty/resource/list",
                 "/biz/x/beauty/schedule/get?personnelNo=P1", "/biz/x/beauty/skill/list?personnelNo=P1",
                 "/biz/stores/" + o[1] + "/appointment-slots"}) {
             JsonNode r = call(o[0], o[1], path);
             assertNotEquals(70006, r.path("code").asInt(), path + " → " + r);
         }
-        for (String path : new String[] {"/biz/x/beauty/appointments", "/biz/x/beauty/arrivals",
+        for (String path : new String[] {"/biz/x/beauty/appointment/create", "/biz/x/beauty/arrival/create",
                 "/biz/x/beauty/work-order-item/create", "/biz/x/beauty/work-order-goods/update",
                 "/biz/x/beauty/work-order/cancel",
                 "/biz/x/beauty/resource/create", "/biz/x/beauty/resource/update",

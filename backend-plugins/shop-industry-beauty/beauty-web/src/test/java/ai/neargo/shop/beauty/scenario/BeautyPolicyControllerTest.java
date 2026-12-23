@@ -50,7 +50,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 /** Actual controller and authentication chain; the web-only artifact uses the declared Service boundary. */
 class BeautyPolicyControllerTest {
-    private static final String PATH = "/biz/x/beauty/store-policies/versions";
+    private static final String PATH = "/biz/x/beauty/store-policy/publish";
     private static final String BODY = "{\"expectedRevision\":0,\"validFrom\":\"2026-10-20T10:00:00Z\","
             + "\"policy\":{\"bookingAheadDays\":7,\"cancelRule\":{\"freeCancelBeforeMinutes\":60,"
             + "\"allowCustomerCancel\":true},\"allowedModes\":[\"PREPAID_SINGLE\"]}}";

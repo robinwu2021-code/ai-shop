@@ -22,7 +22,7 @@
 | POST | `/biz/entity/profile-draft` | POST | `/biz/entity/profile-draft` |  | 主体 | 否 |
 | POST | `/biz/entity/review-submissions` | POST | `/biz/entity/review-submissions` |  | 评价与客服 | 否 |
 
-## B01 預約（13 个接口，3 处要动）
+## B01 預約（15 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -32,15 +32,17 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/schedule-board/get` | GET | `/biz/x/beauty/schedule-board/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-history/list` | GET | `/biz/x/beauty/service-history/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## B02 服務中（17 个接口，4 处要动）
+## B02 服務中（27 个接口，4 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -54,15 +56,25 @@
 | GET | `/biz/store/context` | GET | `/biz/store/context` |  | 门店 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/stores/mine` | GET | `/biz/stores/mine` |  | 门店 | 否 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/operation/get` | GET | `/biz/x/beauty/operation/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-history/list` | GET | `/biz/x/beauty/service-history/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/trace/get` | GET | `/biz/x/beauty/trace/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
+| POST | `/biz/member-code/resolve` | POST | `/biz/member-code/resolve` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+| POST | `/biz/x/beauty/guest-registration/claim` | POST | `/biz/x/beauty/guest-registration/claim` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/operation/resume` | POST | `/biz/x/beauty/operation/resume` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/work-order-goods/update` | POST | `/biz/x/beauty/work-order-goods/update` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/work-order-item/create` | POST | `/biz/x/beauty/work-order-item/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/work-order/cancel` | POST | `/biz/x/beauty/work-order/cancel` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/work-order/close` | POST | `/biz/x/beauty/work-order/close` |  | 美业 | 否 |
 
-## B03 服務單詳情（17 个接口，4 处要动）
+## B03 服務單詳情（23 个接口，4 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -72,19 +84,25 @@
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/personnel` | GET | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/context` | GET | `/biz/store/context` |  | 门店 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/stores/mine` | GET | `/biz/stores/mine` |  | 门店 | 否 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-history/list` | GET | `/biz/x/beauty/service-history/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/trace/get` | GET | `/biz/x/beauty/trace/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+| POST | `/biz/x/beauty/work-order/close` | POST | `/biz/x/beauty/work-order/close` |  | 美业 | 否 |
 
-## B04 簽到（20 个接口，3 处要动）
+## B04 簽到（27 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -94,26 +112,39 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/operation/get` | GET | `/biz/x/beauty/operation/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-history/list` | GET | `/biz/x/beauty/service-history/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
+| POST | `/biz/member-code/resolve` | POST | `/biz/member-code/resolve` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
-| POST | `/biz/x/beauty/appointment/cancellations` | POST | `/biz/x/beauty/appointment/cancellations` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/appointment/changes` | POST | `/biz/x/beauty/appointment/changes` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/appointment/changes/previews` | POST | `/biz/x/beauty/appointment/changes/previews` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/appointment/no-shows` | POST | `/biz/x/beauty/appointment/no-shows` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/appointment/work-orders` | POST | `/biz/x/beauty/appointment/work-orders` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/arrivals` | POST | `/biz/x/beauty/arrivals` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/availability/queries` | POST | `/biz/x/beauty/availability/queries` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/appointment/cancel` | POST | `/biz/x/beauty/appointment/cancel` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/appointment/change/create` | POST | `/biz/x/beauty/appointment/change/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/appointment/change/preview` | POST | `/biz/x/beauty/appointment/change/preview` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/appointment/no-show/create` | POST | `/biz/x/beauty/appointment/no-show/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/arrival-challenge/issue` | POST | `/biz/x/beauty/arrival-challenge/issue` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/arrival/create` | POST | `/biz/x/beauty/arrival/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/availability/list` | POST | `/biz/x/beauty/availability/list` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/guest-registration/claim` | POST | `/biz/x/beauty/guest-registration/claim` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/operation/resume` | POST | `/biz/x/beauty/operation/resume` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/reception-exception/create` | POST | `/biz/x/beauty/reception-exception/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/work-order/create` | POST | `/biz/x/beauty/work-order/create` |  | 美业 | 否 |
 
-## B05 結帳（17 个接口，3 处要动）
+## B05 結帳（25 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/activities` | GET | `/biz/activities` |  | 营销活动 | 否 |
+| GET | `/biz/coupons` | GET | `/biz/coupons` |  | 营销活动 | 否 |
 | GET | `/biz/member` | GET | `/biz/member（建议）` |  | 会员 | 后端缺 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
+| GET | `/biz/member/coupon/list` | GET | `/biz/member/coupon/list` |  | 营销活动 | 否 |
+| GET | `/biz/members` | GET | `/biz/members` |  | 会员 | 否 |
 | GET | `/biz/merchant/payment` | GET | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/personnel` | GET | `/biz/personnel` |  | 预约与排班 | 否 |
@@ -122,16 +153,18 @@
 | GET | `/biz/store/context` | GET | `/biz/store/context` |  | 门店 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/stores/mine` | GET | `/biz/stores/mine` |  | 门店 | 否 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-history/list` | GET | `/biz/x/beauty/service-history/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
+| POST | `/biz/member-code/resolve` | POST | `/biz/member-code/resolve` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
-| POST | `/biz/x/beauty/work-order/service-submissions` | POST | `/biz/x/beauty/work-order/service-submissions` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-submission/create` | POST | `/biz/x/beauty/service-submission/create` |  | 美业 | 否 |
 
-## B10 美業門店（14 个接口，3 处要动）
+## B10 美業門店（20 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -141,13 +174,19 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/store-policies` | GET | `/biz/x/beauty/store-policies` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/affected-appointment/list` | GET | `/biz/x/beauty/affected-appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/schedule-board/get` | GET | `/biz/x/beauty/schedule-board/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/schedule-exception/list` | GET | `/biz/x/beauty/schedule-exception/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-aftersale/get` | GET | `/biz/x/beauty/service-aftersale/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-aftersale/list` | GET | `/biz/x/beauty/service-aftersale/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/store-policy` | GET | `/biz/x/beauty/store-policy` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/trade-exception/list` | GET | `/biz/x/beauty/trade-exception/list` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
 ## B12 代客預約（6 个接口，3 处要动）
@@ -171,15 +210,15 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## B14 編輯服務項目（13 个接口，3 处要动）
+## B14 編輯服務項目（14 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -189,15 +228,16 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+| POST | `/biz/x/beauty/service-definition/publish` | POST | `/biz/x/beauty/service-definition/publish` |  | 美业 | 否 |
 
-## B15 技師（15 个接口，3 处要动）
+## B15 技師（19 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -207,33 +247,45 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/affected-appointment/list` | GET | `/biz/x/beauty/affected-appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/resource/list` | GET | `/biz/x/beauty/resource/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | POST | `/biz/personnel` | POST | `/biz/personnel` |  | 预约与排班 | 否 |
 | POST | `/biz/personnel/status-changes` | POST | `/biz/personnel/status-changes` |  | 预约与排班 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+| POST | `/biz/x/beauty/resource/create` | POST | `/biz/x/beauty/resource/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/resource/update` | POST | `/biz/x/beauty/resource/update` |  | 美业 | 否 |
 
-## B16 停約（13 个接口，3 处要动）
+## B16 停約（8 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
-| GET | `/biz/member` | GET | `/biz/member（建议）` |  | 会员 | 后端缺 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/personnel` | GET | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
-| GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
-| POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+| GET | `/biz/x/beauty/affected-appointment/list` | GET | `/biz/x/beauty/affected-appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/schedule-exception/list` | GET | `/biz/x/beauty/schedule-exception/list` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/schedule-exception/cancel` | POST | `/biz/x/beauty/schedule-exception/cancel` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/schedule-exception/create` | POST | `/biz/x/beauty/schedule-exception/create` |  | 美业 | 否 |
+
+## B17 技師排班（8 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/x/beauty/schedule/get` | GET | `/biz/x/beauty/schedule/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/skill/list` | GET | `/biz/x/beauty/skill/list` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/schedule/update` | POST | `/biz/x/beauty/schedule/update` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/skill/update` | POST | `/biz/x/beauty/skill/update` |  | 美业 | 否 |
 
 ## B18 業績與提成（14 个接口，3 处要动）
 
@@ -245,13 +297,13 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/reports/scheduling` | GET | `/biz/x/beauty/reports/scheduling` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/report/scheduling` | GET | `/biz/x/beauty/report/scheduling` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
 ## B20 療程卡（6 个接口，3 处要动）
@@ -265,15 +317,18 @@
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## B21 顧客檔案（6 个接口，3 处要动）
+## B21 顧客檔案（9 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/member` | GET | `/biz/member（建议）` |  | 会员 | 后端缺 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/personnel` | GET | `/biz/personnel` |  | 预约与排班 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| GET | `/biz/x/beauty/service-history/list` | GET | `/biz/x/beauty/service-history/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
 ## B22 線上預約設定（15 个接口，3 处要动）
@@ -286,17 +341,17 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/store-policies` | GET | `/biz/x/beauty/store-policies` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/store-policy` | GET | `/biz/x/beauty/store-policy` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
-| POST | `/biz/x/beauty/store-policies/versions` | POST | `/biz/x/beauty/store-policies/versions` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/store-policy/publish` | POST | `/biz/x/beauty/store-policy/publish` |  | 美业 | 否 |
 
-## B23 技師的今天（13 个接口，3 处要动）
+## B23 技師的今天（19 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -306,13 +361,19 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/my-schedule/get` | GET | `/biz/x/beauty/my-schedule/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-task/mine` | GET | `/biz/x/beauty/service-task/mine` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+| POST | `/biz/x/beauty/service-task/complete` | POST | `/biz/x/beauty/service-task/complete` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-task/pause` | POST | `/biz/x/beauty/service-task/pause` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-task/start` | POST | `/biz/x/beauty/service-task/start` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-task/step/complete` | POST | `/biz/x/beauty/service-task/step/complete` |  | 美业 | 否 |
 
 ## B24 現場開單（23 个接口，3 处要动）
 
@@ -325,22 +386,22 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
-| POST | `/biz/x/beauty/appointment/changes` | POST | `/biz/x/beauty/appointment/changes` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/appointment/changes/previews` | POST | `/biz/x/beauty/appointment/changes/previews` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/appointment/work-orders` | POST | `/biz/x/beauty/appointment/work-orders` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/appointments` | POST | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/appointments/previews` | POST | `/biz/x/beauty/appointments/previews` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/arrivals` | POST | `/biz/x/beauty/arrivals` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/availability/queries` | POST | `/biz/x/beauty/availability/queries` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/guest-registrations` | POST | `/biz/x/beauty/guest-registrations` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/walk-ins` | POST | `/biz/x/beauty/walk-ins` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/appointment/change/create` | POST | `/biz/x/beauty/appointment/change/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/appointment/change/preview` | POST | `/biz/x/beauty/appointment/change/preview` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/appointment/create` | POST | `/biz/x/beauty/appointment/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/appointment/preview` | POST | `/biz/x/beauty/appointment/preview` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/arrival/create` | POST | `/biz/x/beauty/arrival/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/availability/list` | POST | `/biz/x/beauty/availability/list` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/guest-registration/create` | POST | `/biz/x/beauty/guest-registration/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/walk-in/create` | POST | `/biz/x/beauty/walk-in/create` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/work-order/create` | POST | `/biz/x/beauty/work-order/create` |  | 美业 | 否 |
 
 ## B25 顧客（6 个接口，3 处要动）
 
@@ -353,19 +414,100 @@
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## C02 整單優惠（7 个接口，2 处要动）
+## B26 待處理（9 个接口，3 处要动）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/member` | GET | `/biz/member（建议）` |  | 会员 | 后端缺 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/personnel` | GET | `/biz/personnel` |  | 预约与排班 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| GET | `/biz/x/beauty/affected-appointment/list` | GET | `/biz/x/beauty/affected-appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/trade-exception/list` | GET | `/biz/x/beauty/trade-exception/list` |  | 美业 | 否 |
+| POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+
+## B27 換技師（5 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/x/beauty/service-task/assignee-candidate/list` | GET | `/biz/x/beauty/service-task/assignee-candidate/list` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-task/assign` | POST | `/biz/x/beauty/service-task/assign` |  | 美业 | 否 |
+
+## B28 提前結束（4 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| POST | `/biz/x/beauty/service-task/stop` | POST | `/biz/x/beauty/service-task/stop` |  | 美业 | 否 |
+
+## B29 延長（5 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/x/beauty/service-task/extension/get` | GET | `/biz/x/beauty/service-task/extension/get` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-task/extension/update` | POST | `/biz/x/beauty/service-task/extension/update` |  | 美业 | 否 |
+
+## B30 售後（5 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/x/beauty/service-aftersale/get` | GET | `/biz/x/beauty/service-aftersale/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-aftersale/list` | GET | `/biz/x/beauty/service-aftersale/list` |  | 美业 | 否 |
+
+## B31 申請售後（7 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/x/beauty/service-aftersale/get` | GET | `/biz/x/beauty/service-aftersale/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-aftersale/quote/get` | GET | `/biz/x/beauty/service-aftersale/quote/get` |  | 美业 | 否 |
+| POST | `/biz/upload/image` | POST | `/biz/upload/image` |  | 内容与媒体 | 否 |
+| POST | `/biz/x/beauty/service-aftersale/create` | POST | `/biz/x/beauty/service-aftersale/create` |  | 美业 | 否 |
+
+## B32 售後詳情（9 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/x/beauty/service-aftersale/get` | GET | `/biz/x/beauty/service-aftersale/get` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-aftersale/approve` | POST | `/biz/x/beauty/service-aftersale/approve` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-aftersale/close` | POST | `/biz/x/beauty/service-aftersale/close` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-aftersale/complete` | POST | `/biz/x/beauty/service-aftersale/complete` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-aftersale/reject` | POST | `/biz/x/beauty/service-aftersale/reject` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-aftersale/retry` | POST | `/biz/x/beauty/service-aftersale/retry` |  | 美业 | 否 |
+
+## C02 整單優惠（9 个接口，2 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/activities` | GET | `/biz/activities` |  | 营销活动 | 否 |
 | GET | `/biz/coupons` | GET | `/biz/coupons` |  | 营销活动 | 否 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## C03 會員識別（7 个接口，3 处要动）
+## C03 會員識別（8 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -375,6 +517,7 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/member-code/resolve` | POST | `/biz/member-code/resolve` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
 ## C07 查價與庫存（42 个接口，18 处要动）
@@ -392,12 +535,12 @@
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/provider/profiles` | GET | `/biz/x/commerce/provider/profiles（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/providers` | GET | `/biz/x/commerce/providers` |  | 渠道对接 | 否 |
@@ -432,46 +575,85 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 
-## E02 點鈔對帳（6 个接口）
+## E01 現金進出（8 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/cash-entry/list` | GET | `/biz/cash-entry/list` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/current` | GET | `/biz/cash-shift/current` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/get` | GET | `/biz/cash-shift/get` |  | 其他 | 否 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| POST | `/biz/cash-entry/create` | POST | `/biz/cash-entry/create` |  | 其他 | 否 |
+| POST | `/biz/cash-shift/open` | POST | `/biz/cash-shift/open` |  | 其他 | 否 |
+
+## E02 點鈔對帳（12 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/cash-entry/list` | GET | `/biz/cash-entry/list` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/current` | GET | `/biz/cash-shift/current` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/get` | GET | `/biz/cash-shift/get` |  | 其他 | 否 |
 | GET | `/biz/order` | GET | `/biz/order` |  | 订单 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/payment/offline-records` | GET | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | GET | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| POST | `/biz/cash-count/create` | POST | `/biz/cash-count/create` |  | 其他 | 否 |
+| POST | `/biz/cash-entry/create` | POST | `/biz/cash-entry/create` |  | 其他 | 否 |
+| POST | `/biz/cash-shift/open` | POST | `/biz/cash-shift/open` |  | 其他 | 否 |
 
-## E04 刷卡批次（6 个接口）
+## E03 交班報表（4 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/cash-shift/get` | GET | `/biz/cash-shift/get` |  | 其他 | 否 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+
+## E04 刷卡批次（12 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/cash-entry/list` | GET | `/biz/cash-entry/list` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/current` | GET | `/biz/cash-shift/current` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/get` | GET | `/biz/cash-shift/get` |  | 其他 | 否 |
 | GET | `/biz/order` | GET | `/biz/order` |  | 订单 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/payment/offline-records` | GET | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | GET | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| POST | `/biz/cash-entry/create` | POST | `/biz/cash-entry/create` |  | 其他 | 否 |
+| POST | `/biz/cash-shift/close` | POST | `/biz/cash-shift/close` |  | 其他 | 否 |
+| POST | `/biz/cash-shift/open` | POST | `/biz/cash-shift/open` |  | 其他 | 否 |
 
-## E05 日結（6 个接口）
+## E05 日結（12 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/cash-shift/list` | GET | `/biz/cash-shift/list` |  | 其他 | 否 |
+| GET | `/biz/day-close/get` | GET | `/biz/day-close/get` |  | 其他 | 否 |
 | GET | `/biz/order` | GET | `/biz/order` |  | 订单 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/payment/offline-records` | GET | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/orders` | GET | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| POST | `/biz/day-close/create` | POST | `/biz/day-close/create` |  | 其他 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 
-## F01 點餐（44 个接口，23 处要动）
+## F01 點餐（43 个接口，23 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
-| GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
@@ -514,13 +696,12 @@
 | POST | `/biz/x/food/task/ready` | POST | `/biz/x/food/task/ready（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/task/start` | POST | `/biz/x/food/task/start（建议）` |  | 餐饮 | 后端缺 |
 
-## F02 桌台點餐（51 个接口，31 处要动）
+## F02 桌台點餐（50 个接口，31 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
-| GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
@@ -994,13 +1175,12 @@
 | POST | `/biz/x/food/session/waiting/list` | POST | `/biz/x/food/session/waiting/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## F20 掃碼點餐（33 个接口，18 处要动）
+## F20 掃碼點餐（32 个接口，18 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
-| GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
@@ -1032,10 +1212,17 @@
 | POST | `/biz/x/food/store-policy/get` | POST | `/biz/x/food/store-policy/get` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## F21 帳單（38 个接口，23 处要动）
+## F21 帳單（46 个接口，24 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/activities` | GET | `/biz/activities` |  | 营销活动 | 否 |
+| GET | `/biz/coupons` | GET | `/biz/coupons` |  | 营销活动 | 否 |
+| GET | `/biz/member` | GET | `/biz/member（建议）` |  | 会员 | 后端缺 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
+| GET | `/biz/member/coupon/list` | GET | `/biz/member/coupon/list` |  | 营销活动 | 否 |
+| GET | `/biz/members` | GET | `/biz/members` |  | 会员 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
@@ -1058,6 +1245,7 @@
 | GET | `/biz/x/food/store/sales-restrictions` | GET | `/biz/x/food/store/sales-restrictions（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/store/stations` | GET | `/biz/x/food/store/stations（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/store/table-areas` | GET | `/biz/x/food/store/table-areas（建议）` |  | 餐饮 | 后端缺 |
+| POST | `/biz/member-code/resolve` | POST | `/biz/member-code/resolve` |  | 会员 | 否 |
 | POST | `/biz/order/full` | POST | `/biz/order/full（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/print/requests` | POST | `/biz/print/requests` |  | 打印与设备 | 否 |
 | POST | `/biz/store-order/cancel` | POST | `/biz/store-order/cancel（建议）` |  | 订单 | 后端缺 |
@@ -1075,13 +1263,12 @@
 | POST | `/biz/x/food/session/waiting/list` | POST | `/biz/x/food/session/waiting/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## F22 退菜申請（34 个接口，21 处要动）
+## F22 退菜申請（37 个接口，23 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
-| GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
@@ -1092,6 +1279,7 @@
 | GET | `/biz/x/commerce/store/resource-mappings` | GET | `/biz/x/commerce/store/resource-mappings（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/food/batch/custody-receipts` | GET | `/biz/x/food/batch/custody-receipts（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/business-return` | GET | `/biz/x/food/business-return（建议）` |  | 餐饮 | 后端缺 |
+| GET | `/biz/x/food/business-return/approval` | GET | `/biz/x/food/business-return/approval（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/check/lines` | GET | `/biz/x/food/check/lines（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/reservation` | GET | `/biz/x/food/reservation（建议）` |  | 餐饮 | 后端缺 |
 | GET | `/biz/x/food/store/batches` | GET | `/biz/x/food/store/batches（建议）` |  | 餐饮 | 后端缺 |
@@ -1103,24 +1291,26 @@
 | GET | `/biz/x/food/store/table-areas` | GET | `/biz/x/food/store/table-areas（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/order/full` | POST | `/biz/order/full（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+| POST | `/biz/x/food/batch/business-returns` | POST | `/biz/x/food/batch/business-returns（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/batch/custody-receipt/list` | POST | `/biz/x/food/batch/custody-receipt/list` |  | 餐饮 | 否 |
+| POST | `/biz/x/food/batch/get` | POST | `/biz/x/food/batch/get` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/batch/list` | POST | `/biz/x/food/batch/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/business-return/approve` | POST | `/biz/x/food/business-return/approve（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/check/get` | POST | `/biz/x/food/check/get` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/check/list` | POST | `/biz/x/food/check/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/return/kitchen` | POST | `/biz/x/food/return/kitchen（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/return/list` | POST | `/biz/x/food/return/list` |  | 餐饮 | 否 |
+| POST | `/biz/x/food/return/refund/retry` | POST | `/biz/x/food/return/refund/retry` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/return/reject` | POST | `/biz/x/food/return/reject` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/session/waiting/list` | POST | `/biz/x/food/session/waiting/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## F23 先付單（44 个接口，27 处要动）
+## F23 先付單（43 个接口，27 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
-| GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
@@ -1163,13 +1353,12 @@
 | POST | `/biz/x/food/task/urge` | POST | `/biz/x/food/task/urge（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/task/void` | POST | `/biz/x/food/task/void（建议）` |  | 餐饮 | 后端缺 |
 
-## F24 服務提醒（38 个接口，25 处要动）
+## F24 服務提醒（37 个接口，25 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
-| GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
@@ -1366,13 +1555,16 @@
 | POST | `/biz/x/food/task/urge` | POST | `/biz/x/food/task/urge（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/x/food/task/void` | POST | `/biz/x/food/task/void（建议）` |  | 餐饮 | 后端缺 |
 
-## F29 桌碼（3 个接口）
+## F29 桌碼（6 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 
 ## F30 點餐設定（7 个接口，2 处要动）
 
@@ -1494,10 +1686,12 @@
 | GET | `/biz/store/staff-roster` | GET | `/biz/store/staff-roster` |  | 员工与角色 | 否 |
 | GET | `/biz/stores/mine` | GET | `/biz/stores/mine` |  | 门店 | 否 |
 
-## H03 開班（7 个接口，1 处要动）
+## H03 開班（11 个接口，1 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/cash-shift/current` | GET | `/biz/cash-shift/current` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/get` | GET | `/biz/cash-shift/get` |  | 其他 | 否 |
 | GET | `/biz/merchant/payment` | GET | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
@@ -1505,8 +1699,10 @@
 | GET | `/biz/store/context` | GET | `/biz/store/context` |  | 门店 | 否 |
 | GET | `/biz/store/features` | GET | `/biz/store/features（建议）` |  | 门店 | 后端缺 |
 | GET | `/biz/stores/mine` | GET | `/biz/stores/mine` |  | 门店 | 否 |
+| POST | `/biz/cash-entry/create` | POST | `/biz/cash-entry/create` |  | 其他 | 否 |
+| POST | `/biz/cash-shift/open` | POST | `/biz/cash-shift/open` |  | 其他 | 否 |
 
-## H04 門店（28 个接口，4 处要动）
+## H04 門店（30 个接口，4 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1521,6 +1717,8 @@
 | GET | `/biz/invoice-setup/ranges` | GET | `/biz/invoice-setup/ranges` |  | 发票 | 否 |
 | GET | `/biz/invoice-setup/store-settings` | GET | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 | GET | `/biz/invoices` | GET | `/biz/invoices` |  | 发票 | 否 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/merchant/payment` | GET | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/message` | GET | `/biz/message` |  | 消息通知 | 否 |
 | GET | `/biz/message/unread-count` | GET | `/biz/message/unread-count` |  | 消息通知 | 否 |
@@ -1539,7 +1737,7 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/invoice-setup/store-settings` | PUT | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 
-## H04p 純收款門店（28 个接口，4 处要动）
+## H04p 純收款門店（30 个接口，4 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1554,6 +1752,8 @@
 | GET | `/biz/invoice-setup/ranges` | GET | `/biz/invoice-setup/ranges` |  | 发票 | 否 |
 | GET | `/biz/invoice-setup/store-settings` | GET | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 | GET | `/biz/invoices` | GET | `/biz/invoices` |  | 发票 | 否 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/merchant/payment` | GET | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/message` | GET | `/biz/message` |  | 消息通知 | 否 |
 | GET | `/biz/message/unread-count` | GET | `/biz/message/unread-count` |  | 消息通知 | 否 |
@@ -1572,7 +1772,7 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/invoice-setup/store-settings` | PUT | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 
-## H05 收銀・掃碼（51 个接口，19 处要动）
+## H05 收銀・掃碼（53 个接口，19 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1581,6 +1781,8 @@
 | GET | `/biz/goods` | GET | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/goods/inv-mode` | GET | `/biz/goods/inv-mode` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | GET | `/biz/inventory/balances` |  | 库存 | 否 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/my-spec-dims` | GET | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/payment/order` | GET | `/biz/payment/order（建议）` |  | 收款支付 | 后端缺 |
@@ -1590,14 +1792,15 @@
 | GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sku-identity/lookup` | GET | `/biz/sku-identity/lookup` |  | 规格与类目 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/provider/profiles` | GET | `/biz/x/commerce/provider/profiles（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/providers` | GET | `/biz/x/commerce/providers` |  | 渠道对接 | 否 |
@@ -1616,7 +1819,6 @@
 | GET | `/biz/x/food/store/table-areas` | GET | `/biz/x/food/store/table-areas（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/order/full` | POST | `/biz/order/full（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/register/hold-claims` | POST | `/biz/register/hold-claims` |  | 其他 | 否 |
-| POST | `/biz/register/hold-payments` | POST | `/biz/register/hold-payments` |  | 其他 | 否 |
 | POST | `/biz/register/hold-releases` | POST | `/biz/register/hold-releases` |  | 其他 | 否 |
 | POST | `/biz/register/holds` | POST | `/biz/register/holds` |  | 其他 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
@@ -1628,7 +1830,7 @@
 | POST | `/biz/x/food/session/waiting/list` | POST | `/biz/x/food/session/waiting/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## H05b 收銀・快速收款（51 个接口，19 处要动）
+## H05b 收銀・快速收款（53 个接口，19 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1637,6 +1839,8 @@
 | GET | `/biz/goods` | GET | `/biz/goods` |  | 商品 | 否 |
 | GET | `/biz/goods/inv-mode` | GET | `/biz/goods/inv-mode` |  | 商品 | 否 |
 | GET | `/biz/inventory/balances` | GET | `/biz/inventory/balances` |  | 库存 | 否 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/my-spec-dims` | GET | `/biz/my-spec-dims` |  | 规格与类目 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/payment/order` | GET | `/biz/payment/order（建议）` |  | 收款支付 | 后端缺 |
@@ -1646,14 +1850,15 @@
 | GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sku-identity/lookup` | GET | `/biz/sku-identity/lookup` |  | 规格与类目 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/appointment` | GET | `/biz/x/beauty/appointment` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/appointments` | GET | `/biz/x/beauty/appointments` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service` | GET | `/biz/x/beauty/service` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/service-definitions` | GET | `/biz/x/beauty/service-definitions` |  | 美业 | 否 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/appointment/list` | GET | `/biz/x/beauty/appointment/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-definition/list` | GET | `/biz/x/beauty/service-definition/list` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service/get` | GET | `/biz/x/beauty/service/get` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/provider/profiles` | GET | `/biz/x/commerce/provider/profiles（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/providers` | GET | `/biz/x/commerce/providers` |  | 渠道对接 | 否 |
@@ -1672,7 +1877,6 @@
 | GET | `/biz/x/food/store/table-areas` | GET | `/biz/x/food/store/table-areas（建议）` |  | 餐饮 | 后端缺 |
 | POST | `/biz/order/full` | POST | `/biz/order/full（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/register/hold-claims` | POST | `/biz/register/hold-claims` |  | 其他 | 否 |
-| POST | `/biz/register/hold-payments` | POST | `/biz/register/hold-payments` |  | 其他 | 否 |
 | POST | `/biz/register/hold-releases` | POST | `/biz/register/hold-releases` |  | 其他 | 否 |
 | POST | `/biz/register/holds` | POST | `/biz/register/holds` |  | 其他 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
@@ -1684,15 +1888,20 @@
 | POST | `/biz/x/food/session/waiting/list` | POST | `/biz/x/food/session/waiting/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## H06 選付款方式（3 个接口）
+## H06 選付款方式（8 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/store-order/quote/get` | GET | `/biz/store-order/quote/get` |  | 订单 | 否 |
+| POST | `/biz/register/hold-claims` | POST | `/biz/register/hold-claims` |  | 其他 | 否 |
+| POST | `/biz/register/hold-releases` | POST | `/biz/register/hold-releases` |  | 其他 | 否 |
+| POST | `/biz/store-order/quote/confirm` | POST | `/biz/store-order/quote/confirm` |  | 订单 | 否 |
+| POST | `/biz/store-order/quote/create` | POST | `/biz/store-order/quote/create` |  | 订单 | 否 |
 
-## H07 刷卡（16 个接口，5 处要动）
+## H07 刷卡（19 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1707,13 +1916,16 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/print/export` | GET | `/biz/print/export（建议）` |  | 打印与设备 | 后端缺 |
 | GET | `/biz/print/invoice/proof-history` | GET | `/biz/print/invoice/proof-history（建议）` |  | 发票 | 后端缺 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store-order` | GET | `/biz/store-order（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/invoice/documents` | POST | `/biz/invoice/documents（建议）` |  | 发票 | 后端缺 |
 | POST | `/biz/print/export/download-grants` | POST | `/biz/print/export/download-grants（建议）` |  | 打印与设备 | 后端缺 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | PUT | `/biz/invoice-setup/store-settings` | PUT | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 
-## H08b 顯示收款碼（13 个接口，3 处要动）
+## H08b 顯示收款碼（14 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1724,6 +1936,7 @@
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store-order` | GET | `/biz/store-order（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/order/delivery-completions` | POST | `/biz/order/delivery-completions` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/start` | POST | `/biz/order/delivery-task/start` |  | 履约与物流 | 否 |
 | POST | `/biz/payment/collection` | POST | `/biz/payment/collection` |  | 收款支付 | 否 |
 | POST | `/biz/payment/link/void` | POST | `/biz/payment/link/void（建议）` |  | 收款支付 | 后端缺 |
 | POST | `/biz/pickup/arrived` | POST | `/biz/pickup/arrived` |  | 履约与物流 | 否 |
@@ -1765,7 +1978,7 @@
 | POST | `/biz/store-orders` | POST | `/biz/store-orders` |  | 订单 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## H10 收款結果（52 个接口，27 处要动）
+## H10 收款結果（55 个接口，27 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1782,11 +1995,12 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/print/export` | GET | `/biz/print/export（建议）` |  | 打印与设备 | 后端缺 |
 | GET | `/biz/print/invoice/proof-history` | GET | `/biz/print/invoice/proof-history（建议）` |  | 发票 | 后端缺 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store-order` | GET | `/biz/store-order（建议）` |  | 订单 | 后端缺 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
-| GET | `/biz/x/beauty/work-order` | GET | `/biz/x/beauty/work-order` |  | 美业 | 否 |
 | GET | `/biz/x/beauty/work-order/bill` | GET | `/biz/x/beauty/work-order/bill` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/work-order/get` | GET | `/biz/x/beauty/work-order/get` |  | 美业 | 否 |
 | GET | `/biz/x/commerce/order/lines` | GET | `/biz/x/commerce/order/lines（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/provider/profiles` | GET | `/biz/x/commerce/provider/profiles（建议）` |  | 渠道对接 | 后端缺 |
 | GET | `/biz/x/commerce/providers` | GET | `/biz/x/commerce/providers` |  | 渠道对接 | 否 |
@@ -1811,8 +2025,10 @@
 | POST | `/biz/invoices` | POST | `/biz/invoices` |  | 发票 | 否 |
 | POST | `/biz/order/full` | POST | `/biz/order/full（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/print/export/download-grants` | POST | `/biz/print/export/download-grants（建议）` |  | 打印与设备 | 后端缺 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
-| POST | `/biz/x/beauty/work-order/service-submissions` | POST | `/biz/x/beauty/work-order/service-submissions` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-submission/create` | POST | `/biz/x/beauty/service-submission/create` |  | 美业 | 否 |
 | POST | `/biz/x/food/batch/custody-receipt/list` | POST | `/biz/x/food/batch/custody-receipt/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/batch/list` | POST | `/biz/x/food/batch/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/check/get` | POST | `/biz/x/food/check/get` |  | 餐饮 | 否 |
@@ -1822,7 +2038,7 @@
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 | PUT | `/biz/invoice-setup/store-settings` | PUT | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 
-## H11 訂單列表（21 个接口，9 处要动）
+## H11 訂單列表（24 个接口，9 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1836,6 +2052,7 @@
 | GET | `/biz/payment/order` | GET | `/biz/payment/order（建议）` |  | 收款支付 | 后端缺 |
 | GET | `/biz/payment/orders` | GET | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store-order` | GET | `/biz/store-order（建议）` |  | 订单 | 后端缺 |
 | GET | `/biz/store/context` | GET | `/biz/store/context` |  | 门店 | 否 |
@@ -1844,11 +2061,13 @@
 | GET | `/biz/stores/mine` | GET | `/biz/stores/mine` |  | 门店 | 否 |
 | POST | `/biz/payment/collection` | POST | `/biz/payment/collection` |  | 收款支付 | 否 |
 | POST | `/biz/payment/link/void` | POST | `/biz/payment/link/void（建议）` |  | 收款支付 | 后端缺 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | POST | `/biz/store-order/terminal-payment/list` | POST | `/biz/store-order/terminal-payment/list（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/store-orders/refunds/preview` | POST | `/biz/store-orders/refunds/preview` |  | 售后退款 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## H12 訂單詳情（14 个接口，7 处要动）
+## H12 訂單詳情（19 个接口，8 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1858,10 +2077,15 @@
 | GET | `/biz/payment/offline-records` | GET | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/order` | GET | `/biz/payment/order（建议）` |  | 收款支付 | 后端缺 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store-order` | GET | `/biz/store-order（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/payment/link/reissue` | POST | `/biz/payment/link/reissue（建议）` |  | 收款支付 | 后端缺 |
 | POST | `/biz/payment/link/void` | POST | `/biz/payment/link/void（建议）` |  | 收款支付 | 后端缺 |
+| POST | `/biz/payment/offline-records` | POST | `/biz/payment/offline-records` |  | 收款支付 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
+| POST | `/biz/store-order/cancel` | POST | `/biz/store-order/cancel（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/store-order/terminal-payment/list` | POST | `/biz/store-order/terminal-payment/list（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/store-orders/collections` | POST | `/biz/store-orders/collections` |  | 订单 | 否 |
 | POST | `/biz/store-orders/refunds/get` | POST | `/biz/store-orders/refunds/get` |  | 售后退款 | 否 |
@@ -1880,7 +2104,7 @@
 | POST | `/biz/payment/order/query` | POST | `/biz/payment/order/query（建议）` |  | 收款支付 | 后端缺 |
 | POST | `/biz/store-orders/refunds/preview` | POST | `/biz/store-orders/refunds/preview` |  | 售后退款 | 否 |
 
-## H13 退單・選商品（11 个接口，3 处要动）
+## H13 退單・選商品（14 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1889,14 +2113,17 @@
 | GET | `/biz/payment/offline-records` | GET | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/order` | GET | `/biz/payment/order（建议）` |  | 收款支付 | 后端缺 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | POST | `/biz/payment/offline-record/refund` | POST | `/biz/payment/offline-record/refund（建议）` |  | 售后退款 | 后端缺 |
 | POST | `/biz/payment/refund` | POST | `/biz/payment/refund` |  | 售后退款 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | POST | `/biz/store-orders/refunds` | POST | `/biz/store-orders/refunds` |  | 售后退款 | 否 |
 | POST | `/biz/store-orders/refunds/get` | POST | `/biz/store-orders/refunds/get` |  | 售后退款 | 否 |
 | POST | `/biz/store-orders/refunds/preview` | POST | `/biz/store-orders/refunds/preview` |  | 售后退款 | 否 |
 
-## H14 退款確認（11 个接口，3 处要动）
+## H14 退款確認（14 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1905,14 +2132,17 @@
 | GET | `/biz/payment/offline-records` | GET | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/order` | GET | `/biz/payment/order（建议）` |  | 收款支付 | 后端缺 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | POST | `/biz/payment/offline-record/refund` | POST | `/biz/payment/offline-record/refund（建议）` |  | 售后退款 | 后端缺 |
 | POST | `/biz/payment/refund` | POST | `/biz/payment/refund` |  | 售后退款 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | POST | `/biz/store-orders/refunds` | POST | `/biz/store-orders/refunds` |  | 售后退款 | 否 |
 | POST | `/biz/store-orders/refunds/get` | POST | `/biz/store-orders/refunds/get` |  | 售后退款 | 否 |
 | POST | `/biz/store-orders/refunds/preview` | POST | `/biz/store-orders/refunds/preview` |  | 售后退款 | 否 |
 
-## H15 店長授權（11 个接口，3 处要动）
+## H15 店長授權（14 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1921,14 +2151,17 @@
 | GET | `/biz/payment/offline-records` | GET | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/order` | GET | `/biz/payment/order（建议）` |  | 收款支付 | 后端缺 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | POST | `/biz/payment/offline-record/refund` | POST | `/biz/payment/offline-record/refund（建议）` |  | 售后退款 | 后端缺 |
 | POST | `/biz/payment/refund` | POST | `/biz/payment/refund` |  | 售后退款 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | POST | `/biz/store-orders/refunds` | POST | `/biz/store-orders/refunds` |  | 售后退款 | 否 |
 | POST | `/biz/store-orders/refunds/get` | POST | `/biz/store-orders/refunds/get` |  | 售后退款 | 否 |
 | POST | `/biz/store-orders/refunds/preview` | POST | `/biz/store-orders/refunds/preview` |  | 售后退款 | 否 |
 
-## H16 退款結果（11 个接口，3 处要动）
+## H16 退款結果（14 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1937,12 +2170,29 @@
 | GET | `/biz/payment/offline-records` | GET | `/biz/payment/offline-records` |  | 收款支付 | 否 |
 | GET | `/biz/payment/order` | GET | `/biz/payment/order（建议）` |  | 收款支付 | 后端缺 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | POST | `/biz/payment/offline-record/refund` | POST | `/biz/payment/offline-record/refund（建议）` |  | 售后退款 | 后端缺 |
 | POST | `/biz/payment/refund` | POST | `/biz/payment/refund` |  | 售后退款 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | POST | `/biz/store-orders/refunds` | POST | `/biz/store-orders/refunds` |  | 售后退款 | 否 |
 | POST | `/biz/store-orders/refunds/get` | POST | `/biz/store-orders/refunds/get` |  | 售后退款 | 否 |
 | POST | `/biz/store-orders/refunds/preview` | POST | `/biz/store-orders/refunds/preview` |  | 售后退款 | 否 |
+
+## H17 交班結帳（9 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/cash-entry/list` | GET | `/biz/cash-entry/list` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/current` | GET | `/biz/cash-shift/current` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/get` | GET | `/biz/cash-shift/get` |  | 其他 | 否 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| POST | `/biz/cash-entry/create` | POST | `/biz/cash-entry/create` |  | 其他 | 否 |
+| POST | `/biz/cash-shift/close` | POST | `/biz/cash-shift/close` |  | 其他 | 否 |
+| POST | `/biz/cash-shift/open` | POST | `/biz/cash-shift/open` |  | 其他 | 否 |
 
 ## I01 發票設定（21 个接口，2 处要动）
 
@@ -2033,17 +2283,16 @@
 | PUT | `/biz/invoice-setup/profile` | PUT | `/biz/invoice-setup/profile` |  | 发票 | 否 |
 | PUT | `/biz/invoice-setup/store-settings` | PUT | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 
-## I06 發票申請（5 个接口）
+## I06 發票申請（4 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/invoice-applications` | GET | `/biz/invoice-applications` |  | 发票 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
-| GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 
-## I07 發票申請詳情（11 个接口，5 处要动）
+## I07 發票申請詳情（10 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2053,7 +2302,6 @@
 | GET | `/biz/invoice-setup/profile` | GET | `/biz/invoice-setup/profile` |  | 发票 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
-| GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | POST | `/biz/invoice-application/issuances` | POST | `/biz/invoice-application/issuances（建议）` |  | 发票 | 后端缺 |
 | POST | `/biz/invoice-application/revisions` | POST | `/biz/invoice-application/revisions（建议）` |  | 发票 | 后端缺 |
@@ -2117,7 +2365,7 @@
 | POST | `/biz/inventory/adjust` | POST | `/biz/inventory/adjust` |  | 库存 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## J03 進貨收貨（35 个接口，14 处要动）
+## J03 進貨收貨（36 个接口，14 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2152,12 +2400,13 @@
 | POST | `/biz/inventory/transfer/void` | POST | `/biz/inventory/transfer/void（建议）` |  | 库存 | 后端缺 |
 | POST | `/biz/inventory/transfers` | POST | `/biz/inventory/transfers` |  | 库存 | 否 |
 | POST | `/biz/order/delivery-completions` | POST | `/biz/order/delivery-completions` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/start` | POST | `/biz/order/delivery-task/start` |  | 履约与物流 | 否 |
 | POST | `/biz/pickup/arrived` | POST | `/biz/pickup/arrived` |  | 履约与物流 | 否 |
 | POST | `/biz/review/replies` | POST | `/biz/review/replies` |  | 评价与客服 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/inventory/count/lines` | PUT | `/biz/inventory/count/lines（建议）` |  | 库存 | 后端缺 |
 
-## J04 收貨（35 个接口，14 处要动）
+## J04 收貨（36 个接口，14 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2192,12 +2441,13 @@
 | POST | `/biz/inventory/transfer/void` | POST | `/biz/inventory/transfer/void（建议）` |  | 库存 | 后端缺 |
 | POST | `/biz/inventory/transfers` | POST | `/biz/inventory/transfers` |  | 库存 | 否 |
 | POST | `/biz/order/delivery-completions` | POST | `/biz/order/delivery-completions` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/start` | POST | `/biz/order/delivery-task/start` |  | 履约与物流 | 否 |
 | POST | `/biz/pickup/arrived` | POST | `/biz/pickup/arrived` |  | 履约与物流 | 否 |
 | POST | `/biz/review/replies` | POST | `/biz/review/replies` |  | 评价与客服 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/inventory/count/lines` | PUT | `/biz/inventory/count/lines（建议）` |  | 库存 | 后端缺 |
 
-## J05 盤點單（35 个接口，14 处要动）
+## J05 盤點單（36 个接口，14 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2232,6 +2482,7 @@
 | POST | `/biz/inventory/transfer/void` | POST | `/biz/inventory/transfer/void（建议）` |  | 库存 | 后端缺 |
 | POST | `/biz/inventory/transfers` | POST | `/biz/inventory/transfers` |  | 库存 | 否 |
 | POST | `/biz/order/delivery-completions` | POST | `/biz/order/delivery-completions` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/start` | POST | `/biz/order/delivery-task/start` |  | 履约与物流 | 否 |
 | POST | `/biz/pickup/arrived` | POST | `/biz/pickup/arrived` |  | 履约与物流 | 否 |
 | POST | `/biz/review/replies` | POST | `/biz/review/replies` |  | 评价与客服 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
@@ -2253,7 +2504,7 @@
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## J07 調撥（35 个接口，14 处要动）
+## J07 調撥（36 个接口，14 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2288,12 +2539,13 @@
 | POST | `/biz/inventory/transfer/void` | POST | `/biz/inventory/transfer/void（建议）` |  | 库存 | 后端缺 |
 | POST | `/biz/inventory/transfers` | POST | `/biz/inventory/transfers` |  | 库存 | 否 |
 | POST | `/biz/order/delivery-completions` | POST | `/biz/order/delivery-completions` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/start` | POST | `/biz/order/delivery-task/start` |  | 履约与物流 | 否 |
 | POST | `/biz/pickup/arrived` | POST | `/biz/pickup/arrived` |  | 履约与物流 | 否 |
 | POST | `/biz/review/replies` | POST | `/biz/review/replies` |  | 评价与客服 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/inventory/count/lines` | PUT | `/biz/inventory/count/lines（建议）` |  | 库存 | 后端缺 |
 
-## J08 調撥單（35 个接口，14 处要动）
+## J08 調撥單（36 个接口，14 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2328,12 +2580,13 @@
 | POST | `/biz/inventory/transfer/void` | POST | `/biz/inventory/transfer/void（建议）` |  | 库存 | 后端缺 |
 | POST | `/biz/inventory/transfers` | POST | `/biz/inventory/transfers` |  | 库存 | 否 |
 | POST | `/biz/order/delivery-completions` | POST | `/biz/order/delivery-completions` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/start` | POST | `/biz/order/delivery-task/start` |  | 履约与物流 | 否 |
 | POST | `/biz/pickup/arrived` | POST | `/biz/pickup/arrived` |  | 履约与物流 | 否 |
 | POST | `/biz/review/replies` | POST | `/biz/review/replies` |  | 评价与客服 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/inventory/count/lines` | PUT | `/biz/inventory/count/lines（建议）` |  | 库存 | 后端缺 |
 
-## J09 退貨給供應商（35 个接口，14 处要动）
+## J09 退貨給供應商（36 个接口，14 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2368,6 +2621,7 @@
 | POST | `/biz/inventory/transfer/void` | POST | `/biz/inventory/transfer/void（建议）` |  | 库存 | 后端缺 |
 | POST | `/biz/inventory/transfers` | POST | `/biz/inventory/transfers` |  | 库存 | 否 |
 | POST | `/biz/order/delivery-completions` | POST | `/biz/order/delivery-completions` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/start` | POST | `/biz/order/delivery-task/start` |  | 履约与物流 | 否 |
 | POST | `/biz/pickup/arrived` | POST | `/biz/pickup/arrived` |  | 履约与物流 | 否 |
 | POST | `/biz/review/replies` | POST | `/biz/review/replies` |  | 评价与客服 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
@@ -2432,6 +2686,17 @@
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+
+## K04 小票版面（6 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 
 ## L01 方案（11 个接口，4 处要动）
 
@@ -2601,24 +2866,25 @@
 | PUT | `/biz/auth/pos-pin` | POST | `/biz/auth/pos-pin/update` |  | 登录与身分 | 是·后端已上线 |
 | PUT | `/biz/auth/pos-pin/policy` | POST | `/biz/auth/pos-pin/policy/update` |  | 登录与身分 | 是·后端已上线 |
 
-## M14 我的（14 个接口）
+## M14 我的（15 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
-| GET | `/biz/x/beauty/work-order/my-tasks` | GET | `/biz/x/beauty/work-order/my-tasks` |  | 美业 | 否 |
+| GET | `/biz/x/beauty/service-task/mine` | GET | `/biz/x/beauty/service-task/mine` |  | 美业 | 否 |
 | POST | `/biz/order/delivery-completions` | POST | `/biz/order/delivery-completions` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/start` | POST | `/biz/order/delivery-task/start` |  | 履约与物流 | 否 |
 | POST | `/biz/pickup/arrived` | POST | `/biz/pickup/arrived` |  | 履约与物流 | 否 |
 | POST | `/biz/pickup/verify` | POST | `/biz/pickup/verify` |  | 履约与物流 | 否 |
 | POST | `/biz/review/replies` | POST | `/biz/review/replies` |  | 评价与客服 | 否 |
 | POST | `/biz/staff/password-target` | POST | `/biz/staff/password-target` |  | 员工与角色 | 否 |
 | POST | `/biz/staff/temp-password` | POST | `/biz/staff/temp-password` |  | 员工与角色 | 否 |
-| POST | `/biz/x/beauty/work-order/step-completions` | POST | `/biz/x/beauty/work-order/step-completions` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/work-order/task-completions` | POST | `/biz/x/beauty/work-order/task-completions` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/work-order/task-pauses` | POST | `/biz/x/beauty/work-order/task-pauses` |  | 美业 | 否 |
-| POST | `/biz/x/beauty/work-order/task-starts` | POST | `/biz/x/beauty/work-order/task-starts` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-task/complete` | POST | `/biz/x/beauty/service-task/complete` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-task/pause` | POST | `/biz/x/beauty/service-task/pause` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-task/start` | POST | `/biz/x/beauty/service-task/start` |  | 美业 | 否 |
+| POST | `/biz/x/beauty/service-task/step/complete` | POST | `/biz/x/beauty/service-task/step/complete` |  | 美业 | 否 |
 
 ## O01 無單據退貨（17 个接口，4 处要动）
 
@@ -2689,20 +2955,37 @@
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## O07 線上訂單詳情（10 个接口，6 处要动）
+## O07 線上訂單詳情（15 个接口，7 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-task/courier/list` | GET | `/biz/order/delivery-task/courier/list` |  | 履约与物流 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/order/full` | GET | `/biz/order/full（建议）` |  | 订单 | 后端缺 |
+| GET | `/biz/order/store-delivery-task/list` | GET | `/biz/order/store-delivery-task/list` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/order/confirm-offline-pay` | POST | `/biz/order/confirm-offline-pay（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/order/delivered` | POST | `/biz/order/delivered（建议）` |  | 订单 | 后端缺 |
+| POST | `/biz/order/delivery-task/assign` | POST | `/biz/order/delivery-task/assign` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/cancel` | POST | `/biz/order/delivery-task/cancel` |  | 履约与物流 | 否 |
 | POST | `/biz/order/prepare` | POST | `/biz/order/prepare（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/order/ship` | POST | `/biz/order/ship（建议）` |  | 订单 | 后端缺 |
 | POST | `/biz/pickup/verify` | POST | `/biz/pickup/verify` |  | 履约与物流 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+
+## O08 配送任務（7 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-task/courier/list` | GET | `/biz/order/delivery-task/courier/list` |  | 履约与物流 | 否 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/order/store-delivery-task/list` | GET | `/biz/order/store-delivery-task/list` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| POST | `/biz/order/delivery-task/assign` | POST | `/biz/order/delivery-task/assign` |  | 履约与物流 | 否 |
+| POST | `/biz/order/delivery-task/cancel` | POST | `/biz/order/delivery-task/cancel` |  | 履约与物流 | 否 |
 
 ## OpeningPlanRoute （路由，未標頁面編號）（5 个接口，1 处要动）
 
@@ -2754,7 +3037,7 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 
-## Q01 營業報表（14 个接口，2 处要动）
+## Q01 營業報表（15 个接口，2 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2768,12 +3051,13 @@
 | GET | `/biz/payment/orders` | GET | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
+| GET | `/biz/report/daily` | GET | `/biz/report/daily` |  | 报表 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## Q02 商品排行（14 个接口，2 处要动）
+## Q02 商品排行（15 个接口，2 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2787,6 +3071,7 @@
 | GET | `/biz/payment/orders` | GET | `/biz/payment/orders` |  | 收款支付 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
+| GET | `/biz/report/goods` | GET | `/biz/report/goods` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
@@ -2888,7 +3173,7 @@
 |---|---|---|---|---|---|---|
 | GET | `/common/app/version` | GET | `/common/app/version` |  | 系统 | 否 |
 
-## SYS-OTHER 未歸屬（沒有頁面或系統資源追到）（40 个接口，18 处要动）
+## SYS-OTHER 未歸屬（沒有頁面或系統資源追到）（41 个接口，18 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -2902,6 +3187,7 @@
 | GET | `/biz/print/simulations` | GET | `/biz/print/simulations` |  | 打印与设备 | 否 |
 | GET | `/biz/role-template/diff` | GET | `/biz/role-template/diff` |  | 员工与角色 | 否 |
 | GET | `/biz/role-templates` | GET | `/biz/role-templates` |  | 员工与角色 | 否 |
+| GET | `/biz/x/beauty/day-overview/get` | GET | `/biz/x/beauty/day-overview/get` |  | 美业 | 否 |
 | POST | `/biz/auth/manager-grants/offline` | POST | `/biz/auth/manager-grants/offline` |  | 登录与身分 | 否 |
 | POST | `/biz/auth/pos-pin/recovery/challenge/verify` | POST | `/biz/auth/pos-pin/recovery/challenge/verify（建议）` |  | 登录与身分 | 后端缺 |
 | POST | `/biz/auth/pos-pin/recovery/challenges` | POST | `/biz/auth/pos-pin/recovery/challenges` |  | 登录与身分 | 否 |
@@ -2986,10 +3272,16 @@
 | GET | `/biz/store/snapshots/dine-menu` | GET | `/biz/store/snapshots/dine-menu` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/members` | GET | `/biz/store/snapshots/members` |  | 会员 | 否 |
 
-## SYS-SYNC 背景補傳（離線單據、補開發票、沽清）（23 个接口，2 处要动）
+## SYS-SYNC 背景補傳（離線單據、補開發票、沽清）（40 个接口，2 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/cash-entry/list` | GET | `/biz/cash-entry/list` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/current` | GET | `/biz/cash-shift/current` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/get` | GET | `/biz/cash-shift/get` |  | 其他 | 否 |
+| GET | `/biz/cash-shift/list` | GET | `/biz/cash-shift/list` |  | 其他 | 否 |
+| GET | `/biz/day-close/get` | GET | `/biz/day-close/get` |  | 其他 | 否 |
+| GET | `/biz/day-close/list` | GET | `/biz/day-close/list` |  | 其他 | 否 |
 | GET | `/biz/invoice-channel-accounts` | GET | `/biz/invoice-channel-accounts` |  | 发票 | 否 |
 | GET | `/biz/invoice-channel-routes` | GET | `/biz/invoice-channel-routes` |  | 发票 | 否 |
 | GET | `/biz/invoice-setup/profile` | GET | `/biz/invoice-setup/profile` |  | 发票 | 否 |
@@ -2999,15 +3291,26 @@
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/payment/shift-cash` | GET | `/biz/payment/shift-cash` |  | 收款支付 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
+| GET | `/biz/report/daily` | GET | `/biz/report/daily` |  | 报表 | 否 |
+| GET | `/biz/report/goods` | GET | `/biz/report/goods` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/snapshots/beauty-products` | GET | `/biz/store/snapshots/beauty-products` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/beauty-services` | GET | `/biz/store/snapshots/beauty-services` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/dine-menu` | GET | `/biz/store/snapshots/dine-menu` |  | 门店 | 否 |
 | GET | `/biz/store/snapshots/members` | GET | `/biz/store/snapshots/members` |  | 会员 | 否 |
+| POST | `/biz/cash-count/create` | POST | `/biz/cash-count/create` |  | 其他 | 否 |
+| POST | `/biz/cash-entry/create` | POST | `/biz/cash-entry/create` |  | 其他 | 否 |
+| POST | `/biz/cash-shift/close` | POST | `/biz/cash-shift/close` |  | 其他 | 否 |
+| POST | `/biz/cash-shift/open` | POST | `/biz/cash-shift/open` |  | 其他 | 否 |
+| POST | `/biz/day-close/create` | POST | `/biz/day-close/create` |  | 其他 | 否 |
 | POST | `/biz/invoices` | POST | `/biz/invoices` |  | 发票 | 否 |
 | POST | `/biz/members` | POST | `/biz/members` |  | 会员 | 否 |
 | POST | `/biz/number/segment/allocate` | POST | `/biz/number/segment/allocate` |  | 其他 | 否 |
 | POST | `/biz/payment/offline-records` | POST | `/biz/payment/offline-records` |  | 收款支付 | 否 |
+| POST | `/biz/print/ticket/local/report` | POST | `/biz/print/ticket/local/report` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | POST | `/biz/store-orders/offline-import` | POST | `/biz/store-orders/offline-import` |  | 订单 | 否 |
 | POST | `/biz/store-orders/refunds` | POST | `/biz/store-orders/refunds` |  | 售后退款 | 否 |
 | POST | `/biz/store/offline-sale` | POST | `/biz/store/offline-sale（建议）` |  | 门店 | 后端缺 |
@@ -3029,7 +3332,7 @@
 | POST | `/biz/member-reach/plan` | POST | `/biz/member-reach/plan` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## T02 活動詳情（13 个接口，5 处要动）
+## T02 活動詳情（14 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -3041,6 +3344,7 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/activities` | POST | `/biz/activities` |  | 营销活动 | 否 |
 | POST | `/biz/coupon/issue` | POST | `/biz/coupon/issue（建议）` |  | 营销活动 | 后端缺 |
 | POST | `/biz/member-reach/plan` | POST | `/biz/member-reach/plan` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
@@ -3110,7 +3414,7 @@
 | POST | `/biz/member-reach/plan` | POST | `/biz/member-reach/plan` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## T07 推送活動（11 个接口，2 处要动）
+## T07 推送活動（12 个接口，2 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -3123,15 +3427,19 @@
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/member-reach/plan` | POST | `/biz/member-reach/plan` |  | 会员 | 否 |
+| POST | `/biz/member-reach/schedule` | POST | `/biz/member-reach/schedule` |  | 预约与排班 | 否 |
 | POST | `/biz/member-reach/send` | POST | `/biz/member-reach/send` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## T08 券核銷紀錄（7 个接口，2 处要动）
+## T08 券核銷紀錄（10 个接口，2 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/activities` | GET | `/biz/activities` |  | 营销活动 | 否 |
+| GET | `/biz/coupon/usage/list` | GET | `/biz/coupon/usage/list` |  | 营销活动 | 否 |
 | GET | `/biz/coupons` | GET | `/biz/coupons` |  | 营销活动 | 否 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
@@ -3156,16 +3464,57 @@
 | POST | `/biz/pickup/verify` | POST | `/biz/pickup/verify` |  | 履约与物流 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## T10 活動成效（7 个接口，2 处要动）
+## T10 活動成效（10 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/activities` | GET | `/biz/activities` |  | 营销活动 | 否 |
+| GET | `/biz/activity/effect` | GET | `/biz/activity/effect（建议）` |  | 营销活动 | 后端缺 |
 | GET | `/biz/coupons` | GET | `/biz/coupons` |  | 营销活动 | 否 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+
+## T11 核銷兌換券（7 个接口，3 处要动）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/coupon-redeem` | GET | `/biz/coupon-redeem（建议）` |  | 营销活动 | 后端缺 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/coupon-redeem` | POST | `/biz/coupon-redeem` |  | 营销活动 | 否 |
+| POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+
+## T12 推送紀錄（6 个接口，2 处要动）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/member-reach/task` | GET | `/biz/member-reach/task` |  | 会员 | 否 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+
+## T13 推送詳情（10 个接口，4 处要动）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/member-reach/task/detail` | GET | `/biz/member-reach/task/detail（建议）` |  | 会员 | 后端缺 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/member-reach/task/cancel` | POST | `/biz/member-reach/task/cancel（建议）` |  | 会员 | 后端缺 |
+| POST | `/biz/member-segments` | POST | `/biz/member-segments` |  | 会员 | 否 |
+| POST | `/biz/members/tags/batch` | POST | `/biz/members/tags/batch` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
 ## U01 員工與權限（6 个接口）
@@ -3259,7 +3608,7 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 
-## V01 會員列表（9 个接口，3 处要动）
+## V01 會員列表（12 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -3267,13 +3616,16 @@
 | GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
 | GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/members` | GET | `/biz/members` |  | 会员 | 否 |
+| GET | `/biz/members/stats` | GET | `/biz/members/stats` |  | 会员 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/member-code/resolve` | POST | `/biz/member-code/resolve` |  | 会员 | 否 |
+| POST | `/biz/members/tags/batch` | POST | `/biz/members/tags/batch` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## V02 會員詳情（10 个接口，4 处要动）
+## V02 會員詳情（11 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -3285,6 +3637,7 @@
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/coupon/issue` | POST | `/biz/coupon/issue（建议）` |  | 营销活动 | 后端缺 |
+| POST | `/biz/member/update` | POST | `/biz/member/update（建议）` |  | 会员 | 后端缺 |
 | POST | `/biz/members/tags` | POST | `/biz/members/tags` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
@@ -3313,11 +3666,12 @@
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## V05 標籤管理（10 个接口，5 处要动）
+## V05 標籤管理（11 个接口，6 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/member` | GET | `/biz/member（建议）` |  | 会员 | 后端缺 |
+| GET | `/biz/member-tag/usage` | GET | `/biz/member-tag/usage（建议）` |  | 会员 | 后端缺 |
 | GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
@@ -3328,11 +3682,12 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/member-tag` | PUT | `/biz/member-tag（建议）` |  | 会员 | 后端缺 |
 
-## V06 會員消費紀錄（6 个接口，3 处要动）
+## V06 會員消費紀錄（7 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/member` | GET | `/biz/member（建议）` |  | 会员 | 后端缺 |
+| GET | `/biz/member/order/list` | GET | `/biz/member/order/list` |  | 订单 | 否 |
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
@@ -3398,10 +3753,11 @@
 | POST | `/biz/member-segments/preview` | POST | `/biz/member-segments/preview` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## V12 人群詳情（10 个接口，4 处要动）
+## V12 人群詳情（12 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
+| GET | `/biz/member` | GET | `/biz/member（建议）` |  | 会员 | 后端缺 |
 | GET | `/biz/member-segment` | GET | `/biz/member-segment（建议）` |  | 会员 | 后端缺 |
 | GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
 | GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
@@ -3411,9 +3767,36 @@
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/member-segment/remove` | POST | `/biz/member-segment/remove（建议）` |  | 会员 | 后端缺 |
 | POST | `/biz/member-segments` | POST | `/biz/member-segments` |  | 会员 | 否 |
+| POST | `/biz/members/tags/batch` | POST | `/biz/members/tags/batch` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## W00 商品（31 个接口，3 处要动）
+## V13 會員設定（8 个接口，2 处要动）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/member-settings` | GET | `/biz/member-settings` |  | 会员 | 否 |
+| GET | `/biz/members/stats` | GET | `/biz/members/stats` |  | 会员 | 否 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/member-settings/update` | POST | `/biz/member-settings/update` |  | 会员 | 否 |
+| POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+
+## V14 會員等級規則（8 个接口，2 处要动）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/member-grade/get` | GET | `/biz/member-grade/get` |  | 会员 | 否 |
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
+| POST | `/biz/member-grade/publish` | POST | `/biz/member-grade/publish` |  | 会员 | 否 |
+| POST | `/biz/member-grade/stop` | POST | `/biz/member-grade/stop` |  | 会员 | 否 |
+| POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+
+## W00 商品（33 个接口，3 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -3430,6 +3813,8 @@
 | GET | `/biz/invoice-setup/ranges` | GET | `/biz/invoice-setup/ranges` |  | 发票 | 否 |
 | GET | `/biz/invoice-setup/store-settings` | GET | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 | GET | `/biz/invoices` | GET | `/biz/invoices` |  | 发票 | 否 |
+| GET | `/biz/member-segments` | GET | `/biz/member-segments` |  | 会员 | 否 |
+| GET | `/biz/member-tags` | GET | `/biz/member-tags` |  | 会员 | 否 |
 | GET | `/biz/merchant/payment` | GET | `/biz/merchant/payment` |  | 收款支付 | 否 |
 | GET | `/biz/message` | GET | `/biz/message` |  | 消息通知 | 否 |
 | GET | `/biz/message/unread-count` | GET | `/biz/message/unread-count` |  | 消息通知 | 否 |
@@ -3740,15 +4125,18 @@
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | PUT | `/biz/payment/store-method` | PUT | `/biz/payment/store-method` |  | 收款支付 | 否 |
 
-## Y14 門店設定（7 个接口）
+## Y14 門店設定（10 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/print/ticket/list` | GET | `/biz/print/ticket/list` |  | 打印与设备 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
 | GET | `/biz/store` | GET | `/biz/store` |  | 门店 | 否 |
 | GET | `/biz/store/list` | GET | `/biz/store/list` |  | 门店 | 否 |
+| POST | `/biz/print/ticket/print` | POST | `/biz/print/ticket/print` |  | 打印与设备 | 否 |
+| POST | `/biz/print/ticket/reprint` | POST | `/biz/print/ticket/reprint` |  | 打印与设备 | 否 |
 | POST | `/biz/store/rename` | POST | `/biz/store/rename` |  | 门店 | 否 |
 | POST | `/biz/store/slug` | POST | `/biz/store/slug` |  | 门店 | 否 |
 

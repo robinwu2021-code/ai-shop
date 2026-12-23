@@ -29,9 +29,9 @@ die() { printf '  %-10s FAIL %s\n' "$1" "$2" >&2; exit 1; }
 echo "store=$STORE sku=$SKU base=$BASE"
 
 # 1. 预约策略（只接受 PREPAID_SINGLE；到店不收款不是策略模式，而是预约本身不建支付单）
-r=$(api GET /biz/x/beauty/store-policies)
+r=$(api GET /biz/x/beauty/store-policy)
 if [ "$(echo "$r" | js 'print(d["code"])')" = 10404 ]; then
-  r=$(api POST /biz/x/beauty/store-policies/versions \
+  r=$(api POST /biz/x/beauty/store-policy/publish \
     "{\"expectedRevision\":0,\"validFrom\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"policy\":{\"bookingAheadDays\":30,\"cancelRule\":{\"freeCancelBeforeMinutes\":0,\"allowCustomerCancel\":true},\"allowedModes\":[\"PREPAID_SINGLE\"]}}" \
     "$K-policy-v1")
   echo "$r" | js 'sys.exit(0 if d["code"]==0 else 1)' || die policy "$r"
@@ -42,7 +42,7 @@ else
 fi
 
 # 2. 服务商品与已发布的服务定义（商品本身要先在商品端建好、上架、审核通过；这里不造商品）
-r=$(api GET "/biz/x/beauty/service?skuNo=$SKU&storeNo=$STORE")
+r=$(api GET "/biz/x/beauty/service/get?skuNo=$SKU&storeNo=$STORE")
 echo "$r" | js 'sys.exit(0 if d["code"]==0 else 1)' || die service "$r  (10404: 商品没上架/未审核/SKU 的 market 与 SHOP_DEFAULT_MARKET 不一致，或服务定义没发布)"
 GOODS=$(echo "$r" | js 'print(d["data"]["service"]["goodsNo"])')
 ok service "$GOODS def v$(echo "$r" | js 'print(d["data"]["service"]["definitionVersionNo"])')"
@@ -89,6 +89,6 @@ else
 fi
 
 # 验收：真实可约时段（一次最多查 1 天）
-r=$(api POST /biz/x/beauty/availability/queries "{\"storeNo\":\"$STORE\",\"items\":[{\"skuNo\":\"$SKU\",\"qty\":1}],\"from\":\"${DAY}T00:00:00Z\",\"to\":\"${DAY}T23:55:00Z\"}")
+r=$(api POST /biz/x/beauty/availability/list "{\"storeNo\":\"$STORE\",\"items\":[{\"skuNo\":\"$SKU\",\"qty\":1}],\"from\":\"${DAY}T00:00:00Z\",\"to\":\"${DAY}T23:55:00Z\"}")
 echo "$r" | js 'sys.exit(0 if d["code"]==0 else 1)' || die slots "$r"
 ok slots "$DAY: $(echo "$r" | js 'c=d["data"]["candidates"];print(len(c),"candidates", (c[0]["startAt"]+" .. "+c[-1]["startAt"]) if c else "(none: weekend or outside window?)")')"

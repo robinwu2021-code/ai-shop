@@ -79,8 +79,8 @@ public class BizWorkOrderController {
         this.directories = directories;
     }
 
-    /** 工单详情：{@code GET /work-order?workOrderNo=}。 */
-    @GetMapping("/work-order")
+    /** 工单详情：{@code GET /work-order/get?workOrderNo=}。 */
+    @GetMapping("/work-order/get")
     public WorkOrderDetailVO getWorkOrder(
             @RequestParam @NotBlank @Size(max = 32) String workOrderNo,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
@@ -90,7 +90,7 @@ public class BizWorkOrderController {
     }
 
     /** 提交服务：body {@code {workOrderNo, expectedRevision, expectedScopeRevision, …}}。 */
-    @PostMapping("/work-order/service-submissions")
+    @PostMapping("/service-submission/create")
     public ServiceSubmissionVO submitServices(
             @Valid @RequestBody WorkOrderTarget<SubmitServicesReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -99,7 +99,7 @@ public class BizWorkOrderController {
         return submit(req.getWorkOrderNo(), req.getBody(), idempotencyKey, requestedStore);
     }
 
-    @GetMapping("/work-order/my-tasks")
+    @GetMapping("/service-task/mine")
     public List<ServiceTaskWorkflowService.MyTask> myTasks(
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
@@ -108,7 +108,7 @@ public class BizWorkOrderController {
     }
 
     /** 开工或恢复（本人任务）：body {@code {workOrderNo, taskNo, expectedVersion}}。 */
-    @PostMapping("/work-order/task-starts")
+    @PostMapping("/service-task/start")
     public WorkOrderDetailVO startTask(
             @Valid @RequestBody WorkOrderTaskTarget<ServiceTaskActionReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -120,7 +120,7 @@ public class BizWorkOrderController {
     }
 
     /** 暂停（本人任务，不释放资源占用）：body {@code {workOrderNo, taskNo, expectedVersion}}。 */
-    @PostMapping("/work-order/task-pauses")
+    @PostMapping("/service-task/pause")
     public WorkOrderDetailVO pauseTask(
             @Valid @RequestBody WorkOrderTaskTarget<ServiceTaskActionReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -132,7 +132,7 @@ public class BizWorkOrderController {
     }
 
     /** 完成一步（本人任务）：body {@code {workOrderNo, taskNo, stepNo, expectedVersion, result}}。 */
-    @PostMapping("/work-order/step-completions")
+    @PostMapping("/service-task/step/complete")
     public WorkOrderDetailVO completeStep(
             @Valid @RequestBody WorkOrderTaskTarget<CompleteServiceStepReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -144,7 +144,7 @@ public class BizWorkOrderController {
     }
 
     /** 完工（本人任务，全部步骤完成后）：body {@code {workOrderNo, taskNo, expectedVersion}}。 */
-    @PostMapping("/work-order/task-completions")
+    @PostMapping("/service-task/complete")
     public WorkOrderDetailVO completeTask(
             @Valid @RequestBody WorkOrderTaskTarget<ServiceTaskActionReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)
@@ -217,7 +217,7 @@ public class BizWorkOrderController {
     }
 
     /** 关单（与建单同一权限）：body {@code {workOrderNo, expectedVersion}}。 */
-    @PostMapping("/work-order/closures")
+    @PostMapping("/work-order/close")
     public WorkOrderDetailVO closeWorkOrder(
             @Valid @RequestBody WorkOrderTarget<CloseWorkOrderReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)

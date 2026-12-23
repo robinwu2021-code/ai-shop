@@ -52,18 +52,18 @@ class BeautyBookingIngressTest {
         var mvc = MockMvcBuilders.standaloneSetup(new MpAppointmentController(
                 beans.getBeanProvider(AppointmentService.class))).setControllerAdvice(new
                         GlobalExceptionHandler()).build();
-        mvc.perform(get("/mp/x/beauty/appointments")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/mp/x/beauty/appointment/list")).andExpect(status().isUnauthorized());
         verifyNoInteractions(appointments);
         for (LoginUser user : List.of(LoginUser.merchant("M", "m"), LoginUser.merchantByUser("B", "b"))) {
             DelegatedIdentityContext.call(identity(user), () -> {
-                try { mvc.perform(get("/mp/x/beauty/appointments")).andExpect(jsonPath("$.code").value(10403)); }
+                try { mvc.perform(get("/mp/x/beauty/appointment/list")).andExpect(jsonPath("$.code").value(10403)); }
                 catch (Exception e) { throw new RuntimeException(e); }
                 return null;
             });
         }
         verifyNoInteractions(appointments);
         DelegatedIdentityContext.call(identity(LoginUser.consumer("C", "c")), () -> {
-            try { mvc.perform(get("/mp/x/beauty/appointments").param("userNo", "VICTIM"))
+            try { mvc.perform(get("/mp/x/beauty/appointment/list").param("userNo", "VICTIM"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.records").isEmpty()); }
             catch (Exception e) { throw new RuntimeException(e); }
             return null;
@@ -82,7 +82,7 @@ class BeautyBookingIngressTest {
         var mvc = MockMvcBuilders.standaloneSetup(new MpAppointmentController(
                 beans.getBeanProvider(AppointmentService.class))).setControllerAdvice(new
                         GlobalExceptionHandler()).build();
-        String path = "/mp/x/beauty/appointment/payments";
+        String path = "/mp/x/beauty/appointment/pay";
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).contentType("application/json").content("{\"appointmentNo\":\"BTAP1\"}")
                 .header("Idempotency-Key", "K1")).andExpect(status().isUnauthorized());
         DelegatedIdentityContext.call(identity(LoginUser.merchant("M", "m")), () -> {
@@ -109,7 +109,7 @@ class BeautyBookingIngressTest {
         beans.registerSingleton("availability", availability);
         var mvc = MockMvcBuilders.standaloneSetup(new MpAvailabilityController(
                 beans.getBeanProvider(AppointmentAvailabilityService.class))).build();
-        mvc.perform(post("/mp/x/beauty/availability/queries").contentType("application/json").content(
+        mvc.perform(post("/mp/x/beauty/availability/list").contentType("application/json").content(
                 "{\"storeNo\":\"S\",\"items\":[{\"skuNo\":\"SKU\",\"qty\":1}],"
                 + "\"from\":\"2026-10-22T10:00:00Z\",\"to\":\"2026-10-22T11:00:00Z\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.complete").value(false));
@@ -133,10 +133,10 @@ class BeautyBookingIngressTest {
         try {
             DelegatedIdentityContext.call(identity(LoginUser.merchantByUser("U", "u")), () -> {
                 try {
-                    mvc.perform(get("/biz/x/beauty/operation").param("operationNo", "O")
+                    mvc.perform(get("/biz/x/beauty/operation/get").param("operationNo", "O")
                                     .header("X-Store-No", "FOREIGN"))
                             .andExpect(jsonPath("$.code").value(10403));
-                    mvc.perform(get("/biz/x/beauty/operation").param("operationNo", "O")
+                    mvc.perform(get("/biz/x/beauty/operation/get").param("operationNo", "O")
                                     .header("X-Store-No", "S"))
                             .andExpect(jsonPath("$.operationNo").value("O"));
                 } catch (Exception e) { throw new RuntimeException(e); }
@@ -199,13 +199,13 @@ class BeautyBookingIngressTest {
     }
     private MockHttpServletRequestBuilder bookingBizRequest(String ingress) {
         if (ingress.equals("availability")) {
-            return post("/biz/x/beauty/availability/queries").contentType("application/json").content(
+            return post("/biz/x/beauty/availability/list").contentType("application/json").content(
                     "{\"storeNo\":\"S\",\"items\":[{\"skuNo\":\"SKU\",\"qty\":1}],"
                     + "\"from\":\"2026-10-22T10:00:00Z\",\"to\":\"2026-10-22T11:00:00Z\"}");
         }
         return ingress.equals("operations")
-                ? get("/biz/x/beauty/operation").param("operationNo", "O")
-                : get("/biz/x/beauty/appointments");
+                ? get("/biz/x/beauty/operation/get").param("operationNo", "O")
+                : get("/biz/x/beauty/appointment/list");
     }
     private DelegatedIdentity identity(LoginUser u) {
         return new DelegatedIdentity(u.tenantNo(), u.realm().name(), u.subjectKind().name(), u.userNo());

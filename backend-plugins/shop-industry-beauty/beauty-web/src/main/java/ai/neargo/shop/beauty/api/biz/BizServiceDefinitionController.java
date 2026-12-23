@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
-@RequestMapping("/biz/x/beauty/service-definitions")
+@RequestMapping("/biz/x/beauty/service-definition")
 public class BizServiceDefinitionController {
     private final ObjectProvider<ServiceDefinitionService> services;
     private final ObjectProvider<StoreDirectoryPort> directories;
@@ -44,7 +44,7 @@ public class BizServiceDefinitionController {
     }
 
     /** Reading settings reuses the platform store-settings permission and grants no trading authority. */
-    @GetMapping
+    @GetMapping("/list")
     @PreAuthorize("@perm.canBiz('biz:store')")
     public PageData<ServiceDefinitionVO> listDefinitions(@Valid @ModelAttribute ServiceDefinitionQuery query,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
@@ -54,7 +54,7 @@ public class BizServiceDefinitionController {
     }
 
     /** Durable keys and current head revisions protect publication from retries and concurrent edits. */
-    @PostMapping("/versions")
+    @PostMapping("/publish")
     @PreAuthorize("@perm.canBiz('biz:store')")
     public ServiceDefinitionVersionVO publishDefinitionVersion(
             @Valid @RequestBody PublishServiceDefinitionVersionReq req,
