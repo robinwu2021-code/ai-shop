@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -22,7 +23,7 @@ import ai.neargo.shop.food.dto.MenuSourceContracts.Query;
 import ai.neargo.shop.food.dto.ModifierComponentInput;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.RepublishConfigReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
@@ -113,7 +114,7 @@ class CatalogCurrencyBusinessTest {
         }
     }
 
-    static ModifierServiceImpl modifiers(AssertableApplicationContext c, Sources source, ActionLogMapper actions) {
+    static ModifierServiceImpl modifiers(AssertableApplicationContext c, Sources source, ConfigReceipts actions) {
         return new ModifierServiceImpl(c.getBean(ModifierMapper.class), c.getBean(ModifierComponentMapper.class),
                 actions, c.getBean(RequestIdempotencyPort.class),
                 c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
@@ -123,7 +124,7 @@ class CatalogCurrencyBusinessTest {
     static ConfigRevisionServiceImpl publications(AssertableApplicationContext c, Sources source) {
         return new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class), c.getBean(ModifierMapper.class),
                 c.getBean(ModifierComponentMapper.class), c.getBean(OptionSpecPort.class),
-                c.getBean(ActionLogMapper.class),
+                c.getBean(ConfigReceipts.class),
                 c.getBean(RequestIdempotencyPort.class), c.getBean("foodOutboxPublisher", OutboxPublisher.class),
                 c.getBean(ObjectMapper.class), c.getBean(PlatformTransactionManager.class), source.goods,
                 (e, ids) -> List.of(), source.clock, null, null, null, null, null, () -> null, null,
@@ -185,7 +186,7 @@ class CatalogCurrencyBusinessTest {
     @Test void standaloneForeignAddonAndComboPublishWithoutAnExistingMenuAndHistorySurvivesOwnerOutage() {
         new ConfigRevisionServiceTest().run((c, f) -> {
             var source = new Sources();
-            var service = modifiers(c, source, c.getBean(ActionLogMapper.class));
+            var service = modifiers(c, source, c.getBean(ConfigReceipts.class));
             var pubs = publications(c, source);
             var child = service.createModifier("E", "A", "actor", addon(), "child");
             var childPublication = pubs.publishModifier("E", "A", child.configNo(), "actor", publish(0), "pc");
@@ -213,7 +214,7 @@ class CatalogCurrencyBusinessTest {
             c.getBean(ConfigRevisionService.class).publishModifier("E", "A", child.configNo(), "actor",
                     publish(0), "legacy-publication");
             var source = new Sources();
-            var service = modifiers(c, source, c.getBean(ActionLogMapper.class));
+            var service = modifiers(c, source, c.getBean(ConfigReceipts.class));
             var combo = service.createModifier("E", "A", "actor", new CreateModifierReq("Combo", "COMBO", "SKU",
                     List.of(new ModifierComponentInput(child.configNo(), BigDecimal.ONE))), "foreign-parent");
             assertThatThrownBy(() -> publications(c, source).publishModifier("E", "A", combo.configNo(), "actor",
@@ -225,7 +226,7 @@ class CatalogCurrencyBusinessTest {
     @Test void marketChangeBlocksRepublishWithoutChangingOriginalBytesOrAppendCount() {
         new ConfigRevisionServiceTest().run((c, f) -> {
             var source = new Sources();
-            var mod = modifiers(c, source, c.getBean(ActionLogMapper.class));
+            var mod = modifiers(c, source, c.getBean(ConfigReceipts.class));
             var pub = publications(c, source);
             var number = mod.createModifier("E", "A", "actor", addon(), "create").configNo();
             var first = pub.publishModifier("E", "A", number, "actor", publish(0), "publish");
@@ -245,7 +246,7 @@ class CatalogCurrencyBusinessTest {
     @Test void corruptForeignIdentityFailsBeforeWritingAnything() {
         new ConfigRevisionServiceTest().run((c, f) -> {
             var source = new Sources(); source.corrupt = true;
-            var service = modifiers(c, source, c.getBean(ActionLogMapper.class));
+            var service = modifiers(c, source, c.getBean(ConfigReceipts.class));
             assertThatThrownBy(() -> service.createModifier("E", "A", "actor", addon(), "bad"))
                     .isInstanceOf(BizException.class);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_modifier", Integer.class)).isZero();
@@ -256,11 +257,12 @@ class CatalogCurrencyBusinessTest {
     @Test void expiryAfterAuditWriteRollsBackBusinessAuditAndIdempotency() {
         new ConfigRevisionServiceTest().run((c, f) -> {
             var source = new Sources();
-            var service = modifiers(c, source, FoodAuditFault.afterInsert(c.getBean(ActionLogMapper.class),
-                    () -> source.clock.at = AT.plusSeconds(31)));
+            var service = modifiers(c, source, new ConfigReceipts(
+                    FoodAuditFault.afterInsert(c.getBean(OperationReceiptMapper.class),
+                            () -> source.clock.at = AT.plusSeconds(31)), c.getBean(PlatformTransactionManager.class)));
             assertThatThrownBy(() -> service.createModifier("E", "A", "actor", addon(), "expired"))
                     .isInstanceOf(BizException.class);
-            for (String table : List.of("fnb_modifier", "fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("fnb_modifier", "fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
             }
         });

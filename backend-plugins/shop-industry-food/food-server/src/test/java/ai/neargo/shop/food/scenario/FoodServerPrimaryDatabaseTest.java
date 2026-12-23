@@ -281,12 +281,12 @@ class FoodServerPrimaryDatabaseTest {
                                         .isEqualTo(2);
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM fnb_action_log",
+                                                        "SELECT COUNT(*) FROM fnb_operation_receipt",
                                                         Integer.class))
                                         .isOne();
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT operator_no FROM fnb_action_log",
+                                                        "SELECT operator_no FROM fnb_operation_receipt",
                                                         String.class))
                                         .isEqualTo("trusted-actor");
                                 assertThat(
@@ -369,7 +369,7 @@ class FoodServerPrimaryDatabaseTest {
                                                         String.class))
                                         .isEqualTo("P1");
                                 for (String table :
-                                        List.of("fnb_action_log", "sys_idempotent", "sys_outbox")) {
+                                        List.of("fnb_operation_receipt", "sys_idempotent", "sys_outbox")) {
                                     assertThat(
                                                     sql.queryForObject(
                                                             "SELECT COUNT(*) FROM " + table,
@@ -532,7 +532,7 @@ class FoodServerPrimaryDatabaseTest {
                                         .isOne();
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM fnb_action_log",
+                                                        "SELECT COUNT(*) FROM fnb_operation_receipt",
                                                         Integer.class))
                                         .isEqualTo(6);
                                 assertThat(
@@ -547,7 +547,7 @@ class FoodServerPrimaryDatabaseTest {
                                         .isEqualTo(7);
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT reason FROM fnb_action_log WHERE"
+                                                        "SELECT reason FROM fnb_operation_receipt WHERE"
                                                             + " action='SET_STATUS_AREA'",
                                                         String.class))
                                         .isEqualTo("停用");
@@ -699,7 +699,7 @@ class FoodServerPrimaryDatabaseTest {
                                         .isEqualTo(3);
                                 assertThat(
                                                 sql.queryForObject(
-                                                        "SELECT COUNT(*) FROM fnb_action_log",
+                                                        "SELECT COUNT(*) FROM fnb_operation_receipt",
                                                         Integer.class))
                                         .isEqualTo(11);
                                 assertThat(

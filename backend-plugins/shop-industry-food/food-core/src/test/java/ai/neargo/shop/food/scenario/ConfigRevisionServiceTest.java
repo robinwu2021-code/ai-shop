@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -23,7 +24,6 @@ import ai.neargo.shop.food.dto.ListConfigRevisionsQuery;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.ModifierService;
 import ai.neargo.shop.food.service.OptionGroupService;
@@ -258,7 +258,7 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
                     .isInstanceOf(IllegalStateException.class);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM ind_config_revision", Integer.class)).isZero();
             assertThat(f.sql().queryForObject("SELECT version FROM fnb_modifier", Long.class)).isZero();
-            for (String table : List.of("fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isOne();
             }
             // 草稿写不再发事件（cf7eea13b 删了只存档的 *_CHANGED），失败的发布也已回滚：发件箱一条都没有
@@ -283,7 +283,7 @@ class ConfigRevisionServiceTest extends FoodWriteGuardFixture {
         }
         @Bean ConfigRevisionService revisionsService(ConfigRevisionMapper revisions, ModifierMapper modifiers,
                 ModifierComponentMapper components, OptionSpecPort options,
-                ActionLogMapper actions, RequestIdempotencyPort idem,
+                ConfigReceipts actions, RequestIdempotencyPort idem,
                 @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
                 PlatformTransactionManager manager, OptionGroupServiceTest.Sources specs, Controls control) {
             var goods = mock(GoodsCatalogQueryPort.class);

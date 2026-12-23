@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -14,7 +15,7 @@ import ai.neargo.shop.food.dto.CreateModifierReq;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
 import ai.neargo.shop.food.dto.ModifierComponentInput;
 import ai.neargo.shop.food.dto.ListModifiersQuery;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.service.ModifierService;
@@ -72,7 +73,7 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
             assertThat(view.data().name()).isEqualTo("珍珠");
             assertThat(view.data().salesSkuNo()).isEqualTo("SKU");
             assertThat(view.data().components()).isEmpty();
-            for (String table : List.of("fnb_modifier", "fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("fnb_modifier", "fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isOne();
             }
         });
@@ -194,7 +195,7 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
                     .isEqualByComparingTo("1");
             assertThat(f.sql().queryForObject("SELECT version FROM fnb_modifier WHERE modifier_no=?",
                     Long.class, combo.configNo())).isZero();
-            for (String table : List.of("fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isEqualTo(2);
             }
         });
@@ -248,7 +249,7 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
             var saved = s.listModifiers("E", "A", null).records().getFirst();
             assertThat(saved.status()).isEqualTo("DISABLED");
             assertThat(saved.data().salesSkuNo()).isEqualTo("SKU");
-            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='DISABLE_MODIFIER'",
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_operation_receipt WHERE action='DISABLE_MODIFIER'",
                     String.class)).isEqualTo("缺货");
             code(() -> s.createModifier("E", "A", "actor", new CreateModifierReq("双拼", "COMBO", null,
                     List.of(part(number, "1"))), "combo"), ErrorCode.BAD_REQUEST);
@@ -268,7 +269,7 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
             var m = new MapperFactoryBean<>(ModifierComponentMapper.class); m.setSqlSessionTemplate(t); return m;
         }
         @Bean ModifierService modifiers(ModifierMapper heads, ModifierComponentMapper components,
-                ActionLogMapper actions, RequestIdempotencyPort idem, ObjectMapper json,
+                OperationReceiptMapper actions, RequestIdempotencyPort idem, ObjectMapper json,
                 PlatformTransactionManager manager, Fail fail) {
             var catalog = mock(GoodsCatalogQueryPort.class);
             when(catalog.getSku(anyString(),
@@ -280,7 +281,7 @@ class ModifierServiceTest extends FoodWriteGuardFixture {
                         "FOREIGN".equals(sku) ? "OTHER" : i.getArgument(0),
                         "WRONG_STORE".equals(sku) ? "OTHER" : i.getArgument(1), 0);
             });
-            ActionLogMapper checked = FoodAuditFault.failAfterInsert(actions, fail.enabled::get, "after-modifier-audit");
+            var checked = new ConfigReceipts(FoodAuditFault.failAfterInsert(actions, fail.enabled::get, "after-modifier-audit"), manager);
             return new ModifierServiceImpl(heads, components, checked, idem, json, manager, catalog);
         }
     }

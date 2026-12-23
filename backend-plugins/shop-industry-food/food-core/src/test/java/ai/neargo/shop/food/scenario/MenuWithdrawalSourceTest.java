@@ -9,9 +9,9 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.shop.food.dto.MenuVO;
 import ai.neargo.shop.food.dto.MenuWithdrawalSourceContracts;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.PublicationDocuments;
@@ -39,7 +39,7 @@ class MenuWithdrawalSourceTest {
                             var json = context.getBean(ObjectMapper.class);
                             var menus = mock(StoreMenuPort.class);
                             var revisions = mock(ConfigRevisionMapper.class);
-                            var actions = mock(ActionLogMapper.class);
+                            var actions = mock(OperationReceiptMapper.class);
                             when(menus.menu("E", "A", "M", false)).thenReturn(head("DISABLED"));
                             var publication = new FnbConfigRevision();
                             publication.setConfigKind("MENU");
@@ -53,13 +53,13 @@ class MenuWithdrawalSourceTest {
                             publication.setDefinitionSnapshot(document);
                             publication.setContentHash(PublicationDocuments.hash(json, document));
                             when(revisions.findRevision("E", "R1")).thenReturn(publication);
-                            var audit = new FnbActionLog();
-                            audit.setActionNo("ACTION");
+                            var audit = new FnbOperationReceipt();
+                            audit.setOperationNo("ACTION");
                             audit.setCreatedAt(
                                     ConfigRevisionServiceTest.NOW
                                             .minusMinutes(1)
                                             .toLocalDateTime());
-                            audit.setAfterRef(
+                            audit.setResultHash(
                                     FoodCommandFingerprint.hash(
                                             json.writeValueAsString(
                                                     new MenuVO(
@@ -98,7 +98,7 @@ class MenuWithdrawalSourceTest {
             MenuWithdrawalSourceServiceImpl service,
             StoreMenuPort menus,
             ConfigRevisionMapper revisions,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             FnbConfigRevision publication) {}
 
     private static StoreMenuPort.Head head(String status) {
@@ -133,7 +133,7 @@ class MenuWithdrawalSourceTest {
                     when(f.actions().selectList(any())).thenReturn(List.of());
                     assertThatThrownBy(() -> f.service().capture(query()))
                             .isInstanceOf(RuntimeException.class);
-                    var a = new FnbActionLog();
+                    var a = new FnbOperationReceipt();
                     when(f.actions().selectList(any())).thenReturn(List.of(a, a));
                     assertThatThrownBy(() -> f.service().capture(query()))
                             .isInstanceOf(RuntimeException.class);

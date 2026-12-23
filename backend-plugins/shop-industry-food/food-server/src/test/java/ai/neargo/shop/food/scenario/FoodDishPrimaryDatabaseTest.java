@@ -199,7 +199,7 @@ class FoodDishPrimaryDatabaseTest {
                         assertThat(sql.queryForObject("SELECT JSON_EXTRACT(presentation,'$.displayName') "
                                 + "FROM fnb_dish WHERE goods_no='G'", String.class)).isEqualTo("null");
                         assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_dish", Integer.class)).isOne();
-                        for (String table : List.of("fnb_action_log", "sys_outbox", "sys_idempotent")) {
+                        for (String table : List.of("fnb_operation_receipt", "sys_outbox", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
                         }
                         // The existing fixture includes two one-column sentinels, not real product/order tables.
