@@ -435,7 +435,8 @@ class PricingTaxSettingServiceTest {
     }
 
     private static PricingTaxSettingService build(SettingPort port, AuditLogPort audit) {
-        return new PricingTaxSettingServiceImpl(port, audit, idempotency, manager, JSON);
+        return new PricingTaxSettingServiceImpl(port, audit, idempotency, manager, JSON,
+                IndustrySourceFixture.market("CN", "CNY"));
     }
 
     private SettingVO defaults(long version, int rate, PriceTaxMode mode, String key) {

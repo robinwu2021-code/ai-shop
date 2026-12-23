@@ -213,6 +213,18 @@ class CounterQuoteServiceTest {
                 new ManualCmd("AMOUNT", 2001L, null, null), cheaper)));
     }
 
+    /**
+     * 现状：有改价权限就能把整单减到 0 元，没有限额、也不用审批（TDD-试算与报价统一 Q8）。
+     * 限额怎么判在 {@code ManualPriceLimit}，柜台接上以后这条改成要审批或不允许。
+     */
+    @Test
+    void whoeverMayRepriceCanStillReduceTheWholeOrderToZero() {
+        for (var manual : List.of(new ManualCmd("AMOUNT", 2500L, null, null), new ManualCmd("PERCENT", null, 0, null))) {
+            var quote = service.create(MANAGER, cart(null, "NONE", null, null, manual, sku("SKU-A", 1)));
+            assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(2500, 2500, 0));
+        }
+    }
+
     @Test
     void quotedOrderCarriesTheServerSideDiscountsAndCouponToTheOrderTrunk() {
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))

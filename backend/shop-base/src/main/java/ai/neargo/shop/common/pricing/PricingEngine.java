@@ -37,7 +37,7 @@ public final class PricingEngine {
                     && b.amount().minor() == 0)) {
                 return failed(Status.REJECTED, "COUPON_HAS_NO_EFFECT", List.of());
             }
-            if (!new PricingInvariantChecker().check(input.facts(), result).isEmpty()) {
+            if (!new PricingInvariantChecker().check(input.facts(), result, input.cashStep()).isEmpty()) {
                 return failed(Status.UNAVAILABLE, "PRICING_INVARIANT_FAILED", List.of());
             }
             return result;

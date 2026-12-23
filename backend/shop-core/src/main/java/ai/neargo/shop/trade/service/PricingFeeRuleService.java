@@ -17,6 +17,8 @@ public interface PricingFeeRuleService {
     Rule get(Scope scope, String ruleNo);
 
     Plan resolve(Snapshot source);
+
+    Plan ofQuote(Scope scope, String quoteNo);
     void applyPlan(Scope scope, String actor, String orderNo, String subOrderNo, String quoteNo, Plan plan);
     void reconcileOnAmendment(Reference reference, String amendmentNo, String sourceHash);
     Reference originalReference(Scope scope, String applicationNo);

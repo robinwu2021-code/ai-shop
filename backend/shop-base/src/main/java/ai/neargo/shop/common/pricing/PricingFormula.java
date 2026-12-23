@@ -1,5 +1,9 @@
 package ai.neargo.shop.common.pricing;
 
+import ai.neargo.shop.common.CashStepPolicy;
+import ai.neargo.shop.common.ProportionalShares;
+import ai.neargo.shop.common.promotion.CouponCalculation;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -13,9 +17,16 @@ import ai.neargo.shop.common.pricing.RuleDefinition.BenefitKind;
 public interface PricingFormula {
     PricingResult compute(Input input);
 
+    /** @param cashStep 减额要落在多大的步长上，1 = 不限（{@code CashSteps}） */
     record Input(PricingRuleFacts facts, EffectivePricingConfig config, List<Step> steps,
-            List<ApprovalEvidence> approvals) {
+            List<ApprovalEvidence> approvals, long cashStep) {
+        public Input(PricingRuleFacts facts, EffectivePricingConfig config, List<Step> steps,
+                List<ApprovalEvidence> approvals) {
+            this(facts, config, steps, approvals, 1);
+        }
+
         public Input {
+            if (cashStep < 1) throw new IllegalArgumentException("Positive cash step required");
             Objects.requireNonNull(facts);
             Objects.requireNonNull(config);
             steps = PricingRuleCandidate.bounded(steps, 128);
@@ -23,7 +34,29 @@ public interface PricingFormula {
         }
     }
 
-    enum Algorithm { SHARED_COUPON_V1, OWNER_FROZEN_V1 }
+    /** SHARED_COUPON_STEP_V1：减额向下取到步长，摊到行也按步长；只用于收不到零头的币种 */
+    enum Algorithm { SHARED_COUPON_V1, SHARED_COUPON_STEP_V1, OWNER_FROZEN_V1;
+        public static Algorithm shared(long cashStep) {
+            return cashStep == 1 ? SHARED_COUPON_V1 : SHARED_COUPON_STEP_V1;
+        }
+    }
+
+    /** 这一步能减多少：先按规则算，再向下取到步长（TDD-试算与报价统一 §3.1） */
+    static long discount(Operation operation, long base, long cashStep) {
+        long exact = switch (operation) {
+            case Percent percent -> CouponCalculation.discount("PERCENT", (long) percent.payableRateBp(),
+                    percent.capMinor(), base);
+            case Amount amount -> CouponCalculation.discount("CASH", amount.amountMinor(), null, base);
+            case OwnerAllocated ignored -> throw new IllegalArgumentException("Owner allocations are already frozen");
+        };
+        return CashStepPolicy.floor(exact, cashStep);
+    }
+
+    static List<Long> shares(long total, List<Long> bases, long cashStep) {
+        if (cashStep == 1) return CouponCalculation.allocate(total, bases);
+        long[] amounts = bases.stream().mapToLong(Long::longValue).toArray();
+        return Arrays.stream(ProportionalShares.allocate(total, amounts, cashStep)).boxed().toList();
+    }
 
     sealed interface Operation permits Amount, Percent, OwnerAllocated {
     }

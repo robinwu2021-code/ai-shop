@@ -1,9 +1,11 @@
 package ai.neargo.shop.common.pricing;
 
+import ai.neargo.shop.common.ProportionalShares;
 import ai.neargo.shop.spi.trade.PricingFeeFacts.Plan;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,10 +83,12 @@ public final class PricingFeeTaxEngine {
         var result = new TaxEngine().estimateConfigured(lines, tax, sourceHash, version);
         var taxes = new HashMap<PricingPortion, Long>();
         for (var invoice : result.lines()) {
+            var amounts = invoice.sources().stream().map(u -> u.baseAmount().minor()).toList();
             var shares =
-                    PricingFeeAllocation.allocate(
-                            invoice.tax().minor(),
-                            invoice.sources().stream().map(u -> u.baseAmount().minor()).toList());
+                    tax.algorithm() == null
+                            ? PricingFeeAllocation.allocate(invoice.tax().minor(), amounts)
+                            : Arrays.stream(ProportionalShares.allocate(invoice.tax().minor(),
+                                    amounts.stream().mapToLong(Long::longValue).toArray(), tax.taxStep())).boxed().toList();
             for (int i = 0; i < invoice.sources().size(); i++) {
                 var portion = PricingPortion.from(invoice.sources().get(i));
                 var original = synthetic.getOrDefault(portion, portion);
