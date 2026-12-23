@@ -3,6 +3,7 @@ package ai.neargo.shop.trade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
@@ -32,6 +33,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.StockPort;
@@ -146,12 +148,14 @@ class IndustryOrderServiceTest {
     @Mock StoreOwnershipWritePort ownershipWrites;
     @Mock StatusCasMapper statusCas;
     @Mock InvManagedPort managed;
+    @Mock SaleRestrictionPort saleRestrictions;
     @Spy IndustrySourceRegistry industries = IndustrySourceFixture.registry(IndustrySourceFixture.DEMO);
     @InjectMocks IndustryOrderServiceImpl service;
 
     @BeforeEach
     void authority() {
         service.setOwnershipWrites(ownershipWrites);
+        service.setSaleRestrictions(saleRestrictions);
         service.setStatusWriter(new TradeStatusWriter(statusCas, logs));
         lenient().when(statusCas.orderStatus(any())).thenReturn("WAIT_PAY");
         lenient().when(statusCas.casOrder(any(), any(), any(), any())).thenReturn(1);
@@ -727,6 +731,8 @@ class IndustryOrderServiceTest {
         assertThat(intent.get().getStatus()).isEqualTo(OrdCreateIntent.COMMITTED);
         verify(quotes).retain(any(), eq("PQ"), eq(orderNo));
         verify(limits).requireMeasured("U", Map.of("G", new BigDecimal("2")), Map.of("G", 10));
+        // 餐饮送单时已按批次占过限量、判过停售，建单不再来一次
+        verifyNoInteractions(saleRestrictions);
         verify(events).publish(any());
     }
 
@@ -1620,6 +1626,10 @@ class IndustryOrderServiceTest {
         assertThat(f.intent.get().getStatus()).isEqualTo(OrdCreateIntent.COMMITTED);
         verifyNoInteractions(inventoryProviders);
         verify(sources, never()).demandPlan(any(), any(), any());
+        // 自己没占过限量的行业，由零售建单时扣一次
+        verify(saleRestrictions).sell(argThat(sale -> sale.storeOrderNo().equals(f.sub.get().getStoreOrderNo())
+                && sale.lines().size() == 1 && sale.lines().getFirst().skuNo().equals("SKU")
+                && sale.lines().getFirst().enforce()));
     }
 
     /** 实物商品不走到店服务；试算单的币种必须就是来源价格的币种 */

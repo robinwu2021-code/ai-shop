@@ -20,6 +20,7 @@ import java.util.Set;
  * @param fulfillmentTypes  可以记履约的来源类型
  * @param fulfillments      建单允许的履约方式，取 {@link Fulfillments} 的值
  * @param prepaidConcession 先付单可否带人工让价
+ * @param ownsSaleLimit     行业自己已判过停售、占过限量（与零售同一张表）；建单不再判、不再扣
  */
 public record IndustrySourceDeclaration(
         String sourceSystem,
@@ -29,7 +30,8 @@ public record IndustrySourceDeclaration(
         Set<String> amendmentTypes,
         Set<String> fulfillmentTypes,
         Set<String> fulfillments,
-        boolean prepaidConcession) {
+        boolean prepaidConcession,
+        boolean ownsSaleLimit) {
 
     /** 零售按来源建单支持的履约方式 */
     public static final Set<String> SUPPORTED_FULFILLMENTS = Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN,
@@ -40,13 +42,22 @@ public record IndustrySourceDeclaration(
     /**
      * 餐饮的声明，照抄放开之前写死的范围。餐饮插件自己实现 {@link PricingSourceFactsPort#declaration()} 之后删掉。
      * 先付不收让价：餐饮先付单的权益占用与核销还没做（餐饮点餐 M9 步骤 3）。
+     * 限量在送单时已按批次占过（TDD-限量与临时停售 §2.8）。
      */
     public static final IndustrySourceDeclaration FOOD = new IndustrySourceDeclaration("FOOD", "FOOD",
             List.of("CART", "CHECK"), Set.of("CART"), Set.of("CART"), Set.of("CART", "CHANNEL_ORDER"),
-            Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false);
+            Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false, true);
 
     /** 插件还没有自己声明的行业 */
     public static final List<IndustrySourceDeclaration> TRANSITIONAL = List.of(FOOD);
+
+    /** 停售与限量由零售建单时判和扣 */
+    public IndustrySourceDeclaration(String sourceSystem, String industryCode, List<String> pricingTypes,
+            Set<String> orderTypes, Set<String> amendmentTypes, Set<String> fulfillmentTypes, Set<String> fulfillments,
+            boolean prepaidConcession) {
+        this(sourceSystem, industryCode, pricingTypes, orderTypes, amendmentTypes, fulfillmentTypes, fulfillments,
+                prepaidConcession, false);
+    }
 
     public IndustrySourceDeclaration {
         Objects.requireNonNull(sourceSystem);
