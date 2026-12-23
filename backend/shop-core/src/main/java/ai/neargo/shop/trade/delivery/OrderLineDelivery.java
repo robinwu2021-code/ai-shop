@@ -154,7 +154,7 @@ public class OrderLineDelivery {
         if (tracked.isEmpty()) {
             return NOTHING;
         }
-        tracked.forEach(line -> number(order, line));
+        tracked.forEach(line -> number(items, order, line));
         var existing = units(order.getTenantNo(), tracked);
         boolean pending = false;
         for (OrdItem line : tracked) {
@@ -164,11 +164,12 @@ public class OrderLineDelivery {
         return new Result(pending);
     }
 
-    /** 表上没有按订单号的索引，按行号找，走唯一键 */
+    /** 表上没有按订单号的索引，按行号找，走唯一键；行业单的交付进度也在这张表，不归这里管 */
     private Map<String, List<OrdFulfillmentUnit>> units(String tenantNo, List<OrdItem> lines) {
         return units.selectList(Wrappers.<OrdFulfillmentUnit>lambdaQuery().eq(OrdFulfillmentUnit::getTenantNo, tenantNo)
                         .in(OrdFulfillmentUnit::getSourceLineNo, lines.stream().map(OrdItem::getLineNo).toList()))
-                .stream().collect(Collectors.groupingBy(OrdFulfillmentUnit::getSourceLineNo));
+                .stream().filter(u -> !IndustryLineProgress.SOURCE_KIND.equals(u.getSourceKind()))
+                .collect(Collectors.groupingBy(OrdFulfillmentUnit::getSourceLineNo));
     }
 
     /** 这一行该做几份 */
@@ -217,7 +218,7 @@ public class OrderLineDelivery {
     }
 
     /** 老写法建的行没有行号；单元按行号找，先补上 */
-    private void number(OrdSubOrder order, OrdItem line) {
+    static void number(OrderItemMapper items, OrdSubOrder order, OrdItem line) {
         if (line.getLineNo() != null) {
             return;
         }

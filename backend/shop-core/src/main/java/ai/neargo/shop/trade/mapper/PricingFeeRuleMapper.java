@@ -314,21 +314,21 @@ public class PricingFeeRuleMapper {
     }
 
     public List<PricingFeeEvidenceRow> amendmentSource(
-            Reference ref, String amendment, String hash) {
+            Reference ref, String amendment) {
         return rows(
-                "SELECT n.allocations_json,n.quote_no,a.amendment_no FROM ord_industry_order_source n JOIN"
-                        + " ord_industry_amendment a ON a.tenant_no=n.tenant_no AND"
+                "SELECT n.allocations_json,n.quote_no,a.after_sale_no FROM ord_industry_order_source n JOIN"
+                        + " ord_after_sale a ON a.tenant_no=n.tenant_no AND"
                         + " a.entity_no=n.entity_no AND a.store_no=n.store_no AND"
-                        + " a.sub_order_no=n.sub_order_no WHERE n.tenant_no=? AND n.entity_no=? AND"
+                        + " a.store_order_no=n.sub_order_no AND a.source_system=n.source_system"
+                        + " WHERE n.tenant_no=? AND n.entity_no=? AND"
                         + " n.store_no=? AND n.order_no=? AND n.sub_order_no=? AND n.deleted=0 AND"
-                        + " a.amendment_no=? AND a.source_hash=? AND a.status='CONFIRMED'",
+                        + " a.after_sale_no=? AND " + IndustryOrderAmendmentMapper.APPLIED,
                 ref.scope().tenantNo(),
                 ref.scope().entityNo(),
                 ref.scope().storeNo(),
                 ref.orderNo(),
                 ref.subOrderNo(),
-                amendment,
-                hash);
+                amendment);
     }
 
     public List<PricingFeeEvidenceRow> orderApplications(Reference ref) {
@@ -375,16 +375,18 @@ public class PricingFeeRuleMapper {
 
     public List<PricingFeeEvidenceRow> confirmedReductions(Reference ref) {
         return rows(
-                "SELECT l.order_item_id,l.source_component_ref,SUM(l.quantity) AS quantity FROM"
-                    + " ord_industry_amendment a JOIN ord_industry_amendment_line l ON"
-                    + " l.amendment_no=a.amendment_no WHERE a.tenant_no=? AND a.entity_no=? AND"
-                    + " a.store_no=? AND a.order_no=? AND a.sub_order_no=? AND a.status='CONFIRMED'"
-                    + " GROUP BY l.order_item_id,l.source_component_ref",
+                "SELECT l.item_id AS order_item_id,i.source_component_ref,SUM(l.quantity) AS quantity FROM"
+                    + " ord_after_sale a JOIN ord_after_sale_item l ON l.after_sale_no=a.after_sale_no"
+                    + " JOIN ord_item i ON i.id=l.item_id WHERE a.tenant_no=? AND a.entity_no=? AND"
+                    + " a.store_no=? AND a.pay_group_no=? AND a.store_order_no=? AND a.source_system=? AND "
+                    + IndustryOrderAmendmentMapper.APPLIED + " AND l.line_kind='GOODS'"
+                    + " GROUP BY l.item_id,i.source_component_ref",
                 ref.scope().tenantNo(),
                 ref.scope().entityNo(),
                 ref.scope().storeNo(),
                 ref.orderNo(),
-                ref.subOrderNo());
+                ref.subOrderNo(),
+                ref.source().sourceSystem());
     }
 
     public List<PricingFeeEvidenceRow> contribution(String app) {

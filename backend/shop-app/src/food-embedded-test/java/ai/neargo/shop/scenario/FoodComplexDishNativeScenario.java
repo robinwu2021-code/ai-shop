@@ -971,8 +971,8 @@ final class FoodComplexDishNativeScenario {
                     .isEqualTo(items);
             assertThat(
                             f.sql.queryForObject(
-                                    "SELECT SUM(amount_minor) FROM"
-                                        + " ord_industry_receivable_adjustment WHERE order_no=?",
+                                    "SELECT SUM(receivable_delta_minor) FROM ord_after_sale"
+                                        + " WHERE status='CLOSED' AND pay_group_no=?",
                                     Long.class,
                                     order))
                     .isEqualTo(-price);

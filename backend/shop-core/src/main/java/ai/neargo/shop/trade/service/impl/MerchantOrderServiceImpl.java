@@ -786,6 +786,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         Long n = DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectCount(
                 Wrappers.<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
                         .eq(ai.neargo.shop.trade.entity.OrdAfterSale::getStoreOrderNo, subOrderNo)
+                        .apply(OrdAfterSale.CUSTOMER_ONLY)
                         .notIn(ai.neargo.shop.trade.entity.OrdAfterSale::getStatus,
                                 ai.neargo.shop.trade.entity.OrdAfterSale.REFUNDED,
                                 ai.neargo.shop.trade.entity.OrdAfterSale.REJECTED,
@@ -902,7 +903,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // Sort before LIMIT. Fetching a recent-orders page and sorting it in the app hides older refunds.
         String active = "EXISTS (SELECT 1 FROM ord_after_sale a WHERE a.store_order_no = "
                 + "ord_store_order.store_order_no AND a.deleted = 0 AND "
-                + "a.status IN ('APPLIED','RETURNING','" + OrdAfterSale.WAIT_RECEIPT + "'))";
+                + OrdAfterSale.CUSTOMER_ONLY + " AND a.status IN ('APPLIED','RETURNING','"
+                + OrdAfterSale.WAIT_RECEIPT + "'))";
         String offlineDue = "EXISTS (SELECT 1 FROM ord_pay_group main WHERE main.pay_group_no = "
                 + "ord_store_order.pay_group_no AND main.status = '" + OrdOrder.WAIT_OFFLINE_PAY + "' AND main.deleted = 0)";
         var w = Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getEntityNo, merchantNo);
@@ -926,6 +928,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectList(
                     Wrappers.<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
                             .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStoreOrderNo, nos)
+                            .apply(OrdAfterSale.CUSTOMER_ONLY)
                             .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStatus,
                                     ai.neargo.shop.trade.entity.OrdAfterSale.APPLIED,
                                     ai.neargo.shop.trade.entity.OrdAfterSale.RETURNING,

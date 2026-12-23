@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ai.neargo.shop.ShopApplication;
 import ai.neargo.shop.idem.SysIdempotentMapper;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
-import ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper;
+import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -16,6 +16,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+
+import java.util.List;
 
 /**
  * Real embedded host startup against a disposable native database; never uses deployment
@@ -121,6 +123,11 @@ class FoodEmbeddedStartupIT {
                             java.nio.charset.StandardCharsets.UTF_8),
                     false, false, "--", "$$", "/*", "*/");
             counterCampaignFence(sql, source.getConnection());
+            // 建表脚本带着旧迁移链的这几张，正式库从来没有；代码谁还在用，当场报缺表
+            for (String table : List.of("ord_industry_amendment", "ord_industry_amendment_line",
+                    "ord_industry_fee_line_adjustment", "ord_industry_fulfillment", "ord_industry_fulfillment_progress",
+                    "ord_industry_receivable_adjustment"))
+                sql.execute("DROP TABLE `" + table + "`");
         } catch (java.sql.SQLException | java.io.IOException e) {
             throw new IllegalStateException("主库建表失败：" + e.getMessage(), e);
         } finally {
@@ -223,7 +230,7 @@ class FoodEmbeddedStartupIT {
                                         "ai.neargo.shop.food.service.DiningOrderAuthorityService")))
                 .hasSize(1);
         context.getBean(ai.neargo.shop.marketing.campaign.CounterCampaignFence.class).validateSchema();
-        assertThat(context.getBean(IndustryPartialFulfillmentMapper.class).pending(1)).hasSizeLessThanOrEqualTo(1);
+        assertThat(context.getBean(IndustryOrderAmendmentMapper.class).pending(1)).hasSizeLessThanOrEqualTo(1);
         assertThat(
                         sql.queryForObject(
                                 "SELECT MAX(CAST(version AS UNSIGNED)) FROM fnb_flyway_history"

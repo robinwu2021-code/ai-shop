@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
-import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.trade.IndustryChannelFulfillmentSourcePort;
@@ -14,7 +13,7 @@ import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.trade.RetailChannelFulfillmentSealed;
-import ai.neargo.shop.trade.entity.OrdIndustryFulfillment;
+import ai.neargo.shop.store.entity.OrdFulfillment;
 import ai.neargo.shop.trade.mapper.ChannelFulfillmentEvidenceMapper;
 import ai.neargo.shop.trade.port.IndustryChannelFulfillmentSourcePortImpl;
 import ai.neargo.shop.trade.mapper.TradeMappers;
@@ -74,13 +73,11 @@ class ChannelFulfillmentEvidenceStoreTest {
                                 10L, "COMP", new BigDecimal(qty), "KG")));
     }
 
-    OrdIndustryFulfillment completed(String no, IndustryFulfillmentPort.Fulfill command) {
-        var row = new OrdIndustryFulfillment();
+    OrdFulfillment completed(String no, IndustryFulfillmentPort.Fulfill command) {
+        var row = new OrdFulfillment();
         row.setFulfillmentNo(no);
-        row.setStatus("PARTIAL");
-        row.setSourceHash("a".repeat(64));
-        row.setPlanHash(command.planHash());
-        row.setRequestHash(PricingSnapshotHash.of(command));
+        row.setStatus("DELIVERED");
+        row.setStage("PARTIAL");
         row.setInventoryReceiptJson(json.writeValueAsString(inventory()));
         return row;
     }
@@ -250,7 +247,8 @@ class ChannelFulfillmentEvidenceStoreTest {
     void preparationUnknownAndRolledBackLocalCommitNeverBecomePublishable() {
         var c = command("UNKNOWN", "0.5");
         var row = completed("F", c);
-        row.setStatus("UNKNOWN");
+        row.setStatus("DOING");
+        row.setStage(null);
         assertThatThrownBy(
                         () ->
                                 tx.executeWithoutResult(
@@ -261,7 +259,8 @@ class ChannelFulfillmentEvidenceStoreTest {
                                                         inventory(),
                                                         Map.of(10L, BigDecimal.ZERO))))
                 .isInstanceOf(RuntimeException.class);
-        row.setStatus("PARTIAL");
+        row.setStatus("DELIVERED");
+        row.setStage("PARTIAL");
         assertThatThrownBy(
                         () ->
                                 tx.executeWithoutResult(

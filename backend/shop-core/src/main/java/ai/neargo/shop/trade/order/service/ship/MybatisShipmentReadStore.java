@@ -53,7 +53,8 @@ public class MybatisShipmentReadStore implements ShipmentReadStore {
         }
         Long count = DataScopeContext.executeWithoutScope(() -> afterSales.selectCount(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, order.getStoreOrderNo())
-                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)));
+                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)
+                        .apply(OrdAfterSale.CUSTOMER_ONLY)));
         return count != null && count > 0;
     }
 
