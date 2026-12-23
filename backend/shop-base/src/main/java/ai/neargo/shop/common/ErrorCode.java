@@ -436,6 +436,11 @@ public enum ErrorCode {
     STORE_ORDER_COLLECTION_PENDING(20034, "err.trade.store_order_collection_pending"),
     /** 商家取消未付款的线上单，而这笔付款还包含别的门店的订单：取消是整笔的，不能替别家店取消 */
     PAYMENT_COVERS_OTHER_STORES(20040, "err.trade.payment_covers_other_stores"),
+    /**
+     * 顾客自己下先付单，而门店没开通线上收款：请到柜台点餐。
+     * 不复用 PAY_CHANNEL_UNAVAILABLE：那句是说给商家的「请联系平台开通」，顾客看了没法做。
+     */
+    STORE_ONLINE_PAY_NOT_OPEN(20042, "err.trade.store_online_pay_not_open"),
     /** 这笔付款属于门店订单：要在订单里退款，订单、付款记录和发票才一致（订单领域 N7） */
     STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),
 

@@ -1008,8 +1008,9 @@ class IndustryServiceOrderMysqlTest {
         var merchants = mock(MerchantQueryPort.class);
         when(merchants.find("E1")).thenReturn(Optional.of(new MerchantQueryPort.MerchantBrief("E1", "Merchant", true, true,
                 null, 0, 0, true, 0, false)));
+        // 只收现金的店：没有支付方式，也没有收款通道
         when(merchants.payCapabilityOf("E1", "S1"))
-                .thenReturn(new MerchantQueryPort.PayCapability(Set.of("CASH"), false, 100_000_000, 0));
+                .thenReturn(new MerchantQueryPort.PayCapability(Set.of(), false, 100_000_000, 0));
         when(merchants.marketOf("E1")).thenReturn("TW");
         var markets = mock(MarketPort.class);
         when(markets.find("TW")).thenReturn(Optional.of(
