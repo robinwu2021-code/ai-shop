@@ -3,6 +3,7 @@ package ai.neargo.shop.food.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -62,6 +63,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -350,6 +352,58 @@ class ProductionConsumptionTest {
                 .isInstanceOfSatisfying(
                         BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+    }
+
+    /**
+     * 3 份共用 2KG，分三次各开做 1 份：2×1/3 除不尽，原来开工成功、料却永远扣不到。
+     * 按累计份数扣，每次补上与前面的差额，三次合起来正好 2KG。
+     */
+    @Test
+    void partialStartsIssueTheCumulativeShareAndSumToThePlannedQuantity() {
+        var f = new ProductionFixture("3", "2");
+        var issued = new ArrayList<BigDecimal>();
+        for (int i = 0; i < 3; i++) {
+            f.start("1");
+            assertThat(f.service.consume("E", "S", "A", f.created.get().getEventNo()).status()).isEqualTo("CONFIRMED");
+            issued.add(f.command.get().lines().getFirst().quantity());
+        }
+        assertThat(issued).usingComparatorForType(BigDecimal::compareTo, BigDecimal.class).containsExactly(
+                new BigDecimal("0.666667"), new BigDecimal("0.666667"), new BigDecimal("0.666666"));
+    }
+
+    /** 后来又开做了别的份，前一次的推算不能跟着变，否则重放会被当成内容不符。 */
+    @Test
+    void laterStartsDoNotChangeAnEarlierShare() {
+        var f = new ProductionFixture("3", "2");
+        f.start("1");
+        var first = f.created.get();
+        var before = f.service.consume("E", "S", "A", first.getEventNo());
+        f.start("2");
+        f.created.set(first);
+        f.posted.set(f.receipt("CONFIRMED"));
+        assertThat(f.service.consume("E", "S", "A", first.getEventNo()).lines()).isEqualTo(before.lines());
+    }
+
+    /** 用量小到前一次进位就扣完：这一次不用扣，也不该向库存服务要零数量。 */
+    @Test
+    void aShareAlreadyCoveredByEarlierRoundingNeedsNoIssue() {
+        var f = new ProductionFixture("2", "0.000001");
+        f.start("1");
+        assertThat(f.service.consume("E", "S", "A", f.created.get().getEventNo()).status()).isEqualTo("CONFIRMED");
+        clearInvocations(f.inventory);
+        f.start("1");
+        assertThat(f.service.consume("E", "S", "A", f.created.get().getEventNo()).status()).isEqualTo("NOT_REQUIRED");
+        verify(f.inventory, never()).consume(any());
+    }
+
+    /** 补料、报废也会除不尽：事件已经记下，料要照样扣到，向上取整。 */
+    @Test
+    void indivisibleSupplementIsRoundedUpInsteadOfConflicting() {
+        var f = new ProductionFixture("3", "2");
+        var result = f.service.adjust("E", "S", "A", "TASK", new ai.neargo.shop.food.dto.ProductionContracts.AdjustmentReq(
+                0L, "MATERIAL_SUPPLEMENT", BigDecimal.ONE, "补一份"), "adjust");
+        assertThat(result.status()).isEqualTo("CONFIRMED");
+        assertThat(f.command.get().lines().getFirst().quantity()).isEqualByComparingTo("0.666667");
     }
 
     /** 标记写着推不出的，重放只给推算，不去碰库存服务。 */
