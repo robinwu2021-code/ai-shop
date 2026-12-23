@@ -1,7 +1,9 @@
 package ai.neargo.shop.merchant.service;
 
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.common.Messages;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.lang.Nullable;
 
 /**
@@ -28,7 +30,12 @@ public interface MerchantAccountService {
         }
     }
 
-    record Blocker(String code, int count, List<String> storeNos) {}
+    /** @param message 给商家看的原因，按当前语言。App 不认识 {@code code} 时直接显示它 */
+    record Blocker(String code, int count, List<String> storeNos, String message) {
+        public Blocker(String code, int count, List<String> storeNos) {
+            this(code, count, storeNos, Messages.get("deregister.blocker." + code.toLowerCase(Locale.ROOT), count));
+        }
+    }
 
     record Precheck(boolean allowed, @Nullable String verifyBy, @Nullable String verifyTarget,
                     @Nullable String verifyTargetMasked, List<Blocker> blockers, int staffMemberships) {}

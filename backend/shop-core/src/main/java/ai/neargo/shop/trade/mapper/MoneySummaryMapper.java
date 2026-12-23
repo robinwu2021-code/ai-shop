@@ -92,4 +92,10 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
             + " AND COALESCE(p.biz_type,'')<>'SV_RECHARGE'"
             + " AND NOT (p.purpose=" + REFUND + " AND COALESCE(p.note,'')=" + RETURN + ") AND " + RECEIVED_IN_DAYS)
     List<StoreRefund> storeRefunds(@Param("days") DayRange days);
+
+    /** 主体有没有走支付系统收过钱：有支付单号的收款记录，或发起过的终端收款；大于 0 就是有。作废、删除的也算 */
+    @Select("SELECT COUNT(*) FROM (SELECT 1 AS hit WHERE EXISTS(SELECT 1 FROM ord_payment WHERE tenant_no='MAIN'"
+            + " AND entity_no=#{entity} AND pay_order_no IS NOT NULL) OR EXISTS(SELECT 1 FROM ord_terminal_payment"
+            + " WHERE tenant_no='MAIN' AND entity_no=#{entity})) t")
+    int collectedThroughPay(@Param("entity") String entity);
 }
