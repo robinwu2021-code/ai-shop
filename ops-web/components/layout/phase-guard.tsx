@@ -20,13 +20,14 @@ export function PhaseGuard({ children }: { children: React.ReactNode }) {
   const serverHrefs = useServerMenu((s) => s.hrefSet);
   const loaded = useServerMenu((s) => s.loaded);
 
+  // 后端还没有的页面：菜单已收起，收藏夹或直接输网址进来的给一句说明，不让接口逐个报错。
+  // 先于权限判断：这种页面谁都用不了，说成「没有权限」会让人白找管理员授权
+  if (routeBackendPending(pathname, sp.get("tab"))) {
+    return <Blocked icon={Lock} title={t("phase.lockedTitle")} desc={t("phase.pendingDesc")} />;
+  }
   // 菜单外的页面直接打开：说清楚是没权限，而不是让页面的接口一个个被网关拒成一片空白
   if (loaded && routeDenied(pathname, sp.get("tab"), sp.get("view"), serverHrefs, perms)) {
     return <Blocked icon={ShieldOff} title={t("phase.deniedTitle")} desc={t("phase.deniedDesc")} />;
-  }
-  // 后端还没有的页面：菜单已收起，收藏夹或直接输网址进来的给一句说明，不让接口逐个报错
-  if (routeBackendPending(pathname, sp.get("tab"))) {
-    return <Blocked icon={Lock} title={t("phase.lockedTitle")} desc={t("phase.pendingDesc")} />;
   }
 
   const locked = routeLockedPhase(pathname, sp.get("tab"), sp.get("view"), perms);

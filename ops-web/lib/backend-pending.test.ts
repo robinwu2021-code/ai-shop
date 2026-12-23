@@ -22,6 +22,7 @@ vi.mock("@/components/ui/tab-header", () => ({ TabHeader: ({ tabs }: { tabs: { l
 import { PhaseGuard } from "@/components/layout/phase-guard";
 import PointsTransactionsPage from "@/app/points/transactions/page";
 import { useLocaleStore } from "./stores/locale";
+import { useServerMenu } from "./stores/server-menu";
 
 const HIDDEN = Object.keys(BACKEND_PENDING).filter((k) => !k.includes("#"));
 const allHrefs = NAV.flatMap((s) => (s.children ?? []).map((l) => l.href));
@@ -93,6 +94,15 @@ describe("界面", () => {
     url.query = "tab=issues";
     await render(h(PhaseGuard, null, h(page)));
     expect(host.textContent).toBe("PAGE");
+  });
+
+  it("服务端菜单里也没有这一页时仍说「尚未开放」，不说成没权限（否则会去找管理员授权）", async () => {
+    const before = useServerMenu.getState();
+    await act(async () => useServerMenu.setState({ loaded: true, hrefSet: new Set(["/marketing?tab=issues"]) }));
+    url.path = "/marketing/"; url.query = "tab=member";
+    await render(h(PhaseGuard, null, h("p", {}, "PAGE")));
+    expect(host.textContent).toContain("这个页面的服务还没有上线");
+    await act(async () => useServerMenu.setState(before, true));
   });
 
   it("「发放核销」只留退款人工处理，不去调没有后端的流水接口", async () => {
