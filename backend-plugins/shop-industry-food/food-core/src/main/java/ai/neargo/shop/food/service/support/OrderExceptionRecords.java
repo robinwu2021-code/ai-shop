@@ -72,44 +72,47 @@ public class OrderExceptionRecords {
      * @param explainedTotal 有值表示说不清是哪一笔退款，只确定金额；累计退到这个数为止的钱都已经有着落
      * @param held 没进厨房的，店员开始转退菜之后系统不再自动送厨；只有店员选补送才解除
      * @param undone 转退菜之后又反悔的，每次一条
+     * @param refundOrderNo 零售那次退款的单号，事件没带的为空
      */
     public record Detail(String foodLineNo, BigDecimal qty, String refusal, ShortageFact fact, Long refundMinor,
             String currency, String storeOrderNo, Long refundedTotal, Long explainedTotal, Boolean held,
-            List<Undone> undone) {
+            List<Undone> undone, String refundOrderNo) {
         public static final Detail NONE =
-                new Detail(null, null, null, null, null, null, null, null, null, null, null);
+                new Detail(null, null, null, null, null, null, null, null, null, null, null, null);
 
         /** @param on 不让系统自动送厨 */
         Detail held(boolean on) {
             return new Detail(foodLineNo, qty, refusal, fact, refundMinor, currency, storeOrderNo, refundedTotal,
-                    explainedTotal, on, undone);
+                    explainedTotal, on, undone, refundOrderNo);
         }
 
         Detail undone(Undone more) {
             var all = new ArrayList<>(undone == null ? List.<Undone>of() : undone);
             all.add(more);
             return new Detail(foodLineNo, qty, refusal, fact, refundMinor, currency, storeOrderNo, refundedTotal,
-                    explainedTotal, true, all);
+                    explainedTotal, true, all, refundOrderNo);
         }
 
         public static Detail shortage(ShortageFact fact, String foodLineNo, String refusal) {
-            return new Detail(foodLineNo, fact.qty(), refusal, fact, null, null, null, null, null, null, null);
+            return new Detail(foodLineNo, fact.qty(), refusal, fact, null, null, null, null, null, null, null,
+                    null);
         }
 
         /** 没送成的原因，只有错误码名 */
         public static Detail refused(String refusal) {
-            return new Detail(null, null, refusal, null, null, null, null, null, null, null, null);
+            return new Detail(null, null, refusal, null, null, null, null, null, null, null, null, null);
         }
 
-        public static Detail refund(String storeOrderNo, long refundMinor, long refundedTotal, String currency) {
+        public static Detail refund(String storeOrderNo, long refundMinor, long refundedTotal, String currency,
+                String refundOrderNo) {
             return new Detail(null, null, null, null, refundMinor, currency, storeOrderNo, refundedTotal, null, null,
-                    null);
+                    null, refundOrderNo);
         }
 
         /** 只确定有这么多钱是直接退的 */
         public Detail unclear(long amount, long explained) {
             return new Detail(null, null, null, null, amount, currency, storeOrderNo, refundedTotal, explained, null,
-                    null);
+                    null, null);
         }
     }
 
@@ -128,11 +131,11 @@ public class OrderExceptionRecords {
 
     /** 某个批次的异常。{@code still} 在批次锁里再确认一次。同一来源已经记过就什么都不做。 */
     public boolean open(FnbOrderBatch batch, String kind, String source, Detail detail, BooleanSupplier still) {
-        return open(batch, kind, source, detail, false, still);
+        return open(batch, kind, source, detail, OrderExceptionContracts.OPEN, still);
     }
 
-    /** @param checking 还分不清，先存着不给店员看，也不提醒 */
-    public boolean open(FnbOrderBatch batch, String kind, String source, Detail detail, boolean checking,
+    /** @param status {@code CHECKING} 还分不清，先存着；{@code HANDLED} 系统已经处理好，只留记录。这两种都不提醒 */
+    public boolean open(FnbOrderBatch batch, String kind, String source, Detail detail, String status,
             BooleanSupplier still) {
         var row = new FnbOrderException();
         row.setEntityNo(batch.getEntityNo());
@@ -141,18 +144,18 @@ public class OrderExceptionRecords {
         row.setCheckNo(batch.getCheckNo());
         String prepaidTable = PrepayDiningBatches.tableOf(batch);
         row.setTableNo(prepaidTable != null ? prepaidTable : seatedAt(batch.getEntityNo(), batch.getCheckNo()));
-        return insert(row, kind, source, detail, checking, still);
+        return insert(row, kind, source, detail, status, still);
     }
 
     /** 说不出是哪一批的：后付整张结账单被退款。 */
     public boolean openForCheck(String entity, String store, String checkNo, String kind, String source,
-            Detail detail, boolean checking, BooleanSupplier still) {
+            Detail detail, String status, BooleanSupplier still) {
         var row = new FnbOrderException();
         row.setEntityNo(entity);
         row.setStoreNo(store);
         row.setCheckNo(checkNo);
         row.setTableNo(seatedAt(entity, checkNo));
-        return insert(row, kind, source, detail, checking, still);
+        return insert(row, kind, source, detail, status, still);
     }
 
     /** 后付单的桌记在占台上：还坐着的取最早那张，都离桌了取最后离开的那张。 */
@@ -167,16 +170,24 @@ public class OrderExceptionRecords {
                 .map(FnbTableOccupancy::getTableNo).orElse(null);
     }
 
-    /** 核对中的有了结论：给店员看，或（{@code detail} 为空）不是直接退款，不留。已经有人改过就不动。 */
-    public boolean concluded(FnbOrderException row, Detail detail, BooleanSupplier still) {
+    /**
+     * 核对中的有了结论：给店员看，或（{@code detail} 为空）不是直接退款，不留。已经有人改过就不动。
+     *
+     * @param settled 没做的菜已经停好，不用给店员看
+     */
+    public boolean concluded(FnbOrderException row, Detail detail, boolean settled, BooleanSupplier still) {
         return hold(row, () -> {
             if (!still.getAsBoolean() || exceptions.update(null, checking(row)
                     .set(FnbOrderException::getVersion, row.getVersion() + 1)
                     .set(detail == null, FnbOrderException::getDeleted, 1)
-                    .set(detail != null, FnbOrderException::getStatus, OrderExceptionContracts.OPEN)
+                    .set(detail != null, FnbOrderException::getStatus,
+                            settled ? OrderExceptionContracts.HANDLED : OrderExceptionContracts.OPEN)
+                    .set(settled, FnbOrderException::getResolution, OrderExceptionContracts.AUTO)
+                    .set(settled, FnbOrderException::getHandledBy, "SYSTEM")
+                    .set(settled, FnbOrderException::getHandledAt, now())
                     .set(detail != null, FnbOrderException::getDetailJson,
                             detail == null ? null : json.writeValueAsString(detail))) != 1) return false;
-            if (detail != null) publish(row, "OPENED");
+            if (detail != null && !settled) publish(row, "OPENED");
             return true;
         });
     }
@@ -216,7 +227,7 @@ public class OrderExceptionRecords {
                 .orderByAsc(FnbOrderException::getId).last("LIMIT 100")));
     }
 
-    private boolean insert(FnbOrderException row, String kind, String source, Detail detail, boolean checking,
+    private boolean insert(FnbOrderException row, String kind, String source, Detail detail, String status,
             BooleanSupplier still) {
         try {
             return hold(row, () -> {
@@ -232,10 +243,15 @@ public class OrderExceptionRecords {
                 row.setExceptionNo(BizKey.next("FEXC"));
                 row.setKind(kind);
                 row.setSourceNo(source);
-                row.setStatus(checking ? OrderExceptionContracts.CHECKING : OrderExceptionContracts.OPEN);
+                row.setStatus(status);
+                if (OrderExceptionContracts.HANDLED.equals(status)) {
+                    row.setResolution(OrderExceptionContracts.AUTO);
+                    row.setHandledBy("SYSTEM");
+                    row.setHandledAt(now());
+                }
                 row.setDetailJson(json.writeValueAsString(detail));
                 exceptions.insert(row);
-                if (!checking) publish(row, "OPENED");
+                if (OrderExceptionContracts.OPEN.equals(status)) publish(row, "OPENED");
                 return true;
             });
         } catch (DuplicateKeyException recorded) {
@@ -368,6 +384,15 @@ public class OrderExceptionRecords {
                         .eq(batchNo == null, FnbOrderException::getCheckNo, checkNo)
                         .orderByAsc(FnbOrderException::getId))).stream()
                 .filter(row -> storeOrderNo.equals(detail(row).storeOrderNo())).toList();
+    }
+
+    /** 最近 7 天记下、还等着处理的直接退款，新的在前。 */
+    public List<FnbOrderException> openRefunds(int limit) {
+        return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
+                .eq(FnbOrderException::getKind, OrderExceptionContracts.REFUNDED_ELSEWHERE)
+                .eq(FnbOrderException::getStatus, OrderExceptionContracts.OPEN)
+                .ge(FnbOrderException::getCreatedAt, now().minusDays(7))
+                .orderByDesc(FnbOrderException::getId).last("LIMIT " + limit)));
     }
 
     private FnbOrderException find(String entity, String store, String kind, String source) {

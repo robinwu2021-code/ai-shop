@@ -45,6 +45,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.food.service.support.PaidCheckTables;
 import ai.neargo.shop.food.service.support.PrepayTableTransfer;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations.PrepayTransfer;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
@@ -551,10 +552,10 @@ public class TableServiceImpl implements TableService {
             var row = lockedTable(entityNo, currentStoreNo, tableNo, null, false, version);
             var before = tableView(row);
             if (tables.liveOccupancies(entityNo, tableNo) > 0) {
-                // 先付客人提早离开：占用在这里结束；有预点单占着的回冲突
+                // 先付或已付清的客人离开了：占用在这里结束，不必等菜上完；还没付清的回冲突
                 var ops = FnbTable.TO_CLEAN.equals(row.getTurnoverState()) ? null : occupancyOperations.get();
                 if (ops == null) throw BizException.of(ErrorCode.CONFLICT);
-                ops.endPrepayEarly(row, actorNo);
+                ops.endPaid(row, actorNo, number -> paidCheck(entityNo, number));
             } else if (!FnbTable.TO_CLEAN.equals(row.getTurnoverState())) {
                 throw BizException.of(ErrorCode.CONFLICT);
             } else if (occupancyOperations.get() != null) {
@@ -570,6 +571,13 @@ public class TableServiceImpl implements TableService {
         var carts = cleaned.get() ? prepayCarts.get() : null;
         if (carts != null) carts.closeOpen(entityNo, currentStoreNo, tableNo, actorNo);
         return result;
+    }
+
+    private boolean paidCheck(String entityNo, String number) {
+        var mapper = checks.get();
+        var check = mapper == null ? null : mapper.selectOne(Wrappers.<FnbCheck>lambdaQuery()
+                .eq(FnbCheck::getEntityNo, entityNo).eq(FnbCheck::getCheckNo, number));
+        return check != null && PaidCheckTables.paid(check);
     }
 
     @Override

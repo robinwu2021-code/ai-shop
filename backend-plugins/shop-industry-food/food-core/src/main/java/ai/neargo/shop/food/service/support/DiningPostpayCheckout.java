@@ -1538,7 +1538,7 @@ public class DiningPostpayCheckout {
     }
 
     /**
-     * 付清：预点单 → 已关（清台由预点单关闭的补做扫描做）。结帐后又受理了新批次的不关，退回开着，留给下一次结帐
+     * 付清：预点单 → 已关（桌子等菜上完再转待清，见 {@link PaidCheckTables}）。结帐后又受理了新批次的不关，退回开着，留给下一次结帐
      * （启用结帐中之后不会再有新批次进来，这一支只照顾上线前发起的结帐）。
      */
     private void close(FnbSettlement settlement, Postpay frozen) {

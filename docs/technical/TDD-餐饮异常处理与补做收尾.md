@@ -33,7 +33,9 @@
 - AC7 结果不明（超时、依赖不可用）的不标失败；恢复任务查到零售确实没有才标。还在途的不动。
 - AC8 设备登记重试拿到新凭证；已经用凭证建过会话的不重发；已注销或换代的回 `CONFLICT`。
 - AC11 转成的退菜批准前可以撤回、驳回，异常重新打开并再提醒；系统不自己送厨；可以改补送，也可以再转，只退一次、不会又退又做；批准过的不能反悔。
-- AC10 订单中心直接退款记一条异常，不自动停厨房；餐饮退菜自己发起的退款不记；同一笔只记一次。
+- AC10 订单中心直接退款记一条异常；餐饮退菜自己发起的退款不记；同一笔只记一次。
+- AC12 订单中心把整单退完：没开始做的停做并放回库存，做过的不动，不再退钱，这张单的异常自动了结。消息重复、乱序、中途断掉都只停一次、放一次。
+- AC13 只退了一部分钱：说不清是哪几份，不自动停，留给店员。
 - AC9 平台只能操作数据范围内的门店；结帐、退款结果不明的单不能人工结束。
 
 ## 2 设计
@@ -101,7 +103,10 @@
 
 收零售的 `STORE_ORDER_REFUNDED`，只认 `caller=FOOD`，必达、失败重投。批次已作废的跳过：没成的单把钱退回去是正常收场。
 
-**怎么认。** 事件里的退款单号是渠道的，餐饮记的是零售的退款单号，对不上，所以按金额认。每个事件正好是一笔退款。
+**怎么认。** 事件带着 `refundOrderNo`（零售哪一次退款）时按单号认：是退菜发起过的就是自己的，不是就是直接退的；
+退菜有一笔发出去了还没拿到单号时说不准，存成 `CHECKING`。
+
+没带的（直接在刷卡机上退的、升级前排队的）按金额认：`refundNo` 是渠道的单号，和餐饮记的对不上。每个事件正好是一笔退款。
 先向零售问这张单上餐饮退菜发起的每一笔现在怎样，再按下表：
 
 | 这笔金额 | 结论 |
@@ -134,7 +139,41 @@
 
 - 先付的带批次；后付的是整张结账单，只带预点单号。
 - 问零售会调支付渠道，所以先挂起发件箱的事务。
-- 不自动停厨房：事件里只有金额，菜也可能已经上了。`CLOSE` 必填原因，要停做先到厨房停。
+- 只退了一部分钱的不自动停厨房：订单页只能填金额，说不清是哪几份。`CLOSE` 必填原因，要停做先到厨房停。
+
+### 2.3c 整单退完自动停菜
+
+2026-12-23 用户确认：订单页退餐饮单不拦，退完由餐饮停掉没做的菜、放回库存。
+
+**什么时候停。** 确定有直接退款、并且零售现在说这张单是 `REFUNDED`。以零售现在的状态为准，不看事件里的 `full`、`lines`：
+事件与退款入账不是同一个事务，可能先到、也可能多一条；一次退款拆成几笔时，也不必等带 `lines` 的那条。
+
+| 情形 | 做法 |
+|---|---|
+| 整单在订单页退完 | 停 |
+| 先在订单页退了一部分，剩下的由退菜退完 | 停：剩下的菜都没人付钱了 |
+| 全部由退菜退完，只剩零元的菜 | 不停：没有直接退款，店员自己定 |
+| 只退了一部分钱 | 不停，留给店员 |
+
+**停哪些。** 这张单收的那几批里（后付的只看这张结账单收的菜，拆到别桌的不算），每道菜没开始做的整份：
+各出品任务里没开始的取最少，再减掉已经退过的。做过、做了一半的不动。称重的只要动过就不停。赠菜不在单上，不动。
+
+**怎么停。** 每批建一张退菜单，请求键以 `BRF_` 开头，列表里 `origin=REFUNDED`，操作人 `SYSTEM`，退款零元；随即批准，
+走付款后退菜的同一套停做、放库存（见《TDD-餐饮付款后退菜退款》），不再向零售退钱，所以日结仍只按异常记的金额算一次。
+不发「申请退菜」的提醒。没进过厨房的批次也一样：退菜单记着停做的数量，迟到的受理事件会扣掉。
+
+**重做。** 请求键按订单、批次一张接一张算。上一张没停完的先接着停；停完的再算还剩多少，没有就结束。厨房动作按退菜单防重，放库存按累计数。
+
+**异常。** 都停好了，这一笔直接记成 `HANDLED`、`AUTO`，不提醒；同一张单先前开着的一并了结。
+有停不了的（零售问不到、厨房正忙、店员的退菜没定案、单独退过加料凑不成整份、店员撤回了自动停做的那张）照旧 `OPEN` 并提醒，
+恢复任务每轮对最近 7 天、最多 200 条再试，停完自动了结。
+
+**不做的。**
+
+- 限量不还。已付款的限量记成已消耗，退款不还是现有规则（《TDD-限量与临时停售》K5，暂定），餐饮退菜也不还；
+  零售的端口也只能放回没消耗的占用。
+- 算好数量到停下之间刚好开工的那一份，会按付款后退菜的规则记报损。
+- 事件丢了（入账后、写发件箱前进程崩溃）没有补做。顾客走售后退的（`AFTER_SALE_REFUNDED`）没有接。
 
 ### 2.4 被拒的单
 
@@ -223,18 +262,7 @@
 
 ## 4 要零售做的（只写形状，不改代码）
 
-**订单中心直接退餐饮单**：退款前先问行业侧。端口 `IndustryRefundGuardPort` 的形状与餐饮的回答规则见共享笔记
-`餐饮-T37-订单中心直接退款接口形状.md`：
-
-```java
-public interface IndustryRefundGuardPort {
-    String caller();
-    Decision check(String entityNo, String storeNo, String storeOrderNo);
-    record Decision(boolean allowed, String messageKey) { }
-}
-```
-
-餐饮这一半（收 `STORE_ORDER_REFUNDED` 记异常）已做，见 §2.3b。这个端口是退款之前拦，两者不冲突。
+**订单中心直接退餐饮单**：已由零售在退款事件里加 `refundOrderNo`、`lines` 解决（《零售-退款完成事件-字段说明》），原来提的「退之前先问」端口不做了。
 
 **零售恢复任务处理店员单**：`IndustryTransactionRecoveryServiceImpl`
 
@@ -258,7 +286,9 @@ public interface IndustryRefundGuardPort {
 | AC8 | `DiningIdentityServiceTest.retriedRegistrationReturnsAUsableCredential` |
 | AC9 | `OpsFoodSupportScopeTest.stuckOrdersStayInsideTheOperatorScopeAndLeaveAnAuditTrail`、`DiningTransactionRecoveryServiceTest.platformRetriesStuckOrdersButNeverEndsUndecidedMoney` |
 | AC11 | `PaidReturnRefundTest.withdrawnReturnReopensTheExceptionAndOnlyAPersonSendsItToTheKitchen`、`rejectedReturnCanBeTurnedAgainAndIsRefundedOnce`、`halfTurnedReturnBlocksTheKitchenUntilItIsRejected`、`interruptedReopeningIsFinishedByTheRecovery`、`approvedOnceCannotBeUndoneEvenWhenTheRefundIsRefused`、`approvalAndWithdrawalTogetherOnlyOneWins`、`FoodNoticeServiceTest.orderExceptionsRemindByDefaultAndAreClearedOnceHandled` |
-| AC10 | `PaidReturnRefundTest.refundMadeInTheOrderCentreWaitsForAPersonAndNeverStopsTheKitchen`、`refundStartedByAReturnIsNotAnException`、`directRefundIsNotHiddenByAReturnStillBeingRefunded`、`sameAmountWaitsForTheTerminalAndIsRecordedWhenItFails`、`sameAmountIsRecordedWithoutANumberWhenTheTerminalSucceeds`、`directRefundKeepsItsOwnNumberWhateverArrivesFirst`、`moneyWithoutItsEventIsStillRecordedOnce`、`longCheckingAsksLessOftenAndShowsUpForThePlatform`、`onlyTheRefundedPartOfAFailedReturnIsItsOwn`、`DirectRefundEventConsumerTest` |
+| AC10 | `PaidReturnRefundTest.partOfTheMoneyRefundedInTheOrderCentreWaitsForAPerson`、`refundStartedByAReturnIsNotAnException`、`directRefundIsNotHiddenByAReturnStillBeingRefunded`、`sameAmountWaitsForTheTerminalAndIsRecordedWhenItFails`、`sameAmountIsRecordedWithoutANumberWhenTheTerminalSucceeds`、`directRefundKeepsItsOwnNumberWhateverArrivesFirst`、`moneyWithoutItsEventIsStillRecordedOnce`、`longCheckingAsksLessOftenAndShowsUpForThePlatform`、`onlyTheRefundedPartOfAFailedReturnIsItsOwn`、`DirectRefundEventConsumerTest` |
+| AC12 | `PaidReturnRefundTest.wholeOrderRefundedInTheOrderCentreStopsOnlyWhatWasNotStarted`、`refundedOrderIsStoppedLaterWhenRetailCouldNotConfirmIt`、`interruptedStopIsFinishedWithoutStoppingTwice`、`dishWithAnUndecidedReturnWaitsForIt`、`ownReturnIsRecognisedByItsNumberAndFinishesAnEarlierDirectRefund`、`refundedBatchThatNeverReachedTheKitchenIsNotCookedLater`、`refundedCheckoutStopsTheDishesItCollected`；整链 `FoodPrepayFlowNativeIT.wholeOrderRefundedInTheOrderCenterStopsTheKitchen` |
+| AC13 | `PaidReturnRefundTest.partOfTheMoneyRefundedInTheOrderCentreWaitsForAPerson` |
 
 ## 6 实现记录
 
@@ -302,6 +332,14 @@ public interface IndustryRefundGuardPort {
 - `FoodWebIsolationTest`：多出 `/mp/x/food/service/call` 这条路由。
 - `FoodDeploymentContractTest`：启动要求显式绑定 `member-marketing` 数据源。
 - `FoodPrimaryDatabaseTest.nativeKitchenUsesOriginalFrozenRoutes…`：换库后批次在行业库，夹具没有建 `fnb_order_batch`。
+
+整单退完自动停菜（§2.3c，2026-12-23）做完后，没有新表、端点、错误码：
+
+| 范围 | 结果 |
+|---|---|
+| H2：`PaidReturnRefundTest` 65、`BusinessCloseEvidenceTest` 36、`BusinessReturnServiceTest` 25、`DiningTransactionRecoveryServiceTest` 17、`ReservationPreorderDispatchTest` 10、`OpsFoodSupportScopeTest` 5、`CheckAmendmentGuardTest` 4、`DirectRefundEventConsumerTest` 2 | 全部通过，恢复任务跳过 1 个 |
+| 餐饮源码守卫 4 个类、`FoodWebIsolationTest` 9 | 全部通过 |
+| 整个应用（本机 MySQL、真库存服务）：`FoodPrepayFlowNativeIT` 15（含新加的整单退完停菜、同一条消息送两次）、`FoodPrepayCompletionNativeIT` 9、`FoodPostpayFlowNativeIT` 17、`FoodTakeawayPostpayNativeIT` 5 | 全部通过；先付与后付要用各自的库，共用时先付的建车会被拒 |
 
 表结构第一版已由「餐饮流程节点清单」会话审查通过，补了一处约束；之后加的 `CHECKING` 与索引也已审过。
 

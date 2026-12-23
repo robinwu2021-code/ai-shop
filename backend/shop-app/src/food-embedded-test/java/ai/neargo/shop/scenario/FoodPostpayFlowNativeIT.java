@@ -123,6 +123,8 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
                 .isEqualTo("CLOSED");
         maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
+        assertThat(turnover(seated.check())).as("菜还没上").isEqualTo("IN_USE");
+        finishKitchen(batch);
         assertThat(turnover(seated.check())).isEqualTo("TO_CLEAN");
     }
 
@@ -472,9 +474,9 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         long returned = refund.path("amountMinor").asLong();
         assertThat(returned).isPositive();
         var exceptions = context.getBean(OrderExceptionService.class);
-        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-OURS", returned, returned, "TWD");
+        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-OURS", returned, returned, "TWD", null);
         assertThat(refundExceptions(to.check())).isZero();
-        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-DIRECT", 100, returned + 100, "TWD");
+        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-DIRECT", 100, returned + 100, "TWD", null);
         assertThat(refundExceptions(to.check())).as("多退的那笔才要人核对").isEqualTo(1);
         assertThat(sql.queryForObject("SELECT table_no FROM " + ind("fnb_order_exception") + " WHERE check_no=?",
                 String.class, to.check())).as("后付的异常也带桌号").isEqualTo(sql.queryForObject("SELECT table_no FROM "
@@ -648,6 +650,8 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 "verifyCode", code), staff, host.key());
         assertThat(picked.path("batchNo").asString()).isEqualTo(batch);
         assertThat(storeOrderStatus(storeOrder)).isEqualTo("COMPLETED");
+        takenOnlyOnce(batch, storeOrder, code);
+        collectedOnce(storeOrder, placed.path("amountMinor").asLong());
     }
 
     /** 后付外带的开关默认关：没有零售能收的款之前，店员下不了这种单 */

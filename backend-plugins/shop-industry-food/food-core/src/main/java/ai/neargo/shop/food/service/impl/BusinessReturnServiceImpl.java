@@ -89,6 +89,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -96,6 +97,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -114,6 +116,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     private static final String CUSTOMER_KEY = "BRC_";
     /** 没进厨房的整批转来的 */
     private static final String UNCOOKED_KEY = "BRU_";
+    /** 整单已在订单页退完、系统自动停做的 */
+    private static final String REFUNDED_KEY = "BRF_";
+    private static final String REFUNDED_REASON = "整单已在订单中心退款";
     private static final Set<String> WITHDRAWN = Set.of("CANCELLED", "REJECTED");
     /** 付过钱的菜拆不出对应的退款、或可退额不够：厨房缺货时不自动生成，留给人处理 */
     private static final Set<ErrorCode> NOT_REFUNDABLE = Set.of(ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE,
@@ -276,6 +281,27 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             String kitchenStatus,
             String disposition,
             Supplier<CreateReq> settled) {
+        return request(entity, store, actor, batchNo, normalized, requestKey, requestHash, kitchenStatus, disposition,
+                settled, null, null);
+    }
+
+    /**
+     * @param refunded 钱已经在这张单上退完了，这次只停做不退钱；其余为空
+     * @param nothing 与 {@code refunded} 一起给：退到哪张单、退零元
+     */
+    private Optional<String> request(
+            String entity,
+            String store,
+            String actor,
+            String batchNo,
+            CreateReq normalized,
+            String requestKey,
+            String requestHash,
+            String kitchenStatus,
+            String disposition,
+            Supplier<CreateReq> settled,
+            PaidBatchRefunds.Paid refunded,
+            RefundTarget nothing) {
         var prior = read(() -> byKey(entity, store, requestKey));
         if (prior != null) {
             replay(prior, actor, batchNo, requestHash);
@@ -289,10 +315,12 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         var from = requestKey.startsWith(CUSTOMER_KEY) ? ReturnFrom.CUSTOMER
                 : requestKey.startsWith(STAFF_KEY) ? ReturnFrom.STAFF : ReturnFrom.SYSTEM;
         var picked = picked(initial, first, from);
-        var paid = paidRefunds == null ? null : paidRefunds.find(initial, dishes, picked);
+        var paid = refunded != null ? refunded
+                : paidRefunds == null ? null : paidRefunds.find(initial, dishes, picked);
         if (paid == null && !"POSTPAY".equals(initial.getPayMode())) throw unsupported();
         // 已经收了钱：退菜不再改应收，批准时按订单行退钱
-        var target = paid == null ? null : priced(entity, actor, initial, paid, first, picked);
+        var target = refunded != null ? nothing
+                : paid == null ? null : priced(entity, actor, initial, paid, first, picked);
         // 后付堂食在结帐前可以没有零售订单（StoreTradingOptions）：这时没有零售的证据可取，退掉的数量只记在退菜单上，
         // 结帐按「批次行 − 已核准的退菜」算应收（DiningPostpayCheckout）。
         final boolean unbilled = paid != null || read(() -> unbilled(entity, initial));
@@ -345,7 +373,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                 var source = sourceItems(entity, batch, wanted, proof);
                                 for (var item : source) capacity(entity, store, batchNo, item);
                                 // 锁外试算之后别人又退了这道菜：行上剩的件数变了，重来
-                                if (paid != null && (target == null || !target.lines().equals(
+                                if (paid != null && refunded == null && (target == null || !target.lines().equals(
                                         paidRefunds.target(batch, paid, source, picked).lines())))
                                     throw conflict();
                                 String sourceHash =
@@ -416,7 +444,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                 if (checkGuard != null && paid == null)
                                     checkGuard.invalidateBatchShares(
                                             entity, store, batchNo, actor, "RETURN_REQUEST");
-                                changed(
+                                // 系统马上接着批准，不用提醒店员来处理
+                                if (refunded == null) changed(
                                         row,
                                         "RETURN_REQUEST",
                                         row.getReturnNo(),
@@ -563,7 +592,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     @Override
     public OwnRefunds ownRefunds(String entity, String store, String storeOrderNo, List<String> batchNos,
             String checkNo) {
-        if (refundRecords == null) return new OwnRefunds(false, List.of(), List.of());
+        if (refundRecords == null) return new OwnRefunds(List.of(), false, List.of(), List.of());
         outside();
         var attempts = read(() -> returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
                         .eq(FnbReturn::getTenantNo, "MAIN")
@@ -575,17 +604,19 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 .filter(intent -> intent != null && !ReturnRefundRecords.REFUND_REFUSED.equals(intent.getStatus()))
                 .flatMap(intent -> refundRecords.progress(intent).attempts().stream()).toList());
         boolean unknown = false;
+        var refundNos = new ArrayList<String>();
         List<Long> done = new ArrayList<>(), processing = new ArrayList<>();
         for (var attempt : attempts) {
             if (attempt.view() == null) unknown = true;
             else if (storeOrderNo.equals(attempt.view().storeOrderNo())) {
+                refundNos.add(attempt.view().refundNo());
                 for (var leg : paidRefunds.latest(entity, store, attempt.view()).legs()) {
                     if (PaidBatchRefunds.DONE.contains(leg.outcome())) done.add(leg.amountMinor());
                     else if (IndustryOrderRefundPort.PROCESSING.equals(leg.outcome())) processing.add(leg.amountMinor());
                 }
             }
         }
-        return new OwnRefunds(unknown, done, processing);
+        return new OwnRefunds(refundNos, unknown, done, processing);
     }
 
     /** 停做的那个任务。{@code componentNo} 只有停的是加料、套餐里的一项时才有：退主菜是退整行。 */
@@ -741,6 +772,97 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         return wanted.isEmpty() ? null : normalize(new CreateReq(batch.getVersion(), wanted, reason));
     }
 
+    @Override
+    public RefundedStop stopRefunded(String entity, String store, String storeOrderNo, String batchNo,
+            String currency) {
+        outside();
+        String after = "", key;
+        // 请求键一张接一张：停过的算完，接着看还剩没剩
+        while (true) {
+            key = REFUNDED_KEY + FoodCommandFingerprint.hash("refunded-return-key:v1", entity, store, storeOrderNo,
+                    batchNo, after).substring(0, 60);
+            String current = key;
+            var row = read(() -> byKey(entity, store, current));
+            if (row == null) break;
+            // 店员撤回、驳回了自动停做的：照做，由店员结束这条异常
+            if (WITHDRAWN.contains(row.getStatus())) return new RefundedStop(null, null, true);
+            if (!"HANDLED".equals(row.getKitchenStatus())) {
+                var intent = refundRecords.intent(entity, store, row.getReturnNo(), false);
+                return intent == null || ReturnRefundRecords.stalled(row, intent)
+                        ? new RefundedStop(row.getReturnNo(), row.getVersion(), true)
+                        : new RefundedStop(null, null, true);
+            }
+            after = row.getReturnNo();
+        }
+        var batch = read(() -> batch(entity, store, batchNo));
+        // 没成的单没有菜在做
+        if (!"ACCEPTED".equals(batch.getStatus())) return new RefundedStop(null, null, false);
+        var paid = paidRefunds.on(batch, storeOrderNo);
+        if (paid == null) return new RefundedStop(null, null, false);
+        var first = read(() -> uncooked(batch, paid));
+        if (first.lines().isEmpty()) return new RefundedStop(null, null, first.waiting());
+        Supplier<CreateReq> asked = () -> {
+            var now = read(() -> uncooked(batch, paid));
+            return now.lines().isEmpty() ? null
+                    : normalize(new CreateReq(batch.getVersion(), now.lines(), REFUNDED_REASON));
+        };
+        var number = request(entity, store, "SYSTEM", batchNo,
+                normalize(new CreateReq(batch.getVersion(), first.lines(), REFUNDED_REASON)), key,
+                FoodCommandFingerprint.hash("refunded-return:v1", entity, store, storeOrderNo, batchNo), "PENDING",
+                "KEEP", asked, paid,
+                new RefundTarget(storeOrderNo, paid.stockOrderNo(), List.of(), 0, currency)).orElse(null);
+        // 锁里一看已经都开始做了
+        if (number == null) return new RefundedStop(null, null, first.waiting());
+        return new RefundedStop(number, read(() -> head(entity, store, number, false)).getVersion(), first.waiting());
+    }
+
+    /** @param waiting 还有菜说不清能不能停：店员的退菜没定案，或单独退过其中一项、凑不成整份 */
+    private record UncookedDishes(List<Line> lines, boolean waiting) { }
+
+    /** 这几行里还没开始做的整份。分过份的菜一次只算一份：同一张退菜里一道菜只能出现一次。 */
+    private UncookedDishes uncooked(FnbOrderBatch batch, PaidBatchRefunds.Paid paid) {
+        String entity = batch.getEntityNo();
+        var tasks = kitchen.getObject().queue(entity, batch.getStoreNo(), null, batch.getBatchNo()).stream()
+                .filter(t -> "MAKE".equals(t.ticketKind()) && "MAKE".equals(t.taskRole())).toList();
+        var wanted = new LinkedHashMap<String, Line>();
+        boolean waiting = false;
+        for (var sold : paid.lines()) {
+            String dish = sold.foodLineNo();
+            if (wanted.containsKey(dish)) continue;
+            if (undecided(entity, dish)) {
+                waiting = true;
+                continue;
+            }
+            var line = lines.selectOne(Wrappers.<FnbOrderLine>lambdaQuery()
+                    .eq(FnbOrderLine::getTenantNo, "MAIN")
+                    .eq(FnbOrderLine::getEntityNo, entity)
+                    .eq(FnbOrderLine::getFoodLineNo, dish));
+            var left = line.getQty();
+            boolean partly = false;
+            for (var item : lineReturns(entity, dish)) {
+                if (WITHDRAWN.contains(head(entity, item).getStatus())) continue;
+                if (item.getComponentNo() != null) partly = true;
+                else left = left.subtract(item.getQty());
+            }
+            if (sold.portionNo() != null) left = left.min(paidRefunds.free(batch, sold.portionNo()));
+            boolean untouched = tasks.stream().noneMatch(t -> dish.equals(t.foodLineNo()));
+            for (var task : tasks) {
+                if (!dish.equals(task.foodLineNo())) continue;
+                var free = task.qty().subtract(task.voidQty()).subtract(task.makingQty()).max(BigDecimal.ZERO);
+                untouched |= free.signum() > 0;
+                if (task.componentNo() != null)
+                    free = free.multiply(line.getQty()).divide(component(entity, task).getQty(), 6, RoundingMode.DOWN);
+                left = left.min(free);
+            }
+            // 按份卖的只停整份；称重的动过就不停
+            if (line.getQty().stripTrailingZeros().scale() <= 0) left = left.setScale(0, RoundingMode.DOWN);
+            else if (left.compareTo(line.getQty()) != 0) left = BigDecimal.ZERO;
+            if (left.signum() > 0) wanted.put(dish, new Line(dish, left, null, sold.portionNo()));
+            else if (partly && untouched) waiting = true;
+        }
+        return new UncookedDishes(List.copyOf(wanted.values()), waiting);
+    }
+
     private FnbOrderComponent component(String entity, TaskVO task) {
         var part = components.selectOne(Wrappers.<FnbOrderComponent>lambdaQuery()
                 .eq(FnbOrderComponent::getTenantNo, "MAIN")
@@ -850,6 +972,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     private static String origin(String requestKey) {
         if (requestKey.startsWith(SHORTAGE_KEY)) return "SHORTAGE";
         if (requestKey.startsWith(UNCOOKED_KEY)) return "UNCOOKED";
+        if (requestKey.startsWith(REFUNDED_KEY)) return "REFUNDED";
         return requestKey.startsWith(CUSTOMER_KEY) ? "CUSTOMER" : "STAFF";
     }
 

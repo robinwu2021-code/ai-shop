@@ -3,8 +3,10 @@ package ai.neargo.shop.food.port;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
+import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
@@ -23,9 +25,12 @@ public class OfflineTableBillPortImpl implements OfflineTableBillPort {
 
     private final TableMapper tables;
     private final TableOccupancyMapper occupancies;
+    private final CheckMapper checks;
     private final DiningPostpayCheckout checkout;
 
-    public OfflineTableBillPortImpl(TableMapper tables, TableOccupancyMapper occupancies, DiningPostpayCheckout checkout) {
+    public OfflineTableBillPortImpl(TableMapper tables, TableOccupancyMapper occupancies, CheckMapper checks,
+            DiningPostpayCheckout checkout) {
+        this.checks = checks;
         this.tables = tables;
         this.occupancies = occupancies;
         this.checkout = checkout;
@@ -54,7 +59,14 @@ public class OfflineTableBillPortImpl implements OfflineTableBillPort {
                 .and(w -> w.eq(FnbTable::getCode, paid.tableCode()).or().eq(FnbTable::getTableNo, paid.tableCode())));
         if (found.size() != 1) return List.of();
         // 先付的占用没有预点单，不归这里结
-        return occupancies.activeForTable(paid.entityNo(), found.getFirst().getTableNo()).stream()
+        var seated = occupancies.activeForTable(paid.entityNo(), found.getFirst().getTableNo()).stream()
                 .filter(row -> row.getCheckNo() != null).toList();
+        if (seated.size() < 2) return seated;
+        // 拼桌里付清了还没走的不会再付一次，不算在内
+        var gone = checks.selectList(Wrappers.<FnbCheck>lambdaQuery()
+                .eq(FnbCheck::getEntityNo, paid.entityNo())
+                .in(FnbCheck::getCheckNo, seated.stream().map(FnbTableOccupancy::getCheckNo).toList())
+                .eq(FnbCheck::getStatus, "CLOSED")).stream().map(FnbCheck::getCheckNo).toList();
+        return seated.stream().filter(row -> !gone.contains(row.getCheckNo())).toList();
     }
 }
