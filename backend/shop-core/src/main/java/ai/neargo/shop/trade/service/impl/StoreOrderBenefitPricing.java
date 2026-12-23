@@ -97,6 +97,15 @@ final class StoreOrderBenefitPricing {
                 LineShares.allocate(receivable, remaining, step), discounts, unavailable);
     }
 
+    /** 店员的整单改价减多少（柜台与行业共用）：按比例时零头不减（台币再取到整元）；有角分的币种仍是应付四舍五入到分。 */
+    static DiscountView reprice(String kind, Long amountMinor, Integer payableRateBp, String reason, long base,
+            long step) {
+        long off = !CounterQuoteService.MANUAL_PERCENT.equals(kind) ? amountMinor
+                : step == 1 ? base - (Math.multiplyExact(base, (long) payableRateBp) + 5_000) / 10_000
+                : Math.multiplyExact(base, 10_000L - payableRateBp) / 10_000;
+        return new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, reason, off);
+    }
+
     /** 整单优惠逐项取到步长；标价带零头时，剩下的应收再取一次整，去掉的那一点也记成一项 */
     private static long manual(Manual manual, long base, long step, List<DiscountView> discounts) {
         var asked = manual.off(base, step);

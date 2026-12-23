@@ -11,6 +11,7 @@ import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Discount;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Manual;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Quote;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -145,7 +146,11 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
         String userNo = order.memberNo() == null ? order.source().buyerUserNo()
                 : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), order.memberNo());
         var priced = pricing.price(scope, userNo, order.currency(), new BenefitCart(cart), choice(benefit),
-                (base, step) -> manual(order.adjustments()));
+                (base, step) -> manual(order.adjustments(), benefit.manual(), base, step));
+        // 优惠把一张有价的单减到 0：门店订单没有 0 元结清的入口，建出来付不清，先拒绝
+        if (priced.receivableMinor() == 0 && !priced.discounts().isEmpty()
+                && (benefit.manual() != null || priced.activityMinor() + priced.couponMinor() > 0))
+            throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
         var lines = new ArrayList<LineView>();
         for (int i = 0; i < cart.size(); i++) {
             var line = order.lines().get(i);
@@ -172,8 +177,13 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
         };
     }
 
-    /** 行业自己的整单优惠（餐饮批次优惠、退菜差额）：排在活动和券之后，超过剩余金额就拒绝，不替它截断 */
-    private static List<DiscountView> manual(List<AdjustmentCmd> adjustments) {
+    /** 店员改价，或行业自己的整单优惠（餐饮批次优惠、退菜差额）：排在活动和券之后，超过剩余金额就拒绝，不替它截断 */
+    private static List<DiscountView> manual(List<AdjustmentCmd> adjustments, Manual manual, long base, long step) {
+        if (manual != null) {
+            if (!adjustments.isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
+            return List.of(StoreOrderBenefitPricing.reprice(manual.kind(), manual.amountMinor(),
+                    manual.payableRateBp(), manual.reason(), base, step));
+        }
         return adjustments.stream().map(a -> new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, a.name(),
                 Math.negateExact(a.amountMinor()))).toList();
     }
