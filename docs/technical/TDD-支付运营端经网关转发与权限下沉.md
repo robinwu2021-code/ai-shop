@@ -461,11 +461,11 @@ V739 用的 `UNIMPLEMENTED` 端上不认，只在菜单里看不到，角色页�
 
 ### 11.4 上线
 
-.61 `n_base` 执行 `deploy/ume/v2-166-release/66-ops-pay-restriction-dispute-perms.sql`（须用户批准），再在角色页按岗位勾选。
+.61 `n_base` 执行 `deploy/ume/v2-166-release/67-ops-pay-restriction-dispute-perms.sql`（须用户批准），再在角色页按岗位勾选。
 
 ### 11.5 测试结果（2026-12-23）
 
-- 本机独立 MySQL 9.7：V784 与 66 号脚本各执行两遍，第二遍无变化；功能点 453 → 459，角色授权 690 条不变。
+- 本机独立 MySQL 9.7：V784 与 67 号脚本各执行两遍，第二遍无变化；功能点 453 → 459，角色授权 690 条不变。
 - 后端相关 59 项，2 项失败，干净 v2（`f47f00506b`）上同样失败：
   - `everyRegisteredPointHasAnEndpointOrNativePaymentPage`：没有接口的码 113 → 112，停用去掉 4 个，同步审批人码副本后多出 11.3 说的 3 个。
   - `superAdminHasEveryPoint`：前后都只缺 `ACT__IAM_TEMPLATE_EDIT`、`ACT__IAM_TEMPLATE_PUBLISH`、`OPS_IAM__TAB_TEMPLATES`。

@@ -1,7 +1,7 @@
 -- .61 n_base：near-pay 收款限制、争议案件两页的权限与菜单登记，停用已撤下页面的功能点。等同 ai-shop 迁移 V784，按 n_base 表结构改写。
 --   新行的 tenant_no、backend_status、ui_kind 照抄库里现有的 ACT__PAY_OUTBOX_VIEW / OPS_FINANCE__PAYCENTER_OUTBOX_EVENTS。
 --   不给任何角色授权；不删功能点，不动 sys_role_point。说明见 TDD-支付运营端经网关转发与权限下沉 §11。
--- 可重复执行；中途报错整段回滚。执行须用户批准：mysql --default-character-set=utf8mb4 < 66-ops-pay-restriction-dispute-perms.sql
+-- 可重复执行；中途报错整段回滚。执行须用户批准：mysql --default-character-set=utf8mb4 < 67-ops-pay-restriction-dispute-perms.sql
 USE n_base;
 SET NAMES utf8mb4;
 
