@@ -39,6 +39,15 @@ class FoodSwitchCheckTest {
                 "shop.food.h5.table-url 没有配：桌码只有编码，没有可以印的网址");
     }
 
+    /** 默认关的功能不算「少开」，另外列出来 */
+    @Test
+    void featuresLeftClosedAreListedSeparately() {
+        assertThat(check(READY).closedFeatures()).hasSize(10).contains("business-close 日结");
+        var withFees = new HashMap<>(READY);
+        withFees.put("SHOP_FOOD_FEES_ENABLED", "true");
+        assertThat(check(withFees).closedFeatures()).hasSize(9).doesNotContain("fees 服务费");
+    }
+
     private static FoodSwitchCheck check(Map<String, Object> variables) {
         var environment = new StandardEnvironment();
         var sources = environment.getPropertySources();

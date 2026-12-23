@@ -10,8 +10,6 @@ FoodMappers.java#CloseAdjustmentMapper
 FoodMappers.java#CloseBalanceMapper
 FoodMappers.java#CloseExceptionMapper
 FoodMappers.java#CloseRunMapper
-FoodMappers.java#ProductionConsumptionLineMapper
-FoodMappers.java#ProductionConsumptionMapper
 FoodMappers.java#RecipeAdjustmentMapper
 FoodMappers.java#RecipeLineMapper
 FoodMappers.java#RecipeMapper

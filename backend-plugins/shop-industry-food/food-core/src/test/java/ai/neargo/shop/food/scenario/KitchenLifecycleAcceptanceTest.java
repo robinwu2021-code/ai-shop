@@ -278,7 +278,7 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
     void actualMissingSourceQueryRespectsOriginalScopeRoleActionAndExistingReceipts() {
         runner().withUserConfiguration(Mappers.class).run(c -> {
             var f = kitchen(c);
-            table(f.sql, ai.neargo.shop.food.entity.FnbProductionConsumption.class, "fnb_production_consumption");
+            ReceiptTable.create(f.sql);
             for (String n : List.of("1", "2", "3", "4")) {
                 f.batch("B" + n, "C1", "2".equals(n) ? "S2" : "S", "ACCEPTED");
                 f.ticket("K" + n, "B" + n); f.line("L" + n, "B" + n, "SEAT1", null);
@@ -290,7 +290,8 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
             // 原是一条跨库联表 SQL，拆库后由 ProductionSourceQuery 分三次查询合并；断言不变。
             var mapper = new ai.neargo.shop.food.service.support.ProductionSourceQuery(
                     c.getBean(KitchenEventMapper.class), c.getBean(OrderBatchMapper.class),
-                    c.getBean(OrderLineMapper.class), c.getBean(ProductionConsumptionMapper.class));
+                    c.getBean(OrderLineMapper.class), new ai.neargo.shop.food.service.support.ProductionMarks(
+                            ProductionFixture.receipts(f.sql.getDataSource()), c.getBean(ObjectMapper.class)));
             assertThat(mapper.unconsumed(1)).extracting(ai.neargo.shop.food.service.support.ProductionSourceQuery.Source::eventNo).containsExactly("EV1");
             assertThat(mapper.unconsumed(10)).extracting(ai.neargo.shop.food.service.support.ProductionSourceQuery.Source::storeNo).containsExactly("S", "S2");
             var pending = mapper.pending("E", "S", 0, 1);
@@ -305,7 +306,9 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
                     .extracting(ai.neargo.shop.food.dto.ProductionContracts.PendingVO::sourceEventNo)
                     .containsExactly("EV2");
 
-            f.sql.update("INSERT INTO fnb_production_consumption(tenant_no,entity_no,store_no,source_event_no,status,deleted) VALUES ('OTHER','E','S2','EV2','BLOCKED',0),('MAIN','E','WRONG','EV2','BLOCKED',0),('MAIN','E','S','EV1','BLOCKED',0)");
+            productionMark(f.sql, "OTHER", "S2", "EV2", "BLOCKED", 1);
+            productionMark(f.sql, "MAIN", "WRONG", "EV2", "BLOCKED", 1);
+            productionMark(f.sql, "MAIN", "S", "EV1", "BLOCKED", 1);
             assertThat(mapper.unconsumed(10)).extracting(ai.neargo.shop.food.service.support.ProductionSourceQuery.Source::eventNo).containsExactly("EV2");
             assertThat(mapper.pending("E", "S", 0, 100))
                     .extracting(ai.neargo.shop.food.dto.ProductionContracts.PendingVO::status)
@@ -314,7 +317,7 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
             assertThat(mapper.pending("E", "S", 0, 100))
                     .extracting(ai.neargo.shop.food.dto.ProductionContracts.PendingVO::status)
                     .containsExactly("BLOCKED");
-            f.sql.update("UPDATE fnb_production_consumption SET status='CONFIRMED' WHERE tenant_no='MAIN' AND store_no='S'");
+            f.sql.update("UPDATE fnb_operation_receipt SET result_json=REPLACE(result_json,'BLOCKED','CONFIRMED') WHERE tenant_no='MAIN' AND store_no='S'");
             assertThat(mapper.pending("E", "S", 0, 100)).isEmpty();
 
             f.sql.update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no='B2'");
@@ -326,13 +329,13 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
     void unresolvedPendingRowsCannotStarveAnotherStoresFirstConsumption() {
         runner().withUserConfiguration(Mappers.class).run(c -> {
             var f = kitchen(c);
-            table(f.sql, ai.neargo.shop.food.entity.FnbProductionConsumption.class, "fnb_production_consumption");
+            ReceiptTable.create(f.sql);
             f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("K1", "B1"); f.line("L1", "B1", "SEAT1", null);
             f.task("T1", "K1", "L1", "MAKE", "QUEUED", "1", "0", "0", "0");
             f.sql.update("INSERT INTO fnb_kitchen_event(tenant_no,entity_no,event_no,task_no,event_type,qty,version,deleted) VALUES('MAIN','E','NEW','T1','START',1,0,0)");
-            for (int n = 0; n < 4; n++) f.sql.update("INSERT INTO fnb_production_consumption(tenant_no,entity_no,store_no,source_event_no,status,updated_at,version,deleted) VALUES('MAIN','E','OLD_STORE',?,'UNKNOWN',CURRENT_TIMESTAMP,0,0)", "OLD" + n);
+            for (int n = 0; n < 4; n++) productionMark(f.sql, "MAIN", "OLD_STORE", "OLD" + n, "UNKNOWN", 0);
             var original = new ai.neargo.shop.food.service.impl.ProductionConsumptionServiceImpl(
-                    c.getBean(ProductionConsumptionMapper.class), org.mockito.Mockito.mock(ProductionConsumptionLineMapper.class),
+                    ProductionFixture.receipts(f.sql.getDataSource()),
                     c.getBean(OrderBatchMapper.class), c.getBean(OrderLineMapper.class), c.getBean(KitchenTicketMapper.class),
                     c.getBean(KitchenTaskMapper.class), c.getBean(KitchenEventMapper.class), c.getBean(ConfigRevisionMapper.class),
                     org.mockito.Mockito.mock(ai.neargo.shop.spi.user.StoreCardQueryPort.class), null,
@@ -349,6 +352,14 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
             assertThat(service.recover(4).processed()).isEqualTo(1);
             assertThat(calls).contains("NEW").hasSize(4);
         });
+    }
+
+    /** 扣料处理标记；finished 为 0 时还没有结果，恢复作业会捡起来。 */
+    private static void productionMark(JdbcTemplate sql, String tenant, String store, String event, String status, int finished) {
+        sql.update("INSERT INTO fnb_operation_receipt(tenant_no,entity_no,store_no,operation_no,object_type,object_no,action,"
+                + "request_no,request_hash,result_hash,result_json,operator_no) VALUES(?,'E',?,?,'PRODUCTION',?,'CONSUME',?,'h',?,?,'A')",
+                tenant, store, "F-" + tenant + store + event, event, event, finished == 1 ? "h" : null,
+                "{\"status\":\"" + status + "\"}");
     }
 
     private Kitchen kitchen(org.springframework.boot.test.context.assertj.AssertableApplicationContext c) {
@@ -419,7 +430,6 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
     }
     @Configuration(proxyBeanMethods=false)
     static class Mappers {
-        @Bean MapperFactoryBean<ProductionConsumptionMapper> productionMapper(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(ProductionConsumptionMapper.class,t); }
         @Bean MapperFactoryBean<OrderBatchMapper> batchMapper(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(OrderBatchMapper.class,t); }
         @Bean MapperFactoryBean<OrderLineMapper> lineMapper(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(OrderLineMapper.class,t); }
         @Bean MapperFactoryBean<OrderComponentMapper> componentMapper(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) { return mapper(OrderComponentMapper.class,t); }

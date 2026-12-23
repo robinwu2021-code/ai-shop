@@ -507,38 +507,6 @@ public final class FoodSchemaValidator {
                                     "request_snapshot"));
             expected.get("fnb_settlement")
                     .addAll(List.of("request_key", "request_hash", "request_snapshot", "buyer_no"));
-            var consumption = new TreeSet<>(common);
-            consumption.addAll(
-                    List.of(
-                            "consumption_no",
-                            "store_no",
-                            "source_event_no",
-                            "purpose",
-                            "request_hash",
-                            "status",
-                            "inventory_operation_ref",
-                            "original_consumption_no",
-                            "business_date",
-                            "occurred_at",
-                            "request_snapshot",
-                            "receipt_snapshot"));
-            expected.put("fnb_production_consumption", consumption);
-            var consumptionLine = new TreeSet<>(common);
-            consumptionLine.addAll(
-                    List.of(
-                            "consumption_no",
-                            "line_no",
-                            "component_path",
-                            "item_ref",
-                            "theory_qty",
-                            "unit",
-                            "recipe_revision_no",
-                            "inventory_receipt_ref",
-                            "actual_qty",
-                            "cost_minor",
-                            "currency",
-                            "status"));
-            expected.put("fnb_production_consumption_line", consumptionLine);
             var queue = new TreeSet<>(common);
             queue.addAll(
                     List.of(
@@ -895,10 +863,6 @@ public final class FoodSchemaValidator {
                                     "version"));
             expected.computeIfAbsent("fnb_order_batch", key -> new TreeSet<>())
                     .addAll(List.of("party_no"));
-            expected.computeIfAbsent("fnb_production_consumption", key -> new TreeSet<>())
-                    .addAll(List.of("reversal_event_no", "reversal_hash", "reversal_snapshot"));
-            expected.computeIfAbsent("fnb_production_consumption_line", key -> new TreeSet<>())
-                    .addAll(List.of("actual_qty", "recipe_revision_no", "theory_qty"));
             expected.computeIfAbsent("fnb_queue_notice", key -> new TreeSet<>())
                     .addAll(
                             List.of(

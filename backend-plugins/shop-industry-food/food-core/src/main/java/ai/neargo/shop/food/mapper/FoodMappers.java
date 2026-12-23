@@ -3,8 +3,6 @@ import ai.neargo.shop.food.dto.BusinessShareContracts.MembershipScope;
 import ai.neargo.shop.common.config.IndustryTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
 import ai.neargo.shop.food.dto.ProductionContracts.ListQuery;
-import ai.neargo.shop.food.entity.FnbProductionConsumptionLine;
-import ai.neargo.shop.food.entity.FnbProductionConsumption;
 import ai.neargo.shop.food.entity.FnbBusinessDay;
 import ai.neargo.shop.food.entity.FnbCloseBalance;
 import ai.neargo.shop.food.entity.FnbCloseRun;
@@ -346,7 +344,31 @@ public final class FoodMappers {
     }
 
     /** 操作防重与留痕：和业务写在同一个行业事务。 */
-    public interface OperationReceiptMapper extends IndustryTableMapper<FnbOperationReceipt> { }
+    public interface OperationReceiptMapper extends IndustryTableMapper<FnbOperationReceipt> {
+        /** 出品扣料标记按营业日、状态、料号筛；状态与料号在 result_json 里（ProductionMarks 写的原文）。 */
+        String PRODUCTION = " FROM fnb_operation_receipt h "
+                + "JOIN fnb_kitchen_event e ON e.tenant_no=h.tenant_no AND e.entity_no=h.entity_no AND e.event_no=h.object_no "
+                + "JOIN fnb_kitchen_task t ON t.tenant_no=e.tenant_no AND t.entity_no=e.entity_no AND t.task_no=e.task_no "
+                + "JOIN fnb_kitchen_ticket k ON k.tenant_no=t.tenant_no AND k.entity_no=t.entity_no AND k.ticket_no=t.ticket_no "
+                + "JOIN fnb_order_batch b ON b.tenant_no=k.tenant_no AND b.entity_no=k.entity_no AND b.batch_no=k.batch_no "
+                + "AND b.store_no=h.store_no WHERE h.tenant_no='MAIN' AND h.entity_no=#{entity} AND h.store_no=#{store} "
+                + "AND h.object_type='PRODUCTION' AND h.action='CONSUME' AND h.deleted=0 "
+                + "AND b.business_date &gt;= #{query.from} AND b.business_date &lt; #{query.to} "
+                + "<if test='query.status != null'>AND LOCATE(CONCAT('\"status\":\"',#{query.status},'\"'),h.result_json)&gt;0 </if>"
+                + "<if test='query.itemRef != null'>AND LOCATE(CONCAT('\"',#{query.itemRef},'\"'),h.result_json)&gt;0 </if>"
+                + "<if test='events != null'>AND h.object_no IN "
+                + "<foreach collection='events' item='ev' open='(' separator=',' close=')'>#{ev}</foreach> </if>";
+
+        @Select("<script>SELECT COUNT(*)" + PRODUCTION + "</script>")
+        long countProduction(@Param("entity") String entity, @Param("store") String store,
+                @Param("query") ListQuery query, @Param("events") Collection<String> events);
+
+        @Select("<script>SELECT h.*" + PRODUCTION
+                + " ORDER BY e.created_at DESC,h.id DESC LIMIT #{size} OFFSET #{offset}</script>")
+        List<FnbOperationReceipt> pageProduction(@Param("entity") String entity, @Param("store") String store,
+                @Param("query") ListQuery query, @Param("events") Collection<String> events,
+                @Param("offset") long offset, @Param("size") int size);
+    }
 
     /** 退菜操作记录：和退菜单写在同一个交易事务。 */
     public interface ReturnActionMapper extends TradeTableMapper<FnbReturnAction> { }
@@ -485,36 +507,5 @@ public final class FoodMappers {
     public interface CloseExceptionMapper extends BaseMapper<FnbCloseException> { }
     public interface CloseAdjustmentMapper extends BaseMapper<FnbCloseAdjustment> { }
 
-    public interface ProductionConsumptionMapper extends BaseMapper<FnbProductionConsumption> {
-        // Both SQL statements share this exact predicate; EXISTS keeps multi-material rows from inflating total.
-        String LIST_FILTER = " FROM fnb_production_consumption h WHERE h.tenant_no='MAIN' AND h.entity_no=#{entity} "
-                + "AND h.store_no=#{store} AND h.deleted=0 AND h.business_date &gt;= #{query.from} "
-                + "AND h.business_date &lt; #{query.to} "
-                + "<if test='query.status != null'>AND h.status=#{query.status} </if>"
-                + "<if test='query.itemRef != null'>AND EXISTS (SELECT 1 FROM fnb_production_consumption_line p "
-                + "WHERE p.tenant_no=h.tenant_no AND p.entity_no=h.entity_no AND p.consumption_no=h.consumption_no "
-                + "AND p.deleted=0 AND p.item_ref=#{query.itemRef}) </if>"
-                // 按商品筛：服务先在交易库取该商品的点菜行、再到行业库取事件号，这里只按事件号过滤。
-                + "<if test='events != null'>AND h.source_event_no IN "
-                + "<foreach collection='events' item='ev' open='(' separator=',' close=')'>#{ev}</foreach> </if>";
-        /** 这些事件的耗料处理状态；按主体、门店、事件号对上才算（没有行表示还没开始处理）。 */
-        record EventState(String entityNo, String storeNo, String sourceEventNo, String status) {}
-
-        @Select("<script>SELECT entity_no,store_no,source_event_no,status FROM fnb_production_consumption "
-                + "WHERE tenant_no='MAIN' AND deleted=0 AND source_event_no IN "
-                + "<foreach collection='events' item='ev' open='(' separator=',' close=')'>#{ev}</foreach>"
-                + "</script>")
-        List<EventState> eventStates(@Param("events") Collection<String> events);
-
-        @Select("<script>SELECT COUNT(*)" + LIST_FILTER + "</script>")
-        long countFiltered(@Param("entity") String entity,@Param("store") String store,
-                @Param("query") ListQuery query, @Param("events") Collection<String> events);
-        @Select("<script>SELECT h.*" + LIST_FILTER
-                + " ORDER BY h.occurred_at DESC,h.id DESC LIMIT #{size} OFFSET #{offset}</script>")
-        List<FnbProductionConsumption> pageFiltered(@Param("entity") String entity,@Param("store") String store,
-                @Param("query") ListQuery query, @Param("events") Collection<String> events,
-                @Param("offset") long offset,@Param("size") int size);
-    }
-    public interface ProductionConsumptionLineMapper extends BaseMapper<FnbProductionConsumptionLine> { }
     public interface QueueTicketMapper extends IndustryTableMapper<FnbQueueTicket> { }
 }
