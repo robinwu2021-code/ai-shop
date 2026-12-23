@@ -16,6 +16,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.auth.store.SubjectKind;
+import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
@@ -58,6 +61,8 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -220,6 +225,31 @@ class AfterSaleRefundSuccessPathsTest {
         when(unified.owns("AS1")).thenReturn(true);
         service.resumeRefund("AS1", "OP1");
         verify(basic, times(1)).prepare(any(), any());
+    }
+
+    /** 商家决定的带上点按钮的员工，现金由他退；买家自己触发的没有店员在场 */
+    @Test
+    void onlyAStaffDecisionNamesWhoHandsBackTheCash() {
+        var unified = mock(AfterSaleStoreRefunds.class);
+        when(unified.accept(any(), any(), any())).thenReturn(true);
+        var service = build(AfterSaleServiceImpl.class);
+        service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> call.getArguments().length > 3
+                ? call.getArgument(3) : null));
+        ReflectionTestUtils.setField(service, "basicRefunds", mock(BasicRefundExecutionService.class));
+        when(part(OrderPointsBindingMapper.class).binding("SO1")).thenReturn(null);
+        service.setStoreRefunds(unified);
+        var user = new LoginUser(Realm.MERCHANT, SubjectKind.MCH, "STAFF1", "店员", List.of(), List.of(), "MAIN", null);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
+        try {
+            ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, "商家同意退款",
+                    AfterSaleEvent.APPROVE, Actor.MERCHANT, "M1");
+            verify(unified).accept(afterSale, "M1", "STAFF1");
+            ReflectionTestUtils.invokeMethod(service, "doRefund", afterSale, "买家申请",
+                    AfterSaleEvent.PREPARATION_NOT_STARTED_REFUND, Actor.BUYER, "U1");
+            verify(unified).accept(afterSale, "U1", null);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     private void ordinary(RefundPlan plan, long amount) {

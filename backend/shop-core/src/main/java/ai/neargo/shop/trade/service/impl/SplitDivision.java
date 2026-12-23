@@ -3,7 +3,6 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import ai.neargo.shop.trade.service.StoreOrderSplitService.CreateCmd;
 import java.util.ArrayList;
@@ -18,8 +17,6 @@ import java.util.List;
 final class SplitDivision {
     static final int MIN_SHARES = 2;
     static final int MAX_SHARES = 20;
-    /** 库内金额的小数位：台币也按两位存，步长 100（同收款入口对 TWD 的整元检查） */
-    private static final int SCALE = 2;
 
     /** 订单的一行：数量与行实付（已含优惠） */
     record Line(int quantity, long paidMinor) { }
@@ -27,30 +24,32 @@ final class SplitDivision {
     private SplitDivision() {
     }
 
-    /** @param lines 订单行，按行号（从 1 起）排好；只有按菜分用到 */
-    static List<Long> divide(CreateCmd cmd, long remaining, String currency, List<Line> lines) {
+    /**
+     * @param step  订单币种的收款步长，见 {@code CashSteps}
+     * @param lines 订单行，按行号（从 1 起）排好；只有按菜分用到
+     */
+    static List<Long> divide(CreateCmd cmd, long remaining, long step, List<Line> lines) {
         return switch (cmd.mode()) {
-            case StoreOrderSplitService.BY_PERSON -> byPerson(cmd, remaining, currency);
-            case StoreOrderSplitService.BY_AMOUNT -> byAmount(cmd, remaining, currency);
-            case StoreOrderSplitService.BY_LINE -> byLine(cmd, remaining, currency, lines);
+            case StoreOrderSplitService.BY_PERSON -> byPerson(cmd, remaining, step);
+            case StoreOrderSplitService.BY_AMOUNT -> byAmount(cmd, remaining, step);
+            case StoreOrderSplitService.BY_LINE -> byLine(cmd, remaining, step, lines);
             default -> throw bad();
         };
     }
 
     /** 按人均分：余数给前几份，每份多一个步长 */
-    private static List<Long> byPerson(CreateCmd cmd, long remaining, String currency) {
+    private static List<Long> byPerson(CreateCmd cmd, long remaining, long step) {
         Integer persons = cmd.persons();
         if (persons == null || persons < MIN_SHARES || persons > MAX_SHARES || !cmd.amounts().isEmpty()
                 || byLineOnly(cmd)) throw bad();
         long[] even = new long[persons];
         Arrays.fill(even, 1);
-        return spread(remaining, even, currency);
+        return spread(remaining, even, step);
     }
 
     /** 按金额：逐份给定，合计必须等于剩余应付 */
-    private static List<Long> byAmount(CreateCmd cmd, long remaining, String currency) {
+    private static List<Long> byAmount(CreateCmd cmd, long remaining, long step) {
         var amounts = cmd.amounts();
-        long step = CashStepPolicy.step(currency, SCALE);
         if (cmd.persons() != null || byLineOnly(cmd) || amounts.size() < MIN_SHARES || amounts.size() > MAX_SHARES
                 || amounts.stream().anyMatch(a -> a <= 0 || a % step != 0)) throw bad();
         if (amounts.stream().mapToLong(Long::longValue).reduce(0, Math::addExact) != remaining)
@@ -62,7 +61,7 @@ final class SplitDivision {
      * 按菜分：每份的权重是它点的那些行的实付；剩余应付（含服务费、已扣折扣）按权重摊。有钱的行必须刚好分完，
      * 或者列在 {@code proratedLineNos} 里（服务费这类大家一起摊的行）。
      */
-    private static List<Long> byLine(CreateCmd cmd, long remaining, String currency, List<Line> lines) {
+    private static List<Long> byLine(CreateCmd cmd, long remaining, long step, List<Line> lines) {
         var shares = cmd.shares();
         if (cmd.persons() != null || !cmd.amounts().isEmpty() || shares.size() < MIN_SHARES
                 || shares.size() > MAX_SHARES) throw bad();
@@ -88,12 +87,11 @@ final class SplitDivision {
             long[] parts = LineShares.allocate(line.paidMinor(), taken[i]);
             for (int s = 0; s < parts.length; s++) weights[s] = Math.addExact(weights[s], parts[s]);
         }
-        return spread(remaining, weights, currency);
+        return spread(remaining, weights, step);
     }
 
     /** 按权重摊到步长上，零头归第一份；有一份摊不到钱就拒（一份零元收不了款） */
-    private static List<Long> spread(long total, long[] weights, String currency) {
-        long step = CashStepPolicy.step(currency, SCALE);
+    private static List<Long> spread(long total, long[] weights, long step) {
         long[] units = LineShares.allocate(total / step, weights);
         var dues = new ArrayList<Long>();
         for (long u : units) dues.add(u * step);

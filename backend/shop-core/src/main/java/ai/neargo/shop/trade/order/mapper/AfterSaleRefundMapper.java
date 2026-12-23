@@ -34,7 +34,7 @@ public interface AfterSaleRefundMapper extends TradeSqlMapper {
             String errorCode, long nextAttemptAt, Long finishedAt) {
     }
 
-    record Leg(String executionNo, String state, long amountMinor, String refundNo, String errorCode,
+    record Leg(String executionNo, String kind, String state, long amountMinor, String refundNo, String errorCode,
             Long finishedAt, long nextAttemptAt) {
     }
 
@@ -83,7 +83,7 @@ public interface AfterSaleRefundMapper extends TradeSqlMapper {
     /** 这几次退款的每一笔 */
     @Select("""
             <script>
-            SELECT execution_no,state,amount_minor,authority_proof AS refund_no,error_code,finished_at,next_attempt_at
+            SELECT execution_no,kind,state,amount_minor,authority_proof AS refund_no,error_code,finished_at,next_attempt_at
             FROM ord_refund_obligation
             WHERE tenant_no='MAIN' AND deleted=0 AND execution_no IN
                 <foreach collection="nos" item="no" open="(" separator="," close=")">#{no}</foreach>

@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -62,10 +63,11 @@ public class StoreOrderSplitServiceImpl implements StoreOrderSplitService {
     private final OrderItemMapper items;
     private final TransactionTemplate writes;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
 
     public StoreOrderSplitServiceImpl(SubOrderMapper subOrders, SplitPlanMapper plans, SplitShareMapper shares,
             StoreOrderSettlementService settlements, OfflinePaymentMapper payments,
-            TerminalPaymentMapper attempts, OrderItemMapper items, ObjectMapper json,
+            TerminalPaymentMapper attempts, OrderItemMapper items, ObjectMapper json, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.subOrders = subOrders;
         this.plans = plans;
@@ -74,6 +76,7 @@ public class StoreOrderSplitServiceImpl implements StoreOrderSplitService {
         this.payments = payments;
         this.attempts = attempts;
         this.items = items;
+        this.cashSteps = cashSteps;
         this.json = json;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -93,7 +96,7 @@ public class StoreOrderSplitServiceImpl implements StoreOrderSplitService {
             boolean byLine = BY_LINE.equals(cmd.mode());
             // 重送时份额可能已收过，按当时参与分的金额重算，才认得出是同一分法
             var dues = SplitDivision.divide(cmd, existing != null ? existing.getEffectiveAmountMinor() : remaining,
-                    sub.getCurrency(), byLine ? linesOf(sub) : List.of());
+                    cashSteps.of(sub.getCurrency()), byLine ? linesOf(sub) : List.of());
             Object definition = byLine ? Map.of("mode", cmd.mode(), "dues", dues, "shares", cmd.shares(),
                     "proratedLineNos", cmd.proratedLineNos()) : Map.of("mode", cmd.mode(), "dues", dues);
             String planHash = PricingSnapshotHash.of(byLine
