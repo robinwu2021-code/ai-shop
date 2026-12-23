@@ -193,6 +193,12 @@ public interface OrderService {
      */
     void cancelByPlatform(String orderNo, String reason, String operatorNo);
 
+    /**
+     * 商家取消（未付款 / 待当面收款的单）：与买家取消同一条路，执行者记商家。
+     * 这笔付款是不是全属于这家店，由调用方先核过（{@code MerchantOrderService#cancel}）。
+     */
+    void cancelByMerchant(String payGroupNo, String reason, String operatorNo);
+
     /** 完整授权的整笔取消影响；读取不改变任何事实。 */
     CancellationImpact cancellationImpact(String orderNo);
 

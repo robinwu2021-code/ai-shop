@@ -1,6 +1,6 @@
 # TDD-线上单当面收款与备注取消
 
-状态：设计完成，实现中（分支 `claude/retail-c9-online-order-17f616`，未合入、未部署）
+状态：已实现（分支 `claude/retail-c9-online-order-17f616`，未合入、未部署）
 关联需求：`docs/technical/零售-功能清单.md` RTL-F12（订单备注、人工转已付、关单）；出处是 Pocket 订单页提的七条
 创建：2026-12-23 · 最后更新：2026-12-23
 
@@ -193,4 +193,19 @@
 
 ## §5 对账三 · 实现 → 需求
 
-实现后填。
+| AC | 实现 | 覆盖它的测试 |
+|---|---|---|
+| AC1 | `confirmOfflinePay` → `insertGroupOffline` | `OnlineOrderDeskTest`（行的内容）、`GroupOfflineReceiptSqlTest`（真 SQL，班次归集得到、别人的班没有） |
+| AC2 | `OfflineReceiptCodes` 换词，`full` 读回 | 同上两类 |
+| AC3 | 整笔一行 + 唯一键 | `OnlineOrderDeskTest`（多子单一行、重复确认 20004）、`GroupOfflineReceiptSqlTest`（第二行写不进去） |
+| AC4 | `method` 为空不写行 | `OnlineOrderDeskTest` |
+| AC5 | `updateRemark`、V18 | `OnlineOrderDeskTest`；V18 在 `TradeSchemaMysqlTest` 加了断言，**未跑** |
+| AC6 | `cancelByMerchant` → `cancelPayment` | `OnlineOrderDeskTest` 只证到交给同一段代码；各项占用归还沿用顾客取消的现有场景测试，**商家这条路没有跑全量场景** |
+| AC7 | 20040 | `OnlineOrderDeskTest` |
+| AC8 | 支付侧已付成功 | `OnlineOrderDeskTest`；当面收款中那半由 `PaymentImpactPolicy` 判，`PaymentImpactPolicyCancelTest` |
+| AC9 | 10404、20004 | `OnlineOrderDeskTest`、`PaymentImpactPolicyCancelTest` |
+
+## §6 与设计的偏差
+
+- 收款方式的入参取值原来写在线下记账的控制器里，挪到 `OfflineReceiptCodes.METHODS`，两处入口共用一份。
+- `store_remark` 在设计 DDL、目标形态、字段文档里同步加了；目标形态与字段文档是按生成器的格式手工补的：`gen-target-ddl.py` 现在跑不通（规则还要改 `rfq_request.locked_price` 的名，而设计 DDL 里它已经是 `locked_price_amount`），与本篇无关。

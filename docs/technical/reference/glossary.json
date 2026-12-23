@@ -36195,6 +36195,12 @@
           "ar": "هذا العنوان خارج نطاق توصيل المتجر — غيّر العنوان أو طريقة التوصيل"
         },
         {
+          "key": "err.trade.payment_covers_other_stores",
+          "zh-CN": "这笔付款还包含其他门店的订单，不能在这里取消。请顾客自己取消，或联系平台处理",
+          "en": "This payment also covers orders from other stores, so it can't be cancelled here. Ask the customer to cancel it, or contact the platform",
+          "ar": "تشمل هذه الدفعة أيضًا طلبات من متاجر أخرى، لذلك لا يمكن إلغاؤها من هنا. اطلب من العميل إلغاءها أو تواصل مع المنصة"
+        },
+        {
           "key": "err.trade.pickup_point_none_for_merchant",
           "zh-CN": "{0} 在你这一带没有可用的取货点，换个送货方式或先把它的商品移出本单",
           "en": "{0} has no usable pickup point near you — switch fulfilment or remove its items from this order",
@@ -48902,6 +48908,7 @@
           "STORE_ORDER_COLLECTION_IN_PROGRESS",
           "STORE_ORDER_TERMINAL_UNAVAILABLE",
           "STORE_ORDER_COLLECTION_PENDING",
+          "PAYMENT_COVERS_OTHER_STORES",
           "STORE_ORDER_REFUND_REQUIRED",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
@@ -60261,7 +60268,7 @@
       "host": "PaymentMachine",
       "name": "MACHINE",
       "type": "StateMachine<PaymentStatus, PaymentEvent, PaymentContext>",
-      "value": "StateMachine.<PaymentStatus, PaymentEvent, PaymentContext>builder(\"payment\") // P1 下单：按支付方式落待付 / 待当面收 .create().on(PLACE).by(BUYER, PLATFORM).when(AUTHORIZED) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() .create().on(POINTS_STAGE).by(BUYER, PLATFORM).when(AUTHORIZED) .to(POINTS_PENDING).emit(\"PaymentPlacementPending\").add() .from(POINTS_PENDING).on(POINTS_READY).by(SYSTEM) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() // P2 通道回调付款成功 .from(WAIT_PAY).on(PAY_SUCCEEDED).by(CHANNEL).when(AMOUNT_MATCHES).to(PAID) .emit(\"PaymentPaid\").add() // P3 商家确认当面收款 .from(WAIT_OFFLINE_PAY).on(OFFLINE_CONFIRMED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P7 门店当面收齐（餐饮点餐 M9 步骤 7c）：店员把待在线付的单当面收足，合并支付单随之已付 .from(WAIT_PAY).on(COUNTER_COLLECTED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P4 买家 / 平台取消 .from(POINTS_PENDING, WAIT_PAY, WAIT_OFFLINE_PAY).on(CANCEL).by(BUYER, PLATFORM).when(AUTHORIZED).to(CANCELLED) .emit(\"PaymentCancelled\").add() // P5 超时关闭（与 P2 并发时由 CAS 决出一方） .from(POINTS_PENDING, WAIT_PAY).on(PAY_TIMEOUT).by(SYSTEM).when(DEADLINE_PASSED).to(CLOSED) .emit(\"PaymentClosed\").add() // P6 关单后才到账：交易不成立，原路退回（售后 TRADE_VOID） .from(CLOSED, CANCELLED).on(LATE_PAY_SUCCEEDED).by(CHANNEL).stay() .emit(\"TradeVoidRefundRequired\").add() .build()",
+      "value": "StateMachine.<PaymentStatus, PaymentEvent, PaymentContext>builder(\"payment\") // P1 下单：按支付方式落待付 / 待当面收 .create().on(PLACE).by(BUYER, PLATFORM).when(AUTHORIZED) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() .create().on(POINTS_STAGE).by(BUYER, PLATFORM).when(AUTHORIZED) .to(POINTS_PENDING).emit(\"PaymentPlacementPending\").add() .from(POINTS_PENDING).on(POINTS_READY).by(SYSTEM) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() // P2 通道回调付款成功 .from(WAIT_PAY).on(PAY_SUCCEEDED).by(CHANNEL).when(AMOUNT_MATCHES).to(PAID) .emit(\"PaymentPaid\").add() // P3 商家确认当面收款 .from(WAIT_OFFLINE_PAY).on(OFFLINE_CONFIRMED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P7 门店当面收齐（餐饮点餐 M9 步骤 7c）：店员把待在线付的单当面收足，合并支付单随之已付 .from(WAIT_PAY).on(COUNTER_COLLECTED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P4 买家 / 平台 / 商家取消 .from(POINTS_PENDING, WAIT_PAY, WAIT_OFFLINE_PAY).on(CANCEL).by(BUYER, PLATFORM, MERCHANT) .when(AUTHORIZED).to(CANCELLED) .emit(\"PaymentCancelled\").add() // P5 超时关闭（与 P2 并发时由 CAS 决出一方） .from(POINTS_PENDING, WAIT_PAY).on(PAY_TIMEOUT).by(SYSTEM).when(DEADLINE_PASSED).to(CLOSED) .emit(\"PaymentClosed\").add() // P6 关单后才到账：交易不成立，原路退回（售后 TRADE_VOID） .from(CLOSED, CANCELLED).on(LATE_PAY_SUCCEEDED).by(CHANNEL).stay() .emit(\"TradeVoidRefundRequired\").add() .build()",
       "zh": "",
       "module": "shop-core"
     },
@@ -60295,6 +60302,14 @@
       "type": "String",
       "value": "\"UPDATE ord_store_order s SET\" + \" currency = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END,\" + \" paid_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END,\" + \" pay_deadline_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END,\" + \" payable_sealed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END,\" + \" pay_scene = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END,\" + \" receipt_provenance = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END,\" + \" offline_confirmed_by = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END,\" + \" offline_confirmed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END,\" + \" client_order_no = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END,\" + \" invoice_timing = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END,\" + \" points_integrated = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,\" + \" pay_stage = CASE\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE'\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING'\" + \" ELSE 'NONE' END ELSE 'NONE' END,\" + \" pay_state = CASE\" + \" WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'\" + \" WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'\" + \" WHEN s.status = 'REFUNDED' THEN 'REFUNDED'\" + DINE_BATCH + \" WHEN s.refunded_minor = 0 THEN 'PAID'\" + \" WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,\" + \" progress = CASE\" + \" WHEN s.order_channel = 'STORE' THEN 'NONE'\" + \" WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED'\" + \" WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW'\" + \" WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER'\" + \" WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
       "zh": "编译期常量（注解里要用），所以整段写死。",
+      "module": "shop-core"
+    },
+    {
+      "host": "OfflineReceiptCodes",
+      "name": "METHODS",
+      "type": "String",
+      "value": "\"CASH|BANK_TRANSFER|EXTERNAL_POS|OTHER\"",
+      "zh": "对外的收款方式，入参校验用：现金、银行转账、店里自己的刷卡机、其他",
       "module": "shop-core"
     },
     {

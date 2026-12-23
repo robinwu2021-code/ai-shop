@@ -856,6 +856,7 @@ CREATE TABLE `ord_store_order` (
   `points_integrated` tinyint NOT NULL DEFAULT 0 COMMENT '是否已接入积分抵扣/发放计算：1 是、0 否',
   `verify_code` varchar(16) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '取货/核销码，支付成功后生成',
   `remark` varchar(255) DEFAULT NULL COMMENT '顾客下单备注',
+  `store_remark` varchar(255) DEFAULT NULL COMMENT '店内备注，商家填写，顾客看不到',
   `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文',
   `pickup_name` varchar(128) DEFAULT NULL COMMENT '自提点名称快照',
   `discount_platform` bigint NOT NULL DEFAULT 0 COMMENT '平台承担的优惠（分）',
