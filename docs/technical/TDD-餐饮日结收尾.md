@@ -177,7 +177,7 @@
   `currency`、`signed` 签了没有、`closeNo`、`signedAt`（UTC）、`signedBy`（没签的这三个是空），另带 `signedByName`，规则同下面的「姓名」。预览、签核、`close/get` 里的 `report` 没有它。
 - **一段日期关了没有**：`POST /biz/x/food/business-day/list`（`biz:order:view`，只读），入参 `from`、`to`，两头都算、最多 62 天，超过回 10400。
   按日期从早到晚，每天 `businessDate`、`dayStatus`、`signed`（只列签了的币种，字段同上）。没开过营业日的那天不在清单里，页面当没关。
-- **姓名**：日结单另带 `previewedByName`、`signedByName`，读的时候按员工编号查，查不到就不返回，页面显示编号。姓名不进快照。
+- **姓名**：日结单另带 `previewedByName`、`signedByName`，读的时候按员工编号查；老板没填姓名时返回「店主」（跟着请求的语言），员工查不到就不返回，页面显示编号。姓名不进快照。
   餐饮其他页面要显示员工姓名也用同一处：`FoodStaffNames`（`food-web`）。
 - **错误码**：80120–80123 见 §3。其余：10400 参数不对；10403 门店不对；10404 编号不存在；10409 有人同时在操作，或结转、更正的条件不符。
 

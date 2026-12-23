@@ -118,6 +118,7 @@ import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.spi.user.MerchantStaffPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -874,7 +875,8 @@ public class FoodWebAutoConfiguration {
     }
 
     @Bean
-    FoodStaffNames foodStaffNames(ObjectProvider<MerchantQueryPort> merchants) {
-        return new FoodStaffNames(merchants);
+    FoodStaffNames foodStaffNames(ObjectProvider<MerchantQueryPort> merchants,
+            ObjectProvider<MerchantStaffPort> staff) {
+        return new FoodStaffNames(merchants, staff);
     }
 }

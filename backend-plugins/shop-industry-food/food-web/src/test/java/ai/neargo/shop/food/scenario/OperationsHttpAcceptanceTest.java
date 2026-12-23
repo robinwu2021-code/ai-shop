@@ -19,6 +19,7 @@ import ai.neargo.shop.food.dto.BusinessOperationsContracts.*;
 import ai.neargo.shop.food.dto.FoodSupportContracts.ReadinessVO;
 import ai.neargo.shop.food.service.*;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.spi.user.MerchantStaffPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.time.*;
 import java.util.*;
@@ -98,6 +99,20 @@ class OperationsHttpAcceptanceTest {
         });
     }
 
+    /** 老板没填姓名显示「店主」，填了显示姓名；员工没填的照旧只有编号 */
+    @Test void ownerWithoutANameIsShownAsTheOwner() {
+        runner.run(c -> {
+            var merchants=c.getBean(MerchantQueryPort.class); var names=c.getBean(FoodStaffNames.class);
+            when(c.getBean(MerchantStaffPort.class).staffUserNos("E",Set.of())).thenReturn(List.of("boss"));
+            when(merchants.staffDisplayNames("E",Set.of("boss","staff"))).thenReturn(Map.of());
+            assertThat(names.of("E",List.of("boss","staff")))
+                    .isEqualTo(Map.of("boss",Messages.get("auth.identity.role.owner")));
+            when(merchants.staffDisplayNames("E",Set.of("boss","staff"))).thenReturn(Map.of("boss","王小明"));
+            assertThat(names.of("E",List.of("boss","staff")))
+                    .isEqualTo(Map.of("boss","王小明"));
+        });
+    }
+
     @Test void closeSignAndCarryCommandsPreserveTrustedActorOriginalHashAndVersion() {
         runner.run(c -> {
             var owner = c.getBean(BusinessCloseService.class); String hash = "a".repeat(64);
@@ -161,7 +176,8 @@ class OperationsHttpAcceptanceTest {
         }
         @Bean OpsFoodSupportController ops(FoodSupportService s,StoreDirectoryPort d) { return new OpsFoodSupportController(s,d); }
         @Bean MerchantQueryPort merchants() { return mock(MerchantQueryPort.class); }
-        @Bean FoodStaffNames names(ObjectProvider<MerchantQueryPort> p) { return new FoodStaffNames(p); }
+        @Bean FoodStaffNames names(ObjectProvider<MerchantQueryPort> p,ObjectProvider<MerchantStaffPort> s) { return new FoodStaffNames(p,s); }
+        @Bean MerchantStaffPort staffPort() { return mock(MerchantStaffPort.class); }
         @Bean BizBusinessCloseController closeController(BusinessCloseService s,StoreDirectoryPort d,FoodRequestScopeValidator v,FoodStaffNames n) { return new BizBusinessCloseController(s,d,v,n); }
         /*
          * 与生产 SecurityConfig 一致分两条链：BizContextFilter 只挂在 /biz/** 商家链上
