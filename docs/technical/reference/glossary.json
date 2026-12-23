@@ -48501,6 +48501,18 @@
         "module": "notify-realtime"
       },
       {
+        "name": "DeliveryUnitState",
+        "values": [
+          "PENDING",
+          "DOING",
+          "DONE",
+          "VOIDED",
+          "BLOCKED"
+        ],
+        "zh": "待交付单元 ord_fulfillment_unit.state 的取值，库里存枚举名。",
+        "module": "shop-core"
+      },
+      {
         "name": "Deployment",
         "values": [
           "EMBEDDED",

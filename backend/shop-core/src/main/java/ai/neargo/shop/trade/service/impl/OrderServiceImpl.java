@@ -40,6 +40,7 @@ import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PickupQueryPort;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.delivery.SellableKinds;
 import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.dto.OrderPayMethodVO;
@@ -132,6 +133,9 @@ public class OrderServiceImpl implements OrderService {
         this.projection = projection;
     }
     private StoreOwnershipWritePort ownershipWrites;
+    /** 付清时登记每一份待交付 */
+    @Autowired private OrderLineDelivery deliveries;
+
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) {
         this.ownershipWrites = ownershipWrites;
@@ -2700,6 +2704,7 @@ public class OrderServiceImpl implements OrderService {
             }
             boolean managed = OrdSubOrder.SERVICE_EXECUTION.equals(sub.getFulfillmentAuthority());
             boolean serviceLike = Fulfillments.SERVICE_LIKE.contains(sub.getFulfillment());
+            deliveries.sync(sub);
             statusWriter.order(sub, OrderEvent.PAY_CONFIRMED, Actor.SYSTEM, null,
                     managed ? "支付成功，待服务" : serviceLike ? "支付成功，凭码到店使用" : "支付成功，待备货",
                     OrderContext.authorizedOnly().withServiceClass(serviceLike));

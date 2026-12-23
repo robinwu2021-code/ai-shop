@@ -56,6 +56,31 @@ class OrderDeliveryGateTest {
         }
     }
 
+    @Test
+    @DisplayName("★★ 待交付单元只由 OrderLineDelivery 写；主干挂接（正式环境不装配）那两处是仅有的例外")
+    void unitsAreWrittenInOnePlace() {
+        assertThat(sources(BACKEND.resolve("shop-core/src/main/java")).stream()
+                .filter(f -> String.join("\n", code(f)).contains("FulfillmentUnitMapper"))
+                .map(f -> f.getFileName().toString()))
+                .containsExactlyInAnyOrder("OrderLineDelivery.java", "OrderPlacementPortImpl.java", "PaymentPortImpl.java");
+    }
+
+    @Test
+    @DisplayName("★★ 让订单付清或接单的每一处都登记待交付")
+    void everyPaidOrAcceptedPathRegistersDelivery() {
+        var paid = Pattern.compile("OrderEvent\\.(PAY_CONFIRMED|PAID|ACCEPT_UNPAID)\\b"
+                + "|setStatus\\(OrdSubOrder\\.WAIT_FULFILL\\)");
+        // 状态机自己的定义不算；到店服务单由行业库记交付；PaymentPortImpl 是主干挂接，建单时就建了单元
+        var exempt = Set.of("OrderTransitions.java", "OrderStateMachine.java", "OrderEvent.java",
+                "IndustryOrderServiceImpl.java", "PaymentPortImpl.java");
+        var paths = sources(TRADE).stream().filter(f -> !exempt.contains(f.getFileName().toString()))
+                .filter(f -> paid.matcher(String.join("\n", code(f))).find()).toList();
+        assertThat(paths.stream().map(f -> f.getFileName().toString())).containsExactlyInAnyOrder("OrderServiceImpl.java",
+                "StoreOrderSettlementServiceImpl.java", "IndustryChannelOrderCommitter.java");
+        assertThat(paths).allSatisfy(f -> assertThat(String.join("\n", code(f))).as(f.getFileName().toString())
+                .contains("deliveries.sync(sub);"));
+    }
+
     private static List<Path> sources(Path root) {
         try (Stream<Path> files = Files.walk(root)) {
             return files.filter(p -> p.toString().endsWith(".java")).sorted().toList();

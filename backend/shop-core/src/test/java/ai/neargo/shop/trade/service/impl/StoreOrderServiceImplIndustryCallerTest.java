@@ -31,6 +31,8 @@ import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
@@ -277,6 +279,9 @@ class StoreOrderServiceImplIndustryCallerTest {
         var settlement = new StoreOrderSettlementServiceImpl(orders, subOrders, offline, events,
                 none(PaidCollectionPort.class), none(InvoicePort.class), tx);
         settlement.setStatusWriter(writer);
+        var units = mock(FulfillmentUnitMapper.class);
+        settlement.setDeliveries(new OrderLineDelivery(
+                mock(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class), units));
         ReflectionTestUtils.setField(settlement, "posMembers", members);
         ReflectionTestUtils.setField(settlement, "posFacts", mock(PosActivitySaleMapper.class));
         ReflectionTestUtils.setField(settlement, "stock", stock);
@@ -313,5 +318,6 @@ class StoreOrderServiceImplIndustryCallerTest {
                 OrderEvents.SubOrderPaid.class, OrderEvents.StoreOrderPaid.class);
         assertThat(published.getAllValues()).filteredOn(OrderEvents.StoreOrderPaid.class::isInstance)
                 .singleElement().extracting(e -> ((OrderEvents.StoreOrderPaid) e).caller()).isEqualTo(BEAUTY);
+        org.mockito.Mockito.verifyNoInteractions(units); // 行业的单由行业库记交付
     }
 }
