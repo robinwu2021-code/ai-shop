@@ -24,6 +24,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
+import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.StoreOperationService;
 
@@ -138,7 +139,7 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
             var batch = batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
                     .eq(FnbOrderBatch::getEntityNo, entity)
                     .eq(FnbOrderBatch::getBatchNo, batchNo));
-            return batch == null || batch.getCheckNo() != null ? null : PrepayDiningBatches.tableOf(batch.getFrozenRequest());
+            return batch == null || batch.getCheckNo() != null ? null : PrepayDiningBatches.tableOf(batch);
         });
     }
 
@@ -162,7 +163,7 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
     public Set<String> prepayDiningTables(String entity, String store) {
         if (entity == null || store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        var dining = new PrepayDiningBatches(batches, policies, clock).withOccupancies(occupancies);
+        var dining = prepaid();
         var tables = occupancies.get();
         return DataScopeContext.executeWithoutScope(() -> {
             Set<String> result = new HashSet<>();
@@ -198,7 +199,7 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
                 .eq(FnbCheck::getCheckNo, checkNo));
         return new TableViewVO(guest.getTableNo(), label(table), checkNo,
                 check == null ? null : check.getStatus(), check == null ? null : check.getVersion(),
-                sessionCount(guest), carts(guest), checkNo == null ? List.of() : batches(entity, checkNo),
+                sessionCount(guest), carts(guest), batches(guest),
                 checkNo == null ? null : settlement(entity, guest.getStoreNo(), checkNo));
     }
 
@@ -219,7 +220,7 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
         return Math.toIntExact(sessions.selectCount(query));
     }
 
-    /** 和看车的核验一致：共用车要有授权；没挂单的车只有自己的会话看得到。 */
+    /** 和看车的核验一致：共用车要有授权，先付桌的共用车同桌都看得到；其余没挂单的车只有自己的会话看得到。 */
     private List<CartRef> carts(FnbGuestSession guest) {
         var query = Wrappers.<FnbCheckCart>lambdaQuery()
                 .eq(FnbCheckCart::getEntityNo, guest.getEntityNo())
@@ -228,23 +229,39 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
         if (carts.sharesCheckCart(guest))
             query.and(w -> w.eq(FnbCheckCart::getCheckNo, guest.getCheckNo())
                     .or(x -> x.isNull(FnbCheckCart::getCheckNo).eq(FnbCheckCart::getSessionNo, guest.getSessionNo())));
+        else if (carts.usesTableCart(guest))
+            query.isNull(FnbCheckCart::getCheckNo).and(w -> w.eq(FnbCheckCart::getTableNo, guest.getTableNo())
+                    .or(x -> x.isNull(FnbCheckCart::getTableNo)
+                            .eq(FnbCheckCart::getSessionNo, guest.getSessionNo())));
         else query.isNull(FnbCheckCart::getCheckNo).eq(FnbCheckCart::getSessionNo, guest.getSessionNo());
         return cartRows.selectList(query.orderByAsc(FnbCheckCart::getId)).stream()
                 .map(c -> new CartRef(c.getCartNo(), c.getVersion() == null ? 0 : c.getVersion()))
                 .toList();
     }
 
-    private List<BatchRef> batches(String entity, String checkNo) {
-        return batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
-                        .eq(FnbOrderBatch::getEntityNo, entity)
-                        .eq(FnbOrderBatch::getCheckNo, checkNo)
-                        .orderByAsc(FnbOrderBatch::getId))
-                .stream()
-                .map(b -> new BatchRef(b.getBatchNo(), b.getStatus(), Math.toIntExact(lines.selectCount(
-                        Wrappers.<FnbOrderLine>lambdaQuery()
-                                .eq(FnbOrderLine::getEntityNo, entity)
-                                .eq(FnbOrderLine::getBatchNo, b.getBatchNo())))))
-                .toList();
+    private List<BatchRef> batches(FnbGuestSession guest) {
+        String entity = guest.getEntityNo();
+        var query = Wrappers.<FnbOrderBatch>lambdaQuery().eq(FnbOrderBatch::getEntityNo, entity);
+        if (guest.getCheckNo() != null) query.eq(FnbOrderBatch::getCheckNo, guest.getCheckNo());
+        else {
+            // 先付桌：只列这一桌客人的，离开的客人不算，口径同桌台图；只有看菜单权限的会话看不到
+            if (!carts.usesTableCart(guest)) return List.of();
+            var dining = prepaid().dining(entity, guest.getStoreNo(), guest.getTableNo());
+            if (dining.isEmpty()) return List.of();
+            query.in(FnbOrderBatch::getBatchNo, dining.stream().map(FnbOrderBatch::getBatchNo).toList());
+        }
+        return batches.selectList(query.orderByAsc(FnbOrderBatch::getId)).stream().map(b -> {
+            var amount = b.getCheckNo() == null ? OrderedSummary.read(b.getFrozenRequest()) : null;
+            return new BatchRef(b.getBatchNo(), b.getStatus(), Math.toIntExact(lines.selectCount(
+                    Wrappers.<FnbOrderLine>lambdaQuery()
+                            .eq(FnbOrderLine::getEntityNo, entity)
+                            .eq(FnbOrderLine::getBatchNo, b.getBatchNo()))),
+                    amount == null ? null : amount.quotedAmountMinor(), amount == null ? null : amount.currency());
+        }).toList();
+    }
+
+    private PrepayDiningBatches prepaid() {
+        return new PrepayDiningBatches(batches, policies, clock).withOccupancies(occupancies);
     }
 
     /** 正在收款或已付清的最近一张；取消了的不给，顾客看到的是「没有在结帐」。 */

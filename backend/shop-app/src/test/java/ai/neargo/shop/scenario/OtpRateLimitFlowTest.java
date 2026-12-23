@@ -136,7 +136,7 @@ class OtpRateLimitFlowTest {
     @Test
     @DisplayName("★★ 没登录发登录码的开关默认关")
     void loginSendIsOffByDefault() throws Exception {
-        mvc().perform(post("/mp/user/otp/login-send").contentType(MediaType.APPLICATION_JSON)
+        mvc().perform(post("/mp/user/login-otp/send").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"phone\":\"" + phone("6006") + "\"}"))
                 .andExpect(jsonPath("$.code").value(10515));
     }

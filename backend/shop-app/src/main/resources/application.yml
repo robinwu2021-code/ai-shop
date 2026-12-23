@@ -235,7 +235,7 @@ shop:
       # 三道防线：① 默认空；② 开着时每次启动打一条 ERROR 级横幅；
       # ③ prod profile 下直接拒绝启动（见 FixedOtpGuard）。
       fixed: ${SHOP_OTP_FIXED:}
-      # 没登录就能发登录验证码（POST /mp/user/otp/login-send），给手机浏览器登录用。默认关。
+      # 没登录就能发登录验证码（POST /mp/user/login-otp/send），给手机浏览器登录用。默认关。
       # 上限按进程计：同一网络地址每小时、每天最多发给多少个不同号码；全平台每分钟最多多少条。
       # 同店顾客共用一个出口地址时会一起计数，另受 shop.otp.hourly-per-ip 限制。
       login-send-enabled: ${SHOP_OTP_LOGIN_SEND_ENABLED:false}

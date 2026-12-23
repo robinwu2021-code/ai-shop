@@ -15,6 +15,7 @@
     "FOOD_STATION":  {"class": "REFRESH", "source": "FOOD",  "clients": ["KDS"], "targets": ["STATION", "STORE"], "defaultTarget": "STORE", "ttlSeconds": 60},
     "FOOD_QUEUE":    {"class": "REFRESH", "source": "FOOD",  "clients": ["CALL_SCREEN"], "targets": ["STORE"], "defaultTarget": "STORE", "ttlSeconds": 60},
     "FOOD_TABLE":    {"class": "REFRESH", "source": "FOOD",  "clients": ["CASHIER_POS", "WAITER_POS", "MERCHANT_APP", "CUSTOMER_H5", "CUSTOMER_MP"], "targets": ["REF", "STORE"], "defaultTarget": null, "ttlSeconds": 60},
+    "FOOD_MENU":     {"class": "REFRESH", "source": "FOOD",  "clients": ["CASHIER_POS", "WAITER_POS", "MERCHANT_APP", "CUSTOMER_H5", "CUSTOMER_MP"], "targets": ["STORE"], "defaultTarget": "STORE", "ttlSeconds": 60},
     "FOOD_NOTICE":   {"class": "TASK",    "source": "FOOD",  "clients": ["CASHIER_POS", "WAITER_POS", "KDS"], "targets": ["DEVICE", "STATION", "STORE"], "defaultTarget": "STORE", "ttlSeconds": 600},
     "FOOD_VOICE":    {"class": "TASK",    "source": "FOOD",  "clients": ["KDS"], "targets": ["DEVICE"], "defaultTarget": null, "ttlSeconds": 600},
     "PRINT_JOB":     {"class": "TASK",    "source": "PRINT", "clients": ["PRINT_AGENT"], "targets": ["DEVICE"], "defaultTarget": null, "ttlSeconds": 600},

@@ -36,6 +36,9 @@ public interface FoodPrintFactsInternalApi {
     record Transfer(String entityNo, String storeNo, String checkNo, String transferNo, List<String> fromTableNos,
             List<String> toTableNos) {}
 
+    record BatchTransfer(String entityNo, String storeNo, List<String> batchNos, String transferNo,
+            List<String> fromTableNos, List<String> toTableNos) {}
+
     record Frozen(boolean ready) {}
 
     record Resolve(PrintSourceReference reference, PrintScope scope) {}
@@ -61,6 +64,9 @@ public interface FoodPrintFactsInternalApi {
 
     @PostExchange(ROOT + "/transfer")
     Frozen transfer(@RequestBody Transfer request);
+
+    @PostExchange(ROOT + "/transfer-batches")
+    Frozen transferBatches(@RequestBody BatchTransfer request);
 
     @PostExchange(ROOT + "/pre-bill")
     PrintFactVO preBill(@RequestBody Check request);

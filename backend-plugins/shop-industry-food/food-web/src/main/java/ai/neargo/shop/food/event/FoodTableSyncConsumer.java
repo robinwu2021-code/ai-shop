@@ -9,6 +9,8 @@ import ai.neargo.shop.food.spi.DiningOrderPlaced;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.food.spi.FoodCartChanged;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
+import ai.neargo.shop.food.spi.FoodPrepayTableMoved;
+import ai.neargo.shop.food.spi.FoodSalesRestrictionChanged;
 import ai.neargo.shop.food.spi.FoodSessionChanged;
 import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
@@ -26,6 +28,7 @@ import java.util.Set;
 
 /**
  * 桌面同步（TDD-餐饮点餐事件与旁路 P3）：事件 → 受影响的预点单或桌 → 发桌面刷新信号，顾客与 POS 的推送连接各自认领。
+ * 沽清、限量变化不属于哪张桌，发整店的菜单信号。
  *
  * <p>只发信号、不写库，也从不交回重试：信号丢了，连接每 30 秒的兜底刷新会补上；为一个提示让发件箱反复投递不划算。
  * 出品进度事件只带批次，要查一次批次拿预点单；查不到（自取、外送，或餐饮核心暂时不通）就不发。
@@ -40,7 +43,9 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             DiningSettlementChanged.TYPE,
             FoodCartChanged.TYPE,
             FoodSessionChanged.TYPE,
-            DiningOrderPlaced.TYPE);
+            DiningOrderPlaced.TYPE,
+            FoodPrepayTableMoved.TYPE,
+            FoodSalesRestrictionChanged.TYPE);
 
     private final FoodDeviceRefresh refresh;
     private final FoodTableViewService views;
@@ -72,7 +77,8 @@ public class FoodTableSyncConsumer implements OutboxHandler {
         if (!supports(event.eventType())) throw new IllegalArgumentException("Unexpected table sync event");
         try {
             var signal = signal(event.eventType(), event.payload());
-            if (signal != null && !signal.refs().isEmpty()) refresh.signal(signal);
+            if (signal != null && (FoodDeviceRefresh.MENU.equals(signal.kind()) || !signal.refs().isEmpty()))
+                refresh.signal(signal);
         } catch (RuntimeException failure) {
             log.debug("[food] 桌面刷新信号没发出（靠连接的兜底刷新补）：{} {}", event.eventType(), failure.toString());
         }
@@ -88,7 +94,8 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             }
             case "DINING_ORDER_CHANGED" -> {
                 var e = json.readValue(payload, DiningOrderChanged.class);
-                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(),
+                        e.checkNo() == null ? views.tableOfBatch(e.entityNo(), e.batchNo()) : null);
             }
             case "DINING_ORDER_ACCEPTED" -> {
                 var e = json.readValue(payload, DiningOrderAccepted.class);
@@ -110,7 +117,7 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             }
             case FoodCartChanged.TYPE -> {
                 var e = json.readValue(payload, FoodCartChanged.class);
-                yield table(e.entityNo(), e.storeNo(), e.checkNo(), null);
+                yield table(e.entityNo(), e.storeNo(), e.checkNo(), e.tableNo());
             }
             case FoodSessionChanged.TYPE -> {
                 var e = json.readValue(payload, FoodSessionChanged.class);
@@ -119,6 +126,15 @@ public class FoodTableSyncConsumer implements OutboxHandler {
             case DiningOrderPlaced.TYPE -> {
                 var e = json.readValue(payload, DiningOrderPlaced.class);
                 yield table(e.entityNo(), e.storeNo(), null, e.tableNo());
+            }
+            case FoodPrepayTableMoved.TYPE -> {
+                var e = json.readValue(payload, FoodPrepayTableMoved.class);
+                yield FoodDeviceRefresh.Signal.table(e.entityNo(), e.storeNo(),
+                        List.of("TABLE:" + e.fromTableNo(), "TABLE:" + e.toTableNo()));
+            }
+            case FoodSalesRestrictionChanged.TYPE -> {
+                var e = json.readValue(payload, FoodSalesRestrictionChanged.class);
+                yield new FoodDeviceRefresh.Signal(e.entityNo(), e.storeNo(), FoodDeviceRefresh.MENU, List.of());
             }
             default -> null;
         };

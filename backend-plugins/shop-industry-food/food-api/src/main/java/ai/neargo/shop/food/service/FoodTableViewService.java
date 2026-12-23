@@ -9,7 +9,7 @@ import java.util.Set;
 
 /**
  * 桌面同步（TDD-餐饮点餐事件与旁路 P3）：推送连接核验会话、顾客拉桌面摘要、同步消费者把批次换成预点单。
- * 独立部署时推送连接在网关侧，所以这三件都要能远程调。
+ * 独立部署时推送连接在网关侧，所以这几件都要能远程调。
  */
 public interface FoodTableViewService {
     /** 核验顾客会话（凭证、没撤没过期、挂了预点单就要求预点单还在桌上），认出它的桌与预点单。 */
@@ -25,7 +25,6 @@ public interface FoodTableViewService {
 
     /**
      * 先付堂食批次所在的桌（冻结在批次上，TDD-餐饮先付堂食 §2.1）；挂预点单的、自取外送的为空。
-     * 只有同进程实现；独立部署的远程实现返回空（同步推送就靠连接的兜底刷新）。
      */
     default String tableOfBatch(String entity, String batchNo) {
         return null;
@@ -33,7 +32,7 @@ public interface FoodTableViewService {
 
     /**
      * 先付门店里估计有人在用餐的桌（TDD-餐饮先付堂食 §2.3 甲，推算、不占台）：桌上有待付的先付堂食批次，
-     * 或最近 {@code 90} 分钟内受理过，或有没过期的先付桌码会话。远程实现返回空（桌台图照旧，只是不标先付桌）。
+     * 或最近 {@code 90} 分钟内受理过，或有没过期的先付桌码会话。
      */
     default Set<String> prepayDiningTables(String entity, String store) {
         return Set.of();

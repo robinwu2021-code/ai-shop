@@ -190,8 +190,8 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         var session = scan(table, buyer);
         String access = session.path("accessToken").asString();
         var body = Map.of("sessionNo", session.path("sessionNo").asString(), "kind", "SERVICE", "note", "加水");
-        var call = mp("/mp/x/food/service/call", body, buyer, access);
-        assertThat(mp("/mp/x/food/service/call", body, buyer, access)).isEqualTo(call);
+        var call = mp("/mp/x/food/service-call/create", body, buyer, access);
+        assertThat(mp("/mp/x/food/service-call/create", body, buyer, access)).isEqualTo(call);
         String event = event(call.path("callNo").asString(), "CUSTOMER_CALL");
         host.deliver(event, "food-notice-v1");
         assertThat(sql.queryForObject("SELECT text FROM " + ind("fnb_notice_delivery") + " WHERE source_event_no=?",
@@ -265,10 +265,10 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         var order = customerPlace(session, buyer);
         String batch = order.placed().path("batchNo").asString();
 
-        var mine = mp("/mp/x/food/batch/list-mine", Map.of(), buyer, null).path("records");
+        var mine = mp("/mp/x/food/batch/mine/list", Map.of(), buyer, null).path("records");
         assertThat(mine.valueStream().map(row -> row.path("batchNo").asString()).toList()).containsExactly(batch);
         assertThat(mine.path(0).path("tableNo").asString()).isEqualTo(table.path("tableNo").asString());
-        assertThat(mp("/mp/x/food/batch/list-mine", Map.of(), buyer(), null).path("records")).isEmpty();
+        assertThat(mp("/mp/x/food/batch/mine/list", Map.of(), buyer(), null).path("records")).isEmpty();
 
         var seen = ownBatch(batch, buyer);
         assertThat(seen.path("confirmationDigest").asString()).isEqualTo(order.digest());

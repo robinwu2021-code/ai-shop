@@ -17,8 +17,8 @@ import org.slf4j.LoggerFactory;
  *
  * <ul>
  *   <li>原刷新器照旧发、照旧收 —— 厨显旧流与 P3 两条桌面流不变；</li>
- *   <li>另把同一信号转成实时通知交给 {@link RealtimeNotifier}：{@code KITCHEN/STATION/QUEUE/TABLE} →
- *       {@code FOOD_KITCHEN/FOOD_STATION/FOOD_QUEUE/FOOD_TABLE}，有工位按工位、有 refs 按 refs，否则整店。</li>
+ *   <li>另把同一信号转成实时通知交给 {@link RealtimeNotifier}：{@code KITCHEN/STATION/QUEUE/TABLE/MENU} →
+ *       {@code FOOD_KITCHEN/FOOD_STATION/FOOD_QUEUE/FOOD_TABLE/FOOD_MENU}，有工位按工位、有 refs 按 refs，否则整店。</li>
  * </ul>
  *
  * <p>模块没开时发送工具什么也不做，行为与原来完全一样。发送工具自己在事务提交后发、从不抛。
@@ -65,6 +65,7 @@ public class RealtimeFoodDeviceRefresh implements FoodDeviceRefresh {
             case STATION -> RealtimeBiz.FOOD_STATION;
             case QUEUE -> RealtimeBiz.FOOD_QUEUE;
             case TABLE -> RealtimeBiz.FOOD_TABLE;
+            case MENU -> RealtimeBiz.FOOD_MENU;
             default -> null;
         };
         if (biz == null) return null;

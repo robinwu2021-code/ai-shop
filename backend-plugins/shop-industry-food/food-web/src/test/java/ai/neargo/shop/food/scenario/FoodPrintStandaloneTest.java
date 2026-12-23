@@ -18,6 +18,7 @@ import ai.neargo.shop.food.foodclient.RemoteFoodPrintService;
 import ai.neargo.shop.food.port.RemoteFoodPrintSourceFactsPort;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
+import ai.neargo.shop.food.spi.FoodPrepayTableMoved;
 import ai.neargo.shop.food.spi.FoodPrintFactsInternalApi;
 import ai.neargo.shop.print.api.FrozenJson;
 import ai.neargo.shop.print.api.GuardDecision;
@@ -93,11 +94,12 @@ class FoodPrintStandaloneTest {
         assertThat(consumer.supports("DINING_SERVICE_EVENT")).isTrue();
         assertThat(consumer.supports("FOOD_CHECK_CHANGED")).isTrue();
         var at = Instant.parse("2026-12-21T05:00:00Z");
-        for (String action : List.of("VOID", "URGE", "START"))
+        for (String action : List.of("VOID", "URGE", "HOLD", "FIRE", "START"))
             consumer.handle(envelope("DINING_SERVICE_EVENT", new DiningServiceEvent("KE-" + action, "E", "A", "B1",
                     "K1", "TK1", "FL1", null, "ST1", "MAKE", 1, action, BigDecimal.ONE, "R", "U1", at)));
         verify(prints).freezeTaskEvent("E", "A", "KE-VOID", "TK1", "VOID", BigDecimal.ONE, "R");
-        verify(prints).freezeTaskEvent("E", "A", "KE-URGE", "TK1", "URGE", BigDecimal.ONE, "R");
+        for (String action : List.of("URGE", "HOLD", "FIRE"))
+            verify(prints).freezeTaskEvent("E", "A", "KE-" + action, "TK1", action, BigDecimal.ONE, "R");
         verify(prints, never()).freezeTaskEvent(eq("E"), eq("A"), eq("KE-START"), any(), any(), any(), any());
         var before = new CheckVO("C1", "A", null, "OPEN", "POSTPAY", 2, List.of("T1"), 3);
         var after = new CheckVO("C1", "A", null, "OPEN", "POSTPAY", 2, List.of("T2"), 4);
@@ -107,6 +109,10 @@ class FoodPrintStandaloneTest {
                 after, after, null, List.of(), List.of())));
         verify(prints).freezeTransfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2"));
         verify(prints, never()).freezeTransfer(eq("E"), eq("A"), eq("C1"), eq("OP2"), any(), any());
+        assertThat(consumer.supports(FoodPrepayTableMoved.TYPE)).isTrue();
+        consumer.handle(envelope(FoodPrepayTableMoved.TYPE,
+                new FoodPrepayTableMoved("E", "A", "MV1", List.of("B1", "B2"), "T1", "T2")));
+        verify(prints).freezeBatchTransfer("E", "A", List.of("B1", "B2"), "MV1", List.of("T1"), List.of("T2"));
     }
 
     @Test
@@ -165,7 +171,8 @@ class FoodPrintStandaloneTest {
                         var port = new RemoteFoodPrintSourceFactsPort(api);
                         assertThat(port.sourceTypes())
                                 .containsExactlyInAnyOrder("KITCHEN_RELEASE", "KITCHEN_ADDITION", "FOOD_SETTLEMENT",
-                                        "FOOD_BILL", "KITCHEN_VOID", "KITCHEN_URGE", "FOOD_TABLE_TRANSFER");
+                                        "FOOD_BILL", "KITCHEN_VOID", "KITCHEN_URGE", "KITCHEN_HOLD", "KITCHEN_FIRE",
+                                        "FOOD_TABLE_TRANSFER");
                         assertThat(port.snapshot(REF)).isEqualTo(fact);
                         assertThat(JSON.readValue(bodies.get("/snapshot"), PrintFactRef.class)).isEqualTo(REF);
                         assertThat(port.scan(cursor, 50)).isEqualTo(new PrintFactPage(List.of(REF), next, false));

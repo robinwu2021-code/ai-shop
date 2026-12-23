@@ -72,11 +72,14 @@ class FoodRealtimeTest {
             refresh.signal(new Signal("E", "S", FoodDeviceRefresh.STATION, List.of()));
             refresh.signal(new Signal("E", "S", FoodDeviceRefresh.QUEUE, List.of()));
             refresh.signal(Signal.table("E", "S", List.of("CHECK:C1", "TABLE:T1")));
+            refresh.signal(new Signal("E", "S", FoodDeviceRefresh.MENU, List.of()));
         }
-        assertThat(heard).hasSize(4);
+        assertThat(heard).hasSize(5);
         assertThat(sent).extracting(RealtimeNotice::bizCode).containsExactly(RealtimeBiz.FOOD_KITCHEN,
-                RealtimeBiz.FOOD_STATION, RealtimeBiz.FOOD_QUEUE, RealtimeBiz.FOOD_TABLE);
-        assertThat(sent).extracting(n -> n.target().kind()).containsExactly("STATION", "STORE", "STORE", "REF");
+                RealtimeBiz.FOOD_STATION, RealtimeBiz.FOOD_QUEUE, RealtimeBiz.FOOD_TABLE,
+                RealtimeBiz.FOOD_MENU);
+        assertThat(sent).extracting(n -> n.target().kind())
+                .containsExactly("STATION", "STORE", "STORE", "REF", "STORE");
         assertThat(sent.get(0).target().values()).containsExactly("ST1");
         assertThat(sent.get(3).target().values()).containsExactly("CHECK:C1", "TABLE:T1");
         assertThat(sent).allSatisfy(n -> {
@@ -133,7 +136,7 @@ class FoodRealtimeTest {
     }
 
     @Test
-    @DisplayName("授权：顾客端只给 FOOD_TABLE 且要有认领范围；设备端要有设备号；商家 App 给矩阵里的")
+    @DisplayName("授权：顾客端只给 FOOD_TABLE、FOOD_MENU 且要有认领范围；设备端要有设备号；商家 App 给矩阵里的")
     void authorizer() {
         var a = new FoodRealtimeAuthorizer();
         var customer = new RealtimeSubscriber(RealtimeClients.CUSTOMER_H5, "E", "S", "S:1", null, Set.of(),
@@ -142,6 +145,9 @@ class FoodRealtimeTest {
         var kds = new RealtimeSubscriber(RealtimeClients.KDS, "E", "S", "U1", "K1", Set.of("ST1"));
         var app = new RealtimeSubscriber(RealtimeClients.MERCHANT_APP, "E", "S", "U1", null, Set.of());
         assertThat(a.allow(customer, RealtimeBiz.FOOD_TABLE)).isTrue();
+        assertThat(a.allow(customer, RealtimeBiz.FOOD_MENU)).isTrue();
+        assertThat(a.allow(lost, RealtimeBiz.FOOD_MENU)).isFalse();
+        assertThat(a.allow(app, RealtimeBiz.FOOD_MENU)).isTrue();
         assertThat(a.allow(customer, RealtimeBiz.FOOD_NOTICE)).isFalse();
         assertThat(a.allow(lost, RealtimeBiz.FOOD_TABLE)).isFalse();
         assertThat(a.allow(kds, RealtimeBiz.FOOD_VOICE)).isTrue();

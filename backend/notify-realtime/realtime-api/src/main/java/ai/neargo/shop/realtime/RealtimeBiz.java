@@ -6,6 +6,8 @@ public final class RealtimeBiz {
     public static final String FOOD_STATION = "FOOD_STATION";
     public static final String FOOD_QUEUE = "FOOD_QUEUE";
     public static final String FOOD_TABLE = "FOOD_TABLE";
+    /** 沽清、限量变了，各端重新拉菜单 */
+    public static final String FOOD_MENU = "FOOD_MENU";
     public static final String FOOD_NOTICE = "FOOD_NOTICE";
     public static final String FOOD_VOICE = "FOOD_VOICE";
     public static final String PRINT_JOB = "PRINT_JOB";

@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.food.service.support.KitchenTaskLabels;
 import org.springframework.core.env.Environment;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
@@ -48,6 +50,11 @@ public class FoodOperationsConfiguration {
             FoodMappers.CoreOrderBindingMapper bindings, FoodMappers.CoreLineAllocationMapper allocations) {
         return new KitchenTaskServiceImpl(batches,lines,components,revisions,tickets,tasks,events,courses,checks,
                 returnItems,idem,json,manager,publisher,bindings,allocations);
+    }
+    @Bean
+    KitchenTaskLabels kitchenTaskLabels(FoodMappers.TableOccupancyMapper occupancies, FoodMappers.TableMapper tables,
+            ObjectProvider<GoodsCatalogQueryPort> goods) {
+        return new KitchenTaskLabels(occupancies, tables, goods::getIfAvailable);
     }
     @Bean @ConditionalOnMissingBean(BusinessCloseService.class)
     BusinessCloseService businessCloseService(FoodMappers.BusinessDayMapper days,FoodMappers.CloseRunMapper runs,

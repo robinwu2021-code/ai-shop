@@ -2,6 +2,8 @@ package ai.neargo.shop.spi.food;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Explicit source routing; fact-only archival never stands in for a downstream notification
@@ -20,22 +22,30 @@ public final class FoodOutboxRouting {
     /** 改单一侧：厨房缺货停做 → 自动生成待批准的退菜。 */
     public static final String SHORTAGE_RETURN_HANDLER = "food-shortage-return-v1";
     private static final String KDS_HANDLER = "food-kds-business-events-v1";
-    public static final Map<String, Map<String, Boolean>> DELIVERY_TARGETS =
-            Map.of(
-                    "DINING_ORDER_ACCEPTED",
-                            Map.of(KITCHEN_ACCEPTED_HANDLER, true, KDS_HANDLER, true, TABLE_SYNC_HANDLER, true),
-                    "DINING_SERVICE_EVENT",
-                            Map.of(KDS_HANDLER, true, TABLE_SYNC_HANDLER, true, SHORTAGE_RETURN_HANDLER, true),
-                    "DINING_CUSTODY_HANDOVER", Map.of(KDS_HANDLER, true),
-                    "FOOD_CHECK_CHANGED",
-                            Map.of(KDS_HANDLER, true, CHECK_SESSIONS_HANDLER, true, TABLE_SYNC_HANDLER, true),
-                    "DINING_ORDER_CHANGED", Map.of(KDS_HANDLER, true, TABLE_SYNC_HANDLER, true),
-                    // M10 P1 补发的三种原来只归档，P3 起由桌面同步消费
-                    "DINING_SETTLEMENT_CHANGED", Map.of(TABLE_SYNC_HANDLER, true),
-                    "FOOD_SESSION_CHANGED", Map.of(TABLE_SYNC_HANDLER, true),
-                    "FOOD_CART_CHANGED", Map.of(TABLE_SYNC_HANDLER, true),
-                    // M11 先付：同桌看到「等某人付款」
-                    "DINING_ORDER_PLACED", Map.of(TABLE_SYNC_HANDLER, true));
+    /** 门店通知：事件 → 按规则（没设过的用默认）生成待播，设备来领。 */
+    public static final String NOTICE_HANDLER = "food-notice-v1";
+    public static final Map<String, Map<String, Boolean>> DELIVERY_TARGETS = Map.ofEntries(
+            entry("DINING_ORDER_ACCEPTED", KITCHEN_ACCEPTED_HANDLER, KDS_HANDLER, TABLE_SYNC_HANDLER, NOTICE_HANDLER),
+            entry("DINING_SERVICE_EVENT", KDS_HANDLER, TABLE_SYNC_HANDLER, SHORTAGE_RETURN_HANDLER, NOTICE_HANDLER),
+            entry("DINING_CUSTODY_HANDOVER", KDS_HANDLER),
+            entry("FOOD_CHECK_CHANGED", KDS_HANDLER, CHECK_SESSIONS_HANDLER, TABLE_SYNC_HANDLER, NOTICE_HANDLER),
+            entry("DINING_ORDER_CHANGED", KDS_HANDLER, TABLE_SYNC_HANDLER, NOTICE_HANDLER),
+            // M10 P1 补发的三种原来只归档，P3 起由桌面同步消费
+            entry("DINING_SETTLEMENT_CHANGED", TABLE_SYNC_HANDLER, NOTICE_HANDLER),
+            entry("FOOD_SESSION_CHANGED", TABLE_SYNC_HANDLER, NOTICE_HANDLER),
+            entry("FOOD_CART_CHANGED", TABLE_SYNC_HANDLER),
+            // M11 先付：同桌看到「等某人付款」
+            entry("DINING_ORDER_PLACED", TABLE_SYNC_HANDLER),
+            entry("FOOD_PREPAY_TABLE_MOVED", KDS_HANDLER, TABLE_SYNC_HANDLER),
+            entry("FOOD_SALES_RESTRICTION_CHANGED", TABLE_SYNC_HANDLER),
+            entry("CUSTOMER_CALL", NOTICE_HANDLER),
+            entry("FOOD_ORDER_EXCEPTION", NOTICE_HANDLER));
+
+    /** 一种事件投给哪些处理者；餐饮的处理者都是自己管重试的外部流程。 */
+    private static Map.Entry<String, Map<String, Boolean>> entry(String type, String... handlers) {
+        return Map.entry(type, Stream.of(handlers).collect(Collectors.toUnmodifiableMap(h -> h, h -> true)));
+    }
+
     public static final Set<String> ARCHIVE_ONLY =
             Set.of(
                     "PLATFORM:FOOD_DISH_CHANGED", "PLATFORM:FOOD_STORE_POLICY_PUBLISHED",

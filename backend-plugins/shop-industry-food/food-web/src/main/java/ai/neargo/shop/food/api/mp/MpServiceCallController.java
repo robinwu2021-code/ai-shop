@@ -34,7 +34,7 @@ public class MpServiceCallController {
         this.calls = calls;
     }
 
-    @PostMapping("/mp/x/food/service/call")
+    @PostMapping("/mp/x/food/service-call/create")
     public CallVO call(@Valid @RequestBody CallReq req,
             @RequestHeader(value = "X-Food-Session", required = false) @Size(max = 128) String token,
             HttpServletRequest request) {

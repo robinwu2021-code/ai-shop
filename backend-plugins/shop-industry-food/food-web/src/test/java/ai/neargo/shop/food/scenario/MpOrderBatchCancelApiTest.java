@@ -55,18 +55,18 @@ class MpOrderBatchCancelApiTest {
         var queries = mock(DiningBatchQueryService.class);
         var mvc = MockMvcBuilders.standaloneSetup(new MpOrderBatchController(mock(DiningOrderService.class), queries))
                 .setControllerAdvice(new GlobalExceptionHandler(), new ApiResponseWrapper()).build();
-        mvc.perform(post("/mp/x/food/batch/list-mine").contentType("application/json").content("{}"))
+        mvc.perform(post("/mp/x/food/batch/mine/list").contentType("application/json").content("{}"))
                 .andExpect(jsonPath("$.code").value(10403));
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 LoginUser.consumer("BUYER", "Buyer"), null, List.of()));
         when(queries.listMine("BUYER", 1, 20)).thenReturn(PageData.of(List.of(new CustomerBatchVO("B1", "A", "Store",
                 "T1", "DINE_IN", "ACCEPTED", "PAID", 100L, "TWD", Instant.EPOCH, null)), 1, 1, 20));
-        mvc.perform(post("/mp/x/food/batch/list-mine").contentType("application/json").content("{}"))
+        mvc.perform(post("/mp/x/food/batch/mine/list").contentType("application/json").content("{}"))
                 .andExpect(jsonPath("$.data.records[0].coreStatus").value("PAID"));
         for (String bad : List.of("{\"page\":0}", "{\"size\":51}"))
-            mvc.perform(post("/mp/x/food/batch/list-mine").contentType("application/json").content(bad))
+            mvc.perform(post("/mp/x/food/batch/mine/list").contentType("application/json").content(bad))
                     .andExpect(jsonPath("$.code").value(10400));
-        mvc.perform(post("/mp/x/food/batch/list-mine").param("buyerNo", "OTHER").contentType("application/json")
+        mvc.perform(post("/mp/x/food/batch/mine/list").param("buyerNo", "OTHER").contentType("application/json")
                         .content("{}")).andExpect(jsonPath("$.code").value(10400));
     }
 

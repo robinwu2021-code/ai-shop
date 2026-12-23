@@ -46,9 +46,9 @@ A–F 同时做，G 在 A、C 合并后做，H 最后。Pocket（T29、T30）由
 | `POST /mp/x/food/batch/get` | 会话过期或没有时，登录顾客就是下单人即可看。`items[]` 每道菜加 `foodLineNo`、`kitchenStatus`（值同店员端） |
 | 同上，本人的先付单 | 另加（没有就不带）：`items[].sourceLineRef`（申请退菜用）、`settlementNo`（最近一张没取消的结帐单）、`confirmationDigest`（下单时确认的那份，建结帐单用）、`payExpiresAt`（付款截止）、`returnNos[]`（这张单的退菜申请，新的在前）。只有凭登录身份看自己的单才有，桌码会话看不到 |
 | `POST /mp/x/food/return/apply`、`/get`、`/cancel` | 同上，登录的下单人可用 |
-| `POST /mp/x/food/batch/list-mine`（新） | 要登录。入参 `page`（从 1 起）、`size`（最大 50）。返回 `PageData`，每行 `batchNo, storeNo, storeName, tableNo, fulfillment, status, coreStatus, amountMinor, currency, createdAt, items[{title, quantity}]`，新的在前，只有本人的先付单 |
-| `POST /mp/x/food/service/call`（新） | 凭扫码会话。入参 `sessionNo`、`kind`（`SERVICE` 呼叫服务员、`URGE` 催菜、`BILL` 请求结账）、`batchNo`（催菜时必填）、`note`（最长 60 字，可空）。返回 `callNo, acceptedAt`。同一桌同一种 60 秒内重复呼叫返回同一条 |
-| `POST /mp/user/otp/login-send`（新） | 不要登录。入参 `phone`。返回空。每个号码、每个网络地址都限次数；不透露号码有没有注册。之后用现有 `POST /mp/user/login` 登录 |
+| `POST /mp/x/food/batch/mine/list`（新） | 要登录。入参 `page`（从 1 起）、`size`（最大 50）。返回 `PageData`，每行 `batchNo, storeNo, storeName, tableNo, fulfillment, status, coreStatus, amountMinor, currency, createdAt, items[{title, quantity}]`，新的在前，只有本人的先付单 |
+| `POST /mp/x/food/service-call/create`（新） | 凭扫码会话。入参 `sessionNo`、`kind`（`SERVICE` 呼叫服务员、`URGE` 催菜、`BILL` 请求结账）、`batchNo`（催菜时必填）、`note`（最长 60 字，可空）。返回 `callNo, acceptedAt`。同一桌同一种 60 秒内重复呼叫返回同一条 |
+| `POST /mp/user/login-otp/send`（新） | 不要登录。入参 `phone`。返回空。每个号码、每个网络地址都限次数；不透露号码有没有注册。之后用现有 `POST /mp/user/login` 登录 |
 | `POST /mp/x/food/batches/{batchNo}/settlements`、`GET /mp/x/food/settlements/{settlementNo}` | 应答加 `payMethods[{payChannel, name}]`，只列这家店已生效、能在线上付这种币的通道 |
 | `POST /mp/x/food/settlements/{settlementNo}:pay` | 入参加可空 `returnUrl`。只收配置里的域名（`shop.food.h5.return-origins`），不在名单回 10400 |
 
