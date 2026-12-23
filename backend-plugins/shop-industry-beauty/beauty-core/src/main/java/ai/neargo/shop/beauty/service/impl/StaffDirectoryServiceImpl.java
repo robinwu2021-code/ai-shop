@@ -6,10 +6,12 @@ import ai.neargo.shop.beauty.booking.entity.RsvPersonnelSkill;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.dto.StaffBriefVO;
+import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -19,6 +21,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -26,27 +29,34 @@ import org.springframework.beans.factory.ObjectProvider;
 public final class StaffDirectoryServiceImpl implements StaffDirectoryService {
     /** 引擎一次最多算 50 个资源。 */
     private static final int BATCH = 50;
+    /** 单据往前看多久。 */
+    private static final Duration LOOK_BACK = Duration.ofDays(90);
 
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final BookingMappers.ResourceMapper resources;
     private final BookingMappers.PersonnelSkillMapper skills;
+    private final BeautyMappers.ServiceParticipationMapper participations;
     private final ObjectProvider<PersonnelFactsPort> personnel;
+    private final DisplayNames names;
     private final Clock clock;
 
     public StaffDirectoryServiceImpl(AppointmentPersistence db, AppointmentAccess access,
             BookingMappers.ResourceMapper resources, BookingMappers.PersonnelSkillMapper skills,
-            ObjectProvider<PersonnelFactsPort> personnel, Clock clock) {
+            BeautyMappers.ServiceParticipationMapper participations, ObjectProvider<PersonnelFactsPort> personnel,
+            DisplayNames names, Clock clock) {
         this.db = db;
         this.access = access;
         this.resources = resources;
         this.skills = skills;
+        this.participations = participations;
         this.personnel = personnel;
+        this.names = names;
         this.clock = clock;
     }
 
     @Override
-    public List<StaffBriefVO> list(String entity, String store, String actor) {
+    public List<StaffBriefVO> list(String entity, String store, String actor, boolean includeUnschedulable) {
         access.merchant(entity, store, actor, false);
         var now = clock.instant();
         var staff = db.read(() -> resources.selectCandidateRows(BeautyTenant.NO, entity, store)).stream()
@@ -57,7 +67,21 @@ public final class StaffDirectoryServiceImpl implements StaffDirectoryService {
         }
         result.sort(Comparator.comparing(StaffBriefVO::name, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(StaffBriefVO::personnelNo));
+        if (includeUnschedulable) result.addAll(unschedulable(entity, store, result, now));
         return List.copyOf(result);
+    }
+
+    /** 近来出现在本店单据上、不在 {@code listed} 里的人；已不在本店任职的没有名字。 */
+    private List<StaffBriefVO> unschedulable(String entity, String store, List<StaffBriefVO> listed, Instant now) {
+        var since = LocalDateTime.ofInstant(now.minus(LOOK_BACK), ZoneOffset.UTC);
+        var seen = db.read(() -> {
+            var people = new TreeSet<>(resources.selectBookedPersonnel(BeautyTenant.NO, entity, store, since));
+            people.addAll(participations.selectPersonnel(entity, store, since));
+            return people;
+        });
+        listed.forEach(row -> seen.remove(row.personnelNo()));
+        var people = names.people(entity, store, seen);
+        return seen.stream().map(no -> new StaffBriefVO(no, people.get(no), List.of(), false, false)).toList();
     }
 
     /** 主体的技师里，现在在本店任职的那些。 */

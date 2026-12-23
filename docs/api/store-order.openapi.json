@@ -646,6 +646,20 @@
                 },
                 "frozen": {
                   "type": "boolean"
+                },
+                "discountMinor": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Discounts allocated to this line: amountMinor - payableMinor. Null on older orders that never stored it."
+                },
+                "payableMinor": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "What this line costs after discounts; the lines add up to totalMinor. Refunds do not reduce it. Null together with discountMinor."
                 }
               }
             }
@@ -783,6 +797,10 @@
                 }
               }
             }
+          },
+          "discountMinor": {
+            "type": "integer",
+            "description": "Order discount total, already deducted from totalMinor; 0 when there is none."
           }
         }
       },

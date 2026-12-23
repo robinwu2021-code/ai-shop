@@ -7,8 +7,10 @@ import ai.neargo.shop.beauty.dto.CheckInReq;
 import ai.neargo.shop.beauty.dto.MyArrivalVO;
 import ai.neargo.shop.beauty.dto.MyCheckInReq;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
+import ai.neargo.shop.beauty.dto.ReceptionExceptionItemVO;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionVO;
+import ai.neargo.shop.beauty.dto.ResolveReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.WalkInVO;
 import ai.neargo.shop.beauty.entity.BtyArrivalChallenge;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
@@ -23,6 +25,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.List;
 import org.springframework.dao.DuplicateKeyException;
 
 /** Public store challenges are short lived, durable on their original key, and never published to an event log. */
@@ -51,6 +54,14 @@ public final class ReceptionServiceImpl implements ReceptionService {
     @Override public ReceptionExceptionVO coordinateReceptionException(String entity, String store, String actor,
             ReceptionExceptionReq req, String key) {
         return coordinator.coordinateException(entity, store, actor, req, key);
+    }
+    @Override public List<ReceptionExceptionItemVO> listReceptionExceptions(String entity, String store, String actor,
+            boolean open, String appointmentNo) {
+        return coordinator.exceptions(entity, store, actor, open, appointmentNo);
+    }
+    @Override public ReceptionExceptionVO resolveReceptionException(String entity, String store, String actor,
+            ResolveReceptionExceptionReq req) {
+        return coordinator.resolveException(entity, store, actor, req);
     }
     @Override
     public ArrivalChallengeVO issueArrivalChallenge(String entity, String store, String actor, String key) {

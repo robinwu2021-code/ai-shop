@@ -21,7 +21,9 @@ public final class BeautyAudit {
         APPOINTMENT_CREATE("代客預約", false),
         APPOINTMENT_CHANGE("代客改約", false),
         APPOINTMENT_CANCEL("代客取消預約", false),
+        APPOINTMENT_CUSTOMER("預約補登記顧客", false),
         APPOINTMENT_CHECK_IN("代客簽到", false),
+        RECEPTION_EXCEPTION_RESOLVE("了結接待異常", false),
         APPOINTMENT_NO_SHOW("記爽約", false),
         GUEST_CLAIM("散客認成會員", true),
         TASK_ASSIGN("換技師", false),
@@ -36,6 +38,7 @@ public final class BeautyAudit {
         AFTERSALE_APPROVE("批准售後", true),
         AFTERSALE_REJECT("不批准售後", false),
         AFTERSALE_RETRY("售後再退一次", true),
+        AFTERSALE_REDO_SCHEDULE("安排補做", false),
         AFTERSALE_REDO_DONE("售後已補做", false),
         AFTERSALE_CLOSE("售後不再處理", true);
 

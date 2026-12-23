@@ -2,6 +2,7 @@ package ai.neargo.shop.invoice.regime.tw;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.TwInvoiceTax;
 import ai.neargo.shop.invoice.entity.IvcAllowance;
 import ai.neargo.shop.invoice.entity.IvcInvoice;
 import ai.neargo.shop.invoice.entity.IvcInvoiceLine;
@@ -37,7 +38,7 @@ import org.springframework.stereotype.Component;
 public class TwEguiRegime implements InvoiceRegime {
 
     public static final String CODE = "TW_EGUI";
-    static final int RATE_BP = 500;
+    static final int RATE_BP = TwInvoiceTax.RATE_BP;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final DateTimeFormatter SHOWN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter DAY = DateTimeFormatter.BASIC_ISO_DATE;
@@ -410,9 +411,7 @@ public class TwEguiRegime implements InvoiceRegime {
     }
 
     static long taxIn(long totalDollars) {
-        long net = BigDecimal.valueOf(totalDollars).multiply(BigDecimal.valueOf(100))
-                .divide(BigDecimal.valueOf(105), 0, RoundingMode.HALF_UP).longValue();
-        return totalDollars - net;
+        return TwInvoiceTax.taxIn(totalDollars, RATE_BP, 1);
     }
 
     static long dollars(long minor) {

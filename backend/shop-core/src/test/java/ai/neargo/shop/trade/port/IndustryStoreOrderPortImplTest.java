@@ -31,7 +31,7 @@ class IndustryStoreOrderPortImplTest {
     private final IndustryStoreOrderPortImpl port = new IndustryStoreOrderPortImpl(orders, benefits, payments);
 
     private static StoreSaleView view(String status) {
-        return new StoreSaleView("OS1", "BTSU-1", status, "TWD", 80000, 80000, 30000, null, List.of(), null, List.of(), "NORMAL", null, List.of());
+        return new StoreSaleView("OS1", "BTSU-1", status, "TWD", 80000, 80000, 30000, null, List.of(), null, List.of(), "NORMAL", null, List.of(), 0);
     }
 
     @Test

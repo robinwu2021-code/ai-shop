@@ -16,6 +16,8 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 
 import org.junit.jupiter.api.Test;
 
+import tools.jackson.databind.ObjectMapper;
+
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -98,6 +100,45 @@ class PricingFeeEngineTest {
         assertThat(result.corrections().getFirst().targetFeeMinor()).isZero();
         var plan = new Plan(List.of(result), PricingSnapshotHash.of(List.of(result)));
         engine.validatePlan(plan, prices(1000));
+    }
+
+    /** 不限步长照旧算到分；台币四舍五入到元，摊到行也是整元，冻结的步长让重算得到同一个数 */
+    @Test
+    void feesAndTheirSharesLandOnTheCashStep() {
+        var facts = new PricingFacts("CNY", "a".repeat(64), 0,
+                List.of(unit("L", 5_500), unit("M", 4_000)));
+        var both = new Source("RULE", "REV", "CHECK", Kind.SERVICE, BigDecimal.ONE, "ORDER", List.of("L", "M"), null);
+        var percent = rule(Kind.SERVICE, Method.PERCENT, 0, 1_000);
+        var basis = new ScopeBasis("CHECK", "RULE", "CNY", 0, 0, -1);
+        var cents = engine.calculate(facts, both, percent, basis, List.of());
+        assertThat(cents.targetFeeMinor()).isEqualTo(950);
+        assertThat(PricingSnapshotHash.of(cents)).isEqualTo(PricingSnapshotHash.of(
+                new ObjectMapper().readTree(new ObjectMapper().writeValueAsString(cents))));
+        assertThat(new ObjectMapper().writeValueAsString(cents)).doesNotContain("cashStepMinor");
+
+        var dollars = engine.calculate(facts, both, percent, basis, List.of(), 100);
+        assertThat(dollars.targetFeeMinor()).isEqualTo(1_000);
+        assertThat(dollars.entries()).extracting(Entry::amountMinor).containsExactly(600L, 400L);
+        engine.validatePlan(new Plan(List.of(dollars), PricingSnapshotHash.of(List.of(dollars))), facts);
+    }
+
+    @Test
+    void everyKindOfFeeIsRoundedOnce() {
+        assertThat(PricingFeeEngine.target(rule(Kind.TEA, Method.PER_QUANTITY, 1_050, null).definition(),
+                new BigDecimal("3"), 0, 100)).isEqualTo(3_200);
+        assertThat(PricingFeeEngine.target(rule(Kind.PACKAGING, Method.FIXED, 1_050, null).definition(),
+                BigDecimal.ONE, 0, 100)).isEqualTo(1_100);
+        assertThat(PricingFeeEngine.target(rule(Kind.MINIMUM, Method.MINIMUM, 30_000, null).definition(),
+                BigDecimal.ONE, 24_960, 100)).isEqualTo(5_000);
+        assertThat(PricingFeeEngine.target(rule(Kind.MINIMUM, Method.MINIMUM, 1_000, null).definition(),
+                BigDecimal.ONE, 24_960, 100)).isZero();
+    }
+
+    /** 以前收过带零头的费用，这次补的差额也带零头：合计一分不差，零头留在第一份 */
+    @Test
+    void aLegacyOddCentStaysOnTheFirstShare() {
+        assertThat(PricingFeeAllocation.allocate(1_050, List.of(1L, 1L), 100)).containsExactly(550L, 500L);
+        assertThat(PricingFeeAllocation.allocate(1_050, List.of(1L, 1L), 1)).containsExactly(525L, 525L);
     }
 
     @Test

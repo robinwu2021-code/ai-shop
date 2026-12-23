@@ -12,11 +12,12 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /** 本店技师简表（TDD-美业核心流程补齐 5.2）；权限在服务层判。 */
-@RestController
+@RestController("beautyBizStaffController")
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
 @RequestMapping("/biz/x/beauty/staff")
@@ -30,12 +31,16 @@ public class BizStaffController {
         this.directories = directories;
     }
 
-    /** 约得到的技师：名字、会做什么、此刻在不在岗。能看预约的人都读得到。 */
+    /**
+     * 约得到的技师：名字、会做什么、此刻在不在岗。能看预约的人都读得到。{@code includeUnschedulable=true} 连排不了班、但出现在
+     * 本店单据上的人也给，只用来看，不能拿去约。
+     */
     @GetMapping("/list")
     public List<StaffBriefVO> list(
+            @RequestParam(defaultValue = "false") boolean includeUnschedulable,
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
         return services.getObject().list(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
-                SecurityUtils.currentUserNo());
+                SecurityUtils.currentUserNo(), includeUnschedulable);
     }
 }

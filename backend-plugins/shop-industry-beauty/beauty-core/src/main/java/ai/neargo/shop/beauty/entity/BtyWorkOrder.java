@@ -12,6 +12,8 @@ import lombok.Setter;
 @Setter
 @TableName("bty_work_order")
 public class BtyWorkOrder extends BaseEntity {
+    /** 开单时的服务范围版本；之后加项每次加一。 */
+    public static final long OPENING_SCOPE = 1L;
     /** 工单状态（TDD-美业服务执行开工完工 §2.2）：OPEN → IN_SERVICE → SERVICE_FINISHED（同时冻结范围）→ CLOSED；没开过工、任务全部退款作废：OPEN → VOIDED（同时冻结范围）。 */
     public static final String OPEN = "OPEN";
     public static final String IN_SERVICE = "IN_SERVICE";

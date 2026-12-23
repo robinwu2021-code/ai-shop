@@ -100,6 +100,18 @@ const REASONS: Record<string, Copy> = {
     "en": "The booked time has passed. Please reschedule",
     "ar": "لقد مضى الوقت المحدد، يرجى إعادة تحديد الموعد",
   },
+  REDO_ITEMS_FIXED: {
+    "zh-CN": "补做只能是原来那个项目，时间可以改",
+    "zh-TW": "補做只能是原來那個項目，時間可以改",
+    "en": "A redo must be the original service. You can still change the time",
+    "ar": "يجب أن تكون الإعادة للخدمة نفسها، ويمكنك تغيير الوقت",
+  },
+  REDO_FREE: {
+    "zh-CN": "这次是免费补做，不用付款",
+    "zh-TW": "這次是免費補做，不用付款",
+    "en": "This redo is free. No payment is needed",
+    "ar": "هذه الإعادة مجانية ولا حاجة إلى الدفع",
+  },
   APPOINTMENT_CHANGED: {
     "zh-CN": "预约刚有变动，请重新打开再试",
     "zh-TW": "預約剛有變動，請重新打開再試",

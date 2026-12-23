@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.port;
 
 import ai.neargo.shop.promotion.service.ActivityPricingService;
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import java.util.List;
 import java.util.Set;
@@ -37,6 +38,12 @@ public class PosActivityPortImpl implements PosActivityPort {
     }
 
     @Override
+    public ActivityRefusal refusal(String tenant, String entity, String store, String userNo, String currency,
+            String activityNo, List<Line> lines) {
+        return pricing.refusal(tenant, entity, store, userNo, currency, activityNo, lines);
+    }
+
+    @Override
     public List<String> running(String tenant, String entity, String store) {
         return pricing.running(tenant, entity, store);
     }
@@ -44,5 +51,16 @@ public class PosActivityPortImpl implements PosActivityPort {
     @Override
     public List<String> limitedPrices(String tenant, String entity, String store) {
         return pricing.limitedPrices(tenant, entity, store);
+    }
+
+    @Override
+    public List<OnlineOffer> onlineOffers(Shopper shopper, List<Line> lines) {
+        return pricing.onlineOffers(shopper, lines);
+    }
+
+    @Override
+    public Use applyOnline(Shopper shopper, String payGroupNo, String storeOrderNo, String activityNo, long expectedMinor,
+            List<Line> lines) {
+        return pricing.applyOnline(shopper, payGroupNo, storeOrderNo, activityNo, expectedMinor, lines);
     }
 }
