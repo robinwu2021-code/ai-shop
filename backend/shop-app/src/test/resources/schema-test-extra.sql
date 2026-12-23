@@ -452,6 +452,52 @@ CREATE TABLE IF NOT EXISTS ord_fulfillment
     PRIMARY KEY (id),
     CONSTRAINT uk_ord_fulfillment_industry_fulfillment_no UNIQUE (fulfillment_no)
 );
+CREATE TABLE IF NOT EXISTS ord_fulfillment_unit
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) DEFAULT NULL,
+    unit_no varchar(32) DEFAULT NULL,
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    caller varchar(16) DEFAULT NULL,
+    source_operation_no varchar(32) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
+    source_line_no varchar(40) DEFAULT NULL,
+    order_item_id bigint DEFAULT NULL,
+    unit_ordinal int DEFAULT NULL,
+    ordered_units int NOT NULL DEFAULT 0,
+    quantity int NOT NULL DEFAULT 0,
+    uom varchar(8) DEFAULT NULL,
+    task_no varchar(32) DEFAULT NULL,
+    work_order_no varchar(32) DEFAULT NULL,
+    binding_no varchar(32) DEFAULT NULL,
+    binding_revision bigint DEFAULT NULL,
+    state varchar(10) DEFAULT NULL,
+    current_execution_no varchar(32) DEFAULT NULL,
+    attempt_no int DEFAULT NULL,
+    source_kind varchar(32) DEFAULT NULL,
+    source_component_ref varchar(64) DEFAULT NULL,
+    sku_no varchar(32) DEFAULT NULL,
+    definition_version_no varchar(32) DEFAULT NULL,
+    appointment_item_no varchar(32) DEFAULT NULL,
+    done_qty decimal(18,6) NOT NULL DEFAULT 0,
+    voided_qty decimal(18,6) NOT NULL DEFAULT 0,
+    started_at datetime(3) DEFAULT NULL,
+    finished_at datetime(3) DEFAULT NULL,
+    execution_snapshot TEXT NULL,
+    failure_code varchar(32) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_seu_source_unit UNIQUE (tenant_no,source_line_no,unit_ordinal),
+    CONSTRAINT uk_seu_task UNIQUE (tenant_no,entity_no,caller,task_no),
+    CONSTRAINT uk_seu_unit UNIQUE (tenant_no,unit_no)
+);
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS visit_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS payable_sealed_at bigint DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS replaces_pay_group_no varchar(32) DEFAULT NULL;

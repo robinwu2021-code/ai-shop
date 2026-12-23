@@ -13,9 +13,9 @@ public interface PosHoldMapper extends TradeSqlMapper {
     record Row(String holdNo, String requestHash, String currency, long amountMinor, String items, String status,
                String cashierNo, String claimHash, String storeOrderNo, String recordNo, int live, int leased) {}
 
-    /** 状态值的 SQL 写法（带引号），取自 {@link PosHoldStatus}；下面的 SQL 只拼这三个，不写字面量 */
+    /** 状态值的 SQL 写法（带引号），取自 {@link PosHoldStatus}；下面的 SQL 只拼这几个，不写字面量 */
     String OPEN = "'" + PosHoldStatus.OPEN + "'", CLAIMED = "'" + PosHoldStatus.CLAIMED + "'",
-            PAID = "'" + PosHoldStatus.PAID + "'";
+            ORDERED = "'" + PosHoldStatus.ORDERED + "'", PAID = "'" + PosHoldStatus.PAID + "'";
 
     String SCOPE = " tenant_no='MAIN' AND entity_no=#{c.entity} AND store_no=#{c.store} ";
     String SELECT = """
@@ -60,6 +60,10 @@ public interface PosHoldMapper extends TradeSqlMapper {
     @Update("UPDATE ord_pos_hold SET status=" + OPEN + ",cashier_no=NULL,claim_hash=NULL,lease_end=NULL WHERE "
             + SCOPE + LEASE)
     int release(@Param("c") Counter c, @Param("no") String no, @Param("hash") String hash);
+
+    @Update("UPDATE ord_pos_hold SET status=" + ORDERED + ",store_order_no=#{order} WHERE " + SCOPE + LEASE)
+    int ordered(@Param("c") Counter c, @Param("no") String no, @Param("hash") String hash,
+                @Param("order") String order);
 
     @Update("UPDATE ord_pos_hold SET status=" + PAID + ",store_order_no=#{order},record_no=#{record} WHERE "
             + SCOPE + LEASE)

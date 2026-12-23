@@ -43,7 +43,7 @@ class TradeSchemaMysqlTest {
             var oldDs = new DriverManagerDataSource(url.replace("/?", "/" + existing + "?"), user, password);
             var old = new JdbcTemplate(oldDs);
             old.execute("CREATE TABLE ord_payment (id bigint PRIMARY KEY, tenant_no varchar(32), corrects_record_no varchar(32),"
-                    + " offline_history json NULL)");
+                    + " biz_type varchar(16) NULL, offline_history json NULL)");
             old.execute("CREATE TABLE ord_terminal_payment (id bigint PRIMARY KEY, attempt_no varchar(32) NOT NULL,"
                     + " terminal_no varchar(64) NOT NULL, store_order_no varchar(32) NULL, product_code varchar(32) NULL, status varchar(12) NOT NULL DEFAULT 'PENDING',"
                     + " active_key varchar(32) GENERATED ALWAYS AS (CASE WHEN status IN ('PENDING','EXCEPTION') THEN store_order_no END) STORED,"
@@ -74,6 +74,9 @@ class TradeSchemaMysqlTest {
                     + " (1, 'K1', 'G1', 'E1', 'TW', ' 471001 ', 0), (2, 'K1', 'G1', 'E1', 'CN', '471999', 0),"
                     + " (3, 'K2', 'G2', 'E1', 'TW', '471001', 0), (4, 'K3', 'G3', 'E1', 'TW', NULL, 0),"
                     + " (5, 'K4', 'G4', 'E1', 'TW', '471004', 1), (6, 'K5', 'G5', 'E1', 'TW', '', 0)");
+            // V14：只改订单行商品种类的取值说明，已有行原样
+            old.execute(baselineTable("ord_item"));
+            old.update("INSERT INTO ord_item (tenant_no, store_order_no, category_type) VALUES ('MAIN', 'SO1', 'SERVICE')");
             // V7（零售 T1.4）：存量库已按部署脚本手工建过挂单表、里面有数据
             old.execute(Files.readString(Path.of("../../deploy/ume/v2-166-release/14-pos-hold.sql")));
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
@@ -108,6 +111,11 @@ class TradeSchemaMysqlTest {
                     + " WHERE table_schema = DATABASE() AND table_name = 'prd_sku_barcode' AND column_name = 'barcode'"
                     + " ORDER BY 1", String.class)).containsExactly("idx_prd_sku_barcode_entity_no_barcode|1",
                     "uk_prd_sku_barcode_sku_no_barcode|0");
+            assertThat(old.queryForObject("SELECT category_type FROM ord_item", String.class)).isEqualTo("SERVICE");
+            assertThat(shape(root, fresh, "ord_item")).isEqualTo(shape(root, existing, "ord_item"));
+            assertThat(old.queryForObject("SELECT column_comment FROM information_schema.columns WHERE table_schema = DATABASE()"
+                    + " AND table_name = 'ord_item' AND column_name = 'category_type'", String.class))
+                    .contains("NORMAL", "FRESH", "SERVICE", "CARD", "VIRTUAL").doesNotContain("DISH");
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));

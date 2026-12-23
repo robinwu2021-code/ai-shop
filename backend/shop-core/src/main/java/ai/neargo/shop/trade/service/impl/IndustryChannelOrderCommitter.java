@@ -13,6 +13,7 @@ import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.CollectionFacts;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.Data;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.PlatformAcceptance;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdChannelImport;
 import ai.neargo.shop.trade.entity.OrdChannelQuote;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
@@ -28,6 +29,7 @@ import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -49,6 +51,15 @@ public final class IndustryChannelOrderCommitter {
     public void setProjection(StoreOrderProjection projection) {
         this.projection = projection;
     }
+
+    /** 接单时登记待交付（渠道只收实物，由送达表达，眼下不会写出东西） */
+    private OrderLineDelivery deliveries;
+
+    @Autowired
+    public void setDeliveries(OrderLineDelivery deliveries) {
+        this.deliveries = deliveries;
+    }
+
     private final IndustryChannelOrderStore store;
     private final PaymentMapper orders;
     private final StoreOrderMapper subOrders;
@@ -234,6 +245,8 @@ public final class IndustryChannelOrderCommitter {
                                         component.physicalQuantity(),
                                         component.unit()));
                     }
+                    // 渠道单没有付清这一步，接单就可以交付
+                    deliveries.sync(sub);
                     var originalStock=store.preparation(row,false);
                     IndustryChannelOrderStore.require(originalStock!=null);
                     var binding = new OrdIndustryOrderSource();

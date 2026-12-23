@@ -18,7 +18,7 @@
 - 实现 `StoreOrderOpenCollections`（shop-gateway）：经 near-pay「业务单收款」口列出本单的收款单（C4 起含门店订单出码与「＋收款」带订单号的），`PENDING`、`EXPIRED` 的逐张调作废（原因 `ORDER_CANCELLED`，操作员是取消的店员）。near-pay 作废前先向渠道补查。
   - 有一张已收了钱（`PAID` 或 `paidMinor > 0`），或作废后仍是 `PENDING`（付款结果未定）→ 回 false。
   - 没有独立支付服务时回 true。
-- `StoreOrderServiceImpl.cancel`：`WAIT_PAY` 的单先调它（在数据库事务外），回 false 就报新错误码 `STORE_ORDER_COLLECTION_PENDING`（20034，「这张订单的收款码或付款链接还有付款在确认中，请稍后再取消」），不取消；near-pay 不可达也不取消（异常原样抛出）。之后照原来的事务取消。
+- `StoreOrderServiceImpl.cancel`：`WAIT_PAY` 的单先调它（在数据库事务外），回 false 就报新错误码 `STORE_ORDER_COLLECTION_PENDING`（20034，「这张订单的收款码或付款链接还有付款在确认中，请稍后再取消」；文案 2026-12-23 改过，见 [TDD-取消未付单关支付单](TDD-取消未付单关支付单.md) §7.4），不取消；near-pay 不可达也不取消（异常原样抛出）。之后照原来的事务取消。
   - 作废了、但随后取消没成（这时被付清）：无害，收款单已作废，需要时再出一组码。
   - 已取消的单再取消不再找 near-pay。
 

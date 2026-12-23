@@ -46,7 +46,7 @@ public class OrdItem extends BaseEntity {
     /** 行金额（分）= 单价 × 件数 */
     private Long amount;
 
-    /** 商品大类：FRESH 生鲜、GOODS 普通商品、DISH 菜品、SERVICE 服务、CARD 卡项 */
+    /** 商品种类（下单时的快照）：NORMAL 普通商品、FRESH 生鲜、SERVICE 服务、CARD 卡、VIRTUAL 虚拟商品；没有商品的行为空 */
     private String categoryType;
 
     /** 标称克重：生鲜按重计价时下单锁定的重量 */

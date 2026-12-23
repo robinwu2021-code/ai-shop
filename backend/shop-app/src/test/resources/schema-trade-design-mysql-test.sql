@@ -960,7 +960,7 @@ CREATE TABLE `ord_item` (
   `price` bigint NOT NULL DEFAULT 0 COMMENT '下单时成交单价快照（分）',
   `qty` int NOT NULL DEFAULT 0 COMMENT '购买件数',
   `amount` bigint NOT NULL DEFAULT 0 COMMENT '行金额（分）= 单价 × 件数',
-  `category_type` varchar(16) DEFAULT NULL COMMENT '商品大类：FRESH 生鲜、GOODS 普通商品、DISH 菜品、SERVICE 服务、CARD 卡项',
+  `category_type` varchar(16) DEFAULT NULL COMMENT '商品种类（下单时的快照）：NORMAL 普通商品、FRESH 生鲜、SERVICE 服务、CARD 卡、VIRTUAL 虚拟商品；没有商品的行为空',
   `tenant_no` varchar(32) COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户编号，沿用现有租户上下文',
   `nominal_gram` int DEFAULT NULL COMMENT '标称克重：生鲜按重计价时下单锁定的重量',
   `weighed` tinyint NOT NULL DEFAULT 0 COMMENT '是否已实际称重：1 是、0 否',

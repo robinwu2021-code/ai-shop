@@ -19303,7 +19303,7 @@
 [
 "category_type",
 "varchar(16)",
-"商品大类：FRESH 生鲜、GOODS 普通商品、DISH 菜品、SERVICE 服务、CARD 卡项",
+"商品种类（下单时的快照）：NORMAL 普通商品、FRESH 生鲜、SERVICE 服务、CARD 卡、VIRTUAL 虚拟商品；没有商品的行为空",
 "原有"
 ],
 [
