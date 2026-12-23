@@ -9,6 +9,7 @@
 -- 2026-12-22：mbr_member.scope_type 非空默认 ENTITY、pmt_activity_scope 补现场已有的 4 条检查约束（库-01）。
 -- 2026-12-22：新增 pmt_platform_subsidy（模块迁移 V8，TDD-平台补贴随结算单补给商家）。
 -- 2026-12-23：储值 6 张表按模块迁移 V11 重写，去掉 sv_posting_line；ent_use_intent 按 V12 加唯一键与 pay_amount（TDD-会员储值账本迁入会员营销库）。
+-- 2026-12-23：按模块迁移 V14 补唯一键与非空、updated_at 换成 datetime(3)（库-14 第一批，TDD-会员营销库目标形态）。
 -- 字段是草案；保留的表带上了原表里列都还在的索引，新建的表只有主键。
 -- 连锁（连锁-交接 §3.1 D11、§3.3 D9、D10、D14）的列与注释已按 .61 实际结构补进本文件（2026-11-29，平台换表会话）；
 -- 本文件由 ai-shop-slim 字段数据生成，这几处还要回补到 slim 生成源，否则下次重新生成会丢。
@@ -50,7 +51,7 @@ CREATE TABLE `mbr_member` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_member_birthday` (`entity_no`, `birthday`),
@@ -83,7 +84,7 @@ CREATE TABLE `mbr_member_source` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_mbr_source_activity` (`activity_no`),
@@ -120,7 +121,7 @@ CREATE TABLE `mbr_store_profile` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_1` (`tenant_no`, `store_no`, `last_seen_at`, `customer_no`),
@@ -132,8 +133,8 @@ CREATE TABLE `mbr_store_profile` (
 
 CREATE TABLE `mbr_level_rule` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `rule_no` varchar(32) DEFAULT NULL COMMENT '等级规则号，跨版本不变',
-  `version_no` varchar(32) DEFAULT NULL COMMENT '版本号，每发布一次一行',
+  `rule_no` varchar(32) NOT NULL COMMENT '等级规则号，跨版本不变',
+  `version_no` varchar(32) NOT NULL COMMENT '版本号，每发布一次一行',
   `status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿 / ACTIVE 生效 / DISABLED 停用',
   `effective_from` datetime(3) DEFAULT NULL COMMENT '本版生效开始时间',
   `effective_to` datetime(3) DEFAULT NULL COMMENT '本版生效结束时间，空 = 长期',
@@ -148,13 +149,16 @@ CREATE TABLE `mbr_level_rule` (
   `downgrade_policy` varchar(16) DEFAULT NULL COMMENT '降级方式：NEVER 不降级 / PERIODIC 周期复核降级',
   `published_by` varchar(32) DEFAULT NULL COMMENT '发布人',
   `published_at` datetime(3) DEFAULT NULL COMMENT '发布时间',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mbr_level_rule_version` (`tenant_no`, `version_no`),
+  KEY `idx_mbr_level_rule` (`tenant_no`, `rule_no`, `version_no`),
+  KEY `idx_mbr_level_rule_scope` (`tenant_no`, `scope_type`, `scope_no`, `status`, `effective_from`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='会员等级规则：怎么分级、各级权益；每行一版，带生效起止';
 
 CREATE TABLE `mbr_tag` (
@@ -171,7 +175,7 @@ CREATE TABLE `mbr_tag` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_mbr_tag_entity` (`entity_no`, `status`),
@@ -192,7 +196,7 @@ CREATE TABLE `mbr_member_tag` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_mbr_tag_filter` (`entity_no`, `tag_no`),
@@ -215,7 +219,7 @@ CREATE TABLE `mbr_segment` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_mbr_segment_current` (`entity_no`, `is_current`),
@@ -244,7 +248,7 @@ CREATE TABLE `mbr_brand_audience_snapshot` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_brand_audience_snapshot` (`tenant_no`, `snapshot_no`)
@@ -281,7 +285,7 @@ CREATE TABLE `mbr_favorite` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_user_store` (`user_no`, `store_no`),
@@ -290,7 +294,7 @@ CREATE TABLE `mbr_favorite` (
 
 CREATE TABLE `mbr_setting` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `entity_no` varchar(64) DEFAULT NULL COMMENT '商家主体号',
+  `entity_no` varchar(64) NOT NULL COMMENT '商家主体号',
   `member_scope` varchar(16) DEFAULT NULL COMMENT '会员经营口径：ENTITY 按主体（默认）/ STORE 按门店，只改展示与分层口径，可随时切换',
   `auto_join_on_order` tinyint DEFAULT NULL COMMENT '下单是否自动入会',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
@@ -298,14 +302,15 @@ CREATE TABLE `mbr_setting` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mbr_setting_entity` (`tenant_no`, `entity_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='会员设置：会员范围、下单是否自动入会';
 
 CREATE TABLE `pmt_activity` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `activity_no` varchar(32) DEFAULT NULL COMMENT '活动号',
+  `activity_no` varchar(32) NOT NULL COMMENT '活动号',
   `activity_type` varchar(16) DEFAULT NULL COMMENT '活动类型：FULL_CUT 满减 / DISCOUNT 折扣 / FLASH 限时特价秒杀 / BUY_GIFT 买赠 / COUPON 发券 / GROUP 拼团 / CUTOFF 截单预售 / FISSION 裂变邀请 / RECHARGE 储值',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '商家主体号；平台活动为平台主体',
   `store_no` varchar(32) DEFAULT NULL COMMENT '空 = 全部门店；有值 = 只在这家店生效',
@@ -356,21 +361,21 @@ CREATE TABLE `pmt_activity` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_pmt_activity_live` (`entity_no`, `status`, `start_at`, `end_at`),
   KEY `idx_pmt_activity_store` (`entity_no`, `store_no`, `status`),
   KEY `ix_activity_scene` (`tenant_no`, `entity_no`, `scene`, `status`, `id`),
-  KEY `uk_pmt_activity_no` (`activity_no`)
+  UNIQUE KEY `uk_pmt_activity_no` (`activity_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='活动：满减、折扣、秒杀、拼团、裂变等';
 
 CREATE TABLE `pmt_activity_version` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `version_no` varchar(32) DEFAULT NULL COMMENT '活动版本号，发布后不可变',
-  `activity_no` varchar(32) DEFAULT NULL COMMENT '活动号',
-  `version_index` int DEFAULT NULL COMMENT '版本序号，逐次递增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `version_no` varchar(32) NOT NULL COMMENT '活动版本号，发布后不可变',
+  `activity_no` varchar(32) NOT NULL COMMENT '活动号',
+  `version_index` int NOT NULL COMMENT '版本序号，逐次递增',
   `schema_version` int DEFAULT NULL COMMENT '规则快照的结构版本',
   `currency` varchar(8) DEFAULT NULL COMMENT '预算与储值币种',
   `schedule_type` varchar(24) DEFAULT NULL COMMENT '排期：ONE_OFF 短期 / ALWAYS_ON 长期 / RECURRING 周期',
@@ -385,7 +390,7 @@ CREATE TABLE `pmt_activity_version` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_activity_revision` (`tenant_no`, `activity_no`, `version_index`),
@@ -420,7 +425,7 @@ CREATE TABLE `pmt_invite` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_pmt_invite_invitee` (`tenant_no`, `activity_no`, `invitee_user_no`),
@@ -447,7 +452,7 @@ CREATE TABLE `pmt_activity_scope` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_owner_scope` (`tenant_no`, `owner_type`, `owner_no`, `version_no`, `scope_dimension`, `scope_kind`, `ref_no`),
@@ -478,7 +483,7 @@ CREATE TABLE `pmt_enrollment` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_enrollment_entity` (`entity_no`, `status`),
@@ -503,7 +508,7 @@ CREATE TABLE `pmt_auto_coupon_rule` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_auto_coupon_rule` (`tenant_no`, `rule_no`),
@@ -534,7 +539,7 @@ CREATE TABLE `pmt_platform_subsidy` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_subsidy_entry` (`tenant_no`, `entry_no`),
@@ -567,7 +572,7 @@ CREATE TABLE `pmt_group` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_group_initiator` (`initiator_user_no`),
@@ -588,7 +593,7 @@ CREATE TABLE `pmt_group_member` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_group_member_sub` (`sub_order_no`),
@@ -597,13 +602,13 @@ CREATE TABLE `pmt_group_member` (
 
 CREATE TABLE `pmt_quota` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `quota_no` varchar(32) DEFAULT NULL COMMENT '额度号',
-  `target_type` varchar(24) DEFAULT NULL COMMENT '额度对象类型：ACTIVITY 活动 / TEMPLATE 卡券模板 / SV_ISSUER 储值发行方 / INSTANCE 持有的卡券',
-  `target_no` varchar(32) DEFAULT NULL COMMENT '额度对象编号：活动号、模板号、发行方号或卡券实例号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `quota_no` varchar(32) NOT NULL COMMENT '额度号',
+  `target_type` varchar(24) NOT NULL COMMENT '额度对象类型：ACTIVITY 活动 / TEMPLATE 卡券模板 / SV_ISSUER 储值发行方 / INSTANCE 持有的卡券',
+  `target_no` varchar(32) NOT NULL COMMENT '额度对象编号：活动号、模板号、发行方号或卡券实例号',
   `activity_no` varchar(32) DEFAULT NULL COMMENT '活动号（target_type=ACTIVITY 时与 target_no 相同，保留原列便于查询）',
-  `quota_dimension` varchar(16) DEFAULT NULL COMMENT '额度维度：TOTAL 总量 / PER_USER 每人 / PERIOD 周期（每日）',
-  `user_no` varchar(32) DEFAULT NULL COMMENT 'PER_USER 行的用户',
+  `quota_dimension` varchar(16) NOT NULL COMMENT '额度维度：TOTAL 总量 / PER_USER 每人 / PERIOD 周期（每日）',
+  `user_no` varchar(32) NOT NULL DEFAULT '' COMMENT 'PER_USER 行的用户；总量行为空串',
   `store_no` varchar(32) DEFAULT NULL COMMENT '按门店控制的储值发行额度所属门店',
   `period_key` varchar(32) DEFAULT NULL COMMENT 'PERIOD 行的有效期窗口标识',
   `service_day` date DEFAULT NULL COMMENT 'PERIOD 行的服务日（市场时区）',
@@ -625,18 +630,18 @@ CREATE TABLE `pmt_quota` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_budget` (`tenant_no`, `activity_no`),
-  KEY `ix_quota_target` (`tenant_no`, `target_type`, `target_no`, `quota_dimension`, `user_no`)
+  UNIQUE KEY `uk_quota_no` (`tenant_no`, `quota_no`),
+  UNIQUE KEY `uk_quota_target` (`tenant_no`, `target_type`, `target_no`, `quota_dimension`, `user_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='额度：活动或卡券的总量、每人限量、周期限量';
 
 CREATE TABLE `pmt_reservation` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `reservation_no` varchar(32) DEFAULT NULL COMMENT '预留号',
-  `reservation_type` varchar(16) DEFAULT NULL COMMENT '预留类型：ACTIVITY 活动参与 / ORDER_ACT 订单用活动 / SV_ISSUE 储值发行额度 / ENT_SALE 付费卡券售卖',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `reservation_no` varchar(32) NOT NULL COMMENT '预留号',
+  `reservation_type` varchar(16) NOT NULL COMMENT '预留类型：ACTIVITY 活动参与 / ORDER_ACT 订单用活动 / SV_ISSUE 储值发行额度 / ENT_SALE 付费卡券售卖',
   `source_type` varchar(24) DEFAULT NULL COMMENT '来源业务类型：ORDER 订单 / RECHARGE 充值 / CLAIM 领取',
   `source_no` varchar(32) DEFAULT NULL COMMENT '来源业务单号（订单号、充值单号等）',
   `source_snapshot` json NULL COMMENT '来源身份快照（订单行、单件序号等）；ORDER_ACT 存柜台算价当时的活动规则',
@@ -664,7 +669,7 @@ CREATE TABLE `pmt_reservation` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_reserve_pending` (`tenant_no`, `status`, `deadline`),
@@ -674,9 +679,9 @@ CREATE TABLE `pmt_reservation` (
 
 CREATE TABLE `ent_template` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `template_no` varchar(32) DEFAULT NULL COMMENT '卡券模板号，跨版本不变',
-  `version_no` varchar(32) DEFAULT NULL COMMENT '版本号，每发布一次一行',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `template_no` varchar(32) NOT NULL COMMENT '卡券模板号，跨版本不变',
+  `version_no` varchar(32) NOT NULL COMMENT '版本号，每发布一次一行',
   `status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿 / ACTIVE 生效 / DISABLED 停用',
   `effective_from` datetime(3) DEFAULT NULL COMMENT '本版生效开始时间',
   `effective_to` datetime(3) DEFAULT NULL COMMENT '本版生效结束时间，被新版取代或停用时写入',
@@ -726,18 +731,19 @@ CREATE TABLE `ent_template` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_ent_templates` (`tenant_no`, `entity_no`, `kind`, `status`, `id`),
   KEY `ix_template_sale_sku` (`tenant_no`, `sale_sku_no`),
-  KEY `uk_template` (`tenant_no`, `template_no`)
+  UNIQUE KEY `uk_template_version` (`tenant_no`, `version_no`),
+  KEY `ix_template_no` (`tenant_no`, `template_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='卡券模板：券、次卡、储值卡，每行一版，带面额、门槛、有效期；发出的券按当时那一版执行';
 
 CREATE TABLE `ent_issue_batch` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `batch_no` varchar(32) DEFAULT NULL COMMENT '批次号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `batch_no` varchar(32) NOT NULL COMMENT '批次号',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '商家主体号',
   `template_version_no` varchar(32) DEFAULT NULL COMMENT '发放的卡券模板版本号',
   `issue_mode` varchar(16) DEFAULT NULL COMMENT '发放方式：TARGETED 定向 / ACTIVITY 活动发（领券中心自领不记批次）',
@@ -760,17 +766,17 @@ CREATE TABLE `ent_issue_batch` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_batches` (`tenant_no`, `entity_no`, `created_at`),
-  KEY `uk_batch` (`tenant_no`, `batch_no`)
+  UNIQUE KEY `uk_batch` (`tenant_no`, `batch_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='批量发放：一次发给一批人';
 
 CREATE TABLE `ent_grant` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `grant_no` varchar(32) DEFAULT NULL COMMENT '发放号；一次充值也是一次发放，充值号即发放号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `grant_no` varchar(32) NOT NULL COMMENT '发放号；一次充值也是一次发放，充值号即发放号',
   `grant_type` varchar(16) DEFAULT NULL COMMENT '发放类型：ISSUE 赠送发放（定向 / 活动 / 领取）/ PAID_CARD 付费购卡 / RECHARGE 储值充值',
   `batch_no` varchar(32) DEFAULT NULL COMMENT '所属批次号，单发为空',
   `source_type` varchar(24) DEFAULT NULL COMMENT '来源业务类型：BATCH 批量 / CLAIM 领取 / ORDER 订单 / ACTIVITY 活动 / PLAN 储值方案',
@@ -814,21 +820,21 @@ CREATE TABLE `ent_grant` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_grant_recovery` (`tenant_no`, `status`, `updated_at`),
   KEY `ix_grant_source` (`tenant_no`, `source_type`, `source_no`),
-  KEY `uk_grant` (`tenant_no`, `grant_no`)
+  UNIQUE KEY `uk_grant` (`tenant_no`, `grant_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='发放记录：发给了谁、因为什么';
 
 CREATE TABLE `ent_instance` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `instance_no` varchar(32) DEFAULT NULL COMMENT '持有卡券号（一张券、一张次卡或一笔储值批次）',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `instance_no` varchar(32) NOT NULL COMMENT '持有卡券号（一张券、一张次卡或一笔储值批次）',
   `template_version_no` varchar(32) DEFAULT NULL COMMENT '发放时的卡券模板版本号',
-  `grant_no` varchar(32) DEFAULT NULL COMMENT '来自哪次发放',
-  `unit_index` int DEFAULT NULL COMMENT '本次发放中的第几张，从 1 起',
+  `grant_no` varchar(32) NOT NULL COMMENT '来自哪次发放',
+  `unit_index` int NOT NULL COMMENT '本次发放中的第几张，从 1 起',
   `user_no` varchar(32) DEFAULT NULL COMMENT '持有人',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '商家主体号',
   `store_no` varchar(32) DEFAULT NULL COMMENT '归属 / 办理门店；储值为充值门店',
@@ -860,22 +866,22 @@ CREATE TABLE `ent_instance` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_instance_expiry` (`tenant_no`, `status`, `effective_until`, `id`),
   KEY `ix_instance_remind_batch` (`tenant_no`, `expiry_remind_batch`),
   KEY `ix_wallet` (`tenant_no`, `user_no`, `kind`, `status`, `id`),
-  KEY `uk_grant_unit` (`tenant_no`, `grant_no`, `unit_index`),
-  KEY `uk_instance` (`tenant_no`, `instance_no`)
+  UNIQUE KEY `uk_instance` (`tenant_no`, `instance_no`),
+  UNIQUE KEY `uk_grant_unit` (`tenant_no`, `grant_no`, `unit_index`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='持有的卡券：顾客手里的一张，剩多少';
 
 CREATE TABLE `ent_ledger` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `entry_no` varchar(32) DEFAULT NULL COMMENT '流水号（原储值凭证号并入此列）',
-  `instance_no` varchar(32) DEFAULT NULL COMMENT '卡券实例号（储值为批次实例）',
-  `asset_seq` bigint DEFAULT NULL COMMENT '该卡券上的有序记账序号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `entry_no` varchar(32) NOT NULL COMMENT '流水号（原储值凭证号并入此列）',
+  `instance_no` varchar(32) NOT NULL COMMENT '卡券实例号（储值为批次实例）',
+  `asset_seq` bigint NOT NULL COMMENT '该卡券上的有序记账序号',
   `biz_type` varchar(24) DEFAULT NULL COMMENT '业务类型：GRANT 发放 / RECHARGE 充值入账 / HOLD 预占 / USE 核销 / CONSUME 储值消费 / RELEASE 释放 / REVERSE 回补 / REVOKE 收回 / EXPIRE 过期 / FREEZE 冻结',
   `biz_no` varchar(32) DEFAULT NULL COMMENT '来源业务单号：发放号、使用意图号、回补号',
   `units_delta` int DEFAULT NULL COMMENT '次数变化',
@@ -894,11 +900,11 @@ CREATE TABLE `ent_ledger` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  KEY `uk_asset_seq` (`tenant_no`, `instance_no`, `asset_seq`),
-  KEY `uk_ent_entry` (`tenant_no`, `entry_no`)
+  UNIQUE KEY `uk_ent_entry` (`tenant_no`, `entry_no`),
+  UNIQUE KEY `uk_asset_seq` (`tenant_no`, `instance_no`, `asset_seq`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='卡券流水：每次增减';
 
 CREATE TABLE `ent_use_intent` (
@@ -933,7 +939,7 @@ CREATE TABLE `ent_use_intent` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_use_pending` (`tenant_no`, `status`, `expires_at`),
@@ -943,8 +949,8 @@ CREATE TABLE `ent_use_intent` (
 
 CREATE TABLE `ent_usage` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `usage_no` varchar(32) DEFAULT NULL COMMENT '使用记录号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `usage_no` varchar(32) NOT NULL COMMENT '使用记录号',
   `usage_type` varchar(16) DEFAULT NULL COMMENT '记录类型：USE 使用 / REVERSAL 回补（订单取消或售后恢复）',
   `promo_type` varchar(16) DEFAULT NULL COMMENT '优惠来源：ACTIVITY 活动优惠 / ENTITLEMENT 卡券（券、次卡、储值）',
   `activity_no` varchar(32) DEFAULT NULL COMMENT '命中的活动号，ACTIVITY 时有值',
@@ -977,7 +983,7 @@ CREATE TABLE `ent_usage` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_usage` (`tenant_no`, `usage_no`),
@@ -989,9 +995,9 @@ CREATE TABLE `ent_usage` (
 
 CREATE TABLE `sv_issuer` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `issuer_no` varchar(64) DEFAULT NULL COMMENT '发行方号，跨版本不变',
-  `version_no` varchar(32) DEFAULT NULL COMMENT '版本号（原 issuer_version_no），每发布一次一行',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `issuer_no` varchar(64) NOT NULL COMMENT '发行方号，跨版本不变',
+  `version_no` varchar(32) NOT NULL COMMENT '版本号（原 issuer_version_no），每发布一次一行',
   `status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿 / ACTIVE 生效 / DISABLED 停用',
   `effective_from` datetime(3) DEFAULT NULL COMMENT '本版生效开始时间（UTC）',
   `effective_to` datetime(3) DEFAULT NULL COMMENT '本版生效结束时间，被新版取代时写入',
@@ -1013,10 +1019,13 @@ CREATE TABLE `sv_issuer` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   `instruments` varchar(64) NOT NULL DEFAULT 'STORED_VALUE' COMMENT '本发行方管的权益：STORED_VALUE 储值、COUPON 券，逗号分隔',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sv_issuer_version` (`tenant_no`, `issuer_no`, `version_no`),
+  UNIQUE KEY `uk_sv_issuer_version_no` (`tenant_no`, `version_no`),
+  KEY `idx_sv_issuer_scope` (`tenant_no`, `scope_type`, `scope_no`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='储值发行方：谁发的储值，每行一版，带结算主体、清分方式、生效起止';
 
 CREATE TABLE `sv_issuer_store_access` (
@@ -1039,7 +1048,7 @@ CREATE TABLE `sv_issuer_store_access` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_1` (`tenant_no`, `store_no`, `status`, `issuer_no`)
@@ -1073,7 +1082,7 @@ CREATE TABLE `mbr_reach_task` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_mbr_reach_task_entity` (`entity_no`, `sent_at`),
@@ -1085,7 +1094,7 @@ CREATE TABLE `mbr_reach_log` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `reach_no` varchar(64) DEFAULT NULL COMMENT '触达记录号',
   `entity_no` varchar(64) DEFAULT NULL COMMENT '商家主体号',
-  `member_no` varchar(64) DEFAULT NULL COMMENT '触达的会员',
+  `member_no` varchar(64) NOT NULL COMMENT '触达的会员',
   `segment_no` varchar(64) DEFAULT NULL COMMENT '这次发给哪个人群',
   `task_no` varchar(64) DEFAULT NULL COMMENT '所属触达任务号',
   `outcome` varchar(24) DEFAULT NULL COMMENT '处理结果：PENDING 待处理 / SENT 已投递 / 或跳过原因（LEAD、TOO_SOON 等）；预约任务到期选定会员时先落 PENDING',
@@ -1101,9 +1110,13 @@ CREATE TABLE `mbr_reach_log` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_mbr_reach_no` (`reach_no`),
+  UNIQUE KEY `uk_mbr_reach_task_member` (`task_no`, `member_no`),
+  KEY `idx_mbr_reach_gate` (`entity_no`, `member_no`, `scene`, `sent_at`),
+  KEY `idx_mbr_reach_pending` (`task_no`, `outcome`, `member_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='触达明细：同一任务下每个会员一行，登记待处理、跳过或投递结果，以及是否打开、是否下单。恢复扫描按任务号、结果、会员号续跑。吸收原 mbr_reach_recipient（2026-12-03）。未投递的行 sent_at、渠道可空。';
 
 CREATE TABLE `mkt_attribution` (
@@ -1120,7 +1133,7 @@ CREATE TABLE `mkt_attribution` (
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_entity` (`entity_no`),
@@ -1209,7 +1222,7 @@ CREATE TABLE `pmt_brand_cost_rule` (
   `published_at` datetime(3) DEFAULT NULL COMMENT '发布时间',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_brand_cost_rules` (`tenant_no`, `management_no`, `brand_no`, `issuer_entity_no`)
@@ -1231,7 +1244,7 @@ CREATE TABLE `pmt_brand_cost_source` (
   `refund_state_json` json NULL COMMENT '退款后的分摊冲回状态',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `created_by` varchar(32) DEFAULT NULL COMMENT '创建人',
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间，每次修改自动更新',
+  `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `ix_brand_cost_source_version` (`tenant_no`, `resource_version`),

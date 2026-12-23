@@ -295,12 +295,6 @@ n_trade	ord_refund_obligation	next_attempt_at	T7.2	毫秒数 bigint 改 datetime
 n_trade	ord_refund_obligation	finished_at	T7.2	毫秒数 bigint 改 datetime(3)	finished_at bigint	finished_at datetime(3)
 n_trade	cmt_arrival_batch	plan_arrive_at	T7.2	毫秒数 bigint 改 datetime(3)	plan_arrive_at bigint	plan_arrive_at datetime(3)
 n_trade	cmt_arrival_batch	received_at	T7.2	毫秒数 bigint 改 datetime(3)	received_at bigint	received_at datetime(3)
-n_trade	cmt_period	cutoff_at	T7.2	毫秒数 bigint 改 datetime(3)	cutoff_at bigint	cutoff_at datetime(3)
-n_trade	cmt_period	decide_deadline	T7.2	毫秒数 bigint 改 datetime(3)	decide_deadline bigint	decide_deadline datetime(3)
-n_trade	cmt_period	decided_at	T7.2	毫秒数 bigint 改 datetime(3)	decided_at bigint	decided_at datetime(3)
-n_trade	rfq_request	end_at	T7.2	毫秒数 bigint 改 datetime(3)	end_at bigint	end_at datetime(3)
-n_trade	rfq_request_interest	at	T7.2	毫秒数 bigint 改 datetime(3)	at bigint	at datetime(3)
-n_trade	rfq_quote	valid_until	T7.2	毫秒数 bigint 改 datetime(3)	valid_until bigint	valid_until datetime(3)
 n_trade	prd_goods	group_price_minor	T7.3	_minor 改 _amount	group_price_minor	group_price_amount
 n_trade	prd_sku	price	T7.3	不带后缀的金额列加 _amount	price	price_amount
 n_trade	prd_sku	origin_price	T7.3	不带后缀的金额列加 _amount	origin_price	origin_price_amount
@@ -396,122 +390,30 @@ n_trade	chn_order	platform_fee_minor	T7.3	_minor 改 _amount	platform_fee_minor	
 n_trade	chn_order	merchant_receivable_minor	T7.3	_minor 改 _amount	merchant_receivable_minor	merchant_receivable_amount
 n_trade	chn_order	reserved_minor	T7.3	_minor 改 _amount	reserved_minor	reserved_amount
 n_trade	cmt_pickup_point	service_fee_per_item_minor	T7.3	_minor 改 _amount	service_fee_per_item_minor	service_fee_per_item_amount
-n_trade	rfq_request	budget_minor	T7.3	_minor 改 _amount	budget_minor	budget_amount
-n_trade	rfq_request	locked_price	T7.3	不带后缀的金额列加 _amount	locked_price	locked_price_amount
-n_trade	rfq_quote	unit_price_minor	T7.3	_minor 改 _amount	unit_price_minor	unit_price_amount
-n_member	mbr_member	uk_mbr_member_person	T7.4	去键	KEY `uk_mbr_member_person` (`tenant_no`, `entity_no`, `person_no`)	带范围后同一人在同一主体下可以有主体、品牌、门店多行，（租户, 主体, 人档）不再唯一；改成普通索引 idx_mbr_member_entity_person
-n_member	mbr_member	uk_mbr_member_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (member_no)
-n_member	mbr_member	uk_mbr_member_scope_person	T7.4	补唯一键		UNIQUE KEY (tenant_no, scope_type, scope_no, person_no)；零售任务清单 §16：以带范围的 mbr_member 为准，同一范围下一人一行
-n_member	mbr_member	idx_mbr_member_entity_person	T7.4	补索引		KEY (tenant_no, entity_no, person_no)；按主体查某人的各范围会员行（原 uk_mbr_member_person 的查询）
-n_member	mbr_level_rule	uk_mbr_level_rule_version	T7.4	补唯一键		UNIQUE KEY (tenant_no, version_no)；每一版一行；V707 已有
-n_member	mbr_level_rule	idx_mbr_level_rule	T7.4	补索引		KEY (tenant_no, rule_no, version_no)；按规则取各版；V707 已有
-n_member	mbr_level_rule	idx_mbr_level_rule_scope	T7.4	补索引		KEY (tenant_no, scope_type, scope_no, status, effective_from)；按范围取当前生效的规则；V707 已有
-n_member	mbr_favorite	uk_user_store	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (user_no, store_no)
-n_member	mbr_setting	uk_mbr_setting_entity	T7.4	补唯一键		UNIQUE KEY (tenant_no, entity_no)；一个主体一行，查不到就插入、靠它兜底；V224 已有
-n_member	pmt_activity	uk_pmt_activity_no	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (activity_no)
-n_member	pmt_quota	uk_budget	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, activity_no)
-n_member	ent_template	uk_template	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, template_no)
-n_member	ent_issue_batch	uk_batch	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, batch_no)
-n_member	ent_grant	uk_grant	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, grant_no)
-n_member	ent_instance	uk_grant_unit	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, grant_no, unit_index)
-n_member	ent_instance	uk_instance	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, instance_no)
-n_member	ent_ledger	uk_asset_seq	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, instance_no, asset_seq)
-n_member	ent_ledger	uk_ent_entry	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entry_no)
-n_member	sv_issuer	uk_sv_issuer_version	T7.4	补唯一键		UNIQUE KEY (tenant_no, issuer_no, version_no)；一个发行方的每一版一行；按发行方取各版也走它
-n_member	sv_issuer	uk_sv_issuer_version_no	T7.4	补唯一键		UNIQUE KEY (tenant_no, version_no)；批次、账户上只存版本号时按它取
-n_member	sv_issuer	idx_sv_issuer_scope	T7.4	补索引		KEY (tenant_no, scope_type, scope_no, status)；按经营范围找发行方
-n_member	mbr_reach_log	uk_mbr_reach_no	T7.4	补唯一键		UNIQUE KEY (reach_no)；按触达号归因；V243 已有
-n_member	mbr_reach_log	uk_mbr_reach_task_member	T7.4	补唯一键		UNIQUE KEY (task_no, member_no)；同一任务每个会员一行（直发的行任务号为空，不受约束）；现行迁移只有普通索引，落地前先核存量
-n_member	mbr_reach_log	idx_mbr_reach_gate	T7.4	补索引		KEY (entity_no, member_no, scene, sent_at)；频次闸与归因：某会员最近一次触达；V243 已有
-n_member	mbr_reach_log	idx_mbr_reach_pending	T7.4	补索引		KEY (task_no, outcome, member_no)；预约任务续跑；V729 已有
-n_member	mbr_member	member_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	pmt_activity	activity_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	pmt_activity_version	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	pmt_activity_version	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	pmt_reservation	reservation_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	pmt_reservation	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	ent_template	template_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	ent_template	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	ent_issue_batch	batch_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	ent_issue_batch	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	ent_grant	grant_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	ent_grant	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	ent_instance	instance_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	ent_instance	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	ent_ledger	entry_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	ent_ledger	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	sv_issuer	issuer_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_issuer	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	sv_issuer	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	mbr_level_rule	rule_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	mbr_level_rule	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	mbr_level_rule	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	mbr_reach_log	reach_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	ent_usage	usage_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	ent_usage	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	mbr_member	tenant_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	mbr_member	scope_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	mbr_member	person_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	mbr_setting	entity_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
 n_member	mbr_member	first_order_at	T7.2	毫秒数 bigint 改 datetime(3)	first_order_at bigint	first_order_at datetime(3)
 n_member	mbr_member	last_order_at	T7.2	毫秒数 bigint 改 datetime(3)	last_order_at bigint	last_order_at datetime(3)
 n_member	mbr_member	joined_at	T7.2	毫秒数 bigint 改 datetime(3)	joined_at bigint	joined_at datetime(3)
 n_member	mbr_member	claimed_at	T7.2	毫秒数 bigint 改 datetime(3)	claimed_at bigint	claimed_at datetime(3)
-n_member	mbr_member	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mbr_member_source	occurred_at	T7.2	毫秒数 bigint 改 datetime(3)	occurred_at bigint	occurred_at datetime(3)
-n_member	mbr_member_source	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mbr_store_profile	first_order_at	T7.2	毫秒数 bigint 改 datetime(3)	first_order_at bigint	first_order_at datetime(3)
 n_member	mbr_store_profile	last_order_at	T7.2	毫秒数 bigint 改 datetime(3)	last_order_at bigint	last_order_at datetime(3)
-n_member	mbr_store_profile	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	mbr_level_rule	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	mbr_tag	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mbr_member_tag	tagged_at	T7.2	毫秒数 bigint 改 datetime(3)	tagged_at bigint	tagged_at datetime(3)
-n_member	mbr_member_tag	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mbr_segment	counted_at	T7.2	毫秒数 bigint 改 datetime(3)	counted_at bigint	counted_at datetime(3)
-n_member	mbr_segment	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	mbr_brand_audience_snapshot	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	mbr_favorite	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	mbr_setting	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	pmt_activity	start_at	T7.2	毫秒数 bigint 改 datetime(3)	start_at bigint	start_at datetime(3)
 n_member	pmt_activity	end_at	T7.2	毫秒数 bigint 改 datetime(3)	end_at bigint	end_at datetime(3)
 n_member	pmt_activity	enroll_deadline	T7.2	毫秒数 bigint 改 datetime(3)	enroll_deadline bigint	enroll_deadline datetime(3)
-n_member	pmt_activity	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	pmt_activity_version	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	pmt_invite	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	pmt_activity_scope	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	pmt_enrollment	reviewed_at	T7.2	毫秒数 bigint 改 datetime(3)	reviewed_at bigint	reviewed_at datetime(3)
-n_member	pmt_enrollment	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	pmt_auto_coupon_rule	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	pmt_platform_subsidy	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	pmt_group	end_at	T7.2	毫秒数 bigint 改 datetime(3)	end_at bigint	end_at datetime(3)
 n_member	pmt_group	notified_at	T7.2	毫秒数 bigint 改 datetime(3)	notified_at bigint	notified_at datetime(3)
-n_member	pmt_group	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	pmt_group_member	joined_at	T7.2	毫秒数 bigint 改 datetime(3)	joined_at bigint	joined_at datetime(3)
-n_member	pmt_group_member	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	pmt_quota	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	pmt_reservation	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	ent_template	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	ent_issue_batch	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	ent_grant	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	ent_instance	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	ent_ledger	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	ent_use_intent	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	ent_usage	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	sv_issuer	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	sv_issuer_store_access	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mbr_reach_task	scheduled_at	T7.2	毫秒数 bigint 改 datetime(3)	scheduled_at bigint	scheduled_at datetime(3)
 n_member	mbr_reach_task	sent_at	T7.2	毫秒数 bigint 改 datetime(3)	sent_at bigint	sent_at datetime(3)
 n_member	mbr_reach_task	stats_until	T7.2	毫秒数 bigint 改 datetime(3)	stats_until bigint	stats_until datetime(3)
-n_member	mbr_reach_task	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mbr_reach_log	sent_at	T7.2	毫秒数 bigint 改 datetime(3)	sent_at bigint	sent_at datetime(3)
 n_member	mbr_reach_log	opened_at	T7.2	毫秒数 bigint 改 datetime(3)	opened_at bigint	opened_at datetime(3)
 n_member	mbr_reach_log	ordered_at	T7.2	毫秒数 bigint 改 datetime(3)	ordered_at bigint	ordered_at datetime(3)
-n_member	mbr_reach_log	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mkt_attribution	expire_at	T7.2	毫秒数 bigint 改 datetime(3)	expire_at bigint	expire_at datetime(3)
-n_member	mkt_attribution	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mkt_attribution_log	at	T7.2	毫秒数 bigint 改 datetime(3)	at bigint	at datetime(3)
-n_member	pmt_brand_cost_rule	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	pmt_brand_cost_source	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mbr_member	total_spent_minor	T7.3	_minor 改 _amount	total_spent_minor	total_spent_amount
 n_member	mbr_member	d90_spent_minor	T7.3	_minor 改 _amount	d90_spent_minor	d90_spent_amount
 n_member	mbr_store_profile	total_spent_minor	T7.3	_minor 改 _amount	total_spent_minor	total_spent_amount

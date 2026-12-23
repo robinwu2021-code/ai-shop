@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -15,10 +16,9 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 /** 会员营销库（任务清单 库-01）：空库从 V1 建出 41 张表再跑后续迁移；存量库 V1 只记基线，只跑后续迁移、数据不动。 */
 class MemberSchemaMysqlTest {
 
-    /** V1 之后的增量会改到的表；存量库里它们是 V1 的结构。 */
-    static final List<String> TOUCHED_TABLES = List.of(
-            "mbr_member", "mbr_tag", "mbr_favorite", "ent_grant", "ent_instance", "ent_ledger", "ent_template",
-            "ent_use_intent", "mkt_attribution", "pmt_invite");
+    /** 存量库里先有的表：V1 的全部（V14 起几乎每张都会被改到），都是 V1 的结构。 */
+    static final List<String> TOUCHED_TABLES = Pattern.compile("(?m)^CREATE TABLE `(\\w+)`").matcher(baseline())
+            .results().map(match -> match.group(1)).toList();
 
     @Test
     void emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined() {
@@ -69,10 +69,19 @@ class MemberSchemaMysqlTest {
 
     /** V1 里某张表的原样建表语句。 */
     static String baselineTable(String table) {
-        try (var in = MemberSchemaConfig.class.getResourceAsStream("/db/n_member/V1__member_baseline.sql")) {
-            String v1 = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            int from = v1.indexOf("CREATE TABLE `" + table + "` (");
-            return v1.substring(from, v1.indexOf(";\n", from));
+        String v1 = baseline();
+        int from = v1.indexOf("CREATE TABLE `" + table + "` (");
+        return v1.substring(from, v1.indexOf(";\n", from));
+    }
+
+    private static String baseline() {
+        return script("V1__member_baseline.sql");
+    }
+
+    /** 会员营销库某份迁移的原文。 */
+    static String script(String file) {
+        try (var in = MemberSchemaConfig.class.getResourceAsStream("/db/n_member/" + file)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

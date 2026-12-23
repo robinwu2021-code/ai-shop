@@ -363,8 +363,8 @@ CREATE TABLE `pmt_activity_version` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `version_no` varchar(32) NOT NULL COMMENT '活动版本号，发布后不可变',
-  `activity_no` varchar(32) DEFAULT NULL COMMENT '活动号',
-  `version_index` int DEFAULT NULL COMMENT '版本序号，逐次递增',
+  `activity_no` varchar(32) NOT NULL COMMENT '活动号',
+  `version_index` int NOT NULL COMMENT '版本序号，逐次递增',
   `schema_version` int DEFAULT NULL COMMENT '规则快照的结构版本',
   `currency` varchar(8) DEFAULT NULL COMMENT '预算与储值币种',
   `schedule_type` varchar(24) DEFAULT NULL COMMENT '排期：ONE_OFF 短期 / ALWAYS_ON 长期 / RECURRING 周期',
@@ -394,7 +394,7 @@ CREATE TABLE `pmt_invite` (
   `inviter_user_no` varchar(64) NOT NULL COMMENT '邀请人',
   `invitee_user_no` varchar(64) NOT NULL COMMENT '被邀请人',
   `store_no` varchar(32) DEFAULT NULL COMMENT '在哪家门店发生',
-  `status` varchar(10) DEFAULT NULL COMMENT '状态：INVITED 已邀请 / QUALIFIED 已达成 / REWARDED 已发奖励 / INVALID 无效',
+  `status` varchar(10) DEFAULT NULL COMMENT '状态：INVITED 已邀请 / QUALIFIED 首单已付清待发奖 / REWARDED 已发奖励 / INVALID 无效',
   `qualify_order_no` varchar(32) DEFAULT NULL COMMENT '使邀请达成的那一单',
   `qualified_at` datetime(3) DEFAULT NULL COMMENT '达成时间',
   `reward_type` varchar(16) DEFAULT NULL COMMENT '奖励类型：COUPON 券 / POINTS 积分',
@@ -406,6 +406,10 @@ CREATE TABLE `pmt_invite` (
   `phone_tail` varchar(8) DEFAULT NULL COMMENT '被邀请人手机号后四位，新客判定因子 PHONE',
   `is_new_user` tinyint NOT NULL DEFAULT 1 COMMENT '是否新客：1 是 / 0 否（非新客照样落行、不发奖）',
   `reward_error` varchar(255) DEFAULT NULL COMMENT '发奖失败原因（券停用、预算耗尽）',
+  `reward_on` varchar(10) NOT NULL DEFAULT 'REGISTER' COMMENT '发奖时机：REGISTER 好友登记时已发（旧数据，不再补发）/ FIRST_PAID 好友首单付清满期限后发',
+  `first_paid_order_no` varchar(64) DEFAULT NULL COMMENT '好友付清时间最早的门店订单号',
+  `first_paid_at` datetime(3) DEFAULT NULL COMMENT '那张单的付清时间（UTC），发奖期限从这里算',
+  `reward_retry_at` datetime(3) DEFAULT NULL COMMENT '发奖失败后下一次重试的时间（UTC），没失败过为空',
   `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 = 正常，1 = 已删除',
   `version` int NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -415,7 +419,8 @@ CREATE TABLE `pmt_invite` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_pmt_invite_invitee` (`tenant_no`, `activity_no`, `invitee_user_no`),
   KEY `idx_pmt_invite_inviter` (`activity_no`, `inviter_user_no`),
-  KEY `idx_pmt_invite_invitee_user` (`invitee_user_no`)
+  KEY `idx_pmt_invite_invitee_user` (`invitee_user_no`),
+  KEY `idx_pmt_invite_reward_due` (`reward_on`, `status`, `first_paid_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='裂变邀请：谁邀请了谁、是否达成、奖励发了没有';
 
 CREATE TABLE `pmt_activity_scope` (
@@ -586,13 +591,13 @@ CREATE TABLE `pmt_group_member` (
 
 CREATE TABLE `pmt_quota` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `tenant_no` varchar(32) DEFAULT NULL COMMENT '租户号',
-  `quota_no` varchar(32) DEFAULT NULL COMMENT '额度号',
-  `target_type` varchar(24) DEFAULT NULL COMMENT '额度对象类型：ACTIVITY 活动 / TEMPLATE 卡券模板 / SV_ISSUER 储值发行方 / INSTANCE 持有的卡券',
-  `target_no` varchar(32) DEFAULT NULL COMMENT '额度对象编号：活动号、模板号、发行方号或卡券实例号',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `quota_no` varchar(32) NOT NULL COMMENT '额度号',
+  `target_type` varchar(24) NOT NULL COMMENT '额度对象类型：ACTIVITY 活动 / TEMPLATE 卡券模板 / SV_ISSUER 储值发行方 / INSTANCE 持有的卡券',
+  `target_no` varchar(32) NOT NULL COMMENT '额度对象编号：活动号、模板号、发行方号或卡券实例号',
   `activity_no` varchar(32) DEFAULT NULL COMMENT '活动号（target_type=ACTIVITY 时与 target_no 相同，保留原列便于查询）',
-  `quota_dimension` varchar(16) DEFAULT NULL COMMENT '额度维度：TOTAL 总量 / PER_USER 每人 / PERIOD 周期（每日）',
-  `user_no` varchar(32) DEFAULT NULL COMMENT 'PER_USER 行的用户',
+  `quota_dimension` varchar(16) NOT NULL COMMENT '额度维度：TOTAL 总量 / PER_USER 每人 / PERIOD 周期（每日）',
+  `user_no` varchar(32) NOT NULL DEFAULT '' COMMENT 'PER_USER 行的用户；总量行为空串',
   `store_no` varchar(32) DEFAULT NULL COMMENT '按门店控制的储值发行额度所属门店',
   `period_key` varchar(32) DEFAULT NULL COMMENT 'PERIOD 行的有效期窗口标识',
   `service_day` date DEFAULT NULL COMMENT 'PERIOD 行的服务日（市场时区）',
@@ -617,15 +622,15 @@ CREATE TABLE `pmt_quota` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_budget` (`tenant_no`, `activity_no`),
-  KEY `ix_quota_target` (`tenant_no`, `target_type`, `target_no`, `quota_dimension`, `user_no`)
+  UNIQUE KEY `uk_quota_no` (`tenant_no`, `quota_no`),
+  UNIQUE KEY `uk_quota_target` (`tenant_no`, `target_type`, `target_no`, `quota_dimension`, `user_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='额度：活动或卡券的总量、每人限量、周期限量';
 
 CREATE TABLE `pmt_reservation` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `reservation_no` varchar(32) NOT NULL COMMENT '预留号',
-  `reservation_type` varchar(16) DEFAULT NULL COMMENT '预留类型：ACTIVITY 活动参与 / ORDER_ACT 订单用活动 / SV_ISSUE 储值发行额度 / ENT_SALE 付费卡券售卖',
+  `reservation_type` varchar(16) NOT NULL COMMENT '预留类型：ACTIVITY 活动参与 / ORDER_ACT 订单用活动 / SV_ISSUE 储值发行额度 / ENT_SALE 付费卡券售卖',
   `source_type` varchar(24) DEFAULT NULL COMMENT '来源业务类型：ORDER 订单 / RECHARGE 充值 / CLAIM 领取',
   `source_no` varchar(32) DEFAULT NULL COMMENT '来源业务单号（订单号、充值单号等）',
   `source_snapshot` json NULL COMMENT '来源身份快照（订单行、单件序号等）；ORDER_ACT 存柜台算价当时的活动规则',
@@ -665,7 +670,7 @@ CREATE TABLE `ent_template` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `template_no` varchar(32) NOT NULL COMMENT '卡券模板号，跨版本不变',
-  `version_no` varchar(32) DEFAULT NULL COMMENT '版本号，每发布一次一行',
+  `version_no` varchar(32) NOT NULL COMMENT '版本号，每发布一次一行',
   `status` varchar(10) DEFAULT NULL COMMENT '版本状态：DRAFT 草稿 / ACTIVE 生效 / DISABLED 停用',
   `effective_from` datetime(3) DEFAULT NULL COMMENT '本版生效开始时间',
   `effective_to` datetime(3) DEFAULT NULL COMMENT '本版生效结束时间，被新版取代或停用时写入',
@@ -720,7 +725,8 @@ CREATE TABLE `ent_template` (
   PRIMARY KEY (`id`),
   KEY `ix_ent_templates` (`tenant_no`, `entity_no`, `kind`, `status`, `id`),
   KEY `ix_template_sale_sku` (`tenant_no`, `sale_sku_no`),
-  UNIQUE KEY `uk_template` (`tenant_no`, `template_no`)
+  UNIQUE KEY `uk_template_version` (`tenant_no`, `version_no`),
+  KEY `ix_template_no` (`tenant_no`, `template_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='卡券模板：券、次卡、储值卡，每行一版，带面额、门槛、有效期；发出的券按当时那一版执行';
 
 CREATE TABLE `ent_issue_batch` (
@@ -816,8 +822,8 @@ CREATE TABLE `ent_instance` (
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `instance_no` varchar(32) NOT NULL COMMENT '持有卡券号（一张券、一张次卡或一笔储值批次）',
   `template_version_no` varchar(32) DEFAULT NULL COMMENT '发放时的卡券模板版本号',
-  `grant_no` varchar(32) DEFAULT NULL COMMENT '来自哪次发放',
-  `unit_index` int DEFAULT NULL COMMENT '本次发放中的第几张，从 1 起',
+  `grant_no` varchar(32) NOT NULL COMMENT '来自哪次发放',
+  `unit_index` int NOT NULL COMMENT '本次发放中的第几张，从 1 起',
   `user_no` varchar(32) DEFAULT NULL COMMENT '持有人',
   `entity_no` varchar(32) DEFAULT NULL COMMENT '商家主体号',
   `store_no` varchar(32) DEFAULT NULL COMMENT '归属 / 办理门店；储值为充值门店',
@@ -855,16 +861,16 @@ CREATE TABLE `ent_instance` (
   KEY `ix_instance_expiry` (`tenant_no`, `status`, `effective_until`, `id`),
   KEY `ix_instance_remind_batch` (`tenant_no`, `expiry_remind_batch`),
   KEY `ix_wallet` (`tenant_no`, `user_no`, `kind`, `status`, `id`),
-  UNIQUE KEY `uk_grant_unit` (`tenant_no`, `grant_no`, `unit_index`),
-  UNIQUE KEY `uk_instance` (`tenant_no`, `instance_no`)
+  UNIQUE KEY `uk_instance` (`tenant_no`, `instance_no`),
+  UNIQUE KEY `uk_grant_unit` (`tenant_no`, `grant_no`, `unit_index`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='持有的卡券：顾客手里的一张，剩多少';
 
 CREATE TABLE `ent_ledger` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
   `entry_no` varchar(32) NOT NULL COMMENT '流水号（原储值凭证号并入此列）',
-  `instance_no` varchar(32) DEFAULT NULL COMMENT '卡券实例号（储值为批次实例）',
-  `asset_seq` bigint DEFAULT NULL COMMENT '该卡券上的有序记账序号',
+  `instance_no` varchar(32) NOT NULL COMMENT '卡券实例号（储值为批次实例）',
+  `asset_seq` bigint NOT NULL COMMENT '该卡券上的有序记账序号',
   `biz_type` varchar(24) DEFAULT NULL COMMENT '业务类型：GRANT 发放 / RECHARGE 充值入账 / HOLD 预占 / USE 核销 / CONSUME 储值消费 / RELEASE 释放 / REVERSE 回补 / REVOKE 收回 / EXPIRE 过期 / FREEZE 冻结',
   `biz_no` varchar(32) DEFAULT NULL COMMENT '来源业务单号：发放号、使用意图号、回补号',
   `units_delta` int DEFAULT NULL COMMENT '次数变化',
@@ -886,8 +892,8 @@ CREATE TABLE `ent_ledger` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_asset_seq` (`tenant_no`, `instance_no`, `asset_seq`),
-  UNIQUE KEY `uk_ent_entry` (`tenant_no`, `entry_no`)
+  UNIQUE KEY `uk_ent_entry` (`tenant_no`, `entry_no`),
+  UNIQUE KEY `uk_asset_seq` (`tenant_no`, `instance_no`, `asset_seq`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='卡券流水：每次增减';
 
 CREATE TABLE `ent_use_intent` (
@@ -1075,9 +1081,9 @@ CREATE TABLE `mbr_reach_task` (
 
 CREATE TABLE `mbr_reach_log` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
-  `reach_no` varchar(64) NOT NULL COMMENT '触达记录号',
+  `reach_no` varchar(64) DEFAULT NULL COMMENT '触达记录号',
   `entity_no` varchar(64) DEFAULT NULL COMMENT '商家主体号',
-  `member_no` varchar(64) DEFAULT NULL COMMENT '触达的会员',
+  `member_no` varchar(64) NOT NULL COMMENT '触达的会员',
   `segment_no` varchar(64) DEFAULT NULL COMMENT '这次发给哪个人群',
   `task_no` varchar(64) DEFAULT NULL COMMENT '所属触达任务号',
   `outcome` varchar(24) DEFAULT NULL COMMENT '处理结果：PENDING 待处理 / SENT 已投递 / 或跳过原因（LEAD、TOO_SOON 等）；预约任务到期选定会员时先落 PENDING',
@@ -1105,7 +1111,7 @@ CREATE TABLE `mbr_reach_log` (
 CREATE TABLE `mkt_attribution` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `user_no` varchar(32) NOT NULL COMMENT '被归因的顾客',
-  `entity_no` varchar(32) DEFAULT NULL COMMENT '店铺码归因命中的商家主体',
+  `entity_no` varchar(32) NOT NULL DEFAULT '' COMMENT '归因所属的商家主体；空串 = 只带邀请人或渠道，不属于任何一家店',
   `inviter_no` varchar(32) DEFAULT NULL COMMENT '带来这位顾客的分享人',
   `channel` varchar(32) DEFAULT NULL COMMENT '归因渠道',
   `source` varchar(16) NOT NULL COMMENT '来源：SHARE 分享 / SCAN 扫码 / SEARCH 搜索 等',
@@ -1120,7 +1126,7 @@ CREATE TABLE `mkt_attribution` (
   `updated_by` varchar(32) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
   KEY `idx_entity` (`entity_no`),
-  UNIQUE KEY `uk_user` (`user_no`)
+  UNIQUE KEY `uk_user_entity` (`user_no`, `entity_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归因关系：这位顾客算谁带来的';
 
 CREATE TABLE `mkt_attribution_log` (
@@ -1147,6 +1153,26 @@ CREATE TABLE `mkt_attribution_log` (
   KEY `idx_user_at` (`user_no`, `at`),
   KEY `idx_attr_log_store` (`entity_no`, `store_no`, `at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='归因留痕：每次归因判定一行（含保留原归属的），运营端归因轨迹与门店获客看板由此计算';
+
+CREATE TABLE `mkt_store_visit` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
+  `tenant_no` varchar(32) NOT NULL DEFAULT 'MAIN' COMMENT '租户号',
+  `visit_no` varchar(64) NOT NULL COMMENT '到店访问编号',
+  `entity_no` varchar(64) NOT NULL COMMENT '商家主体号',
+  `store_code` varchar(64) DEFAULT NULL COMMENT '扫的是哪个店铺码',
+  `store_no` varchar(64) DEFAULT NULL COMMENT '门店号；一主体一码年代的历史行为空',
+  `user_no` varchar(64) DEFAULT NULL COMMENT '登录用户；空 = 匿名访客，漏斗第一层靠它区分',
+  `device_id` varchar(64) DEFAULT NULL COMMENT '端上生成并保存的设备号，匿名访客按它去重',
+  `ip` varchar(64) DEFAULT NULL COMMENT '来源地址',
+  `ua_hash` varchar(64) DEFAULT NULL COMMENT '浏览器标识的摘要，不存原文',
+  `visited_at` datetime(3) NOT NULL COMMENT '扫码时间（UTC）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_store_visit_no` (`visit_no`),
+  KEY `idx_store_visit_entity_at` (`entity_no`, `visited_at`),
+  KEY `idx_store_visit_store_at` (`store_no`, `visited_at`),
+  KEY `idx_store_visit_device_at` (`device_id`, `visited_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='到店访问：扫店铺码落地即记一行，匿名也记，只追加';
 
 CREATE TABLE `mkt_attribution_rule` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
