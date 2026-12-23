@@ -11,12 +11,14 @@ import ai.neargo.shop.auth.*;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
 import ai.neargo.shop.common.*;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
+import ai.neargo.shop.food.api.FoodStaffNames;
 import ai.neargo.shop.food.api.biz.*;
 import ai.neargo.shop.food.api.ops.OpsFoodSupportController;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.*;
 import ai.neargo.shop.food.dto.BusinessOperationsContracts.*;
 import ai.neargo.shop.food.dto.FoodSupportContracts.ReadinessVO;
 import ai.neargo.shop.food.service.*;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.time.*;
 import java.util.*;
@@ -82,12 +84,15 @@ class OperationsHttpAcceptanceTest {
         runner.run(c -> {
             var owner = c.getBean(BusinessCloseService.class); String hash = "a".repeat(64);
             when(owner.sign("E","A","staff",new SignReq("CL1",hash,null),"sign-key"))
-                    .thenReturn(new CloseVO("CL1","D1","CNY",1,"SIGNED",hash,null,"staff","staff",LocalDateTime.of(2026,10,25,10,0),null,4));
+                    .thenReturn(new CloseVO("CL1","D1","CNY",1,"SIGNED",hash,null,"former","staff",LocalDateTime.of(2026,10,25,10,0),null,4,null,null));
+            when(c.getBean(MerchantQueryPort.class).staffDisplayNames("E",Set.of("former","staff"))).thenReturn(Map.of("staff","王小明"));
             when(owner.proposeCarry(eq("E"),eq("A"),eq("staff"),eq("CL1"),eq("EX1"),any(),eq("carry-key")))
                     .thenReturn(new ExceptionVO("EX1","CL1","SYNC","B1","PROPOSED","owner","D2","retry tomorrow","staff",null,null,null,5));
             mvc(c).perform(post("/biz/x/food/business-day/close/confirm").header("Authorization",biz(c,"staff")).header("Idempotency-Key","sign-key")
                             .contentType("application/json").content("{\"closeNo\":\"CL1\",\"snapshotHash\":\""+hash+"\"}"))
-                    .andExpect(jsonPath("$.data.snapshotHash").value(hash)).andExpect(jsonPath("$.data.signedBy").value("staff"));
+                    .andExpect(jsonPath("$.data.snapshotHash").value(hash)).andExpect(jsonPath("$.data.signedBy").value("staff"))
+                    .andExpect(jsonPath("$.data.signedByName").value("王小明"))
+                    .andExpect(jsonPath("$.data.previewedBy").value("former")).andExpect(jsonPath("$.data.previewedByName").doesNotExist());
             mvc(c).perform(post("/biz/x/food/business-day/carry/create").header("Authorization",biz(c,"staff")).header("Idempotency-Key","carry-key")
                             .contentType("application/json").content("{\"closeNo\":\"CL1\",\"exceptionNo\":\"EX1\",\"version\":4,\"ownerNo\":\"owner\",\"nextDayNo\":\"D2\",\"reason\":\"retry tomorrow\"}"))
                     .andExpect(jsonPath("$.data.kind").value("SYNC")).andExpect(jsonPath("$.data.status").value("PROPOSED"));
@@ -137,7 +142,9 @@ class OperationsHttpAcceptanceTest {
             return stores;
         }
         @Bean OpsFoodSupportController ops(FoodSupportService s,StoreDirectoryPort d) { return new OpsFoodSupportController(s,d); }
-        @Bean BizBusinessCloseController closeController(BusinessCloseService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessCloseController(s,d,v); }
+        @Bean MerchantQueryPort merchants() { return mock(MerchantQueryPort.class); }
+        @Bean FoodStaffNames names(ObjectProvider<MerchantQueryPort> p) { return new FoodStaffNames(p); }
+        @Bean BizBusinessCloseController closeController(BusinessCloseService s,StoreDirectoryPort d,FoodRequestScopeValidator v,FoodStaffNames n) { return new BizBusinessCloseController(s,d,v,n); }
         /*
          * 与生产 SecurityConfig 一致分两条链：BizContextFilter 只挂在 /biz/** 商家链上
          * （它对非 /biz 路径一律 400 NONCANONICAL_MERCHANT_PATH），运营端走 /ops/** 自己的链。

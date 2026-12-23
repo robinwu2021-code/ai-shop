@@ -4,6 +4,7 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
+import ai.neargo.shop.food.api.FoodStaffNames;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
@@ -19,6 +20,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
+import java.util.Arrays;
 import java.util.List;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.service.BusinessCloseService;
@@ -43,8 +45,14 @@ import org.springframework.web.bind.annotation.RequestHeader;
 public class BizBusinessCloseController {
     private final BusinessCloseService service;
     private final FoodBizStoreScope scope;
+    private final FoodStaffNames names;
     public BizBusinessCloseController(BusinessCloseService service,StoreDirectoryPort stores,
-            FoodRequestScopeValidator validator) { this.service=service; scope=new FoodBizStoreScope(stores,validator); }
+            FoodRequestScopeValidator validator,FoodStaffNames names) {
+        this.service=service; scope=new FoodBizStoreScope(stores,validator); this.names=names;
+    }
+    private CloseVO named(String entity,CloseVO close) {
+        return close.withNames(names.of(entity,Arrays.asList(close.previewedBy(),close.signedBy())));
+    }
     @PostMapping("/biz/x/food/business-day/open")
     @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
     public DayVO open(@Valid @RequestBody OpenReq body,@RequestHeader("Idempotency-Key") String key,
@@ -64,21 +72,21 @@ public class BizBusinessCloseController {
     public CloseVO preview(@Valid @RequestBody PreviewReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
-        return service.preview(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key);
+        return named(c.merchantNo(),service.preview(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key));
     }
     @PostMapping("/biz/x/food/business-day/close/confirm")
     @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
     public CloseVO sign(@Valid @RequestBody SignReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
-        return service.sign(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key);
+        return named(c.merchantNo(),service.sign(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key));
     }
     @PostMapping("/biz/x/food/business-day/close/get")
     @PreAuthorize("@perm.canBiz('"+BizPerms.ORDER_VIEW+"')")
     public CloseVO get(@Valid @RequestBody CloseReq body,
             HttpServletRequest request) {
         var c=scope.current(request);
-        return service.get(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body.closeNo());
+        return named(c.merchantNo(),service.get(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body.closeNo()));
     }
     @PostMapping("/biz/x/food/business-day/close/adjust")
     @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")

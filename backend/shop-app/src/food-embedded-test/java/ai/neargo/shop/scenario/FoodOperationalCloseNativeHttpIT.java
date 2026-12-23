@@ -233,6 +233,16 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(signed.path("snapshotHash")).isEqualTo(close.path("snapshotHash"));
         assertThat(post("/biz/x/food/business-day/close/confirm", sign, reviewer, signKey)).isEqualTo(signed);
         assertThat(signed.path("report").path("issues")).hasSize(1);
+        assertThat(signed.path("signedByName").asString()).isEqualTo("native independent reviewer");
+        assertThat(post("/biz/x/food/business-day/close/get", Map.of("closeNo", signed.path("closeNo").asString()),
+                        reviewer, key())).isEqualTo(signed);
+        var closing = post("/biz/x/food/business-day/report/get",
+                        Map.of("businessDate", date.toString(), "currency", "CNY"), owner, key()).path("closing");
+        assertThat(closing.path("dayStatus").asString()).isEqualTo("CLOSED");
+        assertThat(closing.path("currencies")).hasSize(1);
+        assertThat(closing.path("currencies").get(0).path("signed").asBoolean()).isTrue();
+        assertThat(closing.path("currencies").get(0).path("closeNo")).isEqualTo(signed.path("closeNo"));
+        assertThat(closing.path("currencies").get(0).path("signedAt")).isEqualTo(signed.path("signedAt"));
         var nextReport =
                 post(
                         "/biz/x/food/business-day/report/get",

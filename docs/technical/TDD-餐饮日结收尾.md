@@ -45,6 +45,9 @@
 
 ### 规则
 
+用户 2026-12-23 在主会话「餐饮流程节点清单」答复：问「日結的四條規則，都照建議做嗎？」，答「全部照建議」。下面 4 条都是这次定的，没有待定的。
+「只有当天的未收要确认」是主会话按第 1 条的原意补的说明。
+
 1. **放台后没收的桌、没收的后付外带**列为「未收」，写明每张单和金额，签的人确认后可以关账。钱仍欠着，不算坏账。
    还在用餐（没放台）的桌照样拦。只有**当天**的未收要确认；更早留下的每天再列，只提示。
    确认时的每张单和金额存在签核快照里，谁签的就是谁确认的。
@@ -53,6 +56,8 @@
 4. **关账后才退的款**不改已关的那天，算在零售退款当天；要在餐饮留记录用「更正」（`close/adjust`）。
 
 结转仍要两个人（提的人不能自己批），这次没动，见 §8。
+
+不是用户定的、实现时的取舍：后付外带正在结账的，已建门店订单就拦住，没建成的算未收（§2「后付外带」）。
 
 ### 关账之后才收到的钱
 
@@ -155,6 +160,10 @@
 - **`money`**（最小货币单位）：`collectedMinor` 实收、`refundedMinor` 退款、`netMinor` 净收、`uncollectedMinor` 未收（只算这天的）、`writtenOffMinor` 坏账、`lateCollectedMinor` 补收前几天的（不含在实收里）。
 - **未收**：`uncollected` 里 `businessDate` 等于这天的要店员勾选确认；更早的只提示，不用勾。
 - **营业日状态**：`OPEN` 没关、`CLOSING` 还有币种没签、`CLOSED` 已关。
+- **关账状态**：只有 `report/get` 带 `closing`，看订单的权限就能看：`dayStatus` 营业日状态（还没开过是空），`currencies` 每个币种一条
+  `currency`、`signed` 签了没有、`closeNo`、`signedAt`（UTC；没签的这两个是空）。预览、签核、`close/get` 里的 `report` 没有它。
+- **姓名**：日结单另带 `previewedByName`、`signedByName`，读的时候按员工编号查，查不到就不返回，页面显示编号。姓名不进快照。
+  餐饮其他页面要显示员工姓名也用同一处：`FoodStaffNames`（`food-web`）。
 - **错误码**：80120–80123 见 §3。其余：10400 参数不对；10403 门店不对；10404 编号不存在；10409 有人同时在操作，或结转、更正的条件不符。
 
 ## 7 做到哪、怎么验的
@@ -170,6 +179,7 @@
 | 后付外带没收：零售拒收、结账单停在没建成订单时，列未收，确认后能关 | `FoodTakeawayPostpayNativeIT#checkoutWaitsForRetailToAcceptPickupOrders` | 通过 |
 | 结转两个人、没到切日签不了 | `FoodOperationalCloseNativeHttpIT`、`FoodNonPaymentNativeHttpIT#futureBusinessDayPreviewCannotBecomeAnEarlySignedClose` | 通过 |
 | 权限、门店准入、错误码不重号、三种语言齐全 | `OperationsHttpAcceptanceTest`、`BizEndpointPermTest`、`StoreScopedDailyRoutesFlowTest#foodPluginRoutesPassAdmission`、`ErrorCodeUniqueTest`、`BackendI18nParityTest` | 通过 |
+| 关账状态从没开过到全签完、快照里没有它；签核人姓名真实查出，查不到只回编号 | `BusinessCloseEvidenceTest#dayStaysClosingUntilEveryCurrencyIsSigned`、`FoodOperationalCloseNativeHttpIT`、`OperationsHttpAcceptanceTest` | 通过 |
 | 建表稿 10：建、重复执行会停、回退、重建 | 本机临时 MySQL 9.7 | 通过 |
 
 三库分开时先付那条卡在顾客线上付款确认不了，是零售待改（[换行业库 TDD](TDD-餐饮点餐表换行业库.md) §9 第 1 件），还没走到日结；这一轮没有重跑它。

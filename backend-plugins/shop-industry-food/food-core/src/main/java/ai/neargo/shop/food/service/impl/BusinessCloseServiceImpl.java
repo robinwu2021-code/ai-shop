@@ -14,6 +14,8 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ProposeCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.Closing;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CurrencyClose;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.SignReq;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.entity.FnbBusinessDay;
@@ -52,6 +54,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -176,7 +179,33 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         // 签了的那天不再变，之后才收、才退的不改它
         var opened = dayOf(entity, store, req.businessDate());
         var done = opened == null ? null : transaction(() -> signed(opened, req.currency()));
-        return done == null ? facts.read(entity, store, actor, req, opened) : close(done).report();
+        var report = done == null ? facts.read(entity, store, actor, req, opened) : close(done).report();
+        return report.withClosing(closing(opened, report.currencies()));
+    }
+
+    /** 这天关到哪了：营业日状态，每个币种签了没有。 */
+    private Closing closing(FnbBusinessDay day, List<String> currencies) {
+        var signed = new HashMap<String, FnbCloseRun>();
+        if (day != null)
+            runs.selectList(
+                            Wrappers.<FnbCloseRun>lambdaQuery()
+                                    .eq(FnbCloseRun::getEntityNo, day.getEntityNo())
+                                    .eq(FnbCloseRun::getDayNo, day.getDayNo())
+                                    .eq(FnbCloseRun::getStatus, "SIGNED"))
+                    .forEach(run -> signed.put(run.getCurrency(), run));
+        var all = new TreeSet<>(currencies);
+        all.addAll(signed.keySet());
+        return new Closing(
+                day == null ? null : day.getStatus(),
+                all.stream()
+                        .map(
+                                currency -> {
+                                    var run = signed.get(currency);
+                                    return run == null
+                                            ? new CurrencyClose(currency, false, null, null)
+                                            : new CurrencyClose(currency, true, run.getCloseNo(), run.getSignedAt());
+                                })
+                        .toList());
     }
 
     private ReportVO read(String entity, String store, String actor, PreviewReq req) {
@@ -830,7 +859,9 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                 r.getSignedBy(),
                 r.getSignedAt(),
                 json.readValue(r.getSourceWatermark(), ReportVO.class),
-                r.getVersion());
+                r.getVersion(),
+                null,
+                null);
     }
 
     private void scope(String entity, String store, String actor) {

@@ -97,12 +97,28 @@ public final class BusinessCloseContracts {
             /** 上次日结列为未收、这次收回来的，逐单列出 */
             List<Issue> lateCollected,
             /** 这天出现过的币种；都签完才算关闭 */
-            List<String> currencies) {
+            List<String> currencies,
+            /** 现在关到哪了；只有查报表时带，签核快照里没有 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) Closing closing) {
         public ReportVO {
             if (originalOrderReceivables != null)
                 originalOrderReceivables = List.copyOf(originalOrderReceivables);
         }
+
+        public ReportVO withClosing(Closing value) {
+            return new ReportVO(businessDate, currency, batchCount, quantitiesByUnit,
+                    originalOrderServiceQuantitiesByActionUnit, returnAndServiceScope, settlementAttemptCount,
+                    requestedDueMinor, returnCount, salesCompleteness, settlementCompleteness, refundCompleteness,
+                    issues, sourceHash, originalOrderReceivables, effectiveReceivableMinor,
+                    receivableAdjustmentMinor, money, uncollected, lateCollected, currencies, value);
+        }
     }
+
+    /** @param dayStatus 营业日状态 OPEN、CLOSING、CLOSED；还没开过就为空 */
+    public record Closing(String dayStatus, List<CurrencyClose> currencies) {}
+
+    /** 一个币种签了没有；没签时 {@code closeNo}、{@code signedAt} 为空。 */
+    public record CurrencyClose(String currency, boolean signed, String closeNo, LocalDateTime signedAt) {}
 
     public record OrderReceivable(
             String batchNo,
@@ -127,7 +143,17 @@ public final class BusinessCloseContracts {
             String signedBy,
             LocalDateTime signedAt,
             ReportVO report,
-            long version) {}
+            long version,
+            /** 姓名在读的时候查；查不到就没有，页面显示编号 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) String previewedByName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String signedByName) {
+        public CloseVO withNames(Map<String, String> names) {
+            return new CloseVO(closeNo, dayNo, currency, revision, status, snapshotHash, previousCloseNo,
+                    previewedBy, signedBy, signedAt, report, version,
+                    previewedBy == null ? null : names.get(previewedBy),
+                    signedBy == null ? null : names.get(signedBy));
+        }
+    }
 
     public record PreviewReq(
             @NotNull LocalDate businessDate,

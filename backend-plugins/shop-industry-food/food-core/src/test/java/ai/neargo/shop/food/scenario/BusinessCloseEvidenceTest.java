@@ -15,6 +15,8 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.Closing;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CurrencyClose;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Money;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
@@ -148,13 +150,22 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.prepaid("B1", "PAID", 1200, 1200, 0);
             c.prepaid("B2", "PAID", 900, 900, 0);
             c.currency("B2", "USD");
+            var open = List.of(new CurrencyClose("CNY", false, null, null), new CurrencyClose("USD", false, null, null));
+            assertThat(c.report().closing()).as("还没开过").isEqualTo(new Closing(null, open));
             c.day();
-            c.sign(c.preview());
+            var preview = c.preview();
+            assertThat(preview.report().closing()).as("快照里没有").isNull();
+            assertThat(c.report().closing()).as("只预览不算签").isEqualTo(new Closing("OPEN", open));
+            var cny = c.sign(preview);
             assertThat(c.dayStatus()).isEqualTo("CLOSING");
+            assertThat(c.report().closing()).isEqualTo(new Closing("CLOSING", List.of(
+                    new CurrencyClose("CNY", true, cny.closeNo(), cny.signedAt()), open.get(1))));
             var usd = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY, "USD"), "KEY");
             assertThat(usd.report().money().collectedMinor()).isEqualTo(900);
             c.sign(usd);
             assertThat(c.dayStatus()).isEqualTo("CLOSED");
+            assertThat(c.report().closing().dayStatus()).isEqualTo("CLOSED");
+            assertThat(c.report().closing().currencies()).allMatch(CurrencyClose::signed);
         });
     }
 
@@ -325,7 +336,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.sql.update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
             c.bill("SET1", "C1", "PAID", 1200, 1200, 0, Map.of("B1", 1200L));
             c.paidPickup("B2");
-            assertThat(c.report()).as("关了的那天不变").isEqualTo(signed.report());
+            assertThat(c.report().withClosing(null)).as("关了的那天不变").isEqualTo(signed.report());
 
             c.prepaid("B9", "PAID", 500, 500, 0);
             c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B9'", DAY.plusDays(1));
