@@ -45,6 +45,15 @@ public final class BasicRefundPolicy {
      */
     public static RefundPlan select(OrdSubOrder sub, List<OrdItem> items, List<RefundLine> requested, Long amount,
             long step) {
+        return select(sub, items, requested, amount, step, false);
+    }
+
+    /**
+     * @param byPaidShare 真 = 有优惠的单也能退一部分，只认行实付（优惠已经摊在里面）；
+     *                    假 = 有优惠的单要逐行对得上券额才行
+     */
+    public static RefundPlan select(OrdSubOrder sub, List<OrdItem> items, List<RefundLine> requested, Long amount,
+            long step, boolean byPaidShare) {
         boolean untouched = nz(sub.getRefundedMinor()) == 0 && items.stream().allMatch(i ->
                 nz(i.getRefundedQty()) == 0 && nz(i.getRefundedMinor()) == 0);
         if (untouched && (requested == null || requested.isEmpty()
@@ -61,7 +70,7 @@ public final class BasicRefundPolicy {
         }
         boolean discounted = nz(sub.getDiscountAmount()) != 0 || nz(sub.getDiscountPlatform()) != 0 || nz(sub.getDiscountMerchant()) != 0;
         if (items.isEmpty() || sub.getPayAmount() == null || sub.getPayAmount() < 0
-                || (discounted && !hasOriginalCoupon(sub, items)) || nz(sub.getPointsDeduct()) != 0
+                || (discounted && !byPaidShare && !hasOriginalCoupon(sub, items)) || nz(sub.getPointsDeduct()) != 0
                 || nz(sub.getPointsDeductMinor()) != 0 || nz(sub.getPointsFeeMinor()) != 0)
             throw invalid();
         Map<Long, OrdItem> originals = new HashMap<>();

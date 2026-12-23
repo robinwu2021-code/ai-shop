@@ -41,6 +41,26 @@ class BasicPartialRefundPolicyTest {
         assertThatThrownBy(() -> BasicRefundPolicy.select(sub, List.of(item), List.of(new RefundLine(1,1,0),new RefundLine(1,1,0)), null, 1))
                 .isInstanceOf(RuntimeException.class);
     }
+    /** 按行实付退（TDD-售后退款走统一退款单 §2.9）：优惠已摊在行实付里，不看优惠来自券还是活动；运费留到最后一次 */
+    @Test void discountedOrderIsRefundedByPaidShareWhenAllowed() {
+        var sub = unshippedChild(2800L); sub.setFreightAmount(100L);
+        sub.setDiscountAmount(300L); sub.setDiscountMerchant(200L); sub.setDiscountPlatform(100L);
+        var a = originalItem(1L, 2, 1800L); a.setAmount(2000L);
+        var b = originalItem(2L, 1, 900L); b.setAmount(1000L);
+        var one = List.of(new RefundLine(1, 1, 0));
+
+        assertThatThrownBy(() -> BasicRefundPolicy.select(sub, List.of(a, b), one, null, 1))
+                .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.AFTERSALE_AMOUNT_INVALID);
+
+        var first = BasicRefundPolicy.select(sub, List.of(a, b), one, null, 1, true);
+        assertThat(first.totalMinor()).isEqualTo(900L);
+        assertThat(first.freightMinor()).isZero();
+        a.setRefundedQty(1); a.setRefundedMinor(900L); sub.setRefundedMinor(900L);
+        var rest = BasicRefundPolicy.select(sub, List.of(a, b), null, null, 1, true);
+        assertThat(rest.totalMinor()).isEqualTo(1900L);
+        assertThat(rest.freightMinor()).isEqualTo(100L);
+    }
+
     @Test void partialRejectsAnyShippedOriginalEvenWhenSelectedLineIsUnshipped() {
         var sub = unshippedChild(200L);
         var shipped = originalItem(1L, 2, 100L); shipped.setShippedQty(1);
