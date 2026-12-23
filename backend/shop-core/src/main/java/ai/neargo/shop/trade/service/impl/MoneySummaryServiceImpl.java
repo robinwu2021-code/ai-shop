@@ -40,25 +40,27 @@ public class MoneySummaryServiceImpl implements MoneySummaryService {
         });
     }
 
-    /** {卖单数, 卖, 收, 退, 退回} */
+    /** {卖单数, 卖, 收, 退, 退回, 退款笔数, 优惠} */
     private static List<Total> totals(List<Sold> sold, List<Money> money) {
         var sums = new TreeMap<String, long[]>();
         for (var s : sold) {
-            long[] t = sums.computeIfAbsent(s.currency(), k -> new long[5]);
+            long[] t = sums.computeIfAbsent(s.currency(), k -> new long[7]);
             t[0] += s.count();
             t[1] += s.amountMinor();
+            t[6] += s.discountMinor();
         }
         for (var m : money) {
             // 储值付款的钱在充值那天已经收过，合计里再算就重了；明细行照样列出
             if (STORED_VALUE.equals(m.method())) continue;
-            long[] t = sums.computeIfAbsent(m.currency(), k -> new long[5]);
+            long[] t = sums.computeIfAbsent(m.currency(), k -> new long[7]);
             t[2] += m.collectedMinor();
             t[3] += m.refundedMinor();
             t[4] += m.returnedMinor();
+            t[5] += m.refundedCount();
         }
         return sums.entrySet().stream().map(e -> {
             long[] t = e.getValue();
-            return new Total(e.getKey(), t[0], t[1], t[2], t[3], t[4], t[2] - t[3] - t[4]);
+            return new Total(e.getKey(), t[0], t[1], t[2], t[3], t[4], t[2] - t[3] - t[4], t[5], t[6]);
         }).toList();
     }
 }

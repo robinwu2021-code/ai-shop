@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -50,11 +51,28 @@ public interface CashShiftService {
      * 一个班次。当班中：现金收款、退款、应有现金是现算的，实点与差异为空。
      * 已交班：这几项是交班时定格的；{@code lateCashMinor} 是交班后才补进来、按规则归到本班的现金净额。
      * 时间是 ISO 8601，带门店市场的时区偏移。
+     *
+     * @param moneyByMethod 这个班经手的钱按付款方式分，查单个班与当前班时才有；按现在的记录算，交班后才补进来的也在里面，
+     *                      所以现金一行的净额对的是 {@code cashSaleMinor - cashRefundMinor + lateCashMinor}；
+     *                      储值充值收的现金例外，它在 {@code SV_RECHARGE} 那一行
+     * @param discountMinor 这个班卖掉的订单一共优惠多少，何时有同上
      */
     record ShiftView(String shiftNo, String status, String businessDate, String deviceNo, String cashierNo,
                      String currency, String openedAt, String closedAt, String closedBy, long openingMinor,
                      long payInMinor, long payOutMinor, long cashSaleMinor, long cashRefundMinor, long expectedMinor,
-                     Long countedMinor, Long varianceMinor, String varianceReason, long lateCashMinor) {}
+                     Long countedMinor, Long varianceMinor, String varianceReason, long lateCashMinor,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) List<MethodMoney> moneyByMethod,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) Long discountMinor) {
+        public ShiftView withMoney(List<MethodMoney> money, long discount) {
+            return new ShiftView(shiftNo, status, businessDate, deviceNo, cashierNo, currency, openedAt, closedAt,
+                    closedBy, openingMinor, payInMinor, payOutMinor, cashSaleMinor, cashRefundMinor, expectedMinor,
+                    countedMinor, varianceMinor, varianceReason, lateCashMinor, money, discount);
+        }
+    }
+
+    /** 一种付款方式的收与退，各字段的意思同 {@link MoneySummaryService.Money} */
+    record MethodMoney(String method, long collectedCount, long collectedMinor, long refundedMinor,
+                       long returnedMinor, long refundedCount) {}
 
     record EntryView(String entryNo, String shiftNo, String kind, long amountMinor, String currency,
                      String reasonCode, String note, String operatorNo, String occurredAt) {}

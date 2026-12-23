@@ -28,6 +28,7 @@ import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -87,12 +88,13 @@ class MoneySummaryDayBoundaryTest {
 
         var money = summary(null, null).money();
 
-        assertThat(money).extracting(Money::method, Money::collectedMinor, Money::refundedMinor)
-                .containsExactlyInAnyOrder(row("CASH", 300, 70), row("CARD", 1200, 50), row("SV_RECHARGE", 60, 0),
-                        row("OTHER", 80, 0), row("WECHAT", 9, 0));
+        assertThat(money).extracting(Money::method, Money::collectedMinor, Money::refundedMinor, Money::refundedCount)
+                .containsExactlyInAnyOrder(row("CASH", 300, 70, 2), row("CARD", 1200, 50, 1),
+                        row("SV_RECHARGE", 60, 0, 0), row("OTHER", 80, 0, 0), row("WECHAT", 9, 0, 0));
         assertThat(summary(null, null).totals()).singleElement().satisfies(t -> {
             assertThat(t.collectedMinor()).isEqualTo(1649);
             assertThat(t.refundedMinor()).isEqualTo(120);
+            assertThat(t.refundedCount()).isEqualTo(3);
         });
     }
 
@@ -113,10 +115,25 @@ class MoneySummaryDayBoundaryTest {
         assertThat(today.totals()).singleElement().satisfies(t -> {
             assertThat(t.soldMinor()).isEqualTo(3000);
             assertThat(t.refundedMinor()).isEqualTo(150);
+            assertThat(t.refundedCount()).isEqualTo(1);
+            assertThat(t.discountMinor()).isEqualTo(300);
         });
         assertThat(before.totals()).singleElement().satisfies(t -> {
             assertThat(t.soldMinor()).isEqualTo(1_000_000);
             assertThat(t.refundedMinor()).isEqualTo(150_000);
+        });
+    }
+
+    /** 退回多收的钱不是订单退款，不算进退款笔数 */
+    @Test
+    void givingBackAnExtraPaymentIsNotARefund() {
+        open("UTC");
+        payment(Source.STORE_COLLECT, Purpose.REFUND, "CARD", null, -50, utc(LATE));
+        db.update("UPDATE ord_payment SET note=?", RefundKind.RETURN);
+
+        assertThat(summary(null, null).totals()).singleElement().satisfies(t -> {
+            assertThat(t.returnedMinor()).isEqualTo(50);
+            assertThat(t.refundedCount()).isZero();
         });
     }
 
@@ -156,7 +173,7 @@ class MoneySummaryDayBoundaryTest {
                 + "received_at DATETIME(3),status VARCHAR(10),created_at DATETIME(3),deleted INT)");
         db.execute("CREATE TABLE ord_store_order(tenant_no VARCHAR(32),entity_no VARCHAR(32),store_no VARCHAR(32),"
                 + "store_order_no VARCHAR(32),order_channel VARCHAR(16),order_kind VARCHAR(16),currency CHAR(3),"
-                + "pay_amount BIGINT,status VARCHAR(16),checkout_at DATETIME(3),deleted INT)");
+                + "pay_amount BIGINT,discount_amount BIGINT,status VARCHAR(16),checkout_at DATETIME(3),deleted INT)");
         db.execute("CREATE TABLE ord_after_sale(after_sale_no VARCHAR(32),store_order_no VARCHAR(32),"
                 + "refund_minor BIGINT,refunded_at BIGINT,deleted INT)");
         db.execute("CREATE TABLE ord_refund_obligation(tenant_no VARCHAR(32),after_sale_no VARCHAR(32),"
@@ -188,8 +205,8 @@ class MoneySummaryDayBoundaryTest {
         return LocalDateTime.ofInstant(at, jvm);
     }
 
-    private static org.assertj.core.groups.Tuple row(String method, long collected, long refunded) {
-        return org.assertj.core.groups.Tuple.tuple(method, collected, refunded);
+    private static org.assertj.core.groups.Tuple row(String method, long collected, long refunded, long count) {
+        return org.assertj.core.groups.Tuple.tuple(method, collected, refunded, count);
     }
 
     private void payment(String source, String purpose, String method, String bizType, long amount, LocalDateTime at) {
@@ -204,7 +221,7 @@ class MoneySummaryDayBoundaryTest {
     }
 
     private void order(String no, String channel, long amount, LocalDateTime checkoutAt) {
-        db.update("INSERT INTO ord_store_order VALUES('MAIN',?,'S1',?,?,'SALE','TWD',?,'COMPLETED',?,0)", ENTITY, no,
-                channel, amount, checkoutAt);
+        db.update("INSERT INTO ord_store_order VALUES('MAIN',?,'S1',?,?,'SALE','TWD',?,?,'COMPLETED',?,0)", ENTITY, no,
+                channel, amount, amount / 10, checkoutAt);
     }
 }
