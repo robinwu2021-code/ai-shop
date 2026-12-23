@@ -187,6 +187,7 @@
 餐饮	B端	GET	/biz/x/food/stores/{storeNo}/production-pending	POST	/biz/x/food/production-pending/list	storeNo	body	已上线（网关别名）		BizProductionConsumptionController#pending	fnb_kitchen_event, fnb_kitchen_task, fnb_kitchen_ticket, fnb_operation_receipt, fnb_order_batch
 餐饮	B端	POST	/biz/x/food/production-tasks/{taskNo}:adjust	POST	/biz/x/food/production-task/adjust	taskNo	body	已上线（网关别名）		BizProductionConsumptionController#adjust	fnb_kitchen_event, fnb_kitchen_task, fnb_kitchen_ticket, fnb_operation_receipt, fnb_order_batch, fnb_order_line
 餐饮	B端	POST	/biz/x/food/queue-tickets/{ticketNo}:call	POST	/biz/x/food/queue-ticket/call	ticketNo	body	已上线（网关别名）		BizQueueController#call	fnb_operation_receipt, fnb_queue_ticket
+餐饮	B端	POST	/biz/x/food/queue-ticket/call/retry	POST	/biz/x/food/queue-ticket/call/retry			不变		BizQueueController#callAgain	fnb_operation_receipt, fnb_queue_ticket
 餐饮	B端	POST	/biz/x/food/queue-tickets/{ticketNo}:cancel	POST	/biz/x/food/queue-ticket/cancel	ticketNo	body	已上线（网关别名）		BizQueueController#cancel	fnb_operation_receipt, fnb_queue_ticket
 餐饮	B端	GET	/biz/x/food/queue-tickets/{ticketNo}	POST	/biz/x/food/queue-ticket/get	ticketNo	body	已上线（网关别名）		BizQueueController#get	fnb_queue_ticket
 餐饮	B端	GET	/biz/x/food/queue-tickets	POST	/biz/x/food/queue-ticket/list			已上线（网关别名）	F26	BizQueueController#list	fnb_queue_ticket
