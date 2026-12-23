@@ -25,11 +25,13 @@ public interface StoredValueTenderPort {
 
     // ---- 用余额付门店订单 ----
 
-    /** 收款尝试的状态：等顾客确认、已收下、已撤回、已过期 */
+    /** 收款尝试的状态：等顾客确认、已收下、已撤回、已过期、已退 */
     String WAITING = "WAITING";
     String ACCEPTED = "ACCEPTED";
     String CANCELLED = "CANCELLED";
     String EXPIRED = "EXPIRED";
+    /** 收下后订单没付清就不要了，收款已冲掉 */
+    String RETURNED = "RETURNED";
 
     /** 这个请求号发起过的那一笔；同号换了内容报冲突 */
     Optional<Attempt> replay(String storeNo, String requestId, String payloadHash);
@@ -52,6 +54,12 @@ public interface StoredValueTenderPort {
 
     /** 把过了有效期还在等的标成已过期，返回它们的付款号 */
     List<String> expire(int limit);
+
+    /**
+     * 订单没付清就不要了：冲掉这笔收款、记下要退的余额，随后加回去（没加成的由退款对账任务接着做）。
+     * 已付清的单走门店统一退款，这里拒绝。重复调用只退一次。
+     */
+    Attempt returnUnpaid(String paymentNo, String operatorNo, String reason);
 
     record OpenCmd(String entityNo, String storeNo, String storeOrderNo, long amountMinor, String currency,
                    String requestId, String payloadHash, String operatorNo, int confirmMinutes) {

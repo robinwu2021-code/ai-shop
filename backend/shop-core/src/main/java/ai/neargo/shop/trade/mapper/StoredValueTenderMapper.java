@@ -46,4 +46,28 @@ public interface StoredValueTenderMapper extends TradeSqlMapper {
             """)
     int insertRechargeReversal(@Param("entity") String entity, @Param("store") String store, @Param("no") String no,
             @Param("recordNo") String recordNo, @Param("at") LocalDateTime at, @Param("operator") String operator);
+
+    // ---- 用余额付的单没付清就不要了 ----
+
+    @Select("SELECT record_no FROM ord_payment WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND purpose='PAY'"
+            + " AND method='STORED_VALUE' AND deleted=0")
+    String paymentRecordNo(@Param("no") String no);
+
+    @Update("UPDATE ord_payment SET status='REVERSED',version=version+1 WHERE tenant_no='MAIN'"
+            + " AND record_no=#{recordNo} AND status='CONFIRMED'")
+    int markPaymentReversed(@Param("recordNo") String recordNo);
+
+    /** 负数行也记 {@code REVERSED}：两行一起不算实收，收款汇总里一进一出 */
+    @Insert("""
+            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,
+                store_order_no,biz_type,biz_no,pay_channel,received_at,status,source,purpose,corrects_record_no,
+                recorded_by,request_key,note)
+            SELECT p.tenant_no,p.entity_no,p.store_no,#{newNo},-p.amount_minor,p.currency,p.method,p.store_order_no,
+                p.biz_type,p.biz_no,p.pay_channel,#{at},'REVERSED',p.source,p.purpose,p.record_no,#{operator},#{key},
+                #{note}
+            FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.record_no=#{recordNo} AND p.status='REVERSED'
+            """)
+    int insertPaymentReversal(@Param("recordNo") String recordNo, @Param("newNo") String newNo,
+            @Param("key") String key, @Param("at") LocalDateTime at, @Param("operator") String operator,
+            @Param("note") String note);
 }

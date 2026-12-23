@@ -12,7 +12,8 @@ import org.apache.ibatis.annotations.Update;
 
 /**
  * 门店订单统一退款的计划（订单改造 C8）：借退款义务表 {@code ord_refund_obligation}，一次退款一个 {@code execution_no}（SRX…），
- * 每笔一行。{@code kind} CASH / CARD / COLLECT；{@code source_no} 是被退的收款行号；{@code payload_json} 只放支付单号（JSON 字符串）；
+ * 每笔一行。{@code kind} CASH / CARD / COLLECT / STORED_VALUE；
+ * {@code source_no} 是被退的收款行号；{@code payload_json} 只放支付单号（JSON 字符串）；
  * {@code authority_proof} 是执行方的单号；按行退的，第一行的 {@code result_json} 放退哪几行（{@code ServiceLineRefunds}）。
  */
 public interface StoreOrderRefundMapper extends TradeSqlMapper {
@@ -75,7 +76,7 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
     @Select("""
             SELECT o.id,o.execution_no,o.store_order_no,o.kind,o.source_no,o.currency,o.amount_minor,
                 o.payload_json AS pay_order_no,o.state,o.authority_proof,o.error_code,o.input_hash,
-                p.method,p.pay_channel,p.source AS pay_source,t.status AS terminal_status
+                p.method,p.pay_channel,p.source AS pay_source,p.status AS pay_status,t.status AS terminal_status
             FROM ord_refund_obligation o
             LEFT JOIN ord_payment p ON p.tenant_no='MAIN' AND p.record_no=o.source_no
             LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN' AND t.refund_attempt_no=o.authority_proof

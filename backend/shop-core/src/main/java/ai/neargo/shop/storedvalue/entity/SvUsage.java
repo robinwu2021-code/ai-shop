@@ -16,6 +16,8 @@ public class SvUsage extends BaseEntity {
     public static final String COMMITTED = "COMMITTED";
     public static final String REVERTED = "REVERTED";
     public static final String STANDARD = "STANDARD";
+    /** 资产类别 */
+    public static final String STORED_VALUE = SvPlan.KIND;
     /** 使用方式：柜台付款 */
     public static final String POS_ORDER = "POS_ORDER";
 

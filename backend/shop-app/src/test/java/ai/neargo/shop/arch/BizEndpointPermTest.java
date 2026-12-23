@@ -698,6 +698,7 @@ class BizEndpointPermTest {
                     put("/biz/stored-value/payment/create", BizPerms.SV_CONSUME_CREATE);
                     put("/biz/stored-value/payment/get", BizPerms.SV_CONSUME_CREATE);
                     put("/biz/stored-value/payment/cancel", BizPerms.SV_CONSUME_CREATE);
+                    put("/biz/stored-value/payment/refund", BizPerms.SV_REFUND);
                     put("/biz/stored-value/account/list", BizPerms.SV_ACCOUNT_READ);
                     put("/biz/stored-value/account/get", BizPerms.SV_ACCOUNT_READ);
                     put("/biz/stored-value/record/list", BizPerms.SV_ACCOUNT_READ);

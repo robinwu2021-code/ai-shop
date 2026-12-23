@@ -19,6 +19,9 @@ public interface StoredValuePaymentService {
     /** 店员撤回还没确认的 */
     PaymentVO cancel(String entityNo, String storeNo, String paymentNo);
 
+    /** 订单没付清就不要了：把已付的余额退回去，之后订单能取消。付清了的走门店统一退款 */
+    PaymentVO refund(String entityNo, String storeNo, String operatorNo, String paymentNo, String reason);
+
     /** 等我确认的 */
     List<MyPaymentVO> mine(String userNo);
 

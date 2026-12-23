@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 柜台用储值余额收款：发起、看进度、撤回。扣款只能由顾客本人在自己手机上确认。 */
+/** 柜台用储值余额收款：发起、看进度、撤回、没付清时退回。扣款只能由顾客本人在自己手机上确认。 */
 @Validated
 @Profile("api")
 @RestController
@@ -52,6 +52,14 @@ public class BizStoredValuePaymentController {
         return payments.cancel(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), req.paymentNo());
     }
 
+    /** 订单没付清就不要了，把已付的余额退回去；付清了的走 {@code /biz/store-orders/refunds} */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.SV_REFUND + "')")
+    @PostMapping("/biz/stored-value/payment/refund")
+    public PaymentVO refund(@RequestBody @Valid RefundReq req) {
+        return payments.refund(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
+                SecurityUtils.currentUserNo(), req.paymentNo(), req.reason());
+    }
+
     /** {@code customerRef}（扫会员码得到）与 {@code memberNo} 二选一 */
     public record CreateReq(@NotBlank @Size(max = 64) String requestId, @NotBlank @Size(max = 32) String storeOrderNo,
                             @Size(max = 512) String customerRef, @Size(max = 32) String memberNo,
@@ -59,5 +67,8 @@ public class BizStoredValuePaymentController {
     }
 
     public record PaymentReq(@NotBlank @Size(max = 32) String paymentNo) {
+    }
+
+    public record RefundReq(@NotBlank @Size(max = 32) String paymentNo, @NotBlank @Size(max = 200) String reason) {
     }
 }

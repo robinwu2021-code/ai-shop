@@ -6,7 +6,9 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
+import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
@@ -31,6 +33,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,10 +49,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     private static final Logger log = LoggerFactory.getLogger(StoreOrderRefundServiceImpl.class);
-    static final String CASH = "CASH", CARD = "CARD", COLLECT = "COLLECT";
+    static final String CASH = "CASH", CARD = "CARD", COLLECT = "COLLECT",
+            STORED_VALUE = PaymentMethods.STORED_VALUE;
     private static final String ONLINE = "ONLINE";
     private static final String PENDING = "PENDING", PROCESSING = "PROCESSING", SUCCEEDED = "SUCCEEDED",
             FAILED = "FAILED";
+    /** 收款行的状态：已冲正 */
+    private static final String REVERSED = "REVERSED";
     private static final Set<String> OPEN = Set.of(PENDING, PROCESSING);
     /** 待人工确认：near-pay 给的处理中子原因，记在 {@code error_code} 上 */
     static final String MANUAL_CONFIRM = "MANUAL_CONFIRM";
@@ -69,6 +75,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private final ServiceLineRefunds serviceLines;
     private final TransactionTemplate writes;
     private final Clock clock;
+    @Autowired
+    private StoredValueReturnPort storedValue;
 
     public StoreOrderRefundServiceImpl(SubOrderMapper subOrders, OfflinePaymentMapper payments,
             StoreOrderRefundMapper plans, OrderItemMapper items, RefundLedgerMapper ledger,
@@ -185,7 +193,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     public int reconcile(int limit) {
         var due = unscoped(() -> plans.due(clock.millis(), Math.max(1, limit)));
         for (var d : due) {
-            var scope = new Scope(d.entityNo(), d.storeNo(), d.operatorNo(), false, false);
+            var scope = new Scope(d.entityNo(), d.storeNo(), d.operatorNo(), false, false, false);
             unscoped(() -> plans.legs(d.executionNo())).stream().filter(x -> num(x, "id") == d.id()).findFirst()
                     .ifPresent(leg -> refresh(scope, unscoped(() -> requireOrder(scope, d.storeOrderNo(), false)), leg));
         }
@@ -317,7 +325,12 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         for (var source : sources) {
             long amount = Math.min(want, source.left());
             if (amount <= 0) continue;
-            takes.add(new Take(source.row(), kindOf(source.row()), amount));
+            String kind = kindOf(source.row());
+            // 储值按原批次加回，第一期只能整笔退
+            if (STORED_VALUE.equals(kind) && amount != num(source.row(), "amount_minor")) {
+                throw BizException.of(ErrorCode.SV_PARTIAL_REFUND);
+            }
+            takes.add(new Take(source.row(), kind, amount));
             want -= amount;
         }
         return takes;
@@ -341,7 +354,11 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private static void requireLeg(Scope scope, String kind) {
         if (!scope.allows(kind)) {
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN,
-                    BizPerms.labelOf(CASH.equals(kind) ? BizPerms.CASH_REFUND : BizPerms.PAY_REFUND));
+                    BizPerms.labelOf(switch (kind) {
+                        case CASH -> BizPerms.CASH_REFUND;
+                        case STORED_VALUE -> BizPerms.SV_REFUND;
+                        default -> BizPerms.PAY_REFUND;
+                    }));
         }
     }
 
@@ -350,6 +367,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             if (!CASH.equals(col(row, "method"))) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             return CASH;
         }
+        if (STORED_VALUE.equals(col(row, "method"))) return STORED_VALUE;
         return num(row, "terminal") == 1 ? CARD : COLLECT;
     }
 
@@ -371,6 +389,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                             "OFFLINE", CASH, null, null, legKey, source, amount, CASH, now(), scope.operatorNo()));
                     mark(id, SUCCEEDED, legKey, null);
                 }
+                case STORED_VALUE -> returnStoredValue(sub, leg, legKey, scope.operatorNo());
                 case CARD -> {
                     var port = terminal.getIfAvailable();
                     if (port == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
@@ -407,6 +426,25 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             // 已有执行方单号的是重发问结果被拒，不是退款失败：状态不动
             if (!CASH.equals(kind) && col(leg, "authority_proof") != null) throw e;
             mark(id, FAILED, null, e.errorCode().name());
+        }
+    }
+
+    /** 先加回余额再记退款行。两步都能重做，哪一步断了都按处理中留给对账任务，不判失败 */
+    private void returnStoredValue(OrdSubOrder sub, Map<String, Object> leg, String legKey, String operator) {
+        long id = num(leg, "id");
+        String paymentNo = (String) col(leg, "pay_order_no");
+        mark(id, PROCESSING, legKey, null);
+        try {
+            storedValue.returnPayment(paymentNo, operator);
+            // 没付清就退的，收款行已经冲掉，不再记退款
+            if (!REVERSED.equals(col(leg, "pay_status"))) {
+                settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
+                        "STORE_COLLECT", STORED_VALUE, paymentNo, STORED_VALUE, legKey, (String) col(leg, "source_no"),
+                        num(leg, "amount_minor"), "REFUND", now(), operator));
+            }
+            mark(id, SUCCEEDED, legKey, null);
+        } catch (RuntimeException e) {
+            log.warn("[store-order-refund] {} 储值付款 {} 还没退完，对账任务会接着做", sub.getStoreOrderNo(), paymentNo, e);
         }
     }
 

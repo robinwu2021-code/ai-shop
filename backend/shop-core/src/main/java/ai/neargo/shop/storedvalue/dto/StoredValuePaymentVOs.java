@@ -11,7 +11,7 @@ public final class StoredValuePaymentVOs {
      *
      * @param status     {@code WAIT_CONFIRM} 等顾客确认 / {@code PROCESSING} 顾客已确认、正在入账 / {@code SUCCEEDED} 已付 /
      *                   {@code REJECTED} 顾客点了不付 / {@code CANCELLED} 已撤回 / {@code EXPIRED} 已过期 /
-     *                   {@code REFUNDED} 已退回余额
+     *                   {@code REFUNDING} 正在退回余额 / {@code REFUNDED} 已退回余额
      * @param confirmUrl 顾客扫码打开的确认页；没配地址时为空，端上自己拼
      */
     public record PaymentVO(String paymentNo, String status, String storeOrderNo, long amountMinor, String currency,

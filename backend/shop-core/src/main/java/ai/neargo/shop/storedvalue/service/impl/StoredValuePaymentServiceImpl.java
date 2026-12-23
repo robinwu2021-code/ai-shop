@@ -41,6 +41,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -60,7 +61,10 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     private static final String PROCESSING = "PROCESSING";
     private static final String SUCCEEDED = "SUCCEEDED";
     private static final String REJECTED = "REJECTED";
+    private static final String REFUNDING = "REFUNDING";
     private static final String REFUNDED = "REFUNDED";
+    /** 已经收下过，不能再撤回 */
+    private static final Set<String> TAKEN = Set.of(StoredValueTenderPort.ACCEPTED, StoredValueTenderPort.RETURNED);
     private static final int RECOVER_AFTER_SECONDS = 30;
     private static final int STUCK_MINUTES = 10;
 
@@ -147,11 +151,19 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     public PaymentVO cancel(String entityNo, String storeNo, String paymentNo) {
         attempt(entityNo, storeNo, paymentNo);
         Attempt closed = tender.close(paymentNo, false);
-        if (StoredValueTenderPort.ACCEPTED.equals(closed.status())) {
+        if (TAKEN.contains(closed.status())) {
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         }
         drop(paymentNo);
         return view(closed, intent(paymentNo));
+    }
+
+    @Override
+    public PaymentVO refund(String entityNo, String storeNo, String operatorNo, String paymentNo, String reason) {
+        attempt(entityNo, storeNo, paymentNo);
+        // 顾客刚确认、还没扣完的先扣完，退才有得退
+        finish(paymentNo);
+        return view(tender.returnUnpaid(paymentNo, operatorNo, reason), intent(paymentNo));
     }
 
     // ---- 顾客 ----
@@ -205,7 +217,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     public MyPaymentVO reject(String userNo, String paymentNo) {
         requireMine(userNo, paymentNo);
         Attempt closed = tender.close(paymentNo, true);
-        if (StoredValueTenderPort.ACCEPTED.equals(closed.status())) {
+        if (TAKEN.contains(closed.status())) {
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
         }
         drop(paymentNo);
@@ -399,6 +411,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
     private String status(Attempt a, SvUseIntent i) {
         if (i != null && SvUseIntent.HELD.equals(i.getStatus())) return PROCESSING;
         if (StoredValueTenderPort.ACCEPTED.equals(a.status())) return refunded(a.paymentNo()) ? REFUNDED : SUCCEEDED;
+        if (StoredValueTenderPort.RETURNED.equals(a.status())) return refunded(a.paymentNo()) ? REFUNDED : REFUNDING;
         if (StoredValueTenderPort.WAITING.equals(a.status())) return WAIT_CONFIRM;
         return a.rejected() ? REJECTED : a.status();
     }

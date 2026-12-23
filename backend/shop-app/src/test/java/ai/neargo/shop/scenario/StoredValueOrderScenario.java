@@ -93,13 +93,15 @@ abstract class StoredValueOrderScenario {
     private String order(long amount, String caller, String admission, String fulfillment) {
         String id = id();
         db.update("INSERT INTO ord_pay_group (pay_group_no, tenant_no, entity_no, store_no, status, currency,"
-                + " pay_amount, goods_amount, admission_kind, customer_kind, caller, client_order_no, pay_deadline_at, created_at,"
-                + " updated_at) VALUES (?, 'MAIN', ?, ?, 'WAIT_PAY', 'CNY', ?, ?, ?, 'WALK_IN', ?, ?, ?,"
+                + " pay_amount, goods_amount, admission_kind, customer_kind, caller, client_order_no,"
+                + " pay_deadline_at, created_at, updated_at) VALUES (?, 'MAIN', ?, ?, 'WAIT_PAY', 'CNY', ?, ?, ?,"
+                + " 'WALK_IN', ?, ?, ?,"
                 + " CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", "PG" + id, entity, store, amount, amount, admission, caller,
                 "C" + id, System.currentTimeMillis() + 600_000L);
         db.update("INSERT INTO ord_store_order (store_order_no, pay_group_no, tenant_no, entity_no, store_no,"
-                + " status, fulfillment, pay_amount, goods_amount, freight_amount, admission_kind, customer_kind, caller,"
-                + " order_kind, order_channel, currency, created_at, updated_at) VALUES (?, ?, 'MAIN', ?, ?, 'WAIT_PAY',"
+                + " status, fulfillment, pay_amount, goods_amount, freight_amount, admission_kind, customer_kind,"
+                + " caller, order_kind, order_channel, currency, created_at, updated_at)"
+                + " VALUES (?, ?, 'MAIN', ?, ?, 'WAIT_PAY',"
                 + " ?, ?, ?, 0, ?, 'WALK_IN', ?, 'NORMAL', 'STORE', 'CNY', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
                 "SO" + id, "PG" + id, entity, store, fulfillment, amount, amount, admission, caller);
         return "SO" + id;
