@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.dto;
 
+import ai.neargo.shop.product.service.SkuIdentityService.BarcodeVO;
 import java.util.List;
 
 /**
@@ -539,14 +540,19 @@ public record GoodsVO(String goodsNo,
                         /** 本店临时停售中（TDD-限量与临时停售 §2.7）。只在商家侧带着门店时有值；商品仍在架 */
                         Boolean salePaused,
                         /** 本店今天的限量还剩几件，卖超了也是 0。没设限量为空；只在商家侧带着门店时有值 */
-                        Integer saleLimitLeft) {
+                        Integer saleLimitLeft,
+                        /**
+                         * 全部在用的条码与各自的包装数量，主码在前；没有码是空列表。只在商家侧带着门店时有值，
+                         * 收银机断网时靠它认箱码（TDD-收银读端补字段与小修 §2.3）
+                         */
+                        List<BarcodeVO> barcodes) {
 
-        /** 不带停售与限量的调用点 */
+        /** 不带停售、限量与条码列表的调用点 */
         public SkuVO(String skuNo, List<String> optionValues, String spec, long price, Long originPrice, int stock,
                      Integer nominalGram, java.util.Map<String, Long> priceByMarket, Long storePrice, Long costPrice,
                      String barcode, String merchantSkuCode, String saleUnit) {
             this(skuNo, optionValues, spec, price, originPrice, stock, nominalGram, priceByMarket, storePrice, costPrice,
-                    barcode, merchantSkuCode, saleUnit, null, null);
+                    barcode, merchantSkuCode, saleUnit, null, null, null);
         }
     }
 }

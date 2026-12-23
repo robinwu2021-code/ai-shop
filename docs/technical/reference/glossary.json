@@ -46496,6 +46496,34 @@
         "module": "shop-core"
       },
       {
+        "host": "PosHoldRefusal",
+        "name": "SETTLED",
+        "value": "SETTLED",
+        "zh": "已建单或已收款",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldRefusal",
+        "name": "HOLD_EXPIRED",
+        "value": "HOLD_EXPIRED",
+        "zh": "整张挂单过了时限，要重新挂",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldRefusal",
+        "name": "TAKEN",
+        "value": "TAKEN",
+        "zh": "此刻有另一次有效的认领：别人，或同一个人用另一个令牌领的",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldRefusal",
+        "name": "LEASE_EXPIRED",
+        "value": "LEASE_EXPIRED",
+        "zh": "这次认领已经不算数（租约到了或已放回），挂单在待取，可以再认领",
+        "module": "shop-core"
+      },
+      {
         "host": "PosHoldStatus",
         "name": "OPEN",
         "value": "OPEN",
@@ -60482,6 +60510,22 @@
       "module": "shop-core"
     },
     {
+      "host": "CancelReasons",
+      "name": "MAX",
+      "type": "int",
+      "value": "64",
+      "zh": "原样写进流水的入口：等于列宽",
+      "module": "shop-core"
+    },
+    {
+      "host": "CancelReasons",
+      "name": "MAX_WITH_PREFIX",
+      "type": "int",
+      "value": "50",
+      "zh": "会在前面加「平台代客取消：」「商家取消：」的入口：给前缀留出位置",
+      "module": "shop-core"
+    },
+    {
       "host": "InvoiceReadinessPolicy",
       "name": "FIELD_NAME",
       "type": "String",
@@ -60647,6 +60691,14 @@
       "type": "String",
       "value": "LegacyOrderStatusView.REFUNDED",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "PosHoldRefusal",
+      "name": "REASON",
+      "type": "String",
+      "value": "\"reason\"",
+      "zh": "响应 data 里的键",
       "module": "shop-core"
     },
     {

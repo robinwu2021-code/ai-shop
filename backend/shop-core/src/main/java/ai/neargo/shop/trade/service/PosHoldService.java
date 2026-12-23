@@ -3,13 +3,19 @@ package ai.neargo.shop.trade.service;
 import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
+import java.time.Instant;
 import java.util.List;
 
 public interface PosHoldService {
     record Counter(String entity, String store, String actor) {}
     record Item(String skuNo, int quantity, long unitPriceMinor) {}
     record Line(String skuNo, String title, int quantity, long unitPriceMinor) {}
-    record Ticket(String holdNo, String currency, long amountMinor, List<Line> lines, String status) {}
+    /**
+     * @param expiresAt      整张挂单的失效时刻
+     * @param leaseExpiresAt 当前认领的租约到期时刻；待取时为空
+     */
+    record Ticket(String holdNo, String currency, long amountMinor, List<Line> lines, String status,
+                  Instant expiresAt, Instant leaseExpiresAt) {}
     record Receipt(String storeOrderNo, String recordNo, long amountMinor) {}
     /** 某一次认领：{@code claimHash} 是令牌摘要。报价记着它，确认时据此认出还是不是同一次认领 */
     record Claim(String holdNo, String claimHash) {}
@@ -20,7 +26,7 @@ public interface PosHoldService {
     Ticket claim(Counter counter, String holdNo, String token);
     void release(Counter counter, String holdNo, String token);
 
-    /** 按报价结账用：核对是本人还在租约内的认领，给出行。只读，不改挂单；对不上回 {@code CONFLICT} */
+    /** 按报价结账用：核对是本人还在租约内的认领，给出行。只读，不改挂单；对不上回 {@code CONFLICT}，原因见 {@link PosHoldRefusal} */
     Claimed claimed(Counter counter, String holdNo, String token, String currency);
 
     /**

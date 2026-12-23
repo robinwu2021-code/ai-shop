@@ -50,8 +50,11 @@ class PosHoldSchemaMysqlTest {
             holds.insert(clerk, "H1", digest, "TWD", 100, "[]");
             holds.insert(clerk, "H1", digest, "TWD", 100, "[]");
             assertThat(db.queryForObject("SELECT COUNT(*) FROM ord_pos_hold", Integer.class)).isEqualTo(1);
-            assertThat(holds.find(cashier, "H1")).isEqualTo(
-                    new Row("H1", digest, "TWD", 100, "[]", PosHoldStatus.OPEN, null, null, null, null, 1, 0));
+            Row parked = holds.find(cashier, "H1");
+            assertThat(parked).isEqualTo(new Row("H1", digest, "TWD", 100, "[]", PosHoldStatus.OPEN, null, null, null,
+                    null, 1, 0, parked.expiresAtMs(), null));
+            // 到期时间由库换算成时间戳：会话时区不管是什么，都是 15 分钟后
+            assertThat(parked.expiresAtMs() - System.currentTimeMillis()).isBetween(14 * 60_000L, 15 * 60_000L + 5_000);
             assertThat(holds.find(new Counter("E1", "S2", "cashier"), "H1")).as("别的门店看不到").isNull();
             assertThat(holds.list(cashier)).extracting(Row::holdNo).containsExactly("H1");
 
@@ -59,6 +62,7 @@ class PosHoldSchemaMysqlTest {
             assertThat(holds.claim(cashier, "H1", first)).isEqualTo(1);
             assertThat(holds.lock(cashier, "H1")).extracting(Row::status, Row::cashierNo, Row::claimHash, Row::leased)
                     .containsExactly(PosHoldStatus.CLAIMED, "cashier", first, 1);
+            assertThat(holds.find(cashier, "H1").leaseEndMs() - System.currentTimeMillis()).isBetween(2 * 60_000L, 3 * 60_000L + 5_000);
             assertThat(holds.list(other)).isEmpty();
             assertThat(holds.list(cashier)).hasSize(1);
             assertThat(holds.claim(other, "H1", second)).isZero();
@@ -71,7 +75,7 @@ class PosHoldSchemaMysqlTest {
             assertThat(holds.claim(other, "H1", second)).isEqualTo(1);
             db.update("UPDATE ord_pos_hold SET lease_end = NOW(3) - INTERVAL 1 SECOND");
             assertThat(db.queryForObject("SELECT status FROM ord_pos_hold", String.class)).isEqualTo(PosHoldStatus.CLAIMED);
-            assertThat(holds.find(cashier, "H1").status()).isEqualTo(PosHoldStatus.OPEN);
+            assertThat(holds.find(cashier, "H1")).extracting(Row::status, Row::leaseEndMs).containsExactly(PosHoldStatus.OPEN, null);
             assertThat(holds.list(cashier)).hasSize(1);
             assertThat(holds.finish(other, "H1", second, "SO0", "R0")).isZero();
             assertThat(holds.claim(cashier, "H1", third)).isEqualTo(1);

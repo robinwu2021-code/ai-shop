@@ -191,7 +191,8 @@ class StoreOrderOneQuoteTest {
     private PosHoldMapper.Row heldCart() {
         return new PosHoldMapper.Row(HOLD, "digest", currency, 9900, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2400},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
-                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1);
+                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
+                0, 0L);
     }
 
     private static <T> ObjectProvider<T> none() {

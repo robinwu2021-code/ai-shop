@@ -206,7 +206,7 @@
             "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo,holdNo}；来自挂单时 lines[].heldUnitPriceMinor 是挂单时的单价"
           }
         },
-        "description": "行从哪来二选一：lines（端上送），或 hold（认领到的挂单，行由服务端取，按门店现价算）。认领对不上回 10409，用同一个 token 重新认领后再试。"
+        "description": "行从哪来二选一：lines（端上送），或 hold（认领到的挂单，行由服务端取，按门店现价算）。认领对不上回 10409，data.reason 说明原因（取值见 register.openapi.json 的 HoldRefusal）；LEASE_EXPIRED 时用同一个 token 重新认领后再试。"
       }
     },
     "/biz/store-order/quote/get": {
@@ -354,7 +354,7 @@
             "description": "StoreSaleView{storeOrderNo,clientOrderNo,status,currency,totalMinor,paidMinor,refundedMinor,invoiceTiming,lines[],invoiceReadiness,refunds[],orderKind,remark,deliveries[]}"
           }
         },
-        "description": "来自挂单的报价：同一事务把挂单标成已建单，一张挂单只成一张单；认领已失效回 10409，不收 replacesStoreOrderNo。"
+        "description": "来自挂单的报价：同一事务把挂单标成已建单，一张挂单只成一张单；认领已失效回 10409，data.reason 说明原因，不收 replacesStoreOrderNo。"
       }
     }
   }
