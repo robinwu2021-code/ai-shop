@@ -1677,7 +1677,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(denied.path("code").asInt()).isEqualTo(10409);
         assertThat(
                         sql.queryForObject(
-                                "SELECT signed_at FROM fnb_close_run WHERE close_no=?",
+                                "SELECT signed_at FROM " + ind("fnb_close_run") + " WHERE close_no=?",
                                 Object.class,
                                 preview.path("closeNo").asString()))
                 .isNull();

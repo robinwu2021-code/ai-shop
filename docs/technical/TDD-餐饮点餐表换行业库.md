@@ -85,7 +85,7 @@
 3. `SHOP_JOB_ENABLED=true` 时应用起不来：任务库的 `jobDataSource` 与模块数据源同名。单库也一样。
 4. `fnb_order_exception` 的部署脚本已有（`deploy/ume/food-tables/07-n_industry-order-exception.sql`），还没执行。
 5. 主库 4 张表归属未定（§2），结论与建表稿见 [09-审查单](../../deploy/ume/food-tables/09-审查单.md)，待审。
-6. 经营报表读的营业日 `fnb_business_day` 还在主库、没有建表稿，报表打开后三库会报缺表。归日结那批改。
+6. 经营报表读的营业日 `fnb_business_day` 已随日结归行业库；部署脚本 `deploy/ume/food-tables/10-n_industry-day-close.sql` 已有，还没执行。报表打开前也要先执行，不只是打开日结前。
 
 12-23 不绕过实跑：先付 13 条过 10，后付 11 条过 9。红的 5 条：线上付款确认 2 条（第 1 件）、上菜与外带核销各 1 条（第 2 件）、报表营业日 1 条（第 6 件）；
 另外必启任务 `industry-non-payment-recovery` 因第 2 件跑不成，其余 7 个都成功。
