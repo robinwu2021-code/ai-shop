@@ -12,7 +12,7 @@
 | AC1 | 47 个地址全部换成合规的，互不撞名，也不和现有接口撞名 | §2.1、§2.2 对照表；美业 Controller |
 | AC2 | 3 个带路径参数的改成 `GET 固定地址?编号=` | `MpServiceController`、`MpStoreController`、`MpWorkOrderController` |
 | AC3 | 只改地址：方法、请求体、返回体、判权、防重键都不变 | Controller 只动注解；取编号的 3 个另改参数来源 |
-| AC4 | 旧 Pocket 连新后端照常能用 | B 端 34 个旧地址进反向表 `biz-legacy-paths.tsv`，网关改写到新地址 |
+| AC4 | 旧 Pocket 连新后端照常能用 | B 端在调的 33 个旧地址进反向表 `biz-legacy-paths.tsv`，网关改写到新地址 |
 | AC5 | Pocket 只调新地址 | `feature/beauty`、`core/network` 与测试 |
 | AC6 | 命名闸门通过，基线里 `/x/beauty/` 一行不剩 | `known-url-naming.txt` 少 68 行，`known-id-paths.txt` 至少少 2 行 |
 
@@ -20,7 +20,7 @@
 
 ## §1 现状与影响面
 
-**谁在调。** B 端 34 个都只有 Pocket 在调；C 端 13 个没有任何端在调（H5 没有美业页面，运营端不调美业接口）。
+**谁在调。** B 端 34 个里 33 个只有 Pocket 在调，`GET service-submission` 没有端在调，旧地址不留；C 端 13 个没有任何端在调（H5 没有美业页面，运营端不调美业接口）。
 
 **按路径写的规则在哪，要不要跟着改。**
 
@@ -42,7 +42,7 @@
 
 ## §2 方案
 
-### 2.1 B 端对照（34 个，前缀都是 `/biz/x/beauty`，Pocket 在调）
+### 2.1 B 端对照（34 个，前缀都是 `/biz/x/beauty`）
 
 | # | 方法 | 旧地址 | 新地址 | 处理方法 |
 |---|---|---|---|---|
@@ -121,8 +121,8 @@
 
 | 组合 | 结果 |
 |---|---|
-| 旧 Pocket + 新后端 | 能用。34 个旧地址由网关改写到新地址 |
-| 新 Pocket + 旧后端 | **不能用**，这 34 个接口回 404。所以先换后端，再发 Pocket |
+| 旧 Pocket + 新后端 | 能用。33 个旧地址由网关改写到新地址 |
+| 新 Pocket + 旧后端 | **不能用**，这 33 个接口回 404。所以先换后端，再发 Pocket |
 | 新 Pocket 已发，后端退回旧包 | 同上，Pocket 也要一起退 |
 | C 端旧地址 | 直接没有，因为没有端在调 |
 
@@ -130,11 +130,11 @@
 
 **做法。** 新增 `gateway/biz-legacy-paths.tsv`，每行「方法、旧地址、新地址」，由现有的 `NoIdPathAliasFilter` 一起读，在认证之前改写。不在 Controller 里留两套注解：旧地址只在这一张表里，删兼容就是删行。不放进 `biz-noid-aliases.tsv`：那张表第 2 列是对外的正式地址，命名闸门按它判，放旧地址会一直算不合规。
 
-**什么时候删。** 新版 Pocket 发出、在用的门店都升级之后，删这 34 行。另开一件任务，不随这次做。
+**什么时候删。** 新版 Pocket 发出、在用的门店都升级之后，删这 33 行。另开一件任务，不随这次做。
 
 ### 2.4 契约变更
 
-- 端点：改名 47 个；B 端旧地址保留为改写，C 端旧地址不留。
+- 端点：改名 47 个；Pocket 在调的 33 个旧地址保留为改写，其余 14 个不留。
 - 库表、迁移脚本、权限码、词条、配置：没有。
 
 ### 2.5 模块设计
@@ -142,7 +142,7 @@
 | 动作 | 路径 | 说明 |
 |---|---|---|
 | 修改 | `beauty-web` 的 `api/biz` 13 个、`api/mp` 6 个 Controller | 换注解里的地址；3 个 C 端查询改取查询串 |
-| 新增 | `shop-gateway/…/gateway/biz-legacy-paths.tsv` | 34 行 |
+| 新增 | `shop-gateway/…/gateway/biz-legacy-paths.tsv` | 33 行 |
 | 修改 | `NoIdPathAliasConfiguration`、`NoIdPathAliasFilter` | 多读一张表；类注释写明两张表的分工 |
 | 修改 | `biz-noid-aliases.tsv` | 删 3 行 |
 | 修改 | 美业 `BeautyNoIdPathTest`、`BeautyBm04IngressTest`、`BeautyBookingIngressTest`、`BeautyBookingRoutesTest`、`BeautyPublicCatalogControllerTest`、`BeautyDefinitionControllerTest`、`BeautyPolicyControllerTest` | 跟着改地址 |
@@ -165,7 +165,7 @@
 
 | 日期 | 事项 |
 |---|---|
-| 12-23 | 用户定：7 个按编号查一条的接口这次一起补 `get`，B 端 6 个同样进反向表 |
+| 12-23 | 用户定：7 个按编号查一条的接口这次一起补 `get`，B 端在调的 5 个同样进反向表 |
 
 ## §5 对账三 · 实现 → 需求（测试）
 
