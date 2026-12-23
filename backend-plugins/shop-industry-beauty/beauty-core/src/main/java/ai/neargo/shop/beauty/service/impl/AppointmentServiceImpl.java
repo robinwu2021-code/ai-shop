@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
@@ -82,8 +83,8 @@ public final class AppointmentServiceImpl implements AppointmentService {
         access.merchant(entity, store, actor, true);
         AppointmentPersistence.require(store.equals(req.storeNo()));
         var scope = matching.scope(store); AppointmentPersistence.require(entity.equals(scope.entityNo()));
-        return preparations.save(matching.match(scope, false, req.items(), req.requestedAssignments(), null,
-                req.startAt()), req.customerRef(), req.guestNo(), null, 0);
+        return preparations.save(matching.match(scope, false, req.items(), req.requestedAssignments(),
+                req.requestedPersonnelNo(), req.startAt()), req.customerRef(), req.guestNo(), null, 0);
     }
     @Override
     public AppointmentPreviewVO previewMyAppointment(String user, PreviewMyAppointmentReq req) {
@@ -133,8 +134,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
     }
     /** 只读：预约挂着的门店订单（最近一代线上付送审行）；没有为 null。 */
     private AppointmentPaymentVO payment(BtyAppointment root) {
-        return storeSales == null ? null
-                : storeSales.payment(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo());
+        return payments(List.of(root)).get(root.getAppointmentNo());
+    }
+    private Map<String, AppointmentPaymentVO> payments(List<BtyAppointment> roots) {
+        return storeSales == null ? Map.of() : storeSales.payments(roots);
     }
     private StoreSaleCheckout.Prepay prepay(BtyAppointment root) {
         return storeSales == null ? null
@@ -152,7 +155,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
     /** 已付的预约单：H5 不能取消或改项目（规则 12），门店在 Pocket 退款；门店操作照常（退款由门店办）。 */
     private static void requireUnpaidForConsumer(StoreSaleCheckout.Prepay prepay) {
         if (prepay != null && prepay.paid() && SecurityUtils.requireUser().isConsumer()) {
-            throw BizException.of(ErrorCode.CONFLICT, StoreSaleCheckout.APPOINTMENT_PAID_CONTACT_STORE);
+            throw BeautyReasons.conflict(StoreSaleCheckout.APPOINTMENT_PAID_CONTACT_STORE);
         }
     }
     private AppointmentVO create(String preview, List<String> refs, String consent, String key, String request) {
@@ -288,7 +291,10 @@ public final class AppointmentServiceImpl implements AppointmentService {
     @Override
     public AppointmentDetailVO getAppointment(String entity, String store, String actor, String number) {
         var root = merchantRoot(entity, store, actor, number, false);
-        return detail(root, workOrders.committedWorkOrderNo(root));
+        var detail = detail(root, workOrders.committedWorkOrderNo(root));
+        return detail.payment() == null || access.canViewOrders(entity, store, actor) ? detail
+                : new AppointmentDetailVO(detail.appointment(), detail.items(), detail.assignments(),
+                        detail.availableActions(), detail.workOrderNo(), detail.payment().withoutAmounts());
     }
     @Override
     public MyAppointmentDetailVO getMyAppointment(String user, String number) {
@@ -330,7 +336,8 @@ public final class AppointmentServiceImpl implements AppointmentService {
                     : "current_revision > 0");
         }
         var page = page(query, q.page(), q.size());
-        return new PageData<>(page.getRecords().stream().map(this::summary).toList(), page.getTotal(),
+        return new PageData<>(page.getRecords().stream().map(root -> summary(root, revision(root.getCurrentRevision())))
+                .toList(), page.getTotal(),
                 page.getCurrent(), page.getSize());
     }
     @Override
@@ -340,8 +347,9 @@ public final class AppointmentServiceImpl implements AppointmentService {
         var page = page(query(q.from(), q.to(), q.status()).apply(mine.sql(), mine.params()),
                 q.page(),
                 q.size());
+        var payments = payments(page.getRecords());
         return new PageData<>(page.getRecords().stream().map(root -> new MyAppointmentVO(root.getAppointmentNo(),
-                root.getVersion(), root.getStatus(), null, null, payment(root))).toList(),
+                root.getVersion(), root.getStatus(), null, null, payments.get(root.getAppointmentNo()))).toList(),
                 page.getTotal(), page.getCurrent(), page.getSize());
     }
     private LambdaQueryWrapper<BtyAppointment> query(OffsetDateTime from, OffsetDateTime to, String status) {
@@ -358,10 +366,15 @@ public final class AppointmentServiceImpl implements AppointmentService {
         AppointmentPersistence.require(p > 0 && p <= 10000 && n > 0 && n <= 100);
         return db.read(() -> db.roots.selectPage(new Page<>(p, n), query));
     }
-    private AppointmentSummaryVO summary(BtyAppointment root) {
+    /** 没排定过的预约修订号是 0，对外给空。 */
+    private static Long revision(Long current) {
+        return current == null || current == 0 ? null : current;
+    }
+    private AppointmentSummaryVO summary(BtyAppointment root) { return summary(root, db.currentRevision(root)); }
+    private static AppointmentSummaryVO summary(BtyAppointment root, Long revision) {
         return new AppointmentSummaryVO(root.getAppointmentNo(), root.getStoreNo(), root.getVersion(), root.getStatus(),
                 root.getStartAt().atOffset(ZoneOffset.UTC), root.getEndAt().atOffset(ZoneOffset.UTC),
-                db.currentRevision(root));
+                revision);
     }
     private BtyAppointment merchantRoot(String entity, String store, String actor, String number, boolean write) {
         // 权限只查一次；按主体+门店取单，别的门店的预约与不存在的一样回 404

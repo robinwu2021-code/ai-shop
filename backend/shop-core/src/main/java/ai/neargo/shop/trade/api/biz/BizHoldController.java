@@ -70,6 +70,7 @@ public class BizHoldController {
         holds.release(counter(), body.holdNo(), body.token());
     }
 
+    /** 旧路：只收现金、带不了优惠。新接的认领后带挂单试算（{@link BizStoreOrderQuoteController}），再走普通收款 */
     @PreAuthorize("@apiActionGuard.check()")
     @PostMapping("/biz/register/hold-payments")
     public Receipt pay(@Valid @RequestBody Cash body) {

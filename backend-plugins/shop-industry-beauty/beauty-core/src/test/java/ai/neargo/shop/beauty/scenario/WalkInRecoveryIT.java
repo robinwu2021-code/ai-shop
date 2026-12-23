@@ -100,11 +100,12 @@ class WalkInRecoveryIT extends ReceptionFixture {
         return new Stuck((String) row.get("operation_no"), (String) row.get("appointment_no"));
     }
     /** 散客接待停在「已受理、方案已冻结、还没建预约」：建预约单时整笔回滚。 */
-    String receivedOnly(AssertableApplicationContext c, String key) {
+    String receivedOnly(AssertableApplicationContext c, String key) { return receivedOnly(c, key, walkIn()); }
+    String receivedOnly(AssertableApplicationContext c, String key, ReceiveWalkInReq req) {
         sql.execute("CREATE TRIGGER fail_root BEFORE INSERT ON bty_appointment FOR EACH ROW "
                 + "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='controlled root rollback'");
         try {
-            assertThatThrownBy(() -> c.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", walkIn(), key))
+            assertThatThrownBy(() -> c.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", req, key))
                     .isInstanceOf(RuntimeException.class);
         } finally { sql.execute("DROP TRIGGER fail_root"); }
         var row = sql.queryForMap("SELECT operation_no, phase FROM bty_reception_operation ORDER BY id DESC LIMIT 1");
@@ -644,6 +645,21 @@ class WalkInRecoveryIT extends ReceptionFixture {
                     start.plusSeconds(1));
             assertThatThrownBy(() -> c.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", offGrid, "GRID"))
                     .isInstanceOf(BizException.class);
+        });
+    }
+    /** 店里标明的顾客指定：一次办成的、断了再恢复的都写到预约项目上；没标明的留空。 */
+    @Test void walkInRecordsWhomTheCustomerAskedForEvenAfterRecovery() {
+        business().run(c -> {
+            login(LoginUser.merchant("A", "operator"));
+            var asked = new ReceiveWalkInReq("S", walkIn().customerRef(), null, walkIn().items(), List.of(), start, "P2");
+            String operationNo = receivedOnly(c, "ASKED", asked);
+            assertThat(c.getBean(ServiceOperationRecoveryService.class).recoverOperation("E", "S", "A", operationNo)
+                    .state()).isEqualTo("SUCCEEDED");
+            c.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", new ReceiveWalkInReq("S",
+                    walkIn().customerRef(), null, walkIn().items(), List.of(), start.plusHours(1), "P1"), "DIRECT");
+            c.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", walkIn(start.plusHours(2)), "PLAIN");
+            assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item ORDER BY id",
+                    String.class)).containsExactly("P2", "P1", null);
         });
     }
     @Test void expiredSelectedPlanRequiresRescheduleWithoutRematching() {

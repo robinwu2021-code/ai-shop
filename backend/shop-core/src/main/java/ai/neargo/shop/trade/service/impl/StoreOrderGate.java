@@ -12,7 +12,7 @@ public final class StoreOrderGate {
     private StoreOrderGate() {}
 
     /**
-     * SQL 片段：零售自己的门店订单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，只供历史单读取与退款）。
+     * SQL 片段：零售自己的门店订单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，收到结清为止）。
      * 旧单只认 {@code pay_stage='NONE'} 的（合并支付单是 WAIT_PAY 起步）；更早的合并支付单是 WAIT_OFFLINE_PAY
      * （投影成 {@code pay_stage='OFFLINE'}），从来不走这里。
      */
@@ -26,17 +26,28 @@ public final class StoreOrderGate {
     public static final String INDUSTRY_PREPAY = "(caller IN ('" + String.join("','", StoreOrderIndustryPolicy.callers())
             + "') AND admission_kind = 'LEGACY_FUNDED' AND order_kind = 'NORMAL')";
 
-    /** 到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单，加旧人工收款单 —— 停收之前出的码还可能到账，钱不能丢 */
+    /** 到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单、旧人工收款单 */
     public static final String ATTACHABLE = "(" + COLLECTABLE + " OR " + INDUSTRY_PREPAY + ")";
 
-    /**
-     * 能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单与餐饮先付单
-     * （TDD-餐饮付款后退菜退款：批准退菜后由行业端口按菜退）。其余行业先付单的退款走行业售后。
-     */
-    public static final String REFUNDABLE = "(" + COLLECTABLE + " OR (" + INDUSTRY_PREPAY + " AND (caller = '"
-            + StoreOrderValues.Caller.FOOD + "' OR fulfillment = '" + Fulfillments.STORE_VERIFY + "')))";
+    /** 更早的旧柜台单（合并支付单 WAIT_OFFLINE_PAY 起步）也认出来：它不能收款，入口要明确拒绝，不能当成不认识的单号把钱记成无主的 */
+    public static final String COUNTER_KNOWN = "(" + ATTACHABLE + " OR admission_kind = '"
+            + StoreOrderValues.Admission.MANUAL_OFFLINE + "')";
 
-    /** 旧柜台结帐建的人工收款单：只供历史单读取、退款，不再收款、不再转已付（ADR-072） */
+    /**
+     * 能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单，以及策略表里
+     * 先付单一律可退的行业（TDD-餐饮付款后退菜退款：批准退菜后由行业端口按菜退）。其余行业先付单的退款走行业售后。
+     */
+    public static final String REFUNDABLE = "(" + COLLECTABLE + " OR (" + INDUSTRY_PREPAY + " AND (caller IN ('"
+            + String.join("','", StoreOrderIndustryPolicy.prepayRefundableCallers()) + "') OR fulfillment = '" + Fulfillments.STORE_VERIFY + "')))";
+
+    /**
+     * 退款流水能记上去的单：店员能退的（{@link #REFUNDABLE}），加上售后替它退的线上单与行业单。
+     * 只用在退款结果落帐；店员能不能发起退款仍看 {@link #REFUNDABLE}。
+     */
+    static final String REFUND_RECORDABLE = "(" + REFUNDABLE + " OR admission_kind = '"
+            + StoreOrderValues.Admission.LEGACY_FUNDED + "')";
+
+    /** 旧柜台结帐建的人工收款单（ADR-072）：不再新建，已有的照常收款、退款、取消到结清 */
     public static boolean historicalManual(OrdSubOrder sub) {
         return StoreOrderValues.Admission.MANUAL_OFFLINE.equals(sub.getAdmissionKind());
     }
@@ -70,15 +81,20 @@ public final class StoreOrderGate {
                         || Fulfillments.STORE_VERIFY.equals(sub.getFulfillment()));
     }
 
-    /** 能新收钱（出码、付款链接、指定终端、现金、分帐）的单：门店零售单加行业先付单。旧人工收款单不再收新钱 */
+    /** 能新收钱（出码、付款链接、指定终端、现金、分帐）的单，与 {@link #ATTACHABLE} 同一条件 */
     public static boolean counter(OrdSubOrder sub) {
-        return StoreOrderServiceImpl.STORE_SALE.equals(sub.getAdmissionKind()) || industryPrepay(sub);
+        return collectable(sub) || industryPrepay(sub);
+    }
+
+    /** 门店订单的库存锁在哪个单号下：旧柜台结帐按合并支付单号锁，其余按门店订单号 */
+    static String stockRef(OrdSubOrder sub) {
+        return historicalManual(sub) ? sub.getPayGroupNo() : sub.getStoreOrderNo();
     }
 
     /**
-     * 退完由结算服务归还库存的只有零售：行业单建单时没锁核心库存；旧人工收款单按原单归还，见结算服务
+     * 退完由结算服务归还库存的：零售单，以及随单卖零售商品的行业单（归还哪几行看策略表）；旧人工收款单有收款记录的按记录归还，见结算服务
      */
     static boolean restoresCoreStock(OrdSubOrder sub) {
-        return !StoreOrderIndustryPolicy.industry(sub.getCaller());
+        return StoreOrderIndustryPolicy.coreStock(sub.getCaller());
     }
 }

@@ -22,6 +22,11 @@ public class BtyWorkOrder extends BaseEntity {
     public static final List<String> WORKING = List.of(OPEN, IN_SERVICE);
     /** 同上，供注解 SQL 用：{@code status IN (${@...BtyWorkOrder@WORKING_SQL})}。 */
     public static final String WORKING_SQL = "'" + OPEN + "','" + IN_SERVICE + "'";
+    /** 还能加商品、出账：没关单、没作废。 */
+    public boolean billable() {
+        return WORKING.contains(status) || SERVICE_FINISHED.equals(status);
+    }
+
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 工单号。 */
@@ -55,8 +60,10 @@ public class BtyWorkOrder extends BaseEntity {
     private Long appointmentArrangementRevision;
     /** 开单冻结的服务范围（JSON）。 */
     private String frozenScope;
-    /** 最近一次关单的幂等键摘要：同键重放按它核对。 */
+    /** 随单买的商品（JSON，见 {@code WorkOrderGoods}）；没有为空。 */
+    private String goods;
+    /** 最近一次改工单（撤单撤项、改商品、关单）的幂等键摘要：同键重放按它核对。 */
     private String actionKeyHash;
-    /** 最近一次关单的参数摘要。 */
+    /** 最近一次改工单的参数摘要。 */
     private String actionHash;
 }

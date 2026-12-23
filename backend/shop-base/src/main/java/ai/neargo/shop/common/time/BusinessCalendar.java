@@ -11,8 +11,9 @@ import java.time.ZoneOffset;
 /**
  * 业务日历：全系统唯一的业务时区（{@code shop.business-zone}，固定 UTC 偏移，默认 {@code +08:00}）。
  * 「业务今天」「某时刻落在哪个业务日」「某业务日从 UTC 几点开始」都从这里取，不要再各自写死时区或用 JVM 默认时区。
- * 库里的 {@code LocalDateTime} 按 UTC 存，所以边界同时给 {@link Instant} 与 UTC {@link LocalDateTime} 两种。
- * 见 docs/technical/TDD-统一业务时区.md。
+ * 库里的 {@code LocalDateTime} 有的按 UTC 存、有的按写入它的 JVM 的时区存，所以边界两种都给，见 {@link DayRange}。
+ * 门店有自己的时区时用 {@link #in} 换过去，算法还是这一份。
+ * 见 docs/technical/TDD-统一业务时区.md、docs/technical/TDD-汇总切日不随时区变.md。
  */
 public final class BusinessCalendar {
 
@@ -26,8 +27,10 @@ public final class BusinessCalendar {
     private static volatile BusinessCalendar current =
             new BusinessCalendar(ZoneOffset.of(DEFAULT_ZONE), Clock.systemUTC());
 
-    private final ZoneOffset zone;
+    private final ZoneId zone;
     private final Clock clock;
+    /** 「按 JVM 时区存」的列实际用的时区；空 = 当前 JVM 的默认时区 */
+    private final ZoneId storage;
 
     /**
      * 进程内生效的业务日历。启动时 {@link BusinessZoneEnvironment} 按配置装好；没起 Spring 的单测里是默认 +08:00。
@@ -41,9 +44,20 @@ public final class BusinessCalendar {
         current = calendar;
     }
 
-    public BusinessCalendar(ZoneOffset zone, Clock clock) {
+    public BusinessCalendar(ZoneId zone, Clock clock) {
+        this(zone, clock, null);
+    }
+
+    /** @param storage 「按 JVM 时区存」的列用的时区，测试里显式给，不用改进程的默认时区 */
+    public BusinessCalendar(ZoneId zone, Clock clock, ZoneId storage) {
         this.zone = zone;
         this.clock = clock;
+        this.storage = storage;
+    }
+
+    /** 同一套算法换成另一个时区（门店所在市场的时区） */
+    public BusinessCalendar in(ZoneId other) {
+        return new BusinessCalendar(other, clock, storage);
     }
 
     /** 按配置值建；只接受固定偏移（{@code +08:00}、{@code UTC+8}、{@code GMT+05:30}），地区名（如 Asia/Taipei）启动即拒绝 */
@@ -65,8 +79,23 @@ public final class BusinessCalendar {
         throw new IllegalArgumentException(PROPERTY + " 只接受固定 UTC 偏移（如 +08:00、UTC+8），不接受地区名：" + text);
     }
 
-    public ZoneOffset zone() {
+    public ZoneId zone() {
         return zone;
+    }
+
+    private ZoneId storage() {
+        return storage == null ? ZoneId.systemDefault() : storage;
+    }
+
+    /** {@code from} 到 {@code to}（都含当天，空 = 今天）对应的时刻。先后顺序由调用方判 */
+    public DayRange range(LocalDate from, LocalDate to) {
+        // 只读一次时钟：跨零点时两头不会落在不同的「今天」
+        LocalDate today = today();
+        LocalDate first = from == null ? today : from;
+        LocalDate last = to == null ? today : to;
+        LocalDate next = last.plusDays(1);
+        return new DayRange(first, last, startUtc(first), startUtc(next), dayStartLocal(first), dayStartLocal(next),
+                startMillis(first), startMillis(next));
     }
 
     /** 业务今天 */
@@ -76,7 +105,7 @@ public final class BusinessCalendar {
 
     /** 这一时刻属于哪个业务日 */
     public LocalDate dateOf(Instant at) {
-        return at.atOffset(zone).toLocalDate();
+        return at.atZone(zone).toLocalDate();
     }
 
     /** 毫秒时间戳属于哪个业务日 */
@@ -94,7 +123,7 @@ public final class BusinessCalendar {
      * 那些列按 JVM 时区存（81 容器是 UTC），所以不能拿 {@code day.atStartOfDay()} 去比。
      */
     public LocalDateTime dayStartLocal(LocalDate day) {
-        return LocalDateTime.ofInstant(startOf(day), ZoneId.systemDefault());
+        return LocalDateTime.ofInstant(startOf(day), storage());
     }
 
     /** 业务今天零点的毫秒时间戳 */
@@ -109,7 +138,7 @@ public final class BusinessCalendar {
 
     /** 按 JVM 时区写进库的 DATETIME 属于哪个业务日 */
     public LocalDate dateOfLocal(LocalDateTime jvmLocal) {
-        return dateOf(jvmLocal.atZone(ZoneId.systemDefault()).toInstant());
+        return dateOf(jvmLocal.atZone(storage()).toInstant());
     }
 
     /** 库里按 UTC 存的时间属于哪个业务日 */
@@ -119,7 +148,7 @@ public final class BusinessCalendar {
 
     /** 业务日开始的时刻；按日查用半开区间 [startOf(d), startOf(d + 1)) */
     public Instant startOf(LocalDate day) {
-        return day.atStartOfDay().toInstant(zone);
+        return day.atStartOfDay(zone).toInstant();
     }
 
     /** 业务日开始时刻的 UTC 本地时间，直接与库里的 UTC 列比较 */

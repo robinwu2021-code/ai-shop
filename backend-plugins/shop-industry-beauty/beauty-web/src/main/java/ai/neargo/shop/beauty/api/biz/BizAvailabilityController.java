@@ -35,7 +35,7 @@ public class BizAvailabilityController {
     }
 
     /** queryAvailability retains the approved public contract and delegates business authorization. */
-    @PostMapping("/queries")
+    @PostMapping("/list")
     public AvailabilityVO queryAvailability(@Valid @RequestBody AvailabilityQuery query, @RequestHeader(value =
             BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);

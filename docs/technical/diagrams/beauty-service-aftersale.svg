@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14">
+  <title>美业服务单售后的进度</title>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
+  <rect width="960" height="430" fill="#ffffff"/>
+  <g fill="#0f172a" font-size="16" font-weight="600"><text x="30" y="32">一项服务做完或提前结束之后</text></g>
+  <g stroke="#475569" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <path d="M190 185H258"/><path d="M400 165C440 165 440 100 488 100"/><path d="M400 205C440 205 440 290 488 290"/>
+    <path d="M330 215V348"/><path d="M640 100H728"/><path d="M560 130V178"/><path d="M640 200C690 200 690 120 728 112"/>
+    <path d="M530 178V132"/><path d="M640 290H728"/>
+  </g>
+  <g stroke="#94a3b8" fill="#f8fafc">
+    <rect x="30" y="155" width="160" height="60" rx="8"/>
+    <rect x="260" y="155" width="140" height="60" rx="8" fill="#fef3c7"/>
+    <rect x="260" y="350" width="140" height="50" rx="8"/>
+    <rect x="490" y="70" width="150" height="60" rx="8" fill="#dbeafe"/>
+    <rect x="490" y="180" width="150" height="50" rx="8" fill="#fee2e2"/>
+    <rect x="490" y="260" width="150" height="60" rx="8" fill="#dbeafe"/>
+    <rect x="730" y="70" width="140" height="60" rx="8" fill="#dcfce7"/>
+    <rect x="730" y="260" width="140" height="60" rx="8" fill="#dcfce7"/>
+  </g>
+  <g text-anchor="middle" fill="#0f172a">
+    <text x="110" y="181">申请</text><text x="110" y="201" font-size="12" fill="#475569">原因、照片、金额</text>
+    <text x="330" y="181">APPLIED 已申请</text><text x="330" y="201" font-size="12" fill="#475569">结果看 sys_approval</text>
+    <text x="330" y="380">CLOSED 没批准</text>
+    <text x="565" y="96">REFUNDING 退款中</text><text x="565" y="116" font-size="12" fill="#475569">调零售统一退款</text>
+    <text x="565" y="210">REFUND_FAILED</text>
+    <text x="565" y="286">REDO_PENDING</text><text x="565" y="306" font-size="12" fill="#475569">待补做</text>
+    <text x="800" y="105">REFUNDED 已退</text><text x="800" y="286">REDO_DONE</text><text x="800" y="306" font-size="12" fill="#475569">已补做</text>
+  </g>
+  <g fill="#475569" font-size="12">
+    <text x="416" y="128" text-anchor="end">批准退款</text><text x="416" y="262" text-anchor="end">批准补做</text>
+    <text x="338" y="290">没批</text><text x="572" y="160">没退成</text><text x="518" y="160" text-anchor="end">重试</text>
+    <text x="684" y="92" text-anchor="middle">退成</text><text x="700" y="186">重试时查到已退成</text><text x="684" y="282" text-anchor="middle">店员点</text>
+    <text x="30" y="240">申请人自己能处理售后的，</text><text x="30" y="258">提交即批准</text>
+  </g>
+</svg>

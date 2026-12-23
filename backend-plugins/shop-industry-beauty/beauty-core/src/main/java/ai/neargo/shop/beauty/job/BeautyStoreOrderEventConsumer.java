@@ -1,8 +1,10 @@
 package ai.neargo.shop.beauty.job;
 
+import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.event.PayloadOutboxConsumer;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Set;
@@ -21,10 +23,12 @@ public class BeautyStoreOrderEventConsumer extends PayloadOutboxConsumer {
     private static final Set<String> TYPES = Set.of(STORE_ORDER_PAID, STORE_ORDER_CANCELLED, STORE_ORDER_REFUNDED);
 
     private final StoreSaleCheckout checkout;
+    private final BeautyNotices notices;
     private final ObjectMapper json;
 
-    public BeautyStoreOrderEventConsumer(StoreSaleCheckout checkout, ObjectMapper json) {
+    public BeautyStoreOrderEventConsumer(StoreSaleCheckout checkout, BeautyNotices notices, ObjectMapper json) {
         this.checkout = checkout;
+        this.notices = notices;
         this.json = json;
     }
 
@@ -40,11 +44,25 @@ public class BeautyStoreOrderEventConsumer extends PayloadOutboxConsumer {
         if (!StoreSaleCheckout.CALLER.equals(payload.path("caller").asString(null))) return;
         String entity = payload.path("entityNo").asString(null);
         String storeOrder = payload.path("storeOrderNo").asString(null);
+        notify(eventType, entity, storeOrder, payload);
         switch (eventType) {
             case STORE_ORDER_PAID -> checkout.onPaid(entity, storeOrder, payload.path("payAmount").asLong());
             case STORE_ORDER_CANCELLED -> checkout.onCancelled(entity, storeOrder);
             case STORE_ORDER_REFUNDED -> checkout.onRefunded(entity, storeOrder, payload.path("full").asBoolean());
             default -> { }
+        }
+    }
+
+    /** 收款、退款结果告诉顾客：钱已经动了，与美业这边记没记成无关。 */
+    private void notify(String eventType, String entity, String storeOrder, JsonNode payload) {
+        String store = payload.path("storeNo").asString(null);
+        String user = payload.path("userNo").asString(null);
+        String currency = payload.path("currency").asString(null);
+        if (STORE_ORDER_PAID.equals(eventType) && payload.path("payAmount").asLong() > 0) {
+            notices.paid(entity, store, storeOrder, user, currency, payload.path("payAmount").asLong());
+        } else if (STORE_ORDER_REFUNDED.equals(eventType) && payload.path("refundMinor").asLong() > 0) {
+            notices.refunded(entity, store, storeOrder, user, currency, payload.path("refundMinor").asLong(),
+                    payload.path("refundNo").asString(null));
         }
     }
 }

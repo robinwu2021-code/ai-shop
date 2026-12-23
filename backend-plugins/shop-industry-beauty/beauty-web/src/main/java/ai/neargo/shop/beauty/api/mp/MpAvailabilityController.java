@@ -30,7 +30,7 @@ public class MpAvailabilityController {
     }
 
     /** queryPublicAvailability retains the approved public contract and delegates business authorization. */
-    @PostMapping("/queries")
+    @PostMapping("/list")
     public PublicAvailabilityVO queryPublicAvailability(@Valid @RequestBody PublicAvailabilityQuery query) {
         return appointmentAvailabilityService.getObject().queryPublicAvailability(query);
     }

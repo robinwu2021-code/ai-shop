@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-const storeNo='ST-BM03',items=[{skuNo:'BM03-SKU',qty:1}],biz='/biz/x/beauty/appointments',mp='/mp/x/beauty/appointments';
+const storeNo='ST-BM03',items=[{skuNo:'BM03-SKU',qty:1}],biz='/biz/x/beauty/appointment',mp='/mp/x/beauty/appointment';
 const iso=ms=>new Date(ms).toISOString();
 const tomorrow=()=>Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),new Date().getUTCDate()+1);
 const count=(sql,table)=>Number(sql('SELECT COUNT(*) FROM '+table));
 export async function setupBusiness({request,url,token,state,privateOnly=false}){
  const now=iso(Date.now()-60000);
- await request(url,'/biz/x/beauty/store-policies/versions',{token,key:'BM03-POLICY',body:{expectedRevision:0,validFrom:now,policy:{bookingAheadDays:30,cancelRule:{freeCancelBeforeMinutes:0,allowCustomerCancel:true},allowedModes:['PREPAID_SINGLE']}}});
- await request(url,'/biz/x/beauty/service-definitions/versions',{token,key:'BM03-DEF',body:{skuNo:'BM03-SKU',expectedRevision:0,duration:{minutes:60,bufferBeforeMin:0,bufferAfterMin:0},requirements:[{roleCode:'TECH',resourceType:'STAFF',skillGoodsNo:'BM03-G',qty:1,sequenceNo:0,offsetMin:0,durationMin:60,selectionRule:'ANY_QUALIFIED'}],notes:[]}});
+ await request(url,'/biz/x/beauty/store-policy/publish',{token,key:'BM03-POLICY',body:{expectedRevision:0,validFrom:now,policy:{bookingAheadDays:30,cancelRule:{freeCancelBeforeMinutes:0,allowCustomerCancel:true},allowedModes:['PREPAID_SINGLE']}}});
+ await request(url,'/biz/x/beauty/service-definition/publish',{token,key:'BM03-DEF',body:{skuNo:'BM03-SKU',expectedRevision:0,duration:{minutes:60,bufferBeforeMin:0,bufferAfterMin:0},requirements:[{roleCode:'TECH',resourceType:'STAFF',skillGoodsNo:'BM03-G',qty:1,sequenceNo:0,offsetMin:0,durationMin:60,selectionRule:'ANY_QUALIFIED'}],notes:[]}});
  if(privateOnly)return state;
  await request(url,'/biz/store-sales-catalog/versions',{token,key:'BM03-CATALOG',body:{expectedRevision:0,validFrom:now,timezone:'UTC',groups:[{key:'SERVICE',title:'服务',position:0,visible:true}],entries:[{skuNo:'BM03-SKU',groupKey:'SERVICE',position:0,visible:true,salesMode:'UNRESTRICTED',windows:[]}]}});
  const person=await request(url,'/biz/personnel',{token,key:'BM03-PERSON',body:{displayName:'BM03技师',assignment:{expectedRevision:0,storeNo,validFrom:iso(Date.now()-86400000),validTo:iso(Date.now()+60*86400000),publicVisible:true,sortOrder:0,positions:['TECHNICIAN'],skills:[{goodsNo:'BM03-G',skuNo:'BM03-SKU'}]}}});
@@ -23,45 +23,45 @@ export async function setupBusiness({request,url,token,state,privateOnly=false})
  return {...person,managers,role:role.roleCode};
 }
 async function preview({request,url,token,startAt,consumer=false,state}){
- return request(url,(consumer?mp:biz)+'/previews',{token,body:{storeNo,items,startAt,...(consumer?{requestedPersonnelNo:state?.personnelNo}: {})}});
+ return request(url,(consumer?mp:biz)+'/preview',{token,body:{storeNo,items,startAt,...(consumer?{requestedPersonnelNo:state?.personnelNo}: {})}});
 }
 async function create(ctx,startAt,key,consumer=false){const p=await preview({...ctx,startAt,consumer});
- const body={previewNo:p.previewNo,sourceRefs:[]};const value=await ctx.request(ctx.url,consumer?mp:biz,{token:ctx.token,body,key});return {value,body,preview:p};}
+ const body={previewNo:p.previewNo,sourceRefs:[]};const value=await ctx.request(ctx.url,(consumer?mp:biz)+'/create',{token:ctx.token,body,key});return {value,body,preview:p};}
 export async function lifecycle(ctx){
  const {request,url,token,login,sql,state,label}=ctx;
  const start=tomorrow()+10*3600000;
  const availability={storeNo,items,from:iso(start),to:iso(start+15*60000)};
- const a=await request(url,'/biz/x/beauty/availability/queries',{token,body:{...availability,requestedPersonnelNo:state.personnelNo}});
+ const a=await request(url,'/biz/x/beauty/availability/list',{token,body:{...availability,requestedPersonnelNo:state.personnelNo}});
  assert(a.candidates.length>0);
- const pub=await request(url,'/mp/x/beauty/availability/queries',{body:availability});assert(pub.candidates.length>0);
+ const pub=await request(url,'/mp/x/beauty/availability/list',{body:availability});assert(pub.candidates.length>0);
  const consumer=await login(url,'19700000003',true),stranger=await login(url,'19700000006',true);
  const c=await create({...ctx,token:consumer},iso(start+6*3600000),label+'-C',true);
  assert.equal(c.value.status,'CONFIRMED');assert.equal(c.value.operationState,'SUCCEEDED');
  const holds=(ctx.ownerSql??sql)("SELECT h.hold_no,h.status FROM mch_booking_hold h JOIN mch_booking_owner o ON o.owner_no=h.owner_no WHERE o.source_no='"+c.value.appointmentNo+"'");
  assert(holds.endsWith('\tCONFIRMED'),'actual owner hold confirms real reservation');
  const eventsBefore=count(sql,'sys_outbox');
- assert.deepEqual(await request(url,mp,{token:consumer,body:c.body,key:label+'-C'}),c.value);
+ assert.deepEqual(await request(url,mp+'/create',{token:consumer,body:c.body,key:label+'-C'}),c.value);
  assert.equal(count(sql,'sys_outbox'),eventsBefore,'stable replay must not emit duplicate source events');
- const mine=await request(url,mp,{token:consumer});assert(mine.records.some(r=>r.appointmentNo===c.value.appointmentNo));
- await request(url,mp+'/'+c.value.appointmentNo,{token:consumer});
- await request(url,mp+'/'+c.value.appointmentNo,{token:stranger,errorCode:10403});
- await request(url,mp+'/'+c.value.appointmentNo+'/cancellations',{token:consumer,key:label+'-C-cancel',body:{expectedRevision:c.value.revision,reason:'customer cancellation'}});
+ const mine=await request(url,mp+'/list',{token:consumer});assert(mine.records.some(r=>r.appointmentNo===c.value.appointmentNo));
+ await request(url,mp+'/get?appointmentNo='+c.value.appointmentNo,{token:consumer});
+ await request(url,mp+'/get?appointmentNo='+c.value.appointmentNo,{token:stranger,errorCode:10403});
+ await request(url,mp+'/cancel',{token:consumer,key:label+'-C-cancel',body:{appointmentNo:c.value.appointmentNo,expectedRevision:c.value.revision,reason:'customer cancellation'}});
  const b=await create(ctx,iso(start),label+'-B');assert.equal(b.value.status,'CONFIRMED');
- const path=biz+'/'+b.value.appointmentNo;
- const list=await request(url,biz,{token});assert(list.records.some(r=>r.appointmentNo===b.value.appointmentNo));
+ const path=biz+'/get?appointmentNo='+b.value.appointmentNo;
+ const list=await request(url,biz+'/list',{token});assert(list.records.some(r=>r.appointmentNo===b.value.appointmentNo));
  const before=await request(url,path,{token});assert.equal(before.appointment.status,'CONFIRMED');
- const overlap=await request(url,path+'/changes/previews',{token,body:{expectedRevision:b.value.revision,items,startAt:iso(start+15*60000),assignments:[]}});
- const changed=await request(url,path+'/changes',{token,key:label+'-overlap',body:{previewNo:overlap.previewNo,expectedRevision:b.value.revision,reason:'overlapping replacement'}});
+ const overlap=await request(url,biz+'/change/preview',{token,body:{appointmentNo:b.value.appointmentNo,expectedRevision:b.value.revision,items,startAt:iso(start+15*60000),assignments:[]}});
+ const changed=await request(url,biz+'/change/create',{token,key:label+'-overlap',body:{appointmentNo:b.value.appointmentNo,previewNo:overlap.previewNo,expectedRevision:b.value.revision,reason:'overlapping replacement'}});
  assert.equal(changed.operationState,'SUCCEEDED');
  const preserved=await request(url,path,{token});assert.equal(Date.parse(preserved.appointment.startAt),start+15*60000);
- const conflictPreview=await request(url,path+'/changes/previews',{token,body:{expectedRevision:changed.revision,items,startAt:iso(start+2*3600000),assignments:[]}});
+ const conflictPreview=await request(url,biz+'/change/preview',{token,body:{appointmentNo:b.value.appointmentNo,expectedRevision:changed.revision,items,startAt:iso(start+2*3600000),assignments:[]}});
  const blocker=await create(ctx,iso(start+2*3600000),label+'-blocker');assert.equal(blocker.value.status,'CONFIRMED');
- const rejected=await request(url,path+'/changes',{token,key:label+'-conflict',body:{previewNo:conflictPreview.previewNo,expectedRevision:changed.revision,reason:'capacity conflict'}});
+ const rejected=await request(url,biz+'/change/create',{token,key:label+'-conflict',body:{appointmentNo:b.value.appointmentNo,previewNo:conflictPreview.previewNo,expectedRevision:changed.revision,reason:'capacity conflict'}});
  assert.equal(rejected.operationState,'REJECTED');
  const retained=await request(url,path,{token});assert.equal(retained.appointment.startAt,preserved.appointment.startAt);
  assert.deepEqual(retained.assignments,preserved.assignments);
- await request(url,path+'/cancellations',{token,key:label+'-cancel',body:{expectedRevision:retained.appointment.revision,reason:'module cancellation'}});
- await request(url,biz+'/'+blocker.value.appointmentNo+'/cancellations',{token,key:label+'-blocker-cancel',body:{expectedRevision:blocker.value.revision,reason:'module cancellation'}});
+ await request(url,biz+'/cancel',{token,key:label+'-cancel',body:{appointmentNo:b.value.appointmentNo,expectedRevision:retained.appointment.revision,reason:'module cancellation'}});
+ await request(url,biz+'/cancel',{token,key:label+'-blocker-cancel',body:{appointmentNo:blocker.value.appointmentNo,expectedRevision:blocker.value.revision,reason:'module cancellation'}});
  const terminal=await request(url,path,{token});assert.equal(terminal.appointment.status,'CANCELLED');
  const noShowStart=Math.ceil((Date.now()+45000)/300000)*300000;
  let noShow;
@@ -83,14 +83,14 @@ export async function recoveryCases(ctx){
  assert.equal(sql("SELECT COUNT(*) FROM bty_appointment_operation WHERE receipt IS NULL AND state='PENDING'"),'1');
  await restartServer();
  await request(url,'/biz/staff/'+state.managers[0]+'/store',{token,body:{storeNo,role:state.role,granted:false}});
- await request(url,biz,{token:m1,body:pending.body,key:'lost-accept',errorCode:10403});
- const recovered=await request(url,'/biz/x/beauty/operations/'+pending.value.operationNo+'/recoveries',{token:m2,method:'POST'});
+ await request(url,biz+'/create',{token:m1,body:pending.body,key:'lost-accept',errorCode:10403});
+ const recovered=await request(url,'/biz/x/beauty/operation/resume',{token:m2,body:{operationNo:pending.value.operationNo}});
  assert.equal(recovered.state,'SUCCEEDED');
  const same=platformProxy.events.filter(e=>e.path.endsWith('/accept')&&e.body.request.key===dropped.body.request.key);
  assert(same.length>=2);assert(same.every(e=>e.response.binding.commandNo===dropped.response.binding.commandNo));
- const recoveredRoot=await request(url,biz+'/'+pending.value.appointmentNo,{token});
+ const recoveredRoot=await request(url,biz+'/get?appointmentNo='+pending.value.appointmentNo,{token});
  assert.equal(recoveredRoot.appointment.status,'CONFIRMED');
- await request(url,biz+'/'+pending.value.appointmentNo+'/cancellations',{token,key:'recovered-cancel',body:{expectedRevision:recoveredRoot.appointment.revision,reason:'cleanup'}});
+ await request(url,biz+'/cancel',{token,key:'recovered-cancel',body:{appointmentNo:pending.value.appointmentNo,expectedRevision:recoveredRoot.appointment.revision,reason:'cleanup'}});
  // Execute CONFIRM on the actual owner, discard its response, then hide only follow-up queries.
  let confirmNo;
  platformProxy.dropOnce(e=>{if(e.path==='/internal/resource-booking/execute'&&e.response?.binding?.action==='CONFIRM'){
@@ -114,8 +114,8 @@ export async function recoveryCases(ctx){
  assert(jobRecords.includes('CRON\tSUCCESS\t200\tbm03-module-gate'));
  assert(Number(sql("SELECT COUNT(*) FROM sys_outbox WHERE event_type='BEAUTY_APPOINTMENT_OPERATION_COMPLETED' AND status='ARCHIVED'"))>0);
  while(Date.now()<=state.noShowStart)await pause(Math.min(1000,state.noShowStart-Date.now()+20));
- const noShow=await request(url,biz+'/'+state.noShow.appointmentNo+'/no-shows',{token,key:'actual-no-show',body:{expectedRevision:state.noShow.revision,reason:'customer did not arrive'}});
- assert.equal((await request(url,biz+'/'+state.noShow.appointmentNo,{token})).appointment.status,'NO_SHOW');
+ const noShow=await request(url,biz+'/no-show/create',{token,key:'actual-no-show',body:{appointmentNo:state.noShow.appointmentNo,expectedRevision:state.noShow.revision,reason:'customer did not arrive'}});
+ assert.equal((await request(url,biz+'/get?appointmentNo='+state.noShow.appointmentNo,{token})).appointment.status,'NO_SHOW');
  platformProxy.block(e=>e.path==='/internal/resource-booking/execute');
  const outagePending=await create(ctx,iso(start+3*3600000),'source-outage');
  assert.equal(outagePending.value.operationState,'PENDING');

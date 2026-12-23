@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.BusinessTraceVO;
 import ai.neargo.shop.beauty.dto.CurrencyBillVO;
@@ -42,9 +43,11 @@ import java.util.TreeMap;
  */
 public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
     /** 零售门店订单来源还没付清（含还在建单）：账单不完整（TDD-美业结账改走零售门店订单 AC8）。 */
-    static final String SOURCE_UNPAID = "SOURCE_UNPAID";
+    static final String SOURCE_UNPAID = BeautyReasons.SOURCE_UNPAID;
+    /** 有随单买的商品还没出账。 */
+    static final String UNBILLED_GOODS = BeautyReasons.UNBILLED_GOODS;
     /** 来源的所有者读不到（零售不可用、查无此单）：金额未知，不当作零。 */
-    static final String SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE";
+    static final String SOURCE_UNAVAILABLE = BeautyReasons.SOURCE_UNAVAILABLE;
     /** 零售门店订单来源的金额口径：钱的真相在零售那张门店订单。 */
     static final String RETAIL_STORE_ORDER = "RETAIL_STORE_ORDER";
     /** 零售读不到时按「暂不可用」显示、不打断整张账单的错误码；其余照常抛出。 */
@@ -124,14 +127,18 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
             }
             var blockers = new ArrayList<String>();
             if (!unchanged) {
-                blockers.add("LOCAL_SNAPSHOT_CHANGED");
+                blockers.add(BeautyReasons.LOCAL_SNAPSHOT_CHANGED);
             }
             if (manifest.root().tasks().stream()
                     .anyMatch(task -> TaskBindingState.unbound(task, manifest.bindings()))) {
-                blockers.add("UNBOUND_TASKS");
+                blockers.add(BeautyReasons.UNBOUND_TASKS);
+            }
+            if (!WorkOrderGoods.unbilled(WorkOrderGoods.stated(db, manifest.root().order(), manifest.submissions()))
+                    .isEmpty()) {
+                blockers.add(UNBILLED_GOODS);
             }
             if (sources.isEmpty()) {
-                blockers.add("NO_SOURCE");
+                blockers.add(BeautyReasons.NO_SOURCE);
             }
             // 绑在旧准入上的任务没有对应来源，金额未知：账单不完整
             boolean unknownBinding =
@@ -146,16 +153,17 @@ public final class WorkOrderBillServiceImpl implements WorkOrderBillService {
                             && !unknownBinding
                             && sources.stream().allMatch(SourceBillVO::complete);
             if (unknownBinding || sources.stream().anyMatch(source -> !source.complete())) {
-                blockers.add("SOURCE_INCOMPLETE");
+                blockers.add(BeautyReasons.SOURCE_INCOMPLETE);
             }
             if (sources.stream()
                     .anyMatch(source -> source.blockingReasons().contains(SOURCE_UNPAID))) {
                 blockers.add(SOURCE_UNPAID);
             }
-            var totals = currencies(sources, unchanged && !unknownBinding && !blockers.contains("UNBOUND_TASKS"));
+            var totals = currencies(sources, unchanged && !unknownBinding && !blockers.contains(BeautyReasons.UNBOUND_TASKS)
+                    && !blockers.contains(UNBILLED_GOODS));
             if (totals.stream().anyMatch(total -> !total.complete())) {
                 complete = false;
-                blockers.add("CURRENCY_AGGREGATE_INCOMPLETE");
+                blockers.add(BeautyReasons.CURRENCY_AGGREGATE_INCOMPLETE);
             }
             return new WorkOrderBillVO(
                     workOrder,

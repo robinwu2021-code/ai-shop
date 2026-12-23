@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
  *
  * <p>开关 {@code shop.order.online-pay.unified}：
  * <ul>
- *   <li>{@code false}（默认，旧口径）：商城 {@code MALL_ORDER}、餐饮 {@code FOOD_CHECK}；</li>
+ *   <li>{@code false}（默认，旧口径）：见 {@link PaymentPort#legacyBizType}；</li>
  *   <li>{@code true}：一律 {@code PAY_GROUP}（调用方单号是合并支付单号），事件发到 near-pay 的 STORE_ORDER 目的地。
  *       打开前 near-pay 要配好 {@code near-pay.results.destinations.STORE_ORDER.*}，否则投递记 BLOCKED。</li>
  * </ul>
@@ -39,12 +39,7 @@ public class OnlinePaymentService {
 
     /** 线上单的业务类型 */
     public String bizType(boolean industry) {
-        if (unified) return PaymentPort.PAY_GROUP;
-        return industry ? PaymentPort.FOOD_CHECK : PaymentPort.MALL_ORDER;
-    }
-
-    static String legacyBizType(boolean industry) {
-        return industry ? PaymentPort.FOOD_CHECK : PaymentPort.MALL_ORDER;
+        return unified ? PaymentPort.PAY_GROUP : PaymentPort.legacyBizType(industry);
     }
 
     /**
@@ -85,7 +80,7 @@ public class OnlinePaymentService {
     void close(PaymentPort port, String payGroupNo, boolean industry, String reason) {
         String current = bizType(industry);
         PaymentPort.PaymentHandle closed = port.closePayment(current, payGroupNo, reason);
-        String legacy = legacyBizType(industry);
+        String legacy = PaymentPort.legacyBizType(industry);
         if (closed == null && !legacy.equals(current)) port.closePayment(legacy, payGroupNo, reason);
     }
 
@@ -97,7 +92,7 @@ public class OnlinePaymentService {
                                            String operatorNo, String reason) {
         PaymentPort port = ports.getIfAvailable();
         if (port == null) return null;
-        String current = bizType(industry), legacy = legacyBizType(industry);
+        String current = bizType(industry), legacy = PaymentPort.legacyBizType(industry);
         String owner = current.equals(legacy) || port.queryPayment(current, payOrderNo) != null ? current : legacy;
         return refundLate(owner, payOrderNo, amountMinor, outRefundNo, operatorNo, reason);
     }

@@ -31,6 +31,21 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
     int insertLeg(String executionNo, String storeOrderNo, String kind, String sourceNo, String currency,
                   long amountMinor, String payOrderNo, String inputHash, String operator, long nextAttemptAt);
 
+    /** 这次退款是替哪张售后退的 */
+    @Update("UPDATE ord_refund_obligation SET after_sale_no=#{afterSaleNo}"
+            + " WHERE tenant_no='MAIN' AND execution_no=#{executionNo} AND deleted=0")
+    int linkAfterSale(String executionNo, String afterSaleNo);
+
+    /** 售后要退、订单上却没有够退的收款：留一笔失败的，售后上看得到原因，也能再退 */
+    @Insert("""
+            INSERT INTO ord_refund_obligation(tenant_no,execution_no,store_order_no,kind,source_no,currency,amount_minor,
+                state,error_code,created_by,finished_at)
+            VALUES('MAIN',#{executionNo},#{storeOrderNo},'COLLECT',#{afterSaleNo},#{currency},#{amountMinor},
+                'FAILED',#{errorCode},#{operator},#{now})
+            """)
+    int insertRefused(String executionNo, String storeOrderNo, String afterSaleNo, String currency, long amountMinor,
+                      String errorCode, String operator, long now);
+
     /** 以前付出的钱刚好够这次要退的份数，不用再付：留一行金额 0 的记录，退哪几行照样挂在它上面 */
     @Insert("""
             INSERT INTO ord_refund_obligation(tenant_no,execution_no,store_order_no,kind,source_no,currency,amount_minor,
@@ -78,7 +93,7 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
     @Select("""
             SELECT o.id,o.execution_no,o.store_order_no,o.kind,o.source_no,o.currency,o.amount_minor,
                 o.payload_json AS pay_order_no,o.state,o.authority_proof,o.error_code,o.input_hash,
-                p.method,p.pay_channel,p.source AS pay_source,t.status AS terminal_status
+                o.created_by AS operator_no,p.method,p.pay_channel,p.source AS pay_source,t.status AS terminal_status
             FROM ord_refund_obligation o
             LEFT JOIN ord_payment p ON p.tenant_no='MAIN' AND p.record_no=o.source_no
             LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN' AND t.refund_attempt_no=o.authority_proof

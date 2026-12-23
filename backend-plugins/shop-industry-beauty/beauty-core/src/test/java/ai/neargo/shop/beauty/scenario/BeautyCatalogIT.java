@@ -55,7 +55,10 @@ class BeautyCatalogIT {
     }
 
     @AfterEach
-    void clear() { SecurityContextHolder.clearContext(); }
+    void clear() {
+        SecurityContextHolder.clearContext();
+        fixture.dropDatabases();
+    }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
     private ApplicationContextRunner runner() {

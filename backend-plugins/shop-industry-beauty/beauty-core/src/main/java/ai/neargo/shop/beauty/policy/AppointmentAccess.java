@@ -43,6 +43,15 @@ public final class AppointmentAccess {
     public boolean canManage(String entity, String store, String actor) {
         return allowed(current(actor), entity, store, BizPerms.BOOKING_MANAGE);
     }
+    /** 有没有本店的某条权限；只核、不拒绝。 */
+    public boolean can(String entity, String store, String actor, String permission) {
+        return allowed(current(actor), entity, store, permission);
+    }
+
+    /** 能不能看本店订单与金额（{@link BizPerms#ORDER_VIEW}）；看不了的只是不给金额。 */
+    public boolean canViewOrders(String entity, String store, String actor) {
+        return allowed(current(actor), entity, store, BizPerms.ORDER_VIEW);
+    }
     public void root(BtyAppointment root, boolean write) {
         if (root == null) { throw BizException.of(ErrorCode.NOT_FOUND); }
         var user = SecurityUtils.requireUser();

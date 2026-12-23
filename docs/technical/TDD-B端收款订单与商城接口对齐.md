@@ -37,7 +37,7 @@
 | AC | 需求 | 落点 |
 |---|---|---|
 | B1 | 零售商品订单列表：只列本店零售订单，按状态筛选，付款与履约两个标签（R01） | `GET /biz/order` 加 `caller=RETAIL` 过滤 |
-| B2 | 零售订单完整详情：顾客（会员、电话、地址、备注）、商品明细、金额明细（折扣、运费、应付、实付、币种）、付款列表（方式、金额、支付订单号，可跳收款详情）、履约时间线、发票、订单号与来源、操作记录（R02） | 新 `GET /biz/order/{subOrderNo}/full` → `MerchantOrderFullVO{order: OrderVO, currency, remark, customer, source, payments[], operations[], invoice}`；`OrderVO.amount.currency` 改取主单币种 |
+| B2 | 零售订单完整详情：顾客（会员、电话、地址、备注）、商品明细、金额明细（折扣、运费、应付、实付、币种）、付款列表（方式、金额、支付订单号，可跳收款详情）、履约时间线、发票、订单号与来源、操作记录（R02） | 新 `GET /biz/order/{subOrderNo}/full` → `MerchantOrderFullVO{order: OrderVO, currency, remark, customer, source, payments[], operations[], invoice, deliveries[]}`；`OrderVO.amount.currency` 改取主单币种 |
 | B3 | 发货、售后、同意退款（R03–R05） | 复用 `/biz/order/{no}/ship*`、`/biz/after-sale/*` |
 | B4 | 餐饮点餐列表与桌台订单完整详情（含逐道菜状态、退菜划线、服务费、分开付、操作记录）（F01–F07） | **分期**：插件有 check / batch / kitchen / settlement，但没有带金额的汇总视图，也没有 B 端结账、现金、分开付接口（§1） |
 | B5 | 美业预约列表与完整服务单（执行人、加项、储值抵扣、业绩）（B01–B05） | **分期**：插件声明 `OUT_OF_SERVICE`，业绩与储值抵扣未实现（§1） |

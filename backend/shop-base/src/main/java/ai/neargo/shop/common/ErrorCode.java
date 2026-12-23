@@ -396,6 +396,15 @@ public enum ErrorCode {
     CHECKOUT_RECEIPT_EVIDENCE_INVALID(20022, "err.trade.checkout_receipt_evidence_invalid"),
     CHECKOUT_PAYMENT_PARAMS_UNAVAILABLE(20023, "err.trade.checkout_payment_params_unavailable"),
     MANAGED_SERVICE_COMPLETION_BLOCKED(20018, "err.trade.managed_service_completion_blocked"),
+    /**
+     * 这种商品没人能交付，不许卖（TDD-付清后按商品种类交接 §2.5）。回显商品名。
+     * 不复用「已下架」：商品确实在架，说它下架了，商家会反复去上架。
+     */
+    GOODS_KIND_NOT_SELLABLE(20037, "err.trade.goods_kind_not_sellable"),
+    /** 本店把这件商品临时停售了（TDD-限量与临时停售）。回显商品名；商品仍在架，不要混成「已下架」。 */
+    GOODS_SALE_PAUSED(20038, "err.trade.goods_sale_paused"),
+    /** 本店给这件商品设的限量不够这一单。回显商品名与剩余数。 */
+    GOODS_SALE_LIMIT_SHORT(20039, "err.trade.goods_sale_limit_short"),
     /** 门店零售单（TDD-统一订单与开票资料）：当前状态不允许这个动作（已付款 / 已取消的单不能取消）。 */
     STORE_ORDER_STATE_INVALID(20024, "err.trade.store_order_state_invalid"),
     /** 门店零售单的明细加整单调整后合计小于 0。 */
@@ -418,7 +427,10 @@ public enum ErrorCode {
     STORE_ORDER_COLLECTION_IN_PROGRESS(20035, "err.trade.store_order_collection_in_progress"),
     /** 指定终端收款：支付服务拒绝这台终端（不存在、不属本店、已停用或币别不符）。 */
     STORE_ORDER_TERMINAL_UNAVAILABLE(20033, "err.trade.store_order_terminal_unavailable"),
-    /** 订单改造 C6：取消时这张单还有收款码 / 付款链接作废不了（付款结果未定）或已收了钱还没入帐，稍后再取消。 */
+    /**
+     * 不能取消：门店正在为这张单收款，或已经收到了款。店员取消时是收款码 / 付款链接作废不了（付款结果未定，或收了钱还没入帐，
+     * 订单改造 C6）；买家、平台取消时是行业先付单有收款没了结，或已收了部分款（TDD-取消未付单关支付单 §7）。
+     */
     STORE_ORDER_COLLECTION_PENDING(20034, "err.trade.store_order_collection_pending"),
     /** 这笔付款属于门店订单：要在订单里退款，订单、付款记录和发票才一致（订单领域 N7） */
     STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),

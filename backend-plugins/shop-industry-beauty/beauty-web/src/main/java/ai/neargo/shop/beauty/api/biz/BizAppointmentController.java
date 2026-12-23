@@ -62,7 +62,7 @@ public class BizAppointmentController {
     }
 
     /** previewAppointment retains the approved public contract and delegates business authorization. */
-    @PostMapping("/appointments/previews")
+    @PostMapping("/appointment/preview")
     public AppointmentPreviewVO previewAppointment(@Valid @RequestBody PreviewAppointmentReq req,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
@@ -71,7 +71,7 @@ public class BizAppointmentController {
     }
 
     /** createAppointment retains the approved public contract and delegates business authorization. */
-    @PostMapping("/appointments")
+    @PostMapping("/appointment/create")
     public AppointmentVO createAppointment(@Valid @RequestBody CreateAppointmentReq req,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
@@ -81,7 +81,7 @@ public class BizAppointmentController {
     }
 
     /** listAppointments retains the approved public contract and delegates business authorization. */
-    @GetMapping("/appointments")
+    @GetMapping("/appointment/list")
     public PageData<AppointmentSummaryVO> listAppointments(@Valid @ModelAttribute AppointmentQuery query,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
@@ -89,8 +89,8 @@ public class BizAppointmentController {
                 BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), query);
     }
 
-    /** 预约详情：{@code GET /appointment?appointmentNo=}。 */
-    @GetMapping("/appointment")
+    /** 预约详情：{@code GET /appointment/get?appointmentNo=}。 */
+    @GetMapping("/appointment/get")
     public AppointmentDetailVO getAppointment(@RequestParam @NotBlank @Size(max = 32) String appointmentNo,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         BookingStoreScope.require(directories, requestedStore);
@@ -99,7 +99,7 @@ public class BizAppointmentController {
     }
 
     /** 改约试算：body {@code {appointmentNo, …}}。 */
-    @PostMapping("/appointment/changes/previews")
+    @PostMapping("/appointment/change/preview")
     public AppointmentChangePreviewVO previewAppointmentChange(
             @Valid @RequestBody AppointmentTarget<PreviewAppointmentChangeReq> req,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
@@ -107,7 +107,7 @@ public class BizAppointmentController {
     }
 
     /** 改约：body {@code {appointmentNo, previewNo, expectedRevision, …}}。 */
-    @PostMapping("/appointment/changes")
+    @PostMapping("/appointment/change/create")
     public AppointmentVO changeAppointment(@Valid @RequestBody AppointmentTarget<ChangeAppointmentReq> req,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
@@ -115,7 +115,7 @@ public class BizAppointmentController {
     }
 
     /** 取消：body {@code {appointmentNo, expectedRevision, reason}}。 */
-    @PostMapping("/appointment/cancellations")
+    @PostMapping("/appointment/cancel")
     public CancellationVO cancelAppointment(@Valid @RequestBody AppointmentTarget<CancelAppointmentReq> req,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
@@ -123,7 +123,7 @@ public class BizAppointmentController {
     }
 
     /** 爽约：body {@code {appointmentNo, expectedRevision, reason, evidenceRef?}}。 */
-    @PostMapping("/appointment/no-shows")
+    @PostMapping("/appointment/no-show/create")
     public NoShowVO recordNoShow(@Valid @RequestBody AppointmentTarget<RecordNoShowReq> req,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
@@ -131,7 +131,7 @@ public class BizAppointmentController {
     }
 
     /** 由预约开工单：body {@code {appointmentNo, expectedRevision, assignments?, startAt?}}。 */
-    @PostMapping("/appointment/work-orders")
+    @PostMapping("/work-order/create")
     public WorkOrderVO openWorkOrderFromAppointment(
             @Valid @RequestBody AppointmentTarget<OpenAppointmentWorkOrderReq> req,
             @RequestHeader("Idempotency-Key") @Size(max = 128)

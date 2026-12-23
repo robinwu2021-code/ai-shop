@@ -68,14 +68,14 @@ try{
  const auth=await request(host.url,'/biz/auth/login',{body:{grantType:'PASSWORD',principal:'19700000001',credential:'admin123',agreed:true}});
  const token=auth.token;assert(token,'real merchant authentication must issue token');
  const policy={expectedRevision:0,validFrom:'2026-10-20T00:00:00Z',policy:{bookingAheadDays:30,cancelRule:{freeCancelBeforeMinutes:60,allowCustomerCancel:true},allowedModes:['PREPAID_SINGLE']}};
- const first=await request(host.url,'/biz/x/beauty/store-policies/versions',{token,body:policy,key:'BM01-POLICY'});
- assert.deepEqual(await request(host.url,'/biz/x/beauty/store-policies/versions',{token,body:policy,key:'BM01-POLICY'}),first);
+ const first=await request(host.url,'/biz/x/beauty/store-policy/publish',{token,body:policy,key:'BM01-POLICY'});
+ assert.deepEqual(await request(host.url,'/biz/x/beauty/store-policy/publish',{token,body:policy,key:'BM01-POLICY'}),first);
  const definition={skuNo:'BM01-SKU',expectedRevision:0,duration:{minutes:60,bufferBeforeMin:5,bufferAfterMin:10},requirements:[{roleCode:'TECH',resourceType:'STAFF',skillGoodsNo:'BM01-G',qty:1,sequenceNo:0,offsetMin:0,durationMin:60,selectionRule:'ANY_QUALIFIED'}],notes:['请提前到店']};
- await request(host.url,'/biz/x/beauty/service-definitions/versions',{token,body:definition,key:'BM01-DEF'});
- const view=await request(host.url,'/mp/x/beauty/services/BM01-SKU?storeNo=ST-M-BM01');
+ await request(host.url,'/biz/x/beauty/service-definition/publish',{token,body:definition,key:'BM01-DEF'});
+ const view=await request(host.url,'/mp/x/beauty/service/get?skuNo=BM01-SKU&storeNo=ST-M-BM01');
  assert.equal(view.title,'护理项目');assert.equal(view.priceMinor,9900);assert.deepEqual(view.notes,['请提前到店']);
  assert(!('entityNo'in view)&&!('requirements'in view));
- await request(host.url,'/biz/x/beauty/service-definitions/versions',{body:definition,key:'ANON',expected:401});
+ await request(host.url,'/biz/x/beauty/service-definition/publish',{body:definition,key:'ANON',expected:401});
  console.log('Real authenticated publish and anonymous service lookup passed.');
  const catalog={expectedRevision:0,validFrom:'2026-10-20T00:00:00Z',timezone:'Asia/Shanghai',
  groups:[{key:'FACE',title:'面部护理',position:0,visible:true}],entries:[{skuNo:'BM01-SKU',groupKey:'FACE',position:0,
@@ -83,10 +83,10 @@ try{
  const published=await request(host.url,'/biz/store-sales-catalog/versions',{token,body:catalog,key:'BM01-CATALOG'});
  assert.equal(published.effectiveRevision,1);
  assert.deepEqual(await request(host.url,'/biz/store-sales-catalog/versions',{token,body:catalog,key:'BM01-CATALOG'}),published);
- const windowed=await request(host.url,'/mp/x/beauty/services/BM01-SKU?storeNo=ST-M-BM01');
+ const windowed=await request(host.url,'/mp/x/beauty/service/get?skuNo=BM01-SKU&storeNo=ST-M-BM01');
  assert.equal(windowed.sales.salesMode,'WINDOWED');assert.equal(windowed.sales.windows[0].endMin,1);
  const nowLocal=new Date(Date.now()+8*3600*1000);assert.equal(windowed.sales.saleableNow,nowLocal.getUTCHours()===0&&nowLocal.getUTCMinutes()===0);
- const publicStore=await request(host.url,'/mp/x/beauty/stores/ST-M-BM01');
+ const publicStore=await request(host.url,'/mp/x/beauty/store/get?storeNo=ST-M-BM01');
  assert.deepEqual(publicStore.catalog.groups.map(g=>g.key),['FACE']);assert(!('entries' in publicStore.catalog));
  await request(host.url,'/biz/store-sales-catalog/versions',{body:catalog,key:'ANON-CATALOG',expected:401});
  await request(host.url,'/biz/store-sales-catalog',{token,headers:{'X-Store-No':'FOREIGN'},errorCode:10403});
@@ -96,8 +96,8 @@ try{
  assert.equal(sql("SELECT COUNT(*) FROM sys_idempotent WHERE idem_key='STALE'"),'0');
  const hidden={...catalog,expectedRevision:1,groups:[{...catalog.groups[0],visible:false}]};
  await request(host.url,'/biz/store-sales-catalog/versions',{token,body:hidden,key:'HIDDEN'});
- await request(host.url,'/mp/x/beauty/services/BM01-SKU?storeNo=ST-M-BM01',{errorCode:10404});
- assert.equal((await request(host.url,'/mp/x/beauty/stores/ST-M-BM01')).catalog.groups.length,0);
+ await request(host.url,'/mp/x/beauty/service/get?skuNo=BM01-SKU&storeNo=ST-M-BM01',{errorCode:10404});
+ assert.equal((await request(host.url,'/mp/x/beauty/store/get?storeNo=ST-M-BM01')).catalog.groups.length,0);
  // Restore by publishing a new immutable version; the old row is never updated in place.
  const restored=await request(host.url,'/biz/store-sales-catalog/versions',{token,body:{...catalog,expectedRevision:2},key:'RESTORE'});
  assert.equal(restored.effectiveRevision,3);
@@ -109,7 +109,7 @@ try{
  {token,body:{skuNo:'BM01-SKU',price:12900,originPrice:null}});
  assert.equal(sql("SELECT price FROM prd_sku WHERE sku_no='BM01-SKU'"),'9900');
  assert.equal(sql("SELECT price FROM prd_store_price WHERE store_no='ST-M-BM01' AND sku_no='BM01-SKU'"),'12900');
- assert.equal((await request(host.url,'/mp/x/beauty/services/BM01-SKU?storeNo=ST-M-BM01')).priceMinor,12900);
+ assert.equal((await request(host.url,'/mp/x/beauty/service/get?skuNo=BM01-SKU&storeNo=ST-M-BM01')).priceMinor,12900);
  sql("UPDATE prd_store_goods SET on_sale=0 WHERE goods_no='BM01-G'");
  assert.deepEqual(await request(host.url,'/biz/store-sales-catalog/versions',{token,body:catalog,key:'BM01-CATALOG'}),published);
  await request(host.url,'/biz/store-sales-catalog/versions',
@@ -123,7 +123,7 @@ try{
  const restarted=await startJar('embedded-restarted',process.env.BEAUTY_EMBEDDED_JAR ?? 'backend/shop-app/target/shop-app-0.1.0-SNAPSHOT.jar',
  ['--spring.profiles.active=api','--shop.beauty.deployment=embedded','--shop.seed.enabled=false',
  '--shop.inventory.enabled=false','--shop.auth.token-store=memory','--shop.pay.deployment=standalone']);
- assert.equal((await request(restarted.url,'/mp/x/beauty/services/BM01-SKU?storeNo=ST-M-BM01')).priceMinor,12900);
+ assert.equal((await request(restarted.url,'/mp/x/beauty/service/get?skuNo=BM01-SKU&storeNo=ST-M-BM01')).priceMinor,12900);
  assert.equal(sql('SELECT version FROM bty_flyway_history WHERE success=1 AND version IS NOT NULL'),history);
  if(bm02){const auth=await request(restarted.url,'/biz/auth/login',{body:{grantType:'PASSWORD',principal:'19700000001',credential:'admin123',agreed:true}});
  await bm02.restart({request,url:restarted.url,token:auth.token,state:bm02state});}
@@ -137,18 +137,18 @@ try{
  const standalone=await startJar('standalone-host',process.env.BEAUTY_STANDALONE_HOST_JAR,
  ['--spring.profiles.active=api','--shop.beauty.deployment=standalone','--shop.services.targets.BEAUTY='+server.url,
  '--shop.seed.enabled=false','--shop.inventory.enabled=false','--shop.auth.token-store=memory','--shop.pay.deployment=standalone']);
- assert.equal((await request(standalone.url,'/mp/x/beauty/services/BM01-SKU?storeNo=ST-M-BM01')).priceMinor,12900);
+ assert.equal((await request(standalone.url,'/mp/x/beauty/service/get?skuNo=BM01-SKU&storeNo=ST-M-BM01')).priceMinor,12900);
  const remoteAuth=await request(standalone.url,'/biz/auth/login',{body:{grantType:'PASSWORD',principal:'19700000001',credential:'admin123',agreed:true}});
  if(bm02){await bm02.restart({request,url:standalone.url,token:remoteAuth.token,state:bm02state});
  bm02.probe({root,dir,dbPort,secret,platform:restarted.url,state:bm02state,sql});}
  const policy2={...policy,expectedRevision:1,policy:{...policy.policy,bookingAheadDays:40}};
- await request(standalone.url,'/biz/x/beauty/store-policies/versions',{token:remoteAuth.token,body:policy2,key:'REMOTE-POLICY'});
- assert.equal((await request(standalone.url,'/mp/x/beauty/stores/ST-M-BM01')).policy.bookingAheadDays,40);
+ await request(standalone.url,'/biz/x/beauty/store-policy/publish',{token:remoteAuth.token,body:policy2,key:'REMOTE-POLICY'});
+ assert.equal((await request(standalone.url,'/mp/x/beauty/store/get?storeNo=ST-M-BM01')).policy.bookingAheadDays,40);
  const serviceReadiness=await fetch(server.url+'/actuator/health/readiness');
  assert.equal(serviceReadiness.status,503,'standalone overall business readiness remains gated');
  await stop(server);
  // Existing data remains, but a failed remote owner must never turn into a success/default catalog.
- const outage=await fetch(standalone.url+'/mp/x/beauty/stores/ST-M-BM01');
+ const outage=await fetch(standalone.url+'/mp/x/beauty/store/get?storeNo=ST-M-BM01');
  const failure=await outage.json();assert(outage.status>=400||failure.code!==0,'remote outage must fail closed');
  const readiness=await fetch(restarted.url+'/actuator/health/readiness');
  const readinessStatus=readiness.status;assert([200,503].includes(readinessStatus));
@@ -158,7 +158,7 @@ try{
  const retail=await startJar('default-retail',process.env.BEAUTY_DEFAULT_RETAIL_JAR,
  ['--spring.profiles.active=api','--shop.beauty.enabled=false','--shop.seed.enabled=false',
  '--shop.inventory.enabled=false','--shop.auth.token-store=memory','--shop.pay.deployment=standalone']);
- const absent=await fetch(retail.url+'/mp/x/beauty/stores/ST-M-BM01');
+ const absent=await fetch(retail.url+'/mp/x/beauty/store/get?storeNo=ST-M-BM01');
  assert.equal(absent.status,404,'default retail artifact must not expose beauty routes');
  const retailAuth=await request(retail.url,'/biz/auth/login',{body:{grantType:'PASSWORD',principal:'19700000001',credential:'admin123',agreed:true}});
  assert.equal((await request(retail.url,'/biz/store-sales-catalog',{token:retailAuth.token})).effectiveRevision,3);

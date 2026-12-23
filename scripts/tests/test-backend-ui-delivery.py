@@ -57,7 +57,7 @@ class DeferredBackendDeliveryTest(unittest.TestCase):
 class PluginEvidenceTest(unittest.TestCase):
     def test_beauty_android_evidence_uses_real_mappings(self):
         routes = module.backend(module.ROOT / 'backend-plugins/shop-industry-beauty/beauty-web/src/main')
-        self.assertIn(('GET', '/biz/x/beauty/work-order/my-tasks'), routes)
-        self.assertNotIn(('POST', '/biz/x/beauty/work-order/my-tasks'), routes)
+        self.assertIn(('GET', '/biz/x/beauty/service-task/mine'), routes)
+        self.assertNotIn(('POST', '/biz/x/beauty/service-task/mine'), routes)
 
 if __name__ == '__main__': unittest.main()

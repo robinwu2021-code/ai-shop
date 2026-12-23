@@ -626,6 +626,12 @@ class BizEndpointPermTest {
                     put("/biz/sku-identity/barcode/primary/update", BizPerms.GOODS);
                     // 按码找商品：收银、商品、库存三种岗位有其一即可（canAnyBiz），这里登记收银那个
                     put("/biz/sku-identity/lookup", BizPerms.ORDER_CREATE);
+                    // 临时停售与限量：改的是商品能不能卖，判 GOODS；看的人还有库存与收银，有其一即可，这里登记商品那个
+                    put("/biz/sale-restriction/list", BizPerms.GOODS);
+                    put("/biz/sale-restriction/pause/update", BizPerms.GOODS);
+                    put("/biz/sale-restriction/pause/cancel", BizPerms.GOODS);
+                    put("/biz/sale-restriction/limit/update", BizPerms.GOODS);
+                    put("/biz/sale-restriction/limit/cancel", BizPerms.GOODS);
                     put("/biz/my-spec-dims/{dimNo}/rename", BizPerms.GOODS);
                     put("/biz/my-spec-dims/{dimNo}/archive", BizPerms.GOODS);
                     // 标准品搜索（TDD-标准品库）：建品链路的一环，与规格模板同一档 ——

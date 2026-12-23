@@ -38,8 +38,8 @@ public class BizServiceController {
         this.services = services;
         this.stores = stores;
     }
-    /** 服务项目详情：{@code GET /biz/x/beauty/service?skuNo=&storeNo=}。 */
-    @GetMapping("/biz/x/beauty/service")
+    /** 服务项目详情：{@code GET /biz/x/beauty/service/get?skuNo=&storeNo=}。 */
+    @GetMapping("/biz/x/beauty/service/get")
     @PreAuthorize("@perm.canBiz('biz:store')")
     public ServiceDetailVO getService(@RequestParam @NotBlank @Size(max = 32) String skuNo,
             @Valid @ModelAttribute ServiceDetailQuery query,

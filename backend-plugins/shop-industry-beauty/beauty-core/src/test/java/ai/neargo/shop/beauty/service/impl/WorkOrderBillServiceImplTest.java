@@ -53,7 +53,7 @@ class WorkOrderBillServiceImplTest {
 
     private WorkOrderBillServiceImpl storeSaleBill(ObjectProvider<IndustryStoreOrderPort> provider) {
         return new WorkOrderBillServiceImpl(
-                new AppointmentPersistence(null, null, null, null, JsonMapper.builder().build(), null),
+                new AppointmentPersistence(null, null, null, null, JsonMapper.builder().build(), null, null),
                 null, null, null, null, submissionWrites, bindingWrites,
                 mock(PlatformTransactionManager.class), Clock.systemUTC(), provider, guardWrites, null);
     }

@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **207** 个入口：支付 10、零售 146、餐饮 36、服务业 13、平台与通用 2。
+共 **208** 个入口：支付 10、零售 146、餐饮 36、服务业 14、平台与通用 2。
 
 ## 支付（10）
 
@@ -489,57 +489,58 @@
 | POST | `/mp/x/food/table/stream` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 | POST | `/mp/x/food/table/view` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 
-## 服务业（13）
+## 服务业（14）
 
-网关判权：网关放行，登录由业务层判 13。构建：插件 shop-industry-beauty 13。生产：未部署 13。
+网关判权：网关放行，登录由业务层判 14。构建：插件 shop-industry-beauty 14。生产：未部署 14。
 
-### x/beauty/appointment（5）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/appointment` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointment/cancellations` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointment/changes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointment/changes/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointment/payments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-
-### x/beauty/appointments（3）
+### x/beauty/appointment（8）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
-| POST | `/mp/x/beauty/appointments/previews` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/change/create` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/change/preview` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/create` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| GET | `/mp/x/beauty/appointment/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| GET | `/mp/x/beauty/appointment/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/pay` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
+| POST | `/mp/x/beauty/appointment/preview` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAppointmentController |
 
-### x/beauty/arrivals（1）
+### x/beauty/arrival（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| POST | `/mp/x/beauty/arrivals` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpReceptionController |
+| POST | `/mp/x/beauty/arrival/create` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpReceptionController |
 
 ### x/beauty/availability（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| POST | `/mp/x/beauty/availability/queries` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAvailabilityController |
+| POST | `/mp/x/beauty/availability/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpAvailabilityController |
 
-### x/beauty/services（1）
-
-| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
-|---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/services/{skuNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpServiceController |
-
-### x/beauty/stores（1）
+### x/beauty/service（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/stores/{storeNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpStoreController |
+| GET | `/mp/x/beauty/service/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpServiceController |
 
-### x/beauty/work-orders（1）
+### x/beauty/service-history（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/x/beauty/work-orders/{workOrderNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpWorkOrderController |
+| GET | `/mp/x/beauty/service-history/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpServiceHistoryController |
+
+### x/beauty/store（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/mp/x/beauty/store/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpStoreController |
+
+### x/beauty/work-order（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/mp/x/beauty/work-order/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpWorkOrderController |
 
 ## 平台与通用（2）
 

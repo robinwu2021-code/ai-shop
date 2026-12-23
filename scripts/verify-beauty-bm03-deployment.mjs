@@ -124,7 +124,7 @@ try{
  assert.notEqual(result.sourceOutage.command,'SUCCEEDED');
  result.sourceDecisionCount=sql('SELECT COUNT(*) FROM bty_appointment_resource_decision','beauty_private');
  const retail=await start('default-retail','retail',{extra:['--shop.beauty.enabled=false']});
- assert.equal((await fetch(retail.url+'/mp/x/beauty/stores/ST-BM03')).status,404);
+ assert.equal((await fetch(retail.url+'/mp/x/beauty/store/get?storeNo=ST-BM03')).status,404);
  const retailToken=await login(retail.url,'19700000001');
  assert((await request(retail.url,'/biz/resources',{token:retailToken})).records.some(r=>r.resourceNo===setup.resourceNo));
  await request(retail.url,'/biz/store-sales-catalog',{token:retailToken});

@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
@@ -14,7 +15,6 @@ import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
@@ -36,9 +36,9 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 public final class TaskReassignment {
     /** 10409 明细：接手的人不在职、不会做、请了假、不在班或没空。 */
-    public static final String STAFF_UNAVAILABLE = "STAFF_UNAVAILABLE";
+    public static final String STAFF_UNAVAILABLE = BeautyReasons.STAFF_UNAVAILABLE;
     /** 10409 明细：当前技师已经不是要换下的那位。 */
-    public static final String STAFF_CHANGED = "STAFF_CHANGED";
+    public static final String STAFF_CHANGED = BeautyReasons.STAFF_CHANGED;
     /** 查任职一次最多问这么多人。 */
     private static final int PERSONNEL_BATCH = 200;
 
@@ -133,21 +133,23 @@ public final class TaskReassignment {
         var assigned = assignments(task);
         var from = assigned.stream().filter(a -> fromPersonnel.equals(a.personnelNo()))
                 .map(AppointmentAssignmentVO::resourceNo).collect(Collectors.toSet());
-        if (appointment == null || from.size() != 1) throw BizException.of(ErrorCode.CONFLICT, STAFF_CHANGED);
+        if (appointment == null || from.size() != 1) throw BeautyReasons.conflict(STAFF_CHANGED);
         if (assigned.stream().anyMatch(a -> to.personnelNo().equals(a.personnelNo()))) throw staffUnavailable();
         String replaced = from.iterator().next();
+        var handover = new WorkOrderCoordinator.Handover(fromPersonnel, to.personnelNo(), reason,
+                now.atOffset(ZoneOffset.UTC));
         if (BtyServiceTask.PENDING.equals(task.getStatus())) {
-            reassignUnstarted(appointment, task, replaced, to, actor, now);
+            reassignUnstarted(appointment, task, replaced, to, handover, actor, now);
         } else {
             completion.booking(appointment, (scope, source, target, plan) -> staffOutcome(db.booking.handOver(scope,
                     source, target, plan, task.getAppointmentItemNo(),
                     new BeautyBooking.HandOver(replaced, to.resourceNo(), reason))));
-            save(task, swap(assigned, replaced, to, null), null, actor, now);
+            save(task, swap(assigned, replaced, to, null), null, handover, actor, now);
         }
     }
 
     private void reassignUnstarted(BtyAppointment appointment, BtyServiceTask task, String from, Assignee to,
-            String actor, LocalDateTime now) {
+            WorkOrderCoordinator.Handover handover, String actor, LocalDateTime now) {
         String item = task.getAppointmentItemNo();
         var current = db.currentArrangement(appointment);
         AppointmentPersistence.require(current != null);
@@ -168,7 +170,7 @@ public final class TaskReassignment {
                 new AppointmentMatching.Snapshot(items, arranged, before.priceMinor(), before.cancelRule(),
                         before.requestedPersonnelNo()),
                 next.plan(), end.isAfter(appointment.getEndAt()) ? end : appointment.getEndAt(), null, null);
-        save(task, swap(assignments(task), from, to, next), next, actor, now);
+        save(task, swap(assignments(task), from, to, next), next, handover, actor, now);
     }
 
     private static List<AppointmentAssignmentVO> swap(List<AppointmentAssignmentVO> assignments, String from,
@@ -193,12 +195,12 @@ public final class TaskReassignment {
     }
 
     private void save(BtyServiceTask task, List<AppointmentAssignmentVO> assignments, ItemReplacement next,
-            String actor, LocalDateTime now) {
+            WorkOrderCoordinator.Handover handover, String actor, LocalDateTime now) {
         var old = snapshot(task);
         var value = new WorkOrderCoordinator.TaskExecutionSnapshot(old.schemaVersion(), old.assignmentState(),
                 old.taskSnapshot(), assignments,
                 next == null ? old.plannedStartAt() : old.plannedStartAt().plus(next.shift()),
-                next == null ? old.plannedEndAt() : old.plannedEndAt().plus(next.shift()));
+                next == null ? old.plannedEndAt() : old.plannedEndAt().plus(next.shift()), handover);
         AppointmentPersistence.require(tasks.changeAssignments(task.getEntityNo(), task.getTaskNo(),
                 task.getVersion(), db.json.writeValueAsString(value), actor, now) == 1);
     }
@@ -218,7 +220,7 @@ public final class TaskReassignment {
     }
 
     private static BizException staffUnavailable() {
-        return BizException.of(ErrorCode.CONFLICT, STAFF_UNAVAILABLE);
+        return BeautyReasons.conflict(STAFF_UNAVAILABLE);
     }
 
     private static OffsetDateTime utc(Instant at) {

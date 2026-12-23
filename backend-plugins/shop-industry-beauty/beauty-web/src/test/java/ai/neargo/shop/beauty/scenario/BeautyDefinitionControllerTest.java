@@ -25,7 +25,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /** Real platform login, permissions and scope filters protect the independent web artifact. */
 class BeautyDefinitionControllerTest {
-    private static final String PATH = "/biz/x/beauty/service-definitions";
+    private static final String PATH = "/biz/x/beauty/service-definition";
     private static final String BODY = "{\"skuNo\":\"SKU\",\"expectedRevision\":0,\"duration\":{\"minutes\":60,"
             + "\"bufferBeforeMin\":5,\"bufferAfterMin\":10},\"requirements\":[{\"roleCode\":\"TECH\","
             + "\"resourceType\":\"STAFF\",\"skillGoodsNo\":\"G\",\"qty\":1,\"sequenceNo\":0,"
@@ -58,10 +58,10 @@ class BeautyDefinitionControllerTest {
                     .addFilters(context.getBean(FilterChainProxy.class)).build();
             String token = context.getBean(MemoryTokenStore.class).issue(
                     TokenStore.SessionData.of(LoginUser.merchant("staff", "staff")));
-            String read = mvc.perform(get(PATH).header("Authorization", "Bearer " + token))
+            String read = mvc.perform(get(PATH + "/list").header("Authorization", "Bearer " + token))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             assertThat(read).contains("E:A:staff");
-            String write = mvc.perform(post(PATH + "/versions").header("Authorization", "Bearer " + token)
+            String write = mvc.perform(post(PATH + "/publish").header("Authorization", "Bearer " + token)
                     .header("X-Actor-No", "spoof").header("Idempotency-Key", "K")
                     .contentType("application/json").content(BODY)).andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString();
@@ -76,9 +76,9 @@ class BeautyDefinitionControllerTest {
                     .addFilters(context.getBean(FilterChainProxy.class)).build();
             String token = context.getBean(MemoryTokenStore.class).issue(
                     TokenStore.SessionData.of(LoginUser.merchant("staff", "staff")));
-            mvc.perform(get(PATH).header("Authorization", "Bearer " + token).header("X-Store-No", "FOREIGN"))
+            mvc.perform(get(PATH + "/list").header("Authorization", "Bearer " + token).header("X-Store-No", "FOREIGN"))
                     .andExpect(status().isForbidden());
-            mvc.perform(post(PATH + "/versions").header("Authorization", "Bearer " + token)
+            mvc.perform(post(PATH + "/publish").header("Authorization", "Bearer " + token)
                     .header("X-Store-No", "B").header("Idempotency-Key", "K")
                     .contentType("application/json").content(BODY)).andExpect(status().isForbidden());
         });
@@ -89,13 +89,13 @@ class BeautyDefinitionControllerTest {
         runner().run(context -> {
             var mvc = MockMvcBuilders.webAppContextSetup(context)
                     .addFilters(context.getBean(FilterChainProxy.class)).build();
-            mvc.perform(get(PATH)).andExpect(status().isUnauthorized());
+            mvc.perform(get(PATH + "/list")).andExpect(status().isUnauthorized());
             String token = context.getBean(MemoryTokenStore.class).issue(
                     TokenStore.SessionData.of(LoginUser.merchant("clerk", "clerk")));
-            mvc.perform(get(PATH).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+            mvc.perform(get(PATH + "/list").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
             String staff = context.getBean(MemoryTokenStore.class).issue(
                     TokenStore.SessionData.of(LoginUser.merchant("staff", "staff")));
-            mvc.perform(post(PATH + "/versions").header("Authorization", "Bearer " + staff)
+            mvc.perform(post(PATH + "/publish").header("Authorization", "Bearer " + staff)
                     .contentType("application/json").content(BODY)).andExpect(status().isBadRequest());
         });
     }
@@ -106,13 +106,13 @@ class BeautyDefinitionControllerTest {
                     .addFilters(context.getBean(FilterChainProxy.class)).build();
             String token = context.getBean(MemoryTokenStore.class).issue(
                     TokenStore.SessionData.of(LoginUser.merchant("staff", "staff")));
-            mvc.perform(get(PATH).header("Authorization", "Bearer " + token).param("size", "101"))
+            mvc.perform(get(PATH + "/list").header("Authorization", "Bearer " + token).param("size", "101"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(10400));
-            mvc.perform(get(PATH).header("Authorization", "Bearer " + token).param("page", "0"))
+            mvc.perform(get(PATH + "/list").header("Authorization", "Bearer " + token).param("page", "0"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(10400));
-            mvc.perform(get(PATH).header("Authorization", "Bearer " + token).param("skuNo", "X".repeat(33)))
+            mvc.perform(get(PATH + "/list").header("Authorization", "Bearer " + token).param("skuNo", "X".repeat(33)))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(10400));
-            mvc.perform(get(PATH).header("Authorization", "Bearer " + token).param("size", "100"))
+            mvc.perform(get(PATH + "/list").header("Authorization", "Bearer " + token).param("size", "100"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.records[0].definitionNo").value("E:A:staff"));
         });
     }

@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.mapper.SkuBarcodeSqlMapper.Holder;
 import ai.neargo.shop.product.policy.GoodsViewStatuses;
+import ai.neargo.shop.product.service.SkuListPrices;
 import ai.neargo.shop.product.service.impl.GoodsDetailReader;
 import ai.neargo.shop.product.service.impl.SkuBarcodeBook;
 import ai.neargo.shop.spi.product.SkuCodeLookupPort;
@@ -32,12 +33,15 @@ public class SkuCodeLookupPortImpl implements SkuCodeLookupPort {
     private final SkuMapper skus;
     private final GoodsMapper goods;
     private final GoodsDetailReader reader;
+    private final SkuListPrices listPrices;
 
-    public SkuCodeLookupPortImpl(SkuBarcodeBook barcodes, SkuMapper skus, GoodsMapper goods, GoodsDetailReader reader) {
+    public SkuCodeLookupPortImpl(SkuBarcodeBook barcodes, SkuMapper skus, GoodsMapper goods, GoodsDetailReader reader,
+            SkuListPrices listPrices) {
         this.barcodes = barcodes;
         this.skus = skus;
         this.goods = goods;
         this.reader = reader;
+        this.listPrices = listPrices;
     }
 
     /** 码认到了哪个 SKU、按什么认的；holder 只有条码命中才有 */
@@ -52,7 +56,8 @@ public class SkuCodeLookupPortImpl implements SkuCodeLookupPort {
             return new Lookup(wanted, Result.NOT_FOUND, List.of());
         }
         Map<String, GoodsVO> here = goodsHere(entityNo, storeNo, hits);
-        List<Item> all = hits.entrySet().stream().flatMap(e -> item(e.getKey(), e.getValue(), here)).toList();
+        Map<String, Long> catalogPrices = listPrices.catalogPrices(storeNo, hits.keySet());
+        List<Item> all = hits.entrySet().stream().flatMap(e -> item(e.getKey(), e.getValue(), here, catalogPrices)).toList();
         List<Item> selling = all.stream().filter(Item::onSale).toList();
         if (selling.isEmpty()) {
             return new Lookup(wanted, Result.NOT_SOLD_HERE, all);
@@ -86,7 +91,8 @@ public class SkuCodeLookupPortImpl implements SkuCodeLookupPort {
         return reader.readAll(rows, storeNo, true).stream().collect(Collectors.toMap(GoodsVO::goodsNo, Function.identity()));
     }
 
-    private static Stream<Item> item(String skuNo, Hit hit, Map<String, GoodsVO> here) {
+    private static Stream<Item> item(String skuNo, Hit hit, Map<String, GoodsVO> here,
+            Map<String, Long> catalogPrices) {
         GoodsVO g = here.get(hit.goodsNo());
         if (g == null) {
             return Stream.empty();
@@ -96,7 +102,8 @@ public class SkuCodeLookupPortImpl implements SkuCodeLookupPort {
                 h == null ? null : h.barcodeType(), h == null ? null : h.packLevel(),
                 h == null ? BigDecimal.ONE : h.packQty(), h == null ? null : Integer.valueOf(1).equals(h.isPrimary()),
                 skuNo, g.goodsNo(), g.title(), g.cover(), g.type(), s.optionValues(), s.saleUnit(), g.weighed(),
-                s.storePrice() == null ? s.price() : s.storePrice(), s.stock(),
-                GoodsViewStatuses.ON_SALE.equals(g.status()), g.status()));
+                SkuListPrices.pick(catalogPrices.get(skuNo), s.storePrice(), s.price()).orZero(), s.stock(),
+                GoodsViewStatuses.ON_SALE.equals(g.status()), g.status(),
+                Boolean.TRUE.equals(s.salePaused()), s.saleLimitLeft()));
     }
 }

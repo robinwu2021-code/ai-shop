@@ -4,17 +4,13 @@ package ai.neargo.shop.beauty.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ai.neargo.shop.auth.LoginUser;
-import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.service.AppointmentService;
-import ai.neargo.shop.beauty.service.ReceptionService;
-import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.MyAppointmentVO;
-import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
+import java.sql.Statement;
 import java.time.Instant;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.TriggerType;
@@ -24,12 +20,16 @@ import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
 import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
+import ai.neargo.shop.beauty.service.impl.ServiceAftersaleServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
+import ai.neargo.shop.spi.product.StoreGoodsQuotePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
@@ -41,6 +41,13 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 
+import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.plugin.Intercepts;
+import org.apache.ibatis.plugin.Invocation;
+import org.apache.ibatis.plugin.Signature;
+import org.apache.ibatis.session.ResultHandler;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 
@@ -50,6 +57,7 @@ import java.lang.reflect.Proxy;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,8 +77,14 @@ abstract class StoreSaleFixture extends SourceFixture {
     String linkedPersonnel = "P1";
     /** 向零售读单时先跑一下（开工前刷新期间权限变化等）。 */
     Runnable onRetailRead = () -> {};
+    /** 向零售批量读单的次数。 */
+    final AtomicInteger retailLists = new AtomicInteger();
     /** 门店价（最小货币单位）。 */
     volatile long storePrice = 1000;
+    /** 本店在售的实物：SKU → 门店价。 */
+    final Map<String, Long> goodsPrices = new ConcurrentHashMap<>(Map.of("CREAM", 300L, "MASK", 50L));
+    /** 零售那边临时停售的商品 */
+    final java.util.Set<String> pausedGoods = ConcurrentHashMap.newKeySet();
     /** 零售试算、按试算建单与记履约；默认没启用，走门店现价。 */
     PricedRetail pricedRetail;
     boolean loseResponse;
@@ -79,6 +93,8 @@ abstract class StoreSaleFixture extends SourceFixture {
     /** 零售付款链接：同一 requestKey 回同一条。 */
     final List<StoreOrderCollectionPort.LinkCommand> linkCalls = new CopyOnWriteArrayList<>();
     final Map<String, StoreOrderCollectionPort.Link> links = new ConcurrentHashMap<>();
+    /** 写进平台审计的：动作码|对象|说明，高危的末尾带 |!。 */
+    final List<String> audits = new CopyOnWriteArrayList<>();
     /** 按门店现价建的单各行已退几份：门店订单号|行标识 → 份数。 */
     final Map<String, Integer> refundedPieces = new ConcurrentHashMap<>();
     /** 向零售查各行已退份数时抛它（零售暂时查不到）。 */
@@ -91,6 +107,13 @@ abstract class StoreSaleFixture extends SourceFixture {
                 () -> context.get().getBean(PricingSourceFactsPort.class), receptionClock, this::outside);
         return super.business()
                 .withInitializer(context::set)
+                .withBean(AuditLogPort.class, () -> (AuditLogPort) Proxy.newProxyInstance(
+                        AuditLogPort.class.getClassLoader(), new Class<?>[] {AuditLogPort.class},
+                        (proxy, method, args) -> {
+                            if (args.length != 6) throw new AssertionError(method.getName());
+                            audits.add(args[0] + "|" + args[1] + "|" + args[2] + ((boolean) args[3] ? "|!" : ""));
+                            return null;
+                        }))
                 .withBean(PricingCheckoutPort.class, () -> only(PricingCheckoutPort.class, pricedRetail))
                 .withBean(IndustryOrderPort.class, () -> only(IndustryOrderPort.class, pricedRetail))
                 .withBean(IndustryFulfillmentPort.class, () -> only(IndustryFulfillmentPort.class, pricedRetail))
@@ -107,6 +130,12 @@ abstract class StoreSaleFixture extends SourceFixture {
                     outside();
                     return new ServiceProductFactsPort.Fact(entity, store, sku, "G", storePrice, 17, 7L, 0L);
                 })
+                .withBean(StoreGoodsQuotePort.class, () -> (entity, store, sku) -> {
+                    outside();
+                    if (!goodsPrices.containsKey(sku)) throw BizException.of(ErrorCode.NOT_FOUND);
+                    return new StoreGoodsQuotePort.Quote(sku, "G-" + sku, "名-" + sku, goodsPrices.get(sku),
+                            pausedGoods.contains(sku));
+                })
                 .withBean(MerchantQueryPort.class, () -> (MerchantQueryPort) Proxy.newProxyInstance(
                         MerchantQueryPort.class.getClassLoader(), new Class<?>[] {MerchantQueryPort.class},
                         (proxy, method, args) -> {
@@ -122,6 +151,27 @@ abstract class StoreSaleFixture extends SourceFixture {
                         }));
     }
 
+    /** 跑一段代码，数它在行业库上发了几条查询。 */
+    static int queries(ApplicationContext context, Runnable body) {
+        var counter = new QueryCounter();
+        context.getBean(ModuleDataSources.INDUSTRY_SQL_SESSION_FACTORY, SqlSessionFactory.class).getConfiguration()
+                .addInterceptor(counter);
+        body.run();
+        return counter.count.get();
+    }
+
+    @Intercepts(@Signature(type = StatementHandler.class, method = "query",
+            args = {Statement.class, ResultHandler.class}))
+    static final class QueryCounter implements Interceptor {
+        final AtomicInteger count = new AtomicInteger();
+
+        @Override
+        public Object intercept(Invocation call) throws Throwable {
+            count.incrementAndGet();
+            return call.proceed();
+        }
+    }
+
     /** 假零售一个对象实现三个端口；登记成 bean 时各露一个，像真实零售那样按类型取得到唯一一个。 */
     private static <T> T only(Class<T> port, Object target) {
         return port.cast(Proxy.newProxyInstance(port.getClassLoader(), new Class<?>[] {port}, (proxy, method, args) -> {
@@ -133,22 +183,28 @@ abstract class StoreSaleFixture extends SourceFixture {
         }));
     }
 
-    /** 只有查各行已退份数是真的，其余方法美业不用。 */
+    /** 查各行实付与已退；退款由售后用例覆盖，别的用例调到就是错。 */
     IndustryOrderRefundPort refundPort() {
         return (IndustryOrderRefundPort) Proxy.newProxyInstance(IndustryOrderRefundPort.class.getClassLoader(),
                 new Class<?>[] {IndustryOrderRefundPort.class}, (proxy, method, args) -> {
                     if (!"items".equals(method.getName())) throw new AssertionError(method.getName());
                     outside();
                     if (refundLookupFailure != null) throw refundLookupFailure;
-                    String order = (String) args[2];
-                    var priced = pricedRetail.refundItems(order);
-                    return priced != null ? priced : creates.stream()
-                            .filter(command -> retail.get(command.clientOrderNo()).storeOrderNo().equals(order))
-                            .findFirst().orElseThrow().lines().stream()
-                            .map(line -> new IndustryOrderRefundPort.Item(1, line.sourceBatchNo(), null, line.skuNo(),
-                                    line.quantity(), refundedPieces.getOrDefault(order + "|" + line.sourceBatchNo(), 0)))
-                            .toList();
+                    return refundItems((String) args[2]);
                 });
+    }
+
+    List<IndustryOrderRefundPort.Item> refundItems(String order) {
+        var priced = pricedRetail.refundItems(order);
+        if (priced != null) return priced;
+        var lines = creates.stream().filter(command -> retail.get(command.clientOrderNo()).storeOrderNo().equals(order))
+                .findFirst().orElseThrow().lines();
+        return java.util.stream.IntStream.range(0, lines.size()).mapToObj(at -> {
+            var line = lines.get(at);
+            int refunded = refundedPieces.getOrDefault(order + "|" + line.sourceBatchNo(), 0);
+            return new IndustryOrderRefundPort.Item(at + 1, line.sourceBatchNo(), null, line.skuNo(), line.quantity(),
+                    refunded, line.amountMinor(), line.amountMinor() / line.quantity() * refunded);
+        }).toList();
     }
 
     IndustryStoreOrderPort storeOrders() {
@@ -171,6 +227,15 @@ abstract class StoreSaleFixture extends SourceFixture {
                 onRetailRead.run();
                 return retail.values().stream().filter(v -> v.storeOrderNo().equals(storeOrderNo)).findFirst()
                         .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+            }
+
+            @Override
+            public List<View> list(Collection<Ref> refs) {
+                outside();
+                retailLists.incrementAndGet();
+                onRetailRead.run();
+                return retail.values().stream()
+                        .filter(v -> refs.contains(new Ref("E", "S", v.storeOrderNo()))).toList();
             }
 
             @Override
@@ -276,12 +341,10 @@ abstract class StoreSaleFixture extends SourceFixture {
 
     void runRecoveryJob(ApplicationContext context) {
         outside();
-        new BeautyStoreSaleRecoveryJob(context.getBean(StoreSaleCheckout.class))
+        new BeautyStoreSaleRecoveryJob(context.getBean(StoreSaleCheckout.class),
+                context.getBean(ServiceAftersaleServiceImpl.class))
                 .run(new JobInvocation("RUN", TriggerType.MANUAL, null, Map.of()));
     }
-
-    /** 最近一次建约的请求（同键重放用）。 */
-    CreateMyAppointmentReq lastBooking;
 
     /** 顾客 USR1 在 H5 预约 {@code qty} 项，选付款时点。 */
     MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key) {
@@ -296,28 +359,6 @@ abstract class StoreSaleFixture extends SourceFixture {
     /** 顾客到店付，指定技师。 */
     MyAppointmentVO bookWith(ApplicationContext context, String personnelNo, java.time.OffsetDateTime at, String key) {
         return book(context, 1, CreateMyAppointmentReq.AT_STORE, key, at, personnelNo);
-    }
-
-    /** {@code personnelNo} 是顾客指定的技师；空＝不指定，由系统排。 */
-    MyAppointmentVO book(ApplicationContext context, int qty, String payTiming, String key,
-            java.time.OffsetDateTime at, String personnelNo) {
-        login(LoginUser.consumer("USR1", "customer"));
-        var service = context.getBean(AppointmentService.class);
-        var preview = service.previewMyAppointment("USR1", new PreviewMyAppointmentReq("S",
-                List.of(new AppointmentItemReq("SKU", qty)), at, personnelNo));
-        lastBooking = new CreateMyAppointmentReq(preview.previewNo(), List.of(), null, payTiming);
-        return service.createMyAppointment("USR1", lastBooking, key);
-    }
-
-    /** 前台签到并按预约开单（开单提交后到店绑定）。 */
-    WorkOrderVO arrive(ApplicationContext context, String appointmentNo) {
-        login(LoginUser.merchant("A", "operator"));
-        long revision = sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class,
-                appointmentNo);
-        var arrival = context.getBean(ReceptionService.class).checkIn("E", "S", "A", request(appointmentNo, revision),
-                "ARRIVE-" + appointmentNo);
-        return context.getBean(AppointmentService.class).openWorkOrderFromAppointment("E", "S", "A", appointmentNo,
-                new OpenAppointmentWorkOrderReq(arrival.revision(), List.of()), "OPEN-" + appointmentNo);
     }
 
     long appointmentRevision(String appointmentNo) {

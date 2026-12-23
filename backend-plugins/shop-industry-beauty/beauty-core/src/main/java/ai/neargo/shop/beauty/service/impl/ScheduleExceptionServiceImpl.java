@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.entity.RsvScheduleRule;
@@ -46,7 +47,7 @@ import java.util.stream.Collectors;
  */
 public final class ScheduleExceptionServiceImpl implements ScheduleExceptionService {
     /** 10409 明细：这位技师在本店没有班表，本来就约不到，不用请假。 */
-    public static final String NO_SCHEDULE = "NO_SCHEDULE";
+    public static final String NO_SCHEDULE = BeautyReasons.NO_SCHEDULE;
     private static final int LIMIT = 100;
     /** 「今后一直」的上界，还在数据库日期时间的范围内。 */
     private static final Instant FOREVER = Instant.parse("9999-01-01T00:00:00Z");
@@ -67,12 +68,13 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     private final OverrunReader overruns;
     private final RsvPlatformJoin platform;
     private final StorePrices market;
+    private final BeautyNotices notices;
     private final Clock clock;
 
     public ScheduleExceptionServiceImpl(AppointmentPersistence db, AppointmentAccess access,
             StoreResourceService schedules, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units,
-            OverrunReader overruns, RsvPlatformJoin platform, StorePrices market, Clock clock) {
+            OverrunReader overruns, RsvPlatformJoin platform, StorePrices market, BeautyNotices notices, Clock clock) {
         this.db = db;
         this.access = access;
         this.schedules = schedules;
@@ -82,6 +84,7 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         this.overruns = overruns;
         this.platform = platform;
         this.market = market;
+        this.notices = notices;
         this.clock = clock;
     }
 
@@ -100,7 +103,7 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         String resourceNo = null;
         if (request.personnelNo() != null) {
             var schedule = schedules.schedule(entity, store, request.personnelNo(), null);
-            if (schedule.rules().isEmpty()) throw BizException.of(ErrorCode.CONFLICT, NO_SCHEDULE);
+            if (schedule.rules().isEmpty()) throw BeautyReasons.conflict(NO_SCHEDULE);
             resourceNo = schedule.resourceNo();
         }
         var rule = rule(market.timeZone(entity), resourceNo, request.startDate(), request.endDate(), request.start(),
@@ -120,6 +123,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         var wanted = view(rule, request.personnelNo());
         try {
             db.tx(() -> rules.insert(rule));
+            Instant now = clock.instant();
+            notices.scheduleBlocked(rule, () -> touched(entity, store, now, blocks(rule, now, null)).size());
         } catch (DuplicateKeyException replay) {
             AppointmentPersistence.require(wanted.equals(
                     view(find(entity, store, rule.getRuleNo()), request.personnelNo())));

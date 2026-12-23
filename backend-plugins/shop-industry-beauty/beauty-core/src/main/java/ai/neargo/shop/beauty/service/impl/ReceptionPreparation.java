@@ -194,17 +194,18 @@ public final class ReceptionPreparation {
             List<AppointmentAssignmentReq> assignments, OffsetDateTime requestedStartAt,
             OffsetDateTime selectedStartAt, AppointmentMatching.Matched matched,
             String appointmentKey, String appointmentRequestHash, Long arrivalRevision, Long openingRevision,
-            java.time.LocalDateTime arriveAt)
+            java.time.LocalDateTime arriveAt, String requestedPersonnelNo)
             implements ReceptionPayload {
         public WalkInPayload { items = List.copyOf(items); assignments = List.copyOf(assignments); }
         WalkInPayload withMatch(AppointmentMatching.Matched value, String hash) {
             return new WalkInPayload(schemaVersion, appointmentNo, previewNo, appointmentOperationNo, items,
-                    assignments, requestedStartAt, value.startAt(), value, appointmentKey, hash, null, null, null);
+                    assignments, requestedStartAt, value.startAt(), value, appointmentKey, hash, null, null, null,
+                    requestedPersonnelNo);
         }
         WalkInPayload withRevisions(Long arrival, Long opening) {
             return new WalkInPayload(schemaVersion, appointmentNo, previewNo, appointmentOperationNo, items,
                     assignments, requestedStartAt, selectedStartAt, matched, appointmentKey,
-                    appointmentRequestHash, arrival, opening, arriveAt);
+                    appointmentRequestHash, arrival, opening, arriveAt, requestedPersonnelNo);
         }
         /**
          * 进入「待标到店」：记下标到店前的预约版本，同时定好到店时刻（UTC 毫秒）—— 重做时按它认出是不是这次标的到店
@@ -213,7 +214,7 @@ public final class ReceptionPreparation {
         WalkInPayload arrivalPending(long rootVersion, java.time.LocalDateTime at) {
             return new WalkInPayload(schemaVersion, appointmentNo, previewNo, appointmentOperationNo, items,
                     assignments, requestedStartAt, selectedStartAt, matched, appointmentKey,
-                    appointmentRequestHash, rootVersion, null, at);
+                    appointmentRequestHash, rootVersion, null, at, requestedPersonnelNo);
         }
     }
     /** 到店受理：{@code arriveAt} 受理时定好（UTC 毫秒），标到店时用它，重做时按它认出是不是这次标的。 */

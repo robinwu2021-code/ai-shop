@@ -49,6 +49,7 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.trade.assembler.PricingQuoteAssembler;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
 import ai.neargo.shop.trade.dto.PricingPreparation.RuntimeConfig;
+import ai.neargo.shop.trade.order.policy.PaymentImpactPolicy;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import ai.neargo.shop.trade.port.StoreTerminalPaymentResultPortImpl;
@@ -123,6 +124,9 @@ class IndustryServiceOrderMysqlTest {
     /** 甲 33.5 × 3 份、乙 200.5 × 1 份，合计 301 元 */
     private static final long TOTAL = 30_100;
 
+    /** 储值付的款退回卡里；这里没有储值付款，只是退款服务要它。 */
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    ai.neargo.shop.spi.marketing.StoredValueReturnPort storedValueReturns;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager tx;
     @Autowired SqlSessionFactory sessions;
@@ -621,7 +625,71 @@ class IndustryServiceOrderMysqlTest {
                 List.of(new LineQty(lines.getFirst().orderItemId(), 1)))).amountMinor());
         assertEquals(List.of("BTSL-1|1", "BTSL-2|0"), port.items("E1", "S1", no).stream()
                 .map(i -> i.sourceBatchNo() + "|" + i.refundedQuantity()).toList());
+        // 每行实付与按份退掉的钱；只按金额退的 100 分不到行上
+        assertEquals(List.of("5000|2500", "2500|0"), port.items("E1", "S1", no).stream()
+                .map(i -> i.paidMinor() + "|" + i.refundedMinor()).toList());
         assertEquals(2_600, store.get("E1", "S1", no).refundedMinor());
+
+        // 按份退又给了金额：对不上就拒绝，一分不退；对得上照退，同一个键重放不多退
+        long second = port.items("E1", "S1", no).get(1).orderItemId();
+        assertEquals(ErrorCode.AFTERSALE_AMOUNT_INVALID, org.junit.jupiter.api.Assertions.assertThrows(BizException.class,
+                () -> port.refund(both(no, second, 2_000L, "RF-SP-3"))).errorCode());
+        assertEquals(2_600, store.get("E1", "S1", no).refundedMinor());
+        assertEquals(2_500, port.refund(both(no, second, 2_500L, "RF-SP-4")).amountMinor());
+        port.refund(both(no, second, 2_500L, "RF-SP-4"));
+        assertEquals(5_100, store.get("E1", "S1", no).refundedMinor());
+    }
+
+    /** 服务单里随单卖的实物（TDD-美业随单买商品）：建单锁、付清扣、按行退才还；服务行从不碰库存；取消放回、缺货不建 */
+    @Test
+    void goodsSoldWithServicesLockDeductAndRestoreStock() {
+        var goodsPort = context.getBean(ai.neargo.shop.spi.product.GoodsQueryPort.class);
+        when(goodsPort.bookingSnapshot("E1", "S1", "SKU-CREAM")).thenReturn(new GoodsQueryPort.SkuSnapshot("SKU-CREAM",
+                "G-CREAM", "E1", "修護霜", null, null, ai.neargo.shop.spi.product.GoodsTypes.NORMAL, null, 3_000, 10, true,
+                List.of(), null, null, null, null, null, "S1"));
+        when(goodsPort.bookingSnapshot("E1", "S1", "SKU-S1")).thenReturn(sku("SKU-S1", "G-S1", 5_000));
+        String no = serviceWithGoods("BTSU-GOODS").storeOrderNo();
+        assertEquals(1, stock.callsOf(no).size());
+        assertTrue(stock.callsOf(no).getFirst().endsWith(":SKU-CREAM*2@S1"), stock.callsOf(no)::toString);
+        cash.record(new OfflineRecordService.Scope("E1", "S1", "U1"), new OfflineRecordService.RecordCmd(
+                "CASH-" + UUID.randomUUID(), 11_000, "TWD", "CASH", no, null, null, null));
+        assertTrue(stock.callsOf(no).getLast().startsWith("confirm:"), stock.callsOf(no)::toString);
+
+        var lines = refunds.preview(REFUND, no, null, List.of()).lines();
+        assertEquals(List.of("SERVICE", "NORMAL"),
+                lines.stream().map(StoreOrderRefundService.RefundableLine::goodsType).toList());
+        int before = stock.calls.size();
+        refunds.refund(REFUND, new RefundCmd(no, null, "只退服务", "RF-G-1",
+                List.of(new LineQty(lines.getFirst().orderItemId(), 1))));
+        assertEquals(before, stock.calls.size(), "退服务行不动库存");
+        refunds.refund(REFUND, new RefundCmd(no, null, "退一瓶", "RF-G-2",
+                List.of(new LineQty(lines.getLast().orderItemId(), 1))));
+        assertEquals(List.of("SKU-CREAM*1@S1"), stock.calls.subList(before, stock.calls.size()).stream()
+                .filter(call -> call.startsWith("restore:")).map(call -> call.substring(call.lastIndexOf(':') + 1)).toList());
+
+        String dropped = serviceWithGoods("BTSU-GOODS-2").storeOrderNo();
+        store.cancel("E1", "S1", "U1", dropped, "改項目");
+        assertTrue(stock.callsOf(dropped).getLast().startsWith("release:"), stock.callsOf(dropped)::toString);
+
+        stock.shortSkus.add("SKU-CREAM");
+        try {
+            assertCode(ErrorCode.STOCK_SHORT_ITEMS, () -> serviceWithGoods("BTSU-GOODS-3"));
+        } finally {
+            stock.shortSkus.remove("SKU-CREAM");
+        }
+    }
+
+    private ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View serviceWithGoods(String clientNo) {
+        return store.create(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand("E1", "S1", "U1",
+                "BEAUTY", Fulfillments.STORE_VERIFY, clientNo, "K-" + clientNo, "TWD",
+                List.of(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTSL-G", "SKU-S1", null, 1, 5_000),
+                        new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTGL-G", "SKU-CREAM", null, 2, 6_000)), 0));
+    }
+
+    private static ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Command both(String no, long line, Long amount,
+            String key) {
+        return new ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Command("E1", "S1", "U1", no,
+                List.of(new ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Line(line, 1)), amount, "一点没做", key);
     }
 
     /** 正在当面收款或已收了一部分：到点不关；撤掉收款之后才关，发取消事件 */
@@ -1020,7 +1088,10 @@ class IndustryServiceOrderMysqlTest {
                 .map(type -> real.containsKey(type) ? real.get(type) : mock(type)).toArray());
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));
         ReflectionTestUtils.setField(service, "storeSettlements", context.getBeanProvider(StoreOrderSettlementService.class));
-        ReflectionTestUtils.setField(service, "counterAttempts", context.getBeanProvider(StoreTerminalPaymentService.class));
+        service.setPaymentImpact(new PaymentImpactPolicy(mapper(ai.neargo.shop.trade.order.mapper.PaymentMapper.class),
+                mapper(ai.neargo.shop.trade.order.mapper.StoreOrderMapper.class), mock(MerchantQueryPort.class),
+                context.getBeanProvider(StoreTerminalPaymentService.class),
+                context.getBeanProvider(StoreOrderSettlementService.class)));
         return service;
     }
 

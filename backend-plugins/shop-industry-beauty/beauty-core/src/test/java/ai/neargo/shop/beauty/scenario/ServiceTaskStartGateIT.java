@@ -93,7 +93,7 @@ class ServiceTaskStartGateIT extends SourceFixture {
         return sql.queryForObject(query, Integer.class, args);
     }
 
-    /** 单任务工单送审建单，并把任务安排给 P1（到店开单才有的安排，这里直接写快照）。 */
+    /** 单任务工单送审建单，任务排给 P1。 */
     String storeSaleTask(ApplicationContext context) {
         WorkOrderVO root = open(context, 1, "OPEN");
         String task = root.taskNos().getFirst();
@@ -101,10 +101,9 @@ class ServiceTaskStartGateIT extends SourceFixture {
                 new SubmitServicesReq(0, root.scopeRevision(), List.of(new SubmitServicesReq.TaskSelection(task, 0, 0)),
                         List.of(), new SubmitServicesReq.SourceSelection(SubmitServicesReq.SourceSelection.STORE_SALE, null, null,
                         new CounterCustomerRef("USER", "M1", null, null))), "SALE");
-        sql.update("UPDATE bty_service_task SET appointment_item_no='ITEM1', execution_snapshot=JSON_SET("
-                + "execution_snapshot, '$.assignmentState', 'ASSIGNED', '$.assignments', JSON_ARRAY(JSON_OBJECT("
-                + "'appointmentItemNo', 'ITEM1', 'personnelNo', 'P1'))) WHERE task_no=?", task);
         gets.set(0);
+        // 资源占用到预约时间才能开始（引擎按门店时钟）
+        clockAt = start.toInstant().plusSeconds(60);
         return task;
     }
 
@@ -200,21 +199,23 @@ class ServiceTaskStartGateIT extends SourceFixture {
 
             start(context, task, "K-START");
 
-            assertThat(gets).hasValue(0);
+            // 已付的单也核实一次：退款通知可能丢了
+            assertThat(gets).hasValue(1);
             assertThat(status(task)).isEqualTo("IN_SERVICE");
         });
     }
 
+    /** 已付的单开工前仍向零售核实一次有没有退掉（TDD-美业只退一项作废对应任务 AC4）。 */
     @Test
-    void paidStoreSaleStartsWithoutAskingRetailAgain() {
+    void paidStoreSaleIsVerifiedOnceBeforeStart() {
         business().run(context -> {
             String task = storeSaleTask(context);
+            paidAtRetail();
             sql.update("UPDATE bty_service_submission SET trade_state='PAID' WHERE action='STORE_SALE'");
 
             start(context, task, "K-START");
 
-            // 已付：不再向零售查
-            assertThat(gets).hasValue(0);
+            assertThat(gets).hasValue(1);
             assertThat(status(task)).isEqualTo("IN_SERVICE");
         });
     }

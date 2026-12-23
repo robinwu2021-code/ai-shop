@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.entity.RsvPersonnelSkill;
@@ -49,9 +50,9 @@ import java.util.stream.IntStream;
  */
 public final class StoreResourceServiceImpl implements StoreResourceService {
     /** 10409 明细：这次改动会让未完成的预约开不了工。 */
-    public static final String BOOKINGS_AFFECTED = "BOOKINGS_AFFECTED";
+    public static final String BOOKINGS_AFFECTED = BeautyReasons.BOOKINGS_AFFECTED;
     /** 10409 明细：班表与这位技师在别的门店的班表重叠（或时刻落在夏令时切换上），预约引擎展不开。 */
-    public static final String SCHEDULE_OVERLAP = "SCHEDULE_OVERLAP";
+    public static final String SCHEDULE_OVERLAP = BeautyReasons.SCHEDULE_OVERLAP;
     private static final String STAFF = BeautyBooking.Type.STAFF.name();
     /** 到点还没开工的预约（顾客迟到）也算未完成：往回看这么久。 */
     private static final Duration LATE = Duration.ofDays(1);
@@ -134,7 +135,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
             // 已约的最高一格加上正在用的，宁可多拦：开工时两者可能碰在一起
             if (buckets.peakReserved(BeautyTenant.NO, entity, row.getResourceNo(), since)
                     + segments.openQuantity(BeautyTenant.NO, entity, row.getResourceNo()) > allowed) {
-                throw conflict(BOOKINGS_AFFECTED);
+                throw BeautyReasons.conflict(BOOKINGS_AFFECTED);
             }
             if (row.getCapacity() != request.capacity()) {
                 buckets.resize(BeautyTenant.NO, entity, row.getResourceNo(), request.capacity(), since);
@@ -184,7 +185,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
             request.rules().forEach(rule -> insertRule(row, store, zone, rule));
             var after = uncovered(entity, store, row, booked, true);
             after.removeAll(before); // 本来就不在班表里的不算这次弄坏的
-            if (!after.isEmpty()) throw conflict(BOOKINGS_AFFECTED);
+            if (!after.isEmpty()) throw BeautyReasons.conflict(BOOKINGS_AFFECTED);
             return save(row);
         });
         return schedule(entity, store, request.personnelNo(), saved, zone);
@@ -212,7 +213,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
                 }
             }
         } catch (IllegalStateException unusable) {
-            if (strict) throw conflict(SCHEDULE_OVERLAP);
+            if (strict) throw BeautyReasons.conflict(SCHEDULE_OVERLAP);
             return new HashSet<>(booked);
         }
         return result;
@@ -277,7 +278,7 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
             if (!removed.isEmpty()) {
                 var booked = Set.copyOf(db.items.liveGoods(entity, row.getResourceNo(), liveSince()));
                 if (removed.stream().anyMatch(skill -> booked.contains(skill.getGoodsNo()))) {
-                    throw conflict(BOOKINGS_AFFECTED);
+                    throw BeautyReasons.conflict(BOOKINGS_AFFECTED);
                 }
                 for (var skill : removed) {
                     skill.setStatus(RsvPersonnelSkill.REVOKED);
@@ -428,9 +429,5 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
 
     private static Instant max(Instant left, Instant right) {
         return left.isAfter(right) ? left : right;
-    }
-
-    private static BizException conflict(String detail) {
-        return BizException.of(ErrorCode.CONFLICT, detail);
     }
 }

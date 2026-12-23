@@ -67,13 +67,17 @@ class BeautyPublicCatalogControllerTest {
         runner().run(context -> {
             var mvc = MockMvcBuilders.webAppContextSetup(context)
                     .addFilters(context.getBean(FilterChainProxy.class)).build();
-            mvc.perform(get("/mp/x/beauty/stores/A").header("X-Entity-No", "spoof"))
+            mvc.perform(get("/mp/x/beauty/store/get").param("storeNo", "A").header("X-Entity-No", "spoof"))
                     .andExpect(status().isOk());
             assertThat(last).isEqualTo("getPublicStore:[A]");
-            mvc.perform(get("/mp/x/beauty/services/SKU").param("storeNo", "A"))
+            mvc.perform(get("/mp/x/beauty/service/get").param("skuNo", "SKU").param("storeNo", "A"))
                     .andExpect(status().isOk());
             assertThat(last).contains("getPublicService", "SKU", "storeNo=A");
-            mvc.perform(get("/mp/x/beauty/services/SKU")).andExpect(status().isBadRequest());
+            mvc.perform(get("/mp/x/beauty/service/get").param("skuNo", "SKU")).andExpect(status().isBadRequest());
+            // 编号改走查询串：没带编号回 400，带编号的旧路径没有了
+            mvc.perform(get("/mp/x/beauty/service/get").param("storeNo", "A")).andExpect(status().isBadRequest());
+            mvc.perform(get("/mp/x/beauty/store/get")).andExpect(status().isBadRequest());
+            mvc.perform(get("/mp/x/beauty/stores/A")).andExpect(status().isNotFound());
         });
     }
 
@@ -84,14 +88,14 @@ class BeautyPublicCatalogControllerTest {
                     .addFilters(context.getBean(FilterChainProxy.class)).build();
             String token = context.getBean(MemoryTokenStore.class).issue(
                     TokenStore.SessionData.of(LoginUser.merchant("staff", "staff")));
-            mvc.perform(get("/biz/x/beauty/service").param("skuNo", "SKU").param("storeNo", "A")
+            mvc.perform(get("/biz/x/beauty/service/get").param("skuNo", "SKU").param("storeNo", "A")
                     .header("Authorization", "Bearer " + token).header("X-Actor-No", "spoof"))
                     .andExpect(status().isOk());
             assertThat(last).contains("getService", "E", "A", "staff").doesNotContain("spoof");
-            mvc.perform(get("/biz/x/beauty/service").param("skuNo", "SKU").param("storeNo", "A")
+            mvc.perform(get("/biz/x/beauty/service/get").param("skuNo", "SKU").param("storeNo", "A")
                     .header("Authorization", "Bearer " + token).header("X-Store-No", "FOREIGN"))
                     .andExpect(status().isForbidden());
-            mvc.perform(get("/biz/x/beauty/service").param("skuNo", "SKU").param("storeNo", "A"))
+            mvc.perform(get("/biz/x/beauty/service/get").param("skuNo", "SKU").param("storeNo", "A"))
                     .andExpect(status().isUnauthorized());
         });
     }
