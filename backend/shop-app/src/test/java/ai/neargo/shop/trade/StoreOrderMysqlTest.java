@@ -1106,6 +1106,9 @@ class StoreOrderMysqlTest {
         assertEquals("CARD|SUCCEEDED", legState(r.refundNo()));
         assertEquals("1|2500", itemRefunded(item));
         assertEquals(List.of("restore:SRF" + r.refundNo() + ":SKU-A*1@S1"), restores());
+        assertEquals(r.refundNo(), jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(payload,'$.refundOrderNo'))"
+                + " FROM sys_outbox WHERE aggregate_id=? AND event_type='STORE_ORDER_REFUNDED'", String.class,
+                view.storeOrderNo()), "刷卡退成的事件带着退款单号");
     }
 
     /** §23.3 遗留、T2.3 AC7 / AC8：按报价建、用了券的单，部分退不退券；整单退完券退回，能再用 */

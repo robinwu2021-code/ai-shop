@@ -7,7 +7,6 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
-import ai.neargo.shop.trade.order.DirectRefundGuard;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Preview;
@@ -41,11 +40,8 @@ public class BizStoreOrderRefundController {
 
     private final StoreOrderRefundService refunds;
     private final StaffOperatorPort operators;
-    private final DirectRefundGuard guard;
 
-    public BizStoreOrderRefundController(StoreOrderRefundService refunds, StaffOperatorPort operators,
-            DirectRefundGuard guard) {
-        this.guard = guard;
+    public BizStoreOrderRefundController(StoreOrderRefundService refunds, StaffOperatorPort operators) {
         this.refunds = refunds;
         this.operators = operators;
     }
@@ -53,9 +49,7 @@ public class BizStoreOrderRefundController {
     @PreAuthorize("@perm.merchantAccount()")
     @PostMapping("/biz/store-orders/refunds")
     public RefundResult refund(@RequestBody @Valid RefundBody body) {
-        var scope = scope(true);
-        guard.check(scope.entityNo(), scope.storeNo(), body.storeOrderNo());
-        return refunds.refund(scope, new RefundCmd(body.storeOrderNo(), body.amountMinor(), body.reason(),
+        return refunds.refund(scope(true), new RefundCmd(body.storeOrderNo(), body.amountMinor(), body.reason(),
                 body.requestKey(), lines(body.lines())));
     }
 

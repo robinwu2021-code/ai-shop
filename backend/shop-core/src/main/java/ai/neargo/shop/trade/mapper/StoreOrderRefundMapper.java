@@ -218,6 +218,17 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
             + " ELSE o.authority_proof END ")
     int closeRecorded(String storeOrderNo, long now);
 
+    /** 退款流水属于哪一次退款；没有计划（直接在终端上退）、退款号还没记到计划上的回 null */
+    @Select("""
+            SELECT o.execution_no FROM ord_refund_obligation o
+            LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN'
+                AND t.refund_attempt_no=o.authority_proof
+            WHERE o.tenant_no='MAIN' AND o.store_order_no=#{storeOrderNo} AND o.execution_no LIKE 'SRX%' AND o.deleted=0
+                AND CASE WHEN o.kind='CARD' THEN t.refund_no ELSE o.authority_proof END=#{refundNo}
+            LIMIT 1
+            """)
+    String executionOf(@Param("storeOrderNo") String storeOrderNo, @Param("refundNo") String refundNo);
+
     record DueLeg(long id, String executionNo, String storeOrderNo, String entityNo, String storeNo, String operatorNo) { }
 
     /** 到时间该回查的（走 {@code idx_refund_obligation_recover}） */

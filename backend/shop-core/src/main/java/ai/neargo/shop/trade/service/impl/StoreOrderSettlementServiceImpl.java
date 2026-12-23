@@ -31,6 +31,7 @@ import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -253,7 +254,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (projection != null) projection.storeOrder(sub.getStoreOrderNo());
         events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(), sub.getCaller(),
                 sub.getEntityNo(), sub.getStoreNo(), record.getRecordNo(), amount, amount, true,
-                sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt()));
+                sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt(), null, linesLeft(sub)));
     }
 
     // ------------------------------------------------------------------ 收款码 / 付款链接
@@ -594,11 +595,35 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (!byAfterSale) {
             events.publish(new OrderEvents.StoreOrderRefunded(sub.getStoreOrderNo(), sub.getPayGroupNo(),
                     sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), refundNo, refundMinor, refunded, full,
-                    sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt()));
+                    sub.getUserNo(), sub.getCurrency(), sub.getPayAmount(), sub.getPaidAt(),
+                    unscoped(() -> refundPlans.executionOf(sub.getStoreOrderNo(), refundNo)),
+                    full && !wasRefunded ? linesLeft(sub) : null));
         }
         log.info("[store-order] {} {} {}：退 {} / 累计 {}{}", sub.getStoreOrderNo(),
                 label, refundNo, refundMinor, refunded,
                 full ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
+    }
+
+    /** 整单退完时，之前没按行退过的那些份 */
+    private List<OrderEvents.RefundedLine> linesLeft(OrdSubOrder sub) {
+        // 来源批次不随实体读出（见 OrdItem#sourceBatchNo），要点名读
+        return unscoped(() -> itemLines.selectList(Wrappers.<OrdItem>lambdaQuery()
+                .select(OrdItem::getId, OrdItem::getSourceBatchNo, OrdItem::getSourceComponentRef, OrdItem::getSkuNo,
+                        OrdItem::getQty, OrdItem::getRefundedQty, OrdItem::getPaidShareMinor, OrdItem::getRefundedMinor)
+                .eq(OrdItem::getTenantNo, "MAIN").eq(OrdItem::getStoreOrderNo, sub.getStoreOrderNo())
+                .orderByAsc(OrdItem::getId))).stream()
+                .map(i -> new OrderEvents.RefundedLine(i.getId(), i.getSourceBatchNo(), i.getSourceComponentRef(),
+                        i.getSkuNo(), i.getQty() - orZero(i.getRefundedQty()),
+                        orZero(i.getPaidShareMinor()) - orZero(i.getRefundedMinor())))
+                .filter(line -> line.quantity() > 0).toList();
+    }
+
+    private static int orZero(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private static long orZero(Long value) {
+        return value == null ? 0 : value;
     }
 
     /** 谁扣的谁还：建单时没扣核心库存的（库存全归行业的单、离线补传的单），退款不替它们还（TDD-退款后归还补全 §2.4） */

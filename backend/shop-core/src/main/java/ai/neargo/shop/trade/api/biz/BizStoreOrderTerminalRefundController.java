@@ -7,7 +7,6 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
-import ai.neargo.shop.trade.order.DirectRefundGuard;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService.RefundView;
@@ -47,11 +46,8 @@ public class BizStoreOrderTerminalRefundController {
 
     private final StoreTerminalRefundService refunds;
     private final StaffOperatorPort operators;
-    private final DirectRefundGuard guard;
 
-    public BizStoreOrderTerminalRefundController(StoreTerminalRefundService refunds, StaffOperatorPort operators,
-            DirectRefundGuard guard) {
-        this.guard = guard;
+    public BizStoreOrderTerminalRefundController(StoreTerminalRefundService refunds, StaffOperatorPort operators) {
         this.refunds = refunds;
         this.operators = operators;
     }
@@ -61,10 +57,8 @@ public class BizStoreOrderTerminalRefundController {
     public RefundView create(@PathVariable @Size(max = 64) String storeOrderNo,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 64) String key,
             @RequestBody @Valid CreateBody body) {
-        var scope = scope();
-        guard.check(scope.entityNo(), scope.storeNo(), storeOrderNo);
-        return refunds.create(scope, storeOrderNo, new CreateCmd(key, body.payOrderNo(), body.amountMinor(),
-                body.kind(), body.reason(), body.grantNo()));
+        return refunds.create(scope(), storeOrderNo, new CreateCmd(key, body.payOrderNo(), body.amountMinor(), body.kind(),
+                body.reason(), body.grantNo()));
     }
 
     @PreAuthorize("@perm.merchantAccount()")

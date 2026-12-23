@@ -1,7 +1,6 @@
 package ai.neargo.shop.trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -13,8 +12,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
@@ -24,15 +21,13 @@ import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Line;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Release;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.View;
-import ai.neargo.shop.spi.trade.IndustryRefundGuardPort;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
-import ai.neargo.shop.trade.order.DirectRefundGuard;
+import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -53,25 +48,13 @@ class FoodPaidOrderRefundTest {
     private static final String E = "FRE", S = "FRS";
 
     @Autowired private IndustryOrderRefundPort refunds;
+    @Autowired private StoreOrderRefundService storeRefunds;
     @Autowired private JdbcTemplate jdbc;
     @MockitoSpyBean private OutboxEventBus events;
     @MockitoSpyBean private StockPort stock;
     @MockitoBean private CollectionRefundPort collections;
     /** 活动事实查询用 MySQL 的 JSON_VALUE，H2 跑不了；这里没有活动，替身回 null */
     @MockitoBean private PosActivitySaleMapper posFacts;
-    @MockitoBean private IndustryRefundGuardPort guard;
-    @Autowired private DirectRefundGuard direct;
-
-    @Test
-    @DisplayName("订单中心直接退餐饮单先问餐饮；餐饮自己退菜不问")
-    void onlyDirectRefundsAskTheIndustry() {
-        var o = paid("CNY", new long[] {600, 400}, new int[] {1, 1}, "CASH");
-        when(guard.caller()).thenReturn("FOOD");
-        when(guard.refusal(E, S, o.so())).thenReturn(Optional.of(ErrorCode.CONFLICT));
-        assertThatThrownBy(() -> direct.check(E, S, o.so())).isInstanceOf(BizException.class);
-        assertThat(refunds.refund(byLine(o, "K1", new Line(o.items().getFirst(), 1))).status()).isEqualTo("SUCCEEDED");
-        verify(guard, times(1)).refusal(any(), any(), any());
-    }
 
     @Test
     @DisplayName("订单行带出来源批次：后付结帐单靠它认出是哪一批的菜")
@@ -254,6 +237,45 @@ class FoodPaidOrderRefundTest {
     }
 
     @Test
+    @DisplayName("★★★ 订单页整单退：事件带着退款单号和之前没退过的那几份；餐饮自己退的认得出是同一个退款单号；重发不再发")
+    void refundEventTellsTheIndustryWhatWasRefunded() {
+        var o = paid("CNY", new long[] {701, 299, 500}, new int[] {1, 2, 1}, "CASH");
+        jdbc.update("UPDATE ord_item SET source_batch_no='BATCH-1' WHERE id=?", o.items().get(1));
+
+        var byFood = refunds.refund(byLine(o, "K1", new Line(o.items().getFirst(), 1), new Line(o.items().get(1), 1)));
+        assertThat(refundEvents(o)).singleElement().satisfies(e -> {
+            assertThat(e.refundOrderNo()).isEqualTo(byFood.refundNo());
+            assertThat(e.full()).isFalse();
+            assertThat(e.lines()).isNull();
+        });
+
+        var cashier = new StoreOrderRefundService.Scope(E, S, "OP1", true, true);
+        var whole = new StoreOrderRefundService.RefundCmd(o.so(), null, "客人不要了", "K2");
+        var byStaff = storeRefunds.refund(cashier, whole);
+        storeRefunds.refund(cashier, whole);
+        assertThat(sub(o)).isEqualTo("REFUNDED");
+        assertThat(refundEvents(o)).hasSize(2).last().satisfies(e -> {
+            assertThat(e.refundOrderNo()).isEqualTo(byStaff.refundNo());
+            assertThat(e.full()).isTrue();
+            assertThat(e.lines()).containsExactly(
+                    new OrderEvents.RefundedLine(o.items().get(1), "BATCH-1", ref(o, 1), "SKU1", 1, 150),
+                    new OrderEvents.RefundedLine(o.items().get(2), null, ref(o, 2), "SKU2", 1, 500));
+        });
+    }
+
+    @Test
+    @DisplayName("★★ 只按金额退了一部分：说不清是哪几份，不带行")
+    void amountOnlyRefundNamesNoLines() {
+        var o = paid("CNY", new long[] {701, 299}, new int[] {1, 2}, "CASH");
+        storeRefunds.refund(new StoreOrderRefundService.Scope(E, S, "OP1", true, true),
+                new StoreOrderRefundService.RefundCmd(o.so(), 300L, "少收", "K1"));
+        assertThat(refundEvents(o)).singleElement().satisfies(e -> {
+            assertThat(e.full()).isFalse();
+            assertThat(e.lines()).isNull();
+        });
+    }
+
+    @Test
     @DisplayName("没做的放回库存：按累计停做的数量放，只放下单时占了的")
     void releasesOnlyWhatWasNotMade() {
         var o = paid("CNY", new long[] {600, 400}, new int[] {1, 3}, "CASH");
@@ -317,6 +339,12 @@ class FoodPaidOrderRefundTest {
     private int completions(Order o) {
         return (int) mockingDetails(events).getInvocations().stream().flatMap(i -> Arrays.stream(i.getArguments()))
                 .filter(a -> a instanceof OrderEvents.SubOrderCompleted c && c.subOrderNo().equals(o.so())).count();
+    }
+
+    private List<OrderEvents.StoreOrderRefunded> refundEvents(Order o) {
+        return mockingDetails(events).getInvocations().stream().flatMap(i -> Arrays.stream(i.getArguments()))
+                .filter(OrderEvents.StoreOrderRefunded.class::isInstance)
+                .map(OrderEvents.StoreOrderRefunded.class::cast).filter(e -> e.storeOrderNo().equals(o.so())).toList();
     }
 
     private String sub(Order o) {
