@@ -332,7 +332,7 @@ class OrderBenefitPortTest {
         assertThat(takenOff(port.evaluate(tagged, new Choice(ActivityMode.EXPLICIT, List.of("FLASH"), null))))
                 .containsExactly("FLASH[1000, 0]");
 
-        var repriced = shelf(new Line("G1", "C1", 2, 4800), new Line("G1", "C1", 1, 2500, true));
+        var repriced = shelf(repriced("G1", 2, 4800), new Line("G1", "C1", 1, 2500, true));
         var mixed = port.evaluate(repriced, new Choice(ActivityMode.NONE, null, null));
         assertThat(takenOff(mixed)).containsExactly("FLASH[0, 500]");
         occupiesTheSame(repriced, mixed);
@@ -364,5 +364,52 @@ class OrderBenefitPortTest {
         when(activities.limitedPrices(any(), any(), any())).thenReturn(List.of("F1", "F2"));
         assertThat(takenOff(port.evaluate(cart, new Choice(ActivityMode.EXPLICIT, List.of("GIFT"), null))))
                 .containsExactly("GIFT[400, 0, 0]", "F1[0, 200, 0]");
+    }
+
+    // ------------------------------------------------------------------ 店员改过价的行（§9 Q10）
+
+    private static Line repriced(String goodsNo, int quantity, long amount) {
+        return new Line(goodsNo, "C1", quantity, amount, false, true);
+    }
+
+    @Test
+    @DisplayName("★★★ 改过价的行：特价、买赠都不给，自动带出与点名都一样；同一件货没改价的行照给，占用与试算相同")
+    void repricedLinesTakeNoItemOffer() {
+        item("FLASH", true, java.util.Map.of("G1", 500L));
+        item("GIFT", false, java.util.Map.of("G2", 900L));
+        when(activities.running(any(), any(), any())).thenReturn(List.of("FLASH", "GIFT"));
+        var all = shelf(repriced("G1", 2, 9500), repriced("G2", 1, 3000));
+        assertThat(port.evaluate(all, AUTO)).isEqualTo(new OrderBenefitPort.Result(List.of(), List.of()));
+        assertCode(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE,
+                () -> port.evaluate(all, new Choice(ActivityMode.EXPLICIT, List.of("FLASH"), null)));
+
+        var mixed = shelf(repriced("G1", 2, 9500), new Line("G1", "C1", 1, 5000, true), repriced("G2", 1, 3000),
+                new Line("G2", "C1", 1, 5000, true));
+        for (var choice : List.of(AUTO, new Choice(ActivityMode.EXPLICIT, List.of("FLASH", "GIFT"), null))) {
+            var result = port.evaluate(mixed, choice);
+            assertThat(takenOff(result)).containsExactly("FLASH[0, 500, 0, 0]", "GIFT[0, 0, 0, 900]");
+            occupiesTheSame(mixed, result);
+        }
+    }
+
+    @Test
+    @DisplayName("★★★ 改过价的行照样参加整单活动与券，按改后的价算；没让出的特价行仍不参加")
+    void repricedLinesStillCountForOrderOffersAndCoupons() {
+        item("FLASH", true, java.util.Map.of("G1", 500L));
+        running("A-ORDER", 1000);
+        when(activities.running(any(), any(), any())).thenReturn(List.of("A-ORDER", "FLASH"));
+        coupon(700, true);
+        var cart = shelf(repriced("G1", 1, 9500), new Line("G1", "C1", 1, 10_000, true));
+        var result = port.evaluate(cart, new Choice(ActivityMode.AUTO, null, "CP-1"));
+        assertThat(takenOff(result).subList(0, 2)).containsExactly("FLASH[0, 500]", "A-ORDER[1000, 0]");
+        verify(coupons).allocate(any(), any(), eq(List.of(new CouponPort.MerchantAmount("E1", 19_500 - 1500, "S1"))));
+    }
+
+    @Test
+    @DisplayName("★★ 行业自己定价的行不是店员改价：自动带出时照旧有单品优惠")
+    void pricesSetByTheIndustryAreNotRepriced() {
+        item("FLASH", true, java.util.Map.of("G1", 500L));
+        when(activities.running(any(), any(), any())).thenReturn(List.of("FLASH"));
+        assertThat(takenOff(port.evaluate(shelf(new Line("G1", "C1", 2, 9500)), AUTO))).containsExactly("FLASH[1000]");
     }
 }

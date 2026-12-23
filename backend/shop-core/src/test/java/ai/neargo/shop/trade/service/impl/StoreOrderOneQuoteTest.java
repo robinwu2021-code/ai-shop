@@ -639,6 +639,17 @@ class StoreOrderOneQuoteTest {
         assertThat(allocationStates()).containsExactly("ACTIVITY|CANCELLED");
     }
 
+    /** 改过价的行不给特价，也不占它的名额 */
+    @Test
+    void aRepricedLineLeavesTheFlashQuotaAlone() {
+        currency = "TWD";
+        flash(1);
+        var placed = counter(List.of(new LineCmd(OrdItem.LINE_SKU, "SKU-A", 1, 2300L, null, null, null)), null, null, null,
+                "FLASH");
+        assertThat(money(placed)).isEqualTo("2300|0|2300;2300:2300:0");
+        assertThat(activities.flashLeft).isEqualTo(1);
+    }
+
     /** 报价之后最后一份被别人占走：不按特价建单，也不悄悄换成标价 */
     @Test
     void theLastPieceGoneBetweenQuoteAndOrderIsRefused() {

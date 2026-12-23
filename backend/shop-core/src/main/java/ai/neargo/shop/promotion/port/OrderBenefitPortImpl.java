@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 一张门店订单的优惠怎么排（TDD-试算与报价统一 §3.3、§6.5）：单品活动（限时特价、买赠）一行至多一个；整单活动至多一个，只在没被单品活动减过的行上算；
- * 券按活动之后的金额算，至多一张。
+ * 券按活动之后的金额算，至多一张。店员改过价的行不参加单品活动，按改后的价参加整单活动与券（§9 Q10）。
  *
  * <p>一个活动、一张券各减多少，还是 {@link PosActivityPort}、{@link CouponPort} 那两段算法；这里只管先后、取舍与摊到行。
  * 试算与占用走同一段摊法，建单后每行减多少就是试算时给的。
@@ -69,7 +69,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         var itemOffers = new ArrayList<PosActivityPort.Offer>();
         var orderOffers = new ArrayList<String>();
         for (String no : candidates) {
-            var offer = evaluate(cart, no, goods.lines());
+            var offer = offered(cart, no, goods);
             if (offer == null) {
                 // 店员点名的活动用不上：整笔报错，不悄悄算一个没有它的价
                 if (explicit) throw unavailable();
@@ -93,6 +93,18 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         for (String no : orderOffers) {
             if (used == null || !no.equals(used.benefitNo())) skipped(explicit, no, unused);
         }
+    }
+
+    /**
+     * 一个活动在这一车上能减多少。店员改过价的行不给单品活动看，免得它在改后的价上再减、或凑进买赠的件数；
+     * 整单活动看整车。是哪一类要求过值才知道，所以先藏起改过价的行问一次。
+     */
+    private PosActivityPort.Offer offered(Cart cart, String activityNo, BenefitCart goods) {
+        if (cart.lines().stream().noneMatch(Line::repriced)) return evaluate(cart, activityNo, goods.lines());
+        var item = evaluate(cart, activityNo, goods.only(i -> !cart.lines().get(i).repriced()));
+        if (item != null && !item.orderOffer()) return item;
+        var whole = evaluate(cart, activityNo, goods.lines());
+        return whole != null && whole.orderOffer() ? whole : null;
     }
 
     /**
