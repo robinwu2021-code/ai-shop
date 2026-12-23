@@ -5,7 +5,6 @@ import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,11 +39,7 @@ class ActivityOrderQuotaSeparateDatabaseTest {
 
     @BeforeEach void ledgerTables() throws Exception {
         rights = new JdbcTemplate(memberData);
-        String schema = new String(new ClassPathResource("schema-test.sql").getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        for (String table : new String[] {"pmt_quota", "pmt_reservation", "ent_usage", "pmt_activity", "pmt_enrollment"}) {
-            int from = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
-            rights.execute(schema.substring(from, schema.indexOf(");", from) + 2));
-        }
+        MemberMarketingTestTables.create(rights, "pmt_quota", "pmt_reservation", "ent_usage", "pmt_activity", "pmt_enrollment");
     }
 
     private String id() { return UUID.randomUUID().toString().replace("-", "").substring(0, 24); }

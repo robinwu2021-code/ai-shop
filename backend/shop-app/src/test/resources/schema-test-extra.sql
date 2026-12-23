@@ -573,3 +573,83 @@ CREATE TABLE IF NOT EXISTS pmt_auto_coupon_rule (
   CONSTRAINT uk_auto_coupon_rule UNIQUE (tenant_no, rule_no),
   CONSTRAINT uk_auto_coupon_type UNIQUE (tenant_no, entity_no, trigger_type)
 );
+
+-- 会员营销库 V9、V10 加的列。schema-test.sql 是生成的，不要写在那里
+ALTER TABLE ent_template ADD COLUMN IF NOT EXISTS sale_sku_no varchar(32) DEFAULT NULL;
+ALTER TABLE mbr_member ADD COLUMN IF NOT EXISTS birthday char(5) DEFAULT NULL;
+
+-- 额度与预留：schema-test.sql 里是旧结构（多了约束、少了次卡的列），这里按会员营销库 V1 重建
+DROP TABLE IF EXISTS pmt_quota;
+CREATE TABLE pmt_quota (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) DEFAULT NULL,
+  quota_no varchar(32) DEFAULT NULL,
+  target_type varchar(24) DEFAULT NULL,
+  target_no varchar(32) DEFAULT NULL,
+  activity_no varchar(32) DEFAULT NULL,
+  quota_dimension varchar(16) DEFAULT NULL,
+  user_no varchar(32) DEFAULT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  period_key varchar(32) DEFAULT NULL,
+  service_day date DEFAULT NULL,
+  currency varchar(8) DEFAULT NULL,
+  quota_limit bigint DEFAULT NULL,
+  quota_held bigint DEFAULT NULL,
+  quota_used bigint DEFAULT NULL,
+  budget_limit_minor bigint DEFAULT NULL,
+  budget_held_minor bigint DEFAULT NULL,
+  budget_used_minor bigint DEFAULT NULL,
+  outstanding_minor bigint DEFAULT NULL,
+  per_user_limit int DEFAULT NULL,
+  max_paid_minor bigint DEFAULT NULL,
+  max_bonus_minor bigint DEFAULT NULL,
+  max_bonus_bps int DEFAULT NULL,
+  require_review tinyint DEFAULT NULL,
+  enabled tinyint DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id)
+);
+DROP TABLE IF EXISTS pmt_reservation;
+CREATE TABLE pmt_reservation (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) DEFAULT NULL,
+  reservation_no varchar(32) DEFAULT NULL,
+  reservation_type varchar(16) DEFAULT NULL,
+  source_type varchar(24) DEFAULT NULL,
+  source_no varchar(32) DEFAULT NULL,
+  source_snapshot text NULL,
+  activity_no varchar(32) DEFAULT NULL,
+  version_no varchar(32) DEFAULT NULL,
+  template_no varchar(32) DEFAULT NULL,
+  template_version_no varchar(32) DEFAULT NULL,
+  tier_no varchar(32) DEFAULT NULL,
+  quota_no varchar(32) DEFAULT NULL,
+  user_no varchar(32) DEFAULT NULL,
+  entity_no varchar(32) DEFAULT NULL,
+  store_no varchar(32) DEFAULT NULL,
+  currency varchar(8) DEFAULT NULL,
+  quota_units int DEFAULT NULL,
+  budget_minor bigint DEFAULT NULL,
+  status varchar(10) DEFAULT NULL,
+  permit_snapshot text NULL,
+  deadline datetime(3) DEFAULT NULL,
+  grant_no varchar(32) DEFAULT NULL,
+  pay_fact_no varchar(32) DEFAULT NULL,
+  source_decision_no varchar(32) DEFAULT NULL,
+  source_key char(64) NOT NULL,
+  payload_hash char(64) NOT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version int NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_by varchar(32) DEFAULT NULL,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_by varchar(32) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT pmt_reservation__uk_reservation UNIQUE (tenant_no, reservation_no),
+  CONSTRAINT pmt_reservation__uk_reserve_source UNIQUE (tenant_no, reservation_type, source_key)
+);

@@ -8,7 +8,6 @@ import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.member.service.MemberTagService;
 import ai.neargo.shop.portal.service.CustomerReportingService;
 import ai.neargo.shop.user.service.PersonService;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -48,11 +46,7 @@ class MemberSeparateDatabaseTest {
 
     @BeforeEach void memberTables() throws Exception {
         rights = new JdbcTemplate(memberData);
-        String schema = new String(new ClassPathResource("schema-test.sql").getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        for (String table : TABLES) {
-            int from = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
-            rights.execute(schema.substring(from, schema.indexOf(");", from) + 2));
-        }
+        MemberMarketingTestTables.create(rights, TABLES);
     }
 
     @Test void memberTagAndAttributionLiveOnlyInTheMemberMarketingDatabase() {

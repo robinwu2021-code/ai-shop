@@ -25,6 +25,7 @@ import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.promotion.service.OpsCouponService;
 import ai.neargo.shop.promotion.service.OpsPromotionService;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
+import ai.neargo.shop.promotion.service.CouponRedeemService.RedeemCommand;
 import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.promotion.service.CouponWalletService;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
@@ -34,7 +35,6 @@ import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.member.MemberQueryPort.Audience;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceResolution;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -49,7 +49,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -147,14 +146,18 @@ class MerchantCouponTemplateFlowTest {
             main.execute("DROP TABLE IF EXISTS " + moved);
         }
         rights = new JdbcTemplate(memberData);
-        String schema = MYSQL
-                ? Files.readString(Path.of("../../docs/technical/design/schema/ddl/07-n_member.sql"))
-                        + Files.readString(Path.of("../../docs/technical/design/schema/ddl/07-n_member-待迁出.sql"))
-                : new String(new ClassPathResource("schema-test.sql").getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         for (String table : TABLES) {
             rights.execute("DROP TABLE IF EXISTS " + table);
-            int from = schema.indexOf(MYSQL ? "CREATE TABLE `" + table + "` (" : "CREATE TABLE IF NOT EXISTS " + table + "\n");
-            rights.execute(schema.substring(from, schema.indexOf("\n)", from) + 2));
+        }
+        if (MYSQL) {
+            String schema = Files.readString(Path.of("../../docs/technical/design/schema/ddl/07-n_member.sql"))
+                    + Files.readString(Path.of("../../docs/technical/design/schema/ddl/07-n_member-待迁出.sql"));
+            for (String table : TABLES) {
+                int from = schema.indexOf("CREATE TABLE `" + table + "` (");
+                rights.execute(schema.substring(from, schema.indexOf("\n)", from) + 2));
+            }
+        } else {
+            MemberMarketingTestTables.create(rights, TABLES);
         }
         entity = "M" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         main.update("INSERT INTO mch_entity(entity_no,name,status,tenant_no,created_at,updated_at) "
@@ -524,15 +527,15 @@ class MerchantCouponTemplateFlowTest {
         var redeem = (CouponRedeemService) uses;
         assertThat(redeem.peek(entity, mine.redeemCode().toLowerCase()).redeemable()).isTrue();
         fails(ErrorCode.COUPON_CODE_NOT_FOUND, () -> redeem.peek("OTHER", mine.redeemCode()));
-        assertThat(redeem.redeem(entity, mine.redeemCode(), store, "STAFF").remaining()).isEqualTo(1);
-        var again = redeem.redeem(entity, mine.redeemCode(), store, "STAFF");
+        assertThat(redeem.redeem(new RedeemCommand(entity, store, "STAFF", mine.redeemCode(), 1, null, null)).remaining()).isEqualTo(1);
+        var again = redeem.redeem(new RedeemCommand(entity, store, "STAFF", mine.redeemCode(), 1, null, null));
         assertThat(again.duplicated()).isTrue();
         assertThat(again.remaining()).isEqualTo(1);
         rights.update("UPDATE ent_instance SET used_at='2020-01-01 00:00:00'");
-        assertThat(redeem.redeem(entity, mine.redeemCode(), store, "STAFF").usedUp()).isTrue();
+        assertThat(redeem.redeem(new RedeemCommand(entity, store, "STAFF", mine.redeemCode(), 1, null, null)).usedUp()).isTrue();
         rights.update("UPDATE ent_instance SET used_at='2020-01-01 00:00:00'");
         assertThat(redeem.peek(entity, mine.redeemCode()).reason()).isEqualTo("USED_UP");
-        fails(ErrorCode.COUPON_NOT_APPLICABLE, () -> redeem.redeem(entity, mine.redeemCode(), store, "STAFF"));
+        fails(ErrorCode.COUPON_NOT_APPLICABLE, () -> redeem.redeem(new RedeemCommand(entity, store, "STAFF", mine.redeemCode(), 1, null, null)));
         assertThat(rights.queryForList("SELECT store_no, operator_no, amount_minor FROM ent_usage")).hasSize(2)
                 .allSatisfy(u -> assertThat(u).containsEntry("store_no", store).containsEntry("operator_no", "STAFF")
                         .containsEntry("amount_minor", 0L));

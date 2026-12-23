@@ -7,6 +7,7 @@ import ai.neargo.shop.promotion.dto.CouponVOs.CouponUsageVO;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
+import ai.neargo.shop.promotion.service.CouponRedeemService.RedeemCommand;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.promotion.service.CouponUsageService;
 import ai.neargo.shop.promotion.service.CouponUseService;
@@ -114,7 +115,7 @@ class CouponMarketAndUsageFlowTest {
                 PmtCoupon.ISSUE_ACTIVITY, PmtCoupon.REDEEM_STORE_CODE, 1, 50, 1, null), "OP").couponNo();
         grants.reward(user, inStore, 1, "ACT-" + seq, "K1");
         var held = wallet.all(user).stream().filter(c -> c.couponNo().equals(inStore)).findFirst().orElseThrow();
-        redeems.redeem(entity, held.redeemCode(), store, "STAFF-1");
+        redeems.redeem(new RedeemCommand(entity, store, "STAFF-1", held.redeemCode(), 1, null, null));
 
         assertThat(list(null, null, start, System.currentTimeMillis() + 1)).hasSize(2);
         assertThat(list(online, null, null, null)).singleElement().satisfies(u -> {

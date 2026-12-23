@@ -29,16 +29,8 @@ public interface CouponRedeemService {
     RedeemView peek(String entityNo, String code, String storeNo);
 
     /**
-     * 核销一次。
-     *
-     * @param storeNo    在哪家门店核销的。**必须记** —— 多店主体对账时要知道货从哪儿出
-     * @param operatorNo 哪个店员。不可逆动作必须记名
+     * 核销或扣次的唯一入口。门店和店员必须带：多店对账要知道货从哪家出，不可逆的动作要记名。
      */
-    default RedeemResult redeem(String entityNo, String code, String storeNo, String operatorNo) {
-        return redeem(new RedeemCommand(entityNo, storeNo, operatorNo, code, 1, null, null));
-    }
-
-    /** 核销或扣次的唯一入口 */
     RedeemResult redeem(RedeemCommand command);
 
     /**
