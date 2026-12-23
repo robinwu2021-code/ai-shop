@@ -33162,14 +33162,14 @@
         },
         {
           "key": "orderStatus.FULFILLING",
-          "zh-CN": "履约中",
-          "en": "In fulfilment",
+          "zh-CN": "进行中",
+          "en": "In progress",
           "ar": null
         },
         {
           "key": "orderStatus.PAID",
-          "zh-CN": "待履约",
-          "en": "Awaiting fulfilment",
+          "zh-CN": "待处理",
+          "en": "To do",
           "ar": null
         },
         {
