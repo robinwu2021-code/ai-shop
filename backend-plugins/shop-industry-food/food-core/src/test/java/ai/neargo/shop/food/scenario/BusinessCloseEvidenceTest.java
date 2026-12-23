@@ -104,7 +104,7 @@ class BusinessCloseEvidenceTest {
         var item=new FnbSettlementItem(); item.setSettlementNo("SET");
         when(f.items.selectList(any())).thenReturn(List.of(item));
         var settlement=new FnbSettlement(); settlement.setSettlementNo("SET"); settlement.setCurrency("CNY");
-        settlement.setDueMinor(1200L); settlement.setStatus("SETTLED");
+        settlement.setDueAmount(1200L); settlement.setStatus("SETTLED");
         when(f.settlements.selectList(any())).thenReturn(List.of(settlement));
         var report=f.service.report("E","S","A",f.query);
         assertThat(report.quantitiesByUnit()).containsEntry("KG",new BigDecimal("1.250000"));
@@ -122,7 +122,7 @@ class BusinessCloseEvidenceTest {
         item.setScopeKey("CHECK:CHECK:B");
         when(f.items.selectList(any())).thenReturn(List.of(item));
         var settlement=new FnbSettlement(); settlement.setSettlementNo("SET"); settlement.setCurrency("CNY");
-        settlement.setDueMinor(1200L); settlement.setStatus("SETTLED"); settlement.setQuoteRef("CHECK:CHECK"); settlement.setCoreCashierRef("OS1");
+        settlement.setDueAmount(1200L); settlement.setStatus("SETTLED"); settlement.setQuoteRef("CHECK:CHECK"); settlement.setCoreCashierRef("OS1");
         when(f.settlements.selectList(any())).thenReturn(List.of(settlement));
         assertThat(f.service.report("E","S","A",f.query).issues()).contains(new Issue("AR","B"));
         var port=mock(IndustryStoreOrderPort.class);
@@ -144,7 +144,7 @@ class BusinessCloseEvidenceTest {
             var item=new FnbSettlementItem(); item.setSettlementNo("SET"); item.setPaymentRootNo("ROOT"); item.setStoreOrderNo("OS1");
             when(f.items.selectList(any())).thenReturn(List.of(item));
             var settlement=new FnbSettlement(); settlement.setSettlementNo("SET"); settlement.setCurrency("CNY");
-            settlement.setDueMinor(1200L); settlement.setStatus("SETTLED"); settlement.setQuoteRef("CHECK:CHECK"); settlement.setCoreCashierRef("OS1");
+            settlement.setDueAmount(1200L); settlement.setStatus("SETTLED"); settlement.setQuoteRef("CHECK:CHECK"); settlement.setCoreCashierRef("OS1");
             when(f.settlements.selectList(any())).thenReturn(List.of(settlement));
             var port=mock(IndustryStoreOrderPort.class);
             when(port.get("E","S","OS1")).thenReturn(new IndustryStoreOrderPort.View("OS1","SET",

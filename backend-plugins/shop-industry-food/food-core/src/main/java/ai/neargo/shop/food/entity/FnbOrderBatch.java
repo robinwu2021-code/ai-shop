@@ -24,6 +24,8 @@ public class FnbOrderBatch extends BaseEntity {
     private String batchNo;
     private String storeNo;
     private String checkNo;
+    /** 桌台编号；外带、外送为空 */
+    private String tableNo;
     private String requestKey;
     private String requestHash;
     private String source;

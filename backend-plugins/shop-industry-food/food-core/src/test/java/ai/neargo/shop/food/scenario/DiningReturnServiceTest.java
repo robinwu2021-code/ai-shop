@@ -64,7 +64,7 @@ class DiningReturnServiceTest extends FoodWriteGuardFixture {
                     + "payment_root_no VARCHAR(32),store_order_no VARCHAR(32),status VARCHAR(24))");
             f.sql().execute("CREATE TABLE fnb_core_line_allocation (" + common + "allocation_no VARCHAR(32),"
                     + "food_line_no VARCHAR(32),order_item_id BIGINT,qty DECIMAL(18,6),core_snapshot_hash VARCHAR(64),"
-                    + "core_amount_minor BIGINT,currency VARCHAR(8),unit VARCHAR(16),source_component_ref VARCHAR(64))");
+                    + "core_amount BIGINT,currency VARCHAR(8),unit VARCHAR(16),source_component_ref VARCHAR(64))");
             f.sql().execute("CREATE TABLE fnb_return (" + common + "return_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),"
                     + "check_no VARCHAR(32),reason VARCHAR(255),approval_ref VARCHAR(64),status VARCHAR(24),"
                     + "financial_status VARCHAR(24),core_case_ref VARCHAR(64),kitchen_status VARCHAR(24),batch_no VARCHAR(32),"
@@ -82,7 +82,7 @@ class DiningReturnServiceTest extends FoodWriteGuardFixture {
             f.sql().update("INSERT INTO fnb_core_order_binding(entity_no,binding_no,batch_no,payment_root_no,store_order_no,status) "
                     + "VALUES('E','BIND','B','ORDER','SUB','BOUND')");
             f.sql().update("INSERT INTO fnb_core_line_allocation(entity_no,allocation_no,food_line_no,order_item_id,qty,"
-                    + "core_snapshot_hash,core_amount_minor,currency,unit,source_component_ref) "
+                    + "core_snapshot_hash,core_amount,currency,unit,source_component_ref) "
                     + "VALUES('E','ALLOC','FL',42,2,?,1000,'CNY','EA',?)",
                     "a".repeat(64), PricingSnapshotHash.of(List.of("MAIN", "SKU")));
             SqlSessionTemplate sql = context.getBean(SqlSessionTemplate.class);

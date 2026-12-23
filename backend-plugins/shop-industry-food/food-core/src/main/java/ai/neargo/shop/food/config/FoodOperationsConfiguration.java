@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.config;
 
+import org.springframework.core.env.Environment;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.service.QueueService;
@@ -56,7 +57,8 @@ public class FoodOperationsConfiguration {
             FoodMappers.SettlementItemMapper settlementItems,FoodMappers.CoreOrderBindingMapper bindings,
             FoodMappers.ReturnMapper returns,FoodMappers.KitchenTicketMapper tickets,FoodMappers.KitchenTaskMapper tasks,
             FoodMappers.KitchenEventMapper events,ObjectProvider<StoreCardQueryPort> stores,RequestIdempotencyPort idem,ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager, Environment environment) {
+        if (!FoodFeatures.of(environment).businessClose()) return FoodFeatures.disabled(BusinessCloseService.class);
         return new BusinessCloseServiceImpl(days,runs,balances,exceptions,adjustments,policies,batches,lines,
                 settlements,settlementItems,bindings,returns,tickets,tasks,events,numbers -> stores.getObject().cards(numbers),idem,json,manager);
     }
@@ -66,7 +68,7 @@ public class FoodOperationsConfiguration {
             FoodMappers.OrderLineMapper orderLines,FoodMappers.KitchenTicketMapper tickets,
             FoodMappers.KitchenTaskMapper tasks,FoodMappers.KitchenEventMapper events,
             FoodMappers.ConfigRevisionMapper revisions,ObjectProvider<StoreCardQueryPort> stores,ObjectProvider<InventoryProductionPort> inventory,
-            ObjectMapper json,@Qualifier("transactionManager") PlatformTransactionManager manager) {
+            ObjectMapper json,@Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
         return new ProductionConsumptionServiceImpl(heads,lines,batches,orderLines,tickets,tasks,events,
                 revisions,numbers -> stores.getObject().cards(numbers),
                 new ai.neargo.shop.food.port.FoodProductionInventoryRouter(inventory::getIfUnique),json,manager);
@@ -74,16 +76,17 @@ public class FoodOperationsConfiguration {
     @Bean @ConditionalOnMissingBean(KitchenReturnService.class)
     KitchenReturnService kitchenReturnService(FoodMappers.ReturnMapper returns,FoodMappers.ReturnItemMapper items,
             FoodMappers.OrderBatchMapper batches,FoodMappers.OrderLineMapper lines,
-            FoodMappers.CoreLineAllocationMapper allocations,FoodMappers.ActionLogMapper actions,
-            KitchenTaskService kitchen,ObjectMapper json,@Qualifier("transactionManager") PlatformTransactionManager manager,
+            FoodMappers.CoreLineAllocationMapper allocations,FoodMappers.ReturnActionMapper actions,
+            KitchenTaskService kitchen,ObjectMapper json,@Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager,
             FoodMappers.KitchenTicketMapper tickets,FoodMappers.OrderComponentMapper components) {
         return new KitchenReturnServiceImpl(returns,items,batches,lines,allocations,actions,kitchen,json,manager,
-                tickets,components);
+                tickets,components,orderManager);
     }
 
     @Bean @ConditionalOnMissingBean(QueueService.class)
     QueueService queueService(FoodMappers.QueueTicketMapper tickets,FoodMappers.StorePolicyMapper policies,
-            FoodMappers.ActionLogMapper actions,StoreOperationService operations,CheckService checks,
+            FoodMappers.OperationReceiptMapper actions,StoreOperationService operations,CheckService checks,
             ObjectProvider<StoreCardQueryPort> stores,RequestIdempotencyPort idem,
             ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {

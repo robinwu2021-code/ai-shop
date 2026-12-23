@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.service.KitchenReturnService;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.FoodMaintenanceService;
 import ai.neargo.shop.food.service.ProductionConsumptionService;
@@ -39,12 +40,19 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
     public FoodMaintenanceServiceImpl withReservations(Supplier<ai.neargo.shop.food.service.ReservationService> source){reservations=source;return this;}
     private Supplier<ai.neargo.shop.food.service.QueueService> queues=()->null;
     public FoodMaintenanceServiceImpl withQueues(Supplier<ai.neargo.shop.food.service.QueueService> source){queues=source;return this;}
+    private Supplier<KitchenReturnService> kitchenReturns = () -> null;
+    public FoodMaintenanceServiceImpl withKitchenReturns(Supplier<KitchenReturnService> source) {
+        kitchenReturns = source;
+        return this;
+    }
     private Supplier<PrepayTableOccupancy> prepayTables=()->null;
     public FoodMaintenanceServiceImpl withPrepayTables(Supplier<PrepayTableOccupancy> source){prepayTables=source;return this;}
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
     /** 停在结帐中多久算中断：正常发起结帐几秒内就会落下结帐单。 */
     static final java.time.Duration SETTLING_GRACE = java.time.Duration.ofMinutes(10);
+    /** 厨房处理退菜正常一两秒内定案；超过这个时长仍没定案按中断收尾。 */
+    static final java.time.Duration KITCHEN_RETURN_GRACE = java.time.Duration.ofMinutes(2);
     @Override
     public Report run(Task task, int limit) {
         if (task == null || limit < 1 || limit > 200) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -64,7 +72,13 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                 var consumed = require(production, task).recover(limit);
                 yield new Report(consumed.processed(), consumed.pending());
             }
-            case RETURN_AMENDMENT_RECOVERY -> require(amendments, task).recover(limit);
+            case RETURN_AMENDMENT_RECOVERY -> {
+                // 厨房处理断在一半的先收尾（补定案或撤认领），审批才知道能不能往下退钱。
+                int kitchen = kitchenReturns.get() instanceof KitchenReturnServiceImpl local
+                        ? local.recover(KITCHEN_RETURN_GRACE, limit) : 0;
+                var report = require(amendments, task).recover(limit);
+                yield new Report(kitchen + report.processed(), report.pending());
+            }
             case TABLE_RECOVERY -> {
                 // 开台补偿只在原 FOOD 宿主上执行（本地 CheckServiceImpl 同时持有两个域的写入）。
                 if (!(require(tables, task) instanceof CheckServiceImpl local))

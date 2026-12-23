@@ -18,13 +18,13 @@ import ai.neargo.shop.food.dto.NoticeContracts.RuleReq;
 import ai.neargo.shop.food.dto.NoticeContracts.RuleVO;
 import ai.neargo.shop.food.dto.ServiceCallContracts.CallReq;
 import ai.neargo.shop.food.dto.TableContracts.TableAccessVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.mapper.FoodKdsMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.NoticeDeliveryMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.NoticeRuleMapper;
@@ -331,11 +331,11 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
         runner().run(context -> {
             var f = prepare(context);
             var sql = context.getBean(SqlSessionTemplate.class);
-            for (var type : List.of(OrderBatchMapper.class, GuestSessionMapper.class, ActionLogMapper.class))
+            for (var type : List.of(OrderBatchMapper.class, GuestSessionMapper.class, OperationReceiptMapper.class))
                 if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
             for (var entity : List.of(FnbOrderBatch.class, FnbGuestSession.class)) create(f, entity);
             if (f.sql().queryForObject("SELECT COUNT(*) FROM information_schema.tables "
-                    + "WHERE LOWER(table_name)='fnb_action_log'", Integer.class) == 0) create(f, FnbActionLog.class);
+                    + "WHERE LOWER(table_name)='fnb_operation_receipt'", Integer.class) == 0) create(f, FnbOperationReceipt.class);
             f.sql().update("INSERT INTO fnb_guest_session(entity_no,store_no,session_no,table_no) "
                     + "VALUES('E','S','G1','T1')");
             String batch = "INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,pay_mode,fulfillment,"
@@ -355,7 +355,7 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
             var calls = new FoodServiceCallServiceImpl(views, sql.getMapper(GuestSessionMapper.class),
                     sql.getMapper(OrderBatchMapper.class),
                     new PrepayDiningBatches(sql.getMapper(OrderBatchMapper.class), null, clock),
-                    sql.getMapper(ActionLogMapper.class), publisher, context.getBean(PlatformTransactionManager.class),
+                    sql.getMapper(OperationReceiptMapper.class), publisher, context.getBean(PlatformTransactionManager.class),
                     clock);
             var access = new CartAccess("G1", "token", null);
             var first = calls.call(access, new CallReq("G1", "SERVICE", null, "加水"));

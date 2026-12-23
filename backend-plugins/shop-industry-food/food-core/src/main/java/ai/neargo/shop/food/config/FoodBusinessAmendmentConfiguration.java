@@ -1,7 +1,8 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
@@ -63,13 +64,14 @@ public class FoodBusinessAmendmentConfiguration {
 
     @Bean
     PaidReturnApproval paidReturnApproval(FoodReturnAmendmentMapper intents, ReturnMapper returns,
-            ReturnItemMapper items, OrderBatchMapper batches, ActionLogMapper actions, KitchenTaskService kitchen,
+            ReturnItemMapper items, OrderBatchMapper batches, ReturnActionMapper actions, KitchenTaskService kitchen,
             PaidBatchRefunds paid, ObjectProvider<IndustryOrderRefundPort> refunds, ObjectMapper json,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> outbox,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager) {
         return new PaidReturnApproval(intents, returns, items, batches,
-                new ReturnKitchenSettlement(returns, items, batches, actions, kitchen, manager), paid,
-                refunds::getObject, json, manager).withEvents(outbox.getIfAvailable());
+                new ReturnKitchenSettlement(returns, items, batches, actions, kitchen, manager, orderManager), paid,
+                refunds::getObject, json, manager, orderManager).withEvents(outbox.getIfAvailable());
     }
 
     @Bean
@@ -82,8 +84,9 @@ public class FoodBusinessAmendmentConfiguration {
             IndustryAmendmentSourcePort source,
             ObjectProvider<IndustryOrderAmendmentPort> owner,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager) {
         return new BusinessReturnApprovalServiceImpl(
-                intents, returns, batches, bindings, carts, source, owner, json, manager);
+                intents, returns, batches, bindings, carts, source, owner, json, manager, orderManager);
     }
 }

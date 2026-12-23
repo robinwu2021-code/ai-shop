@@ -209,7 +209,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 .eq(FnbSettlement::getSettlementNo, settlementNo));
         if (settlement == null || !"SETTLED".equals(settlement.getStatus()) || !postpay(settlement)) return List.of();
         var bill = bill(settlement);
-        var due = money(settlement.getDueMinor(), settlement.getCurrency());
+        var due = money(settlement.getDueAmount(), settlement.getCurrency());
         bill.fields().put("settlementNo", settlementNo);
         bill.fields().put("paidAmount", due);
         var payment = new TreeMap<String, Object>();
@@ -434,7 +434,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         }
         var fields = new TreeMap<String, Object>();
         fields.put("tableLabel", tableLabel(settlement.getEntityNo(), checkNo, Fulfillments.DINE_IN));
-        fields.put("receivableAmount", money(settlement.getDueMinor(), currency));
+        fields.put("receivableAmount", money(settlement.getDueAmount(), currency));
         var rest = new TreeMap<String, Object>();
         rest.put("currency", currency);
         rest.put("lines", printed);

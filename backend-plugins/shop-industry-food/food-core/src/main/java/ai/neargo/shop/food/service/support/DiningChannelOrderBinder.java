@@ -250,7 +250,7 @@ public final class DiningChannelOrderBinder {
                             link.setOrderItemId(allocation.orderItemId());
                             link.setQty(component.physicalQuantity());
                             link.setCoreSnapshotHash(allocation.receiptRef());
-                            link.setCoreAmountMinor(allocation.amountMinor());
+                            link.setCoreAmount(allocation.amountMinor());
                             link.setCurrency(allocation.currency());
                             link.setUnit(allocation.unit());
                             allocations.insert(link);

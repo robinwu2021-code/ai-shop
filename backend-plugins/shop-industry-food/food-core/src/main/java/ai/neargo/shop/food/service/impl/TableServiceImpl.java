@@ -25,11 +25,11 @@ import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableArea;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
@@ -69,20 +69,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Conditional(PersistenceEnabled.class)
 public class TableServiceImpl implements TableService {
     private final TableAreaMapper areas;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final RequestIdempotencyPort idempotency;
     private final TransactionTemplate transaction;
     private final TransactionTemplate tableTransaction;
     private final TableMapper tables;
     private final ReservationTableMapper reservationTables;
 
-    public TableServiceImpl(TableAreaMapper areas, TableMapper tables, ActionLogMapper actions,
+    public TableServiceImpl(TableAreaMapper areas, TableMapper tables, OperationReceiptMapper actions,
             RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
         this(areas, tables, actions, idempotency, manager, null);
     }
     @Autowired
-    public TableServiceImpl(TableAreaMapper areas, TableMapper tables, ActionLogMapper actions,
+    public TableServiceImpl(TableAreaMapper areas, TableMapper tables, OperationReceiptMapper actions,
             RequestIdempotencyPort idempotency, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             ReservationTableMapper reservationTables) {
         this.reservationTables = reservationTables;
@@ -215,10 +215,10 @@ public class TableServiceImpl implements TableService {
     }
 
     private void changed(FnbTableArea row, String actor, String action, String reason, TableAreaVO before, String key) {
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(row.getEntityNo());
         audit.setStoreNo(row.getStoreNo());
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("TABLE_AREA");
         audit.setObjectNo(row.getAreaNo());
         audit.setAction(action);
@@ -226,8 +226,8 @@ public class TableServiceImpl implements TableService {
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope(action, row.getEntityNo(), row.getStoreNo()), key));
         audit.setReason(reason);
-        audit.setBeforeRef(before == null ? null : snapshot(before));
-        audit.setAfterRef(snapshot(view(row)));
+        audit.setRequestHash(before == null ? null : snapshot(before));
+        audit.setResultHash(snapshot(view(row)));
         actions.insert(audit);
     }
 
@@ -573,10 +573,10 @@ public class TableServiceImpl implements TableService {
 
     private String tableChanged(FnbTable row, String actor, String action, String reason, TableVO before, String key) {
         var after = tableView(row);
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(row.getEntityNo());
         audit.setStoreNo(row.getStoreNo());
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("TABLE");
         audit.setObjectNo(row.getTableNo());
         audit.setAction(action);
@@ -584,10 +584,10 @@ public class TableServiceImpl implements TableService {
         audit.setRequestNo(FoodCommandFingerprint.hash(
                 FoodCommandFingerprint.scope(action, row.getEntityNo(), row.getStoreNo()), key));
         audit.setReason(reason);
-        audit.setBeforeRef(before == null ? null : tableSnapshot(before));
-        audit.setAfterRef(tableSnapshot(after));
+        audit.setRequestHash(before == null ? null : tableSnapshot(before));
+        audit.setResultHash(tableSnapshot(after));
         actions.insert(audit);
-        return audit.getActionNo();
+        return audit.getOperationNo();
     }
 
     private static String tableSnapshot(TableVO row) {

@@ -176,6 +176,7 @@ public class ServiceEntitlementPersistenceTest {
                 + " VALUES ('MAIN','E','POLICY','S','FNB')");
         var manager = new DataSourceTransactionManager(ds);
         tx = new TransactionTemplate(manager);
+        ReceiptTable.create(db);
         var operations = new FoodBusinessOperationsMapper(ds);
         slots = new ServiceSlotServiceImpl(operations, new FoodIndustryOperationsMapper(ds), mock(RequestIdempotencyPort.class), CLOCK, json, manager);
         service =

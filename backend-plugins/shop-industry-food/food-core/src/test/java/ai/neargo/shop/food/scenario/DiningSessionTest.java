@@ -34,7 +34,7 @@ import ai.neargo.shop.food.dto.TableTokenVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.dto.WaitingSessionVO;
 import ai.neargo.shop.food.entity.FnbCheck;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
@@ -92,7 +92,8 @@ class DiningSessionTest extends FoodWriteGuardFixture {
         f.sql().execute("CREATE TABLE fnb_table_token ("+common+"token_no VARCHAR(32) UNIQUE,table_no VARCHAR(32),"
                 +"token_hash VARBINARY(64) UNIQUE,expires_at DATETIME(3),revoked_at DATETIME(3),revoked_reason VARCHAR(255),"
                 +"active_slot TINYINT,UNIQUE(entity_no,table_no,active_slot))");
-        f.sql().execute("CREATE TABLE fnb_guest_session ("+common+"session_no VARCHAR(32) UNIQUE,check_no VARCHAR(32),"
+        f.sql().execute("CREATE TABLE fnb_guest_session ("+common+"party_kind VARCHAR(32),display_name VARCHAR(100),"
+                +"issued_by VARCHAR(64),device_generation BIGINT,session_no VARCHAR(32) UNIQUE,check_no VARCHAR(32),"
                 +"buyer_no VARCHAR(32),device_no VARCHAR(32),token_hash VARBINARY(64) UNIQUE,expires_at DATETIME(3),"
                 +"scope JSON,store_no VARCHAR(32),table_no VARCHAR(32),revoked_at DATETIME(3))");
         return f;
@@ -132,7 +133,7 @@ class DiningSessionTest extends FoodWriteGuardFixture {
                         catch(java.lang.reflect.InvocationTargetException ex) { throw ex.getCause(); }
                     });
             var service=new DiningSessionServiceImpl(c.getBean(TableAreaMapper.class),failing,c.getBean(TableTokenMapper.class),
-                    c.getBean(GuestSessionMapper.class),c.getBean(ActionLogMapper.class),c.getBean(RequestIdempotencyPort.class),
+                    c.getBean(GuestSessionMapper.class),c.getBean(OperationReceiptMapper.class),c.getBean(RequestIdempotencyPort.class),
                     c.getBean(PlatformTransactionManager.class));
             var token=service.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
             assertThat(service.resolveTableToken(token.token()).tableNo()).isEqualTo(t.tableNo());
@@ -366,7 +367,7 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             assertThat(s.rejectSession("E","A","another",req,"again")).isEqualTo(rejected);
             assertThat(events).containsExactly(
                     new FoodSessionChanged("E","A",null,t.tableNo(),guest.sessionNo(),"REJECTED"));
-            assertThat(f.sql().queryForList("SELECT operator_no FROM fnb_action_log WHERE action='REJECT_SESSION'",
+            assertThat(f.sql().queryForList("SELECT operator_no FROM fnb_operation_receipt WHERE action='REJECT_SESSION'",
                     String.class)).containsExactly("staff");
             assertThat(s.waitingSessions("E","A",FIRST_PAGE).records()).isEmpty();
             code(() -> s.authorizeSession("E","A","C1","staff",
@@ -459,7 +460,7 @@ class DiningSessionTest extends FoodWriteGuardFixture {
                         new RotateTableTokenReq(EXPIRY,0L),"initial");
                 if(action.equals("end")) session=service.startSession("E","A",null,
                         new StartDiningSessionReq(token.token(),null),"initial-session");
-                int audits=f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log",Integer.class);
+                int audits=f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt",Integer.class);
                 long version=f.sql().queryForObject("SELECT version FROM fnb_table",Long.class);
                 var finalToken=token;var finalSession=session;
                 c.getBean(StorePolicyPublicationTest.Signals.class).afterFlush.set(true);
@@ -473,7 +474,7 @@ class DiningSessionTest extends FoodWriteGuardFixture {
                     }
                 }).isInstanceOf(IllegalStateException.class).hasMessage("after-session-audit-flush");
                 assertThat(f.sql().queryForObject("SELECT version FROM fnb_table",Long.class)).isEqualTo(version);
-                for(String table:List.of("sys_idempotent","fnb_action_log"))
+                for(String table:List.of("sys_idempotent","fnb_operation_receipt"))
                     assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM "+table,Integer.class)).isEqualTo(audits);
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_token WHERE revoked_at IS NOT NULL",Integer.class)).isZero();
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_guest_session WHERE revoked_at IS NOT NULL",Integer.class)).isZero();
@@ -637,11 +638,11 @@ class DiningSessionTest extends FoodWriteGuardFixture {
                 TableMapper tables,
                 TableTokenMapper tokens,
                 GuestSessionMapper guests,
-                ActionLogMapper actions,
+                OperationReceiptMapper actions,
                 RequestIdempotencyPort idem,
                 PlatformTransactionManager manager,
                 StorePolicyPublicationTest.Signals signals) {
-            ActionLogMapper checked=FoodAuditFault.afterInsert(actions,() -> {
+            OperationReceiptMapper checked=FoodAuditFault.afterInsert(actions,() -> {
                 if(signals.afterFlush.get()) TransactionSynchronizationManager
                         .registerSynchronization(new TransactionSynchronization() {
                             @Override public void beforeCommit(boolean readOnly) {

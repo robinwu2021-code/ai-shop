@@ -23,10 +23,10 @@ import ai.neargo.shop.food.dto.QueueContracts.IssueReq;
 import ai.neargo.shop.food.dto.QueueContracts.SeatQueueReq;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbQueueTicket;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.QueueTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.QueueSeatingPolicy;
@@ -115,7 +115,7 @@ class DiningQueueContractTest {
         f.row.setStatus("SEATING"); f.row.setSeatActorNo("A");
         f.row.setSeatRequest(f.json.writeValueAsString(check("T")));
         f.row.setSeatRequestHash(FoodCommandFingerprint.hash(f.row.getSeatRequest()));
-        var original=new FnbActionLog(); original.setObjectNo("CHECK"); original.setOperatorNo("A");
+        var original=new FnbOperationReceipt(); original.setObjectNo("CHECK"); original.setOperatorNo("A");
         when(f.actions.selectList(any())).thenReturn(List.of(original));
         when(f.checks.getCheck("E","S","CHECK")).thenReturn(new CheckDetailVO(f.check(),List.of(),List.of()));
         assertThat(f.service.recoverSeating("E","S","RECOVERY_ACTOR","Q").checkNo()).isEqualTo("CHECK");
@@ -168,19 +168,19 @@ class DiningQueueContractTest {
         f.tx.failCommit=true;
         assertThatThrownBy(() -> f.service.callNext("E","S","A",DATE,"CALL_KEY"))
                 .isInstanceOf(org.springframework.transaction.TransactionSystemException.class);
-        verify(f.actions,never()).insert(any(FnbActionLog.class));
+        verify(f.actions,never()).insert(any(FnbOperationReceipt.class));
         f.tx.failCommit=false; f.row.setStatus("WAITING");
         doAnswer(call -> {
             assertThat(f.tx.commits).as("行业事务已提交").isOne();
             return 1;
-        }).when(f.actions).insert(any(FnbActionLog.class));
+        }).when(f.actions).insert(any(FnbOperationReceipt.class));
         assertThat(f.service.callNext("E","S","A",DATE,"CALL_KEY").status()).isEqualTo("CALLED");
-        verify(f.actions,times(1)).insert(any(FnbActionLog.class));
+        verify(f.actions,times(1)).insert(any(FnbOperationReceipt.class));
     }
     private static class Fixture {
         final QueueTicketMapper tickets=mock(QueueTicketMapper.class);
         final StorePolicyMapper policyRows=mock(StorePolicyMapper.class);
-        final ActionLogMapper actions=mock(ActionLogMapper.class);
+        final OperationReceiptMapper actions=mock(OperationReceiptMapper.class);
         final StoreOperationService policies=mock(StoreOperationService.class);
         final CheckService checks=mock(CheckService.class);
         final StoreCardQueryPort stores=mock(StoreCardQueryPort.class);

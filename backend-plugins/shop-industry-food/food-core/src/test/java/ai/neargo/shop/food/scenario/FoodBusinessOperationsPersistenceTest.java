@@ -107,13 +107,7 @@ public class FoodBusinessOperationsPersistenceTest {
                 "INSERT INTO fnb_check"
                         + " (entity_no,store_no,check_no,status,service_employee_no,service_state)"
                         + " VALUES ('E','S','CHECK','OPEN','A','OPEN')");
-        ddl.execute(
-                "CREATE TABLE fnb_action_log (id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no"
-                        + " VARCHAR(32),store_no VARCHAR(32),action_no VARCHAR(32),object_type"
-                        + " VARCHAR(32),object_no VARCHAR(32),action VARCHAR(64),operator_no"
-                        + " VARCHAR(32),reason VARCHAR(255),request_no VARCHAR(64),after_ref"
-                        + " VARCHAR(64),created_at TIMESTAMP,updated_at TIMESTAMP,created_by"
-                        + " VARCHAR(32),updated_by VARCHAR(32))");
+        ReceiptTable.create(ddl);
         var manager = new DataSourceTransactionManager(ds);
         tx = new TransactionTemplate(manager);
         var mapper = new FoodBusinessOperationsMapper(ds);
