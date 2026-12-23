@@ -92,6 +92,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Batch locks serialize task deltas and independent station operations without remote work under
@@ -562,90 +563,123 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                 taskNo,
                 req,
                 EventVO.class,
-                () -> {
-                    var task = lockedTask(entity, store, taskNo);
-                    if (req.version() == null || !req.version().equals(task.getVersion()))
-                        throw conflict();
-                    if (Set.of("START", "FIRE").contains(req.action()))
-                        running(entity, store, task.getStationNo());
-                    if (("HOLD".equals(req.action()) || "FIRE".equals(req.action()))
-                            && req.qty().compareTo(task.getQty()) != 0) throw bad();
-                    if (Set.of("START", "READY").contains(req.action())) {
-                        stageReady(
+                () -> perform(entity, store, actor, taskNo, req, key));
+    }
+
+    @Override
+    public EventVO returnAct(
+            String entity, String store, String actor, String taskNo, TaskActionReq req, String key) {
+        context(entity, store);
+        id(actor);
+        id(taskNo);
+        key(key);
+        KitchenQuantityPolicy.positive(req.qty());
+        reason(req.action(), req.reason());
+        return tx(() -> {
+            var known = returnEvents(entity, store, List.of(key));
+            return known.isEmpty() ? perform(entity, store, actor, taskNo, req, key) : event(known.getFirst());
+        });
+    }
+
+    @Override
+    public boolean returnActed(String entity, String store, List<String> keys) {
+        context(entity, store);
+        return DataScopeContext.executeWithoutScope(() -> !returnEvents(entity, store, keys).isEmpty());
+    }
+
+    /** 报损只剩制作中的份时，事件键是另外派生的那一个，两个都要看。 */
+    private List<FnbKitchenEvent> returnEvents(String entity, String store, List<String> keys) {
+        var operations = keys.stream().map(key -> operation(entity, store, key))
+                .flatMap(key -> Stream.of(key, FoodCommandFingerprint.hash("RETURN_WORK_LOSS", key))).toList();
+        return events.selectList(Wrappers.<FnbKitchenEvent>lambdaQuery()
+                .eq(FnbKitchenEvent::getEntityNo, entity)
+                .in(FnbKitchenEvent::getOperationKey, operations));
+    }
+
+    private EventVO perform(
+            String entity, String store, String actor, String taskNo, TaskActionReq req, String key) {
+        var task = lockedTask(entity, store, taskNo);
+        if (req.version() == null || !req.version().equals(task.getVersion()))
+            throw conflict();
+        if (Set.of("START", "FIRE").contains(req.action()))
+            running(entity, store, task.getStationNo());
+        if (("HOLD".equals(req.action()) || "FIRE".equals(req.action()))
+                && req.qty().compareTo(task.getQty()) != 0) throw bad();
+        if (Set.of("START", "READY").contains(req.action())) {
+            stageReady(
+                    entity,
+                    task,
+                    "START".equals(req.action())
+                            ? task.getMakingQty().add(req.qty())
+                            : task.getReadyQty().add(req.qty()));
+        }
+        BigDecimal servedReturn = BigDecimal.ZERO;
+        BigDecimal workLoss = BigDecimal.ZERO;
+        boolean returned = "RETURN_DISPOSE".equals(req.action());
+        if (returned) {
+            servedReturn =
+                    req.qty()
+                            .min(
+                                    task.getServedQty()
+                                            .subtract(
+                                                    factQty(
+                                                            entity,
+                                                            taskNo,
+                                                            "RETURN_LOSS")));
+            workLoss = req.qty().subtract(servedReturn);
+            if (workLoss.signum() > 0)
+                KitchenQuantityPolicy.apply(
+                        task,
+                        "LOSS",
+                        workLoss,
+                        loss(entity, taskNo),
+                        readyLoss(entity, taskNo));
+        } else
+            KitchenQuantityPolicy.apply(
+                    task,
+                    req.action(),
+                    req.qty(),
+                    loss(entity, taskNo),
+                    readyLoss(entity, taskNo));
+        stampUpdate(task, actor);
+        if (tasks.updateById(task) != 1) throw conflict();
+        FnbKitchenEvent event = null;
+        String originalOperation = operation(entity, store, key);
+        if (returned) {
+            if (workLoss.signum() > 0)
+                event =
+                        append(
                                 entity,
-                                task,
-                                "START".equals(req.action())
-                                        ? task.getMakingQty().add(req.qty())
-                                        : task.getReadyQty().add(req.qty()));
-                    }
-                    BigDecimal servedReturn = BigDecimal.ZERO;
-                    BigDecimal workLoss = BigDecimal.ZERO;
-                    boolean returned = "RETURN_DISPOSE".equals(req.action());
-                    if (returned) {
-                        servedReturn =
-                                req.qty()
-                                        .min(
-                                                task.getServedQty()
-                                                        .subtract(
-                                                                factQty(
-                                                                        entity,
-                                                                        taskNo,
-                                                                        "RETURN_LOSS")));
-                        workLoss = req.qty().subtract(servedReturn);
-                        if (workLoss.signum() > 0)
-                            KitchenQuantityPolicy.apply(
-                                    task,
-                                    "LOSS",
-                                    workLoss,
-                                    loss(entity, taskNo),
-                                    readyLoss(entity, taskNo));
-                    } else
-                        KitchenQuantityPolicy.apply(
-                                task,
-                                req.action(),
-                                req.qty(),
-                                loss(entity, taskNo),
-                                readyLoss(entity, taskNo));
-                    stampUpdate(task, actor);
-                    if (tasks.updateById(task) != 1) throw conflict();
-                    FnbKitchenEvent event = null;
-                    String originalOperation = operation(entity, store, key);
-                    if (returned) {
-                        if (workLoss.signum() > 0)
-                            event =
-                                    append(
-                                            entity,
-                                            actor,
-                                            taskNo,
-                                            "LOSS",
-                                            workLoss,
-                                            req.reason(),
-                                            FoodCommandFingerprint.hash(
-                                                    "RETURN_WORK_LOSS", originalOperation));
-                        if (servedReturn.signum() > 0)
-                            event =
-                                    append(
-                                            entity,
-                                            actor,
-                                            taskNo,
-                                            "RETURN_LOSS",
-                                            servedReturn,
-                                            req.reason(),
-                                            originalOperation);
-                    } else
-                        event =
-                                append(
-                                        entity,
-                                        actor,
-                                        taskNo,
-                                        req.action(),
-                                        req.qty(),
-                                        req.reason(),
-                                        originalOperation);
-                    if (event == null) throw conflict();
-                    refreshTicket(entity, task.getTicketNo(), actor);
-                    return event(event);
-                });
+                                actor,
+                                taskNo,
+                                "LOSS",
+                                workLoss,
+                                req.reason(),
+                                FoodCommandFingerprint.hash(
+                                        "RETURN_WORK_LOSS", originalOperation));
+            if (servedReturn.signum() > 0)
+                event =
+                        append(
+                                entity,
+                                actor,
+                                taskNo,
+                                "RETURN_LOSS",
+                                servedReturn,
+                                req.reason(),
+                                originalOperation);
+        } else
+            event =
+                    append(
+                            entity,
+                            actor,
+                            taskNo,
+                            req.action(),
+                            req.qty(),
+                            req.reason(),
+                            originalOperation);
+        if (event == null) throw conflict();
+        refreshTicket(entity, task.getTicketNo(), actor);
+        return event(event);
     }
 
     @Override

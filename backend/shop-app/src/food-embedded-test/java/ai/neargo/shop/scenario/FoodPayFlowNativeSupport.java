@@ -310,7 +310,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     void acceptPaid(String batch, String storeOrder) throws Exception {
         assertThat(storeOrderStatus(storeOrder)).isEqualTo("WAIT_FULFILL");
         // 门店订单已付不落发件箱：提交后由后台线程当场通知餐饮，不用投递，等它一下
-        assertThat(await("ACCEPTED", "SELECT status FROM fnb_order_batch WHERE batch_no=?", batch))
+        assertThat(await("ACCEPTED", "SELECT status FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", batch))
                 .isEqualTo("ACCEPTED");
         String root = sql.queryForObject("SELECT pay_group_no FROM ord_store_order WHERE store_order_no=?",
                 String.class, storeOrder);
@@ -333,7 +333,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     void cook(String dish, String batch) throws Exception {
         String task = sql.queryForObject("SELECT MIN(t.task_no) FROM " + ind("fnb_kitchen_task") + " t JOIN "
-                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no JOIN fnb_order_line l"
+                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no JOIN " + ind("fnb_order_line") + " l"
                 + " ON l.food_line_no=t.food_line_no WHERE k.batch_no=? AND k.kind='MAKE'"
                 + " AND t.task_role='MAKE' AND l.food_line_no=?",
                 String.class, batch, dish);
@@ -421,12 +421,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     }
 
     List<String> foodLines(String batch) {
-        return sql.queryForList("SELECT food_line_no FROM fnb_order_line WHERE batch_no=? ORDER BY id",
+        return sql.queryForList("SELECT food_line_no FROM " + ind("fnb_order_line") + " WHERE batch_no=? ORDER BY id",
                 String.class, batch);
     }
 
     long batchVersion(String batch) {
-        return sql.queryForObject("SELECT version FROM fnb_order_batch WHERE batch_no=?", Long.class, batch);
+        return sql.queryForObject("SELECT version FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", Long.class, batch);
     }
 
     String storeOrderStatus(String storeOrder) {

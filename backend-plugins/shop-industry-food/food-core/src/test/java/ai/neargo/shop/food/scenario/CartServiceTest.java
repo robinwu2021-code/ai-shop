@@ -62,14 +62,14 @@ import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.entity.FnbCheckCart;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbSeat;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableArea;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
@@ -121,7 +121,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
             for (var type : List.of(CheckCartMapper.class, CheckCartItemMapper.class, CheckMapper.class,
                     GuestSessionMapper.class, SeatMapper.class, TableOccupancyMapper.class,
                     TableAreaMapper.class, TableMapper.class)) template.getConfiguration().addMapper(type);
-            for (var type : List.of(FnbActionLog.class, FnbCheckCart.class, FnbCheckCartItem.class,
+            for (var type : List.of(FnbOperationReceipt.class, FnbCheckCart.class, FnbCheckCartItem.class,
                     FnbCheck.class, FnbGuestSession.class,
                     FnbSeat.class, FnbTableOccupancy.class, FnbTableArea.class, FnbTable.class)) create(f.sql(), type);
             f.sql().execute("CREATE UNIQUE INDEX ux_cart_no ON fnb_check_cart(cart_no)");
@@ -175,14 +175,14 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     template.getMapper(GuestSessionMapper.class),template.getMapper(SeatMapper.class),
                     template.getMapper(TableOccupancyMapper.class),template.getMapper(TableAreaMapper.class),
                     template.getMapper(TableMapper.class),
-                    FoodAuditFault.failAfterInsert(c.getBean(ActionLogMapper.class),fail::get,"after-cart-audit"),
+                    FoodAuditFault.failAfterInsert(c.getBean(OperationReceiptMapper.class),fail::get,"after-cart-audit"),
                     c.getBean(RequestIdempotencyPort.class),catalog,numbers -> Map.of("A",new StoreCard("A","Store","E",null,"ACTIVE",true,
                             null,null,null,null,0,0)),c.getBean(ObjectMapper.class),
                     c.getBean(PlatformTransactionManager.class),Clock.fixed(NOW,ZoneOffset.UTC));
             template.getConfiguration().addMapper(TableTokenMapper.class);
             var seating = new DiningSessionServiceImpl(template.getMapper(TableAreaMapper.class),
                     template.getMapper(TableMapper.class),template.getMapper(TableTokenMapper.class),
-                    template.getMapper(GuestSessionMapper.class),c.getBean(ActionLogMapper.class),
+                    template.getMapper(GuestSessionMapper.class),c.getBean(OperationReceiptMapper.class),
                     c.getBean(RequestIdempotencyPort.class),c.getBean(PlatformTransactionManager.class));
             seating.setCheckReads(template.getMapper(CheckMapper.class),template.getMapper(TableOccupancyMapper.class));
             @SuppressWarnings("unchecked") var seatingProvider=(ObjectProvider<DiningSessionService>)mock(ObjectProvider.class);
@@ -542,7 +542,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     "SELECT session_no FROM fnb_guest_session WHERE buyer_no='BUYER'",String.class));
             // 建会话记在入桌名下
             assertThat(t.f.sql().queryForObject(
-                    "SELECT COUNT(*) FROM fnb_action_log WHERE action='START_BUYER_SESSION'",Integer.class)).isOne();
+                    "SELECT COUNT(*) FROM fnb_operation_receipt WHERE action='START_BUYER_SESSION'",Integer.class)).isOne();
         });
     }
     static void create(JdbcTemplate sql,Class<?> type) {
@@ -781,7 +781,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
     @Test void failedAuditRollsBackCartVersionRowsAndReceipt() {
         run(t -> {
             String cart=cart(t);
-            var tables=List.of("fnb_check_cart_item","fnb_action_log","sys_idempotent");
+            var tables=List.of("fnb_check_cart_item","fnb_operation_receipt","sys_idempotent");
             var before=tables.stream().map(x -> t.f.sql().queryForObject("SELECT COUNT(*) FROM "+x,
                     Long.class)).toList();
             t.fail.set(true);

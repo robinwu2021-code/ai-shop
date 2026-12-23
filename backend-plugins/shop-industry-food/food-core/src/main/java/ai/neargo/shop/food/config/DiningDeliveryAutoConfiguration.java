@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.config;
 
+import org.springframework.core.env.Environment;
 import ai.neargo.common.data.scope.DataScopeRegistrar;
 import ai.neargo.shop.auth.ScopeDim;
 import ai.neargo.shop.food.mapper.DiningDeliveryMapper;
@@ -32,7 +33,9 @@ public class DiningDeliveryAutoConfiguration {
             CheckCartMapper cartRows,
             DiningDeliveryMapper addresses,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            Environment environment) {
+        if (!FoodFeatures.of(environment).delivery()) return FoodFeatures.disabled(DiningDeliveryService.class);
         return new DiningDeliveryServiceImpl(
                 carts, cartRows, addresses, json, manager, Clock.systemUTC());
     }

@@ -18,7 +18,7 @@ public class FnbCoreLineAllocation extends BaseEntity {
     private Long orderItemId;
     private BigDecimal qty;
     private String coreSnapshotHash;
-    private Long coreAmountMinor;
+    private Long coreAmount;
     private String currency;
     private String unit;
 }

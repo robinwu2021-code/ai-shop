@@ -327,13 +327,13 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
         assertThat(actualCore.inventoryPlan().planNo()).isEqualTo(plan.planNo());
         assertThat(
                         sql.queryForObject(
-                                "SELECT quote_ref FROM fnb_order_batch WHERE batch_no=?",
+                                "SELECT quote_ref FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
                                 String.class,
                                 binding.batchNo()))
                 .isEqualTo(actualCore.quoteNo());
         assertThat(
                         sql.queryForObject(
-                                "SELECT buyer_no FROM fnb_check_cart WHERE cart_no=?",
+                                "SELECT buyer_no FROM " + ind("fnb_check_cart") + " WHERE cart_no=?",
                                 String.class,
                                 binding.cartNo()))
                 .isNull();
@@ -440,7 +440,7 @@ class FoodChannelVerticalNativeIT extends FoodEmbeddedStartupIT {
         var lines =
                 sql
                         .queryForList(
-                                "SELECT food_line_no,qty FROM fnb_order_line WHERE batch_no=?",
+                                "SELECT food_line_no,qty FROM " + ind("fnb_order_line") + " WHERE batch_no=?",
                                 batch)
                         .stream()
                         .map(

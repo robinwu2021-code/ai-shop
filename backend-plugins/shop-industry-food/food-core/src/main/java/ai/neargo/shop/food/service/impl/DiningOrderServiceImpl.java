@@ -30,7 +30,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.FrozenRoutes;
 import ai.neargo.shop.food.dto.SalesQuotaClaimSource;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
@@ -39,7 +39,7 @@ import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbOrderModifier;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
@@ -125,7 +125,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     private final OrderLineMapper lines;
     private final OrderComponentMapper components;
     private final OrderModifierMapper modifiers;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final CoreLineAllocationMapper allocations;
     private final Supplier<IndustryOrderPort> orders;
     private final Supplier<PricingCheckoutPort> pricing;
@@ -379,7 +379,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             OutboxPublisher publisher,
             OrderComponentMapper components,
             OrderModifierMapper modifiers,
-            ActionLogMapper actions) {
+            OperationReceiptMapper actions) {
         this.actions = actions;
         this.modifiers = modifiers;
         this.components = components;
@@ -636,7 +636,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                     var prior = cancellation(batch);
                                     if (prior != null) {
                                         if (!requestNo.equals(prior.getRequestNo())
-                                                || !hash.equals(prior.getBeforeRef())
+                                                || !hash.equals(prior.getRequestHash())
                                                 || !actor.equals(prior.getOperatorNo()))
                                             throw conflict();
                                         return null;
@@ -650,10 +650,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                             || binding(batch) != null
                                             || !request.version().equals(batch.getVersion()))
                                         throw conflict();
-                                    var audit = new FnbActionLog();
+                                    var audit = new FnbOperationReceipt();
                                     stamp(audit, entity, actor);
                                     audit.setEntityNo(entity);
-                                    audit.setActionNo(BizKey.next("FACT"));
+                                    audit.setOperationNo(BizKey.next("FACT"));
                                     audit.setStoreNo(store);
                                     audit.setObjectType("ORDER_BATCH");
                                     audit.setObjectNo(number);
@@ -661,8 +661,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                     audit.setOperatorNo(actor);
                                     audit.setRequestNo(requestNo);
                                     audit.setReason(request.reason());
-                                    audit.setBeforeRef(hash);
-                                    audit.setAfterRef(batch.getQuoteHash());
+                                    audit.setRequestHash(hash);
+                                    audit.setResultHash(batch.getQuoteHash());
                                     if (actions.insert(audit) != 1) throw conflict();
                                     batch.setStatus(FnbReturn.CANCEL_PENDING);
                                     batch.setUpdatedBy(actor);
@@ -749,18 +749,18 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         return row;
     }
 
-    private FnbActionLog cancellation(FnbOrderBatch batch) {
+    private FnbOperationReceipt cancellation(FnbOrderBatch batch) {
         if (actions == null) return null;
         return sql(
                 () ->
                         actions.selectOne(
-                                Wrappers.<FnbActionLog>lambdaQuery()
-                                        .eq(FnbActionLog::getTenantNo, "MAIN")
-                                        .eq(FnbActionLog::getEntityNo, batch.getEntityNo())
-                                        .eq(FnbActionLog::getStoreNo, batch.getStoreNo())
-                                        .eq(FnbActionLog::getObjectType, "ORDER_BATCH")
-                                        .eq(FnbActionLog::getObjectNo, batch.getBatchNo())
-                                        .eq(FnbActionLog::getAction, "CANCEL_PLACEMENT")));
+                                Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                        .eq(FnbOperationReceipt::getTenantNo, "MAIN")
+                                        .eq(FnbOperationReceipt::getEntityNo, batch.getEntityNo())
+                                        .eq(FnbOperationReceipt::getStoreNo, batch.getStoreNo())
+                                        .eq(FnbOperationReceipt::getObjectType, "ORDER_BATCH")
+                                        .eq(FnbOperationReceipt::getObjectNo, batch.getBatchNo())
+                                        .eq(FnbOperationReceipt::getAction, "CANCEL_PLACEMENT")));
     }
 
     private Result cancelPending(FnbOrderBatch original) {
@@ -801,13 +801,13 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                         var locked = reload(original);
                                         if (!FnbReturn.CANCEL_PENDING.equals(locked.getStatus()))
                                             return null;
-                                        var rejected = new FnbActionLog();
+                                        var rejected = new FnbOperationReceipt();
                                         stamp(
                                                 rejected,
                                                 locked.getEntityNo(),
                                                 audit.getOperatorNo());
                                         rejected.setEntityNo(locked.getEntityNo());
-                                        rejected.setActionNo(BizKey.next("FACT"));
+                                        rejected.setOperationNo(BizKey.next("FACT"));
                                         rejected.setStoreNo(locked.getStoreNo());
                                         rejected.setObjectType("ORDER_BATCH");
                                         rejected.setObjectNo(locked.getBatchNo());
@@ -817,8 +817,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                         rejected.setReason(
                                                 "Original order already committed; use business"
                                                         + " returns");
-                                        rejected.setBeforeRef(audit.getBeforeRef());
-                                        rejected.setAfterRef(current.orderNo());
+                                        rejected.setRequestHash(audit.getRequestHash());
+                                        rejected.setResultHash(current.orderNo());
                                         if (actions.insert(rejected) != 1) throw conflict();
                                         locked.setStatus("UNKNOWN");
                                         locked.setUpdatedBy(audit.getOperatorNo());
@@ -1384,7 +1384,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                             coreLine.setOrderItemId(part.orderItemId());
                                             coreLine.setQty(unit.quantity());
                                             coreLine.setCoreSnapshotHash(part.hash());
-                                            coreLine.setCoreAmountMinor(part.amountMinor());
+                                            coreLine.setCoreAmount(part.amountMinor());
                                             coreLine.setCurrency(part.currency());
                                             coreLine.setUnit(part.quantityUnit());
                                             allocations.insert(coreLine);
@@ -1679,7 +1679,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         var checkout = settlements.get();
         if (checkout != null)
             checkout.cancelClosedUnpaid(batch.getEntityNo(), batch.getStoreNo(), bound.getPaymentRootNo());
-        expirePrepaid(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "CANCELLED");
+        // 零售的取消事件可能先一步把批次作废：这时那边还没放好桌，这里也核对一次，返回时桌已空出来
+        if (!expirePrepaid(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), "CANCELLED")) {
+            prepayTableChanged(batch);
+        }
         return view(reload(batch), result);
     }
 

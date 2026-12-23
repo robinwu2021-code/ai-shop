@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -27,14 +28,14 @@ import ai.neargo.shop.food.dto.TableTokenVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
 import ai.neargo.shop.food.dto.WaitingSessionVO;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableArea;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.entity.FnbTableToken;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
@@ -87,7 +88,7 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     private final TableMapper tables;
     private final TableTokenMapper tokens;
     private final GuestSessionMapper sessions;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final RequestIdempotencyPort idem;
     private final TransactionTemplate tx;
     private static final SecureRandom RANDOM=new SecureRandom();
@@ -147,8 +148,8 @@ public class DiningSessionServiceImpl implements DiningSessionService {
     }
 
     public DiningSessionServiceImpl(TableAreaMapper areas,TableMapper tables,TableTokenMapper tokens,
-            GuestSessionMapper sessions,ActionLogMapper actions,RequestIdempotencyPort idem,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            GuestSessionMapper sessions,OperationReceiptMapper actions,RequestIdempotencyPort idem,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
         this.tables=tables;this.tokens=tokens;this.sessions=sessions;this.actions=actions;
         this.idem=idem;this.areas=areas;
         this.tx=new TransactionTemplate(manager);tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -585,10 +586,10 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         return op;
     }
     private String audit(String entity,String store,String type,String object,String actor,String action,String reason,String key) {
-        var row=new FnbActionLog();row.setEntityNo(entity);row.setStoreNo(store);row.setActionNo(BizKey.next("FACT"));
+        var row=new FnbOperationReceipt();row.setEntityNo(entity);row.setStoreNo(store);row.setOperationNo(BizKey.next("FACT"));
         row.setObjectType(type);row.setObjectNo(object);row.setOperatorNo(actor);row.setAction(action);row.setReason(reason);
         row.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action,entity,store),key));
-        actions.insert(row);return row.getActionNo();
+        actions.insert(row);return row.getOperationNo();
     }
     private static TableVO view(FnbTable row) {
         return new TableVO(row.getTableNo(),row.getStoreNo(),row.getAreaNo(),row.getCode(),row.getName(),row.getCapacity(),

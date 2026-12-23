@@ -280,7 +280,7 @@ public class BusinessOperationsServiceImpl implements BusinessOperationsService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("OPEN_OPERATION_CASE", e, s),
+                                "OPEN_OPERATION_CASE", e, s,
                                 a,
                                 FoodCommandFingerprint.hash(json.writeValueAsString(req)),
                                 CaseVO.class,
@@ -345,8 +345,7 @@ public class BusinessOperationsServiceImpl implements BusinessOperationsService 
                         t ->
                                 journal.execute(
                                         key,
-                                        FoodCommandFingerprint.scope(
-                                                "RECOVER_OPERATION_CASE", e, s),
+                                        "RECOVER_OPERATION_CASE", e, s,
                                         a,
                                         FoodCommandFingerprint.hash(
                                                 no, json.writeValueAsString(req)),
@@ -391,7 +390,7 @@ public class BusinessOperationsServiceImpl implements BusinessOperationsService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("RESOLVE_OPERATION_CASE", e, s),
+                                "RESOLVE_OPERATION_CASE", e, s,
                                 a,
                                 FoodCommandFingerprint.hash(no, json.writeValueAsString(req)),
                                 CaseVO.class,

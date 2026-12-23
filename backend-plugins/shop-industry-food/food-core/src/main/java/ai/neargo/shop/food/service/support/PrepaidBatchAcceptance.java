@@ -15,6 +15,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
@@ -25,6 +27,8 @@ import org.springframework.transaction.PlatformTransactionManager;
  * 中途断掉（结帐单已结清、批次还没受理）时，顾客再点一次完成付款就会补上，和原来一样。
  */
 public final class PrepaidBatchAcceptance {
+    private static final Logger LOG = LoggerFactory.getLogger(PrepaidBatchAcceptance.class);
+
     private final OrderBatchLock lock;
     private final CoreOrderBindingMapper bindings;
     private final OrderBatchMapper batches;
@@ -51,7 +55,7 @@ public final class PrepaidBatchAcceptance {
 
     /** 受理；已经受理过的直接返回。{@code orderNo}、{@code subOrderNo} 是零售的根单与门店订单号，写进受理事件。 */
     public FnbOrderBatch accept(FnbOrderBatch batch, String orderNo, String subOrderNo) {
-        return lock.hold(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), null, locked -> {
+        var accepted = lock.hold(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(), null, locked -> {
             if (bindings.selectCount(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
                     .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
                     .eq(FnbCoreOrderBinding::getEntityNo, locked.getEntityNo())
@@ -61,7 +65,6 @@ public final class PrepaidBatchAcceptance {
             if (!"BOUND".equals(locked.getStatus())
                     || returnsRead.localReturnCount(locked.getEntityNo(), locked.getBatchNo()) != 0)
                 throw conflict();
-            quotas.consume(locked.getEntityNo(), locked.getStoreNo(), locked.getBatchNo());
             locked.setStatus("ACCEPTED");
             locked.setAcceptedAt(LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
             if (batches.updateById(locked) != 1) throw conflict();
@@ -71,6 +74,17 @@ public final class PrepaidBatchAcceptance {
                     new PublishOptions("FOOD:BATCH:" + locked.getBatchNo(), 1));
             return locked;
         });
+        consumeQuota(accepted);
+        return accepted;
+    }
+
+    /** 限量记录和批次不在一个库：受理提交后再转已用，没做成的由恢复作业按「批次已受理、占用还在」补。 */
+    private void consumeQuota(FnbOrderBatch accepted) {
+        try {
+            quotas.consume(accepted.getEntityNo(), accepted.getStoreNo(), accepted.getBatchNo());
+        } catch (RuntimeException later) {
+            LOG.warn("[food] 批次 {} 已受理，限量转已用没成，交给恢复作业", accepted.getBatchNo(), later);
+        }
     }
 
     private static BizException conflict() {

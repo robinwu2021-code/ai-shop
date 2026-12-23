@@ -21,7 +21,7 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Unit;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbReturnAction;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
@@ -37,7 +37,7 @@ import ai.neargo.shop.food.entity.FnbReturnAmendment;
 import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
@@ -104,13 +104,13 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             FnbOrderComponent.class, FnbKitchenTicket.class, FnbKitchenTask.class, FnbKitchenEvent.class,
             FnbCourse.class, FnbCoreOrderBinding.class, FnbCoreLineAllocation.class, FnbReturn.class,
             FnbReturnItem.class, FnbReturnAmendment.class, FnbSettlement.class, FnbSettlementItem.class,
-            FnbActionLog.class);
+            FnbReturnAction.class);
     private static final List<Class<?>> MAPPERS = List.of(CheckMapper.class, OrderBatchMapper.class,
             OrderLineMapper.class, OrderComponentMapper.class, KitchenTicketMapper.class, KitchenTaskMapper.class,
             KitchenEventMapper.class, CourseMapper.class, CoreOrderBindingMapper.class,
             CoreLineAllocationMapper.class, ReturnMapper.class, ReturnItemMapper.class,
             FoodReturnAmendmentMapper.class, SettlementMapper.class, SettlementItemMapper.class,
-            ActionLogMapper.class);
+            ReturnActionMapper.class);
 
     /** 交易那边：每行的单价与件数，退过的记账 */
     private static final class Ledger implements IndustryOrderRefundPort {
@@ -282,7 +282,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             var allocations = sql.getMapper(CoreLineAllocationMapper.class);
             var returns = sql.getMapper(ReturnMapper.class);
             var items = sql.getMapper(ReturnItemMapper.class);
-            var actions = sql.getMapper(ActionLogMapper.class);
+            var actions = sql.getMapper(ReturnActionMapper.class);
             var intents = sql.getMapper(FoodReturnAmendmentMapper.class);
             var kitchen = new KitchenTaskServiceImpl(batches, lines, components, mock(ConfigRevisionMapper.class),
                     sql.getMapper(KitchenTicketMapper.class), sql.getMapper(KitchenTaskMapper.class),

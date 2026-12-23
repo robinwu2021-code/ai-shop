@@ -2,6 +2,7 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -23,14 +24,24 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import java.util.UUID;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
+import org.apache.ibatis.mapping.Environment;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.mybatis.spring.transaction.SpringManagedTransactionFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.dao.ConcurrencyFailureException;
 
 /** Real decimal counters and original claims use the existing primary transaction and native row locks. */
 class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
-    private record Context(Fixture fixture, SalesQuotaClaimService service, SalesQuotaPort port) { }
+    private record Context(Fixture fixture, SalesQuotaClaimService service, SalesQuotaPort port,
+            StorePolicyMapper policies) { }
     private void run(Consumer<Context> task) {
         runner().run(context -> {
             Fixture f = prepare(context);
@@ -45,7 +56,8 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
             SalesQuotaClaimService service = new SalesQuotaClaimServiceImpl(ProductTables.quotas(template),
                     template.getMapper(StorePolicyMapper.class), template.getMapper(OrderBatchMapper.class),
                     Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC));
-            task.accept(new Context(f, service, ProductTables.quotas(template)));
+            task.accept(new Context(f, service, ProductTables.quotas(template),
+                    template.getMapper(StorePolicyMapper.class)));
         });
     }
     private void quota(Context c, String no, String quantity) {
@@ -112,6 +124,50 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
             assertThat(counter(c, "R1", "consumed_qty")).isEqualByComparingTo("1");
         });
     }
+    /** 分库：占用在商品库已提交，批次在行业库回滚；批次状态只能从行业库读到，占用由定时收尾放掉。 */
+    @Test void claimCommittedInTheProductDatabaseIsReleasedWhenTheIndustryBatchRolledBack() {
+        run(c -> {
+            var product = c.fixture.sql();
+            var industrySource = new DriverManagerDataSource("jdbc:h2:mem:quota_industry_" + UUID.randomUUID()
+                    + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+            var industry = new JdbcTemplate(industrySource);
+            industry.execute("CREATE TABLE fnb_order_batch (id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),"
+                    + "store_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24),deleted INT DEFAULT 0)");
+            var configuration = new MybatisConfiguration(new Environment("industry",
+                    new SpringManagedTransactionFactory(), industrySource));
+            configuration.setMapUnderscoreToCamelCase(true);
+            configuration.addMapper(OrderBatchMapper.class);
+            var batches = new SqlSessionTemplate(new MybatisSqlSessionFactoryBuilder().build(configuration))
+                    .getMapper(OrderBatchMapper.class);
+            var service = new SalesQuotaClaimServiceImpl(c.port, c.policies, batches,
+                    Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC));
+            var order = new TransactionTemplate(new DataSourceTransactionManager(industrySource));
+            quota(c, "R1", "10");
+            for (String batch : List.of("KEPT", "LOST")) {
+                var placing = catchThrowable(() -> order.executeWithoutResult(outer -> {
+                    industry.update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status)"
+                            + " VALUES('E','A',?,'ACCEPTED')", batch);
+                    c.fixture.tx().executeWithoutResult(inner -> service.reserve("E", "A", batch, "POS", "DINE_IN",
+                            List.of(source("LINE", "1"))));
+                    if ("LOST".equals(batch)) throw new IllegalStateException("industry rolled back");
+                }));
+                assertThat(placing == null).isEqualTo("KEPT".equals(batch));
+            }
+            assertThat(industry.queryForList("SELECT batch_no FROM fnb_order_batch", String.class))
+                    .containsExactly("KEPT");
+            assertThat(counter(c, "R1", "reserved_qty")).isEqualByComparingTo("2");
+
+            int settled = c.fixture.tx().execute(tx ->
+                    service.settleStale(Instant.parse("2026-10-21T12:00:01Z"), 50));
+
+            assertThat(settled).isEqualTo(2);
+            assertThat(product.queryForList("SELECT status FROM prd_stock_lock ORDER BY batch_no", String.class))
+                    .containsExactly("CONFIRMED", "RELEASED");
+            assertThat(counter(c, "R1", "reserved_qty")).isEqualByComparingTo("0");
+            assertThat(counter(c, "R1", "consumed_qty")).isEqualByComparingTo("1");
+        });
+    }
+
     @Test void transactionRollbackAndReleasedClaimsNeverReopenAdmission() {
         run(c -> {
             quota(c, "R", "5");

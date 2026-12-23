@@ -75,6 +75,7 @@ public final class TableOccupancyOperations {
     private final FoodIndustryOperationsMapper industry;
     private final TableResourceLocks locks;
     private final TransactionTemplate industryTx;
+    private final TransactionTemplate followUpTx;
     private final ObjectMapper json;
     private final Vacated vacated;
     /** 两个补做扫描各自的账单号游标：一页满了下一轮从页尾接着扫，不满就回到开头。各实例各扫各的，处理是幂等的。 */
@@ -98,6 +99,9 @@ public final class TableOccupancyOperations {
         this.industry = industry;
         this.locks = new TableResourceLocks(areas, tables);
         this.industryTx = new TransactionTemplate(industryManager);
+        this.followUpTx = new TransactionTemplate(industryManager);
+        this.followUpTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.followUpTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.industryTx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.json = json;
         this.vacated = vacated;
@@ -675,7 +679,8 @@ public final class TableOccupancyOperations {
         cursor.set(page.size() < limit ? "" : page.getLast().text("check_no"));
     }
 
-    private static void afterCommit(Runnable work) {
+    /** 提交后的动作要另开事务：这时旧事务还挂在线程上，直接写会接到已经提交的那个上面，发事件也会被拒。 */
+    private void afterCommit(Runnable work) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             work.run();
             return;
@@ -683,7 +688,7 @@ public final class TableOccupancyOperations {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                work.run();
+                followUpTx.executeWithoutResult(status -> work.run());
             }
         });
     }

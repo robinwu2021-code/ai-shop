@@ -75,8 +75,8 @@ public class OrderOperationsAcceptanceTest {
         assertThat(f.db.queryForList("SELECT status FROM fnb_check_cart", String.class)).containsOnly("ARCHIVED");
         assertThat(f.service.moveBatches("E", "S", "A", req, "move")).isEqualTo(result);
         assertThat(f.count("fnb_check_batch_membership")).isEqualTo(1);
-        assertThat(f.count("fnb_action_log")).isEqualTo(1);
-        assertThat(f.count("fnb_business_command")).isEqualTo(1);
+        assertThat(f.receipts("object_type<>'COMMAND'")).isEqualTo(1);
+        assertThat(f.receipts("object_type='COMMAND'")).isEqualTo(1);
         assertThat(f.db.queryForList("SELECT version FROM fnb_check", Long.class)).containsOnly(1L);
         verify(f.guard).invalidateShares("E", "S", "C1", "A", "handoff");
         verify(f.guard).invalidateShares("E", "S", "C2", "A", "handoff");
@@ -123,7 +123,7 @@ public class OrderOperationsAcceptanceTest {
         assertThatThrownBy(() -> f.service.moveBatches("E", "S", "A", req, "stale")).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> f.service.moveBatches("E", "FOREIGN", "A", req, "foreign")).isInstanceOf(BizException.class);
         assertThat(f.count("fnb_check_batch_membership")).isEqualTo(1);
-        assertThat(f.count("fnb_business_command")).isEqualTo(1);
+        assertThat(f.receipts("object_type='COMMAND'")).isEqualTo(1);
     }
 
     @Test
@@ -136,8 +136,8 @@ public class OrderOperationsAcceptanceTest {
         assertThatThrownBy(() -> f.service.moveBatches("E", "S", "A", new MoveReq(new CheckVersion("C1",0),new CheckVersion("C2",0),List.of("B1","B2"),"handoff"),"return-block"))
                 .isInstanceOf(BizException.class);
         assertThat(f.count("fnb_check_batch_membership")).isZero();
-        assertThat(f.count("fnb_business_command")).isZero();
-        assertThat(f.count("fnb_action_log")).isZero();
+        assertThat(f.receipts("object_type='COMMAND'")).isZero();
+        assertThat(f.receipts("object_type<>'COMMAND'")).isZero();
         assertThat(f.db.queryForList("SELECT version FROM fnb_check", Long.class)).containsOnly(0L);
         assertThat(f.db.queryForList("SELECT status FROM fnb_check_cart", String.class)).containsOnly("OPEN");
     }
@@ -159,7 +159,7 @@ public class OrderOperationsAcceptanceTest {
         assertThatThrownBy(() -> f.service.moveBatches("E","S","A",new MoveReq(new CheckVersion("C1",1),new CheckVersion("C2",1),List.of("B1"),"whole"),"whole"))
                 .isInstanceOf(BizException.class);
         assertThat(f.count("fnb_check_batch_membership")).isZero();
-        assertThat(f.count("fnb_business_command")).isEqualTo(1);
+        assertThat(f.receipts("object_type='COMMAND'")).isEqualTo(1);
         assertThatThrownBy(() -> f.service.moveLines("E","S","A",new LineMoveReq(new CheckVersion("C1",1),new CheckVersion("C2",1),List.of("L1"),"old owner"),"old-owner"))
                 .isInstanceOf(BizException.class);
         var movedBack = f.service.moveLines("E","S","A",new LineMoveReq(new CheckVersion("C2",1),new CheckVersion("C1",1),List.of("L1"),"return responsibility"),"back");
@@ -185,7 +185,7 @@ public class OrderOperationsAcceptanceTest {
         assertThatThrownBy(() -> f.service.moveLines("E","S","A",req,"foreign")).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> f.service.moveLines("E","S","A",new LineMoveReq(req.source(),req.target(),List.of("L1","L1"),"split"),"duplicate")).isInstanceOf(BizException.class);
         assertThat(f.count("fnb_check_line_membership")).isZero();
-        assertThat(f.count("fnb_business_command")).isZero();
+        assertThat(f.receipts("object_type='COMMAND'")).isZero();
         assertThat(f.db.queryForList("SELECT status FROM fnb_check_cart", String.class)).containsOnly("OPEN");
     }
 
@@ -488,8 +488,7 @@ public class OrderOperationsAcceptanceTest {
             db.execute("CREATE TABLE fnb_core_order_binding (entity_no VARCHAR(32),batch_no VARCHAR(32),payment_root_no VARCHAR(32))");
             db.execute("CREATE TABLE fnb_settlement (entity_no VARCHAR(32),settlement_no VARCHAR(32),status VARCHAR(32),deleted INT)");
             db.execute("CREATE TABLE fnb_settlement_item (entity_no VARCHAR(32),settlement_no VARCHAR(32),payment_root_no VARCHAR(32),scope_key VARCHAR(128))");
-            db.execute("CREATE TABLE fnb_business_command (scope_hash VARCHAR(64),request_key_hash VARCHAR(64),actor_no VARCHAR(32),request_hash VARCHAR(64),result_json VARCHAR(10000),created_at TIMESTAMP,PRIMARY KEY(scope_hash,request_key_hash))");
-            db.execute("CREATE TABLE fnb_action_log ("+common+",store_no VARCHAR(32),action_no VARCHAR(32),object_type VARCHAR(32),object_no VARCHAR(32),action VARCHAR(64),operator_no VARCHAR(32),reason VARCHAR(255),request_no VARCHAR(64),after_ref VARCHAR(64))");
+            ReceiptTable.create(db);
             for (String check : List.of("C1","C2")) {
                 db.update("INSERT INTO fnb_check(entity_no,store_no,check_no) VALUES ('E','S',?)",check);
                 db.update("INSERT INTO fnb_check_cart(entity_no,store_no,check_no,status) VALUES ('E','S',?,'OPEN')",check);
@@ -509,6 +508,7 @@ public class OrderOperationsAcceptanceTest {
         }
         String text(String sql) { return db.queryForObject(sql,String.class); }
         long count(String table) { return db.queryForObject("SELECT COUNT(*) FROM "+table,Long.class); }
+        long receipts(String where) { return db.queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE "+where,Long.class); }
     }
 
     private static final class Approval {
