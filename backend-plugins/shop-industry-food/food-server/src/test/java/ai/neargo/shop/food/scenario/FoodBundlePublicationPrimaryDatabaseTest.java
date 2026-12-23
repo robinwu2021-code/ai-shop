@@ -27,7 +27,6 @@ import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -36,21 +35,15 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.ObjectMapper;
@@ -59,11 +52,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnabledIfEnvironmentVariable(named="FOOD_TEST_DISPOSABLE", matches="true")
 class FoodBundlePublicationPrimaryDatabaseTest {
     @Test void typedCreateAndQueriesUseOriginalPrimaryWithoutTouchingGoodsOrOrders() throws Exception {
-        String adminUrl = System.getenv("FOOD_TEST_JDBC_URL");
-        assertThat(adminUrl).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/mysql");
-        var admin = new JdbcTemplate(new DriverManagerDataSource(adminUrl, "root", ""));
-        String database = "food_bundle_pub_it_" + UUID.randomUUID().toString().replace("-", "");
-        admin.execute("CREATE DATABASE " + database);
+        var database = new FoodServerDatabase("food_bundle_pub_it_");
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var executor = Executors.newCachedThreadPool();
         var bridgeFailure = new AtomicReference<Throwable>();
@@ -83,19 +72,12 @@ class FoodBundlePublicationPrimaryDatabaseTest {
         });
         server.start();
         try {
-            String url = adminUrl.replace("/mysql", "/" + database);
-            var source = new DriverManagerDataSource(url, "root", "");
-            var fixture = Path.of(System.getProperty("food.reactor.root"),
-                    "food-core/src/test/resources/food-primary-fixture.sql");
-            new ResourceDatabasePopulator(new FileSystemResource(fixture)).execute(source);
-            Flyway.configure().dataSource(source).locations("classpath:db/industry/food").table("fnb_flyway_history")
-                    .baselineOnMigrate(true).baselineVersion("0").load().migrate();
             var app = new WebApplicationContextRunner().withInitializer(new ConfigDataApplicationContextInitializer())
                     .withUserConfiguration(FoodApplication.class)
+                    .withPropertyValues(database.properties())
                     .withPropertyValues("shop.outbox.sources.platform.mode=unified",
                             "shop.outbox.sources.inventory.mode=legacy", "shop.outbox.enabled=false",
-                            "spring.datasource.url=" + url, "spring.datasource.username=root",
-                            "spring.datasource.password=", "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
+                            "shop.services.internal-token=wire", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY,
                             "shop.services.targets.PLATFORM=http://127.0.0.1:" + server.getAddress().getPort(),
                             "spring.autoconfigure.exclude=org.springframework.boot.data.redis.autoconfigure."
                                     + "DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure."
@@ -207,7 +189,7 @@ class FoodBundlePublicationPrimaryDatabaseTest {
                                     + (two.get(15, TimeUnit.SECONDS) ? 1 : 0)).isEqualTo(1);
                         }
                         var sql = new JdbcTemplate(c.getBean(DataSource.class));
-                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_config_revision", Integer.class))
+                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM ind_config_revision", Integer.class))
                                 .isEqualTo(3);
                         assertThat(sql.queryForObject("SELECT version FROM fnb_bundle", Long.class)).isEqualTo(4);
                         assertThat(sql.queryForObject("SELECT config_version FROM fnb_bundle", Long.class))
@@ -215,8 +197,8 @@ class FoodBundlePublicationPrimaryDatabaseTest {
                         for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(5);
                         }
-                        // Only the three bundle publications emit an event; bundle edits no longer do.
-                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isEqualTo(3);
+                        // 没有人收配置发布事件，发件箱不留行
+                        assertThat(sql.queryForObject("SELECT COUNT(*) FROM sys_outbox", Integer.class)).isZero();
                         assertThat(bridgeFailure.get()).isNull();
                         for (String table : List.of("prd_goods", "ord_pay_group")) {
                             assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
@@ -238,12 +220,12 @@ class FoodBundlePublicationPrimaryDatabaseTest {
                         "disabled-new")).isInstanceOfSatisfying(BizException.class,
                                 e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
                 assertThat(new JdbcTemplate(c.getBean(DataSource.class)).queryForObject(
-                        "SELECT COUNT(*) FROM fnb_config_revision", Integer.class)).isEqualTo(3);
+                        "SELECT COUNT(*) FROM ind_config_revision", Integer.class)).isEqualTo(3);
             });
         } finally {
             server.stop(0);
             executor.shutdownNow();
-            admin.execute("DROP DATABASE " + database);
+            database.close();
         }
     }
 

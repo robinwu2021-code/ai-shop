@@ -272,6 +272,16 @@ public final class FoodMappers {
                 + "#{contentSchema},#{definitionSnapshot},#{contentHash},#{effectiveAt},#{status},"
                 + "#{previousRevisionNo},#{scopeStoreNos})")
         int append(FnbConfigRevision row);
+
+        /** 只删刚写进去、发布没做成的修订。 */
+        @Delete("DELETE FROM ind_config_revision WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+                + "AND policy_version_no=#{number}")
+        int discard(@Param("entity") String entity, @Param("number") String number);
+
+        /** 中断留下的修订可能已被别的配置引用，只取消不删。 */
+        @Update("UPDATE ind_config_revision SET status='CANCELLED',version=version+1 WHERE tenant_no='MAIN' "
+                + "AND entity_no=#{entity} AND policy_version_no=#{number} AND deleted=0")
+        int cancel(@Param("entity") String entity, @Param("number") String number);
     }
 
     public interface ModifierMapper extends TradeTableMapper<FnbModifier> { }
@@ -449,6 +459,12 @@ public final class FoodMappers {
                 + "AND object_type=#{objectType} AND object_no=#{objectNo} AND action=#{action} "
                 + "AND request_no=#{requestNo}")
         int discardRequest(FnbOperationReceipt request);
+
+        /** 撤掉一条发布记录；返回 0 表示没有这样的记录。 */
+        @Delete("DELETE FROM fnb_operation_receipt WHERE entity_no=#{entity} AND object_type=#{kind} "
+                + "AND object_no=#{number} AND result_json=#{publication}")
+        int discardPublication(@Param("entity") String entity, @Param("kind") String kind,
+                @Param("number") String number, @Param("publication") String publication);
 
         /** 出品扣料标记按营业日、状态、料号筛；状态与料号在 result_json 里（ProductionMarks 写的原文）。 */
         String PRODUCTION = " FROM fnb_operation_receipt h "
