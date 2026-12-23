@@ -75,6 +75,8 @@ public class MbrMember extends BaseEntity {
     private Integer reachOptOut;
 
     private String remark;
+    /** 生日，只有月日 {@code MM-DD}，本人自愿填。不存年份：用途只有生日送券 */
+    private String birthday;
     private Long joinedAt;
     private Long claimedAt;
 

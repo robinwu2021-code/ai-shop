@@ -33,7 +33,8 @@ import tools.jackson.databind.ObjectMapper;
 public class CouponWalletServiceImpl implements CouponWalletService {
 
     private static final String TENANT = "MAIN";
-    private static final List<String> KINDS = List.of(EntTemplate.ORDER_COUPON, EntTemplate.STORE_EXCHANGE);
+    private static final List<String> KINDS = List.of(EntTemplate.ORDER_COUPON, EntTemplate.STORE_EXCHANGE,
+            EntTemplate.PAID_CARD);
 
     private final EntTemplateMapper templates;
     private final PmtActivityBudgetMapper quotas;
@@ -158,6 +159,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
         return switch (r.benefitMode()) {
             case PmtCoupon.GIFT -> "兑换 " + r.benefitRef();
             case PmtCoupon.PERCENT -> r.benefitValue() / 1000.0 + " 折";
+            case EntTemplate.SERVICE_UNITS -> "次卡";
             case PmtCoupon.FREE_SHIP -> "免运费";
             default -> "减 " + r.benefitValue() / 100.0 + " 元";
         };

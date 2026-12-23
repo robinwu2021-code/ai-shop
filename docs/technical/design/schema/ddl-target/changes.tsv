@@ -520,6 +520,7 @@ n_member	pmt_invite	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime
 n_member	pmt_activity_scope	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	pmt_enrollment	reviewed_at	T7.2	毫秒数 bigint 改 datetime(3)	reviewed_at bigint	reviewed_at datetime(3)
 n_member	pmt_enrollment	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
+n_member	pmt_auto_coupon_rule	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	pmt_platform_subsidy	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	pmt_group	end_at	T7.2	毫秒数 bigint 改 datetime(3)	end_at bigint	end_at datetime(3)
 n_member	pmt_group	notified_at	T7.2	毫秒数 bigint 改 datetime(3)	notified_at bigint	notified_at datetime(3)

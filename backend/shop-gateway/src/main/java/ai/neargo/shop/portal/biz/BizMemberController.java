@@ -182,6 +182,16 @@ public class BizMemberController {
         });
     }
 
+    /** 顾客当面说了生日，店员代填。只收月日 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")
+    @PostMapping("/biz/member/birthday/update")
+    public void setBirthday(@Valid @RequestBody BirthdayReq req) {
+        noScope(() -> {
+            memberService.setBirthday(BizContext.requireMerchantNo(), req.memberNo(), req.birthday());
+            return null;
+        });
+    }
+
     /** 批量打标 / 去标。先筛出人，再一次性打 —— 一个一个点是这一页最没必要的重复劳动 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")
     @PostMapping("/biz/members/tags")
@@ -545,6 +555,10 @@ public class BizMemberController {
     }
 
     public record PatchReq(String remark, String status) {
+    }
+
+    /** @param birthday {@code MM-DD}；空 = 清空 */
+    public record BirthdayReq(@NotBlank String memberNo, @Pattern(regexp = MemberVOs.BIRTHDAY) String birthday) {
     }
 
     public record TagReq(List<String> memberNos, List<String> add, List<String> remove) {

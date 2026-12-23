@@ -43,7 +43,8 @@ public class CounterCouponServiceImpl implements CounterCouponService {
                             .eq(EntInstance::getTenantNo, TENANT)
                             .eq(EntInstance::getUserNo, userNo)
                             .in(EntInstance::getEntityNo, entityNo, PmtActivity.PLATFORM_ENTITY)
-                            .in(EntInstance::getKind, EntTemplate.ORDER_COUPON, EntTemplate.STORE_EXCHANGE)
+                            .in(EntInstance::getKind, EntTemplate.ORDER_COUPON, EntTemplate.STORE_EXCHANGE,
+                                    EntTemplate.PAID_CARD)
                             .eq(EntInstance::getStatus, EntInstance.ACTIVE)
                             .orderByAsc(EntInstance::getEffectiveUntil).orderByAsc(EntInstance::getId))
                     .stream().filter(i -> i.usableAt(now)).map(i -> view(i, storeNo)).filter(Objects::nonNull).toList();
@@ -53,14 +54,15 @@ public class CounterCouponServiceImpl implements CounterCouponService {
     /** @return 这家店用不了的为 null */
     private CounterCouponVO view(EntInstance i, String storeNo) {
         CouponRule r = json.readValue(i.getRuleSnapshot(), CouponRule.class);
-        if (PmtCoupon.SCOPE_STORE.equals(r.scopeType()) && !r.scopeRefs().contains(storeNo)) {
+        if (!r.storeNos().isEmpty() && !r.storeNos().contains(storeNo)) {
             return null;
         }
         CounterCouponUse use;
         if (r.payable()) {
             use = CounterCouponUse.ORDER_DISCOUNT;
         } else if (PmtCoupon.REDEEM_STORE_CODE.equals(r.redeemMode())) {
-            use = i.getTotalUnits() > 1 ? CounterCouponUse.TIMES_CARD : CounterCouponUse.STORE_EXCHANGE;
+            use = EntTemplate.PAID_CARD.equals(i.getKind()) || i.getTotalUnits() > 1
+                    ? CounterCouponUse.TIMES_CARD : CounterCouponUse.STORE_EXCHANGE;
         } else {
             return null;    // 包邮等只在线上下单时有用
         }

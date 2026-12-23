@@ -16,6 +16,7 @@ public class EntLedger extends BaseEntity {
     public static final String USE = "USE";
     public static final String RELEASE = "RELEASE";
     public static final String REVERSE = "REVERSE";
+    public static final String REVOKE = "REVOKE";
 
     private String entryNo;
     private String instanceNo;

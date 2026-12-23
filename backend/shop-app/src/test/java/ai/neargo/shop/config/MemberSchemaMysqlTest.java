@@ -17,7 +17,8 @@ class MemberSchemaMysqlTest {
 
     /** V1 之后的增量会改到的表；存量库里它们是 V1 的结构。 */
     static final List<String> TOUCHED_TABLES = List.of(
-            "mbr_member", "mbr_tag", "mbr_favorite", "ent_instance", "mkt_attribution", "pmt_invite");
+            "mbr_member", "mbr_tag", "mbr_favorite", "ent_grant", "ent_instance", "ent_template",
+            "mkt_attribution", "pmt_invite");
 
     @Test
     void emptyDatabaseIsBuiltFromV1AndExistingOneIsOnlyBaselined() {
@@ -35,7 +36,7 @@ class MemberSchemaMysqlTest {
             int all = MemberSchemaConfig.migrate(freshDs);
             assertThat(all).as("V1 加后面的增量").isGreaterThanOrEqualTo(2);
             assertThat(autoIdleDays(root, fresh)).isOne();
-            assertThat(tables(root, fresh)).as("V1 的 41 张、到店访问、平台补贴、历史表").isEqualTo(44);
+            assertThat(tables(root, fresh)).as("V1 的 41 张、到店访问、平台补贴、自动发券、历史表").isEqualTo(45);
             var db = new JdbcTemplate(freshDs);
             // 不写会员范围就是主体；不写租户号也能插入（现场 64、65 两个脚本的结果都在 V1 里）
             db.update("INSERT INTO mbr_member (member_no, entity_no, scope_no, person_no) VALUES ('MB1', 'E1', 'E1', 'P1')");
@@ -52,7 +53,8 @@ class MemberSchemaMysqlTest {
             old.update("INSERT INTO mbr_member (member_no, entity_no, person_no) VALUES ('KEEP', 'E1', 'P1')");
             assertThat(MemberSchemaConfig.migrate(oldDs)).as("V1 不执行，只跑后面的增量").isEqualTo(all - 1);
             assertThat(autoIdleDays(root, existing)).isOne();
-            assertThat(tables(root, existing)).as("原来的表、到店访问、平台补贴、历史表").isEqualTo(TOUCHED_TABLES.size() + 3);
+            assertThat(tables(root, existing)).as("原来的表、到店访问、平台补贴、自动发券、历史表")
+                    .isEqualTo(TOUCHED_TABLES.size() + 4);
             assertThat(root.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ? "
                     + "AND column_name IN ('expiry_reminded_days', 'expiry_remind_batch')", Integer.class, existing))
                     .isEqualTo(2);

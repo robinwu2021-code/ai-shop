@@ -171,3 +171,17 @@ b-app POST /biz/invoice-channel-routes/activations
 
 # 2026-12-22：平台补贴明细（TDD-平台补贴随结算单补给商家）。页面在 Pocket，随功能-21 做；补贴真正进结算单之前先不露出。
 b-app GET /biz/platform-subsidy/list
+
+# 2026-12-23：次卡的定义与撤销扣次（TDD-次卡定义售卖扣次退次）。后端先行，页面在 Pocket 随会员营销功能-20 做。
+b-app GET /biz/times-card/get
+b-app GET /biz/times-card/list
+b-app POST /biz/times-card/create
+b-app POST /biz/times-card/status/update
+b-app POST /biz/times-card/update
+b-app POST /biz/times-card/usage/cancel
+
+# 2026-12-23：会员生日与自动发券规则（TDD-会员生日来源与自动发券）。后端先行，页面随会员营销功能-15 做。
+b-app GET /biz/auto-coupon/list
+b-app POST /biz/auto-coupon/update
+b-app POST /biz/member/birthday/update
+c-app POST /mp/my-membership/birthday/update

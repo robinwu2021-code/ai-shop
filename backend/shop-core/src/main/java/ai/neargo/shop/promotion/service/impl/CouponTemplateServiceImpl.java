@@ -309,6 +309,10 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     }
 
     private void insertScope(EntTemplate t, String kind, String ref, int sort) {
+        changed(scopes.insert(scopeRow(t, kind, ref, sort)));
+    }
+
+    static PmtActivityScope scopeRow(EntTemplate t, String kind, String ref, int sort) {
         PmtActivityScope row = new PmtActivityScope();
         row.setTenantNo(TENANT);
         row.setOwnerType(SCOPE_OWNER);
@@ -319,7 +323,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         row.setRefNo(ref);
         row.setIncluded(1);
         row.setSortNo(sort);
-        changed(scopes.insert(row));
+        return row;
     }
 
     // ---- 读 ----
@@ -406,7 +410,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     }
 
     /** 只写要改的列，带上读到的乐观锁版本 */
-    private static EntTemplate change(EntTemplate current) {
+    static EntTemplate change(EntTemplate current) {
         EntTemplate row = new EntTemplate();
         row.setId(current.getId());
         row.setVersion(current.getVersion());

@@ -50,6 +50,22 @@ public interface AttributionPort {
     void onFirstOrder(String userNo, String orderNo);
 
     /**
+     * 这家店的新会员是谁带来的、因哪场活动。只在他付清第一单时问。
+     *
+     * @param storeOrderNo 这一单的门店订单号，用来认「他被邀请后的首单」是不是这一单
+     * @return 都不知道时是 {@link Acquisition#NONE}
+     */
+    Acquisition acquiredBy(String userNo, String entityNo, String storeOrderNo);
+
+    /** @param inviterRole 只有裂变邀请认得出身份；归因里的邀请人不知道是员工还是顾客，留空 */
+    record Acquisition(String inviterUserNo, String inviterRole, String activityNo, String activityName) {
+
+        public static final Acquisition NONE = new Acquisition(null, null, null, null);
+        /** 老顾客转发 */
+        public static final String CUSTOMER = "CUSTOMER";
+    }
+
+    /**
      * 店铺码带来的归因，按主体与门店汇总（获客看板的后三段）。只算来源为店铺码的留痕；没有主体号的行不给。
      *
      * <p><b>沿用调用方的数据域</b>：配了「只看某商家」的运营只该看到那一家的数，实现不解域。

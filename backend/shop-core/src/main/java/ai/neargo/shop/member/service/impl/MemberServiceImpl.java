@@ -21,6 +21,8 @@ import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.service.MemberGradeService;
 import ai.neargo.shop.member.service.MemberLevelService;
 import ai.neargo.shop.member.service.MemberService;
+import ai.neargo.shop.member.service.MemberTagService;
+import ai.neargo.shop.spi.marketing.AttributionPort.Acquisition;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +49,7 @@ public class MemberServiceImpl implements MemberService {
     private final MemberSources sources;
     private final MemberTotals totals;
     private final MemberQueries queries;
+    private final MemberTagService tagService;
 
     public MemberServiceImpl(MemberMapper memberMapper,
                              SettingMapper settingMapper,
@@ -56,7 +59,8 @@ public class MemberServiceImpl implements MemberService {
                              MemberProfiles profiles,
                              MemberSources sources,
                              MemberTotals totals,
-                             MemberQueries queries) {
+                             MemberQueries queries,
+                             MemberTagService tagService) {
         this.memberMapper = memberMapper;
         this.settingMapper = settingMapper;
         this.levelService = levelService;
@@ -66,6 +70,7 @@ public class MemberServiceImpl implements MemberService {
         this.sources = sources;
         this.totals = totals;
         this.queries = queries;
+        this.tagService = tagService;
     }
 
     // ---------------------------------------------------------------- 付款与退款
@@ -117,9 +122,12 @@ public class MemberServiceImpl implements MemberService {
          * <b>来源是店铺码且还在窗口期内</b>时给出商家号 —— 正是「扫码进来的」。
          */
         boolean byScan = fresh && sources.scannedInto(userNo, entityNo);
+        Acquisition from = fresh ? sources.acquiredBy(userNo, entityNo, subOrderNo) : Acquisition.NONE;
+        String first = byScan ? MbrMember.SOURCE_SCAN
+                : from.inviterUserNo() != null ? MbrMember.SOURCE_SHARE : MbrMember.SOURCE_ORDER;
+        boolean byOrder = MbrMember.SOURCE_ORDER.equals(first);
         if (fresh) {
-            m = profiles.create(entityNo, personNo,
-                    byScan ? MbrMember.SOURCE_SCAN : MbrMember.SOURCE_ORDER, storeNo, paidAt);
+            m = profiles.create(entityNo, personNo, first, storeNo, paidAt);
         }
         totals.addOrder(m, amountMinor, paidAt);
         if (memberMapper.updateById(m) != 1) {
@@ -129,17 +137,21 @@ public class MemberServiceImpl implements MemberService {
 
         profiles.syncScope(m, storeNo, "SYSTEM", null);
         totals.addStoreOrder(m, storeNo, amountMinor, paidAt, fresh);
-        if (byScan) {
+        if (fresh && !byOrder) {
             /*
-             * 扫码那一下单独记一行，且它才是 isFirst。
-             * 明细是**事件流水**：下单这件事照记（下面那行），但首次触点是扫码。
-             * 合成一行的话，要么丢掉「扫过码」，要么把订单号挂到扫码事件上 ——
+             * 扫码、别人分享那一下单独记一行，且它才是 isFirst。
+             * 明细是**事件流水**：下单这件事照记（下面那行），但首次触点是扫码或分享。
+             * 合成一行的话，要么丢掉「怎么来的」，要么把订单号挂到那件事上 ——
              * 后者会让按 refNo 判重的幂等把两件事当成一件。
              */
-            sources.record(m, MbrMember.SOURCE_SCAN, storeNo, true, paidAt, null, null);
+            sources.record(m, first, storeNo, true, paidAt, null, null, from);
         }
         // 下单这行的 refNo 是子订单号，幂等靠它 —— 所以它必须留着，且只有它带 refNo
-        sources.record(m, MbrMember.SOURCE_ORDER, storeNo, fresh && !byScan, paidAt, null, subOrderNo);
+        sources.record(m, MbrMember.SOURCE_ORDER, storeNo, fresh && byOrder, paidAt, null, subOrderNo,
+                byOrder ? from : Acquisition.NONE);
+        if (from.activityName() != null) {
+            tagService.tagFromActivity(entityNo, m.getMemberNo(), from.activityName());
+        }
         // 触达成单（AC-12/13/14）。放在幂等判重之后：支付回调重发不会把一单记两次
         if (!fresh) {
             reachAttribution.onOrdered(entityNo, m.getMemberNo(), subOrderNo, amountMinor, paidAt);
@@ -211,6 +223,19 @@ public class MemberServiceImpl implements MemberService {
     @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public MbrMember patch(String entityNo, String memberNo, String remark, String status) {
         return profiles.patch(entityNo, memberNo, remark, status);
+    }
+
+    @Override
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    public void setBirthday(String entityNo, String memberNo, String birthday) {
+        profiles.setBirthday(entityNo, memberNo, birthday);
+    }
+
+    @Override
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    public void setBirthdayByUser(String userNo, String entityNo, String birthday) {
+        // 会话是买家（SELF），会员表按主体登记
+        DataScopeContext.executeWithoutScope(() -> profiles.setBirthdayByUser(userNo, entityNo, birthday));
     }
 
     @Override

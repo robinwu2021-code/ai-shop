@@ -50,6 +50,19 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
     }
 
     @Override
+    public List<DueMember> due(DueQuery q) {
+        return memberMapper.selectList(MemberRows.ofEntity(q.entityNo()).eq(MbrMember::getStatus, MbrMember.ACTIVE)
+                        .gt(MbrMember::getId, q.afterId())
+                        .in(!q.birthdays().isEmpty(), MbrMember::getBirthday, q.birthdays())
+                        .ge(q.lastOrderFrom() != null, MbrMember::getLastOrderAt, q.lastOrderFrom())
+                        .le(q.lastOrderTo() != null, MbrMember::getLastOrderAt, q.lastOrderTo())
+                        .orderByAsc(MbrMember::getId).last("LIMIT " + q.limit())).stream()
+                .map(m -> new DueMember(m.getId(),
+                        personPort.find(m.getPersonNo()).map(PersonPort.PersonView::userNo).orElse(null),
+                        m.getBirthday(), m.getLastOrderAt())).toList();
+    }
+
+    @Override
     public MemberSnapshot judge(String entityNo, String userNo) {
         if (entityNo == null || userNo == null || userNo.isBlank()) {
             return MemberSnapshot.notMember();

@@ -44,6 +44,7 @@ import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.dto.AfterSaleVO;
 import ai.neargo.shop.trade.dto.OpsAfterSaleVO;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
+import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
@@ -236,6 +237,22 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         this.refundQuery = refundQuery;
     }
 
+    private TimesCardSalePort timesCards;
+
+    /** 切片测试里没有它，售后其余行为不变 */
+    @Autowired(required = false)
+    public void setTimesCards(TimesCardSalePort timesCards) {
+        this.timesCards = timesCards;
+    }
+
+    /** 申请之后卡又被用掉的，放款前再挡一次 */
+    private void requireCardsUnused(OrdAfterSale as) {
+        if (timesCards != null) {
+            timesCards.requireRefundable(as.getStoreOrderNo(), returnItems(as).stream().collect(Collectors.toMap(
+                    i -> String.valueOf(i.itemId()), AfterSaleVO.ReturnItem::requestedQty, Integer::sum)));
+        }
+    }
+
     @Override
     public List<String> reasons() {
         return OrdAfterSale.REASONS;
@@ -390,6 +407,10 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 cmd.items() == null ? null : cmd.items().stream()
                         .map(i -> new RefundLine(i.itemId(), i.qty(), 0L)).toList(),
                 cmd.refundMinor(), cmd.ruleReason(), System.currentTimeMillis());
+        if (timesCards != null) {
+            timesCards.requireRefundable(subOrderNo, plan.lines().stream()
+                    .collect(Collectors.toMap(l -> String.valueOf(l.itemId()), RefundLine::qty, Integer::sum)));
+        }
         long refund = plan.totalMinor();
         if (refund != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0)) {
             boolean frozenCoupon = BasicRefundPolicy.hasOriginalCoupon(sub, originalItems);
@@ -733,6 +754,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return detailOf(as);
         }
 
+        requireCardsUnused(as);
+
         // 说明可空；给了就留下来 —— C 端订单页那句「商家回复」读的就是它
         if (remark != null && !remark.isBlank()) {
             as.setMerchantRemark(remark.trim());
@@ -899,6 +922,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         }
         String label = needsException ? "商家核实货物后例外确认退款：" + reason.trim() : "商家确认退款";
         if (needsException) as.setMerchantRemark(reason.trim());
+        if (!OrdAfterSale.REFUNDING.equals(as.getStatus()) && !OrdAfterSale.REFUNDED.equals(as.getStatus())) {
+            requireCardsUnused(as);
+        }
         doRefund(as, label, AfterSaleEvent.CONFIRM_REFUND, Actor.MERCHANT, merchantNo);
         return detailOf(as);
     }

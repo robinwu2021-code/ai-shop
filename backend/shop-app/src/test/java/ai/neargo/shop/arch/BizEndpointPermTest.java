@@ -734,6 +734,16 @@ class BizEndpointPermTest {
                     // 核销的人是收银台前的店员，不是建券的老板 —— 与自提核销同一个码
                     put("/biz/coupon-redeem/{code}", BizPerms.VERIFY);
                     put("/biz/coupon-redeem", BizPerms.VERIFY);
+                    // 次卡：定义是老板的事，扣错撤销是店员的事
+                    put("/biz/auto-coupon/list", BizPerms.CAMPAIGN);
+                    put("/biz/auto-coupon/update", BizPerms.CAMPAIGN);
+                    put("/biz/member/birthday/update", BizPerms.CUSTOMER);
+                    put("/biz/times-card/list", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/get", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/create", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/update", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/status/update", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/usage/cancel", BizPerms.VERIFY);
                     put("/biz/activity-presets", BizPerms.CAMPAIGN);
                     put("/biz/card-product-presets", BizPerms.GOODS);
                     put("/biz/marketing-summary", BizPerms.CAMPAIGN);
