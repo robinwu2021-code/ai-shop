@@ -2616,17 +2616,41 @@ class StoreOrderMysqlTest {
     }
 
     @Test
-    void historicalUnpaidManualOrderTakesNoNewMoneyButKeepsLateCollections() {
+    void historicalUnpaidManualOrderIsCollectedAndRefundedToTheEnd() {
         var view = sale("POS-OLD-UNPAID");
         String no = historicalManual(view, false);
-        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> pay(view, 1000));
-        assertEquals(0, count("SELECT COUNT(*) FROM ord_payment WHERE store_order_no='" + no + "'"), "拒绝时不留现金记录");
-        assertThrows(BizException.class, () -> charge(view, "TP-OLD", null));
+        jdbc.update("UPDATE ord_store_order SET fulfillment='STORE_VERIFY',fulfillment_authority='SERVICE_EXECUTION'"
+                + " WHERE store_order_no=?", no);
+        stock.calls.clear();
 
-        assertTrue(settlements.attachCollection(collection("PYO-OLD-LATE", "S1", no, "TWD", 1000)));
-        assertEquals("WAIT_PAY|0", orderState(view), "停收后到帐不把旧单转已付");
-        assertEquals(List.of("PYO-OLD-LATE|DUPLICATE|1000"), abnormal("S1", false, view), "钱记下来，由店员退回");
+        assertTrue(settlements.attachCollection(collection("PYO-OLD-1", "S1", no, "TWD", 1000)));
+        assertEquals("FULFILLING|0", orderState(view), "付清与其他已付旧单同一状态");
+        assertEquals("PAID", jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?", String.class, "PG" + no));
+        assertTrue(stock.calls.contains("confirm:PG" + no), "库存按合并支付单号扣");
+        assertEquals(0, count("SELECT COUNT(*) FROM ord_manual_service_admission WHERE sub_order_no='" + no + "'"));
         assertFalse(events(view).stream().anyMatch(e -> e.endsWith(":SUB_ORDER_PAID")));
+
+        assertTrue(settlements.attachCollection(collection("PYO-OLD-2", "S1", no, "TWD", 1000)));
+        assertEquals(List.of("PYO-OLD-2|DUPLICATE|1000"), abnormal("S1", false, view), "付清后又到的由店员退回");
+    }
+
+    /** 两代旧单店员都能取消；更早的那一代不能再收款 */
+    @Test
+    void historicalUnpaidManualOrderCanBeCancelledByTheClerk() {
+        for (String stage : List.of("NONE", "OFFLINE")) {
+            var view = sale("POS-OLD-CANCEL-" + stage);
+            String no = historicalManual(view, false);
+            if ("OFFLINE".equals(stage)) {
+                jdbc.update("UPDATE ord_pay_group SET status='WAIT_OFFLINE_PAY' WHERE pay_group_no=?", "PG" + no);
+                jdbc.update("UPDATE ord_store_order SET pay_stage='OFFLINE' WHERE store_order_no=?", no);
+                assertThrows(BizException.class, () -> charge(view, "TP-OLD", null));
+            }
+            stock.calls.clear();
+            assertEquals("CANCELLED", orders.cancel(CLERK, no, "改走新单").status());
+            assertEquals("CANCELLED", jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?",
+                    String.class, "PG" + no));
+            assertTrue(stock.calls.contains("release:PG" + no));
+        }
     }
 
     // ------------------------------------------------------------------ 付清后按商品种类交接 步骤 2：待交付登记

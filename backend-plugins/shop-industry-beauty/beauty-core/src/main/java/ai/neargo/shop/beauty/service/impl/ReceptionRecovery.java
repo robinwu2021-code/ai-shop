@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
 import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
@@ -123,7 +124,7 @@ public final class ReceptionRecovery {
                 row.setFrozenPayload(db.json.writeValueAsString(p.arrivalPending(outcome.rootVersion(), now())));
                 row.setPhase(BtyReceptionOperation.ARRIVAL_PENDING);
             } else {
-                row.setPhase(BtyReceptionOperation.REJECTED); row.setFailureCode("RESOURCE_REJECTED");
+                row.setPhase(BtyReceptionOperation.REJECTED); row.setFailureCode(BeautyReasons.RESOURCE_REJECTED);
             }
             steps.save(row);
             String requestId = MDC.get("requestId");

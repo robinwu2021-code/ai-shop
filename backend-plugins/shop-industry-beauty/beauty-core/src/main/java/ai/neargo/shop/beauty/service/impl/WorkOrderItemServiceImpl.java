@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
@@ -48,11 +49,11 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
     /** 加项那一版修订的动作。 */
     private static final String ADD_ITEM = BtyAppointmentArrangement.ADD_ITEM;
     /** 10409 明细：没有预约的工单没有占用，加不了项。 */
-    public static final String RESOURCE_PLAN_REQUIRED = "RESOURCE_PLAN_REQUIRED";
+    public static final String RESOURCE_PLAN_REQUIRED = BeautyReasons.RESOURCE_PLAN_REQUIRED;
     /** 10409 明细：要撤的项目已经开工或做完。 */
-    public static final String TASK_STARTED = "TASK_STARTED";
+    public static final String TASK_STARTED = BeautyReasons.TASK_STARTED;
     /** 10409 明细：一张工单最多这么多项。 */
-    public static final String TOO_MANY_ITEMS = "TOO_MANY_ITEMS";
+    public static final String TOO_MANY_ITEMS = BeautyReasons.TOO_MANY_ITEMS;
     /** 到店撤单释放占用、取消零售订单时记的原因。 */
     static final String STORE_CANCELLED = "BEAUTY_WORK_ORDER_CANCELLED";
     static final String ITEM_ADDED = "BEAUTY_WORK_ORDER_ITEM_ADDED";
@@ -109,9 +110,9 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         if (db.accepted(entity, store, ADD_ITEM, keyHash, requestHash) != null) return query.detail(order);
         AppointmentPersistence.require(order.getVersion() == request.expectedRevision());
         requireWorking(order);
-        if (order.getAppointmentNo() == null) throw conflict(RESOURCE_PLAN_REQUIRED);
+        if (order.getAppointmentNo() == null) throw BeautyReasons.conflict(RESOURCE_PLAN_REQUIRED);
         var existing = db.read(() -> tasks.selectForWorkOrder(entity, store, workOrder));
-        if (existing.stream().filter(task -> !voided(task)).count() >= MAX_ITEMS) throw conflict(TOO_MANY_ITEMS);
+        if (existing.stream().filter(task -> !voided(task)).count() >= MAX_ITEMS) throw BeautyReasons.conflict(TOO_MANY_ITEMS);
 
         var at = clock.instant();
         var match = matching.matchAddition(matching.scope(store), request.skuNo(),
@@ -147,7 +148,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         var hold = db.booking.hold(scope, root.getHoldNo()).orElseThrow(() -> BizException.of(ErrorCode.CONFLICT));
         var extended = db.booking.extend(scope, AppointmentPersistence.source(root),
                 new BeautyBooking.Target(hold.holdNo(), hold.version()), match.plan());
-        if (!extended.succeeded()) throw conflict(extended.rejection());
+        if (!extended.succeeded()) throw BeautyReasons.conflict(extended.rejection());
 
         var before = db.json.readValue(current.getSnapshot(), AppointmentMatching.Snapshot.class);
         var added = match.snapshot().items().getFirst();
@@ -195,7 +196,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
             var voided = new ArrayList<BtyServiceTask>();
             for (String taskNo : targets) { // 按任务号升序加锁
                 var task = tasks.selectScopedForUpdate(entity, store, taskNo);
-                if (!BtyServiceTask.PENDING.equals(task.getStatus())) throw conflict(TASK_STARTED);
+                if (!BtyServiceTask.PENDING.equals(task.getStatus())) throw BeautyReasons.conflict(TASK_STARTED);
                 // 取消零售订单之后又被送审或付掉的不能撤
                 AppointmentPersistence.require(TaskBindingState.open(task, bindings));
                 AppointmentPersistence.require(tasks.voidUnstarted(entity, store, taskNo, task.getVersion(),
@@ -234,10 +235,10 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
             var goods = query.goods(locked);
             // 取消之后又被送审的：那张单按现在的件数建好了，不能改
             if (goods.stream().anyMatch(row -> WorkOrderGoodsVO.UNPAID.equals(row.state()))) {
-                throw conflict(StoreSaleCheckout.PAYMENT_IN_PROGRESS);
+                throw BeautyReasons.conflict(StoreSaleCheckout.PAYMENT_IN_PROGRESS);
             }
             var lines = changed(goods, request.skuNo(), request.quantity());
-            if (lines.size() > MAX_GOODS) throw conflict(TOO_MANY_ITEMS);
+            if (lines.size() > MAX_GOODS) throw BeautyReasons.conflict(TOO_MANY_ITEMS);
             AppointmentPersistence.require(orders.updateGoods(entity, store, workOrder, locked.getVersion(),
                     lines.isEmpty() ? null : db.json.writeValueAsString(lines), keyHash, requestHash, actor,
                     now()) == 1);
@@ -271,7 +272,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         if (!live.stream().allMatch(task -> BtyServiceTask.PENDING.equals(task.getStatus()))) {
-            throw conflict(TASK_STARTED);
+            throw BeautyReasons.conflict(TASK_STARTED);
         }
         var result = new TreeSet<String>();
         live.forEach(task -> result.add(task.getTaskNo()));
@@ -309,7 +310,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         var resources = new HashSet<String>();
         Stream.concat(before.demands().stream(), after.demands().stream())
                 .forEach(demand -> resources.add(demand.resourceNo()));
-        if (resources.size() > MAX_ITEMS) throw conflict(TOO_MANY_ITEMS); // 一份计划最多十个资源
+        if (resources.size() > MAX_ITEMS) throw BeautyReasons.conflict(TOO_MANY_ITEMS); // 一份计划最多十个资源
         return ResourcePlanContract.encode(join(before.demands(), after.demands()),
                 join(before.qualifications(), after.qualifications()));
     }
@@ -352,9 +353,5 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
 
     private LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
-    }
-
-    private static BizException conflict(String detail) {
-        return BizException.of(ErrorCode.CONFLICT, detail);
     }
 }

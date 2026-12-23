@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
@@ -12,13 +13,13 @@ import java.util.List;
 /** 做过的服务项目退款或补做（TDD-美业售后与按量退）。都在事务外调用：退款要调零售。 */
 public interface ServiceAftersaleService {
     /** 10409 明细：这一项还没做完也没提前结束。 */
-    String TASK_UNFINISHED = "TASK_UNFINISHED";
+    String TASK_UNFINISHED = BeautyReasons.TASK_UNFINISHED;
     /** 10409 明细：这一项已有没了结的售后。 */
-    String AFTERSALE_OPEN = "AFTERSALE_OPEN";
+    String AFTERSALE_OPEN = BeautyReasons.AFTERSALE_OPEN;
     /** 10409 明细：超过这一项还能退的。 */
-    String REFUND_EXCEEDS = "REFUND_EXCEEDS";
+    String REFUND_EXCEEDS = BeautyReasons.REFUND_EXCEEDS;
     /** 10409 明细：自己提的不能自己批。 */
-    String OWN_APPLICATION = "OWN_APPLICATION";
+    String OWN_APPLICATION = BeautyReasons.OWN_APPLICATION;
 
     ServiceAftersaleQuoteVO quote(String entityNo, String storeNo, String actorNo, String workOrderNo, String taskNo);
 

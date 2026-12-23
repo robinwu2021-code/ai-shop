@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
@@ -154,7 +155,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
     /** 已付的预约单：H5 不能取消或改项目（规则 12），门店在 Pocket 退款；门店操作照常（退款由门店办）。 */
     private static void requireUnpaidForConsumer(StoreSaleCheckout.Prepay prepay) {
         if (prepay != null && prepay.paid() && SecurityUtils.requireUser().isConsumer()) {
-            throw BizException.of(ErrorCode.CONFLICT, StoreSaleCheckout.APPOINTMENT_PAID_CONTACT_STORE);
+            throw BeautyReasons.conflict(StoreSaleCheckout.APPOINTMENT_PAID_CONTACT_STORE);
         }
     }
     private AppointmentVO create(String preview, List<String> refs, String consent, String key, String request) {

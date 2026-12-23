@@ -23,7 +23,7 @@ class StoreRelinkHostFactsPortImplTest {
         jdbc.execute("CREATE TABLE ord_payment(tenant_no VARCHAR(32), entity_no VARCHAR(64), store_no VARCHAR(64), status VARCHAR(24), deleted INT)");
         jdbc.execute("CREATE TABLE ord_after_sale(tenant_no VARCHAR(32), entity_no VARCHAR(64), pay_group_no VARCHAR(64), store_order_no VARCHAR(64), status VARCHAR(24), deleted INT)");
         jdbc.execute("CREATE TABLE mch_entity_apply(tenant_no VARCHAR(32), entity_no VARCHAR(64), status VARCHAR(24), deleted INT)");
-        for (String table : java.util.List.of("ord_checkout_operation", "ord_checkout_confirmation", "ord_ent_service_order", "ord_external_certificate_use", "ent_usage", "ord_industry_order_source", "ord_channel_import", "ord_channel_admission_guard"))
+        for (String table : java.util.List.of("ord_ent_service_order", "ord_external_certificate_use", "ent_usage", "ord_industry_order_source", "ord_channel_import", "ord_channel_admission_guard"))
             jdbc.execute("CREATE TABLE " + table + "(tenant_no VARCHAR(32),entity_no VARCHAR(64),store_no VARCHAR(64),deleted INT)");
         jdbc.execute("CREATE TABLE ent_template(tenant_no VARCHAR(32),entity_no VARCHAR(64),deleted INT)");
         for (String table : java.util.List.of("ord_points_binding", "ord_points_source_fact"))
@@ -126,7 +126,7 @@ class StoreRelinkHostFactsPortImplTest {
         assertThrows(org.springframework.dao.DataAccessException.class, () -> facts.inspect("MAIN", "M", "S"));
     }
     @ParameterizedTest
-    @ValueSource(strings={"ord_checkout_operation","ord_checkout_confirmation","ord_ent_service_order","ord_external_certificate_use","ent_usage","ord_industry_order_source","ord_channel_import","ord_channel_admission_guard"})
+    @ValueSource(strings={"ord_ent_service_order","ord_external_certificate_use","ent_usage","ord_industry_order_source","ord_channel_import","ord_channel_admission_guard"})
     void sourceBusinessIntentsAndConsumptionRecordsAlsoBlock(String table) {
         jdbc.update("INSERT INTO " + table + " VALUES('OTHER','M','S',1)");
         assertFalse(facts.inspect("MAIN","M","S").hasTrades());

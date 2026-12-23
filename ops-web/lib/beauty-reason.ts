@@ -1,0 +1,64 @@
+// 美业接口的明细码 → 人话（简 / 英；繁体由 toTraditional 从简体转）。
+//
+// 后端拒绝时 msg 只是「数据已变更」这类通用说法，真正的原因在 data.reason（TDD-美业旧柜台单收尾与明细码词条 §2.3）。
+// 命中这里就换成具体说明；没命中的照旧显示后端的 msg，不把英文码露给运营。
+// 码表真源是后端 BeautyReasons，少一条 BeautyReasonsTest 就红。
+import { toTraditional } from "@/lib/i18n/zh-tw";
+
+const REASONS: Record<string, [zh: string, en: string]> = {
+  HOLD_NOT_LIVE: ["预留的时间已失效，请重新选时间", "The held time has expired. Please choose a time again"],
+  HOLD_NOT_EXPIRED: ["预留还没到期，请稍后再试", "The held time has not expired yet. Please try again later"],
+  ACTUAL_OUTSIDE_BOOKING: ["还没到预约时间，不能提前开始", "It is before the booked time, so the service cannot start yet"],
+  CAPACITY_UNAVAILABLE: ["这个时段已经约满，请换一个时间", "This time is fully booked. Please choose another time"],
+  RESOURCE_UNAVAILABLE: ["这个时段技师或房间不可用，请换一个时间", "The technician or room is not available then. Please choose another time"],
+  PLAN_START_IN_PAST: ["选的时间已经过了，请重新选时间", "That time has already passed. Please choose another time"],
+  CURRENT_HOLD_EXISTS: ["这笔预约已经占着一个时段，请刷新后再试", "This booking already holds a time. Please refresh and try again"],
+  NEXT_BOOKING_OVERLAP: ["延长会和后面的预约重叠", "The extra time overlaps the next booking"],
+  BOOKINGS_AFFECTED: ["还有未完成的预约会受影响，请先改约再保存", "Open bookings would be affected. Reschedule them before saving"],
+  SCHEDULE_OVERLAP: ["和其他班次或别家门店的班重叠，请调整时间", "This overlaps another shift or a shift at another store. Please adjust the time"],
+  NO_SCHEDULE: ["这位技师还没有排班，本来就约不到，不用请假", "This technician has no schedule and cannot be booked, so no leave is needed"],
+  STAFF_UNAVAILABLE: ["这位技师暂时不能接手，请换一位", "This technician cannot take over right now. Please choose someone else"],
+  STAFF_CHANGED: ["技师已经换过，请重新查看", "The technician has already been changed. Please check again"],
+  TRADE_ORDER_UNPAID: ["还没付清，收款后才能开始服务", "This is not fully paid. Collect the payment before starting"],
+  STEPS_UNFINISHED: ["还有步骤没做完，不能完工", "Some steps are not finished, so the service cannot be completed"],
+  GOODS_UNPAID: ["还有商品没付款，请先结账或撤掉再关单", "Some products are unpaid. Check out or remove them before closing"],
+  RESOURCE_PLAN_REQUIRED: ["还没安排技师和时间，请先安排", "A technician and time must be arranged first"],
+  TASK_STARTED: ["服务已经开始，不能再改", "The service has started and cannot be changed"],
+  TOO_MANY_ITEMS: ["一张服务单最多 10 项", "A service order can have up to 10 items"],
+  ADD_ITEM_FIRST: ["请先把项目加到服务单，再结账", "Add the item to the service order before checking out"],
+  ALREADY_PAID: ["已经付过款，要取消请走退款", "This is already paid. To cancel, use a refund"],
+  PAYMENT_IN_PROGRESS: ["正在付款，请完成或取消付款后再操作", "A payment is in progress. Finish or cancel it first"],
+  APPOINTMENT_PAID_CONTACT_STORE: ["预约已付款，要更改或取消请联系门店", "This booking is paid. Contact the store to change or cancel it"],
+  PRICING_QUOTE_FAILED: ["无法计算这笔服务的价格，请检查服务项目与定价", "The price could not be calculated. Please check the services and pricing"],
+  PRICING_QUOTE_UNAVAILABLE: ["暂时无法计算价格，请稍后再试", "The price cannot be calculated right now. Please try again later"],
+  PRICING_QUOTE_EXPIRED: ["报价已过期，请重新结账", "The quote has expired. Please check out again"],
+  TASK_UNFINISHED: ["这项服务还没结束，结束后才能申请", "The service is not finished yet. Apply after it ends"],
+  AFTERSALE_OPEN: ["这项已经有售后在处理", "An after-sales request is already open for this item"],
+  REFUND_EXCEEDS: ["超过还能退的金额，请重新查看", "This is more than can still be refunded. Please check again"],
+  OWN_APPLICATION: ["自己提的要请别人批准", "Someone else must approve a request you made"],
+  UNBILLED_GOODS: ["还有商品没结账", "Some products have not been checked out"],
+  UNBOUND_TASKS: ["还有服务没结账", "Some services have not been checked out"],
+  NO_SOURCE: ["还没有结账", "Nothing has been checked out yet"],
+  SOURCE_UNPAID: ["还有订单没付清", "Some orders are not fully paid"],
+  SOURCE_UNAVAILABLE: ["暂时读不到订单金额，请稍后再看", "The order amount cannot be read right now. Please check later"],
+  SOURCE_INCOMPLETE: ["有订单的金额还没确认", "Some order amounts are not confirmed yet"],
+  CURRENCY_AGGREGATE_INCOMPLETE: ["合计金额还没确认", "The total is not confirmed yet"],
+  LOCAL_SNAPSHOT_CHANGED: ["服务单刚被改过，请重新查看", "The service order was just changed. Please check again"],
+  RESOURCE_REJECTED: ["这个时段已经被约走，请换一个时间", "This time was just taken. Please choose another time"],
+  ARRIVAL_REQUIRES_RESCHEDULE: ["约定的时间已过，请改约", "The booked time has passed. Please reschedule"],
+  RESOURCE_RELEASE_REQUIRED: ["请先取消这笔预约", "Please cancel this booking first"],
+  CONFLICT: ["资料已更新，请刷新后再试", "This was just updated. Please refresh and try again"],
+  STOCK_SHORT_ITEMS: ["商品库存不足，请减少数量或撤掉后再试", "Not enough stock. Reduce the quantity or remove the product"],
+  SV_PARTIAL_REFUND: ["用储值付的不能只退一部分", "Stored-value payments cannot be partly refunded"],
+  PAY_REFUND_EXCEEDS: ["超过这张订单还能退的金额", "This is more than can still be refunded on this order"],
+  STORE_ORDER_STATE_INVALID: ["订单现在的状态不能这样操作", "The order's current status does not allow this"],
+  AFTERSALE_AMOUNT_INVALID: ["退款金额不正确，请重新填写", "The refund amount is not valid. Please enter it again"],
+};
+
+/** 错误响应的 data → 当前语言的说明；没有原因码、或码没登记时返回 null */
+export function beautyReason(data: unknown, locale: string): string | null {
+  const reason = (data as { reason?: unknown } | null | undefined)?.reason;
+  if (typeof reason !== "string" || !Object.hasOwn(REASONS, reason)) return null;
+  const [zh, en] = REASONS[reason]!;
+  return locale === "en" ? en : locale === "zh-TW" ? toTraditional(zh) : zh;
+}

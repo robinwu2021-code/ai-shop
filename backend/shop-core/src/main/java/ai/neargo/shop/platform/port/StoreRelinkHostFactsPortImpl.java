@@ -65,8 +65,7 @@ public class StoreRelinkHostFactsPortImpl implements StoreRelinkHostFactsPort {
             """;
 
     private static final List<String> STORE_HISTORY = List.of(
-            "ord_checkout_operation", "ord_checkout_confirmation", "ord_ent_service_order",
-            "ord_external_certificate_use", "ord_industry_order_source", "ord_channel_import", "ord_channel_admission_guard");
+            "ord_ent_service_order", "ord_external_certificate_use", "ord_industry_order_source", "ord_channel_import", "ord_channel_admission_guard");
 
     @Override
     @Transactional(readOnly = true)

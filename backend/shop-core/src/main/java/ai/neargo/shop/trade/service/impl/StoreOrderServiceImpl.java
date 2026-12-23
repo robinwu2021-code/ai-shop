@@ -62,6 +62,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
@@ -741,7 +742,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Override
     public StoreSaleView get(Scope scope, String storeOrderNo) {
-        // 看单与统一退款认同一类单（含到店服务的行业先付单）；取消、补开票资料仍只认门店销售单
+        // 看单与统一退款认同一类单（含到店服务的行业先付单）；补开票资料仍只认门店销售单，取消见 {@code requireCancellable}
         var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
                 .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
                 .apply(StoreOrderGate.REFUNDABLE).eq("store_order_no", storeOrderNo)));
@@ -913,7 +914,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     @Override
     public StoreSaleView cancel(Scope scope, String storeOrderNo, String reason) {
-        var order = unscoped(() -> requireOrder(scope, storeOrderNo));
+        var order = unscoped(() -> requireCancellable(scope, storeOrderNo));
         voidCollections(scope, order);
         unscoped(() -> writes.execute(tx -> {
             var sub = lockSub(order);
@@ -926,9 +927,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             if (settlements.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
                     sub.getCurrency()) > 0) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             if (sub.getPayGroupNo() != null) {
-                // K3 之前建的单还有 1:1 的合并支付单，一起取消
+                // K3 之前建的单还有 1:1 的合并支付单，一起取消；更早的旧柜台单停在待线下付
                 int changed = orders.update(null, new UpdateWrapper<OrdOrder>().eq("tenant_no", TENANT)
-                        .eq("pay_group_no", sub.getPayGroupNo()).eq("status", OrdOrder.WAIT_PAY)
+                        .eq("pay_group_no", sub.getPayGroupNo())
+                        .in("status", OrdOrder.WAIT_PAY, OrdOrder.WAIT_OFFLINE_PAY)
                         .set("status", OrdOrder.CANCELLED).set("cancel_reason", reason).setSql("version=version+1"));
                 if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             }
@@ -945,13 +947,13 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 posActivities.cancel(saleNo);
                 posFacts.decideAllocations(TENANT, sub.getStoreOrderNo(), saleNo, "CANCELLED");
             }
-            stock.release(sub.getStoreOrderNo());   // 没锁过（无 SKU 行、或本增量前建的单）是空操作
+            stock.release(StoreOrderGate.stockRef(sub));   // 没锁过（无 SKU 行、或本增量前建的单）是空操作
             return null;
         }));
         // 单取消成了才退券，放在交易事务之后：先退券而取消没成，就成了「单还能付、券已回到顾客手里」。
         // 退回幂等；这一步没做成，再取消一次（已取消的单走到这里）会补上
         CounterQuoteCoupons.release(counterQuotes, posCoupons, order);
-        return get(scope, storeOrderNo);
+        return view(scope, unscoped(() -> requireCancellable(scope, storeOrderNo)));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -1023,6 +1025,16 @@ public class StoreOrderServiceImpl implements StoreOrderService {
 
     private OrdSubOrder requireOrder(Scope scope, String storeOrderNo) {
         var sub = subOrders.selectOne(storeOrders(scope).eq("store_order_no", storeOrderNo));
+        if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return sub;
+    }
+
+    /** 店员能取消的单：门店销售单，加旧柜台结帐留下的人工收款单（ADR-072，含更早只能取消、不能再收款的那一代） */
+    private OrdSubOrder requireCancellable(Scope scope, String storeOrderNo) {
+        var sub = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
+                .in("admission_kind", STORE_SALE, StoreOrderValues.Admission.MANUAL_OFFLINE)
+                .eq("store_order_no", storeOrderNo));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return sub;
     }

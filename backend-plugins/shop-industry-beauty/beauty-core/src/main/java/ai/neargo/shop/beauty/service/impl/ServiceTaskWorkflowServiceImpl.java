@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
@@ -53,7 +54,7 @@ import java.util.stream.Collectors;
 public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflowService {
     private static final String START = "START";
     /** 10409 明细：随单买的商品还没付，不能关单。 */
-    public static final String GOODS_UNPAID = "GOODS_UNPAID";
+    public static final String GOODS_UNPAID = BeautyReasons.GOODS_UNPAID;
     private static final String PAUSE = "PAUSE";
     private static final String STEP = "STEP";
     private static final String COMPLETE = "COMPLETE";
@@ -236,7 +237,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 require(locked.getVersion() == request.expectedRevision());
                 // 商品付清就是交付了，不用等；没付的要先收款或撤掉
                 if (query.goods(locked).stream().anyMatch(goods -> goods.view().owed())) {
-                    throw BizException.of(ErrorCode.CONFLICT, GOODS_UNPAID);
+                    throw BeautyReasons.conflict(GOODS_UNPAID);
                 }
                 var now = now();
                 require(orders.closeFrozenScope(entity, store, workOrder, locked.getVersion(),
@@ -478,7 +479,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private void requireStartable(Locked c) {
         var sales = admission.storeSales(c.store, c.task);
         if (sales.isEmpty() || !sales.stream().allMatch(row -> TradeState.PAID.equals(row.getTradeState()))) {
-            throw BizException.of(ErrorCode.CONFLICT, "TRADE_ORDER_UNPAID");
+            throw BeautyReasons.conflict(BeautyReasons.TRADE_ORDER_UNPAID);
         }
     }
 
@@ -505,7 +506,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private void complete(Locked c) {
         var task = c.task;
         if (!sortedSteps(c).stream().allMatch(ServiceTaskWorkflowServiceImpl::finished)) {
-            throw BizException.of(ErrorCode.CONFLICT, "STEPS_UNFINISHED");
+            throw BeautyReasons.conflict(BeautyReasons.STEPS_UNFINISHED);
         }
         BigDecimal remaining = task.getQty().subtract(task.getVoidedQty()).subtract(task.getDoneQty());
         require(remaining.signum() > 0);
@@ -576,7 +577,8 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         if (snapshot.schemaVersion() != 1) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
         if (!ASSIGNED.equals(snapshot.assignmentState()) || snapshot.assignments() == null
                 || snapshot.assignments().isEmpty()) {
-            throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION, "RESOURCE_PLAN_REQUIRED");
+            throw BeautyReasons.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION,
+                    BeautyReasons.RESOURCE_PLAN_REQUIRED);
         }
         if (!assigned(snapshot, task, current)) throw BizException.of(ErrorCode.FORBIDDEN);
     }

@@ -5,6 +5,7 @@ import static ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl.
 
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
@@ -160,8 +161,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             var replay = byKey(entity, store, keyHash, payloadHash);
             if (replay != null) return replay;
             var rows = ofTask(task);
-            if (rows.stream().anyMatch(ServiceAftersaleServiceImpl::blocking)) throw conflict(AFTERSALE_OPEN);
-            if (refund && request.amountMinor() > sale.left(rows)) throw conflict(REFUND_EXCEEDS);
+            if (rows.stream().anyMatch(ServiceAftersaleServiceImpl::blocking)) throw BeautyReasons.conflict(AFTERSALE_OPEN);
+            if (refund && request.amountMinor() > sale.left(rows)) throw BeautyReasons.conflict(REFUND_EXCEEDS);
             var row = new BtyServiceAftersale();
             row.setTenantNo(BeautyTenant.NO);
             row.setEntityNo(entity);
@@ -205,7 +206,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
         if (refund) {
             var sale = sale(row);
             requireAmount(sale, amount);
-            if (amount > db.read(() -> sale.left(others(row)))) throw conflict(REFUND_EXCEEDS);
+            if (amount > db.read(() -> sale.left(others(row)))) throw BeautyReasons.conflict(REFUND_EXCEEDS);
         }
         var approval = submit(row, false);
         // 上一次批完就断了的：已批准，直接往下走
@@ -234,7 +235,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
 
     private void decide(BtyServiceAftersale row, Approval approval, String actor, boolean approve, String comment) {
         if (LightApprovalPort.PENDING.equals(approval.status()) && actor.equals(row.getCreatedBy())) {
-            throw conflict(OWN_APPLICATION);
+            throw BeautyReasons.conflict(OWN_APPLICATION);
         }
         approvalPort().decide(approval.approvalNo(),
                 new LightApprovalPort.Decision(actor, approve, comment, LightApprovalPort.VIA_APP));
@@ -276,7 +277,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
             // 重试时不看行上剩多少：按份退的没退成，零售也已经把那一份记成退了
             long left = sale == null ? 0 : again ? sale.leftAgain(others(row), row.getRefundedAmount())
                     : sale.left(others(row));
-            if (row.getRefundAmount() - row.getRefundedAmount() > left) throw conflict(REFUND_EXCEEDS);
+            if (row.getRefundAmount() - row.getRefundedAmount() > left) throw BeautyReasons.conflict(REFUND_EXCEEDS);
             row.setStatus(BtyServiceAftersale.REFUNDING);
             if (!again && task.getDoneQty().signum() == 0) {
                 row.setRefundBasis(BtyServiceAftersale.BASIS_LINE);
@@ -524,7 +525,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     }
 
     private static void requireAmount(Sale sale, long amount) {
-        if (sale == null) throw conflict(REFUND_EXCEEDS);
+        if (sale == null) throw BeautyReasons.conflict(REFUND_EXCEEDS);
         if (amount % unit(sale.currency()) != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
     }
 
@@ -533,7 +534,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
     /** 开过工、已经了结的才能提：还在做的先完工或提前结束，没开工的走撤项或只退一项。 */
     private static void requireServed(BtyServiceTask task) {
         if (task.getStartedAt() == null || BtyServiceTask.UNFINISHED.contains(task.getStatus())) {
-            throw conflict(TASK_UNFINISHED);
+            throw BeautyReasons.conflict(TASK_UNFINISHED);
         }
     }
 
@@ -636,9 +637,5 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
 
     private static Instant instant(LocalDateTime utc) {
         return utc == null ? null : utc.toInstant(ZoneOffset.UTC);
-    }
-
-    private static BizException conflict(String detail) {
-        return BizException.of(ErrorCode.CONFLICT, detail);
     }
 }
