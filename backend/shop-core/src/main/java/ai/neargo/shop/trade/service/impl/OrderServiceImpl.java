@@ -71,6 +71,7 @@ import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
+import ai.neargo.shop.trade.order.mapper.DineBatchMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.points.OrderPointsCoordinator.Decision;
 import ai.neargo.shop.trade.order.policy.PaymentImpactPolicy;
@@ -3556,7 +3557,8 @@ public class OrderServiceImpl implements OrderService {
         creationRecovery.recoverAbandoned(now);
         List<OrdOrder> expired = orderMapper.selectList(Wrappers.<OrdOrder>lambdaQuery()
                 .in(OrdOrder::getStatus, OrdOrder.WAIT_PAY, OrdOrder.POINTS_PENDING)
-                .le(OrdOrder::getPayDeadlineAt, now));
+                .le(OrdOrder::getPayDeadlineAt, now)
+                .apply(DineBatchMapper.NOT_DINE_BATCH_GROUP));
 
         int closed = 0;
         for (OrdOrder order : expired) {

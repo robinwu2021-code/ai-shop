@@ -117,6 +117,39 @@ class DineBatchOrderQueriesFlowTest {
         assertThat(openOrders.countOpenByStore(store)).isEqualTo(2);
     }
 
+    @Test
+    @DisplayName("★★★ 补单：名额不被点菜单占掉，前面那张普通单仍补得上")
+    void reconcileJobSpendsItsQuotaOnRealPayments() {
+        String express = order("U", "WAIT_PAY", "EXPRESS");
+        jdbc.update("UPDATE ord_pay_group SET status='WAIT_PAY', created_at=? WHERE pay_group_no=?",
+                LocalDateTime.now(ZoneOffset.UTC).plusHours(1), group(express));
+        String batch = batch("U", "UNPAID", 1);
+        jdbc.update("UPDATE ord_pay_group SET created_at=? WHERE pay_group_no=?",
+                LocalDateTime.now(ZoneOffset.UTC).plusHours(1), group(batch));
+        var settle = mock(SettlePort.class);
+        var repair = mock(OrderRepairPort.class);
+        var receipt = mock(SettlePort.PaymentReceipt.class);
+        when(receipt.status()).thenReturn("SUCCESS");
+        when(settle.successPayment(any())).thenReturn(receipt);
+        var job = new RemoteOrderPaidReconcileJob(payGroups, settle, repair);
+        ReflectionTestUtils.setField(job, "lookbackHours", 0);
+        ReflectionTestUtils.setField(job, "limit", 1);
+        assertThat(job.run(null).detail()).contains("补成已支付 1 笔");
+        verify(repair).markPaid(eq(group(express)), any(), any());
+        verify(settle, never()).successPayment(group(batch));
+    }
+
+    @Test
+    @DisplayName("★★ 到点关单：过期的点菜单不关")
+    void expiredBatchesAreNotClosed() {
+        String batch = batch("U", "UNPAID", 1);
+        orders.closeExpiredOrders(1000);
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_pay_group WHERE pay_group_no=?", String.class, group(batch)))
+                .isEqualTo("WAIT_PAY");
+        assertThat(jdbc.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, batch))
+                .isEqualTo("WAIT_FULFILL");
+    }
+
     private void assertBought(String user, int qty) {
         assertThat(limits.boughtQty(user, List.of(goods)).get(goods)).isEqualTo(qty);
         var limit = Map.of(goods, qty + 1);

@@ -25,6 +25,10 @@ public interface DineBatchMapper extends TradeSqlMapper {
     String COLUMNS = "s.id, s.store_order_no, s.entity_no, s.store_no, s.status, c.idem_key AS batch_no, s.created_at";
     String UNPAID = " s.tenant_no = 'MAIN' AND s.order_kind = 'DINE_BATCH' AND s.pay_state = 'UNPAID' AND s.deleted = 0";
 
+    /** 查 {@code ord_pay_group} 时排除点菜单的支付单：钱由结帐单收，它自己一直是待付款 */
+    String NOT_DINE_BATCH_GROUP = "NOT EXISTS (SELECT 1 FROM ord_store_order s"
+            + " WHERE s.pay_group_no = ord_pay_group.pay_group_no AND s.order_kind = 'DINE_BATCH')";
+
     /** 点菜单的合并支付单号，与它的批次号 */
     record BatchRef(String payGroupNo, String batchNo) { }
 
