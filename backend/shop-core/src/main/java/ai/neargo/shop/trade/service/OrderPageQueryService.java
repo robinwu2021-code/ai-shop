@@ -14,7 +14,7 @@ import java.util.Map;
  */
 public interface OrderPageQueryService {
 
-    /** 订单列表的默认条件：堂食一桌只列结帐单，不列每次点菜；单独收过款的点菜单不进结帐单，照列。外带、外送的没有结帐单，也照列 */
+    /** 订单列表的默认条件：堂食一桌只列结帐单，不列每次点菜；单独收过款的点菜单不进结帐单，照列。外带、外送的照列：店里按它备餐、取餐，后付外带的收款单在门店订单里另有一行 */
     String WITHOUT_DINE_BATCHES = "(order_kind <> 'DINE_BATCH' OR COALESCE(fulfillment,'') <> 'DINE_IN' OR paid_at IS NOT NULL)";
 
     /**

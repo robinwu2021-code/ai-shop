@@ -60,7 +60,7 @@ public final class BusinessCloseContracts {
      * @param netMinor         实收 − 退款
      * @param uncollectedMinor 客人走了还没收的；有哪张说不出金额时不含那张
      * @param writtenOffMinor  作废成坏帐的，不算在实收里
-     * @param lateCollectedMinor 上次日结列为未收、这次收回来的。它属于前几天的单，不含在 {@code collectedMinor} 里；
+     * @param lateCollectedMinor 上次日结列为未收、这天收到的。它属于前几天的单，不含在 {@code collectedMinor} 里；
      *                         零售把它算在收款当天，对帐时要加上这一项
      * @param lateRefundedMinor 其中有多少是退已关帐那几天的单
      */

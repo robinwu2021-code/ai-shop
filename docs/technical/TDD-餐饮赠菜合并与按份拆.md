@@ -1,6 +1,6 @@
 # TDD-餐饮赠菜、合并与按份拆
 
-状态：草稿，规则待用户确认（§1）；后端照本稿实现
+状态：后端已实现；规则用户 2026-12-23 确认（§1）
 档位：1（新端点、新表、新错误码；不改交易库、不改零售代码、不新增权限码）
 关联：餐饮任务清单 B4.4（赠菜）、B3.2（合并、按份拆）；[TDD-餐饮拆菜移批后的结帐](TDD-餐饮拆菜移批后的结帐.md)、[TDD-餐饮结帐折扣抹零与会员券](TDD-餐饮结帐折扣抹零与会员券.md)、[TDD-餐饮付款后退菜退款](TDD-餐饮付款后退菜退款.md)、[TDD-餐饮关台放台作废与改人数](TDD-餐饮关台放台作废与改人数.md)
 创建：2026-12-23 · 基线 `ee1433e7a6`
@@ -38,7 +38,9 @@
 
 孤立项：无。
 
-## §1 规则（建议，**待用户确认**）
+## §1 规则（用户 2026-12-23 确认）
+
+并桌、拆单沿用现有的员工权限，不另要店长；送过菜或拆过份的桌，先不支援分开付。
 
 任务给的规则加上实现时必须定的几条。会按意见改的都集中在 `CheckOperationRules` 一个类里，改一处就生效。
 
@@ -58,6 +60,7 @@
 | 12 | 称重的菜能不能按份拆、按份赠 | 不能拆；要赠就整道赠 | 实现 |
 | 13 | 赠送的份能不能拆给别桌 | 不能，先撤销。整单合并、整道移菜时赠送跟着走 | 实现 |
 | 14 | 厨房缺货、顾客申请退菜时，退的是哪一份 | 先退没结帐的、没赠的；顾客只能退自己这桌的 | 实现 |
+| 15 | 店员退分到几桌的菜，没指明哪一份 | 带发起的预点单就只退这桌的；没带时只剩一桌还有份才自动退，否则拒绝，不替他挑 | 12-23 Pocket 走查 |
 
 ## §2 现状与影响面
 
@@ -148,13 +151,16 @@
 GiftResultVO  { operationNo, checkNo, checkVersion, gifts: [GiftVO] }
 GiftVO        { giftNo, checkNo, batchNo, foodLineNo, portionNo, name, qty, amountMinor, currency, reason,
                 operatorNo, approverNo?, giftedAt, status, revokedBy?, revokedAt?, revokeReason?,
-                costMinor?, costCurrency? }
+                costMinor?, costCurrency?, tableNos?, operatorName?, approverName?, revokedByName? }
 CheckMergeVO  { operationNo, sourceCheckNo, targetCheckNo, targetVersion, partySize, status }
 LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, targetVersion,
                 portions: [{ foodLineNo, portionNo, checkNo, qty, amountMinor }] }
 ```
 
 `costMinor` 是库存已经实扣的成本；还没做、还没扣、门店没接库存时没有这一栏，不拿估算顶替。
+
+`tableNos` 与三个姓名只有 `gift/list` 带。`tableNos` 是赠的那一刻坐的桌台编号，之后换桌不改；
+姓名照 `FoodStaffNames`：老板没填姓名显示「店主」，员工没填的不带。记录里老板可能存的是登录号，也可能是员工号，两种都认。
 
 改到的现有响应（都是加字段，旧客户端不受影响）：
 
@@ -164,7 +170,7 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | `check/quote` | `giftMinor`：赠掉多少，没赠不带。`goodsMinor` 不含赠菜 |
 | `checks/checkout` | 整桌全赠时直接回 `status=SETTLED`、`dueMinor=0`、没有 `storeOrderNo`，前端不进收款页 |
 | 整桌帐单（顾客看） | 每行 `giftQty`，没有不带 |
-| 退菜申请的行 | 可带 `portionNo`；一道菜分成几份、又没带时按规则 14 自动选 |
+| 退菜申请 | 行可带 `portionNo`；整张可带 `checkNo`（从哪张预点单发起）。菜分到几桌时：带 `checkNo` 只退这桌的，这桌没有或不够回 `FOOD_PORTION_QTY_INVALID`；都没带、又有几桌还有份回 `FOOD_LINE_SPLIT`。没分过份的菜不看 `checkNo` |
 | 日结报告 | `gifts: {count, amountMinor}`，按币种；`count` 是几笔，没有不带 |
 | 整桌操作记录 | 新动作见 3.7 |
 
@@ -254,6 +260,8 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | S2 | 各结各的：`DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`；退款：`PaidReturnRefundTest#aPortionIsRefundedOnTheTableThatPaidForIt`、`#aCustomerReturnsOnlyThePortionOnTheirTable`；关掉的桌只挡自己的份：`CheckAmendmentGuardTest#aClosedTableDoesNotBlockAPortionOnAnotherTable` | 过 |
 | S2（有零售原单） | `DiningPostpayCheckoutTest#aPaidReturnOnOneTableDoesNotChargeTheOther`、`#returningAGiftAfterPayingDoesNotChargeTheOther`、`#aRealBatchFeeIsStillSharedAfterAPaidReturn`、`#aReturnBeforePayingLowersOnlyItsOwnTable`、`#theLastTablePaysExactlyWhatIsLeft` | 过 |
 | S3 | 拆份不写出品任务（`FoodModuleWriteBoundaryTest` 限定只写帐单模块的表）；没有单独的出单用例 | 过 |
+| 赠菜纪录的桌与姓名 | `DiningPostpayCheckoutTest#giftRecordsNameTheTablesAtThatMoment`、`CheckGiftApiTest#recordsCarryStaffNames`、`OperationsHttpAcceptanceTest#ownerIsRecognisedByTheirStaffNumberToo`；真接口：`FoodPostpayFlowNativeIT#giftsAreNamedAndASharedDishIsReturnedFromItsOwnTable` | 过 |
+| 规则 15 | `PaidReturnRefundTest#aStaffReturnTakesThePortionOfTheTableItStartedFrom`；真接口同上一条 | 过 |
 | 退菜批准了但厨房没做成 | `PaidReturnRefundTest#aPortionStuckAtTheKitchenContinuesOrIsWithdrawn`：赠送的份、收过钱的份各走一次续做与撤回 | 过 |
 | C1（按份拆） | `DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`（重送）、`#portionsThatCannotBeSplitAreLeftAlone` | 过 |
 | C2（按份拆） | `TableRecordsTest#aSplitIsSeenFromBothTables` | 过 |

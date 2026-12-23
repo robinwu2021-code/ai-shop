@@ -109,6 +109,15 @@ class PricingRuntimeConfigServiceTest {
         rows.revision().setSchemaVersion(3); rows.revision().setRuleCatalogVersion("OLD");
         assertThatThrownBy(() -> service().resolve(scope, "FOOD")).isInstanceOf(BizException.class);
     }
+    @Test void laterExpiryOfTheSameEvidenceIsNotAConfigurationChange() throws Exception {
+        rows(PricingRuntimeFixture.rows());
+        var calls = new AtomicInteger();
+        beans.registerSingleton("owner", (PricingConfigEvidencePort) requested -> new Evidence(requested,
+                PricingRuntimeFixture.CAPS, "CAP", NOW.plusSeconds(180 + calls.incrementAndGet()), Set.of(),
+                evidence(requested).sources()));
+        assertThat(service().resolve(scope, "FOOD").snapshotHash())
+                .isEqualTo(service().resolve(scope, "FOOD").snapshotHash());
+    }
     @Test void evidenceSetOrderingDoesNotCreateFalseConfigurationChanges() throws Exception {
         rows(PricingRuntimeFixture.rows());
         var calls = new AtomicInteger();

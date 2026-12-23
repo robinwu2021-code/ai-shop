@@ -97,6 +97,7 @@ public final class InternalServiceResponses {
                     ENTITLEMENT_FEATURE_UNAVAILABLE,
                     PAY_MODE_NOT_SUPPORTED,
                     PRICING_OWNER_UNSUPPORTED,
+                    STORE_ONLINE_PAY_NOT_OPEN,
                     MEMBER_GUEST_UNAVAILABLE ->
                     503;
             case UNAUTHORIZED, TOKEN_EXPIRED -> bound ? 401 : 500;

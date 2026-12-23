@@ -316,7 +316,7 @@ public class PricingFeeRuleMapper {
     public List<PricingFeeEvidenceRow> amendmentSource(
             Reference ref, String amendment, String hash) {
         return rows(
-                "SELECT n.allocations_json,a.amendment_no FROM ord_industry_order_source n JOIN"
+                "SELECT n.allocations_json,n.quote_no,a.amendment_no FROM ord_industry_order_source n JOIN"
                         + " ord_industry_amendment a ON a.tenant_no=n.tenant_no AND"
                         + " a.entity_no=n.entity_no AND a.store_no=n.store_no AND"
                         + " a.sub_order_no=n.sub_order_no WHERE n.tenant_no=? AND n.entity_no=? AND"

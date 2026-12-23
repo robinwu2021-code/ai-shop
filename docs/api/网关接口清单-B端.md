@@ -1616,12 +1616,12 @@
 | POST | `/biz/x/food/business-day/carry/approve` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/carry/create` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/close/adjust` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
-| POST | `/biz/x/food/business-day/close/confirm` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
+| POST | `/biz/x/food/business-day/close/confirm` | `@perm.canAnyBiz('biz:finance','biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/close/get` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
-| POST | `/biz/x/food/business-day/close/preview` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
+| POST | `/biz/x/food/business-day/close/preview` | `@perm.canAnyBiz('biz:finance','biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/exception/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
-| POST | `/biz/x/food/business-day/open` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
+| POST | `/biz/x/food/business-day/open` | `@perm.canAnyBiz('biz:finance','biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/report/get` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 
 ### x/food/business-operations（43）

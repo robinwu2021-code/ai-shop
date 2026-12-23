@@ -89,10 +89,82 @@ class FoodReservationPreorderNativeIT extends FoodPayFlowNativeSupport {
         var first = reserve(table, now.plus(5, ChronoUnit.MINUTES), now.plus(30, ChronoUnit.MINUTES));
         var second = reserve(table, now.plus(45, ChronoUnit.MINUTES), now.plus(105, ChronoUnit.MINUTES));
         String before = reservationStatus(second);
-        assertThat(arrive(second).path("code").asInt()).as("前一笔还没来").isEqualTo(10409);
+        assertThat(arrive(second).path("code").asInt()).as("前一笔还没来").isEqualTo(80139);
         checkOf(arrive(first));
         assertThat(arrive(second).path("code").asInt()).as("前一组还坐着").isEqualTo(10409);
         assertThat(reservationStatus(second)).isEqualTo(before);
+    }
+
+    /** 离预约还早，散客先坐了；到了预约时间还没走：标不了到店，预约原样留着，等桌子清出来再标 */
+    @Test
+    void walkInsStillSeatedAtTheReservedTimeKeepTheBookingWaiting() throws Exception {
+        String table = host.table(staff).path("tableNo").asString();
+        var start = Instant.now().plus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MILLIS);
+        var booking = reserve(table, start, start.plus(1, ChronoUnit.HOURS));
+        assertThat(open(table).path("code").asInt()).as("离预约 3 小时，散客能坐").isZero();
+        guestsAreDue(booking);
+        var before = reservation(booking);
+        assertThat(arrive(booking).path("code").asInt()).isEqualTo(10409);
+        assertThat(reservation(booking)).isEqualTo(before);
+        sql.update("UPDATE " + ind("fnb_table_occupancy") + " SET ended_at=UTC_TIMESTAMP(3),end_reason='CLEARED'"
+                + " WHERE table_no=?", table);
+        sql.update("UPDATE " + ind("fnb_table") + " SET turnover_state='IDLE' WHERE table_no=?", table);
+        checkOf(arrive(booking));
+    }
+
+    /** 离预约不到 2 小时：散客开台、排队入座都不行，店员看得到是几点的预约；排队的号退回已叫号 */
+    @Test
+    void walkInsCannotTakeATableReservedWithinTwoHours() throws Exception {
+        String table = host.table(staff).path("tableNo").asString();
+        var start = Instant.now().plus(90, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MILLIS);
+        reserve(table, start, start.plus(1, ChronoUnit.HOURS));
+        String zone = sql.queryForObject("SELECT timezone FROM " + ind("ind_store_policy")
+                + " WHERE store_no=? AND industry_code='FNB'", String.class, STORE);
+        var refused = open(table);
+        assertThat(refused.path("code").asInt()).isEqualTo(80139);
+        assertThat(refused.path("msg").asString())
+                .contains(start.atZone(java.time.ZoneId.of(zone)).toLocalTime().toString().substring(0, 5));
+
+        String ticket = host.post("/biz/x/food/queue-tickets", Map.of("partySize", 2), staff, host.key())
+                .path("ticketNo").asString();
+        host.post("/biz/x/food/queue-tickets/" + ticket + ":call", Map.of("version", 0), staff, host.key());
+        assertThat(host.request("POST", "/biz/x/food/queue-tickets/" + ticket + ":seat", Map.of("version", 1,
+                "check", opening(table)), staff, host.key()).path("code").asInt()).isEqualTo(80139);
+        assertThat(sql.queryForObject("SELECT status FROM " + ind("fnb_queue_ticket") + " WHERE ticket_no=?",
+                String.class, ticket)).isEqualTo("CALLED");
+
+        // 店长把时长改成 60 分钟，同一张桌马上能坐；测完改回 2 小时，不影响别的用例
+        hold(60);
+        try {
+            assertThat(open(table).path("code").asInt()).isZero();
+        } finally {
+            hold(120);
+        }
+    }
+
+    private void hold(int minutes) throws Exception {
+        var policy = host.post("/biz/x/food/store-policy/get", Map.of(), staff, host.key());
+        var capabilities = new java.util.ArrayList<>(policy.path("capabilities").valueStream().map(JsonNode::asString)
+                .filter(name -> !name.startsWith("RESERVATION_HOLD_MINUTES:")).toList());
+        capabilities.add("RESERVATION_HOLD_MINUTES:" + minutes);
+        host.post("/biz/x/food/store-policy/create", Map.of("timezone", policy.path("timezone").asString(),
+                "cutoverMinute", policy.path("cutoverMinute").asInt(), "effectiveFrom", "2026-01-01T00:00:00Z",
+                "payPolicy", policy.path("payPolicy").asString(), "capabilities", capabilities,
+                "version", policy.path("version").asLong()), staff, host.key());
+    }
+
+    private Map<String, Object> opening(String table) {
+        return Map.of("tableNos", List.of(table), "partySize", 2, "payMode", "POSTPAY", "sharingMode", "EXCLUSIVE",
+                "tableVersions", List.of(tableVersion(table)), "seats", List.of());
+    }
+
+    private JsonNode open(String table) throws Exception {
+        return host.request("POST", "/biz/x/food/stores/" + STORE + "/checks", opening(table), staff, host.key());
+    }
+
+    private Map<String, Object> reservation(Booking booking) {
+        return sql.queryForMap("SELECT status,start_at,end_at,party_size,check_no FROM " + ind("fnb_reservation")
+                + " WHERE reservation_no=?", booking.number());
     }
 
     private Booking reserve(String table, Instant start, Instant end) throws Exception {

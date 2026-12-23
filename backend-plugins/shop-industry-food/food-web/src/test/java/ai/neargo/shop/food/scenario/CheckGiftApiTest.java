@@ -9,6 +9,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.api.biz.BizCheckGiftController;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.CheckGiftContracts.GiftReq;
+import ai.neargo.shop.food.dto.CheckGiftContracts.GiftVO;
 import ai.neargo.shop.food.dto.CheckGiftContracts.Item;
 import ai.neargo.shop.food.service.CheckGiftService;
 import ai.neargo.shop.food.spi.CheckGiftInternalApi;
@@ -19,6 +20,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,17 @@ class CheckGiftApiTest {
                 "/biz/x/food/check/gift/create", "@perm.canBiz('" + BizPerms.VERIFY + "')",
                 "/biz/x/food/check/gift/revoke", "@perm.canBiz('" + BizPerms.VERIFY + "')",
                 "/biz/x/food/gift/list", "@perm.canBiz('" + BizPerms.ORDER_VIEW + "')"));
+    }
+
+    /** 查询带姓名：老板没填的显示「店主」由 FoodStaffNames 管；没有批准人的不带，查不到的不带 */
+    @Test void recordsCarryStaffNames() {
+        var row = new GiftVO("G", "C1", "B1", "L1", "P1", "烧鹅", BigDecimal.ONE, 1000, "HKD", "熟客", "S1", "S2",
+                Instant.EPOCH, "REVOKED", "S3", Instant.EPOCH, "点错了", null, null, List.of("T1"), null, null, null);
+        var named = row.withNames(Map.of("S1", "阿明", "S2", "店主"));
+        assertThat(named.operatorName()).isEqualTo("阿明");
+        assertThat(named.approverName()).isEqualTo("店主");
+        assertThat(named.revokedByName()).isNull();
+        assertThat(named.tableNos()).containsExactly("T1");
     }
 
     /** 餐饮侧拒绝的原因要原样到店员手上，不能都变成「数据变了」 */

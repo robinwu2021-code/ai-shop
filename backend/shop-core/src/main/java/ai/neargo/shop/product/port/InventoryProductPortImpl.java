@@ -77,6 +77,13 @@ public class InventoryProductPortImpl implements InventoryProductPort {
     }
 
     @Override
+    public List<String> entitiesWithGoods() {
+        return DataScopeContext.executeWithoutScope(() -> goodsMapper.selectObjs(Wrappers.<PrdGoods>query()
+                        .select("DISTINCT entity_no").eq("deleted", 0).isNotNull("entity_no")))
+                .stream().map(String::valueOf).toList();
+    }
+
+    @Override
     public List<GoodsFact> goodsAffectedByCategory(String entityNo, String categoryNo, boolean managed) {
         return invManaged.goodsAffectedByCategory(entityNo, categoryNo, managed).stream()
                 .map(InventoryProductPortImpl::fact).toList();

@@ -12,9 +12,9 @@ class FoodPrepayCentsNativeIT extends FoodPayFlowNativeSupport {
 
     @Override long dishPriceMinor() { return 4980; }
 
-    /** 现状：两道分开全退，合计只退整元，剩下的几角让单停在待履约，转不到已退款；等零售补（X12） */
+    /** 两道分开全退，合计只退整元，剩几角退不掉；菜都退了，单仍算已退款 */
     @Test
-    void everyDishReturnedButTheCentsLeftKeepsTheOrderOpen() throws Exception {
+    void everyDishReturnedEndsAsRefundedEvenWithCentsLeft() throws Exception {
         var placed = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
                 "tableNo", host.table(staff).path("tableNo").asString()));
         String batch = placed.path("batchNo").asString();
@@ -25,6 +25,6 @@ class FoodPrepayCentsNativeIT extends FoodPayFlowNativeSupport {
         for (String dish : foodLines(batch))
             refunded += stopAndReturn(batch, dish).path("refund").path("amountMinor").asLong();
         assertThat(refunded).as("9960 只退得掉整元").isEqualTo(9900);
-        assertThat(storeOrderStatus(storeOrder)).isEqualTo("WAIT_FULFILL");
+        assertThat(storeOrderStatus(storeOrder)).isEqualTo("REFUNDED");
     }
 }

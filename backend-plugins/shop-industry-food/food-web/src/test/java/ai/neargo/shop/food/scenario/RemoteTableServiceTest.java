@@ -55,6 +55,10 @@ class RemoteTableServiceTest {
                 assertThatThrownBy(() -> service.transferPrepay("E","A","staff",req,"k"))
                         .isInstanceOfSatisfying(BizException.class,e -> assertThat(e.errorCode()).isEqualTo(code));
             }
+            // 有预约：状态码带不了桌名和时间，按目标桌不能用回，不能变成结果不明
+            status.set(TableFailures.status(ErrorCode.FOOD_TABLE_RESERVED));
+            assertThatThrownBy(() -> service.transferPrepay("E","A","staff",req,"k")).isInstanceOfSatisfying(
+                    BizException.class,e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_TABLE_TARGET_BUSY));
         } finally { server.stop(0); }
     }
     @Test void sixTableCallsPreservePayloadAndNeverRetryArchiveConflict() throws Exception {

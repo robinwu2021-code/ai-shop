@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capabilities": ["RESERVATION"],
+  "capabilities": ["RESERVATION", "PRODUCTION"],
   "targetTypes": [
     {"code": "STORE", "nameKey": "inventory.target.store", "parentType": null}
   ],

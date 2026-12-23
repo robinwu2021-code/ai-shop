@@ -48,8 +48,9 @@ public enum StoreFeature {
     FNB_TABLES(Group.FNB, Codes.FNB, false, List.of(BizPerms.VERIFY, BizPerms.STORE), List.of(BizPerms.STORE)),
     /** 出品看板：开始 / 出餐 / 上菜是 biz:receive；作废、重做是 biz:aftersale */
     FNB_KITCHEN(Group.FNB, Codes.FNB, false, List.of(BizPerms.RECEIVE), List.of(BizPerms.AFTERSALE)),
-    /** 营业日报看 biz:order:view；开业日、日结签核是 biz:finance */
-    FNB_REPORT(Group.FNB, Codes.FNB, false, List.of(BizPerms.ORDER_VIEW), List.of(BizPerms.FINANCE)),
+    /** 营业日报看 biz:order:view；开业日、日结签核是 biz:finance 或 biz:store */
+    FNB_REPORT(Group.FNB, Codes.FNB, false, List.of(BizPerms.ORDER_VIEW),
+            List.of(BizPerms.FINANCE, BizPerms.STORE)),
 
     // ------------------------------------------------ 服务业
     /** 与美业接口设计一致：读 = booking:view 或 booking:manage，写 = booking:manage */

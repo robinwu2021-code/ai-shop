@@ -4,6 +4,8 @@ import java.util.stream.Stream;
 import java.util.Objects;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
@@ -114,12 +116,14 @@ public class BizTableController {
                 SecurityUtils.currentUserNo(), req.change(), key);
     }
 
-    /** 桌台占用历史：谁占的、几点到几点、为什么结束。 */
+    /** 桌台占用历史：谁占的、几点到几点、为什么结束。查一张桌看单的人就行；不给桌号是查全店，只给店长。 */
     @PostMapping("/biz/x/food/table/occupancy/list")
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")
     public PageData<TableOccupancyVO> listOccupancies(@Valid @RequestBody TableCommands.OccupancyList req,
             HttpServletRequest request) {
         var context = scope.current(request);
+        if ((req.tableNo() == null || req.tableNo().isBlank()) && !context.can(BizPerms.STORE))
+            throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.STORE));
         var page = service.listOccupancies(context.merchantNo(), context.currentStoreNo(), req);
         var staff = names.of(context.merchantNo(), page.records().stream()
                 .flatMap(row -> Stream.of(row.movedFrom(), row.movedTo())).filter(Objects::nonNull)

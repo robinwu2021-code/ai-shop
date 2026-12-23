@@ -383,6 +383,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         prepared,
                         quote,
                         command.mode(),
+                        staff,
                         fulfillment,
                         declaration,
                         party,
@@ -420,7 +421,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                         prepared,
                                         quote,
                                         guard,
-                                        fulfillment));
+                                        fulfillment,
+                                        declaration.ownsSaleLimit()));
         return command.mode() == Mode.POSTPAY
                 ? acceptUnpaidOriginal(command.identity(), created.orderNo())
                 : created;
@@ -893,7 +895,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             Prepared prepared,
             PricingCheckoutPort.QuoteVO quote,
             Guard guard,
-            String fulfillment) {
+            String fulfillment,
+            boolean saleLimitTaken) {
         var intent = intents.lock(orderNo);
         exact(intent, command.identity(), hash);
         var binding = binding(command.identity(), orderNo, true);
@@ -1049,7 +1052,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             "price",
                             priceEvidence));
         }
-        if (saleRestrictions != null)
+        if (saleRestrictions != null && !saleLimitTaken)
             saleRestrictions.sell(
                     SaleRestrictionPort.Sale.enforced(
                             identity.entityNo(), identity.storeNo(), sub.getStoreOrderNo(),
@@ -1141,6 +1144,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             Prepared prepared,
             PricingCheckoutPort.QuoteVO quote,
             Mode mode,
+            boolean staff,
             String fulfillment,
             IndustrySourceDeclaration declaration,
             Party party,
@@ -1222,10 +1226,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (mode == Mode.PREPAY) {
             var pay = merchants.payCapabilityOf(identity.entityNo(), identity.storeNo());
             if (pay == null) throw unsupported();
-            // 支付方式为空可能只是不知道（near-pay 不回支付方式），再看有没有已生效的收款通道；两样都没有才是没开通收款
-            if ((pay.payMethods() == null || pay.payMethods().isEmpty())
+            // 支付方式为空可能只是不知道（near-pay 不回支付方式），再看有没有已生效的收款通道；两样都没有才是没开通收款。
+            // 店员代下的当面收，现金不需要通道；顾客自己下的付不了，不收
+            if (!staff && (pay.payMethods() == null || pay.payMethods().isEmpty())
                     && merchants.activeChannelsOf(identity.entityNo(), identity.storeNo()).isEmpty())
-                throw unsupported();
+                throw BizException.of(ErrorCode.STORE_ONLINE_PAY_NOT_OPEN);
             if (pay.wouldExceed(quote.totals().receivableMinor()))
                 throw BizException.of(ErrorCode.MERCHANT_QUOTA_EXHAUSTED);
         }

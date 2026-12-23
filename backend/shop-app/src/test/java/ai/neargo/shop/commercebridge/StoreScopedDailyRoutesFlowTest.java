@@ -455,6 +455,36 @@ class StoreScopedDailyRoutesFlowTest {
     }
 
     @Test
+    @DisplayName("★★★ 定价配置、税设置、费用规则与费用调整在新模型门店上能进门店（12-23 餐饮验收：老板打不开服务费设定，70006 STORE_ACCESS）")
+    void pricingSettingRoutesPassAdmission() throws Exception {
+        String[] o = newModelOwner("15965020982");
+        // 只看门店准入：权限码与业务错误由控制器判。带编号的旧写法与 Pocket 用的不带编号写法都要进得去
+        for (String[] r : new String[][] {
+                {"POST", "/biz/pricing-configs/initialize"}, {"GET", "/biz/pricing-configs/PC-MISSING/draft"},
+                {"PUT", "/biz/pricing-configs/PC-MISSING/draft"}, {"POST", "/biz/pricing-configs/PC-MISSING/preview"},
+                {"POST", "/biz/pricing-configs/PC-MISSING/publish"}, {"POST", "/biz/pricing-configs/PC-MISSING/rollback"},
+                {"GET", "/biz/pricing-configs/PC-MISSING/revisions/R-MISSING"},
+                {"POST", "/biz/pricing-configs/PC-MISSING/reset"}, {"POST", "/biz/pricing-configs/PC-MISSING/upgrade"},
+                {"GET", "/biz/pricing-config/draft?configNo=PC-MISSING"},
+                {"GET", "/biz/pricing-tax-settings"}, {"PUT", "/biz/pricing-tax-settings"},
+                {"POST", "/biz/pricing-tax-settings/update"}, {"POST", "/biz/pricing-tax-settings/reset"},
+                {"GET", "/biz/pricing/fee-rules/FEE-SERVICE"}, {"POST", "/biz/pricing/fee-rules/FEE-SERVICE"},
+                {"GET", "/biz/pricing/fee-rule?ruleNo=FEE-SERVICE"},
+                {"GET", "/biz/pricing/fee-scopes/FS-MISSING/adjustments"},
+                {"POST", "/biz/pricing/fee-scopes/FS-MISSING/adjustments/FA-MISSING:apply"}}) {
+            String body = mvc.perform(request(HttpMethod.valueOf(r[0]), r[1]).header("Authorization", "Bearer " + o[0])
+                            .header("X-Store-No", o[1]).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andReturn().getResponse().getContentAsString();
+            assertFalse(body.contains("STORE_ACCESS"), r[0] + " " + r[1] + " → " + body);
+        }
+        // 登记只放进门店上下文：没有定价权限的店员仍被接口自己的权限码拦住，别家店主进不来
+        JsonNode picker = call(staffWithRole(o, "15965020984", "PICKER"), o[1], "/biz/pricing/fee-rules/FEE-SERVICE");
+        assertEquals(ErrorCode.BIZ_ROLE_FORBIDDEN.code(), picker.path("code").asInt(), picker.toString());
+        JsonNode outsider = call(newModelOwner("15965020983")[0], o[1], "/biz/pricing/fee-rules/FEE-SERVICE");
+        assertEquals(70006, outsider.path("code").asInt(), "别家店主进不了这家店 → " + outsider);
+    }
+
+    @Test
     @DisplayName("★★★ 进件状态（/biz/entity/onboarding-status，台湾 P0 S5）在新模型门店上能进门店（12-07 .81 上 70006 STORE_ACCESS）")
     void onboardingStatusRoutesPassAdmission() throws Exception {
         String[] o = newModelOwner("15965020981");

@@ -356,9 +356,9 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             var signed = c.accept(c.preview());
             assertThat(signed.report().money()).isEqualTo(new Money(0, 0, 0, 3600, 0, 0, 0));
 
-            c.sql.update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
+            c.closed("C1", c.at(DAY.plusDays(1), 12));
             c.bill("SET1", "C1", "PAID", 1200, 1200, 0, Map.of("B1", 1200L));
-            c.paidPickup("B2");
+            c.paidPickup("B2", c.at(DAY.plusDays(1), 13));
             assertThat(c.report().withClosing(null)).as("关了的那天不变").isEqualTo(signed.report());
 
             c.prepaid("B9", "PAID", 500, 500, 0);
@@ -453,7 +453,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.accept(c.preview());
             c.pickup("B2");
             c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B2'", DAY.plusDays(1));
-            c.paidPickup("B1");
+            c.paidPickup("B1", c.at(DAY.plusDays(2), 12));
             var third = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(2), "CNY"), "D3");
             assertThat(third.report().lateCollected()).extracting(Issue::sourceRef).containsExactly("B1");
             c.sign(third);
@@ -462,10 +462,54 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             assertThat(second.report().lateCollected()).as("后天那份已经列过").isEmpty();
             c.accept(second);
 
-            c.paidPickup("B2");
+            c.paidPickup("B2", c.at(DAY.plusDays(3), 12));
             var fourth = c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(3), "CNY"));
             assertThat(fourth.lateCollected()).extracting(Issue::sourceRef).containsExactly("B2");
             assertThat(fourth.money().lateCollectedMinor()).isEqualTo(1200);
+        });
+    }
+
+    /** 隔两天才收到、中间那天还没关：只列在收到钱的那天；中间那天仍是未收，后来才关也不会漏、不会重复 */
+    @Test
+    void lateMoneyIsListedOnlyOnTheDayItWasPaid() {
+        run(c -> {
+            c.postpaid("B1", "C1");
+            c.check("C1", DAY, "OPEN", "RELEASED");
+            c.pickup("B2");
+            c.accept(c.preview());
+            c.closed("C1", c.at(DAY.plusDays(2), 12));
+            c.bill("SET1", "C1", "PAID", 1200, 1200, 0, Map.of("B1", 1200L));
+            c.paidPickup("B2", c.at(DAY.plusDays(2), 13));
+
+            assertThat(c.late(1)).isEmpty();
+            assertThat(c.on(1).uncollected()).extracting(Issue::sourceRef, Issue::reason, Issue::amountMinor)
+                    .containsExactly(tuple("B2", "PICKUP_UNPAID", 1200L), tuple("C1", "RELEASED_UNPAID", 1200L));
+            assertThat(c.on(1).money().uncollectedMinor()).as("早先的不算进这天").isZero();
+            assertThat(c.late(2)).containsExactlyInAnyOrder("C1", "B2");
+            assertThat(c.late(3)).as("收到钱的那天还没关，由它列").isEmpty();
+
+            c.sign(c.preview(1));
+            assertThat(c.late(2)).as("中间那天后来才关，也找得到").containsExactlyInAnyOrder("C1", "B2");
+            c.sign(c.preview(2));
+            assertThat(c.on(2).money().lateCollectedMinor()).isEqualTo(2400);
+            assertThat(c.late(3)).isEmpty();
+        });
+    }
+
+    /** 收到钱的那天已经关了才知道：记到之后第一个没关的日子；没有收款时刻的也只列一天 */
+    @Test
+    void lateMoneyOfAClosedDayGoesToTheNextOpenDay() {
+        run(c -> {
+            c.pickup("B1");
+            c.pickup("B2");
+            c.accept(c.preview());
+            c.sign(c.preview(1));
+            c.paidPickup("B1", c.at(DAY.plusDays(1), 12));
+            c.paidPickup("B2");
+            assertThat(c.late(2)).containsExactlyInAnyOrder("B1", "B2");
+            assertThat(c.late(3)).isEmpty();
+            c.sign(c.preview(2));
+            assertThat(c.late(3)).isEmpty();
         });
     }
 
@@ -478,7 +522,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B2'", DAY.plusDays(1));
             c.check("C1", DAY, "OPEN", "RELEASED");
             assertThat(c.accept(c.preview()).report().money().uncollectedMinor()).isEqualTo(2400);
-            c.sql.update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
+            c.closed("C1", c.at(DAY.plusDays(1), 12));
             c.bill("SET1", "C1", "PAID", 2400, 2400, 0, new java.util.TreeMap<>(Map.of("B1", 1200L, "B2", 1200L)));
             assertThat(c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(1), "CNY")).money())
                     .isEqualTo(new Money(1200, 0, 1200, 0, 0, 1200, 0));
@@ -957,6 +1001,33 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         void paidPickup(String batch) {
             pickupBill(batch, "SETTLED", "OS-" + batch, 1200);
             views.put("OS-" + batch, new View("OS-" + batch, "SET-" + batch, "PAID", "CNY", 1200, 1200, 0));
+        }
+
+        void paidPickup(String batch, Instant at) {
+            paidPickup(batch);
+            sql.update("INSERT INTO fnb_operation_receipt(entity_no,store_no,operation_no,object_type,object_no,action,"
+                    + "created_at) VALUES('E','S',?,'ORDER_BATCH',?,'COLLECTED',?)", "OP-" + batch, batch, utc(at));
+        }
+
+        /** 收清后关掉的桌 */
+        void closed(String check, Instant at) {
+            sql.update("UPDATE fnb_check SET status='CLOSED',closed_at=? WHERE check_no=?", utc(at), check);
+        }
+
+        private static LocalDateTime utc(Instant at) {
+            return LocalDateTime.ofInstant(at, ZoneOffset.UTC);
+        }
+
+        ReportVO on(int later) {
+            return service.report("E", "S", "A", new PreviewReq(DAY.plusDays(later), "CNY"));
+        }
+
+        List<String> late(int later) {
+            return on(later).lateCollected().stream().map(Issue::sourceRef).toList();
+        }
+
+        CloseVO preview(int later) {
+            return service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(later), "CNY"), "KEY" + ++keys);
         }
 
         /** 按批次结帐的那张单，和批次原来的零售订单不是同一张 */

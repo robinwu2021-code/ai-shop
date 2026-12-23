@@ -7,7 +7,7 @@ import java.util.List;
  * 门店设定里和交易走法有关的开关，同样存在能力清单（{@code capabilities}）里：写了才算开。
  *
  * <p>这里的开关归平台：由运营端逐家门店打开（{@code /ops/x/food/store-capability/*}），商家端的门店设定接口
- * 改不了，只能原样带回；归商家的两项见 {@link StoreSeatingOptions#ALL}。
+ * 改不了，只能原样带回；归商家的几项见 {@link StoreSeatingOptions}。
  */
 public final class StoreTradingOptions {
     /**

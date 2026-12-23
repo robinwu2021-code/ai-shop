@@ -3,6 +3,7 @@ package ai.neargo.shop.trade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
@@ -32,6 +33,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.StockPort;
@@ -146,12 +148,14 @@ class IndustryOrderServiceTest {
     @Mock StoreOwnershipWritePort ownershipWrites;
     @Mock StatusCasMapper statusCas;
     @Mock InvManagedPort managed;
+    @Mock SaleRestrictionPort saleRestrictions;
     @Spy IndustrySourceRegistry industries = IndustrySourceFixture.registry(IndustrySourceFixture.DEMO);
     @InjectMocks IndustryOrderServiceImpl service;
 
     @BeforeEach
     void authority() {
         service.setOwnershipWrites(ownershipWrites);
+        service.setSaleRestrictions(saleRestrictions);
         service.setStatusWriter(new TradeStatusWriter(statusCas, logs));
         lenient().when(statusCas.orderStatus(any())).thenReturn("WAIT_PAY");
         lenient().when(statusCas.casOrder(any(), any(), any(), any())).thenReturn(1);
@@ -727,6 +731,8 @@ class IndustryOrderServiceTest {
         assertThat(intent.get().getStatus()).isEqualTo(OrdCreateIntent.COMMITTED);
         verify(quotes).retain(any(), eq("PQ"), eq(orderNo));
         verify(limits).requireMeasured("U", Map.of("G", new BigDecimal("2")), Map.of("G", 10));
+        // 餐饮送单时已按批次占过限量、判过停售，建单不再来一次
+        verifyNoInteractions(saleRestrictions);
         verify(events).publish(any());
     }
 
@@ -1620,6 +1626,10 @@ class IndustryOrderServiceTest {
         assertThat(f.intent.get().getStatus()).isEqualTo(OrdCreateIntent.COMMITTED);
         verifyNoInteractions(inventoryProviders);
         verify(sources, never()).demandPlan(any(), any(), any());
+        // 自己没占过限量的行业，由零售建单时扣一次
+        verify(saleRestrictions).sell(argThat(sale -> sale.storeOrderNo().equals(f.sub.get().getStoreOrderNo())
+                && sale.lines().size() == 1 && sale.lines().getFirst().skuNo().equals("SKU")
+                && sale.lines().getFirst().enforce()));
     }
 
     /** 实物商品不走到店服务；试算单的币种必须就是来源价格的币种 */
@@ -1640,19 +1650,33 @@ class IndustryOrderServiceTest {
         verifyNoInteractions(inventoryProviders, payments, items);
     }
 
-    /** near-pay 只说收款号开没开通、不回支付方式：有已生效的通道就收先付单，一个都没有才拒绝 */
+    /** 没有支付方式也没有收款通道：店员当面收现金，照收；顾客自己付不了，拒绝并说清原因。有一个通道就都收 */
     @Test
-    void prepayNeedsAnActiveChannelWhenPaymentMethodsAreUnknown() {
+    void prepayWithoutAnyChannelIsTakenByStaffAndRefusedToCustomers() {
         markets("TWD");
         var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
         when(merchants.payCapabilityOf("E", "S"))
                 .thenReturn(new MerchantQueryPort.PayCapability(Set.of(), false, 0, 0));
         when(merchants.activeChannelsOf("E", "S")).thenReturn(Set.of());
-        assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));
+        var own = f.byCustomer();
+        assertThatThrownBy(() -> service.placeForService(own, "OWN", Fulfillments.STORE_VERIFY, false))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.STORE_ONLINE_PAY_NOT_OPEN));
         verifyNoInteractions(inventoryProviders, payments, items);
 
-        when(merchants.activeChannelsOf("E", "S")).thenReturn(Set.of("LINEPAY"));
         assertThat(service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true).status())
+                .isEqualTo("WAIT_PAY");
+    }
+
+    /** near-pay 只说收款号开没开通、不回支付方式：有已生效的通道，顾客就能自己下先付单 */
+    @Test
+    void customerPrepayIsTakenOnceAnyChannelIsActive() {
+        markets("TWD");
+        var f = new ServiceOrder(true, "SERVICE", "TWD", "TWD");
+        when(merchants.payCapabilityOf("E", "S"))
+                .thenReturn(new MerchantQueryPort.PayCapability(Set.of(), false, 0, 0));
+        when(merchants.activeChannelsOf("E", "S")).thenReturn(Set.of("LINEPAY"));
+        assertThat(service.placeForService(f.byCustomer(), "OWN", Fulfillments.STORE_VERIFY, false).status())
                 .isEqualTo("WAIT_PAY");
     }
 
@@ -1746,6 +1770,23 @@ class IndustryOrderServiceTest {
             lenient().when(attribution.resolveTrafficSource("U", "E")).thenReturn(AttributionPort.MERCHANT_OWNED);
             lenient().when(userDetails.communityOf("U")).thenReturn(Optional.of("COMM"));
             documents();
+        }
+
+        /** 同一张单由登录顾客自己下 */
+        Command byCustomer() {
+            var demo = IndustrySourceFixture.DEMO_SOURCE;
+            var own = new Command(identity, demo, new Credentials(null, null, "U"), "PQ", "a".repeat(64), Mode.PREPAY,
+                    "H5");
+            var scope = new PricingSourceFactsPort.Scope("MAIN", "E", "S");
+            var staff = preparations.staff(scope, demo);
+            var mine = PricingSourceFacts.freeze(scope, "U", demo, "H5", "b".repeat(64), staff.source().composition());
+            var prepared = new Prepared(mine, null, null, null, staff.expiresAt(), staff.preparationHash());
+            var quote = checkout.revalidateStaff(scope, "STAFF", demo, "PQ", "a".repeat(64));
+            when(preparations.customer(demo, own.credentials())).thenReturn(prepared);
+            lenient().when(preparations.confirmCustomer(demo, own.credentials(), prepared.preparationHash()))
+                    .thenReturn(prepared);
+            when(checkout.revalidateCustomer(demo, own.credentials(), "PQ", "a".repeat(64))).thenReturn(quote);
+            return own;
         }
 
         private void documents() {

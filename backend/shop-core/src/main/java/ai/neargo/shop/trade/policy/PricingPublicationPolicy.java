@@ -306,7 +306,7 @@ public class PricingPublicationPolicy {
         var compilation = compile(c, definition, patch);
         String config = compilation.valid() ? compilation.config().configHash() : canonical(compilation.issues());
         var evidence = Arrays.asList(c.tenantNo(), c.actorNo(), c.platformOperator(), c.entityNo(), c.storeNo(),
-                c.capabilities(), c.capabilityRef(), c.expiresAt(), c.verifiedTaxProfiles().stream().sorted().toList());
+                c.capabilities(), c.capabilityRef(), c.verifiedTaxProfiles().stream().sorted().toList());
         String hash = digest(canonical(Arrays.asList(evidence, head.draft(), templateNo, patch, rollback, config)));
         return new Prepared(new PreviewVO(hash, compilation), templateNo, patch);
     }

@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -21,10 +22,12 @@ import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundableLine;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -45,6 +48,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class ServiceLineRefunds {
     private static final Logger log = LoggerFactory.getLogger(ServiceLineRefunds.class);
+
+    private static final Set<String> OPEN_STATES = Set.of(OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING);
 
     /** 份数还没记到行上、已经记上了、没退成又被后一次取代 */
     enum State { OPEN, APPLIED, VOID }
@@ -180,27 +185,48 @@ public class ServiceLineRefunds {
                 new Lines(state, e.lines().lines(), e.lines().worthMinor())));
     }
 
-    /** 剩下没做的份数都退掉了：不会再有人来记履约，这里收尾。一份都没做的不算完成 */
-    private void completeIfNothingLeft(OrdSubOrder sub) {
-        if (!OrdSubOrder.FULFILLING.equals(sub.getStatus()) || locks.openAfterSaleNo(sub.getStoreOrderNo()) != null) return;
+    /** 这一行还要交多少：退掉一份，就少交一份对应的数量（按重量卖的，一份是整份的重量） */
+    static BigDecimal owed(OrdItem item) {
+        var sold = item.getSaleQuantity() == null ? BigDecimal.valueOf(item.getQty()) : item.getSaleQuantity();
+        return refunded(item) == 0 ? sold : sold.multiply(BigDecimal.valueOf(item.getQty() - refunded(item)))
+                .divide(BigDecimal.valueOf(item.getQty()), 6, RoundingMode.HALF_UP);
+    }
+
+    /** 有价钱的每一行都退光了，剩下的钱不足一个最小退款单位（台币一元）：再也退不掉，算全退 */
+    boolean onlyCentsLeft(OrdSubOrder sub, long left) {
+        if (left >= cashSteps.of(sub.getCurrency())) return false;
+        var priced = itemsOf(sub).stream().filter(i -> i.getPaidShareMinor() != null && i.getPaidShareMinor() > 0).toList();
+        return !priced.isEmpty() && priced.stream().allMatch(i -> refunded(i) >= i.getQty());
+    }
+
+    /**
+     * 剩下没做的份数都退掉了：不会再有人来记履约，这里收尾。一份都没做的不算完成；外送要等送达，不在这里完成。
+     * 到店服务单、行业先付单都走这里。
+     *
+     * @return 这次转成了已完成
+     */
+    boolean completeIfNothingLeft(OrdSubOrder sub) {
+        if (!OPEN_STATES.contains(sub.getStatus()) || Fulfillments.MERCHANT_DELIVERY.equals(sub.getFulfillment())
+                || locks.openAfterSaleNo(sub.getStoreOrderNo()) != null) return false;
         boolean any = false;
         for (var item : itemsOf(sub)) {
             var done = progress.quantity(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreOrderNo(), item.getId(),
                     item.getSourceComponentRef());
             if (done == null) done = BigDecimal.ZERO;
-            var sold = item.getSaleQuantity() == null ? BigDecimal.valueOf(item.getQty()) : item.getSaleQuantity();
-            if (done.compareTo(sold.subtract(BigDecimal.valueOf(refunded(item)))) < 0) return;
+            if (done.compareTo(owed(item)) < 0) return false;
             any |= done.signum() > 0;
         }
-        if (!any) return;
+        if (!any) return false;
         try {
-            writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, null, "没做的份数已退，到店服务完成",
-                    OrderContext.authorizedOnly());
-            SubOrderCompletion.publishIfCompleted(events, sub);
+            writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, null, "没做的份数已退，其余已交完",
+                    OrderContext.authorizedOnly()
+                            .withRequireBuyerConfirm(Integer.valueOf(1).equals(sub.getRequireBuyerConfirm())));
+            return SubOrderCompletion.publishIfCompleted(events, sub);
         } catch (BizException illegal) {
             // 同上：退款流水不能因为订单收不了尾而回滚
             log.warn("[store-order-refund] {} 没做的份数已退，但状态 {} 转不到已完成：{}", sub.getStoreOrderNo(),
                     sub.getStatus(), illegal.getMessage());
+            return false;
         }
     }
 

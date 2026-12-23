@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -16,8 +17,12 @@ import ai.neargo.shop.auth.PermChecker;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
 import ai.neargo.shop.common.ApiResponseWrapper;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.GlobalExceptionHandler;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
+import ai.neargo.shop.food.service.BusinessCloseService;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.CatalogService;
@@ -29,6 +34,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.io.IOException;
@@ -66,11 +72,14 @@ import tools.jackson.databind.json.JsonMapper;
 class FoodRolePermissionTest {
     private static final int OK = 0;
     private static final int BAD_REQUEST = 10400;
+    /** 过了权限、到了日结服务 */
+    private static final int REACHED = 10404;
     private static final int NO_PERMISSION = 70006;
     private static final Path SEED = Path.of(
             "../../../backend/shop-app/src/main/resources/db/n_base/V8__food_role_templates.sql");
     private static final Pattern POINT = Pattern.compile("'(FNB_[A-Z]+)' AS code,\\s*'([a-z:-]+)' AS perm");
 
+    private static final String DAY = "{\"businessDate\":\"2026-12-22\",\"currency\":\"TWD\"}";
     private static final Call CATALOG = get("/biz/x/food/stores/A/catalog");
     private static final Call STATIONS = get("/biz/x/food/stores/A/stations");
     private static final Call STATION = get("/biz/x/food/stores/A/stations/ST1");
@@ -107,6 +116,19 @@ class FoodRolePermissionTest {
             {"timezone":"Asia/Shanghai","cutoverMinute":240,"effectiveFrom":"2026-10-22T12:00:00Z",
              "payPolicy":"POSTPAY","capabilities":[],"version":7}""");
 
+    private static final Call CANCEL_CHECK = post("/biz/x/food/check/cancel",
+            "{\"checkNo\":\"C1\",\"version\":0,\"reason\":\"客人走了\"}");
+    private static final Call ONE_TABLE = post("/biz/x/food/table/occupancy/list", "{\"tableNo\":\"T1\"}");
+    private static final Call ALL_TABLES = post("/biz/x/food/table/occupancy/list", "{}");
+    private static final Call DAY_REPORT = post("/biz/x/food/business-day/report/get", DAY);
+    private static final List<Call> CLOSE_DAY = List.of(
+            post("/biz/x/food/business-day/open", "{\"businessDate\":\"2026-12-22\"}"),
+            post("/biz/x/food/business-day/close/preview", DAY),
+            post("/biz/x/food/business-day/close/confirm",
+                    "{\"closeNo\":\"CL1\",\"snapshotHash\":\"%s\"}".formatted("a".repeat(64))));
+    private static final Call ADJUST_CLOSE = post("/biz/x/food/business-day/close/adjust", """
+            {"originalCloseNo":"CL1","currentDayNo":"D2","coreReference":"R1","reason":"补记","approvalRef":"A1"}""");
+
     private static final List<Call> OPENED_READS =
             List.of(CATALOG, STATIONS, STATION, RESTRICTIONS, POLICY, POLICY_BY_PATH);
 
@@ -136,6 +158,43 @@ class FoodRolePermissionTest {
         verify("FNB_CASHIER", List.of(SOLD_OUT, CREATE_STATION, PUBLISH_POLICY), NO_PERMISSION);
         // 收款端点在支付模块，按权限码判断；这里核对收银员带齐了
         assertThat(seeded("FNB_CASHIER")).contains(BizPerms.PAY_COLLECT, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN);
+    }
+
+    @Test
+    @DisplayName("店长：服务员与收银员能做的都行，另加退菜审核、作废未收、门店设定、日结、全店用桌记录；改菜单沽清与更正账不行")
+    void manager() {
+        verify("FNB_MANAGER", OPENED_READS, OK);
+        verify("FNB_MANAGER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
+                BATCH_QUOTE, SETTLEMENT), OK);
+        verify("FNB_MANAGER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN, CANCEL_CHECK, PUBLISH_POLICY,
+                ONE_TABLE, ALL_TABLES), OK);
+        verify("FNB_MANAGER", List.of(DAY_REPORT), REACHED);
+        verify("FNB_MANAGER", CLOSE_DAY, REACHED);
+        verify("FNB_MANAGER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, ADJUST_CLOSE), NO_PERMISSION);
+        assertThat(seeded("FNB_MANAGER")).containsAll(seeded("FNB_WAITER")).containsAll(seeded("FNB_CASHIER"))
+                .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS).doesNotContain(BizPerms.FINANCE);
+    }
+
+    @Test
+    @DisplayName("日结：财务或店长都能关；服务员、收银员能看报表不能关；更正只给财务")
+    void closingTheDay() {
+        verify(BizPerms.FINANCE, CLOSE_DAY, REACHED);
+        verify(BizPerms.FINANCE, List.of(ADJUST_CLOSE), REACHED);
+        for (String staff : List.of("FNB_WAITER", "FNB_CASHIER")) {
+            verify(staff, List.of(DAY_REPORT), REACHED);
+            verify(staff, CLOSE_DAY, NO_PERMISSION);
+            verify(staff, List.of(ADJUST_CLOSE), NO_PERMISSION);
+        }
+    }
+
+    @Test
+    @DisplayName("用桌记录：店员只能查一张桌，不带桌号的全店记录只给店长")
+    void wholeStoreTableHistoryIsForTheManager() {
+        for (String staff : List.of("FNB_WAITER", "FNB_CASHIER", BizPerms.ORDER_VIEW)) {
+            verify(staff, List.of(ONE_TABLE), OK);
+            verify(staff, List.of(ALL_TABLES, post("/biz/x/food/table/occupancy/list", "{\"tableNo\":\"\"}")),
+                    NO_PERMISSION);
+        }
     }
 
     @Test
@@ -341,6 +400,22 @@ class FoodRolePermissionTest {
         @Bean
         BusinessReturnApprovalService approvals() {
             return mock(BusinessReturnApprovalService.class);
+        }
+
+        @Bean
+        BusinessCloseService closes() {
+            // 控制器要在日结单上补姓名，空值会出错：替身一律回「没有这张」，回这个码就是放行了
+            return mock(BusinessCloseService.class, call -> {
+                if (call.getMethod().getDeclaringClass() == Object.class) return "closes";
+                throw BizException.of(ErrorCode.NOT_FOUND);
+            });
+        }
+
+        @Bean
+        TableService tables() {
+            var tables = mock(TableService.class);
+            when(tables.listOccupancies(any(), any(), any())).thenReturn(PageData.of(List.of(), 0, 1, 20));
+            return tables;
         }
 
         @Bean

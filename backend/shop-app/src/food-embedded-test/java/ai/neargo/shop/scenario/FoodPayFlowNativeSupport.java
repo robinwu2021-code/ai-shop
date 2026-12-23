@@ -17,7 +17,9 @@ import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.support.FakeNearPayCatalog;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -87,6 +89,24 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     static void inventoryService(DynamicPropertyRegistry registry) {
         menu = null;
         FoodInventoryService.bind(registry);
+        if (FoodSplitDatabases.requested()) FoodSplitDatabases.bind(registry);
+    }
+
+    @Override JdbcTemplate fixtureTemplate(JdbcTemplate main) {
+        return FoodSplitDatabases.requested() ? FoodSplitDatabases.fixture(main) : super.fixtureTemplate(main);
+    }
+
+    @Test
+    @Override
+    void nativeMigrationsAndRealHostStartTogether() throws ReflectiveOperationException {
+        if (FoodSplitDatabases.requested()) FoodSplitDatabases.verify(context);
+        else super.nativeMigrationsAndRealHostStartTogether();
+    }
+
+    /** 三库下，每条走完都带着留下的数据把必启任务跑一遍 */
+    @AfterEach
+    void requiredJobsSucceedWhenSplit() {
+        if (FoodSplitDatabases.requested()) assertThat(FoodSplitDatabases.runRequiredJobs(context)).isEmpty();
     }
 
     /** 门店的收款方案：PREPAY 或 POSTPAY */
@@ -158,7 +178,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 直接改交易库结构用的；三库分开跑时是交易库自己的连接 */
     JdbcTemplate tradeSql() {
-        return sql;
+        return FoodSplitDatabases.requested() ? new JdbcTemplate(FoodSplitDatabases.source("_trd")) : sql;
     }
 
     /** 平台开关「后付不建零售订单」；只在测试库里打开 */
@@ -268,13 +288,15 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         return customerPlace(scan(host.table(staff), buyer), buyer);
     }
 
-    /** 同上，用已经扫开的会话 */
+    /** 同上，用已经扫开的会话；店员放进帐单的会话要带 {@code checkNo} */
     CustomerOrder customerPlace(JsonNode session, Buyer buyer) throws Exception {
         String sessionNo = session.path("sessionNo").asString();
         String access = session.path("accessToken").asString();
         assertThat(guestMenus(sessionNo, access, buyer)).as("登录了的顾客也看得到菜单").containsExactly(menu.number());
-        var cart = mp("/mp/x/food/cart/create", Map.of("storeNo", STORE, "sessionNo", sessionNo,
-                "fulfillment", "DINE_IN"), buyer, access).path("cart");
+        var opened = new HashMap<String, Object>(Map.of("storeNo", STORE, "sessionNo", sessionNo,
+                "fulfillment", "DINE_IN"));
+        if (session.hasNonNull("checkNo")) opened.put("checkNo", session.path("checkNo").asString());
+        var cart = mp("/mp/x/food/cart/create", opened, buyer, access).path("cart");
         String cartNo = cart.path("cartNo").asString();
         long version = cart.path("version").asLong();
         for (String ref : List.of("A", "B"))
@@ -286,7 +308,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 Map.of("cartNo", cartNo, "version", version), buyer, access);
         var placed = mp("/mp/x/food/batch/place", Map.of("storeNo", STORE, "sessionNo", sessionNo,
                 "cartNo", cartNo, "version", version, "quoteNo", quote.path("quoteNo").asString(),
-                "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", "PREPAY"),
+                "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()),
                 buyer, access);
         return new CustomerOrder(placed, quote.path("confirmationDigest").asString(), buyer);
     }
@@ -467,6 +489,39 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         return result;
     }
 
+    interface Scene { void play() throws Exception; }
+
+    /** 菜设成「不记库存」，而且一件库存都没有；演完库存一件不动，再改回来 */
+    void withUntrackedDishAndNoStock(Scene scene) throws Exception {
+        var stock = FoodInventoryService.get().sql();
+        String goods = sql.queryForObject("SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
+                String.class, menu.skuNo());
+        String mode = sql.queryForObject("SELECT inv_mode FROM prd_goods WHERE goods_no=?", String.class, goods);
+        stock.update("UPDATE inv_stock_balance SET on_hand=reserved");
+        sql.update("UPDATE prd_goods SET inv_mode='OFF' WHERE goods_no=?", goods);
+        String state = "SELECT CONCAT(COALESCE(SUM(on_hand),0),'/',COALESCE(SUM(reserved),0),'/',"
+                + "(SELECT COUNT(*) FROM inv_demand_plan)) FROM inv_stock_balance";
+        String before = stock.queryForObject(state, String.class);
+        try {
+            scene.play();
+            assertThat(stock.queryForObject(state, String.class)).as("库存、占用都没动").isEqualTo(before);
+        } finally {
+            sql.update("UPDATE prd_goods SET inv_mode=? WHERE goods_no=?", mode, goods);
+            stock.update("UPDATE inv_stock_balance SET on_hand=reserved+30");
+        }
+    }
+
+    /** 两道都做好、上桌，开工不扣料 */
+    void cookAndServeUntracked(String batch) throws Exception {
+        for (String dish : foodLines(batch)) {
+            String task = sql.queryForObject("SELECT MIN(task_no) FROM " + ind("fnb_kitchen_task")
+                    + " WHERE food_line_no=? AND task_role='MAKE'", String.class, dish);
+            act(task, "start");
+            act(task, "ready");
+            serve(batch, new String[] {dish});
+        }
+    }
+
     void act(String task, String step) throws Exception {
         host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task), "qty", 1,
                 "reason", "native " + step), staff, host.key());
@@ -601,6 +656,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
             sql.update("UPDATE " + ind("fnb_check") + " SET business_date=? WHERE check_no=?", day, check);
         assertThat(host.post("/biz/x/food/business-day/open", Map.of("businessDate", day.toString()), staff, host.key())
                 .path("status").asString()).isEqualTo("OPEN");
+    }
+
+    /** 把一桌收清的时刻挪到那天中午；日结按它决定补收记在哪天 */
+    void paidOn(LocalDate day, String check) {
+        assertThat(sql.update("UPDATE " + ind("fnb_check") + " SET closed_at=? WHERE check_no=? AND status='CLOSED'",
+                day.atTime(12, 0), check)).isEqualTo(1);
     }
 
     JsonNode previewDay(LocalDate day) throws Exception {

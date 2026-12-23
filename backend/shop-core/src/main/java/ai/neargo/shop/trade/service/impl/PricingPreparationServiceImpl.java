@@ -156,12 +156,11 @@ public class PricingPreparationServiceImpl implements PricingPreparationService 
         String digest =
                 PricingSnapshotHash.of(
                         List.of(
-                                "PRICING_PREPARATION_V2",
+                                "PRICING_PREPARATION_V3",
                                 current.snapshotHash(),
                                 currentConfig.snapshotHash(),
                                 currentTax,
-                                currentCatalog.snapshotHash(),
-                                currentConfig.evidence().expiresAt()));
+                                currentCatalog.snapshotHash()));
         if (currentFees != null)
             digest =
                     PricingSnapshotHash.of(

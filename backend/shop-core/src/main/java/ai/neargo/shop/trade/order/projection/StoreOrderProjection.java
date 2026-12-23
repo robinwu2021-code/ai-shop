@@ -18,12 +18,12 @@ public class StoreOrderProjection {
         this.mapper = mapper;
     }
 
-    /** 堂食结帐单付清时，它收的那几次点菜一起记为已付 */
+    /** 结帐单付清时，它收的那几次点菜一起记为已付 */
     public void storeOrder(String storeOrderNo) {
         if (storeOrderNo == null) return;
         DataScopeContext.executeWithoutScope(() -> {
             mapper.refreshStoreOrder(storeOrderNo);
-            if (mapper.isPaidDineBill(storeOrderNo)) mapper.unpaidBatchesOf(storeOrderNo).forEach(mapper::markPaid);
+            if (mapper.isPaidBill(storeOrderNo)) mapper.unpaidBatchesOf(storeOrderNo).forEach(mapper::markPaid);
             return null;
         });
     }

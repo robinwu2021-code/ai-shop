@@ -2,6 +2,7 @@ package ai.neargo.shop.food.scenario;
 
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -1896,7 +1897,8 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     new FoodIndustryOperationsMapper(c.f().source()), new CheckBusinessGuardServiceImpl(mapper), state,
                     parties, new ObjectMapper(), Clock.systemUTC(), manager);
             test.accept(new Gifting(c, new CheckGiftServiceImpl(c.service(), portions,
-                    c.sql().getMapper(LineGiftMapper.class), c.sql().getMapper(OperationReceiptMapper.class), mapper,
+                    c.sql().getMapper(LineGiftMapper.class), c.sql().getMapper(TableOccupancyMapper.class),
+                    c.sql().getMapper(OperationReceiptMapper.class), mapper,
                     new CheckBusinessGuardServiceImpl(mapper), state, () -> grants, () -> null,
                     new GiftCosts(c.sql().getMapper(OrderLineMapper.class), null, null, () -> null),
                     new ObjectMapper(), Clock.systemUTC(), manager), portions, grants, trail, moves,
@@ -2012,6 +2014,23 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     CheckGiftServiceImpl.GIFT);
             assertThat(g.gifts().list("E", "A", "STAFF", new CheckGiftContracts.ListReq("C1", null, null, null, null))
                     .total()).isEqualTo(3);
+        });
+    }
+
+    /** 纪录里的桌是赠的那一刻坐的：之后换桌不改，换桌后再赠的是新桌 */
+    @Test void giftRecordsNameTheTablesAtThatMoment() {
+        gifting(g -> {
+            var db = g.c().f().sql();
+            g.give("g1", "FL2", null);
+            var moved = LocalDateTime.now(ZoneOffset.UTC);
+            db.update("UPDATE fnb_table_occupancy SET ended_at=? WHERE check_no='C1'", moved);
+            db.update("INSERT INTO fnb_table_occupancy(entity_no,occupancy_no,table_no,check_no,started_at) "
+                    + "VALUES('E','OCC-2','T2','C1',?)", moved);
+            g.give("g2", "FL3", null);
+            var rows = g.gifts().list("E", "A", "STAFF", new CheckGiftContracts.ListReq("C1", null, null, null, null))
+                    .records();
+            assertThat(rows).extracting(CheckGiftContracts.GiftVO::foodLineNo, CheckGiftContracts.GiftVO::tableNos)
+                    .containsExactly(tuple("FL3", List.of("T2")), tuple("FL2", List.of("T1")));
         });
     }
 
