@@ -12,4 +12,17 @@ public interface DiningOrderAuthorityService {
     Delivery delivery(Command command);
 
     Plan demandPlan(Command command, String orderNo, String subOrderNo);
+
+    /**
+     * 不建零售单的批次自己占库存用的清单：没配方又不记库存的菜不在里面；一道都不用占时为空。
+     * 给零售的那份（{@link #demandPlan}）仍列全，零售会核对每道菜都在。
+     */
+    default Plan ownPlan(Command command, String batchNo) {
+        return demandPlan(command, batchNo, batchNo);
+    }
+
+    /** 哪几道菜用到这些库存物料，给缺货提示用；对不上时为空串 */
+    default String dishesUsing(Command command, java.util.Collection<String> itemRefs) {
+        return "";
+    }
 }

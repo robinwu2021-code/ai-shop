@@ -8,6 +8,7 @@ import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningPriceFacts;
 import ai.neargo.shop.food.dto.OrderLineInput;
 import ai.neargo.shop.food.policy.DiningMeasurementPolicy;
+import ai.neargo.shop.food.policy.DishNames;
 import ai.neargo.shop.food.policy.ProductionDemandPolicy;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.policy.RecipePublicationDocuments;
@@ -23,6 +24,8 @@ import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort.MaterialFact;
+import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort.SkuMaterialFact;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Mode;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Delivery;
@@ -32,8 +35,10 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * Builds one immutable physical branch per selected component using the original published
@@ -57,6 +62,14 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
         this.revisions = revisions;
         this.materials = materials;
         this.json = json;
+    }
+
+    private InvManagedPort managed;
+
+    /** 哪些菜记库存；没有这个端口时一律当作记 */
+    public DiningOrderAuthorityServiceImpl withManaged(InvManagedPort managed) {
+        this.managed = managed;
+        return this;
     }
 
     private DiningPriceFacts authorize(Command command) {
@@ -133,13 +146,49 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
     }
 
     @Override
+    public Plan ownPlan(Command command, String batchNo) {
+        return plan(command, batchNo, batchNo, true);
+    }
+
+    @Override
     public Plan demandPlan(Command command, String orderNo, String subOrderNo) {
-        var result = authorize(command);
-        var payload = result.payload();
+        return plan(command, orderNo, subOrderNo, false);
+    }
+
+    @Override
+    public String dishesUsing(Command command, Collection<String> itemRefs) {
+        var payload = authorize(command).payload();
+        var plan = plan(command, payload, "DISHES", "DISHES", true);
+        if (plan == null) return "";
+        return payload.units().stream()
+                .filter(unit -> plan.branches().stream()
+                        .filter(branch -> branch.sourceComponentRef().equals(unit.componentRef()))
+                        .anyMatch(branch -> uses(command, branch, unit.skuNo(), itemRefs)))
+                .map(unit -> DishNames.of(payload, unit.sourceLineNo(), unit.skuNo())).distinct()
+                .collect(Collectors.joining(", "));
+    }
+
+    /** 成品在清单里记的是规格，缺货报的可能是它对应的物料 */
+    private boolean uses(Command command, Branch branch, String sku, Collection<String> itemRefs) {
+        if (branch.leaves().stream().anyMatch(leaf -> itemRefs.contains(leaf.itemRef()))) return true;
+        return "FINISHED_SKU".equals(branch.kind())
+                && stockOf(command.identity().entityNo(), command.identity().storeNo(), sku).stream()
+                        .anyMatch(fact -> itemRefs.contains(fact.material().itemId()));
+    }
+
+    private Plan plan(Command command, String orderNo, String subOrderNo, boolean trackedOnly) {
+        var payload = authorize(command).payload();
         // 先付单只有配方菜才需要按原料占；全是成品时照旧按成品件数预留
         if (command.mode() == Mode.PREPAY && !anyRecipe(payload)) return null;
         if (command.mode() != Mode.PREPAY && command.mode() != Mode.POSTPAY) return null;
+        return plan(command, payload, orderNo, subOrderNo, trackedOnly);
+    }
+
+    private Plan plan(Command command, DiningPriceFacts.Payload payload, String orderNo, String subOrderNo,
+            boolean trackedOnly) {
         var id = command.identity();
+        var tracked = !trackedOnly || managed == null ? null
+                : managed.managedSkus(payload.units().stream().map(DiningPriceFacts.Unit::skuNo).distinct().toList());
         var branches = new ArrayList<Branch>();
         for (var unit : payload.units()) {
             boolean container =
@@ -266,13 +315,15 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
                 kind = "RECIPE_MATERIAL";
                 revisionNo = dep.revisionNo();
                 quantityUnit = recipe.recipe().yieldUnit();
+            } else if (tracked != null && !tracked.contains(unit.skuNo())) {
+                continue;
             } else {
-                var matching =
-                        materials.getSkuMaterials(
-                                id.entityNo(), id.storeNo(), List.of(unit.skuNo()));
+                var matching = stockOf(id.entityNo(), id.storeNo(), unit.skuNo());
                 if (matching == null
                         || matching.size() != 1
-                        || !unit.skuNo().equals(matching.getFirst().skuNo())) throw forbidden();
+                        || !unit.skuNo().equals(matching.getFirst().skuNo()))
+                    throw BizException.of(ErrorCode.FOOD_DISH_STOCK_UNREADY,
+                            DishNames.of(payload, unit.sourceLineNo(), unit.skuNo()));
                 MaterialFact material = matching.getFirst().material();
                 if (!ai.neargo.shop.food.policy.FoodMaterialFacts.validFact(material)
                         || !id.entityNo().equals(material.entityNo())) throw forbidden();
@@ -303,9 +354,20 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
                             leaves,
                             revisionNo));
         }
+        if (branches.isEmpty()) return null;
         var scope = new InventoryReservationPort.Scope(id.tenantNo(), id.entityNo(), orderNo);
         var plan = new Plan(scope, orderNo, null, branches);
         return new Plan(scope, orderNo, InventoryDemandPlanFacts.hash(plan), branches);
+    }
+
+    /** 库存服务说没有权限，只有一种情况：这家店还没有库位 */
+    private List<SkuMaterialFact> stockOf(String entity, String store, String sku) {
+        try {
+            return materials.getSkuMaterials(entity, store, List.of(sku));
+        } catch (BizException refused) {
+            if (refused.errorCode() != ErrorCode.FORBIDDEN) throw refused;
+            throw BizException.of(ErrorCode.FOOD_STORE_STOCK_UNREADY);
+        }
     }
 
     /** 有没有哪道菜在已发布的菜单里带配方 */

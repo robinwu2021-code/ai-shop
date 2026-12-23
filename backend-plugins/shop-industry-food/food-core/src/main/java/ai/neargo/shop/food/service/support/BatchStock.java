@@ -39,7 +39,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 不建零售单的后付堂食批次，库存由餐饮自己占、出、放（TDD-餐饮后付不建零售单-C方案 §3.1、§3.2）。
  *
- * <p>其余批次由零售占库存，{@code stock_status} 为空，这里的方法对它们什么都不做。
+ * <p>其余批次由零售占库存，{@code stock_status} 为空，这里的方法对它们什么都不做；点的菜都不记库存的批次也是空的。
  * 出库、放回发给库存的都是累计数，操作号由累计数算出：重做、乱序都不会多扣多放。
  */
 public final class BatchStock {
@@ -86,8 +86,9 @@ public final class BatchStock {
         var row = row(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo());
         if (ACCEPTED.equals(row.getStockStatus())) return;
         if (row.getStockStatus() == null) {
-            var plan = plans.get().demandPlan(command, batch.getBatchNo(), batch.getBatchNo());
-            if (plan == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+            var plan = plans.get().ownPlan(command, batch.getBatchNo());
+            // 点的菜都不记库存，没有要占的
+            if (plan == null) return;
             move(row, null, HOLDING, set -> set.eq(FnbOrderBatch::getStatus, "PREPARED")
                     .set(FnbOrderBatch::getFrozenRequest, frozen.apply(plan)));
             row = row(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo());

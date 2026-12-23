@@ -4,6 +4,9 @@ import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.policy.OrderedSummary;
+import ai.neargo.shop.food.service.DiningOrderAuthorityService;
+import ai.neargo.shop.food.policy.UnbilledBatchPolicy;
+import ai.neargo.shop.food.policy.DishNames;
 import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
@@ -81,6 +84,8 @@ import ai.neargo.shop.spi.trade.PricingSourceRef;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -94,9 +99,11 @@ import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -111,6 +118,7 @@ import java.util.stream.Collectors;
  * invented.
  */
 public class DiningOrderServiceImpl implements DiningOrderService {
+    private static final Logger log = LoggerFactory.getLogger(DiningOrderServiceImpl.class);
     private StoreOwnershipWritePort ownershipWrites;
     // Embedded host capability only. Standalone preserves its own original transaction contract;
     // its relink evidence stays incomplete when this capability is absent.
@@ -158,6 +166,13 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     }
 
     private BatchStock stock;
+    private DiningOrderAuthorityService authority;
+
+    /** 缺货时按物料找菜名 */
+    @Autowired(required = false)
+    public void orderAuthority(@Lazy DiningOrderAuthorityService authority) {
+        this.authority = authority;
+    }
 
     /** 不建零售单的批次由它占库存；没装配时这种批次不占 */
     @Autowired(required = false)
@@ -488,14 +503,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                             evidence, new Scope("MAIN", entity, store), source, null);
             IndustryOrderCompositionFacts.require(
                     projection, IndustryOrderPort.Mode.valueOf(req.payMode()));
-            var quote =
-                    pricing()
-                            .revalidateStaff(
-                                    new Scope("MAIN", entity, store),
-                                    actor,
-                                    source,
-                                    req.quoteNo(),
-                                    req.confirmationDigest());
+            var scope = new Scope("MAIN", entity, store);
+            var quote = confirmed(
+                    () -> pricing().revalidateStaff(scope, actor, source, req.quoteNo(), req.confirmationDigest()),
+                    () -> pricing().getStaff(scope, actor, source, req.quoteNo()));
             if (!quote.sourceHash().equals(projection.prices().sourceSnapshotHash()))
                 throw conflict();
             var policy = policies.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
@@ -506,14 +517,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     || req.tableNo() != null && !carts.activeTable(entity, store, req.tableNo())))
                 throw unsupported();
             if (prepay) requireReady(entity, store, req.tableNo());
-            var routes =
-                    kitchen.freezeRoutes(
-                            entity,
-                            store,
-                            evidence.payload().units().stream()
-                                    .map(u -> u.skuNo())
-                                    .distinct()
-                                    .toList());
+            var routes = routes(entity, store, evidence.payload());
             // 代客方在它自己的事务里建、按本次送单的键幂等；只记在批次上，不写回购物车，所以已确认的报价不变
             final String party = anonymous
                     ? tableParty(entity, store, actor, cart.getCheckNo(), req.partyName(), requestKey)
@@ -573,8 +577,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                     : Fulfillments.MERCHANT_DELIVERY,
                                             true);
         } catch (RuntimeException failure) {
-            unplaced(batch, sole, failure);
-            throw failure;
+            throw unplaced(batch, command, sole, failure);
         }
         if (!committed(result) || !prepaid(batch) && !unpaidReady(result)) {
             unknown(batch, true);
@@ -774,11 +777,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             return orders().cancelForStore(
                             command,
                             original.getBatchNo(),
-                            "DINE_IN".equals(original.getFulfillment())
-                                    ? Fulfillments.DINE_IN
-                                    : "DELIVERY".equals(original.getFulfillment())
-                                            ? Fulfillments.MERCHANT_DELIVERY
-                                            : Fulfillments.STORE_PICKUP);
+                            fulfillment(original));
         } catch (BizException failure) {
             if (failure.errorCode() != ErrorCode.CONFLICT) throw failure;
             // A committed original won the race. Never cancel an accepted service debt or invent a
@@ -885,13 +884,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             var source = source(req.cartNo(), req.version());
             var sourceFacts = facts.customer(req.cartNo(), access, req.version());
             saleableUnits(sourceFacts, req.payMode());
-            var quote =
-                    pricing()
-                            .revalidateCustomer(
-                                    source,
-                                    credentials(access),
-                                    req.quoteNo(),
-                                    req.confirmationDigest());
+            var quote = confirmed(
+                    () -> pricing().revalidateCustomer(source, credentials(access), req.quoteNo(),
+                            req.confirmationDigest()),
+                    () -> pricing().getCustomer(source, credentials(access), req.quoteNo()));
             var projection =
                     DiningPricingSourcePolicy.project(
                             sourceFacts,
@@ -908,16 +904,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             if (!req.payMode().equals(policy.payPolicy())) throw conflict();
             prepayDineIn(cart, table, req.payMode(), policy);
             requireReady(cart.getEntityNo(), store, table);
-            var routes =
-                    kitchen == null
-                            ? null
-                            : kitchen.freezeRoutes(
-                                    cart.getEntityNo(),
-                                    store,
-                                    sourceFacts.payload().units().stream()
-                                            .map(u -> u.skuNo())
-                                            .distinct()
-                                            .toList());
+            var routes = kitchen == null ? null : routes(cart.getEntityNo(), store, sourceFacts.payload());
             batch =
                     staged(cart, req.version(), principal, key, () -> prepare(
                                                             cart,
@@ -975,8 +962,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         } catch (RuntimeException failure) {
             // A transport error does not prove the core intent absent. Keep the source and quota
             // frozen for recovery.
-            unplaced(batch, sole, failure);
-            throw failure;
+            throw unplaced(batch, command, sole, failure);
         }
         if (!committed(result) || "POSTPAY".equals(batch.getPayMode()) && !unpaidReady(result)) {
             unknown(batch, true);
@@ -1124,7 +1110,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             // 作废提交之后再放限量（限量自己的事务）；没放成由补做按批次状态释放。
             sql(() -> write.execute(tx -> quotas.release(entity, store, number)));
             // 批次作废了，车退回「开着」可以继续改；没调成由超时补做兜底。
-            carts.unlockPlacement(entity, store, original.getCartNo(), "SYSTEM");
+            carts.reopenPlacement(entity, store, original.getCartNo(), "SYSTEM");
             return view(cancelled, result);
         }
         if (committed(result)
@@ -1526,7 +1512,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         }));
         if (!expired) return false;
         sql(() -> write.execute(tx -> quotas.release(entity, store, number)));
-        carts.unlockPlacement(entity, store, batch.getCartNo(), "SYSTEM");
+        carts.reopenPlacement(entity, store, batch.getCartNo(), "SYSTEM");
         prepayTableChanged(batch);
         return true;
     }
@@ -1880,6 +1866,14 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     private static final Set<ErrorCode> INDETERMINATE =
             Set.of(ErrorCode.PRICING_OWNER_UNSUPPORTED, ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE,
                     ErrorCode.INTERNAL_ERROR);
+    /** 占库存是整单成或整单不成：回这几种就是没占到。 */
+    private static final Set<ErrorCode> NOTHING_HELD =
+            Set.of(ErrorCode.STOCK_SHORT_ITEMS, ErrorCode.STOCK_NOT_ENOUGH, ErrorCode.FORBIDDEN, ErrorCode.NOT_FOUND,
+                    ErrorCode.FOOD_DISH_STOCK_UNREADY, ErrorCode.FOOD_STORE_STOCK_UNREADY);
+    /** 只有笼统说法的原因 */
+    private static final Set<ErrorCode> VAGUE =
+            Set.of(ErrorCode.STOCK_SHORT_ITEMS, ErrorCode.STOCK_NOT_ENOUGH, ErrorCode.FORBIDDEN, ErrorCode.NOT_FOUND,
+                    ErrorCode.CONFLICT, ErrorCode.BAD_REQUEST);
 
     /**
      * 送零售之前记下「在途」。第一次请求把批次记成 {@code PLACING}，同键再来的记成 {@code UNKNOWN}：
@@ -1903,12 +1897,116 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 .set(FnbOrderBatch::getNextRecoveryAt, recoverAt)) == 1;
     }
 
-    /** 没下成。零售明确拒绝、又查得到那边确实没有这张单，就地标失败；别的都当结果不明，留给恢复任务。 */
-    private void unplaced(FnbOrderBatch batch, boolean sole, RuntimeException failure) {
+    /**
+     * 没下成。零售明确拒绝、也没有留下订单和占用的，当场作废，回给人看得懂的原因；别的都当结果不明，留给恢复任务，
+     * 原样回原来的错误：端上要当「可能已送」处理。
+     */
+    private RuntimeException unplaced(FnbOrderBatch batch, Command command, boolean sole, RuntimeException failure) {
         boolean answered = failure instanceof BizException refused && !INDETERMINATE.contains(refused.errorCode());
-        if (answered && sole && absentAtRetail(batch)
-                && fail(batch, locked -> "PLACING".equals(locked.getStatus()))) return;
+        if (answered && sole && settled(batch, command, (BizException) failure)) {
+            var reason = explained(batch, command, (BizException) failure);
+            if (fail(batch, locked -> "PLACING".equals(locked.getStatus()))) return reason;
+        }
+        log.warn("[food] 批次 {} 送单结果不明，留给补查", batch.getBatchNo(), failure);
         unknown(batch, answered);
+        return failure;
+    }
+
+    /** 零售那边确实没有这张单，也没有占着库存。只留了建单意图的，先请它取消，好放回占用。 */
+    private boolean settled(FnbOrderBatch batch, Command command, BizException refused) {
+        final Result seen;
+        try {
+            seen = retail(batch);
+        } catch (BizException answer) {
+            return answer.errorCode() == ErrorCode.NOT_FOUND;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+        if (seen == null || !List.of("PREPARED", "RELEASED").contains(seen.status())) return false;
+        return "RELEASED".equals(seen.status()) || cancelledAtRetail(batch, command)
+                || NOTHING_HELD.contains(refused.errorCode());
+    }
+
+    /** 先付的店员单、顾客的堂食单，零售还没有取消入口，会被拒 */
+    private boolean cancelledAtRetail(FnbOrderBatch batch, Command command) {
+        try {
+            boolean staff = "MERCHANT".equals(batch.getActorRealm());
+            if (!staff && !"PICKUP".equals(batch.getFulfillment())) return false;
+            var result = staff
+                    ? orders().cancelForStore(command, batch.getBatchNo(), fulfillment(batch))
+                    : orders().cancel(command, batch.getBatchNo());
+            return result != null && "RELEASED".equals(result.status());
+        } catch (RuntimeException refused) {
+            log.info("[food] 批次 {} 被拒后零售没有取消成：{}", batch.getBatchNo(), refused.getMessage());
+            return false;
+        }
+    }
+
+    private static String fulfillment(FnbOrderBatch batch) {
+        return "DINE_IN".equals(batch.getFulfillment()) ? Fulfillments.DINE_IN
+                : "DELIVERY".equals(batch.getFulfillment()) ? Fulfillments.MERCHANT_DELIVERY
+                        : Fulfillments.STORE_PICKUP;
+    }
+
+    /** 已经作废的送单，把笼统的、带内部编号的原因换成菜名和怎么办；本来就说得清的不动 */
+    private BizException explained(FnbOrderBatch batch, Command command, BizException refused) {
+        if (refused.errorCode() == ErrorCode.STOCK_SHORT_ITEMS) {
+            String dishes = shortDishes(command, refused.args());
+            if (!dishes.isEmpty()) return BizException.of(ErrorCode.FOOD_DISH_STOCK_SHORT, dishes);
+        }
+        if (!VAGUE.contains(refused.errorCode())) return refused;
+        // 换成通用说法之后，原来的原因只剩日志里有
+        log.warn("[food] 购物车 {} 送单被拒，原因不明确", command.source().sourceNo(), refused);
+        if (refused.errorCode() == ErrorCode.CONFLICT && !deferred(batch)
+                && expired(json.readValue(batch.getFrozenRequest(), Frozen.class).quote()))
+            return BizException.of(ErrorCode.FOOD_QUOTE_EXPIRED);
+        return BizException.of(ErrorCode.FOOD_ORDER_NOT_PLACED);
+    }
+
+    /** 核对报价；因为过期没过的，说成过期 */
+    private QuoteVO confirmed(Supplier<QuoteVO> revalidate, Supplier<QuoteVO> read) {
+        try {
+            return revalidate.get();
+        } catch (BizException refused) {
+            if (refused.errorCode() != ErrorCode.CONFLICT) throw refused;
+            log.warn("[food] 送单时报价没有通过核对", refused);
+            boolean late;
+            try {
+                late = expired(read.get());
+            } catch (RuntimeException unavailable) {
+                throw refused;
+            }
+            throw late ? BizException.of(ErrorCode.FOOD_QUOTE_EXPIRED) : refused;
+        }
+    }
+
+    /** 零售把剩余时间按整秒舍去，不足一秒就当过期 */
+    private boolean expired(QuoteVO quote) {
+        return quote != null && quote.expiresAt() != null
+                && !clock.instant().plusSeconds(1).isBefore(Instant.parse(quote.expiresAt()));
+    }
+
+    private String shortDishes(Command command, Object[] items) {
+        if (authority == null || items == null) return "";
+        try {
+            return authority.dishesUsing(command, Arrays.stream(items)
+                    .flatMap(item -> Arrays.stream(String.valueOf(item).split(","))).map(String::strip).toList());
+        } catch (RuntimeException unavailable) {
+            log.warn("[food] 缺货的菜名没有找到", unavailable);
+            return "";
+        }
+    }
+
+    /** 每道菜的出品站；没分配的说出菜名 */
+    private FrozenRoutes routes(String entity, String store, DiningPriceFacts.Payload payload) {
+        try {
+            return kitchen.freezeRoutes(entity, store,
+                    payload.units().stream().map(DiningPriceFacts.Unit::skuNo).distinct().toList());
+        } catch (BizException refused) {
+            if (refused.errorCode() != ErrorCode.FOOD_DISH_STATION_MISSING) throw refused;
+            throw BizException.of(ErrorCode.FOOD_DISH_STATION_MISSING, DishNames.of(payload,
+                    Arrays.stream(refused.args()).map(String::valueOf).toList()));
+        }
     }
 
     /** {@code answered}：零售已经回话，这次请求不在途了，恢复任务可以马上查；同键还有别的请求在途时不提前。 */
@@ -1961,9 +2059,35 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 && Objects.equals(seen, locked.getNextRecoveryAt()));
     }
 
+    @Override
+    public void recheckPlacement(String entity, String store, String checkNo) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(checkNo);
+        var now = utcNow();
+        var held = sql(() -> batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getTenantNo, "MAIN")
+                .eq(FnbOrderBatch::getEntityNo, entity)
+                .eq(FnbOrderBatch::getStoreNo, store)
+                .eq(FnbOrderBatch::getCheckNo, checkNo)
+                .isNotNull(FnbOrderBatch::getFrozenRequest)
+                // 其余状态可能有请求正在走，由恢复任务收尾
+                .in(FnbOrderBatch::getStatus, "UNKNOWN", FnbReturn.CANCEL_PENDING)
+                .and(q -> q.isNull(FnbOrderBatch::getNextRecoveryAt)
+                        .or().le(FnbOrderBatch::getNextRecoveryAt, now))));
+        for (var batch : held) {
+            try {
+                FoodStuckOrderServiceImpl.recoverOrder(this, entity, store, batch.getBatchNo());
+            } catch (RuntimeException still) {
+                log.info("[food] 批次 {} 补查后仍没有结果：{}", batch.getBatchNo(), still.getMessage());
+            }
+        }
+    }
+
     private boolean fail(FnbOrderBatch batch, Predicate<FnbOrderBatch> still) {
         if (!abandon(batch, still, "FAILED")) return false;
-        releaseAbandoned(batch);
+        releaseAbandoned(batch, true);
         return true;
     }
 
@@ -1985,9 +2109,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         }));
     }
 
-    private void releaseAbandoned(FnbOrderBatch batch) {
+    /** @param sent 送去过零售：车要换个版本才能再送 */
+    private void releaseAbandoned(FnbOrderBatch batch, boolean sent) {
         sql(() -> write.execute(tx -> quotas.release(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo())));
-        carts.unlockPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCartNo(), "SYSTEM");
+        if (sent) carts.reopenPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCartNo(), "SYSTEM");
+        else carts.unlockPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCartNo(), "SYSTEM");
         if (stock != null) stock.sync(batch);
     }
 
@@ -2043,16 +2169,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         }
     }
 
-    /**
-     * 这个批次是不是「不建零售订单」的走法：先吃后付、堂食、挂在预点单上，而且写批次时门店设定里开了
-     * {@link StoreTradingOptions#POSTPAY_DEFER_RETAIL_ORDER}。看的是冻结在批次上的门店设定，
-     * 所以中途改开关不会让同一个批次走到一半换走法。
-     */
     private boolean deferred(FnbOrderBatch batch) {
-        if (!"POSTPAY".equals(batch.getPayMode()) || !"DINE_IN".equals(batch.getFulfillment())
-                || batch.getCheckNo() == null || batch.getFrozenRequest() == null) return false;
-        var policy = json.readValue(batch.getFrozenRequest(), Frozen.class).policy();
-        return policy != null && policy.capabilities().contains(StoreTradingOptions.POSTPAY_DEFER_RETAIL_ORDER);
+        return UnbilledBatchPolicy.matches(batch, json);
     }
 
     /**
@@ -2110,8 +2228,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             stock.hold(batch, command, plan -> json.writeValueAsString(
                     json.readValue(batch.getFrozenRequest(), Frozen.class).withInventory(plan)));
         } catch (RuntimeException refused) {
+            // 先找菜名再作废：作废后购物车就能改了
+            var reason = refused instanceof BizException known ? explained(batch, command, known) : refused;
             voidPrepared(batch);
-            throw refused;
+            throw reason;
         }
     }
 
@@ -2122,7 +2242,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
 
     private void voidUnbilled(FnbOrderBatch batch, String from) {
         abandon(batch, locked -> from.equals(locked.getStatus()), "CANCELLED");
-        if ("CANCELLED".equals(reload(batch).getStatus())) releaseAbandoned(batch);
+        if ("CANCELLED".equals(reload(batch).getStatus())) releaseAbandoned(batch, false);
     }
 
     /**
