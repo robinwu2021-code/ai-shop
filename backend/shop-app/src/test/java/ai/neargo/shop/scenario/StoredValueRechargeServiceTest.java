@@ -67,6 +67,8 @@ class StoredValueRechargeServiceTest {
         assertThat(count("sv_voucher WHERE store_no=? AND biz_type='RECHARGE'")).isEqualTo(1);
         assertThat(count("ord_payment WHERE store_no=? AND biz_type='SV_RECHARGE' AND amount_minor=10000"))
                 .isEqualTo(1);
+        assertThat(count("biz_print_fact WHERE store_no=? AND scene='RECHARGE_RECEIPT'")).as("小票只出一张")
+                .isEqualTo(1);
     }
 
     @Test

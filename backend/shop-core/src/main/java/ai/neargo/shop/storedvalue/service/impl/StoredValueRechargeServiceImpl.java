@@ -6,6 +6,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort.RechargeReceipt;
+import ai.neargo.shop.spi.trade.StoredValueTenderPort.RechargeSlip;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.storedvalue.dto.StoredValueRechargeVOs.RechargeVO;
 import ai.neargo.shop.storedvalue.entity.SvAccount;
@@ -185,12 +186,27 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
     }
 
     private void advance(SvRecharge r) {
+        if (SvRecharge.CREDITED.equals(r.getStatus())) print(r);
         if (!SvRecharge.SUBMITTED.equals(r.getStatus())) return;
         String recordNo = tender.recordRecharge(new RechargeReceipt(r.getEntityNo(), r.getStoreNo(),
                 r.getRechargeNo(), r.getCollectionMethod(), r.getActualAmount(), r.getCurrency(),
                 r.getCollectionNote(), r.getReceivedBy(), r.getReceivedAt().toInstant(ZoneOffset.UTC)));
         SvAccount account = ledger.ensure(r.getCustomerNo(), r.getEntityNo(), r.getStoreNo(), r.getCurrency());
         memberTx.executeWithoutResult(tx -> credit(r.getId(), account.getAccountNo(), recordNo));
+        print(reload(r));
+    }
+
+    /** 小票出不来不影响入账；店员再点一次「确认收款」会补 */
+    private void print(SvRecharge r) {
+        try {
+            SvVoucher v = ledger.voucher(SvVoucher.RECHARGE, r.getRechargeNo()).orElseThrow();
+            tender.printRecharge(new RechargeSlip(r.getEntityNo(), r.getStoreNo(), r.getRechargeNo(),
+                    v.getAccountNo(), r.getCurrency(), r.getPrincipalAmount(), r.getBonusAmount(),
+                    v.getAfterPrincipalAmount() + v.getAfterBonusAmount(),
+                    r.getCreditedAt().toInstant(ZoneOffset.UTC)));
+        } catch (RuntimeException e) {
+            log.warn("[stored-value] 充值单 {} 的小票没出成", r.getRechargeNo(), e);
+        }
     }
 
     /** 入账：建批次、写凭证、加余额、改单，一个事务 */

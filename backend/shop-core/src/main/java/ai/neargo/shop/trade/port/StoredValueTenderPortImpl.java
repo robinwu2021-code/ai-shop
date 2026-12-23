@@ -16,6 +16,7 @@ import ai.neargo.shop.trade.mapper.StoredValueTenderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
+import ai.neargo.shop.trade.order.printing.BusinessPrintFactService;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
@@ -54,12 +55,13 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     private final CollectionAttempts collections;
     private final StoreOrderSplitService splits;
     private final StoreOrderRefundService refunds;
+    private final BusinessPrintFactService prints;
     private final TransactionTemplate writes;
 
     public StoredValueTenderPortImpl(StoredValueTenderMapper rows, StoreOwnershipWritePort ownership,
             TerminalPaymentMapper attempts, SubOrderMapper orders, StoreOrderSettlementService settlements,
             CollectionAttempts collections, StoreOrderSplitService splits,
-            StoreOrderRefundService refunds,
+            StoreOrderRefundService refunds, BusinessPrintFactService prints,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.rows = rows;
         this.ownership = ownership;
@@ -69,6 +71,7 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         this.collections = collections;
         this.splits = splits;
         this.refunds = refunds;
+        this.prints = prints;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -93,6 +96,11 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
             if (winner == null) throw race;
             return winner;
         }
+    }
+
+    @Override
+    public void printRecharge(RechargeSlip slip) {
+        writes.executeWithoutResult(tx -> prints.recordRecharge(slip));
     }
 
     // ---- 用余额付门店订单 ----

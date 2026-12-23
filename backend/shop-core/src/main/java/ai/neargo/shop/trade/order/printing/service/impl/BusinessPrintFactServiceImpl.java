@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.printing.service.impl;
 
+import ai.neargo.shop.spi.trade.StoredValueTenderPort.RechargeSlip;
 import ai.neargo.shop.trade.order.printing.*;
 
 import ai.neargo.shop.common.BizKey;
@@ -168,6 +169,19 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         return save(sub.getTenantNo(),sub.getEntityNo(),sub.getStoreNo(),"REFUND",e.refundNo(),
                 sub.getPayGroupNo(),sub.getStoreOrderNo(),"REFUND_RECEIPT","REFUND_CONFIRMED",at,
                 currency,fields,lines,json.writeValueAsString(owner),diagnostics);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public PrintFactRef recordRecharge(RechargeSlip slip) {
+        var fields=new LinkedHashMap<String,Object>();
+        fields.put("rechargeNo",slip.rechargeNo());
+        fields.put("accountNo",slip.accountNo());
+        fields.put("principalAmount",money(slip.principalMinor(),slip.currency()));
+        fields.put("giftAmount",money(slip.bonusMinor(),slip.currency()));
+        fields.put("balanceAfter",money(slip.balanceMinor(),slip.currency()));
+        return save("MAIN",slip.entityNo(),slip.storeNo(),"RECHARGE",slip.rechargeNo(),null,null,
+                "RECHARGE_RECEIPT","RECHARGE_CONFIRMED",slip.creditedAt(),slip.currency(),fields,List.of(),
+                json.writeValueAsString(slip),List.of());
     }
 
     private PrintFactRef save(String tenant,String entity,String store,String type,String no,String order,String sub,

@@ -19,6 +19,14 @@ public interface StoredValueTenderPort {
                            String currency, String note, String operatorNo, Instant receivedAt) {
     }
 
+    /** 入账后出一张充值小票，交给打印中心；同一张充值单只出一张 */
+    void printRecharge(RechargeSlip slip);
+
+    /** @param balanceMinor 这笔入账后的余额 */
+    record RechargeSlip(String entityNo, String storeNo, String rechargeNo, String accountNo, String currency,
+                        long principalMinor, long bonusMinor, long balanceMinor, Instant creditedAt) {
+    }
+
     // ---- 用余额付门店订单 ----
 
     /** 收款尝试的状态：等顾客确认、已收下、已撤回、已过期 */

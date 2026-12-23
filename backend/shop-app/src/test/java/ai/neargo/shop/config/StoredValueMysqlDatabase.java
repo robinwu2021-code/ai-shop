@@ -31,6 +31,7 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PersonPort;
 import ai.neargo.shop.spi.user.PersonPort.PersonView;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
+import ai.neargo.shop.trade.order.printing.BusinessPrintFactService;
 import ai.neargo.shop.trade.mapper.StoredValueTenderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.port.StoredValueTenderPortImpl;
@@ -98,7 +99,8 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
                 .getMapper(StoredValueTenderMapper.class), mock(StoreOwnershipWritePort.class),
                 mock(TerminalPaymentMapper.class), mock(SubOrderMapper.class), mock(StoreOrderSettlementService.class),
                 mock(CollectionAttempts.class), mock(StoreOrderSplitService.class),
-                mock(StoreOrderRefundService.class), new DataSourceTransactionManager(tradeDs));
+                mock(StoreOrderRefundService.class),
+                mock(BusinessPrintFactService.class), new DataSourceTransactionManager(tradeDs));
     }
 
     public <T> T mapper(Class<T> type) {
