@@ -529,7 +529,7 @@ void release(String entityNo, String sourceNo);
 | 步 | 做什么 | 主要改哪里 | 风险 | 怎么退 |
 |---|---|---|---|---|
 | **1** 拦住卖了交不出的（已实现，2026-12-23，提交 `d5f59e7c0a`） | `SellableKinds`；字面量改常量；渠道只收实物（本来就是，改为查同一张表） | `spi/product/GoodsTypes`、`OrderServiceImpl#split`、`StoreOrderServiceImpl#plan` 与 `#requireOfflineSellable`、`IndustryOrderServiceImpl`、`IndustryChannelOrderServiceImpl` | 低。会让存量的虚拟商品卖不出去，上线前先跑 §2.5 的三条只读语句 | 回退代码 |
-| **2** 只登记，不改行为（已实现，2026-12-23） | `OrderLineDelivery`、`DeliveryUnitState`、迁移、`line_no` 补写；柜台单全部登记，线上只登记不含实物的单 | 新包 `core/trade/delivery/`；`#settle`、`#markPaidSource`、渠道接单各加一次调用 | 中。付清事务里多几次写入，写失败会让付清失败。**上线前先跑下面的只读语句**，缺表或缺列就不能发 | 回退代码。多出的单元没人读 |
+| **2** 只登记，不改行为（已实现，2026-12-23，提交 `79445754b0`） | `OrderLineDelivery`、`DeliveryUnitState`、迁移、`line_no` 补写；柜台单全部登记，线上只登记不含实物的单 | 新包 `core/trade/delivery/`；`#settle`、`#markPaidSource`、渠道接单各加一次调用 | 中。付清事务里多几次写入，写失败会让付清失败。**上线前先跑下面的只读语句**，缺表或缺列就不能发 | 回退代码。多出的单元没人读 |
 | **3** 柜台卖服务出凭据 | 出码；付清到待履约，开始才到履约中；三个新进度；按份核销；小票印码 | `OrderMachine`、`StoreOrderProjectionSql`、`VerifyCodes`、`#settle`、`FulfillmentQueryPortImpl`、`PickupServiceImpl`、`SubOrderCompletion`、小票字段 | 高。订单状态的含义变了，见 §6 | 关配置开关：新单恢复付清即完成，已出的码仍能核销。**开过以后不能回退到步骤 3 之前的版本**，否则已出的码核不掉 |
 | **4** 只有卡的单付清即完成 | 状态机 `PAY_CONFIRMED` 加去向 `COMPLETED`；`#markPaidSource` 按「整单都是卡」判；列单号的读方法 | `OrderMachine`、`#markPaidSource`、`TimesCardOrderPort` 的实现 | 中。线上单第一次出现付清即完成，要核结算起算、自动确认收货、完成后能不能申请售后 | 回退代码。已完成的单不用动 |
 | **5** 退款收回服务 | `requireRefundable` 收口；退款成功后 `sync` | `StoreOrderRefundServiceImpl`、`#applyRefund`、`#refundCash`、`AfterSaleServiceImpl` | 中 | 与步骤 3 一起用同一个开关 |
