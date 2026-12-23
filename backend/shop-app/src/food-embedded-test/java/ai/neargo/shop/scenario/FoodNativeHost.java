@@ -2,6 +2,7 @@ package ai.neargo.shop.scenario;
 
 import org.springframework.aop.framework.Advised;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -10,17 +11,22 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.inventory.InventoryProductionPort;
 
 import java.util.List;
+
+import javax.sql.DataSource;
 
 /** 原生 IT 的测试宿主要补的几处：种子商家是大陆店、支付由进程内的假 near-pay 顶替、库存端口要能注入丢回执。 */
 @TestConfiguration
 class FoodNativeHost {
     private final JdbcTemplate sql;
+    private final JdbcTemplate product;
 
-    FoodNativeHost(JdbcTemplate sql) {
+    FoodNativeHost(JdbcTemplate sql, @Qualifier(ModuleDataSources.PRODUCT_DATA_SOURCE) DataSource product) {
         this.sql = sql;
+        this.product = new JdbcTemplate(product);
     }
 
     /**
@@ -30,7 +36,7 @@ class FoodNativeHost {
     @EventListener(ApplicationReadyEvent.class)
     void moveSeedToTaiwan() {
         sql.update("UPDATE mch_entity SET market='TW' WHERE market='CN'");
-        sql.update("UPDATE prd_sku SET market='TW' WHERE market='CN'");
+        product.update("UPDATE prd_sku SET market='TW' WHERE market='CN'");
     }
 
     /** 计价与行业收款只认唯一的来源：测试里有假 near-pay 回答，就不能再留着连不上的远程那一份 */
