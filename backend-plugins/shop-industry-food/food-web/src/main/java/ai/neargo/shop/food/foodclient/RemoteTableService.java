@@ -1,7 +1,5 @@
 package ai.neargo.shop.food.foodclient;
 
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.ArchiveTableReq;
 import ai.neargo.shop.food.dto.CreateTableAreaReq;
@@ -19,6 +17,7 @@ import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
+import ai.neargo.shop.food.policy.TableFailures;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.spi.TableInternalApi;
 import ai.neargo.shop.svc.ServiceName;
@@ -56,14 +55,8 @@ public class RemoteTableService implements TableService {
         try {
             return ServiceCalls.call(ServiceName.FOOD, call);
         } catch (ServiceCallException failure) {
-            ErrorCode business = switch (failure.statusCode()) {
-                case 400 -> ErrorCode.BAD_REQUEST;
-                case 403 -> ErrorCode.FORBIDDEN;
-                case 404 -> ErrorCode.NOT_FOUND;
-                case 409 -> ErrorCode.CONFLICT;
-                default -> null;
-            };
-            if (business != null) throw BizException.of(business);
+            var business = TableFailures.error(failure.statusCode());
+            if (business != null) throw business;
             throw failure;
         }
     }
@@ -103,6 +96,12 @@ public class RemoteTableService implements TableService {
             long version, String key) {
         return invoke(() -> api.cleanTable(new TableInternalApi.TableCleanCommand(
                 entityNo, currentStoreNo, tableNo, actorNo, key, version)));
+    }
+    @Override
+    public OperationResultVO transferPrepay(String entityNo, String currentStoreNo, String actorNo,
+            TableCommands.PrepayTransfer req, String key) {
+        return invoke(() -> api.transferPrepay(new TableInternalApi.TablePrepayTransferCommand(
+                entityNo, currentStoreNo, actorNo, key, req)));
     }
     @Override
     public OperationResultVO archiveTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,

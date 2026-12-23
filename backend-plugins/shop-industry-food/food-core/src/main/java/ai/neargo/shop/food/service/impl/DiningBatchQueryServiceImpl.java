@@ -81,7 +81,7 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
                     row.membershipAuthoritative(),row.status(),row.orderSource(),row.businessDate(),row.fulfillment(),
                     row.payMode(),row.quoteNo(),row.quoteHash(),instant(row.createdAt()),instant(row.acceptedAt()),
                     instant(row.scheduledAt()),row.version(),original.getOrDefault(row.batchNo(),List.of()),
-                    ordered.tableNo(),ordered.quotedAmountMinor(),ordered.currency(),ordered.items(),
+                    table(row.tableNo(),ordered.tableNo()),ordered.quotedAmountMinor(),ordered.currency(),ordered.items(),
                     ordered.partyName()); }).toList();
             return PageData.of(records,total,page,size);
         });
@@ -105,7 +105,8 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
         return PageData.of(found.rows().stream().map(row -> {
             var ordered=OrderedSummary.read(row.frozenRequest());
             var card=cards.get(row.storeNo());
-            return new CustomerBatchVO(row.batchNo(),row.storeNo(),card==null?null:card.storeName(),ordered.tableNo(),
+            return new CustomerBatchVO(row.batchNo(),row.storeNo(),card==null?null:card.storeName(),
+                    table(row.tableNo(),ordered.tableNo()),
                     row.fulfillment(),row.status(),row.orderNo()==null?null:statuses.get(row.orderNo()),
                     ordered.quotedAmountMinor(),ordered.currency(),instant(row.createdAt()),ordered.items());
         }).toList(),found.total(),page,size);
@@ -122,6 +123,8 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
         }
     }
     private static final Logger LOG=LoggerFactory.getLogger(DiningBatchQueryServiceImpl.class);
+    /** 现在的桌：换过桌的以批次上的为准，早先没记的退到下单时的 */
+    private static String table(String current,String ordered) { return current==null?ordered:current; }
     private static Instant instant(LocalDateTime value) { return value==null?null:value.toInstant(ZoneOffset.UTC); }
     private static void key(String value) {
         if(value==null || value.isBlank() || value.length()>32 || !value.equals(value.strip())

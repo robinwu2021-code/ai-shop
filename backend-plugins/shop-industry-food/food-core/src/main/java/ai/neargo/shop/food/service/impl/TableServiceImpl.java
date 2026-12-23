@@ -39,6 +39,8 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.port.PrepayTableCarts;
 import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.food.service.support.PrepayTableTransfer;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations.PrepayTransfer;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import java.util.List;
@@ -451,10 +453,22 @@ public class TableServiceImpl implements TableService {
                         .or().gt(FnbTableOccupancy::getEndedAt, utc(query.from())))
                 .orderByDesc(FnbTableOccupancy::getStartedAt).orderByDesc(FnbTableOccupancy::getId);
         var result = occupancies.selectPage(new Page<FnbTableOccupancy>(page, size), filter);
+        var ops = occupancyOperations.get();
+        var moves = ops == null ? List.<PrepayTransfer>of() : ops.transfersOf(entityNo,
+                result.getRecords().stream().map(FnbTableOccupancy::getOccupancyNo).toList());
         return PageData.of(result.getRecords().stream().map(row -> new TableOccupancyVO(row.getTableNo(),
                         row.getSourceKind(), row.getSourceNo() == null ? row.getCheckNo() : row.getSourceNo(),
-                        row.getSeats(), instant(row.getStartedAt()), instant(row.getEndedAt()), row.getEndReason()))
+                        row.getSeats(), instant(row.getStartedAt()), instant(row.getEndedAt()), row.getEndReason(),
+                        moves.stream().filter(m -> row.getOccupancyNo().equals(m.toOccupancyNo())).findFirst()
+                                .map(m -> move(m, m.fromTableNo())).orElse(null),
+                        moves.stream().filter(m -> row.getOccupancyNo().equals(m.fromOccupancyNo())).findFirst()
+                                .map(m -> move(m, m.toTableNo())).orElse(null)))
                 .toList(), result.getTotal(), page, size);
+    }
+
+    private static TableOccupancyVO.Move move(PrepayTransfer transfer, String otherTable) {
+        return new TableOccupancyVO.Move(transfer.operationNo(), otherTable, instant(transfer.movedAt()),
+                transfer.operatorNo());
     }
 
     private static LocalDateTime utc(Instant at) {
@@ -483,6 +497,8 @@ public class TableServiceImpl implements TableService {
                 ops.endPrepayEarly(row, actorNo);
             } else if (!FnbTable.TO_CLEAN.equals(row.getTurnoverState())) {
                 throw BizException.of(ErrorCode.CONFLICT);
+            } else if (occupancyOperations.get() != null) {
+                occupancyOperations.get().requireSettled(row);
             }
             row.setTurnoverState("IDLE");
             updateTable(row);
@@ -494,6 +510,23 @@ public class TableServiceImpl implements TableService {
         var carts = cleaned.get() ? prepayCarts.get() : null;
         if (carts != null) carts.closeOpen(entityNo, currentStoreNo, tableNo, actorNo);
         return result;
+    }
+
+    @Override
+    public OperationResultVO transferPrepay(String entityNo, String currentStoreNo, String actorNo,
+            TableCommands.PrepayTransfer req, String key) {
+        scope(entityNo, currentStoreNo);
+        var transfer = prepayTransfer.get();
+        if (transfer == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        return transfer.transfer(entityNo, currentStoreNo, actorNo, req, key);
+    }
+
+    private Supplier<PrepayTableTransfer> prepayTransfer = () -> null;
+
+    /** 先付换桌要动会话、购物车、批次，不在本类里做。 */
+    @Autowired(required = false)
+    public void setPrepayTransfer(ObjectProvider<PrepayTableTransfer> transfer) {
+        this.prepayTransfer = transfer::getIfAvailable;
     }
 
     private Supplier<TableOccupancyOperations> occupancyOperations = () -> null;

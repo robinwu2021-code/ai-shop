@@ -1315,7 +1315,6 @@
 ② POST /biz/x/food/check/clear
 ② POST /biz/x/food/check/combine-tables
 ② POST /biz/x/food/check/courses
-② POST /biz/x/food/check/transfer
 ② POST /biz/x/food/checks/checkout
 ② POST /biz/x/food/close/exception/approve-carry
 ② POST /biz/x/food/close/exception/propose-carry

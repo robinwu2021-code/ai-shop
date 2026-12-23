@@ -73,6 +73,9 @@ public interface TableInternalApi {
     String TABLE_CLEAN_PATH = "/internal/food/tables/clean";
     @PostExchange(TABLE_CLEAN_PATH)
     TableResultVO cleanTable(@RequestBody TableCleanCommand request);
+    String TABLE_TRANSFER_PREPAY_PATH = "/internal/food/tables/transfer-prepay";
+    @PostExchange(TABLE_TRANSFER_PREPAY_PATH)
+    OperationResultVO transferPrepay(@RequestBody TablePrepayTransferCommand request);
     String TABLE_ARCHIVE_PATH = "/internal/food/tables/archive";
     @PostExchange(TABLE_ARCHIVE_PATH)
     OperationResultVO archiveTable(@RequestBody TableArchiveCommand request);
@@ -97,6 +100,9 @@ public interface TableInternalApi {
     record TableCleanCommand(@NotBlank @Size(max=32) String entityNo, @NotBlank @Size(max=32) String storeNo,
             @NotBlank @Size(max=32) String tableNo, @NotBlank @Size(max=32) String actorNo,
             @NotBlank @Size(max=128) String idempotencyKey, @PositiveOrZero long version) { }
+    record TablePrepayTransferCommand(@NotBlank @Size(max=32) String entityNo, @NotBlank @Size(max=32) String storeNo,
+            @NotBlank @Size(max=32) String actorNo, @NotBlank @Size(max=128) String idempotencyKey,
+            @Valid @NotNull TableCommands.PrepayTransfer transfer) { }
     record TableArchiveCommand(@NotBlank @Size(max=32) String entityNo, @NotBlank @Size(max=32) String storeNo,
             @NotBlank @Size(max=32) String tableNo, @NotBlank @Size(max=32) String actorNo,
             @NotBlank @Size(max=128) String idempotencyKey,

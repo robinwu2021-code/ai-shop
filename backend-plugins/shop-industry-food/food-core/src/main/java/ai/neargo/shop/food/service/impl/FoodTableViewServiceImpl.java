@@ -169,7 +169,7 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
         return DataScopeContext.executeWithoutScope(() -> {
             Set<String> result = new HashSet<>();
             if (tables != null) result.addAll(tables.prepayTables(entity, store));
-            dining.dining(entity, store).stream().map(b -> PrepayDiningBatches.tableOf(b.getFrozenRequest()))
+            dining.dining(entity, store).stream().map(PrepayDiningBatches::tableOf)
                     .filter(Objects::nonNull).forEach(result::add);
             // 会话的权限是 JSON 文字（有的库读回来还包一层引号），认得出 TABLE_CART 就算先付桌码会话
             sessions.selectList(Wrappers.<FnbGuestSession>lambdaQuery()
