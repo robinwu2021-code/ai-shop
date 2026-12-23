@@ -133,6 +133,9 @@
 - `TableConfigurationApiTest`、`InternalTableConfigurationApiTest`：权限、参数上限、姓名、独立部署的内部接口。
 - 真 MySQL 单库整链：`FoodPostpayFlowNativeIT` 拆桌、没结帐放台后作废各一条，`FoodPostpayCompletionNativeIT` 付清后系统放台一条，
   `FoodPrepayTableTransferNativeIT` 换桌后两张桌各清台一条。
+- 真 MySQL 单库整链 `FoodMenuPricePostpayNativeIT#aWaitersCheckoutIsHandedToTheCashierAndTheRecordRunsFromOpenToPaid`：
+  服务员发起结帐、自己取消被拒（`70006`），收银员取消后桌台回到用餐中，加菜再结；开台、两次下单、两次发起、取消、收款都有记录，
+  发起结帐的人有姓名。
 - 没验：三库分开、餐饮独立部署整链、Pocket 页面。
 
 提醒：
