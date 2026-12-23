@@ -115,7 +115,7 @@ class BeautyBm04AssemblyTest {
                                         method ->
                                                 method.getReturnType().equals(InternalReply.class))
                                 .count())
-                .isEqualTo(17);
+                .isEqualTo(16);
         assertThat(metadata.path("bm04Protocol").path("status").asString())
                 .contains("DEPLOYMENT_DEFERRED");
     }

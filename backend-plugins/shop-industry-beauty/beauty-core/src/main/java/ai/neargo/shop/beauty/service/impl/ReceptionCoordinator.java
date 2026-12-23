@@ -89,7 +89,8 @@ public final class ReceptionCoordinator {
                             BizKey.next("BTOP"),
                             req.items(), req.assignments(), req.startAt(), null, null,
                             IdempotencyScope.requestHash("BEAUTY_WALK_IN_CREATE_V1",
-                                    ReceptionPreparation.derived(entity, store, "BAPI-048", key)), null, null, null, null));
+                                    ReceptionPreparation.derived(entity, store, "BAPI-048", key)), null, null, null, null,
+                            req.requestedPersonnelNo()));
         }
         return resumeWalkIn(entity, store, actor, op);
     }
@@ -107,7 +108,7 @@ public final class ReceptionCoordinator {
                 var scope = matching.scope(store);
                 AppointmentPersistence.require(entity.equals(scope.entityNo()));
                 op = preparations.freezeWalkIn(op, matching.matchWalkIn(scope, payload.items(), payload.assignments(),
-                        payload.requestedStartAt(), clock.instant()));
+                        payload.requestedPersonnelNo(), payload.requestedStartAt(), clock.instant()));
                 payload = walkInPayload(op);
             }
             if (succeeded(op)) { return walkInView(op); }

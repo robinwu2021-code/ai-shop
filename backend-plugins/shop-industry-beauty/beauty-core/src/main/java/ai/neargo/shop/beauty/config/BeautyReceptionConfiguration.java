@@ -25,7 +25,6 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderServiceImpl;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.member.GuestRegistrationPort;
-import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -88,8 +87,8 @@ public class BeautyReceptionConfiguration {
     @Bean Clock beautyReceptionClock() { return Clock.systemUTC(); }
     @Bean WorkOrderPreparation workOrderPreparation(AppointmentPersistence db, AppointmentCoordinator appointments,
             ai.neargo.shop.beauty.service.impl.ServiceDefinitions definitions, BeautyMappers.StorePolicyMapper policies,
-            BeautyMappers.StorePolicyVersionMapper policyVersions, ObjectProvider<ServiceCatalogFactsPort> products) {
-        return new WorkOrderPreparation(db, appointments, definitions, policies, policyVersions, products);
+            BeautyMappers.StorePolicyVersionMapper policyVersions) {
+        return new WorkOrderPreparation(db, appointments, definitions, policies, policyVersions);
     }
     @Bean ReceptionReassignment receptionReassignment(AppointmentPersistence db, AppointmentAccess access,
             ReceptionAccess receptionAccess, AppointmentCoordinator appointments, AppointmentMatching matching,
@@ -131,7 +130,6 @@ public class BeautyReceptionConfiguration {
 
     @Bean
     WorkOrderServiceImpl workOrderServiceImpl(
-            WorkOrderCoordinator coordinator,
             WorkOrderQuery query,
             AppointmentPersistence db,
             AppointmentAccess access,
@@ -141,7 +139,7 @@ public class BeautyReceptionConfiguration {
             BeautyMappers.WorkOrderMapper contexts,
             ObjectProvider<GuestRegistrationPort> guests) {
         return new WorkOrderServiceImpl(
-                coordinator, query, db, access, orders, submissions, bills, contexts, guests);
+                query, db, access, orders, submissions, bills, contexts, guests);
     }
     @Bean ReceptionCoordinator receptionCoordinator(AppointmentPersistence db, AppointmentAccess access,
             ReceptionAccess receptionAccess, ReceptionIdentity identities, CustomerOwnership ownership,

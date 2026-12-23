@@ -2,12 +2,10 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
-import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
@@ -25,7 +23,6 @@ import java.util.Objects;
 
 /** A local scope service keeps order preparation and authorized reads on the same domain boundary. */
 public final class WorkOrderServiceImpl implements WorkOrderService {
-    private final WorkOrderCoordinator coordinator;
     private final WorkOrderQuery query;
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
@@ -36,20 +33,18 @@ public final class WorkOrderServiceImpl implements WorkOrderService {
     private ObjectProvider<GuestRegistrationPort> guests;
 
     public WorkOrderServiceImpl(
-            WorkOrderCoordinator coordinator,
             WorkOrderQuery query,
             AppointmentPersistence db,
             AppointmentAccess access,
             BeautyMappers.WorkOrderMapper orders,
             ServiceSubmissionService submissions,
             WorkOrderBillService bills) {
-        this.coordinator = coordinator; this.query = query; this.db = db; this.access = access; this.orders = orders;
+        this.query = query; this.db = db; this.access = access; this.orders = orders;
         this.submissions = submissions;
         this.bills = bills;
     }
 
     public WorkOrderServiceImpl(
-            WorkOrderCoordinator coordinator,
             WorkOrderQuery query,
             AppointmentPersistence db,
             AppointmentAccess access,
@@ -58,13 +53,11 @@ public final class WorkOrderServiceImpl implements WorkOrderService {
             WorkOrderBillService bills,
             BeautyMappers.WorkOrderMapper contexts,
             ObjectProvider<GuestRegistrationPort> guests) {
-        this(coordinator, query, db, access, orders, submissions, bills);
+        this(query, db, access, orders, submissions, bills);
         this.contexts = contexts;
         this.guests = guests;
     }
 
-    @Override public WorkOrderVO openWorkOrder(String entity, String store, String actor, OpenWorkOrderReq req,
-            String key) { return coordinator.open(entity, store, actor, req, key); }
     @Override public WorkOrderDetailVO getWorkOrder(String entity, String store, String actor, String number) {
         access.merchant(entity, store, actor, false);
         return query.detail(require(db.read(() -> orders.selectScoped(entity, store, number))));
