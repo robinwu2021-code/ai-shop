@@ -64,6 +64,7 @@ const REASONS: Record<string, [zh: string, en: string]> = {
   RESOURCE_RELEASE_REQUIRED: ["请先取消这笔预约", "Please cancel this booking first"],
   CONFLICT: ["资料已更新，请刷新后再试", "This was just updated. Please refresh and try again"],
   STOCK_SHORT_ITEMS: ["商品库存不足，请减少数量或撤掉后再试", "Not enough stock. Reduce the quantity or remove the product"],
+  SELF_CANCEL_CLOSED: ["现在不能自己取消，请联系门店", "This booking can no longer be cancelled online. Contact the store"],
   GOODS_SALE_PAUSED: ["有商品暂停销售，请撤掉后再结账", "A product is paused from sale. Remove it before checking out"],
   GOODS_SALE_LIMIT_SHORT: ["有商品超过今日限量，请减少数量或撤掉后再结账", "A product is over today's limit. Reduce the quantity or remove it before checking out"],
   SV_PARTIAL_REFUND: ["用储值付的不能只退一部分", "Stored-value payments cannot be partly refunded"],

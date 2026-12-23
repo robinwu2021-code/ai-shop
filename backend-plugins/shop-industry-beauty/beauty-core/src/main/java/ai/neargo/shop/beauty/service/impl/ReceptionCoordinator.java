@@ -91,8 +91,10 @@ public final class ReceptionCoordinator {
         String hash = fingerprint("BAPI-048", entity, store, req);
         var op = preparations.find(entity, store, actor, "BAPI-048", key, hash);
         if (op == null) {
-            var identity = req.customerRef() == null ? identities.guest(entity, store, req.guestNo())
-                    : new VerifiedIdentity("USER", identities.customer(entity, store, req.customerRef()));
+            var identity = req.guestNo() != null ? identities.guest(entity, store, req.guestNo())
+                    : new VerifiedIdentity("USER", req.memberNo() != null
+                            ? identities.customerMember(entity, store, req.memberNo())
+                            : identities.customer(entity, store, req.customerRef()));
             op = preparations.begin(entity, store, actor, "BAPI-048", key, hash, identity,
                     new WalkInPayload(1, BizKey.next("BTA"), BizKey.next("BTPR"),
                             BizKey.next("BTOP"),

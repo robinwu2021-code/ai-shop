@@ -30,7 +30,7 @@ public final class BusinessReturnContracts {
 
     private BusinessReturnContracts() {}
 
-    /** @param portionNo 退哪一份；不传时由服务端按「先没结帐、再没赠送」挑，没分过份的菜不要传 */
+    /** @param portionNo 退哪一份；不传时在发起的那张桌里按「先没结帐、再没赠送」挑，没分过份的菜不要传 */
     public record Line(
             @NotBlank @Size(max = 32) String foodLineNo,
             @JsonDeserialize(using = SalesRestrictionPolicy.DecimalDeserializer.class) @NotNull
@@ -51,12 +51,18 @@ public final class BusinessReturnContracts {
         }
     }
 
+    /** @param checkNo 从哪张预点单发起；菜分到几桌时只退这桌的份。不传又分不清是哪桌的，拒绝 */
     public record CreateReq(
             @JsonDeserialize(using = CatalogRevisionDeserializer.class) @NotNull Long batchVersion,
             @NotNull @Size(min = 1, max = 256) List<@Valid Line> lines,
-            @NotBlank @Size(max = 255) String reason) {
+            @NotBlank @Size(max = 255) String reason,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(min = 1, max = 32) String checkNo) {
         public CreateReq {
             if (lines != null) lines = List.copyOf(lines);
+        }
+
+        public CreateReq(Long batchVersion, List<Line> lines, String reason) {
+            this(batchVersion, lines, reason, null);
         }
 
         @JsonAnySetter

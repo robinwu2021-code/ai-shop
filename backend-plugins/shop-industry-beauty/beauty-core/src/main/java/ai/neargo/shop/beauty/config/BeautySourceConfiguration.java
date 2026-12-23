@@ -147,8 +147,9 @@ public class BeautySourceConfiguration {
             BookingMappers.ResourceMapper resources, BookingMappers.PersonnelSkillMapper skills,
             BeautyMappers.ServiceParticipationMapper participations,
             ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel, DisplayNames names,
+            ai.neargo.shop.beauty.service.impl.AppointmentMatching matching,
             @Qualifier("beautyReceptionClock") Clock clock) {
-        return new StaffDirectoryServiceImpl(db, access, resources, skills, participations, personnel, names, clock);
+        return new StaffDirectoryServiceImpl(db, access, matching, resources, skills, participations, personnel, names, clock);
     }
 
     /** 当日概览（TDD-美业当日概览与服务历史）。 */

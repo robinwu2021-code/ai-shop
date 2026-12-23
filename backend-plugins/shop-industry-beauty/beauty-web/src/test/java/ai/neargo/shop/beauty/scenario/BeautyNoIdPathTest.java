@@ -3,7 +3,11 @@ package ai.neargo.shop.beauty.scenario;
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
 import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
 import ai.neargo.shop.beauty.dto.ResolveReceptionExceptionReq;
+import ai.neargo.shop.beauty.dto.PublicStaffVO;
 import ai.neargo.shop.beauty.dto.StaffBriefVO;
+import ai.neargo.shop.beauty.api.mp.MpAvailabilityController;
+import ai.neargo.shop.beauty.api.mp.MpStaffController;
+import ai.neargo.shop.beauty.service.AppointmentAvailabilityService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
 import ai.neargo.shop.beauty.api.biz.BizReceptionController;
@@ -96,6 +100,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultActions;
@@ -121,6 +126,7 @@ class BeautyNoIdPathTest {
     private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
     private final ReceptionService receptions = mock(ReceptionService.class);
+    private final AppointmentAvailabilityService availability = mock(AppointmentAvailabilityService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -146,6 +152,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("histories", histories);
         beans.registerSingleton("staffDirectory", staffDirectory);
         beans.registerSingleton("receptions", receptions);
+        beans.registerSingleton("availability", availability);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -162,6 +169,8 @@ class BeautyNoIdPathTest {
                                 beans.getBeanProvider(DayOverviewService.class), stores),
                         new BizReceptionController(beans.getBeanProvider(ReceptionService.class), stores),
                         new BizStaffController(beans.getBeanProvider(StaffDirectoryService.class), stores),
+                        new MpStaffController(beans.getBeanProvider(StaffDirectoryService.class)),
+                        new MpAvailabilityController(beans.getBeanProvider(AppointmentAvailabilityService.class)),
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
                         new BizServiceAftersaleController(beans.getBeanProvider(ServiceAftersaleService.class), stores),
@@ -412,6 +421,29 @@ class BeautyNoIdPathTest {
         verify(staffDirectory).list("E", "S", "U", false);
         verify(staffDirectory).list("E", "S", "U", true);
         verifyNoMoreInteractions(staffDirectory);
+    }
+
+    /** 顾客选技师的名单：不用登录，只有称呼和会做的项目。 */
+    @Test void public_staff_list_only_has_names_and_services() throws Exception {
+        when(staffDirectory.listPublic("S")).thenReturn(List.of(new PublicStaffVO("P1", "Amy",
+                List.of(new StaffBriefVO.Skill("G1", null)))));
+        mvc.perform(get("/mp/x/beauty/staff/list").param("storeNo", "S")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Amy"))
+                .andExpect(jsonPath("$[0].services[0].goodsNo").value("G1"))
+                .andExpect(jsonPath("$[0].length()").value(3));
+    }
+
+    /** 顾客查可约时段：不带预约号的不用登录，带了的要登录。 */
+    @Test void own_appointment_needs_a_login_when_asking_for_times() throws Exception {
+        String body = "{\"storeNo\":\"S\",\"items\":[{\"skuNo\":\"SKU\",\"qty\":1}],"
+                + "\"from\":\"2026-12-24T01:00:00Z\",\"to\":\"2026-12-24T02:00:00Z\"%s}";
+        var path = "/mp/x/beauty/availability/list";
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body.formatted("")))
+                .andExpect(status().isOk());
+        verify(availability).queryPublicAvailability(any());
+        mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON)
+                .content(body.formatted(",\"appointmentNo\":\"A1\""))).andExpect(jsonPath("$.code").value(10401));
+        verifyNoMoreInteractions(availability);
     }
 
     /** 接待异常：默认只列没了结的；了结选「其他」要写备注。 */

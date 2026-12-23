@@ -477,6 +477,7 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
                 .isEqualTo("CLOSED");
         assertThat(retailMoney().since(before)).isEqualTo(new Retail(7500, 0));
+        paidOn(day.plusDays(1), check);
         assertThat(previewDay(day.plusDays(1)).path("report").path("money").path("lateCollectedMinor").asLong())
                 .as("补收与零售当天实收相等").isEqualTo(7500);
     }

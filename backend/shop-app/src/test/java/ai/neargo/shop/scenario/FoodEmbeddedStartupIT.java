@@ -49,6 +49,11 @@ import org.springframework.test.context.DynamicPropertySource;
             "spring.flyway.placeholder-replacement=false"
         })
 class FoodEmbeddedStartupIT {
+    /** 应用连测试库的参数；{@code FOOD_CHAIN_WATCH} 见 {@code FoodSplitDatabases} */
+    static final String OPTIONS = "?allowPublicKeyRetrieval=true&useSSL=false"
+            + (System.getenv("FOOD_CHAIN_WATCH") == null
+            ? "" : "&queryInterceptors=ai.neargo.shop.scenario.AbsentTableWatch");
+
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
         String root = System.getenv("FOOD_HOST_SMOKE_JDBC_URL");
@@ -57,15 +62,17 @@ class FoodEmbeddedStartupIT {
         }
         resetPrimary(root);
         registry.add(
-                "spring.datasource.url", () -> root + "?allowPublicKeyRetrieval=true&useSSL=false");
+                "spring.datasource.url", () -> root + OPTIONS);
         registry.add("spring.datasource.username", () -> databaseUser());
         registry.add("spring.datasource.password", () -> databasePassword());
         registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
         // 778f7bc4a 起会员营销句柄必须显式绑定（主应用不连支付库）：与主库同址同账号，同 application-h2db.yml 的做法
         // 整套放三库跑时换个主机名写法：地址相同会与主库合成同一组句柄，而正式环境的会员营销库是单独的库、自己提交
         String member = "true".equals(System.getenv("FOOD_CHAIN_SPLIT")) ? root.replace("127.0.0.1", "localhost") : root;
+        // 照正式表清单跑时会员营销库单独开一个，见 FoodSplitDatabases
+        String owned = System.getenv("FOOD_CHAIN_PROD_TABLES") != null ? member + "_mbr" : member;
         registry.add("shop.datasources.food-smoke-member.url",
-                () -> member + "?allowPublicKeyRetrieval=true&useSSL=false");
+                () -> owned + OPTIONS);
         registry.add("shop.datasources.food-smoke-member.username", () -> databaseUser());
         registry.add("shop.datasources.food-smoke-member.password", () -> databasePassword());
         registry.add("shop.modules.member-marketing.datasource", () -> "food-smoke-member");

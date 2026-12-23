@@ -633,7 +633,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 停住的单打得开：读的时候接着做又没做成，照样回停在哪，页面才能续做或撤回 */
+    /** 停住的单打得开，只看不做：厨房好了再打开也不停菜、不退钱，仍可撤回；由恢复作业接着做 */
     @Test
     void approvalStuckAtTheKitchenCanStillBeOpened() {
         prepaid(c -> {
@@ -647,7 +647,11 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             untouchedMoneyAndStock(c);
 
             c.fault().heal();
-            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).pending()).isTrue();
+            untouchedMoneyAndStock(c);
+            assertThat(c.task("T1", "void_qty")).as("打开不会停菜").isEqualByComparingTo("0");
+
+            c.approvals().recover(10);
             refundedOnce(c, asked);
         });
     }
@@ -740,6 +744,23 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.approvals().recover(10).processed()).isZero();
             c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
             assertThat(c.approvals().recover(10).processed()).isEqualTo(1);
+            assertThat(c.text("SELECT status FROM fnb_return")).isEqualTo("APPROVED");
+            assertThat(c.ledger().executed).hasSize(1);
+        });
+    }
+
+    /** 打开时只问已经发出去的那笔：问到了就记下来，问不到照上次的显示，都不会再退一次 */
+    @Test
+    void openingAReturnOnlyAsksAboutTheRefundAlreadySent() {
+        prepaid(c -> {
+            c.ledger().outcome = IndustryOrderRefundPort.PROCESSING;
+            var asked = c.request("k1", "1");
+            c.approve(asked, "a1");
+            c.ledger().down = true;
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("PROCESSING");
+            c.ledger().down = false;
+            c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
             assertThat(c.text("SELECT status FROM fnb_return")).isEqualTo("APPROVED");
             assertThat(c.ledger().executed).hasSize(1);
         });
@@ -1657,7 +1678,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 指明退收过钱的那份：只退那份的钱；没指明先退没结帐的，不退钱 */
+    /** 指明退收过钱的那份：只退那份的钱；从没结帐的那桌发起，只退那桌的，不退钱 */
     @Test
     void aPortionIsRefundedOnTheTableThatPaidForIt() {
         onTwoTables(c -> {
@@ -1667,10 +1688,33 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.ledger().executed).hasSize(1);
         });
         onTwoTables(c -> {
-            c.request("k1", "1");
+            c.returns().create("E", "S", "CLERK", "B", dish("1", "C2"), "k1");
             assertThat(c.db().queryForObject("SELECT request_snapshot FROM fnb_return", String.class))
                     .contains("\"portionNo\":\"P2\"").doesNotContain("\"portionNo\":\"P1\"");
             assertThat(c.ledger().executed).isEmpty();
+        });
+    }
+
+    private static CreateReq dish(String qty, String checkNo) {
+        return new CreateReq(0L, List.of(new Line("L", new BigDecimal(qty), null)), "太咸", checkNo);
+    }
+
+    /** 两桌都有份：只退发起的那桌；没说是哪桌的拒绝，不替他挑；另一桌退完了就只剩一桌，不用说 */
+    @Test
+    void aStaffReturnTakesThePortionOfTheTableItStartedFrom() {
+        onTwoTables(c -> {
+            assertThat(code(() -> c.request("k1", "1"))).isEqualTo(ErrorCode.FOOD_LINE_SPLIT);
+            assertThat(code(() -> c.returns().create("E", "S", "CLERK", "B", dish("2", "C1"), "k2")))
+                    .as("这桌只有一份").isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            assertThat(code(() -> c.returns().create("E", "S", "CLERK", "B", dish("1", "C9"), "k3")))
+                    .as("这桌没有这道菜").isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            assertThat(c.db().queryForObject("SELECT COUNT(*) FROM fnb_return", Integer.class)).isZero();
+
+            var paid = c.returns().create("E", "S", "CLERK", "B", dish("1", "C1"), "k4");
+            assertThat(c.approve(paid, "a1").refund().amountMinor()).isEqualTo(1000);
+            c.request("k5", "1");
+            assertThat(c.db().queryForObject("SELECT request_snapshot FROM fnb_return ORDER BY id DESC LIMIT 1",
+                    String.class)).contains("\"portionNo\":\"P2\"");
         });
     }
 

@@ -1,6 +1,6 @@
 # TDD-餐饮店员代下外带：先付、后付都收（C4.5）
 
-状态：已确认（§4 用户 2026-12-23 定）；先付那一半餐饮侧已写完，取餐等零售补发取餐码（§2）；后付那一半见 §2.1，写好后默认关着，等零售放行才开
+状态：已确认（§4 用户 2026-12-23 定）；先付、后付都已写完，零售配合的两处（§2）也已合入；后付开关默认仍关着，见 §2.1
 关联需求：餐饮任务清单 C4.5；用户 2026-12-23：「店員代客下的外帶單支持先付款，也支持后付款」
 创建：2026-12-23
 
@@ -66,12 +66,12 @@
 `StoreOrderIndustryPolicy` 里餐饮只允许 `DINE_IN` 建收款单，要加 `STORE_PICKUP`。
 - 影响：付清即交付的规则对餐饮是整行业一个值，所以这张收款单付清就是「已完成」。它只代表钱收了，菜取没取看原批次。
 - 不加的话只能把外带记成堂食，统计会错，不这么做。
-- 这一处归零售，写进交接清单；它不合入，后付外带就不能开放。先付外带那一半不依赖它，可以先做。
+- 零售已放行（X7）。
 
 ### 当面收款的外带要零售补发取餐码
 实跑发现：外带当面收清后零售不发取餐码（线上付清才发），菜做好也核销不了，先付、后付都受影响。
-- 归零售，写在交接里；补上之前店员外带不能开放。
-- 补上之后，散客的取餐码由店员从商家端订单详情（`GET /biz/order/{subOrderNo}` 的 `verifyCode`）看。
+- 已补（X10）：当面收清那一刻发 6 位码。
+- 散客的取餐码由店员从商家端订单详情（`GET /biz/order/{subOrderNo}` 的 `verifyCode`）看。
 
 ### 先付那一半怎么落的
 - 购物车：没有预点单的外带车，哪种付法的店都能建；堂食仍只有开了先付堂食的先付店能建。
@@ -109,7 +109,7 @@
 ## §2.1 后付那一半的契约（2026-12-23 写代码时定）
 
 **开关**：`shop.food.takeaway-postpay-enabled`（环境变量 `SHOP_FOOD_TAKEAWAY_POSTPAY_ENABLED`），默认 `false`。
-关着时店员下后付外带照旧被拒。只挡下单，不挡已有单的收款、取餐、作废。零售的 `STORE_PICKUP` 放行与当面收款补发取餐码都合入后才能开。
+关着时店员下后付外带照旧被拒。只挡下单，不挡已有单的收款、取餐、作废。零售的 `STORE_PICKUP` 放行与当面收款补发取餐码都已合入，开不开由上线时定。
 
 **怎么认一张按批次的结帐单**：不改表。
 - `fnb_settlement.quote_ref` 与 `fnb_settlement_item.scope_key` 都写 `BATCH:<批次号>`，`check_no` 为空。整桌结帐仍是 `CHECK:` 开头。
@@ -169,16 +169,18 @@
 
 | AC | 测试 |
 |---|---|
-| AC1、AC3（先付） | 已过：`DiningOrderServiceTest#takeawayMayBePrepaidInAPostpayStoreAndKeepsTheWalkInName`；`FoodPostpayFlowNativeIT#walkInTakeawayIsPrepaidInAPostpayStoreAndPickedUpWithItsCode`（取餐码是测试里手工补的） |
+| AC1、AC3（先付） | 已过：`DiningOrderServiceTest#takeawayMayBePrepaidInAPostpayStoreAndKeepsTheWalkInName`；`FoodPostpayFlowNativeIT#walkInTakeawayIsPrepaidInAPostpayStoreAndPickedUpWithItsCode` |
 | AC1、AC3（后付） | `DiningOrderServiceTest#postpayTakeawayIsPlacedOnlyWhenItsSwitchIsOn`、`DiningOrderAuthorityTest`；默认关：`FoodPostpayFlowNativeIT#postpayTakeawayStaysClosedByDefault`；开着走真零售、真 MySQL：`FoodTakeawayPostpayNativeIT` |
 | AC4 | `DiningPostpayCheckoutTest`：按批次只建一张、换机器接着收、两台同时结只有一张、收清后不能再收；`FoodPrintServiceTest#takeawayCheckoutReceiptSaysPickupInsteadOfATable` |
-| AC5 | `DiningPostpayCheckoutTest#unpaidFoodIsHandedOverOnlyWithAftersaleRightAndAReason`、`#aJustPaidTakeawayIsHandedOverWithoutWaitingForThePaymentNotice`；`FoodTakeawayPostpayNativeIT`（取餐码是测试里手工补的） |
+| AC5 | `DiningPostpayCheckoutTest#unpaidFoodIsHandedOverOnlyWithAftersaleRightAndAReason`、`#aJustPaidTakeawayIsHandedOverWithoutWaitingForThePaymentNotice`；`FoodTakeawayPostpayNativeIT` |
 | 同时操作 | `DiningPostpayCheckoutTest#collectingAndReleasingAtTheSameTimeOnlyOneWins`、`#writingOffAndReleasingAtTheSameTimeOnlyOneWins`、`#aRefusedHandoverLeavesNoReleaseBehind` |
 | 收清后退菜 | `PaidReturnRefundTest#collectedTakeawayRefundsOnePortionThenTheRest`、`#shortageOnACollectedTakeawayAsksForTheRefund`、`#refundMadeElsewhereOnACollectedTakeawayIsTiedToItsBatch` |
 | AC6 | `DiningPostpayCheckoutTest#oneJudgementTellsTheDayCloseWhichTakeawaysAreUnpaid`、`DiningPostpayCheckoutTest#unpaidTakeawaysStayListedUntilCollected`、`#writingOffRecordsWhoWhenWhyAndHowMuch`；`BusinessCloseEvidenceTest#unpaidTakeawayIsReceivableUntilWrittenOffOrCollected`；`FoodTakeawayPostpayNativeIT` |
 
-**还没验、要等零售**
-- 真零售收款：现在建自取的门店订单会被拒，结帐单停在 `FROZEN`（`FoodTakeawayPostpayNativeIT#checkoutWaitsForRetailToAcceptPickupOrders` 钉着这个现状，放行后改成收清）。
-  停在 `FROZEN` 时不能作废、不能退菜，这也是放行前不能开开关的原因。
-- 营业额只多一笔：结帐另建一张门店订单，原来那张待付的零售单收清后怎么收尾，要零售处理。
+**零售放行后已验**（X7、X10）：建收款单、收清、点菜单记为已付、凭取餐码取走，见
+`FoodTakeawayPostpayNativeIT#checkoutCollectsThePickupAndTheCodeHandsItOver`。
+
+**还没验**
+- 扫码、刷卡收外带收款单；真机。
+- 营业额只算收款单，是零售那边的做法（见[零售-餐饮外带收款与取餐码](零售-餐饮外带收款与取餐码.md)），整链里没有核对报表数字。
 - 单独部署餐饮服务时的内部接口只编译过，没跑过。
