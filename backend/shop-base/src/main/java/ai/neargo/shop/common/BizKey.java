@@ -69,24 +69,20 @@ public final class BizKey {
     public static final String PERSON = "PS";
     /** 会员：一个人 × 一家主体的关系。与 PERSON 分开 —— 一份人档可以是好几家店的会员 */
     public static final String MEMBER = "MB";
+    /** 储值方案（{@code ent_template}，{@code kind=STORED_VALUE}） */
     public static final String STORED_VALUE_PLAN = "SVP";
-    public static final String STORED_VALUE_PLAN_VERSION = "SVNV";
-    public static final String STORED_VALUE_RELEASE_LINK = "SVLK";
-    public static final String STORED_VALUE_ACTIVITY_APPROVAL = "SVAP";
+    /** 储值账户（{@code sv_account}） */
+    public static final String STORED_VALUE_ACCOUNT = "SVN";
+    /** 储值批次（{@code sv_lot}） */
+    public static final String STORED_VALUE_LOT = "SVL";
+    /** 储值充值单（{@code sv_recharge}） */
+    public static final String STORED_VALUE_RECHARGE = "SVR";
+    /** 储值凭证（{@code sv_voucher}） */
+    public static final String STORED_VALUE_VOUCHER = "SVV";
+    /** 储值付款号，也是收款尝试号（{@code ord_terminal_payment.attempt_no}） */
+    public static final String STORED_VALUE_PAYMENT = "SVT";
     /** 轻量审批单（{@code sys_approval}）：店内、商户侧的快速审批 */
     public static final String LIGHT_APPROVAL = "LAP";
-    public static final String STORED_VALUE_ISSUE_POLICY = "SVIP";
-    public static final String STORED_VALUE_POLICY_VERSION = "SVPV";
-    public static final String STORED_VALUE_ISSUER = "SVI";
-    public static final String STORED_VALUE_ISSUER_VERSION = "SIV";
-    public static final String STORED_VALUE_ISSUER_ACCESS = "SIA";
-    public static final String STORED_VALUE_MIGRATION = "SVM";
-    public static final String STORED_VALUE_QUOTA = "SVQ";
-    public static final String STORED_VALUE_QUOTA_RESERVATION = "SVQR";
-    public static final String STORED_VALUE_HOLD_ALLOCATION = "SVHA";
-    public static final String STORED_VALUE_CLEARING = "SVCL";
-    public static final String STORED_VALUE_RELEASE = "SVRL";
-    public static final String STORED_VALUE_RELEASE_TIER = "SVRT";
     /** 品牌、门店范围会员的旧号，不再发（新号用 {@link #MEMBER}）；存量重发完再删 */
     public static final String SCOPE_MEMBER = "MSM";
     public static final String STORE_MEMBER_PROFILE = "MSP";

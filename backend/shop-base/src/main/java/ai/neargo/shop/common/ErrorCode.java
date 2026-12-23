@@ -1610,7 +1610,35 @@ public enum ErrorCode {
     /** 开班被拒：这个营业日已经日结。<b>不复用 CONFLICT</b>：下一步是等下一个营业日，不是去交班。 */
     SHIFT_DAY_CLOSED(80202, "err.shift.day_closed"),
     /** 日结被拒：这个营业日还有没交的班。<b>不复用 CONFLICT</b>：下一步是先把班交了。 */
-    DAY_CLOSE_SHIFT_OPEN(80203, "err.day_close.shift_open");
+    DAY_CLOSE_SHIFT_OPEN(80203, "err.day_close.shift_open"),
+
+    // ---- 803xx 会员储值（TDD-会员储值账本迁入会员营销库） ----
+    /** 储值办理或储值付款还没有开放。<b>不复用 BAD_REQUEST</b>：请求没错，是商家还不能用，端上要隐藏入口。 */
+    SV_DISABLED(80301, "err.stored_value.disabled"),
+    /** 方案已停用。<b>不复用 CONFLICT</b>：下一步是换一个方案，不是重试。 */
+    SV_PLAN_UNAVAILABLE(80302, "err.stored_value.plan_unavailable"),
+    /** 顾客没有绑手机号，余额没有人可记。<b>不复用 NOT_FOUND</b>：顾客找到了，下一步是请他绑手机号。 */
+    SV_CUSTOMER_UNBOUND(80303, "err.stored_value.customer_unbound"),
+    /** 余额不够付。<b>不复用 CONFLICT</b>：要改金额或换别的方式付。 */
+    SV_BALANCE_INSUFFICIENT(80304, "err.stored_value.balance_insufficient"),
+    /** 充值单现在的状态不能这样操作。<b>不复用 CONFLICT</b>：重试没有用，要先刷新看单子到了哪一步。 */
+    SV_RECHARGE_STATE(80305, "err.stored_value.recharge_state"),
+    /** 这笔充值已经用过或正在付款，不能撤销。<b>不复用 SV_RECHARGE_STATE</b>：刷新也撤不了，这一步没有出路。 */
+    SV_LOT_USED(80306, "err.stored_value.lot_used"),
+    /** 这笔储值付款已经失效（过期、撤回或订单变了）。<b>不复用 CONFLICT</b>：要由收银员重新发起。 */
+    SV_PAYMENT_EXPIRED(80307, "err.stored_value.payment_expired"),
+    /** 顾客看到的金额与要扣的不一致。<b>不复用 BAD_REQUEST</b>：端上要重新取一次再让顾客确认。 */
+    SV_PAYMENT_AMOUNT_CHANGED(80308, "err.stored_value.payment_amount_changed"),
+    /** 台币只能收付整元。<b>不复用 BAD_REQUEST</b>：收银员要知道改金额，不是请求坏了。 */
+    SV_WHOLE_UNIT_REQUIRED(80309, "err.stored_value.whole_unit_required"),
+    /** 储值付的那部分只能整笔退。<b>不复用 PAY_REFUND_EXCEEDS</b>：不是退多了，是不能只退一部分。 */
+    SV_PARTIAL_REFUND(80310, "err.stored_value.partial_refund"),
+    /** 储值账户已停用。<b>不复用 SV_BALANCE_INSUFFICIENT</b>：钱还在，要找店长处理。 */
+    SV_ACCOUNT_DISABLED(80311, "err.stored_value.account_disabled"),
+    /** 这是储值充值的收款，不能在收款记录里改、作废、退款或开票。<b>不复用 CONFLICT</b>：要到充值单上撤销。 */
+    SV_RECORD_LOCKED(80312, "err.stored_value.record_locked"),
+    /** 这张订单现在不能用储值付（已付清、已取消、正在分账，或不是门店订单）。<b>不复用 CONFLICT</b>：要换别的方式付。 */
+    SV_ORDER_UNAVAILABLE(80313, "err.stored_value.order_unavailable");
 
     // ---- 9xxxx 保留给电子元器件，**本仓库不要再用** ----
     // 2026-09-30 元器件独立成项目 ai-hxkey，9xxxx 整段搬到 ai-hxkey 的 ElecErrorCode（码值不变，端上按码分流）。

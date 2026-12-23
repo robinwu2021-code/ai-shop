@@ -66,6 +66,13 @@ class OfflineRecordInvoiceSourcePortImplTest {
     }
 
     @Test
+    void storedValueRechargeIsNeverInvoicedAsASale() {
+        r.setBizType("SV_RECHARGE");
+        assertEquals(ErrorCode.SV_RECORD_LOCKED, assertThrows(BizException.class,
+                () -> port.load(SCOPE, "OFFLINE_RECORD", "OFR1")).errorCode());
+    }
+
+    @Test
     void acP2VoidedMissingOrOtherStoreRecordIsNotReady() {
         r.setStatus(OrdOfflineRecord.VOIDED);
         notReady(SCOPE);

@@ -13,7 +13,6 @@ import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseItem;
 import ai.neargo.shop.spi.entitlement.SourceDecisionPort;
 import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.spi.entitlement.EntitlementQueryPort;
-import ai.neargo.shop.spi.storedvalue.StoredValuePort;
 import ai.neargo.shop.spi.promotion.ActivityParticipationPort;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -109,20 +108,6 @@ class EntitlementContractTest {
         roundTrip(request, ActivityParticipationPort.ReserveActivity.class);
         assertThatThrownBy(() -> new ActivityParticipationPort.ReserveActivity(source, "a1", "v1", null,
                 "u1", "m1", "s1", "CNY", 0)).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void storedValueReceiveAndCreditAreDifferentCommands() {
-        var receivedSource = new SourceRef("PAY", "RECHARGE", "r1", null, null, null, 3);
-        var received = new DecisionRef("d1", Instant.now(), 3, DecisionType.RECHARGE_RECEIVED);
-        var credit = new StoredValuePort.CreditRecharge("r1", receivedSource, received);
-        roundTrip(credit, StoredValuePort.CreditRecharge.class);
-        assertThatThrownBy(() -> new StoredValuePort.CreditRecharge("r1", receivedSource,
-                new DecisionRef("d1", Instant.now(), 3, DecisionType.USE_COMMIT)))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new StoredValuePort.SubmitRecharge("r1", 0, 0,
-                StoredValuePort.CollectionMethod.CASH, "receipt1", digest))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

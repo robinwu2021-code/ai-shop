@@ -424,30 +424,6 @@ n_member	mbr_reach_log	uk_mbr_reach_no	T7.4	补唯一键		UNIQUE KEY (reach_no)�
 n_member	mbr_reach_log	uk_mbr_reach_task_member	T7.4	补唯一键		UNIQUE KEY (task_no, member_no)；同一任务每个会员一行（直发的行任务号为空，不受约束）；现行迁移只有普通索引，落地前先核存量
 n_member	mbr_reach_log	idx_mbr_reach_gate	T7.4	补索引		KEY (entity_no, member_no, scene, sent_at)；频次闸与归因：某会员最近一次触达；V243 已有
 n_member	mbr_reach_log	idx_mbr_reach_pending	T7.4	补索引		KEY (task_no, outcome, member_no)；预约任务续跑；V729 已有
-n_member	sv_account	uk_sv_account	T7.4	补唯一键		UNIQUE KEY (tenant_no, account_no)；按账户号取户、加锁；V498 已有
-n_member	sv_account	uk_sv_owner	T7.4	补唯一键		UNIQUE KEY (tenant_no, user_no, entity_no, store_no, currency)；开户靠它防重（INSERT IGNORE）；V532 已有
-n_member	sv_account	uk_sv_customer_owner	T7.4	补唯一键		UNIQUE KEY (tenant_no, customer_no, entity_no, store_no, currency)；按顾客档开户防重；V539 已有
-n_member	sv_account	idx_sv_account_store	T7.4	补索引		KEY (tenant_no, entity_no, store_no, user_no)；按门店汇总储值户；V532 已有
-n_member	sv_account	idx_sv_account_issuer	T7.4	补索引		KEY (tenant_no, issuer_no, customer_no, currency)；按发行方取户；是否升成唯一键待定（见迁移与改名清单的待定项）
-n_member	sv_lot	uk_sv_lot	T7.4	补唯一键		UNIQUE KEY (tenant_no, lot_no)；按批次号关联；V498 已有
-n_member	sv_lot	uk_sv_lot_recharge	T7.4	补唯一键		UNIQUE KEY (tenant_no, recharge_no)；一笔充值只建一个批次；V498 已有
-n_member	sv_lot	idx_sv_lot_allocate	T7.4	补索引		KEY (tenant_no, account_no, credited_at, lot_no)；扣用时按到账先后取批次并加锁；V498 已有
-n_member	sv_recharge	uk_sv_recharge	T7.4	补唯一键		UNIQUE KEY (tenant_no, recharge_no)；按充值单号取单、加锁；V498 已有
-n_member	sv_recharge	uk_sv_recharge_request	T7.4	补唯一键		UNIQUE KEY (tenant_no, request_id)；同一请求重发只建一张单；V498 已有
-n_member	sv_recharge	uk_sv_recharge_reservation	T7.4	补唯一键		UNIQUE KEY (tenant_no, reservation_no)；一个资格预留只用一次；V498 已有
-n_member	sv_recharge	uk_sv_recharge_receipt	T7.4	补唯一键		UNIQUE KEY (tenant_no, entity_no, received_receipt_key)；同一张收款凭据只确认一次；V501 已有
-n_member	sv_recharge	idx_sv_recharge_store_status	T7.4	补索引		KEY (tenant_no, entity_no, store_no, status)；门店调整前查在途充值
-n_member	sv_recharge	idx_sv_recharge_issuer_status	T7.4	补索引		KEY (tenant_no, issuer_no, status)；发行方停发前查在途充值
-n_member	sv_recharge	idx_sv_recharge_pending	T7.4	补索引		KEY (tenant_no, status, received_at)；入账恢复扫描；V498 已有
-n_member	sv_voucher	uk_sv_voucher	T7.4	补唯一键		UNIQUE KEY (tenant_no, voucher_no)；按凭证号取；V498 已有
-n_member	sv_voucher	uk_sv_voucher_biz	T7.4	补唯一键		UNIQUE KEY (tenant_no, biz_type, biz_no)；入账防重：同一业务单只记一次；V498 已有
-n_member	sv_voucher	uk_sv_voucher_seq	T7.4	补唯一键		UNIQUE KEY (tenant_no, account_no, account_seq)；账户内流水序号连续不重；V498 已有
-n_member	sv_voucher	uk_sv_voucher_whole_refund	T7.4	补唯一键		UNIQUE KEY (tenant_no, biz_type, origin_voucher_no)；一张消费凭证只整退一次（其余行该列为空，不受约束）；V712 已有
-n_member	sv_entry	uk_sv_entry	T7.4	补唯一键		UNIQUE KEY (tenant_no, voucher_no, lot_no)；一张凭证在一个批次上只有一行；V498 已有
-n_member	sv_entry	idx_sv_entry_lot	T7.4	补索引		KEY (tenant_no, lot_no, id)；按批次看流水与对账汇总；V498 已有
-n_member	sv_hold_allocation	uk_sv_hold_allocation	T7.4	补唯一键		UNIQUE KEY (tenant_no, operation_no, lot_no)；一次消费意向在一个批次上只有一行；V502 已有
-n_member	sv_hold_allocation	idx_sv_hold_allocation_lot	T7.4	补索引		KEY (tenant_no, lot_no)；按批次汇总预占
-n_member	sv_posting_line	uk_sv_posting_line	T7.4	补唯一键		UNIQUE KEY (tenant_no, voucher_no, line_no)；凭证内分录行号不重；V498 已有
 n_member	mbr_member	member_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	pmt_activity	activity_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	pmt_activity_version	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
@@ -464,10 +440,6 @@ n_member	ent_instance	instance_no	T7.4	业务编号改非空	varchar(32) DEFAULT
 n_member	ent_instance	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
 n_member	ent_ledger	entry_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	ent_ledger	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
-n_member	sv_account	account_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_lot	lot_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_recharge	recharge_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_voucher	voucher_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
 n_member	sv_issuer	issuer_no	T7.4	业务编号改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
 n_member	sv_issuer	version_no	T7.4	业务编号改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	sv_issuer	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
@@ -480,17 +452,6 @@ n_member	ent_usage	tenant_no	T7.4	唯一键里的范围列改非空	varchar(32) 
 n_member	mbr_member	tenant_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL DEFAULT 'MAIN'
 n_member	mbr_member	scope_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
 n_member	mbr_member	person_no	T7.4	键列改非空	varchar(32) DEFAULT NULL	varchar(32) NOT NULL
-n_member	sv_lot	account_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_voucher	account_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_voucher	account_seq	T7.4	键列改非空	bigint DEFAULT NULL	bigint NOT NULL
-n_member	sv_voucher	biz_type	T7.4	键列改非空	varchar(24) DEFAULT NULL	varchar(24) NOT NULL
-n_member	sv_voucher	biz_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_entry	voucher_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_entry	lot_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_hold_allocation	operation_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_hold_allocation	lot_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_posting_line	voucher_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
-n_member	sv_posting_line	line_no	T7.4	键列改非空	int DEFAULT NULL	int NOT NULL
 n_member	mbr_setting	entity_no	T7.4	键列改非空	varchar(64) DEFAULT NULL	varchar(64) NOT NULL
 n_member	mbr_member	first_order_at	T7.2	毫秒数 bigint 改 datetime(3)	first_order_at bigint	first_order_at datetime(3)
 n_member	mbr_member	last_order_at	T7.2	毫秒数 bigint 改 datetime(3)	last_order_at bigint	last_order_at datetime(3)
@@ -551,13 +512,6 @@ n_member	mkt_attribution	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	dat
 n_member	mkt_attribution_log	at	T7.2	毫秒数 bigint 改 datetime(3)	at bigint	at datetime(3)
 n_member	pmt_brand_cost_rule	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	pmt_brand_cost_source	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	sv_account	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	sv_lot	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	sv_recharge	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	sv_voucher	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	sv_entry	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	sv_hold_allocation	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
-n_member	sv_posting_line	updated_at	T7.2	timestamp 改 datetime(3)	timestamp	datetime(3)
 n_member	mbr_member	total_spent_minor	T7.3	_minor 改 _amount	total_spent_minor	total_spent_amount
 n_member	mbr_member	d90_spent_minor	T7.3	_minor 改 _amount	d90_spent_minor	d90_spent_amount
 n_member	mbr_store_profile	total_spent_minor	T7.3	_minor 改 _amount	total_spent_minor	total_spent_amount
@@ -599,26 +553,6 @@ n_member	ent_use_intent	reversed_discount_minor	T7.3	_minor 改 _amount	reversed
 n_member	ent_usage	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
 n_member	mbr_reach_log	ordered_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	ordered_amount_minor	ordered_amount
 n_member	pmt_brand_cost_source	total_minor	T7.3	_minor 改 _amount	total_minor	total_amount
-n_member	sv_account	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
-n_member	sv_account	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
-n_member	sv_account	held_principal_minor	T7.3	_minor 改 _amount	held_principal_minor	held_principal_amount
-n_member	sv_account	held_bonus_minor	T7.3	_minor 改 _amount	held_bonus_minor	held_bonus_amount
-n_member	sv_lot	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
-n_member	sv_lot	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
-n_member	sv_lot	held_principal_minor	T7.3	_minor 改 _amount	held_principal_minor	held_principal_amount
-n_member	sv_lot	held_bonus_minor	T7.3	_minor 改 _amount	held_bonus_minor	held_bonus_amount
-n_member	sv_recharge	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
-n_member	sv_recharge	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
-n_member	sv_recharge	actual_amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	actual_amount_minor	actual_amount
-n_member	sv_voucher	principal_delta	T7.3	不带后缀的金额列加 _amount	principal_delta	principal_delta_amount
-n_member	sv_voucher	bonus_delta	T7.3	不带后缀的金额列加 _amount	bonus_delta	bonus_delta_amount
-n_member	sv_voucher	after_principal_minor	T7.3	_minor 改 _amount	after_principal_minor	after_principal_amount
-n_member	sv_voucher	after_bonus_minor	T7.3	_minor 改 _amount	after_bonus_minor	after_bonus_amount
-n_member	sv_entry	principal_delta	T7.3	不带后缀的金额列加 _amount	principal_delta	principal_delta_amount
-n_member	sv_entry	bonus_delta	T7.3	不带后缀的金额列加 _amount	bonus_delta	bonus_delta_amount
-n_member	sv_hold_allocation	principal_minor	T7.3	_minor 改 _amount	principal_minor	principal_amount
-n_member	sv_hold_allocation	bonus_minor	T7.3	_minor 改 _amount	bonus_minor	bonus_amount
-n_member	sv_posting_line	amount_minor	T7.3	_minor 改 _amount（已含 amount，去掉 _minor）	amount_minor	amount
 n_report	rpt_event	（整表）	T7.5	从业务库设计拿掉	摄入事件：摄入的业务事件	事件是公共能力，业务库不建技术件：报表改从基础能力库的公共事件（sys_outbox 投递、sys_event_consumed 消费去重）取数；读到哪了仍记在 rpt_source_checkpoint
 n_report	rpt_metric_daily	uk_rpt_metric	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (build_no, attempt_no, metric_code, dimension_key)
 n_report	rpt_day_publication	uk_rpt_day_partition	T7.4	名为 uk_ 的普通索引改成唯一键	KEY	UNIQUE KEY (tenant_no, entity_no, store_no, business_date, date_basis, metric_version)

@@ -4,7 +4,6 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.store.entity.BizPrintFact;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
-import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueReceiptConfirmed;
 import ai.neargo.shop.trade.order.mapper.*;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -20,45 +19,6 @@ class BusinessPrintFactServiceTest {
     final OrderItemMapper items=mock(OrderItemMapper.class);
     final BusinessPrintFactService service = new ai.neargo.shop.trade.order.printing.service.impl.BusinessPrintFactServiceImpl(rows, orders, items,
             mock(StoreOrderMapper.class), mock(StoreRefundReceiptMapper.class), json, events);
-    StoredValueReceiptConfirmed credited(String store) {
-        return new StoredValueReceiptConfirmed("EV1", "MAIN", "R".repeat(64), "A1", "M".repeat(64), store, 100, 20, 5120, "CNY", 1700000000000L);
-    }
-    @Test void freezesPostingBalanceAndBonusWithoutReadingAccount() {
-        when(rows.selectOne(any())).thenReturn(null);
-        service.recordRecharge(credited("S".repeat(64)));
-        var captured = org.mockito.ArgumentCaptor.forClass(BizPrintFact.class);
-        verify(rows).insert(captured.capture());
-        var fact = captured.getValue();
-        var payload = json.readTree(fact.getSnapshot());
-        assertEquals("5120", payload.at("/fields/balanceAfter/minor").asText());
-        assertEquals("20", payload.at("/fields/giftAmount/minor").asText());
-        assertEquals("READY", fact.getPrintability());
-        assertEquals("S".repeat(64), fact.getStoreNo());
-        verify(events).publish(any(BusinessPrintFactReady.class));
-    }
-    @Test void rejectsMissingStoreAndUnboundTenant() {
-        assertThrows(IllegalArgumentException.class, () -> service.recordRecharge(credited(null)));
-        var e = credited("S1");
-        assertThrows(IllegalArgumentException.class, () -> service.recordRecharge(new StoredValueReceiptConfirmed(e.eventNo(), "OTHER", e.rechargeNo(), e.accountNo(), e.entityNo(), e.storeNo(),100,20,5120,"CNY",e.occurredAt())));
-        verifyNoInteractions(rows, events);
-    }
-    @Test void replayDoesNotReplaceFrozenSnapshotOrRepublish() {
-        when(rows.selectOne(any())).thenReturn(null);
-        var ref=service.recordRecharge(credited("S1"));
-        var captured=org.mockito.ArgumentCaptor.forClass(BizPrintFact.class); verify(rows).insert(captured.capture());
-        var old=captured.getValue(); var frozen=old.getSnapshot();
-        when(rows.selectOne(any())).thenReturn(old);
-        assertEquals(ref, service.recordRecharge(credited("S1")));
-        assertEquals(frozen,old.getSnapshot());
-        verify(rows,times(1)).insert(any(BizPrintFact.class));
-        verify(events,times(1)).publish(any(BusinessPrintFactReady.class));
-    }
-    @Test void rejectsChangedReplayRatherThanRewritingHistory() {
-        var old = new BizPrintFact(); old.setSnapshot("{\"source\":{\"ownerHash\":\"other\"}}");
-        when(rows.selectOne(any())).thenReturn(old);
-        assertThrows(IllegalStateException.class, () -> service.recordRecharge(credited("S1")));
-        verify(rows, never()).insert(any(BizPrintFact.class));
-    }
     @Test void fullReferenceAndScopeAreRequiredToReadFrozenFacts() {
         when(rows.selectOne(any())).thenReturn(null);
         assertThrows(PrintFailure.class, () -> service.snapshot(new PrintFactRef("OTHER","M1","S1","RECHARGE","F1","1","RECHARGE_RECEIPT","hash")));

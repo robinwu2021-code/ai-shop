@@ -55,11 +55,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Published rules and participation budgets remain core facts, separate from pay issuance authorization. */
 @Service
 public class ActivityVersionServiceImpl implements ActivityVersionService {
-    @org.springframework.beans.factory.annotation.Value("${shop.pay.stored-value.governance-enabled:false}")
-    private boolean storedValueGovernance;
     @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.promotion.service.BrandActivityOwnershipService> brandOwners;
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.springframework.beans.factory.ObjectProvider<ai.neargo.shop.promotion.service.StoredValueActivityJournal> storedValueJournal;
     private CoreMarketingDocumentNumbers documentNumbers;
     @org.springframework.beans.factory.annotation.Autowired
     public void setDocumentNumbers(CoreMarketingDocumentNumbers documentNumbers) {
@@ -175,10 +171,8 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
                     || !candidate.getDraftSnapshot().equals(row.getDraftSnapshot())) {
                 throw BizException.of(ErrorCode.CONFLICT);
             }
-            if((storedValueGovernance||"BRAND".equals(row.getOwner()))&&"RECHARGE".equals(definition.scene())) {
-                var journal=storedValueJournal.getIfAvailable();
-                if(journal==null)throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
-                journal.requirePublish(actor.tenantNo(),activityNo,expectedRevision,journal.hash(definition));
+            if ("BRAND".equals(row.getOwner()) && "RECHARGE".equals(definition.scene())) {
+                throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
             }
             var version = new PmtActivityVersion(); audit(version, actor);
             version.setVersionNo(BizKey.next(BizKey.ACTIVITY_VERSION));
@@ -218,7 +212,9 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
                 List.of(activityNo, expectedRevision, status, reason), ActivityView.class);
         if (replay.isPresent()) return replay.get();
         boolean publishDraft = "DRAFT".equals(candidate.getStatus()) && "RUNNING".equals(status);
-        if((storedValueGovernance||"BRAND".equals(candidate.getOwner()))&&"RECHARGE".equals(candidate.getScene())&&!publishDraft)throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
+        if ("BRAND".equals(candidate.getOwner()) && "RECHARGE".equals(candidate.getScene()) && !publishDraft) {
+            throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
+        }
         if (!publishDraft && "RUNNING".equals(status)) {
             features.requireActivity();
             validator.validatePublication(definition(candidate), Instant.now());

@@ -50,7 +50,8 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
 
     static final Set<String> KINDS = Set.of(KIND_NORMAL, KIND_QUICK_PAY, KIND_DINE_BATCH);
     static final String CASH = "CASH";
-    static final Set<String> ENTRIES = Stream.of(CollectionEntry.TERMINAL, CollectionEntry.COLLECT, Set.of(CASH))
+    static final Set<String> ENTRIES = Stream.of(CollectionEntry.TERMINAL, CollectionEntry.COLLECT,
+            Set.of(CollectionEntry.STORED_VALUE, CASH))
             .flatMap(Set::stream).collect(Collectors.toUnmodifiableSet());
 
     private final SubOrderMapper subOrders;

@@ -29,6 +29,12 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
     }
 
+    @Override public String requirePerson(String tenant, String entity, String store, String memberNo) {
+        String person = memberMapper.posMemberPerson(tenant, entity, store, memberNo);
+        if (person == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        return person;
+    }
+
     @Override public boolean active(String tenant,String entity,String store,String memberNo) {
         return memberNo != null && memberMapper.posMemberPerson(tenant, entity, store, memberNo) != null;
     }

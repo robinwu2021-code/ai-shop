@@ -82,7 +82,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             SELECT id,tenant_no,entity_no,store_no,record_no,amount_minor,currency,
                    CASE method WHEN 'TRANSFER' THEN 'BANK_TRANSFER' WHEN 'CARD' THEN 'EXTERNAL_POS'
                        ELSE method END AS method,
-                   store_order_no AS order_no,biz_no,note,received_at,corrected,recorded_by,
+                   store_order_no AS order_no,biz_type,biz_no,note,received_at,corrected,recorded_by,
                    CASE status WHEN 'CONFIRMED' THEN 'RECORDED' WHEN 'CANCELLED' THEN 'VOIDED'
                        WHEN 'REVERSED' THEN 'REFUNDED' ELSE status END AS status,
                    offline_request_hash AS request_hash,offline_history,version,created_at
@@ -120,6 +120,11 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE" + SCOPE + OWNED
             + " AND status='CONFIRMED' AND received_at>=#{from} AND received_at<#{to}")
     long sumRecorded(String tenant, String entity, String store, LocalDateTime from, LocalDateTime to);
+
+    /** {@link #sumRecorded} 里属于储值充值的部分：是预收，不是营业额 */
+    @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE" + SCOPE + OWNED
+            + " AND status='CONFIRMED' AND biz_type='SV_RECHARGE' AND received_at>=#{from} AND received_at<#{to}")
+    long sumRecharged(String tenant, String entity, String store, LocalDateTime from, LocalDateTime to);
 
     @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE" + SCOPE + OWNED
             + " AND status='CONFIRMED' AND store_order_no=#{sub} AND currency=#{currency}")

@@ -1,34 +1,33 @@
 package ai.neargo.shop.scenario;
+import javax.sql.DataSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.beans.factory.annotation.Qualifier;
+import tools.jackson.databind.ObjectMapper;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import ai.neargo.shop.paybridge.EntitlementExceptionNotificationSubscriber;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.paybridge.EntitlementNotificationSubscriber;
-import ai.neargo.shop.paybridge.EntitlementExceptionNotificationSubscriber;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.ExceptionOpened;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementGranted;
 import ai.neargo.shop.spi.entitlement.EntitlementEvents.EntitlementUsed;
-import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueCredited;
 import ai.neargo.shop.spi.entitlement.PayEntitlementEvent;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import tools.jackson.databind.ObjectMapper;
 import ai.neargo.shop.message.MessageService;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.event.outbox.DeliveryResult;
 import ai.neargo.shop.event.outbox.runtime.TransactionalOutboxHandler;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.springframework.aop.framework.ProxyFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.test.util.AopTestUtils;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import javax.sql.DataSource;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicInteger;
 @SpringBootTest(properties="spring.datasource.url=jdbc:h2:mem:ent-notifications;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1")
@@ -41,7 +40,6 @@ class EntitlementNotificationFlowTest {
     @Autowired @Qualifier("transactionManager") PlatformTransactionManager platformTx;
     @Autowired @Qualifier("dataSource") DataSource platformDataSource;
     @Autowired ai.neargo.shop.message.MessageService messages;
-    @Autowired ai.neargo.shop.message.notify.StoredValueNotificationService storedValueNotifications;
 
     @Test void unifiedGenericNoticeStartsItsOwnLocalWriteTransactionAndReplaysOnce() {
         var transactions = new TransactionInterceptor();
@@ -74,18 +72,6 @@ class EntitlementNotificationFlowTest {
                 .as("external workflow acknowledgement must follow its own durable writer").isZero();
     }
 
-    @Test void storedValueBusinessKeySurvivesDifferentEventNumbersWithoutHistoricalBackfill() {
-        String user=id(),usage=id();
-        var values=java.util.Map.of("store","测试门店","title","服务消费","amount","1.00 CNY","time","1000");
-        storedValueNotifications.enqueue("MAIN",id(),usage,user,"S1","DC1",values);
-        storedValueNotifications.enqueue("MAIN",id(),usage,user,"S1","DC1",values);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notify_stored_value_task WHERE usage_no=?",
-                Integer.class,usage)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM notify_stored_value_task WHERE usage_no=?",
-                String.class,usage)).isEqualTo("SKIPPED");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE receiver_no=?",
-                Integer.class,user)).isEqualTo(1);
-    }
     private String id() { return UUID.randomUUID().toString().replace("-",""); }
     private SysOutbox row(PayEntitlementEvent event) {
         var row=new SysOutbox(); row.setEventNo(event.eventNo()); row.setEventType(event.eventType());
@@ -96,13 +82,12 @@ class EntitlementNotificationFlowTest {
         String user=id(); long at=System.currentTimeMillis();
         var events=java.util.List.of(
                 new EntitlementGranted(id(),id(),user,"M1","V1","PAID_CARD_ORDER","O1",at),
-                new EntitlementUsed(id(),id(),user,"M1","S1","PAID_CARD","A1",null,1,at),
-                new StoredValueCredited(id(),id(),"A1",user,"M1","S1",1000,1200,"CNY",at));
+                new EntitlementUsed(id(),id(),user,"M1","S1","PAID_CARD","A1",null,1,at));
         for(var event:events) { notifications.consume(row(event)); notifications.consume(row(event)); }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE receiver_no=?",Integer.class,user))
-                .isEqualTo(3);
+                .isEqualTo(2);
         var bodies=jdbc.queryForList("SELECT body FROM notify_message WHERE receiver_no=?",String.class,user);
-        assertThat(String.join("",bodies)).doesNotContain("本金","赠金","1200","A1");
+        assertThat(String.join("",bodies)).doesNotContain("A1");
     }
     @Test void alteredHeaderAndMissingRecipientAreRejectedBeforeDelivery() {
         String user=id();
@@ -127,13 +112,12 @@ class EntitlementNotificationFlowTest {
                 org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.isNull(),
                 org.mockito.ArgumentMatchers.anyString());
         var subscriber=new EntitlementNotificationSubscriber(message,json);
-        var event=row(new StoredValueCredited(id(),id(),"A1",user,"M1","S1",1000,1200,"CNY",System.currentTimeMillis()));
+        var event=row(new EntitlementUsed(id(),id(),user,"M1","S1","PAID_CARD","A1",null,1,System.currentTimeMillis()));
         assertThatThrownBy(() -> subscriber.consume(event)).isInstanceOf(IllegalStateException.class);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE receiver_no=?",Integer.class,user)).isZero();
         subscriber.consume(event); subscriber.consume(event);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM notify_message WHERE receiver_no=?",Integer.class,user)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_grant WHERE user_no=?",Integer.class,user)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sv_account WHERE user_no=?",Integer.class,user)).isZero();
     }
     @Test void exceptionNoticeReachesOwnerAndAuthorizedOperationsOnceAndIsVisibleInInAppLog() {
         String owner=id(),entity=id();

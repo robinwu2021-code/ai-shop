@@ -67,12 +67,10 @@
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/EntitlementNotificationSubscriber.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/EntitlementOrderUseDecisionConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/PaymentCollectionProjection.java
-事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/StoredValueRechargeEventConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/WxConfirmOnSignedConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/WxShippingUploadImmediateConsumer.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/paybridge/port/ShippingUploadPortImpl.java
 事件 shop-gateway/src/main/java/ai/neargo/shop/payclient/EntitlementRuntimeRouting.java
-事件 shop-gateway/src/main/java/ai/neargo/shop/printbridge/BusinessPrintReceiptConsumer.java
 事件 print/print-core/src/main/java/ai/neargo/shop/printbridge/PrintArtifactWakeConsumer.java
 事件 print/print-core/src/main/java/ai/neargo/shop/printbridge/PrintControlChangedConsumer.java
 事件 print/print-core/src/main/java/ai/neargo/shop/printbridge/PrintFactReadyConsumer.java

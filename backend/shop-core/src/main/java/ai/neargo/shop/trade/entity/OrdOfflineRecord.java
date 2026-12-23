@@ -48,6 +48,10 @@ public class OrdOfflineRecord extends BaseEntity {
     /** 插件业务单号（餐饮结算单、美业工单等），只作门店内引用，供收款汇总按单号查 */
     private String bizNo;
 
+    /** 业务类型；{@code SV_RECHARGE} 是储值充值收的钱，只能在充值单上撤销 */
+    @TableField(exist = false)
+    private String bizType;
+
     @TableField(updateStrategy = FieldStrategy.NEVER)
     private String note;
 

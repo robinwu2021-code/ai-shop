@@ -5,7 +5,6 @@ import ai.neargo.shop.support.EntitlementOpenApiExporter;
 import tools.jackson.databind.ObjectMapper;
 import ai.neargo.shop.spi.entitlement.CoreEntitlementInternalApi;
 import ai.neargo.shop.spi.entitlement.EntitlementQueryPort;
-import ai.neargo.shop.spi.storedvalue.StoredValuePort;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -65,8 +64,7 @@ class EntitlementApiContractCoverageTest {
         mapping.getHandlerMethods().forEach((info, handler) -> {
             for (String path : info.getPatternValues()) {
                 boolean entitlement = java.util.stream.Stream.of("/biz/entitlement-", "/biz/entitlements",
-                        "/biz/stored-value/", "/mp/entitlement-", "/mp/entitlements",
-                        "/mp/stored-value/", "/ops/pay/entitlement").anyMatch(path::startsWith);
+                        "/mp/entitlement-", "/mp/entitlements", "/ops/pay/entitlement").anyMatch(path::startsWith);
                 if (entitlement) {
                     for (var method : info.getMethodsCondition().getMethods()) {
                         assertThat(documented).as("Live entitlement handler must appear in the public contract")
@@ -100,8 +98,7 @@ class EntitlementApiContractCoverageTest {
         var forbidden=Set.of("principalminor","bonusminor","heldprincipalminor","heldbonusminor","principaldelta",
                 "bonusdelta","authorizationsnapshot","authorizationref","commandsnapshot","paidfactref",
                 "membercode","customersnapshot","receiptdigest","receiptreference","expectedsnapshot","actualsnapshot");
-        for(var type:List.of(StoredValuePort.StoreItem.class,StoredValuePort.BalanceView.class,
-                EntitlementQueryPort.UsageItem.class)) {
+        for(var type:List.of(EntitlementQueryPort.UsageItem.class)) {
             for(var component:type.getRecordComponents()) {
                 assertThat(forbidden).as(type.getSimpleName()+"."+component.getName())
                         .doesNotContain(component.getName().toLowerCase(Locale.ROOT));

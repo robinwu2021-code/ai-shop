@@ -37,7 +37,6 @@ class OutboxUnifiedFlowTest {
     @Test
     void payBridgeConsumersHaveStableRegistrationAndOwnerTransactionBoundaries() {
         Map<String, Boolean> boundaries = Map.ofEntries(
-                Map.entry("stored-value-recharge-recovery", true),
                 Map.entry("entitlement-batch-prepared", true),
                 Map.entry("entitlement-notification", true),
                 Map.entry("entitlement-order-use-decision", true),

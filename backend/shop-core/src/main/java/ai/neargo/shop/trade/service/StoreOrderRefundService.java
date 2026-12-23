@@ -9,11 +9,17 @@ import java.util.List;
  */
 public interface StoreOrderRefundService {
 
-    record Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund) {
+    record Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund,
+                 boolean storedValueRefund) {
+        public Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund) {
+            this(entityNo, storeNo, operatorNo, cashRefund, channelRefund, false);
+        }
+
         public boolean allows(String kind) {
             return switch (kind) {
                 case "CASH" -> cashRefund;
                 case "CARD", "COLLECT" -> channelRefund;
+                case "STORED_VALUE" -> storedValueRefund;
                 default -> false;
             };
         }
@@ -44,7 +50,8 @@ public interface StoreOrderRefundService {
     enum NextStep { RETURN_CASH, GO_TERMINAL, WAIT, MANUAL_CONFIRM, NONE }
 
     /**
-     * 一笔的结果。{@code kind}：CASH 现金、CARD 终端刷卡、COLLECT 收款码 / 付款链接 / 线上；{@code paymentMethod} 是原来的付款方式。
+     * 一笔的结果。{@code kind}：CASH 现金、CARD 终端刷卡、COLLECT 收款码 / 付款链接 / 线上、STORED_VALUE 储值余额（只能整笔退）；
+     * {@code paymentMethod} 是原来的付款方式。
      * {@code outcome}：CASH_TO_RETURN 请退现金；TERMINAL_REQUIRED 到终端执行；PROCESSING 处理中；SUCCEEDED 已退；FAILED 失败。
      * {@code refundNo}：终端是退款尝试号，收款单是 near-pay 退款单号，现金是退款行的去重键。
      * {@code failMessage}：失败原因，按请求语言给店员看的话。

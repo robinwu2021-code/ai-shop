@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.printing.service.impl;
 
+import ai.neargo.shop.spi.trade.StoredValueTenderPort.RechargeSlip;
 import ai.neargo.shop.trade.order.printing.*;
 
 import ai.neargo.shop.common.BizKey;
@@ -7,8 +8,6 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
 import ai.neargo.shop.store.entity.BizPrintFact;
 import ai.neargo.shop.store.mapper.PrintFactMappers.PrintFactMapper;
-import ai.neargo.shop.spi.entitlement.EntitlementEvents.StoredValueReceiptConfirmed;
-import ai.neargo.shop.spi.entitlement.PayEntitlementEventCodec;
 import ai.neargo.shop.spi.trade.OrderEvents.StoreOrderRefunded;
 import ai.neargo.shop.trade.entity.*;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
@@ -38,20 +37,6 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
                                    ObjectMapper json, OutboxEventBus events) {
         this.rows=rows; this.orders=orders; this.items=items; this.storeOrders=storeOrders; this.refundRows=refundRows;
         this.json=json; this.events=events;
-    }
-
-    @Transactional(propagation=Propagation.MANDATORY)
-    public PrintFactRef recordRecharge(StoredValueReceiptConfirmed e) {
-        PayEntitlementEventCodec.validate(e);
-        var fields=new LinkedHashMap<String,Object>();
-        fields.put("rechargeNo",e.rechargeNo());
-        fields.put("accountNo",e.accountNo());
-        fields.put("principalAmount",money(e.principalAmountMinor(),e.currency()));
-        fields.put("giftAmount",money(e.giftAmountMinor(),e.currency()));
-        fields.put("balanceAfter",money(e.balanceAfterMinor(),e.currency()));
-        return save(e.tenantNo(),e.entityNo(),e.storeNo(),"RECHARGE",e.rechargeNo(),null,null,
-                "RECHARGE_RECEIPT","RECHARGE_CONFIRMED",Instant.ofEpochMilli(e.occurredAt()),
-                e.currency(),fields,List.of(),json.writeValueAsString(e),List.of());
     }
 
     /** Called only after the owner has completed cash and all benefit obligations, in its transaction. */
@@ -184,6 +169,19 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         return save(sub.getTenantNo(),sub.getEntityNo(),sub.getStoreNo(),"REFUND",e.refundNo(),
                 sub.getPayGroupNo(),sub.getStoreOrderNo(),"REFUND_RECEIPT","REFUND_CONFIRMED",at,
                 currency,fields,lines,json.writeValueAsString(owner),diagnostics);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public PrintFactRef recordRecharge(RechargeSlip slip) {
+        var fields=new LinkedHashMap<String,Object>();
+        fields.put("rechargeNo",slip.rechargeNo());
+        fields.put("accountNo",slip.accountNo());
+        fields.put("principalAmount",money(slip.principalMinor(),slip.currency()));
+        fields.put("giftAmount",money(slip.bonusMinor(),slip.currency()));
+        fields.put("balanceAfter",money(slip.balanceMinor(),slip.currency()));
+        return save("MAIN",slip.entityNo(),slip.storeNo(),"RECHARGE",slip.rechargeNo(),null,null,
+                "RECHARGE_RECEIPT","RECHARGE_CONFIRMED",slip.creditedAt(),slip.currency(),fields,List.of(),
+                json.writeValueAsString(slip),List.of());
     }
 
     private PrintFactRef save(String tenant,String entity,String store,String type,String no,String order,String sub,

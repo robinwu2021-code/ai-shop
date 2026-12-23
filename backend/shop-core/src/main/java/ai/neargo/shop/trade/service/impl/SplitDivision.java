@@ -3,7 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
-import ai.neargo.shop.trade.policy.CashStepPolicy;
+import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import ai.neargo.shop.trade.service.StoreOrderSplitService.CreateCmd;
 import java.util.ArrayList;

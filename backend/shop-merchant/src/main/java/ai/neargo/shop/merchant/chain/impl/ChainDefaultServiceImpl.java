@@ -11,7 +11,6 @@ import ai.neargo.shop.merchant.service.impl.StoreRoleGrants;
 import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
-import ai.neargo.shop.spi.storedvalue.BrandChangeImpactPort;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -33,16 +32,14 @@ public class ChainDefaultServiceImpl implements ChainDefaultService {
 
     private final ManagementRepository db;
     private final StoreRoleGrants groups;
-    private final BrandChangeImpactPort impacts;
     private final DocumentNumberCoordinator numbers;
     private final ChainMembership membership;
     private final ChainAdmissionPolicy admission;
 
-    public ChainDefaultServiceImpl(ManagementRepository db, StoreRoleGrants groups, BrandChangeImpactPort impacts,
+    public ChainDefaultServiceImpl(ManagementRepository db, StoreRoleGrants groups,
             @Qualifier("coreDocumentNumberCoordinator") DocumentNumberCoordinator numbers) {
         this.db = db;
         this.groups = groups;
-        this.impacts = impacts;
         this.numbers = numbers;
         this.membership = new ChainMembership(db);
         this.admission = new ChainAdmissionPolicy(db);
@@ -118,7 +115,7 @@ public class ChainDefaultServiceImpl implements ChainDefaultService {
     /** 一家门店作为直营成员入默认连锁：准入或影响检查不过、已在别的连锁、储值入退在途的，跳过 */
     private void join(Actor owner, String entityNo, String chainNo, String store) {
         var admitted = admission.admit(owner.tenantNo(), store);
-        if (!ChainMembership.blockers(impacts.inspect(owner.tenantNo(), entityNo, store), admitted).isEmpty()) return;
+        if (!ChainMembership.blockers(admitted).isEmpty()) return;
         numbers.withReservation(Map.of(DocumentType.BRAND_CHANGE, 1), () -> db.write(() -> {
             db.one("SELECT chain_no FROM mch_chain WHERE tenant_no=? AND chain_no=? FOR UPDATE", owner.tenantNo(), chainNo);
             db.one("SELECT store_no FROM mch_store WHERE tenant_no=? AND store_no=? FOR UPDATE", owner.tenantNo(), store);

@@ -251,17 +251,13 @@ class ScheduledJobConventionTest {
     void memberMarketingJobsHaveNoOwnSchedule() throws IOException {
         List<Path> files = new ArrayList<>();
         for (String dir : List.of("shop-core/src/main/java/ai/neargo/shop/promotion/job",
-                "shop-core/src/main/java/ai/neargo/shop/member/job")) {
+                "shop-core/src/main/java/ai/neargo/shop/member/job",
+                "shop-core/src/main/java/ai/neargo/shop/storedvalue/job")) {
             try (var found = Files.list(BACKEND.resolve(dir))) {
                 List<Path> jobs = found.filter(p -> p.toString().endsWith("Job.java")).toList();
                 assertThat(jobs).as("%s 下一个任务都没扫到", dir).isNotEmpty();
                 files.addAll(jobs);
             }
-        }
-        files.add(BACKEND.resolve(
-                "shop-core/src/main/java/ai/neargo/shop/message/notify/StoredValueNotificationJob.java"));
-        for (String name : List.of("EntitlementRecoveryJob", "TargetRefundRecoveryJob")) {
-            files.add(BACKEND.resolve("shop-gateway/src/main/java/ai/neargo/shop/paybridge/" + name + ".java"));
         }
         List<String> selfScheduled = new ArrayList<>();
         for (Path file : files) {

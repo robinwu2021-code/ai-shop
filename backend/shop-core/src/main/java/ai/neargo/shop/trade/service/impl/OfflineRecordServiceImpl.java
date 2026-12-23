@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -21,7 +22,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
-import ai.neargo.shop.trade.policy.CashStepPolicy;
+import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
@@ -248,7 +249,8 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
         LocalDateTime start = utc(range[0], zone);
         LocalDateTime end = utc(range[1].plusDays(1), zone);
         long amount = offlinePayments.sumRecorded("MAIN", scope.entityNo(), scope.storeNo(), start, end);
-        return new Summary(range[0].toString(), range[1].toString(), market.currency(), count, amount);
+        long recharged = offlinePayments.sumRecharged("MAIN", scope.entityNo(), scope.storeNo(), start, end);
+        return new Summary(range[0].toString(), range[1].toString(), market.currency(), count, amount, recharged);
     }
 
     @Override
@@ -564,7 +566,12 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     private OrdOfflineRecord lock(Scope scope, String no) {
-        return offlinePayments.lock("MAIN", scope.entityNo(), scope.storeNo(), no);
+        OrdOfflineRecord row = offlinePayments.lock("MAIN", scope.entityNo(), scope.storeNo(), no);
+        // 储值充值收的钱：在这里改了，余额不会跟着变
+        if (row != null && StoredValueTenderPort.RECHARGE_BIZ_TYPE.equals(row.getBizType())) {
+            throw BizException.of(ErrorCode.SV_RECORD_LOCKED);
+        }
+        return row;
     }
 
     private List<OrdOfflineRecordEvent> history(OrdOfflineRecord row) {
@@ -621,6 +628,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
                     row.getMethod(),
                     row.getOrderNo(),
                     row.getBizNo(),
+                    row.getBizType(),
                     row.getNote(),
                     iso(row.getReceivedAt(), zone),
                     row.getRecordedBy(),

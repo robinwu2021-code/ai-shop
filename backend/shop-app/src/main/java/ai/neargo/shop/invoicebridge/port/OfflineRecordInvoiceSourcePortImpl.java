@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
+import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.trade.entity.OrdOfflineRecord;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import java.math.BigDecimal;
@@ -43,6 +44,10 @@ public class OfflineRecordInvoiceSourcePortImpl implements InvoiceSourcePort {
 
     private InvoiceSource read(Scope scope, String recordNo) {
         var r = offlinePayments.lock(scope.tenantNo(), scope.entityNo(), scope.storeNo(), recordNo);
+        // 储值充值是预收，消费时按订单开票，这里再开就重了
+        if (r != null && StoredValueTenderPort.RECHARGE_BIZ_TYPE.equals(r.getBizType())) {
+            throw BizException.of(ErrorCode.SV_RECORD_LOCKED);
+        }
         if (r == null || !OrdOfflineRecord.RECORDED.equals(r.getStatus()) || r.getAmountMinor() == null
                 || r.getAmountMinor() <= 0 || r.getReceivedAt() == null) {
             throw BizException.of(ErrorCode.INVOICE_SOURCE_NOT_READY);
