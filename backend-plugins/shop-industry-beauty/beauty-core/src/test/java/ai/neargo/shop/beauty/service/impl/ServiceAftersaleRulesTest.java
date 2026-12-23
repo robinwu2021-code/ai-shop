@@ -2,12 +2,16 @@ package ai.neargo.shop.beauty.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.neargo.shop.beauty.dto.AppointmentItemReq;
 import ai.neargo.shop.beauty.dto.AppointmentPaymentVO;
+import ai.neargo.shop.beauty.dto.CreateAppointmentReq;
+import ai.neargo.shop.beauty.dto.PreviewAppointmentReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleVO;
 import ai.neargo.shop.beauty.entity.BtyServiceAftersale;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
 import ai.neargo.shop.beauty.service.impl.ServiceAftersaleServiceImpl.Sale;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -77,5 +81,16 @@ class ServiceAftersaleRulesTest {
     void appointmentPaymentKeepsOnlyTheState() {
         assertThat(new AppointmentPaymentVO("SO1", "PAID", "TWD", 1000L, 1000L).withoutAmounts())
                 .isEqualTo(new AppointmentPaymentVO("SO1", "PAID", "TWD", null, null));
+    }
+
+    /** TDD-美业核心流程补齐-第二批 AC17：不是补做的预约请求里没有新键，旧请求重放的摘要不变。 */
+    @Test
+    void ordinaryAppointmentRequestsKeepTheirReplayHash() {
+        var json = new tools.jackson.databind.ObjectMapper();
+        assertThat(json.writeValueAsString(new CreateAppointmentReq("P", null, List.of(), null)))
+                .doesNotContain("aftersaleNo");
+        assertThat(json.writeValueAsString(new PreviewAppointmentReq("S", null,
+                List.of(new AppointmentItemReq("SKU", 1)), List.of(), OffsetDateTime.parse("2026-12-23T10:00:00Z"),
+                null, "P1", null))).doesNotContain("aftersaleNo");
     }
 }

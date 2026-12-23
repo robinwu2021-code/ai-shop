@@ -1,6 +1,6 @@
 # TDD-美业核心流程补齐-第二批
 
-状态：实现中
+状态：已实现（未部署）
 关联：[美业-任务清单](美业-任务清单.md) §1.0 的 5.32、5.15、5.29、5.25、5.17、5.26；上一批 [TDD-美业核心流程补齐](TDD-美业核心流程补齐.md)；[TDD-美业售后与按量退](TDD-美业售后与按量退.md)
 代码基线：ai-shop `9da5a6bfc0`
 创建：2026-12-23 · 最后更新：2026-12-23
@@ -23,7 +23,7 @@
 | AC8 | 5.15 能了结，记处理方式、处理人、时间、备注；重复提交不改第一次的结果 | `POST reception-exception/resolve` |
 | AC9 | 5.29 批准了「补做」的能排一次，占住技师与时段；顾客认原服务单上的 | `appointment/preview`、`appointment/create` 的 `aftersaleNo` |
 | AC10 | 5.29 不建零售订单、不用付款就能开工；只认这条售后、只放行那一项 | `RedoAppointments`、`ServiceTaskWorkflowServiceImpl#requireStartable` |
-| AC11 | 5.29 一条售后同时只能排一笔；取消、爽约、撤掉或一点没做的可以重排 | `RedoAppointments#claim`、唯一键 |
+| AC11 | 5.29 一条售后同时只能排一笔；取消、爽约、撤掉或一点没做的可以重排 | `RedoAppointments#schedule`、唯一键 |
 | AC12 | 5.29 做完（含提前结束但做了一部分）售后自动了结；能关单，账单不说少收 | `ServiceTaskWorkflowServiceImpl`、`closeFrozenScope`、`WorkOrderBillServiceImpl` |
 | AC13 | 5.29 业绩：技师算做了一项，金额 0 | 参与记录照常写，不建订单 |
 | AC14 | 5.25 按服务单查得到正在进行的送审和进度 | `GET service-submission/list` |
@@ -44,14 +44,14 @@
 
 ### 契约变更
 
-库表：`bty_service_aftersale` 加一列一键，脚本 `V12__redo_appointment.sql`（行业库，在 V8–V11 之后执行）。权限码、配置不动。新接口都在 `/biz/x/beauty/` 下，网关已整段放行。
+库表：`bty_service_aftersale` 加一列一键，脚本 `V12__redo_appointment.sql`（行业库，不依赖 V8–V11，要在换包前执行；步骤见 [现场说明](../../deploy/ume/beauty-redo-appointment-industry/README.md)）。权限码、配置不动。新接口都在 `/biz/x/beauty/` 下，网关已整段放行。
 
 | 接口 | 权限 | 说明 |
 |---|---|---|
 | `POST appointment/customer/update` | 管理预约 + 顾客资料 | `appointmentNo`、`expectedRevision`，加 `memberNo` 或 `guestNo` 恰一个 → 预约详情 |
-| `GET reception-exception/list` | 看预约 | `open`（默认 true）、`appointmentNo` 可空 → 最近 100 条 |
+| `GET reception-exception/list` | 看预约 | `open`（默认 true）、`appointmentNo` 可空 → 最近 100 条。行里 `exception` 是那条异常，其余是登记时的说明与预约现在的状态 |
 | `POST reception-exception/resolve` | 管理预约 | `requestNo`、`resolution`、`note` → 那一条 |
-| `GET service-submission/list` | 同 `service-submission/get` | `workOrderNo` → 还占着这张服务单的送审，旧的在前 |
+| `GET service-submission/list` | 同 `service-submission/get` | `workOrderNo` → 还在进行的结账，付清的不在里面；含没建成的预约线上付 |
 | `POST service-submission/resume` | 同结账 | `submissionNo` → 送审现状 |
 
 加字段：
@@ -95,7 +95,7 @@
    - 完工，或提前结束但做了一部分：同一事务里把售后记成已补做，处理人是做的人。一点没做的，售后仍待补做。
    - 预约里冻结的价格不改，它是排的时候的门店价；`paymentState` 给 `PAID`（没有要收的）。
    - **业绩**：按「技师做了一项、金额 0」。参与记录照常写，做过项数与时长的报表会算上；没有订单，按销售额算的提成是 0。原来那位的业绩不扣。这是默认口径，要用户确认（§7）。
-6. **接着建单（5.25）**。`resume` 走原来的续建路径，操作人换成当前的人，不重新冻结选择与价格；已建好的只回现状。重叠的判断提到版本判断之前：付款或建单会改任务版本，先说「正在结账」比说「版本变了」有用。
+6. **接着建单（5.25）**。`resume` 走原来的续建路径，操作人换成当前的人，不重新冻结选择与价格；已建好的只回现状。顾客线上付的那张结果不明时还没挂到服务单上，清单按预约把它带出来；它没了结之前，前台不能对开单时的项目另起结账，免得收两次。重叠的判断提到版本判断之前：付款或建单会改任务版本，先说「正在结账」比说「版本变了」有用。
 
 ### 计划
 
@@ -114,7 +114,7 @@
 | 修改 | `StaffDirectoryServiceImpl` | 5.32 |
 | 修改 | `ReceptionCoordinator` | 5.15 |
 | 修改 | `ServiceTaskWorkflowServiceImpl`、`WorkOrderQuery`、`WorkOrderBillServiceImpl`、`ServiceAftersaleServiceImpl`、`ServiceSubmissionServiceImpl`、`PricedCheckout`、`BeautyMappers`（`changeStatus`、`recordCompletion`、`closeFrozenScope`）、`BeautySchemaCheck` | 5.29 |
-| 修改 | `ServiceSubmissionServiceImpl` | 5.25 |
+| 修改 | `ServiceSubmissionServiceImpl`、`BizServiceSubmissionController` | 5.25 |
 
 ## §3 App 要怎么接
 
@@ -194,3 +194,36 @@ public interface StoreOrderGroupCollectionPort {
 
 牵涉收款占位与到帐分摊，是零售的一件独立工作，这次不做。现在的办法：一张一张收。
 
+## §5 对账三 · 实现 → 验证
+
+| AC | 测试 |
+|---|---|
+| AC1 | `CoreFlowIT#customerIsRegisteredAfterwards`、`BeautyNoIdPathTest#appointment_customer_takes_exactly_one_reference` |
+| AC2 | `CoreFlowIT#customerIsRegisteredAfterwards`、`#guestIsRegisteredOnlyBeforeOpening` |
+| AC3、AC4、AC5 | `CoreFlowIT#detailSaysTheSameAsTheBoard` |
+| AC6 | `CoreFlowIT#staffListCanIncludeThoseWhoCannotBeScheduled`、`BeautyNoIdPathTest`（`staff/list` 一条） |
+| AC7、AC8 | `ReceptionBusinessIT#exceptionIsListedAndResolvedOnce`、`BeautyNoIdPathTest#reception_exceptions_are_listed_and_resolved` |
+| AC9、AC13 | `RedoAppointmentIT#redoIsFreeFromBookingToClosing` |
+| AC10 | `RedoAppointmentIT#onlyTheApprovedServiceIsFree`；没付的照旧开不了工：`ServiceTaskStartGateIT` |
+| AC11 | `RedoAppointmentIT#oneRedoAtATime`、`#stoppedRedoCountsOnlyWhenSomethingWasDone`。爽约与取消同一处判断，没有单独的用例；两人同时排只靠版本比对与唯一键，没有并发用例 |
+| AC12 | `RedoAppointmentIT#redoIsFreeFromBookingToClosing`、`#stoppedRedoCountsOnlyWhenSomethingWasDone` |
+| AC14、AC15 | `StoreSaleCheckoutIT#anotherOperatorResumesTheUnknownCheckout`、`#unknownAppointmentPaymentIsResumedInsteadOfBilledAgain`、`BeautyNoIdPathTest#active_checkouts_are_listed_and_resumed` |
+| AC16 | 同上两条 `StoreSaleCheckoutIT` |
+| AC17 | `ServiceAftersaleRulesTest#ordinaryAppointmentRequestsKeepTheirReplayHash`，及原有的 `AppointmentBusinessIT`、`StoreSaleCheckoutIT`、`PricedCheckoutIT` |
+| V12 | `BeautySchemaMigrationIT`：建库、接管、与定稿 DDL 同形；单独手工执行也成立，没执行时新包拒绝启动 |
+
+## §6 偏差与没做的
+
+- 5.17、5.26 没写代码，只有 §4 的方案。
+- 补做只能排到原来的门店；跨店补做不支持。
+- 独立部署的远程实现没接这几个新接口，回「暂时不可用」。现在的部署是内嵌的，不受影响。
+- 旧包不认识免费补做：排过补做之后退回旧包，那笔预约会被当成没付款，开不了工。
+- 只跑了受影响的测试类，全量由主会话统一跑；没有部署，没有连正式库。
+
+## §7 要用户定的
+
+| 问题 | 建议 |
+|---|---|
+| 补做的业绩怎么算 | 算技师做了一项、金额 0，原来那位的业绩不扣。已按这个实现。若要改成「补做不算项数」，只改业绩报表的查询 |
+| 过敏提醒存不存、谁能看、存多久 | 存。放美业行业库，一位顾客一段文字；能看这张单的人和做这位顾客的技师能看，见 §4。顾客要求就删，不另设期限 |
+| 几张服务单一起收要不要做 | 先不做，一张一张收。真要做，由零售排一件独立工作，接口见 §4 |
