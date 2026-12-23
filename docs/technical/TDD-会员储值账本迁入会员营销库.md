@@ -12,7 +12,7 @@
 
 | 事项 | 原来有没有 | 现在 | 下文相关处 |
 |---|---|---|---|
-| 撤销没用过的充值 | 没有 | **暂停**，已写的代码拿掉（每项一个提交，可还原） | Q6、AC22、§2.4 撤销 |
+| 撤销没用过的充值 | 没有 | **做**：用户 12-23 看过清单后单独恢复这一项；其余四项维持暂停 | Q6、AC22、§2.4 撤销 |
 | 混合付款；没付清时退回余额 | 没有，原来整单付、整单退 | **暂停**；付款金额必须等于整单应付，且之前没收过钱 | Q4、AC13、AC14、AC16、§2.5、§2.6 |
 | 付款过期任务 | 没有，原来也是读时判断 | **暂停**；过期在查看、确认、换方式收款时现判 | §2.11 |
 | 人档合并搬余额 | 没有，合并也没有入口 | **暂停** | §2.2 第 2 条 |
@@ -27,7 +27,7 @@
 1. **不是「搬代码」，是重写。** near-pay 在 2026-12-04 已经把储值代码删掉了（提交 `d5d984657`）。本仓库 119 个 B 端储值接口后面没有实现，调用会得到 404。
 2. **余额归会员营销库，真钱仍归收款。** 储值付款是门店订单的一种收款方式，零售、餐饮、美业走同一个入口。
 3. **两个库不共事务，以交易侧那一步的结果为准。** 付款时先占余额，订单收下才扣；订单不收就放开。中途断了由恢复任务继续。
-4. **第一期新接口 23 个**（B 端 16、顾客端 7）。119 个旧接口里 26 个有去处，93 个删除。
+4. **第一期新接口 24 个**（B 端 17、顾客端 7）。119 个旧接口里 26 个有去处，93 个删除。
 5. 分 **8 步**实施。前 7 步在后端，可以逐个合并；第 8 步是 Pocket 和 H5。
 
 ## 要用户确认的事
@@ -306,7 +306,7 @@ Flyway 按号顺序执行。大号先上线，再补小号会被拒绝或跳过�
 
 命名按[接口路径规范](./TDD-接口路径不带参数-全量.md)：查询 GET 加 `?`，写操作 POST 加 body。只剩一套充值，所以叫 `recharge`，不再叫 `plan-recharge`。
 
-**B 端 16 个（调用方：Pocket）**
+**B 端 17 个（调用方：Pocket）**
 
 | 组 | 接口 | 权限 |
 |---|---|---|
@@ -317,6 +317,7 @@ Flyway 按号顺序执行。大号先上线，再补小号会被拒绝或跳过�
 | 充值 | `POST /biz/stored-value/recharge/create` | `pay:sv:recharge:create` |
 | | `POST /biz/stored-value/recharge/receive` | `pay:sv:recharge:receive` |
 | | `POST /biz/stored-value/recharge/cancel`（未收款） | `pay:sv:recharge:create` |
+| | `POST /biz/stored-value/recharge/reverse`（未用过，Q6） | `biz:sv:refund` |
 | | `GET /biz/stored-value/recharge/get?rechargeNo=` | `pay:sv:recharge:read` |
 | 付款 | `POST /biz/stored-value/payment/create` | `pay:sv:consume:create` |
 | | `GET /biz/stored-value/payment/get?paymentNo=` | `pay:sv:consume:create` |
@@ -509,7 +510,7 @@ POST /mp/stored-value/payment/confirm
 | AC19 | `StoredValuePaymentServiceTest#twd_requires_whole_yuan` | 单元 |
 | AC20 | `StoredValuePaymentServiceTest#food_and_beauty_orders_use_same_entry` | 单元 |
 | AC21 | 暂停 | — |
-| AC22 | 暂停 | — |
+| AC22 | `StoredValueRechargeServiceTest#reverse_only_untouched_lot` | 单元 |
 
 另外五条不对应 AC，但必须有：
 `StoredValuePaymentMysqlTest#failed_row_moves_to_back_and_does_not_block_others`、`StoredValueRecoveryJobTest#reports_failed_when_stuck_over_ten_minutes`、
@@ -538,4 +539,4 @@ POST /mp/stored-value/payment/confirm
 |---|---|
 | 2026-12-22 | 用户定：账本归会员营销库，开放办理前搬；顾客在 H5 上点确认 |
 | 2026-12-22 | 本设计写成，等用户确认 Q1–Q9 |
-| 2026-12-23 | 用户确认 Q1–Q9；同日定「不新增功能」，见「口径变更」。后端第 1–7 步写完，编译通过，测试未运行 |
+| 2026-12-23 | 用户确认 Q1–Q9；同日定「不新增功能」，见「口径变更」；撤销充值随后由用户恢复。后端第 1–7 步写完，编译通过，测试未运行 |

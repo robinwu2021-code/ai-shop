@@ -16,6 +16,9 @@ public interface StoredValueRechargeService {
     /** 没收钱的单取消 */
     RechargeVO cancel(CloseCmd cmd);
 
+    /** 撤销一笔没用过的充值：扣回余额，冲正收款 */
+    RechargeVO reverse(CloseCmd cmd);
+
     RechargeVO get(String entityNo, String storeNo, String rechargeNo);
 
     /** 把停在中间的单做完；每张单独做，一张做不成不挡后面的 */

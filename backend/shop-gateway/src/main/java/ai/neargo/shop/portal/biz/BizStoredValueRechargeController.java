@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 办理储值：建单、确认收款并入账、取消。 */
+/** 办理储值：建单、确认收款并入账、取消、撤销。 */
 @Validated
 @Profile("api")
 @RestController
@@ -55,6 +55,13 @@ public class BizStoredValueRechargeController {
     @PostMapping("/biz/stored-value/recharge/cancel")
     public RechargeVO cancel(@RequestBody @Valid CloseReq req) {
         return recharges.cancel(close(req));
+    }
+
+    /** 只能撤销一分都没用过的充值；钱由店员按原方式退给顾客 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.SV_REFUND + "')")
+    @PostMapping("/biz/stored-value/recharge/reverse")
+    public RechargeVO reverse(@RequestBody @Valid CloseReq req) {
+        return recharges.reverse(close(req));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.SV_RECHARGE_READ + "')")

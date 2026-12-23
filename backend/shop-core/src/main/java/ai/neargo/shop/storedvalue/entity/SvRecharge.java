@@ -16,6 +16,9 @@ public class SvRecharge extends BaseEntity {
     public static final String SUBMITTED = "SUBMITTED";
     public static final String CREDITED = "CREDITED";
     public static final String CANCELLED = "CANCELLED";
+    /** 余额已扣回，收款还没冲正 */
+    public static final String REVERSING = "REVERSING";
+    public static final String REVERSED = "REVERSED";
 
     private String rechargeNo;
     private String requestId;
@@ -40,5 +43,7 @@ public class SvRecharge extends BaseEntity {
     private LocalDateTime receivedAt;
     private LocalDateTime creditedAt;
     private LocalDateTime cancelledAt;
+    private String reversedBy;
+    private LocalDateTime reversedAt;
     private String closeReason;
 }

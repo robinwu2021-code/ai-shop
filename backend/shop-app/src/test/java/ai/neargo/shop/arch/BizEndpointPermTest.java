@@ -695,6 +695,7 @@ class BizEndpointPermTest {
                     put("/biz/stored-value/recharge/create", BizPerms.SV_RECHARGE_CREATE);
                     put("/biz/stored-value/recharge/receive", BizPerms.SV_RECHARGE_RECEIVE);
                     put("/biz/stored-value/recharge/cancel", BizPerms.SV_RECHARGE_CREATE);
+                    put("/biz/stored-value/recharge/reverse", BizPerms.SV_REFUND);
                     put("/biz/stored-value/recharge/get", BizPerms.SV_RECHARGE_READ);
                     put("/biz/stored-value/payment/create", BizPerms.SV_CONSUME_CREATE);
                     put("/biz/stored-value/payment/get", BizPerms.SV_CONSUME_CREATE);

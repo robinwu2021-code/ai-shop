@@ -12,6 +12,7 @@ import lombok.Setter;
 @TableName("sv_voucher")
 public class SvVoucher extends BaseEntity {
     public static final String RECHARGE = "RECHARGE";
+    public static final String RECHARGE_REVERSE = "RECHARGE_REVERSE";
     public static final String CONSUME = "CONSUME";
     public static final String REFUND = "REFUND";
 

@@ -24,7 +24,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** 充值：收了钱才有余额，本金和赠金各记各的。 */
+/** 充值：收了钱才有余额，本金和赠金各记各的；撤销只收没动过的那一批。 */
 @SpringBootTest(properties = {"shop.stored-value.recharge-enabled=true",
         "spring.datasource.url=jdbc:h2:mem:stored-value-recharge;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"})
 @ActiveProfiles("test")
@@ -72,6 +72,23 @@ class StoredValueRechargeServiceTest {
     }
 
     @Test
+    void reverse_only_untouched_lot() {
+        String first = create().rechargeNo(), second = create().rechargeNo();
+        refused(ErrorCode.SV_RECHARGE_STATE, () -> reverse(first));
+        receive(first, 10000);
+        receive(second, 10000);
+        db.update("UPDATE sv_lot SET bonus_amount=bonus_amount-1 WHERE recharge_no=?", first);
+        refused(ErrorCode.SV_LOT_USED, () -> reverse(first));
+
+        assertThat(reverse(second)).extracting(RechargeVO::status, RechargeVO::balanceMinor)
+                .containsExactly(SvRecharge.REVERSED, 11000L);
+        assertThat(reverse(second).status()).as("重复撤销").isEqualTo(SvRecharge.REVERSED);
+        assertThat(db.queryForObject("SELECT SUM(amount_minor) FROM ord_payment WHERE store_no=? AND biz_no=?",
+                Long.class, store, second)).isZero();
+        assertThat(count("ord_payment WHERE store_no=? AND amount_minor<0")).isEqualTo(1);
+    }
+
+    @Test
     void uncollected_recharge_can_be_cancelled_and_never_credited() {
         String no = create().rechargeNo();
         assertThat(recharges.cancel(new CloseCmd(entity, store, "U1", no, "顾客不充了")).status())
@@ -86,6 +103,10 @@ class StoredValueRechargeServiceTest {
 
     private RechargeVO receive(String no, long amount) {
         return recharges.receive(new ReceiveCmd(entity, store, "U1", no, "CASH", amount, null, null));
+    }
+
+    private RechargeVO reverse(String no) {
+        return recharges.reverse(new CloseCmd(entity, store, "U1", no, "充错了"));
     }
 
     private long count(String fromWhere) {

@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /** 储值在 {@code ord_payment} 里的行。充值收款不挂订单，{@code biz_type=SV_RECHARGE}、{@code biz_no} 是充值单号。 */
 public interface StoredValueTenderMapper extends TradeSqlMapper {
@@ -29,4 +30,20 @@ public interface StoredValueTenderMapper extends TradeSqlMapper {
             @Param("method") String method, @Param("note") String note, @Param("receivedAt") LocalDateTime receivedAt,
             @Param("operator") String operator, @Param("hash") String hash,
             @Param("createdAt") LocalDateTime createdAt);
+
+    @Update("UPDATE ord_payment SET status='REVERSED',version=version+1 WHERE" + RECHARGE_ROW + "AND status='CONFIRMED'")
+    int markRechargeReversed(@Param("entity") String entity, @Param("store") String store, @Param("no") String no);
+
+    /** 冲正行沿用原行的付款方式，现金因此从当班钱箱里扣掉 */
+    @Insert("""
+            INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,biz_type,biz_no,
+                received_at,status,source,purpose,corrects_record_no,recorded_by,request_key)
+            SELECT p.tenant_no,p.entity_no,p.store_no,#{recordNo},-p.amount_minor,p.currency,p.method,p.biz_type,p.biz_no,
+                #{at},'CONFIRMED','OFFLINE','PAY',p.record_no,#{operator},CONCAT('SV_REVERSE:',#{no})
+            FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.entity_no=#{entity} AND p.store_no=#{store}
+                AND p.source='OFFLINE' AND p.biz_type='SV_RECHARGE' AND p.biz_no=#{no} AND p.deleted=0
+                AND p.corrects_record_no IS NULL AND p.status='REVERSED'
+            """)
+    int insertRechargeReversal(@Param("entity") String entity, @Param("store") String store, @Param("no") String no,
+            @Param("recordNo") String recordNo, @Param("at") LocalDateTime at, @Param("operator") String operator);
 }

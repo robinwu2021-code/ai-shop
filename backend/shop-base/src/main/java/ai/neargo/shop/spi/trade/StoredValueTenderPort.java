@@ -14,6 +14,9 @@ public interface StoredValueTenderPort {
     /** 记一笔充值收款，返回收款记录号；同一张充值单只记一次 */
     String recordRecharge(RechargeReceipt receipt);
 
+    /** 冲正充值收款：原行标已冲正，再记一行负数。还没记过收款的不处理 */
+    void reverseRecharge(String entityNo, String storeNo, String rechargeNo, String operatorNo, Instant at);
+
     /** @param method {@code CASH} 或 {@code TRANSFER} */
     record RechargeReceipt(String entityNo, String storeNo, String rechargeNo, String method, long amountMinor,
                            String currency, String note, String operatorNo, Instant receivedAt) {

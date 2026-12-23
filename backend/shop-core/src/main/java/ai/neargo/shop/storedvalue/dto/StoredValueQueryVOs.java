@@ -25,7 +25,8 @@ public final class StoredValueQueryVOs {
     /**
      * 店员看的流水。
      *
-     * @param type        {@code RECHARGE} 充值 / {@code CONSUME} 付款 / {@code REFUND} 退回
+     * @param type        {@code RECHARGE} 充值 / {@code RECHARGE_REVERSE} 撤销充值 / {@code CONSUME} 付款 /
+     *                    {@code REFUND} 退回
      * @param amountMinor 余额变化，扣减为负
      */
     public record RecordVO(String recordNo, String accountNo, String type, String title, String bizNo,

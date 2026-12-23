@@ -1619,6 +1619,8 @@ public enum ErrorCode {
     SV_BALANCE_INSUFFICIENT(80304, "err.stored_value.balance_insufficient"),
     /** 充值单现在的状态不能这样操作。<b>不复用 CONFLICT</b>：重试没有用，要先刷新看单子到了哪一步。 */
     SV_RECHARGE_STATE(80305, "err.stored_value.recharge_state"),
+    /** 这笔充值已经用过或正在付款，不能撤销。<b>不复用 SV_RECHARGE_STATE</b>：刷新也撤不了，这一步没有出路。 */
+    SV_LOT_USED(80306, "err.stored_value.lot_used"),
     /** 这笔储值付款已经失效（过期、撤回或订单变了）。<b>不复用 CONFLICT</b>：要由收银员重新发起。 */
     SV_PAYMENT_EXPIRED(80307, "err.stored_value.payment_expired"),
     /** 顾客看到的金额与要扣的不一致。<b>不复用 BAD_REQUEST</b>：端上要重新取一次再让顾客确认。 */

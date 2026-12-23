@@ -65,6 +65,10 @@ class StoredValueRechargeCashTest {
             assertThat(s.amountMinor()).isEqualTo(10000);
             assertThat(s.rechargeMinor()).isEqualTo(10000);
         });
+
+        tender.reverseRecharge(entity, store, "SVR1", "U1", Instant.now());
+        tender.reverseRecharge(entity, store, "SVR1", "U1", Instant.now());
+        assertThat(shifts.current(clerk).expectedMinor()).isZero();
     }
 
     @Test

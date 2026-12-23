@@ -146,6 +146,13 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
     }
 
     @Override
+    public RechargeVO reverse(CloseCmd cmd) {
+        SvRecharge r = require(cmd.entityNo(), cmd.storeNo(), cmd.rechargeNo());
+        memberTx.executeWithoutResult(tx -> takeBack(r.getId(), cmd));
+        return finish(reload(r));
+    }
+
+    @Override
     public RechargeVO get(String entityNo, String storeNo, String rechargeNo) {
         return view(require(entityNo, storeNo, rechargeNo));
     }
@@ -160,13 +167,16 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
             if (tryAdvance(r)) done++;
         }
         LocalDateTime stuckBefore = StoredValueTimes.now().minusMinutes(STUCK_MINUTES);
-        long stuck = recharges.selectCount(unfinished().lt(SvRecharge::getReceivedAt, stuckBefore));
+        long stuck = recharges.selectCount(unfinished().and(q -> q
+                .and(a -> a.eq(SvRecharge::getStatus, SvRecharge.SUBMITTED).lt(SvRecharge::getReceivedAt, stuckBefore))
+                .or(b -> b.eq(SvRecharge::getStatus, SvRecharge.REVERSING)
+                        .lt(SvRecharge::getReversedAt, stuckBefore))));
         return new Recovered(done, due.size() - done, stuck);
     }
 
     // ---- 往前做 ----
 
-    /** 钱已经收了，后一半做不成也不报错给店员：单子留着，恢复任务接着做 */
+    /** 钱已经收了（或余额已经扣回），后一半做不成也不报错给店员：单子留着，恢复任务接着做 */
     private RechargeVO finish(SvRecharge r) {
         tryAdvance(r);
         return view(reload(r));
@@ -186,6 +196,11 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
     }
 
     private void advance(SvRecharge r) {
+        if (SvRecharge.REVERSING.equals(r.getStatus())) {
+            tender.reverseRecharge(r.getEntityNo(), r.getStoreNo(), r.getRechargeNo(), r.getReversedBy(),
+                    r.getReversedAt().toInstant(ZoneOffset.UTC));
+            recharges.update(move(r, SvRecharge.REVERSING, SvRecharge.REVERSED));
+        }
         if (SvRecharge.CREDITED.equals(r.getStatus())) print(r);
         if (!SvRecharge.SUBMITTED.equals(r.getStatus())) return;
         String recordNo = tender.recordRecharge(new RechargeReceipt(r.getEntityNo(), r.getStoreNo(),
@@ -235,6 +250,24 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
                 .set(SvRecharge::getPaymentRecordNo, recordNo).set(SvRecharge::getCreditedAt, now));
     }
 
+    /** 撤销的前一半：扣回余额。已经在撤销或撤销完的直接返回 */
+    private void takeBack(long id, CloseCmd cmd) {
+        SvRecharge r = lock(id);
+        if (SvRecharge.REVERSING.equals(r.getStatus()) || SvRecharge.REVERSED.equals(r.getStatus())) return;
+        if (!SvRecharge.CREDITED.equals(r.getStatus())) throw BizException.of(ErrorCode.SV_RECHARGE_STATE);
+        SvAccount account = ledger.lock(lot(r).getAccountNo());
+        SvLot lot = ledger.lockLots(account.getAccountNo()).stream()
+                .filter(l -> l.getRechargeNo().equals(r.getRechargeNo())).findFirst()
+                .orElseThrow(() -> BizException.of(ErrorCode.CONFLICT));
+        if (!lot.untouched()) throw BizException.of(ErrorCode.SV_LOT_USED);
+        String origin = ledger.voucher(SvVoucher.RECHARGE, r.getRechargeNo()).orElseThrow().getVoucherNo();
+        ledger.post(account, new Posting(SvVoucher.RECHARGE_REVERSE, r.getRechargeNo(), null, origin, r.getPlanTitle(),
+                cmd.operatorNo()), List.of(new Change(lot, -lot.getPrincipalAmount(), -lot.getBonusAmount())));
+        recharges.update(move(r, SvRecharge.CREDITED, SvRecharge.REVERSING)
+                .set(SvRecharge::getReversedBy, cmd.operatorNo()).set(SvRecharge::getReversedAt, StoredValueTimes.now())
+                .set(SvRecharge::getCloseReason, cmd.reason()));
+    }
+
     // ---- 读 ----
 
     private RechargeVO replay(SvRecharge r, String hash) {
@@ -263,9 +296,14 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
         return recharges.selectOne(Wrappers.<SvRecharge>lambdaQuery().eq(SvRecharge::getId, id).last("FOR UPDATE"));
     }
 
+    private SvLot lot(SvRecharge r) {
+        return lots.selectOne(Wrappers.<SvLot>lambdaQuery().eq(SvLot::getTenantNo, TENANT)
+                .eq(SvLot::getRechargeNo, r.getRechargeNo()));
+    }
+
     private static LambdaQueryWrapper<SvRecharge> unfinished() {
         return Wrappers.<SvRecharge>lambdaQuery().eq(SvRecharge::getTenantNo, TENANT)
-                .eq(SvRecharge::getStatus, SvRecharge.SUBMITTED);
+                .in(SvRecharge::getStatus, SvRecharge.SUBMITTED, SvRecharge.REVERSING);
     }
 
     /** 当前状态还是 {@code from} 才改 */
@@ -284,6 +322,6 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
                 r.getCreatedAt() == null ? null
                         : r.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
                 StoredValueTimes.millis(r.getReceivedAt()), StoredValueTimes.millis(r.getCreditedAt()),
-                r.getCloseReason());
+                StoredValueTimes.millis(r.getReversedAt()), r.getCloseReason());
     }
 }
