@@ -60,7 +60,7 @@
 | 90 | FINANCE | 财务 | 草稿 | mch:pay:statement、pos:shift:others、pos:shift:dayend、biz:invoice:read |
 | 100 | PRODUCT_MANAGER | 商品管理员 | 草稿 | biz:goods，先评审改价和发布范围 |
 | 110 | MARKETING | 营销专员 | 草稿 | biz:campaign，先评审报价范围 |
-| 120 | RECEPTIONIST | 前台接待 | 草稿 | biz:booking:view、biz:booking:manage，先评审取消预约 |
+| 120 | RECEPTIONIST | 前台接待 | 草稿 | biz:booking:view、biz:booking:manage、biz:customer（V9，12-23 用户定），先评审取消预约 |
 
 店长兼收银需明确叠加角色。配送、技师、仓管等开放前验证任务归属、套餐、自提点等前置条件。行业适用性跟随版本，商家采用时选目标门店校验，授权到其他门店时再次校验实际动作适用性。商家改名不会改变能力。模板只限定推荐对象，关闭不等于封禁某个业务。
 
