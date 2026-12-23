@@ -1196,7 +1196,7 @@ public final class StoreSaleCheckout {
     }
 
     /** 没有优惠的不带这一项 */
-    private static Long discount(IndustryStoreOrderPort.View order) {
+    static Long discount(IndustryStoreOrderPort.View order) {
         return order.discountMinor() == null || order.discountMinor() == 0 ? null : order.discountMinor();
     }
 
