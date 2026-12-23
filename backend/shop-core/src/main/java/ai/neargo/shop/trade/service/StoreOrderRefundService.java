@@ -10,8 +10,14 @@ import java.util.List;
  */
 public interface StoreOrderRefundService {
 
+    /** @param externalRefund 能不能退店里自己收的转账、外接刷卡机、其他；没给就是不能 */
     record Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund,
-                 boolean storedValueRefund) {
+                 boolean storedValueRefund, boolean externalRefund) {
+        public Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund,
+                     boolean storedValueRefund) {
+            this(entityNo, storeNo, operatorNo, cashRefund, channelRefund, storedValueRefund, false);
+        }
+
         public Scope(String entityNo, String storeNo, String operatorNo, boolean cashRefund, boolean channelRefund) {
             this(entityNo, storeNo, operatorNo, cashRefund, channelRefund, false);
         }
@@ -21,6 +27,7 @@ public interface StoreOrderRefundService {
                 case "CASH" -> cashRefund;
                 case "CARD", "COLLECT" -> channelRefund;
                 case "STORED_VALUE" -> storedValueRefund;
+                case "EXTERNAL" -> externalRefund;
                 default -> false;
             };
         }
@@ -44,17 +51,18 @@ public interface StoreOrderRefundService {
         }
     }
 
-    /** 退回路线：CASH 店员退现金、TERMINAL 到刷卡机退、ORIGINAL 系统原路退 */
+    /** 退回路线：CASH 店员当面退、TERMINAL 到刷卡机退、ORIGINAL 系统原路退 */
     enum Route { CASH, TERMINAL, ORIGINAL }
 
-    /** 下一步：退现金给客人、到刷卡机操作、等结果、等人工确认、没有了（已退或失败） */
+    /** 下一步：当面退给客人、到刷卡机操作、等结果、等人工确认、没有了（已退或失败） */
     enum NextStep { RETURN_CASH, GO_TERMINAL, WAIT, MANUAL_CONFIRM, NONE }
 
     /**
-     * 一笔的结果。{@code kind}：CASH 现金、CARD 终端刷卡、COLLECT 收款码 / 付款链接 / 线上、STORED_VALUE 储值余额（只能整笔退）；
-     * {@code paymentMethod} 是原来的付款方式。
-     * {@code outcome}：CASH_TO_RETURN 请退现金；TERMINAL_REQUIRED 到终端执行；PROCESSING 处理中；SUCCEEDED 已退；FAILED 失败。
-     * {@code refundNo}：终端是退款尝试号，收款单是 near-pay 退款单号，现金是退款行的去重键。
+     * 一笔的结果。{@code kind}：CASH 现金、CARD 终端刷卡、COLLECT 收款码 / 付款链接 / 线上、STORED_VALUE 储值余额（只能整笔退）、
+     * EXTERNAL 店里自己收的转账、外接刷卡机、其他（店员按原方式当面退，不从钱箱拿）；
+     * {@code paymentMethod} 是原来的付款方式，线下收的用对外的词（{@code OfflineReceiptCodes}）。
+     * {@code outcome}：CASH_TO_RETURN 请店员退给顾客（现金与 EXTERNAL）；TERMINAL_REQUIRED 到终端执行；PROCESSING 处理中；SUCCEEDED 已退；FAILED 失败。
+     * {@code refundNo}：终端是退款尝试号，收款单是 near-pay 退款单号，现金与 EXTERNAL 是退款行的去重键。
      * {@code failMessage}：失败原因，按请求语言给店员看的话。
      */
     record Leg(String kind, Route route, String paymentMethod, String payOrderNo, long amountMinor, String outcome,

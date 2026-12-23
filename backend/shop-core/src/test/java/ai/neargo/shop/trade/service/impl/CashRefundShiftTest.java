@@ -21,7 +21,10 @@ import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.mapper.StoreRefundReceiptMapper;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Purpose;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Status;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.CashShiftCodes.ShiftStatus;
 import ai.neargo.shop.trade.service.CashShiftService.Counter;
@@ -32,6 +35,7 @@ import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService.OrderRefund;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import ai.neargo.shop.trade.support.StoreCalendars;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -121,7 +125,7 @@ class CashRefundShiftTest {
 
         refundCash(Clock.fixed(REFUNDED, ZoneId.of(jvm)));
 
-        String refundNo = db.queryForObject("SELECT request_key FROM ord_payment", String.class);
+        String refundNo = db.queryForObject("SELECT request_key FROM ord_payment WHERE amount_minor<0", String.class);
         var row = session.getMapper(StoreRefundReceiptMapper.class).refundRow("MAIN", "E1", "SO1", refundNo);
         assertThat(OrderPaymentTimes.instant(row.receivedAt())).isEqualTo(REFUNDED);
     }
@@ -146,9 +150,41 @@ class CashRefundShiftTest {
                 .containsExactly(REFUNDED.toEpochMilli());
     }
 
+    /** 转账、外接刷卡机、其他当面退：记法与现金相同，方式沿用原收款；钱箱里没动过钱（TDD-线下非现金收款的退款 AC6、AC9） */
+    @ParameterizedTest
+    @ValueSource(strings = {"TRANSFER", "CARD", "OTHER"})
+    void aNonCashRefundIsBookedLikeCashButStaysOutOfTheShift(String method) {
+        open();
+
+        refund(Clock.fixed(REFUNDED, ZoneId.of("+08:00")), method);
+
+        assertThat(db.queryForMap("SELECT amount_minor,method,source,purpose,note,corrects_record_no,received_at"
+                + " FROM ord_payment WHERE amount_minor<0")).containsEntry("amount_minor", -300L).containsEntry("method", method)
+                .containsEntry("source", Source.OFFLINE).containsEntry("purpose", Purpose.REFUND)
+                .containsEntry("note", RefundKind.EXTERNAL).containsEntry("corrects_record_no", "R1")
+                .containsEntry("received_at", Timestamp.valueOf(utc(REFUNDED)));
+        assertThat(session.getMapper(CashShiftMapper.class).cash(COUNTER, shift("CS-DAY", OPENED), "TWD", utc(CLOSED)))
+                .as("应有现金不变").isEqualTo(new Cash(0, 0));
+        var day = LocalDate.of(2026, 12, 4);
+        var calendar = new BusinessCalendar(TAIPEI, Clock.fixed(REFUNDED, ZoneOffset.UTC), ZoneOffset.UTC);
+        assertThat(session.getMapper(MoneySummaryMapper.class).payments("E1", null, calendar.range(day, day)))
+                .as("收款统计").singleElement().satisfies(m -> {
+                    assertThat(m.method()).isEqualTo(method);
+                    assertThat(m.refundedMinor()).isEqualTo(300);
+                });
+    }
+
     // ------------------------------------------------------------------ 夹具
 
     private void refundCash(Clock clock) {
+        refund(clock, "CASH");
+    }
+
+    /** 退前一天收的那一笔 */
+    private void refund(Clock clock, String method) {
+        db.update("INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,method,"
+                + "store_order_no,source,purpose,status,received_at) VALUES('MAIN','E1','S1','R1',300,'TWD',?,'SO1',"
+                + "?,?,?,?)", method, Source.OFFLINE, Purpose.PAY, Status.CONFIRMED, utc(OPENED.minusSeconds(86400)));
         var order = new OrdSubOrder();
         order.setStoreOrderNo("SO1");
         order.setEntityNo("E1");
@@ -159,7 +195,7 @@ class CashRefundShiftTest {
         when(orders.selectOne(any())).thenReturn(order);
         var payments = mock(OfflinePaymentMapper.class);
         when(payments.refundSources("SO1")).thenReturn(List.of(Map.of("record_no", "R1", "source", Source.OFFLINE,
-                "method", "CASH", "amount_minor", 300L, "refunded_minor", 0L, "terminal", 0)));
+                "method", method, "amount_minor", 300L, "refunded_minor", 0L, "terminal", 0)));
         var booked = mock(StoreOrderSettlementService.class);
         when(booked.recordOrderRefund(any())).thenAnswer(call -> {
             OrderRefund r = call.getArgument(0);
@@ -171,8 +207,11 @@ class CashRefundShiftTest {
                 mock(TradeMappers.OrderItemMapper.class), mock(RefundLedgerMapper.class), booked,
                 provider((StoreTerminalRefundService) null), provider((CollectionRefundPort) null),
                 mock(ServiceLineRefunds.class), CashStepsFixture.taiwan(), manager, provider(clock));
-        service.refund(new Scope("E1", "S1", "U1", true, true, true), new RefundCmd("SO1", 300L, "退", "K1"));
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM ord_payment", Integer.class)).isEqualTo(1);
+        var scope = new Scope("E1", "S1", "U1", true, true, true, true);
+        service.refund(scope, new RefundCmd("SO1", 300L, "退", "K1"));
+        // 同一个请求号再送：不再记
+        assertThat(service.refund(scope, new RefundCmd("SO1", 300L, "退", "K1")).replayed()).isTrue();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM ord_payment WHERE amount_minor<0", Integer.class)).isEqualTo(1);
     }
 
     private void open() {
@@ -185,7 +224,10 @@ class CashRefundShiftTest {
                 + "store_order_no VARCHAR(32),biz_type VARCHAR(16),biz_no VARCHAR(32),source VARCHAR(16),"
                 + "purpose VARCHAR(16),status VARCHAR(10),pay_order_no VARCHAR(32),pay_channel VARCHAR(16),"
                 + "refund_no VARCHAR(32),request_key VARCHAR(64),corrects_record_no VARCHAR(32),note VARCHAR(400),"
-                + "received_at DATETIME(3),recorded_by VARCHAR(32),cash_shift_no VARCHAR(32),deleted INT DEFAULT 0)");
+                + "received_at DATETIME(3),recorded_by VARCHAR(32),cash_shift_no VARCHAR(32),deleted INT DEFAULT 0,"
+                + "created_at DATETIME(3))");
+        db.execute("CREATE TABLE ord_store_order(store_order_no VARCHAR(32),order_channel VARCHAR(16),"
+                + "order_kind VARCHAR(16))");
         db.execute("CREATE TABLE ord_terminal_refund(tenant_no VARCHAR(32),refund_attempt_no VARCHAR(32),"
                 + "status VARCHAR(16))");
         db.execute("CREATE TABLE ord_refund_obligation(id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32),"

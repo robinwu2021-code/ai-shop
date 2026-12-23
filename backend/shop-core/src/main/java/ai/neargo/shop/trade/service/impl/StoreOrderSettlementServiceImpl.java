@@ -344,7 +344,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     sub.getStoreOrderNo(), r.source(), null, r.payChannel(), r.requestKey(),
                     r.correctsRecordNo(), r.kind(), r.refundedAt(), operator));
             applyRefund(sub, r.payOrderNo(), r.requestKey(), r.refundMinor(), r.kind(), r.source() + "_REFUND",
-                    Source.OFFLINE.equals(r.source()) ? "现金退款" : "原路退款");
+                    RefundKind.CASH.equals(r.kind()) ? "现金退款"
+                            : RefundKind.EXTERNAL.equals(r.kind()) ? "线下退款" : "原路退款");
             return true;
         }));
     }

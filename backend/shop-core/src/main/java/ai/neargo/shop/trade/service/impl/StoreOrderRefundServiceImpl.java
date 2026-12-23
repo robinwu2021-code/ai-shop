@@ -22,6 +22,7 @@ import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
@@ -59,6 +60,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private static final Logger log = LoggerFactory.getLogger(StoreOrderRefundServiceImpl.class);
     static final String CASH = "CASH", CARD = "CARD", COLLECT = "COLLECT",
             STORED_VALUE = PaymentMethods.STORED_VALUE;
+    /** 店里自己收的转账、外接刷卡机、其他：店员当面退，与现金同一段，不进班次，权限单独一个 */
+    static final String EXTERNAL = "EXTERNAL";
     private static final String PENDING = "PENDING", PROCESSING = "PROCESSING", SUCCEEDED = "SUCCEEDED",
             FAILED = "FAILED";
     private static final Set<String> OPEN = Set.of(PENDING, PROCESSING);
@@ -185,7 +188,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             // 以前付出的钱刚好够这几份：不用再付，没有要退的笔
             boolean nothing = want != null && want == 0 && lines != null && !lines.isEmpty();
             var legs = (nothing ? List.<Take>of() : allocate(sub, sources, want)).stream().map(t -> new PlanLeg(t.kind(), routeOf(t.kind()),
-                    methodOf(t.row()), (String) col(t.row(), "pay_order_no"), t.amount())).toList();
+                    methodOf(t.row(), t.kind()), (String) col(t.row(), "pay_order_no"), t.amount())).toList();
             return new Preview(sub.getStoreOrderNo(), sub.getCurrency(), total, legs, refundable);
         });
     }
@@ -197,8 +200,11 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             if (!PAID_STATES.contains(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             var sources = sources(sub);
             long amount = lineRefund(sub, lines).amountMinor();
-            var legs = amount == 0 ? List.<PlanLeg>of() : allocate(sub, sources, amount).stream()
-                    .map(t -> new PlanLeg(t.kind(), routeOf(t.kind()), methodOf(t.row()),
+            var takes = amount == 0 ? List.<Take>of() : allocate(sub, sources, amount);
+            // 问的是 refundLines 会不会受理，没有权限的那一笔现在就说
+            takes.forEach(t -> requireLeg(scope, t.kind()));
+            var legs = takes.stream()
+                    .map(t -> new PlanLeg(t.kind(), routeOf(t.kind()), methodOf(t.row(), t.kind()),
                             (String) col(t.row(), "pay_order_no"), t.amount())).toList();
             return new Preview(sub.getStoreOrderNo(), sub.getCurrency(), amount, legs, List.of());
         });
@@ -415,15 +421,16 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     private static Route routeOf(String kind) {
         return switch (kind) {
-            case CASH -> Route.CASH;
+            case CASH, EXTERNAL -> Route.CASH;
             case CARD -> Route.TERMINAL;
             default -> Route.ORIGINAL;
         };
     }
 
-    /** 钱包、扫码的付款方式在渠道列，其余在方式列 */
-    private static String methodOf(Map<String, Object> row) {
+    /** 钱包、扫码的付款方式在渠道列，其余在方式列；店里自己收的换成对外的词 */
+    private static String methodOf(Map<String, Object> row, String kind) {
         String method = (String) col(row, "method");
+        if (EXTERNAL.equals(kind)) return OfflineReceiptCodes.shownMethod(method);
         return method != null ? method : (String) col(row, "pay_channel");
     }
 
@@ -433,6 +440,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN,
                     BizPerms.labelOf(switch (kind) {
                         case CASH -> BizPerms.CASH_REFUND;
+                        case EXTERNAL -> BizPerms.EXTERNAL_REFUND;
                         case STORED_VALUE -> BizPerms.SV_REFUND;
                         default -> BizPerms.PAY_REFUND;
                     }));
@@ -441,8 +449,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     private static String kindOf(Map<String, Object> row) {
         if (OrderPaymentCodes.Source.OFFLINE.equals(col(row, "source"))) {
-            if (!CASH.equals(col(row, "method"))) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
-            return CASH;
+            return CASH.equals(col(row, "method")) ? CASH : EXTERNAL;
         }
         if (STORED_VALUE.equals(col(row, "method"))) return STORED_VALUE;
         return num(row, "terminal") == 1 ? CARD : COLLECT;
@@ -459,12 +466,13 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                 .toUpperCase(java.util.Locale.ROOT);
         try {
             switch (kind) {
-                case CASH -> {
+                case CASH, EXTERNAL -> {
                     // 退款号先记上：记流水的同一个事务里就能认出这一笔已退成，不必等下面再标
                     mark(id, PROCESSING, legKey, null);
                     settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
-                            OrderPaymentCodes.Source.OFFLINE, CASH, null, null, legKey, source, amount,
-                            RefundKind.CASH, OrderPaymentTimes.utc(clock.instant()), scope.operatorNo()));
+                            OrderPaymentCodes.Source.OFFLINE, (String) col(leg, "method"), null, null, legKey, source,
+                            amount, CASH.equals(kind) ? RefundKind.CASH : RefundKind.EXTERNAL,
+                            OrderPaymentTimes.utc(clock.instant()), scope.operatorNo()));
                     mark(id, SUCCEEDED, legKey, null);
                 }
                 case STORED_VALUE -> returnStoredValue(sub, leg, legKey, scope.operatorNo());
@@ -595,7 +603,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             long amount = num(leg, "amount_minor");
             total += amount;
             String outcome = FAILED.equals(state) ? FAILED
-                    : CASH.equals(kind) ? "CASH_TO_RETURN"
+                    : routeOf(kind) == Route.CASH ? "CASH_TO_RETURN"
                     : SUCCEEDED.equals(state) ? SUCCEEDED
                     : CARD.equals(kind) && !PROCESSING.equals(col(leg, "terminal_status")) ? "TERMINAL_REQUIRED"
                     : PROCESSING;
@@ -605,8 +613,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                 case PROCESSING -> MANUAL_CONFIRM.equals(code) ? NextStep.MANUAL_CONFIRM : NextStep.WAIT;
                 default -> NextStep.NONE;
             };
-            legs.add(new Leg(kind, routeOf(kind), methodOf(leg), (String) col(leg, "pay_order_no"), amount, outcome, next,
-                    (String) col(leg, "authority_proof"), code,
+            legs.add(new Leg(kind, routeOf(kind), methodOf(leg, kind), (String) col(leg, "pay_order_no"), amount,
+                    outcome, next, (String) col(leg, "authority_proof"), code,
                     FAILED.equals(state) ? RefundFailMessages.of(code) : null));
         }
         return new RefundResult(executionNo, sub.getStoreOrderNo(), total, sub.getCurrency(), List.copyOf(legs),

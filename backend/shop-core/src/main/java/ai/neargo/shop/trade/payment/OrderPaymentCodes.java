@@ -55,6 +55,8 @@ public final class OrderPaymentCodes {
         public static final String RETURN = "RETURN";
         /** 退现金 */
         public static final String CASH = "CASH";
+        /** 转账、外接刷卡机等由店员当面退，钱不从钱箱出 */
+        public static final String EXTERNAL = "EXTERNAL";
 
         private RefundKind() {
         }

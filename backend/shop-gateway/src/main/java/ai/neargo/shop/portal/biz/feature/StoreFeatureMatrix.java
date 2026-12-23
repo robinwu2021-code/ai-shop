@@ -136,6 +136,7 @@ public final class StoreFeatureMatrix {
         return Map.of(
                 "order.refund.cash", permissionState(perms, BizPerms.CASH_REFUND),
                 "order.refund.channel", permissionState(perms, BizPerms.PAY_REFUND),
+                "order.refund.external", permissionState(perms, BizPerms.EXTERNAL_REFUND),
                 "invoice.read", permissionState(perms, BizPerms.INVOICE_READ),
                 "invoice.issue", permissionState(perms, BizPerms.INVOICE_ISSUE),
                 "invoice.void", permissionState(perms, BizPerms.INVOICE_VOID),

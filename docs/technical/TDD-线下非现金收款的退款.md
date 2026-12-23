@@ -1,16 +1,16 @@
 # TDD-线下非现金收款的退款
 
-状态：收款方式字段（§2.1）已实现，在分支 `claude/retail-c13-offline-refund-c392f9`，待合入；退款（§2.2）只有设计，待用户定 §3 的权限后再实现
+状态：已实现，在分支 `claude/retail-c13-offline-refund-c392f9`，待合入、未部署；上线前先执行主库 V786，Pocket 先跟上再给岗位授权
 关联：[零售-任务清单](./零售-任务清单.md) §45.7；[TDD-线上单当面收款与备注取消](./TDD-线上单当面收款与备注取消.md) §2.9；[TDD-商家统一鉴权全量执行计划](./TDD-商家统一鉴权全量执行计划.md) §4；[TDD-汇总切日不随时区变](./TDD-汇总切日不随时区变.md) §2.5
 创建：2026-12-23 · 最后更新：2026-12-23
 
 柜台单用银行转账、店里自己的刷卡机、其他方式收的款，现在不能退；订单列表也分不出「外接刷卡机」与「收款终端刷卡」。
 
-档位 1：列表行多一个返回字段。不动端点、库表、权限码、错误码、配置。
+档位 1：列表行多一个返回字段；加一个权限码；退款返回的 `kind` 多一个取值。不动端点、表结构、错误码、配置。
 
 ## 验收标准
 
-收款方式字段（已实现）：
+收款方式字段：
 
 - AC1：Given 一张单用外接刷卡机收 When 看订单列表 Then `paymentMethods` 是 `["EXTERNAL_POS"]`；用收款终端刷卡收的是 `["CARD"]`。
 - AC2：Given 银行转账 When 看列表 Then 给 `BANK_TRANSFER`，与订单详情的 `paymentMethod` 同一个词。
@@ -18,17 +18,16 @@
 - AC4：Given 已装机的 App 只读 `paySummary` When 升级后端 Then `paySummary` 的取值与现在一字不差。
 - AC5：Given 没收款、收款已作废、只有退款行、收款没记方式 When 看列表 Then `paymentMethods` 是空数组。
 
-退款现状（用测试固定下来，放开时改预期）：
+退款：
 
-- AC6：Given 转账、外接刷卡机、其他收的单 When 退款或预览 Then 回 20024，不留计划也不记流水；同样金额的现金单能退。
-- AC7：Given 最近一笔收现金、之前一笔收转账 When 退的金额在现金那笔之内 Then 可以退；超过它，或按全额预览 Then 回 20024。
-- AC7a：Given 单上有一笔转账、一笔能原路退的收款 When 售后要退 Then 现在整张登记成失败（§1.1 的连带缺陷）；转账换成现金就正常。
-
-退款放开后（未实现）：
-
-- AC8：Given 有权限的店员 When 退一笔转账收的款 Then 记一行负数，方式沿用原收款；订单转部分退或全退；不调支付通道。
-- AC9：Given 同一次退款 When 看班次与日结 Then 应有现金不变；When 看收款统计 Then 退款计在原收款的同一种方式下。
-- AC10：Given 同一个请求号再送 When 退款 Then 不再记；可退额、部分退、混合单分到哪一笔，与现金退款同一段代码。
+- AC6：Given 转账、外接刷卡机、其他收的单，店员有 `mch:pay:external:refund` When 退款 Then 记一行负数，方式沿用原收款，时间存 UTC；不调支付通道。
+- AC7：Given 店员只有现金退款权限 When 退这种单 Then 回 70006，不留计划也不记流水；反过来，只有新权限的人也退不了现金。
+- AC8：Given 最近一笔收现金、之前一笔收转账 When 退的金额超过现金那笔 Then 先退现金、余下退转账，两种权限都要有。
+- AC9：Given 一笔转账退款 When 看班次 Then 应有现金不变；When 看收款统计 Then 计在转账的退款里。
+- AC10：Given 同一个请求号再送 When 退款 Then 不再记。
+- AC11：Given 单上有一笔转账、一笔能原路退的收款 When 售后要退 Then 跳过转账，用能原路退的那笔。
+- AC12：Given 餐饮、美业的单含这种收款 When 行业侧退 Then 与现在一样回「退不了」。
+- AC13：Given 外接刷卡机收的单退了款 When 印退款小票 Then 渠道是 `EXTERNAL_POS`，不是 `CARD`。
 
 不做：Pocket 的改动；发票冲红；线上单当面收款的退款（走售后，不走这里）。
 
@@ -37,12 +36,15 @@
 | AC | 落点 |
 |---|---|
 | AC1–AC5 | §2.1：`OpsStoreOrderMapper#receivedMethods`、`OrderPageQueryServiceImpl#rows`、`OrderPageQueryService.Row` |
-| AC6、AC7、AC7a | §1.1；只加测试，不改代码 |
-| AC8–AC10 | §2.2，未实现 |
+| AC6–AC8、AC10、AC11 | §2.2；`StoreOrderRefundServiceImpl` |
+| AC7 | §2.3；`StoreOrderRefundService.Scope`、`BizStoreOrderRefundController` |
+| AC9 | 不用改代码：`CashShiftMapper` 只认现金，`MoneySummaryMapper` 按方式分组 |
+| AC12 | `IndustryOrderRefundPortImpl` |
+| AC13 | `BusinessPrintFactServiceImpl#recordStoreRefund` |
 
 ## §1 现状（以代码为准，2026-12-23 重核）
 
-### 1.1 退款在哪里被拒
+### 1.1 退款在哪里被拒（改前）
 
 收款都记在 `ord_payment`，线下的 `source=OFFLINE`，`method` 用库里的词：
 
@@ -58,7 +60,7 @@
 - 混合单只在分到那笔时才拒：退得少能退，退得多整笔拒。
 - 打开退款页时预览不带金额，等于按全额问，所以含这种收款的单一律预览失败，端上拿不到可退额。
 - 旧入口 `POST /biz/payment/offline-records/{recordNo}/refund` 也只收现金，同一个错误码。
-- **连带缺陷**：售后定退款计划时先挑「能原路退的收款」，这一步也调 `kindOf`。单上只要有一笔转账、外接刷卡机或其他，整张售后的退款就登记成失败，哪怕另一笔线上收款足够退。现金收款会被正常跳过。这条与权限无关，可以先单独修（跳过即可）。
+- **连带缺陷**：售后定退款计划时先挑「能原路退的收款」，这一步也调 `kindOf`。单上只要有一笔转账、外接刷卡机或其他，整张售后的退款就登记成失败，哪怕另一笔线上收款足够退。现金收款会被正常跳过。已随 §2.2 修好。
 
 ### 1.2 这是有意收紧的，不是漏做
 
@@ -72,20 +74,20 @@
 
 收款那边已经分了权：现金要 `pay:cash:receive`，转账、刷卡机、其他要 `mch:pay:offline:record`。退款那边只有 `mch:pay:cash:refund`（名称是「原现金单退款」）。直接放开，等于把现金退款的人自动扩成能退转账。没有找到之后批准过的记录。
 
-**所以退款这部分先不实现**，由用户定 §3。
+所以先停下来问了用户，结论在 §3。
 
-### 1.3 现金退款现在影响什么，非现金应当怎样
+### 1.3 现金退款影响什么，非现金怎样
 
-| 地方 | 现金退款 | 非现金线下退款（放开后） |
+| 地方 | 现金退款 | 非现金线下退款 |
 |---|---|---|
 | `ord_payment` | 一行负数，`purpose=REFUND`、`method=CASH`，指回原收款 | 一样，`method` 沿用原收款 |
 | 班次、日结 | 减应有现金（`CashShiftMapper` 只认 `method='CASH'`） | 不进。收款时也没进，日结单没有非现金一栏，两头对称 |
 | 收款统计（`MoneySummaryMapper#payments`） | 计在现金的退款 | 计在同一种方式的退款；外接刷卡机与终端刷卡在这里仍并在 `CARD`，收与退都是 |
 | 日报的退款 | 计入，不分方式 | 一样 |
 | 活动销售报表 | 统一退款不改原收款行的状态，报表只认旧入口的整单现金退 | 与统一现金退款一样，不多一种情况 |
-| 退款小票 | 渠道印 `CASH`，原因印 `CASH` | 要印对外的词，否则外接刷卡机印成 `CARD` |
+| 退款小票 | 渠道印 `CASH`，原因印 `CASH` | 渠道印对外的词，原因印 `EXTERNAL` |
 | 订单动态 | 「退款成功」，不分方式 | 一样 |
-| 订单状态日志 | 「现金退款」（线下来源写死） | 改成「线下退款」 |
+| 订单状态日志 | 「现金退款」 | 「线下退款」 |
 | 发票 | 发 `SUB_ORDER_REFUNDED`，由 `InvoiceRefundAdjustConsumer` 处理；开关 `shop.invoice.refund-adjust.enabled` 默认关，关着时要人工作废或折让 | 一样，它不看退款方式 |
 
 ### 1.4 `paySummary` 谁写、谁读
@@ -119,43 +121,55 @@
 | `docs/api/order-page.openapi.json` | 新；这个接口原来没有契约文件 |
 | `docs/technical/TDD-订单改造Q1Q3Q4-订单页查询.md` | 行字段补一项 |
 
-### 2.2 退款（未实现，等 §3）
+### 2.2 退款（已实现）
 
-店员当面把钱退给顾客，系统只登记。全部在现有的统一退款里改，不另起接口，不动库表。
+店员当面把钱退给顾客，系统只登记。全部在现有的统一退款里改，不另起接口，不动表结构。
 
-1. **分笔不变。** `allocate` 仍从最近一笔往前分，不为非现金另起规则。`kindOf` 不再拒绝线下非现金。
-2. **记帐共用现金那一段。** `execute` 里现金分支的 `method` 改成取原收款行的 `method`（计划查询 `legs` 已经带出），现金单的结果不变。可退额、部分退、请求号去重、锁单都在这一段之前，自然共用。
-3. **退款时间**用同一句 `OrderPaymentTimes.utc(clock.instant())`，存 UTC。
-4. **退款行的 `note`** 加一个取值「线下退款」，定义在 `OrderPaymentCodes.RefundKind`；`CASH` 只留给现金。
-5. **返回**：`paymentMethod` 对线下收款换成对外的词。`route`、`outcome`、`nextStep` 沿用 `CASH`、`CASH_TO_RETURN`、`RETURN_CASH`，含义扩成「店员当面退」。不给新值，因为 Pocket 把不认识的 `outcome` 当处理中，会一直等。旧版会写「请退现金」，所以 Pocket 要先跟上再放开。
-6. **小票**的退款渠道走 `OfflineReceiptCodes.shownMethod`。
-7. **售后自动退**不受影响：没有支付单号的收款仍不由系统替退。`kindOf` 不再抛错之后，§1.1 的连带缺陷也一起消失：跳过这一笔，只用能原路退的收款。
-8. **餐饮退菜**走同一服务，会跟着放开。它的权限在行业侧给定，现在是现金、通道、储值都放行，放开前要与餐饮确认。
+1. **分笔不变。** `allocate` 仍从最近一笔往前分。`kindOf` 对线下非现金给新的种类 `EXTERNAL`，不再拒绝。
+2. **记帐共用现金那一段。** `execute` 里 `CASH` 与 `EXTERNAL` 走同一个分支，`method` 取原收款行的。可退额、部分退、请求号去重、锁单都在这之前，自然共用。
+3. **退款时间**是同一句 `OrderPaymentTimes.utc(clock.instant())`，存 UTC。
+4. **退款行的 `note`** 记 `EXTERNAL`（`OrderPaymentCodes.RefundKind`），`CASH` 只留给现金。
+5. **返回**：
+   - `kind` 给 `EXTERNAL`，`paymentMethod` 用对外的词（`BANK_TRANSFER`、`EXTERNAL_POS`、`OTHER`）。
+   - `route`、`outcome`、`nextStep` 沿用 `CASH`、`CASH_TO_RETURN`、`RETURN_CASH`，含义是「店员当面退」。不给新值：Pocket 把不认识的 `outcome` 当处理中，店员会以为系统在退、不去退钱。
+6. **小票**的退款渠道换成对外的词；状态日志写「线下退款」。
+7. **售后自动退**：§1.1 的连带缺陷一起修好。转账那笔与现金一样被跳过，只用能原路退的收款。
+8. **餐饮退菜、美业售后**走同一个服务，但**不跟着放开**：行业侧现在把退款权限整组给定，没有判过这个新权限。预览与退款照旧回「这张单退不了」，错误码不变。要放开另定。
+9. **旧入口** `POST /biz/payment/offline-records/{recordNo}/refund` 仍只收现金。
 
-权限按 §3 的结论二选一：
+### 2.3 权限码 `mch:pay:external:refund`
 
-- **方案甲**：非现金的 `kind` 也记 `CASH`，验 `mch:pay:cash:refund`。改动最小。
-- **方案乙**：`kind` 记一个新值，`requireLeg` 验新权限码 `mch:pay:external:refund`；混合单要同时有几种权限，规则与现在一样。要加权限码（`BizPerms`、权限库种子、Pocket 权限对账、登记表）。对外的 `kind` 仍给 `CASH`。
+名称「线下收款退款（非现金）」。店主有全部权限，默认就能退；七个预置岗位都不给，由店主另外授权。混合单要同时有每一种的权限，规则与现在一样。
 
-## §3 待用户定
+| 登记处 | 内容 |
+|---|---|
+| `BizPerms.EXTERNAL_REFUND` | 码与名称。先放进 `NO_APP_ENTRY`：Pocket 还没有入口，角色页暂不给勾，后端已认 |
+| `V786__external_refund_perm.sql` | 主库功能点一行，只有数据，不建表、不给任何岗位授权 |
+| `BizStoreOrderRefundController` | 有这个权限也能进退款接口 |
+| `StoreFeatureMatrix` | 门店动作加 `order.refund.external` |
+| `PrintActorFactory` | 能退的人也能看、能补打退款小票 |
 
-**非现金线下收款放不放开退款，用哪个权限？**
+`scripts/pocket-permissions.tsv` 这次不加：它与 Pocket 的 `PermCodes.kt` 逐字对账，要两边一起加。
 
-| | 方案甲：沿用现金退款权限 | 方案乙：单独一个权限码 |
-|---|---|---|
-| 谁能退 | 现在能退现金的人，自动也能退转账、刷卡机 | 店主默认能退；其他岗位要另外授权 |
-| 与收款那边 | 收款分两个权限，退款合成一个 | 两边都分 |
-| 与已有权限方案 | 推翻「暂拒绝」和「不把旧码扩成新码」 | 就是方案里的候选码，等于批准它 |
-| 代价 | 小 | 多一个权限码，三处登记加 Pocket |
+| 其他文件 | 改动 |
+|---|---|
+| `StoreOrderRefundService`、`StoreOrderRefundServiceImpl` | 种类、权限、记帐、返回 |
+| `StoreOrderSettlementServiceImpl`、`OrderPaymentCodes` | 日志措辞、`note` 取值 |
+| `BusinessPrintFactServiceImpl`、`StoreRefundReceiptMapper` | 小票渠道 |
+| `IndustryOrderRefundPortImpl` | 行业侧维持原样 |
 
-**建议方案乙。** 钱箱里的现金有班次盯着，退多了交班就露出来；转账与外接刷卡机的退款不进班次，系统也核对不了钱真的退了没有，风险更高，不该顺带放开。
+## §3 结论
 
-选甲或乙之后，都要同时改掉 §1.2 列的几处「暂拒绝」。
+用户 2026-12-23 定：**单独一个权限**（方案乙）。
+
+没选的方案甲是沿用 `mch:pay:cash:refund`。它改动小，但能退现金的人会自动也能退转账。钱箱里的现金有班次盯着，转账与外接刷卡机的退款不进班次，系统也核对不了钱真的退了没有。
 
 ## §4 上线
 
-- §2.1 只加字段，后端先上，Pocket 后跟，旧版不受影响。
-- §2.2 放开时，Pocket 先能显示「当面退款」，后端再放开。
+1. 主库先执行 V786。
+2. 后端上线。旧版 Pocket 的店主从这时起就能退这种单，画面写「請退現金給顧客」，不会算进「要退的现金」合计。旧版按现金退款权限给按钮，所以只有现金权限的店员点了会被拒（70006）。
+3. Pocket 跟上：退款按钮改看 `order.refund.external`，加权限码与 `kind=EXTERNAL`，按原方式写「请以银行转账退给顾客」。
+4. Pocket 发版后，把新码移出 `NO_APP_ENTRY`、加进 `pocket-permissions.tsv`，店主才能在角色页授给别人。
 
 ## §5 对账三 · 实现 → 需求
 
@@ -166,22 +180,20 @@
 | AC3 | `#bothCardMachinesOnOneOrderAreBothListed`、`#repeatedMethodsAreListedOnceAndTheSummaryKeepsItsOrder` |
 | AC4 | 上面各条都同时断言 `paySummary`；另有 `#aStoredSummaryIsKept` |
 | AC5 | `#onlyConfirmedReceiptsWithAKnownMethodCount`、`#anUnpaidOrderHasNone` |
-| AC6 | `OfflineNonCashRefundTest#aNonCashOfflineReceiptIsRefused`、`#theSameReceiptInCashCanBeReturned` |
-| AC7 | `OfflineNonCashRefundTest#aMixedOrderIsRefusedOnlyOnceTheRefundReachesTheNonCashReceipt` |
-| AC7a | `OfflineNonCashRefundTest#anAfterSaleOnAMixedOrderFailsEvenWhenTheOnlinePartCoversIt`、`#anAfterSaleSkipsACashReceipt` |
-| AC8–AC10 | 未实现，没有测试 |
+| AC6 | `OfflineNonCashRefundTest#aNonCashReceiptIsHandedBackInPerson`、`CashRefundShiftTest#aNonCashRefundIsBookedLikeCashButStaysOutOfTheShift` |
+| AC7 | `OfflineNonCashRefundTest#itNeedsItsOwnPermission`；登记：`BizPermsTest`、`StoreFeatureMatrixTest`、`SchemaDriftTest` |
+| AC8 | `OfflineNonCashRefundTest#aMixedOrderIsSplitFromTheLatestReceipt` |
+| AC9、AC10 | `CashRefundShiftTest#aNonCashRefundIsBookedLikeCashButStaysOutOfTheShift` |
+| AC11 | `OfflineNonCashRefundTest#anAfterSaleSkipsWhatHasToBeHandedBack` |
+| AC12 | `OfflineNonCashRefundTest#theIndustrySideStillRefusesIt` |
+| AC13 | `BusinessPrintFactServiceTest#aStoreRefundReceiptNamesTheChannelTheCustomerUsed` |
 
-结果（2026-12-23）：新写的两个类 15 条全过；连同相关类与约束测试共 13 个类 105 条，失败 0、跳过 1（`ArchitectureTest` 原有的一条）。
+结果（2026-12-23）：相关类与约束测试共 32 个类 225 条，失败 1、跳过 1（`ArchitectureTest` 原有的一条）。失败的是 `MerchantP0Test#saleCannotDownloadMemberRoster`：`BizStoreSyncController` 在判权限前先回 `NOT_FOUND`，那个类这次没有改，与退款无关。
 
-```
-OrderListPaymentMethodsTest  tests=8   failures=0
-OfflineNonCashRefundTest     tests=7   failures=0
-```
-
-`OrderListPaymentMethodsTest` 的收款行走 H2 的真 SQL。真 MySQL 与带 Spring 上下文的场景测试按约定没跑。
+`CashRefundShiftTest`、`OrderListPaymentMethodsTest` 走 H2 的真 SQL。真 MySQL 与带 Spring 上下文的场景测试按约定没跑，其中与本次有关的是 `FoodPaidOrderRefundTest`、`IndustryServiceOrderMysqlTest`、`MerchantRoleFlowTest`、`RetailTicketPrintFlowTest`。
 
 ## §6 对账二 · 设计 → 实现
 
-§2.1 表里的五个文件都动了，另有两个新测试类与文档索引，没有表外的文件。退款服务一行没改。
+§2.1、§2.3 两张表里的文件都动了，另有测试类、测试库脚本与生成的清单，没有表外的文件。
 
 **偏差**：无。

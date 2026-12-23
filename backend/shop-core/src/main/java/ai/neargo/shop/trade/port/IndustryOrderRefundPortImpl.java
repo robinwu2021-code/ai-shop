@@ -105,7 +105,7 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
 
     @Override
     public View get(String entityNo, String storeNo, String storeOrderNo, String refundNo) {
-        return view(refunds.get(new Scope(entityNo, storeNo, "SYSTEM", true, true, true), storeOrderNo, refundNo));
+        return view(refunds.get(new Scope(entityNo, storeNo, "SYSTEM", true, true, true, true), storeOrderNo, refundNo));
     }
 
     @Override
@@ -170,6 +170,7 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
                 .eq(OrdItem::getStoreOrderNo, storeOrderNo).orderByAsc(OrdItem::getId)));
     }
 
+    /** 店里自己收的转账、外接刷卡机不给：行业侧没有判过那个权限（TDD-线下非现金收款的退款 §2.2） */
     private static Scope scope(Command c) {
         return new Scope(c.entityNo(), c.storeNo(), c.operatorNo(), true, true, true);
     }
@@ -180,9 +181,12 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
     }
 
     private static View refused(Command c, BizException refused) {
-        if (!REFUSALS.contains(refused.errorCode())) throw refused;
+        // 其余种类都给了，没有权限只可能是上面不给的那种：对行业侧就是这张单退不了
+        var code = refused.errorCode() == ErrorCode.BIZ_ROLE_FORBIDDEN ? ErrorCode.STORE_ORDER_STATE_INVALID
+                : refused.errorCode();
+        if (!REFUSALS.contains(code)) throw refused;
         Object left = refused.args() == null || refused.args().length == 0 ? null : refused.args()[0];
-        return new View(null, c.storeOrderNo(), REFUSED, 0, 0, null, List.of(), refused.errorCode().name(),
+        return new View(null, c.storeOrderNo(), REFUSED, 0, 0, null, List.of(), code.name(),
                 left instanceof Number n ? n.longValue() : null);
     }
 

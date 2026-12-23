@@ -44,7 +44,8 @@ public class PrintActorFactory implements PrintActorResolver {
         if (ctx.can(BizPerms.SV_RECHARGE_READ) && ctx.can(BizPerms.SV_ACCOUNT_READ))
             granted.add("SOURCE_RECHARGE_READ");
         // 能在收银台退款的人也要能看、能补打退款小票（TDD-零售小票并入打印任务 §2.7）
-        if (ctx.can(BizPerms.AFTERSALE) || ctx.can(BizPerms.CASH_REFUND) || ctx.can(BizPerms.PAY_REFUND))
+        if (ctx.can(BizPerms.AFTERSALE) || ctx.can(BizPerms.CASH_REFUND) || ctx.can(BizPerms.PAY_REFUND)
+                || ctx.can(BizPerms.EXTERNAL_REFUND))
             granted.add("SOURCE_REFUND_READ");
         if (ctx.can(BizPerms.INVOICE_READ)) granted.add("SOURCE_INVOICE_READ");
         return new PrintActor(
