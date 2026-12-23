@@ -1,7 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyTenant;
-import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.entity.RsvScheduleRule;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
@@ -237,12 +236,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
                 .in(RsvScheduleRule::getRuleType, RsvScheduleRule.LEAVE, RsvScheduleRule.CLOSED)));
     }
 
-    /** 本店约得到的资源：主体的技师，加上本店的房间、座位、设备；停用的也算，它们身上可能还有预约。 */
     private List<RsvResource> resources(String entity, String store) {
-        return db.read(() -> resources.selectList(Wrappers.<RsvResource>lambdaQuery()
-                .eq(RsvResource::getTenantNo, BeautyTenant.NO).eq(RsvResource::getEntityNo, entity)
-                .and(any -> any.eq(RsvResource::getStoreNo, store).or()
-                        .eq(RsvResource::getResourceType, BeautyBooking.Type.STAFF.name()))));
+        return db.read(() -> resources.selectAllOfStore(BeautyTenant.NO, entity, store));
     }
 
     /** 请假的资源号 → 人员号。 */

@@ -312,6 +312,27 @@ class ScheduleExceptionIT extends StoreSaleFixture {
         });
     }
 
+    /** TDD-美业全店排程与超时 AC6：服务中的工单，还没开工的后一项遇到请假要列出来；已开工的那一项不列。 */
+    @Test
+    void laterItemOfARunningVisitIsListed() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "TWO");
+            paid(context, booked.payment().storeOrderNo(), 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            assertThat(appointmentStatus(booked.appointmentNo())).isEqualTo("IN_SERVICE");
+            leave(context, "P1", day, day, "00:00", "00:00");
+            assertThat(affected(context, PENDING)).singleElement().satisfies(value -> {
+                assertThat(value.appointmentNo()).isEqualTo(booked.appointmentNo());
+                assertThat(value.workOrderNo()).isEqualTo(opened.workOrderNo());
+                assertThat(value.cause()).isEqualTo(AffectedAppointmentVO.STAFF_LEAVE);
+            });
+            finishAt(context, opened.workOrderNo(), taskAt(1), 18);
+            startAt(context, opened.workOrderNo(), taskAt(2), 25);
+            assertThat(affected(context, PENDING)).isEmpty();
+        });
+    }
+
     /** AC8：只管本店：T 店的停约、请假挡不到 S 店，S 店也撤不了、看不到。 */
     @Test
     void anotherStoreIsUntouched() {

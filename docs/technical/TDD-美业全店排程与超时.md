@@ -104,7 +104,7 @@ resources[]:
   resourceNo, resourceType, name, personnelNo, active, capacity
   shifts[]:       startAt, endAt                 班次，已裁到当天
   offs[]:         type(LEAVE|CLOSED), startAt, endAt
-  occupancies[]:  appointmentNo, workOrderNo, itemName,
+  occupancies[]:  appointmentNo, workOrderNo, skuNo,
                   state(BOOKED|IN_USE|DONE), startAt, endAt, overrun
   idle[]:         startAt, endAt                 从此刻起；过去的日子没有
 ```
@@ -132,7 +132,7 @@ resources[]:
 5. 跨夜的班次和占用按门店当地的日期裁开。
 6. 同一人在别的店的占用不显示明细，但空闲会扣掉，因为容量按人算。
 7. 引擎一次最多算一万格，一天 288 格，所以每 30 个资源一批。不能用 50 个一批：50 × 288 超过上限。
-8. 项目名取预约项目受理时的快照，按预约编号一次批量读，不逐笔查。顾客姓名不给，与预约列表一致。
+8. 项目给 `skuNo`，与占用同一条查询取出，名称由 Pocket 用已有的服务目录对。原设计要给受理时的项目名快照，实现时发现预约项目和任务快照里都没存名称；为一个显示用的字去调商品接口不值得。顾客姓名不给，与预约列表一致。
 
 ### 规则：谁被压到（`OVERRUN`）
 

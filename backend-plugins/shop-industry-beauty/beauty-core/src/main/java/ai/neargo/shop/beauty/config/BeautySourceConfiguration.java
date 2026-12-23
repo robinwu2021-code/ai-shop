@@ -15,9 +15,11 @@ import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
 import ai.neargo.shop.beauty.port.BeautyPricingSourceFactsPort;
+import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.ScheduleBoardServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleExceptionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
@@ -100,6 +102,15 @@ public class BeautySourceConfiguration {
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.StoreResourceServiceImpl(db, resources, rules, skills, buckets,
                 units, segments, personnel, definitions, prices, clock);
+    }
+
+    /** 全店排程（TDD-美业全店排程与超时）。 */
+    @Bean
+    ScheduleBoardService scheduleBoardService(AppointmentPersistence db, AppointmentAccess access,
+            BookingMappers.ResourceMapper resources, BookingMappers.ScheduleRuleMapper rules,
+            BookingMappers.UnitMapper units, BookingMappers.SegmentMapper segments, StorePrices prices,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new ScheduleBoardServiceImpl(db, access, resources, rules, units, segments, prices, clock);
     }
 
     /** 请假、停约与受影响的预约（TDD-美业请假与停用技师）。 */
