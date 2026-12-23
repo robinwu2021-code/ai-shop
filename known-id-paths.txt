@@ -336,8 +336,6 @@
 /biz/x/food/bundles/{skuNo}/definition
 /biz/x/food/business-returns/{returnNo}
 /biz/x/food/business-returns/{returnNo}/approval
-/biz/x/food/business-returns/{returnNo}:approve
-/biz/x/food/business-returns/{returnNo}:cancel
 /biz/x/food/business-returns/{returnNo}:link-replacement
 /biz/x/food/carts/{cartNo}/lines/{sourceLineRef}
 /biz/x/food/carts/{cartNo}:archive

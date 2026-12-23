@@ -34443,6 +34443,36 @@
           "ar": "رمز هذه الطاولة لم يعد صالحًا. يُرجى طلب رمز جديد من الموظفين."
         },
         {
+          "key": "err.food.table_moving",
+          "zh-CN": "这张桌正在换桌，请稍后再试。",
+          "en": "This table is still being moved. Try again shortly.",
+          "ar": "ما زال نقل هذه الطاولة جاريًا. حاول مرة أخرى بعد قليل."
+        },
+        {
+          "key": "err.food.table_not_prepaid",
+          "zh-CN": "这张桌没有先付款的客人。后付的桌请用开台里的换台。",
+          "en": "No prepaid guests are at this table. For pay-later tables, use the transfer on the open check.",
+          "ar": "لا يوجد ضيوف دفعوا مسبقًا على هذه الطاولة. للطاولات التي تدفع لاحقًا استخدم نقل الحساب المفتوح."
+        },
+        {
+          "key": "err.food.table_paying",
+          "zh-CN": "这张桌还有没付款的单，请先收款或取消。",
+          "en": "This table still has an unpaid order. Collect payment or cancel it first.",
+          "ar": "لا يزال على هذه الطاولة طلب غير مدفوع. حصّل المبلغ أو ألغِ الطلب أولًا."
+        },
+        {
+          "key": "err.food.table_target_busy",
+          "zh-CN": "目标桌不是空桌，请换一张。",
+          "en": "The target table is not free. Choose another one.",
+          "ar": "الطاولة المطلوبة غير متاحة. اختر طاولة أخرى."
+        },
+        {
+          "key": "err.food.table_target_ordering",
+          "zh-CN": "目标桌有客人正在点餐，请换一张。",
+          "en": "Guests at the target table are ordering. Choose another one.",
+          "ar": "يطلب ضيوف على الطاولة المطلوبة الآن. اختر طاولة أخرى."
+        },
+        {
           "key": "err.forbidden",
           "zh-CN": "没有操作权限",
           "en": "Permission denied",
@@ -49372,6 +49402,11 @@
           "FOOD_RETURN_REFUND_EXCEEDS",
           "FOOD_TABLE_CODE_INVALID",
           "FOOD_RETURN_DIFFERENT_BILLS",
+          "FOOD_TABLE_NOT_PREPAID",
+          "FOOD_TABLE_TARGET_BUSY",
+          "FOOD_TABLE_PAYING",
+          "FOOD_TABLE_TARGET_ORDERING",
+          "FOOD_TABLE_MOVING",
           "FOOD_DISH_STOCK_SHORT",
           "FOOD_DISH_STATION_MISSING",
           "FOOD_DISH_STOCK_UNREADY",

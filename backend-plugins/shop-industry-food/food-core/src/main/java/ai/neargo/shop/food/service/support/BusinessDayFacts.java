@@ -1,4 +1,4 @@
-package ai.neargo.shop.food.service.impl;
+package ai.neargo.shop.food.service.support;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -29,9 +29,6 @@ import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
-import ai.neargo.shop.food.service.support.CheckSettlementState;
-import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
-import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Status;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -145,7 +142,7 @@ public final class BusinessDayFacts {
     }
 
     /** 结转已经两个人确认过：提的人和批的人不同，责任人、去向、原因都写了。 */
-    static boolean approvedCarry(FnbCloseException row) {
+    public static boolean approvedCarry(FnbCloseException row) {
         return "SYNC".equals(row.getKind())
                 && "CARRIED".equals(row.getStatus())
                 && row.getProposedBy() != null

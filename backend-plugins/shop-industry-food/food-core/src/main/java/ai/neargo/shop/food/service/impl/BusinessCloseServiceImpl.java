@@ -30,6 +30,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.CloseRunMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.BusinessCloseService;
+import ai.neargo.shop.food.service.support.BusinessDayFacts;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 

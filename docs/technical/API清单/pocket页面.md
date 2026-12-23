@@ -520,7 +520,7 @@
 | POST | `/biz/member-code/resolve` | POST | `/biz/member-code/resolve` |  | 会员 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## C07 查價與庫存（42 个接口，18 处要动）
+## C07 查價與庫存（43 个接口，18 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -533,6 +533,7 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sale-restriction/list` | GET | `/biz/sale-restriction/list` |  | 其他 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | GET | `/biz/x/beauty/appointment/get` | GET | `/biz/x/beauty/appointment/get` |  | 美业 | 否 |
@@ -1772,7 +1773,7 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/invoice-setup/store-settings` | PUT | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 
-## H05 收銀・掃碼（53 个接口，19 处要动）
+## H05 收銀・掃碼（54 个接口，19 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1792,6 +1793,7 @@
 | GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sale-restriction/list` | GET | `/biz/sale-restriction/list` |  | 其他 | 否 |
 | GET | `/biz/sku-identity/lookup` | GET | `/biz/sku-identity/lookup` |  | 规格与类目 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
@@ -1830,7 +1832,7 @@
 | POST | `/biz/x/food/session/waiting/list` | POST | `/biz/x/food/session/waiting/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## H05b 收銀・快速收款（53 个接口，19 处要动）
+## H05b 收銀・快速收款（54 个接口，19 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -1850,6 +1852,7 @@
 | GET | `/biz/register/holds` | GET | `/biz/register/holds` |  | 其他 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sale-restriction/list` | GET | `/biz/sale-restriction/list` |  | 其他 | 否 |
 | GET | `/biz/sku-identity/lookup` | GET | `/biz/sku-identity/lookup` |  | 规格与类目 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
@@ -1888,13 +1891,14 @@
 | POST | `/biz/x/food/session/waiting/list` | POST | `/biz/x/food/session/waiting/list` |  | 餐饮 | 否 |
 | POST | `/biz/x/food/table/list` | POST | `/biz/x/food/table/list` |  | 餐饮 | 否 |
 
-## H06 選付款方式（8 个接口）
+## H06 選付款方式（9 个接口）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sale-restriction/list` | GET | `/biz/sale-restriction/list` |  | 其他 | 否 |
 | GET | `/biz/store-order/quote/get` | GET | `/biz/store-order/quote/get` |  | 订单 | 否 |
 | POST | `/biz/register/hold-claims` | POST | `/biz/register/hold-claims` |  | 其他 | 否 |
 | POST | `/biz/register/hold-releases` | POST | `/biz/register/hold-releases` |  | 其他 | 否 |
@@ -3834,7 +3838,7 @@
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/invoice-setup/store-settings` | PUT | `/biz/invoice-setup/store-settings` |  | 发票 | 否 |
 
-## W01 商品管理（14 个接口，5 处要动）
+## W01 商品管理（15 个接口，5 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -3846,6 +3850,7 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sale-restriction/list` | GET | `/biz/sale-restriction/list` |  | 其他 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/goods/store-price` | POST | `/biz/goods/store-price（建议）` |  | 商品 | 后端缺 |
@@ -3853,7 +3858,7 @@
 | POST | `/biz/goods/toggle` | POST | `/biz/goods/toggle（建议）` |  | 商品 | 后端缺 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 
-## W02 編輯商品（18 个接口，7 处要动）
+## W02 編輯商品（23 个接口，7 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -3868,15 +3873,20 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sale-restriction/list` | GET | `/biz/sale-restriction/list` |  | 其他 | 否 |
 | GET | `/biz/spu-std` | GET | `/biz/spu-std` |  | 规格与类目 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/goods/save` | POST | `/biz/goods/save` |  | 商品 | 否 |
 | POST | `/biz/goods/submit` | POST | `/biz/goods/submit（建议）` |  | 商品 | 后端缺 |
+| POST | `/biz/sale-restriction/limit/cancel` | POST | `/biz/sale-restriction/limit/cancel` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/limit/update` | POST | `/biz/sale-restriction/limit/update` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/pause/cancel` | POST | `/biz/sale-restriction/pause/cancel` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/pause/update` | POST | `/biz/sale-restriction/pause/update` |  | 其他 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/goods/skus/pricing-policy` | PUT | `/biz/goods/skus/pricing-policy（建议）` |  | 商品 | 后端缺 |
 
-## W03 新增商品（18 个接口，7 处要动）
+## W03 新增商品（23 个接口，7 处要动）
 
 | 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
 |---|---|---|---|---|---|---|
@@ -3891,11 +3901,16 @@
 | GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
 | GET | `/biz/register/products` | GET | `/biz/register/products` |  | 商品 | 否 |
 | GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sale-restriction/list` | GET | `/biz/sale-restriction/list` |  | 其他 | 否 |
 | GET | `/biz/spu-std` | GET | `/biz/spu-std` |  | 规格与类目 | 否 |
 | GET | `/biz/store/categories` | GET | `/biz/store/categories` |  | 规格与类目 | 否 |
 | GET | `/biz/store/entitlements` | GET | `/biz/store/entitlements（建议）` |  | 权益与卡 | 后端缺 |
 | POST | `/biz/goods/save` | POST | `/biz/goods/save` |  | 商品 | 否 |
 | POST | `/biz/goods/submit` | POST | `/biz/goods/submit（建议）` |  | 商品 | 后端缺 |
+| POST | `/biz/sale-restriction/limit/cancel` | POST | `/biz/sale-restriction/limit/cancel` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/limit/update` | POST | `/biz/sale-restriction/limit/update` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/pause/cancel` | POST | `/biz/sale-restriction/pause/cancel` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/pause/update` | POST | `/biz/sale-restriction/pause/update` |  | 其他 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
 | PUT | `/biz/goods/skus/pricing-policy` | PUT | `/biz/goods/skus/pricing-policy（建议）` |  | 商品 | 后端缺 |
 
@@ -3952,6 +3967,19 @@
 | POST | `/biz/spec-dims` | POST | `/biz/spec-dims` |  | 规格与类目 | 否 |
 | POST | `/biz/spec-values` | POST | `/biz/spec-values` |  | 规格与类目 | 否 |
 | POST | `/biz/store/end-sessions` | POST | `/biz/store/end-sessions（建议）` |  | 门店 | 后端缺 |
+
+## W09 停售與限量（8 个接口）
+
+| 方法 | pocket 现调用 | 新方法 | 新路径 | 编号参数 | 模块 | 要改 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/order/delivery-tasks` | GET | `/biz/order/delivery-tasks` |  | 履约与物流 | 否 |
+| GET | `/biz/pickup/picking` | GET | `/biz/pickup/picking` |  | 履约与物流 | 否 |
+| GET | `/biz/review` | GET | `/biz/review` |  | 评价与客服 | 否 |
+| GET | `/biz/sale-restriction/list` | GET | `/biz/sale-restriction/list` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/limit/cancel` | POST | `/biz/sale-restriction/limit/cancel` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/limit/update` | POST | `/biz/sale-restriction/limit/update` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/pause/cancel` | POST | `/biz/sale-restriction/pause/cancel` |  | 其他 | 否 |
+| POST | `/biz/sale-restriction/pause/update` | POST | `/biz/sale-restriction/pause/update` |  | 其他 | 否 |
 
 ## WalletQrRoute （路由，未標頁面編號）（3 个接口）
 

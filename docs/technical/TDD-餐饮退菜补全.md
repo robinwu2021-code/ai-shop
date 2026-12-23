@@ -2,7 +2,7 @@
 
 状态：已实现（代码与自动化测试；还没验证的见 §5）
 关联需求：[餐饮系统功能清单与代码对齐](design/餐饮系统-功能清单与代码对齐.md) §6 的 T09
-创建：2026-12-22 · 最后更新：2026-12-22
+创建：2026-12-22 · 最后更新：2026-12-23
 
 ## §0 对账一 · 需求 → 设计
 
@@ -13,6 +13,8 @@
 | AC3 | 店长能驳回；驳回后菜照做、应收不变、数量放回 | `POST /biz/x/food/return/reject` |
 | AC4 | 还有退菜没定案的桌不能结账，并说明原因 | `DiningPostpayCheckout#freeze`，错误码 80109 |
 | AC5 | 厨房缺货停做，自动生成一张待批准的退菜，不重复 | `ShortageReturnConsumer` → `BusinessReturnServiceImpl#shortage` |
+| AC6 | 店员批准、撤回退菜走固定路径，编号放请求体；权限、防重键、错误码不变 | `POST /biz/x/food/return/approve`、`POST /biz/x/food/return/cancel` |
+| AC7 | 还没换地址的 Pocket 照常能批准、撤回 | `gateway/biz-legacy-paths.tsv` |
 
 **孤立项**：无。先付单的缺货退款不在这里，归清单 T10。
 
@@ -30,7 +32,7 @@
 
 ### 契约变更
 
-- **端点**：新增 `/biz/x/food/return/list`（权限 `ORDER_VIEW`）和 `/biz/x/food/return/reject`（权限 `AFTERSALE`，要 `Idempotency-Key`）。旧的申请、撤回、批准端点不变。
+- **端点**：新增 `/biz/x/food/return/list`（权限 `ORDER_VIEW`）和 `/biz/x/food/return/reject`（权限 `AFTERSALE`，要 `Idempotency-Key`）。旧的申请端点不变；撤回、批准的地址后来改了，见 §6.2。
 - **列表**：请求体 `checkNo`、`status`、`page`、`size` 都可不填；不填状态就是还没定案的。返回里的 `origin` 为 `STAFF`（店员申请）或 `SHORTAGE`（厨房缺货）。
 - **错误码与词条**：新增 `80109 FOOD_RETURN_PENDING`，`err.food.return_pending` 三语。
 - **发件箱**：`DINING_SERVICE_EVENT` 多一个下游 `food-shortage-return-v1`。
@@ -77,6 +79,8 @@
 | AC3 | `BusinessReturnServiceTest#rejectingKeepsTheDishAndReleasesItsQuantityOnce`、`#returnTheKitchenAlreadyHandledCannotBeRejected` |
 | AC4 | `DiningPostpayCheckoutTest#undecidedReturnBlocksCheckoutAndGivesTheTableBack` |
 | AC5 | `BusinessReturnServiceTest#shortageCreatesOneHandledReturnWaitingForApproval`、`#voidCausedByHandlingAReturnDoesNotCreateAnother`、`#shortageWaitsWhileAStaffRequestOnTheSameDishIsUndecided`、`#prepaidBatchesAndRemakesAreNotReturnedAutomatically`；`ShortageReturnConsumerTest` |
+| AC6 | `TradingHttpAcceptanceTest#returnCancelUsesAFixedPathAndKeepsRoleStoreScopeAndIdempotencyKey`、`#businessReturnApprovalRejectsMissingKeyWrongRoleAndForeignStoreBeforeOwner`、`FoodRolePermissionTest` |
+| AC7 | `NoIdPathAliasFilterTest#dining_return_decisions_reach_the_renamed_paths` |
 
 **没有验证**：连 MySQL 的整条链（厨房停做 → 退菜 → 批准 → 结账）；独立部署时的跨服务调用只有契约与映射代码，没有实跑。
 
@@ -90,3 +94,19 @@
 - **原因**：`FoodWebAutoConfiguration` 的 `shortageReturnConsumer`、`checkClosedSessionConsumer` 以 `ObjectMapper` 为条件，却没写要排在 Jackson 的自动配置后面。自动配置默认按类名排，于是条件不成立，也不报错。原来的测试直接构造消费者，没有走装配。
 - **改法**：以 `ObjectMapper` 为条件的十个餐饮自动配置都写明排在 `JacksonAutoConfiguration` 后面。其余九个各有自己的开关，不会因此打开。
 - **测试**：`RemoteStoreOperationServiceTest#standaloneGateway…` 用真实的自动配置顺序确认两个消费者在（改之前失败）；`FoodArchitectureTest#autoConfigurationsConditionalOnObjectMapperRunAfterJackson` 防止再漏。
+
+### 6.2 补：批准、撤回改成固定路径（12-23）
+
+按「POST、固定路径、编号放请求体」的规则，把店员批准、撤回两个地址改到 `return/` 下，与 `return/list`、`return/reject` 一致。
+
+| 动作 | 新地址 | 请求体 | 删掉的地址 |
+|---|---|---|---|
+| 批准 | `POST /biz/x/food/return/approve` | `returnNo`、`version`、`reason`、`replacementCartNo` | `POST /biz/x/food/business-returns/{returnNo}:approve` |
+| 撤回 | `POST /biz/x/food/return/cancel` | `returnNo`、`version`、`reason` | `POST /biz/x/food/business-returns/{returnNo}:cancel` |
+
+- **不变**：权限（`AFTERSALE`）、`Idempotency-Key`、错误码、返回体。没有库表改动。
+- **带编号的地址为什么能直接删**：商家端、小程序、运营端和 H5 仓库都没有调。Pocket 只有几个旧分支用过，都已并入它的 main，main 不再用。
+- **还留着的旧地址**：`POST /biz/x/food/business-return/approve`、`/business-return/cancel`（不带编号的网关别名）。Pocket 的 `RemoteDine` 在用，所以移到 `biz-legacy-paths.tsv`，转到新地址，请求体原样往下传。Pocket 换完、旧 App 升级后删这两行。
+- **存档的请求不变**：`ApproveReq` 会存库、`ApproveReq` 与 `CancelReq` 都算进防重指纹，所以对外另用 `DecideReq`、`WithdrawReq` 带编号，进服务前换回原来的两个。改名前后同一个防重键照样认得出是同一次。
+- **没改的**：同组的申请（`batches/{batchNo}/business-returns`）、查询（`business-returns/{returnNo}`、`…/approval`）、关联换菜（`:link-replacement`）仍带编号，不在这次范围。
+- **测试**：餐饮 H2 相关类 100 个、网关别名 24 个、门店准入 1 个通过。本机 MySQL 整链两条各自单独跑通过：`FoodPostpayFlowNativeIT#dishReturnedBeforeTheKitchenIsShownAsVoided`（含用旧地址重放同一个防重键）、`FoodPrepayCompletionNativeIT#returnedThenTheRestServed`；两条放在同一次里跑时，第二条在建购物车就回 10400，没走到退菜，原因没查。撤回只有接口层测试，没有整链用例。
