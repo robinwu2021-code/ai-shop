@@ -402,6 +402,11 @@
               "$ref": "#/components/schemas/Barcode"
             },
             "description": "全部在用的条码与各自的包装数量，主码在前；没有码是空列表。与 /biz/sku-identity/lookup 认得的条码一致"
+          },
+          "merchantSkuCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "商家自有货号，没填过为空；与商家商品列表、详情的同名字段相同"
           }
         }
       },
