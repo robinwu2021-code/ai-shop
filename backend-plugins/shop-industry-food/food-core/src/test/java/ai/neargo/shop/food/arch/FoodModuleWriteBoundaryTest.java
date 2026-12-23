@@ -252,7 +252,7 @@ class FoodModuleWriteBoundaryTest {
         lines.add("# 每行「类名 模块」；一个类至少两行。做完一个模块，删掉对应的行；"
                 + "FoodModuleWriteBoundaryTest 会指出哪些行已经不成立。");
         lines.add("# 模块：TABLE 桌台 · CHECK 预点单 · ENTRY 入桌 · CART 购物车 · ORDER 下单 · KITCHEN 出品"
-                + " · RETURN 改单 · CHECKOUT 结帐 · QUOTA 限量");
+                + " · RETURN 改单 · CHECKOUT 结帐");
         lines.addAll(offenders);
         return lines;
     }
@@ -272,7 +272,6 @@ class FoodModuleWriteBoundaryTest {
                 "fnb_station", "fnb_station_runtime");
         module(modules, "RETURN", "fnb_return", "fnb_return_item", "fnb_return_amendment");
         module(modules, "CHECKOUT", "fnb_settlement", "fnb_settlement_item", "fnb_charge_intent");
-        module(modules, "QUOTA", "fnb_sales_restriction", "fnb_sales_quota_claim");
         return modules;
     }
 

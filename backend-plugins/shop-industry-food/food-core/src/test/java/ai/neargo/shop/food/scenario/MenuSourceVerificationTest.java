@@ -542,9 +542,8 @@ class MenuSourceVerificationTest {
                                     ErrorCode.NOT_FOUND);
                             f.sql()
                                     .update(
-                                            "UPDATE fnb_option_group_item SET"
-                                                    + " option_item_no='CHANGED' WHERE"
-                                                    + " option_item_no='SAME0'");
+                                            "UPDATE prd_spec_value SET value_no='CHANGED'"
+                                                    + " WHERE value_no='SAME0'");
                             assertThat(service.verifyMenuResource(q).resource().resourceRef())
                                     .isEqualTo("SAME0");
                         });

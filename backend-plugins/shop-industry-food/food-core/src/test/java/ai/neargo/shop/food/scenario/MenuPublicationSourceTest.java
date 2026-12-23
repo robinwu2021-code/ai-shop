@@ -1,13 +1,16 @@
 package ai.neargo.shop.food.scenario;
 
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
+import ai.neargo.shop.food.policy.DishProfiles;
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.food.dto.DishPresentation;
 import ai.neargo.shop.food.dto.PublicationSnapshot;
 import ai.neargo.shop.food.dto.OptionGroupConfigVO;
 import ai.neargo.shop.food.dto.ModifierConfigVO;
@@ -15,7 +18,6 @@ import ai.neargo.shop.food.entity.FnbConfigRevision;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import java.math.BigDecimal;
 import java.util.Map;
-import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.dto.MenuCategoryInput;
 import ai.neargo.shop.food.dto.MenuCompositionVO;
 import ai.neargo.shop.food.dto.MenuConfigResultVO;
@@ -23,14 +25,7 @@ import ai.neargo.shop.food.dto.MenuContextInput;
 import ai.neargo.shop.food.dto.MenuItemInput;
 import ai.neargo.shop.food.dto.MenuScheduleVO;
 import ai.neargo.shop.food.dto.MenuVO;
-import ai.neargo.shop.food.entity.FnbDish;
-import ai.neargo.shop.food.entity.FnbDishOptionGroup;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
 import ai.neargo.shop.food.policy.MenuPublicationSource;
 import ai.neargo.shop.food.policy.MenuWorkingDefinitionAccess;
 import java.util.List;
@@ -46,97 +41,79 @@ class MenuPublicationSourceTest {
                 List.of(new MenuContextInput("POS","DINE_IN",null,null)));
     }
     @Test void replaceEmptyDoesNotInheritMutableGroupsAndFreezesExactDishMetadata() {
-        var working=mock(MenuWorkingDefinitionAccess.class); var dishes=mock(DishMapper.class);
-        var links=mock(DishOptionGroupMapper.class); var json=new ObjectMapper();
+        var working=mock(MenuWorkingDefinitionAccess.class); var dishes=mock(IndustryGoodsPort.class);
+        var links=mock(OptionSpecPort.class); var json=new ObjectMapper();
         when(working.capture("E","A","M",true)).thenReturn(definition("REPLACE"));
-        var dish=new FnbDish(); dish.setEntityNo("E"); dish.setGoodsNo("G"); dish.setStatus("ACTIVE");
-        dish.setDishKind("SINGLE"); dish.setPrepSeconds(15); dish.setConfigVersion(2L); dish.setVersion(3L);
-        dish.setPresentation(json.writeValueAsString(new
-                DishPresentation("Frozen",List.of(),List.of(),List.of(),List.of())));
-        dish.setMeasurementPolicy(json.writeValueAsString(new MeasurementPolicy("EA","COUNT",0,null)));
-        when(dishes.selectOne(any())).thenReturn(dish);
-        var inherited=new FnbDishOptionGroup(); inherited.setGroupNo("MUTABLE");
-        when(links.selectList(any())).thenReturn(List.of(inherited));
-        var source=new MenuPublicationSource(working,dishes,links,mock(OptionGroupMapper.class),
-                mock(BundleMapper.class),mock(RecipeMapper.class),mock(MenuChannelBindingMapper.class),json);
+        stub(dishes,"SINGLE","ACTIVE","Frozen",0);
+        when(links.linksOfGoods("E","G",true)).thenReturn(List.of(new OptionSpecPort.Link("G","MUTABLE",0)));
+        var source=new MenuPublicationSource(working,new DishProfiles(dishes,json),links,
+                mock(MenuChannelBindingMapper.class),json);
         var captured=source.capture("E","A","M",true,(kind,no) -> {
             throw new AssertionError("REPLACE empty must not select inherited group");
         });
         assertThat(captured.itemOptions().getFirst().optionGroupNos()).isEmpty();
         assertThat(captured.dishes().getFirst().presentation().displayName()).isEqualTo("Frozen");
-        dish.setPresentation("{}");
+        stub(dishes,"SINGLE","ACTIVE",null,0);
         assertThat(captured.dishes().getFirst().presentation().displayName()).isEqualTo("Frozen");
         assertThat(source.goodsNos(captured)).containsExactly("G");
         assertThat(source.skuNos(captured)).containsExactly("S");
     }
     @Test void disabledDishAndMissingInheritedPublicationFailClosed() {
-        var working=mock(MenuWorkingDefinitionAccess.class); var dishes=mock(DishMapper.class);
-        var links=mock(DishOptionGroupMapper.class); var json=new ObjectMapper();
+        var working=mock(MenuWorkingDefinitionAccess.class); var dishes=mock(IndustryGoodsPort.class);
+        var links=mock(OptionSpecPort.class); var json=new ObjectMapper();
         when(working.capture("E","A","M",false)).thenReturn(definition("INHERIT"));
-        var dish=new FnbDish(); dish.setEntityNo("E"); dish.setGoodsNo("G"); dish.setStatus("DISABLED");
-        when(dishes.selectOne(any())).thenReturn(dish);
-        var source=new MenuPublicationSource(working,dishes,links,mock(OptionGroupMapper.class),
-                mock(BundleMapper.class),mock(RecipeMapper.class),mock(MenuChannelBindingMapper.class),json);
+        stub(dishes,"SINGLE","DISABLED",null,0);
+        var source=new MenuPublicationSource(working,new DishProfiles(dishes,json),links,
+                mock(MenuChannelBindingMapper.class),json);
         assertThatThrownBy(() -> source.capture("E","A","M",false,(kind,no) -> null))
                 .isInstanceOf(BizException.class);
-        dish.setStatus("DRAFT"); dish.setDishKind("SINGLE"); dish.setPrepSeconds(0);
-        dish.setConfigVersion(0L); dish.setVersion(0L);
-        dish.setPresentation(json.writeValueAsString(new
-                DishPresentation(null,List.of(),List.of(),List.of(),List.of())));
-        dish.setMeasurementPolicy(json.writeValueAsString(new MeasurementPolicy("EA","COUNT",0,null)));
-        var inherited=new FnbDishOptionGroup(); inherited.setEntityNo("E"); inherited.setGoodsNo("G");
-        inherited.setGroupNo("GROUP"); inherited.setSortNo(0);
-        when(links.selectList(any())).thenReturn(List.of(inherited));
+        stub(dishes,"SINGLE","DRAFT",null,0);
+        when(links.linksOfGoods("E","G",false)).thenReturn(List.of(new OptionSpecPort.Link("G","GROUP",0)));
         assertThatThrownBy(() -> source.capture("E","A","M",false,(kind,no) -> null))
                 .isInstanceOf(BizException.class);
     }
-    record DishFixture(MenuPublicationSource source,FnbDish dish,ObjectMapper json) { }
-    private DishFixture dishFixture() {
-        var working=mock(MenuWorkingDefinitionAccess.class); var dishes=mock(DishMapper.class);
-        var links=mock(DishOptionGroupMapper.class); var json=new ObjectMapper();
+    private static void stub(IndustryGoodsPort dishes,String kind,String status,String name,int scale) {
+        String unit=scale==0?"\"EA\",\"mode\":\"COUNT\"":"\"KG\",\"mode\":\"WEIGHT\"";
+        String content="{\"dishKind\":\""+kind+"\",\"prepSeconds\":15,\"status\":"
+                +(status==null?"null":"\""+status+"\"")+",\"presentation\":{\"displayName\":"
+                +(name==null?"null":"\""+name+"\"")+"},\"measurementPolicy\":{\"unit\":"+unit
+                +",\"scale\":"+scale+"},\"configVersion\":2}";
+        when(dishes.profile(eq("E"),eq("FNB"),eq("G"),anyBoolean()))
+                .thenReturn(new IndustryGoodsPort.Profile("E","G",content,3));
+    }
+    private static MenuPublicationSource dish(String kind,String status,int scale) {
+        var working=mock(MenuWorkingDefinitionAccess.class); var dishes=mock(IndustryGoodsPort.class);
         when(working.capture("E","A","M",false)).thenReturn(definition("REPLACE"));
-        var dish=new FnbDish(); dish.setEntityNo("E"); dish.setGoodsNo("G"); dish.setStatus("DRAFT");
-        dish.setDishKind("SINGLE"); dish.setPrepSeconds(0); dish.setConfigVersion(0L); dish.setVersion(0L);
-        dish.setPresentation(json.writeValueAsString(new
-                DishPresentation(null,List.of(),List.of(),List.of(),List.of())));
-        dish.setMeasurementPolicy(json.writeValueAsString(new MeasurementPolicy("EA","COUNT",0,null)));
-        when(dishes.selectOne(any())).thenReturn(dish);
-        return new DishFixture(new MenuPublicationSource(working,dishes,links,mock(OptionGroupMapper.class),
-                mock(BundleMapper.class),mock(RecipeMapper.class),mock(MenuChannelBindingMapper.class),json),dish,json);
+        stub(dishes,kind,status,null,scale);
+        return new MenuPublicationSource(working,new DishProfiles(dishes,new ObjectMapper()),
+                mock(OptionSpecPort.class),mock(MenuChannelBindingMapper.class),new ObjectMapper());
     }
     @Test void nullDishStatusCannotBecomeFrozenMenuMetadata() {
-        var f=dishFixture(); f.dish().setStatus(null);
-        assertThatThrownBy(() -> f.source().capture("E","A","M",false,(kind,no) -> null))
+        var source=dish("SINGLE",null,0);
+        assertThatThrownBy(() -> source.capture("E","A","M",false,(kind,no) -> null))
                 .isInstanceOf(BizException.class);
     }
     @Test void unknownDishStatusCannotBecomeFrozenMenuMetadata() {
-        var f=dishFixture(); f.dish().setStatus("UNKNOWN");
-        assertThatThrownBy(() -> f.source().capture("E","A","M",false,(kind,no) -> null))
+        var source=dish("SINGLE","UNKNOWN",0);
+        assertThatThrownBy(() -> source.capture("E","A","M",false,(kind,no) -> null))
                 .isInstanceOf(BizException.class);
     }
     @Test void unknownDishKindCannotBecomeFrozenMenuMetadata() {
-        var f=dishFixture(); f.dish().setDishKind("UNKNOWN");
-        assertThatThrownBy(() -> f.source().capture("E","A","M",false,(kind,no) -> null))
+        var source=dish("UNKNOWN","DRAFT",0);
+        assertThatThrownBy(() -> source.capture("E","A","M",false,(kind,no) -> null))
                 .isInstanceOf(BizException.class);
     }
     @Test void unsupportedMeasurementCannotBecomeFrozenMenuMetadata() {
-        var f=dishFixture();
-        f.dish().setMeasurementPolicy(f.json().writeValueAsString(new MeasurementPolicy("KG","WEIGHT",7,null)));
-        assertThatThrownBy(() -> f.source().capture("E","A","M",false,(kind,no) -> null))
+        var source=dish("SINGLE","DRAFT",7);
+        assertThatThrownBy(() -> source.capture("E","A","M",false,(kind,no) -> null))
                 .isInstanceOf(BizException.class);
     }
     @Test void inheritedGroupRetainsExactFrozenModifierRevisionAndEmbeddedSnapshot() {
-        var working=mock(MenuWorkingDefinitionAccess.class); var dishes=mock(DishMapper.class);
-        var links=mock(DishOptionGroupMapper.class); var json=new ObjectMapper();
+        var working=mock(MenuWorkingDefinitionAccess.class); var dishes=mock(IndustryGoodsPort.class);
+        var links=mock(OptionSpecPort.class); var json=new ObjectMapper();
         when(working.capture("E","A","M",true)).thenReturn(definition("INHERIT"));
-        var dish=new FnbDish(); dish.setEntityNo("E"); dish.setGoodsNo("G"); dish.setStatus("DRAFT");
-        dish.setDishKind("SINGLE"); dish.setPrepSeconds(0); dish.setConfigVersion(0L); dish.setVersion(0L);
-        dish.setPresentation(json.writeValueAsString(new
-                DishPresentation(null,List.of(),List.of(),List.of(),List.of())));
-        dish.setMeasurementPolicy(json.writeValueAsString(new MeasurementPolicy("EA","COUNT",0,null)));
-        when(dishes.selectOne(any())).thenReturn(dish);
-        var link=new FnbDishOptionGroup(); link.setEntityNo("E"); link.setGoodsNo("G"); link.setGroupNo("GROUP");
-        link.setSortNo(0); when(links.selectList(any())).thenReturn(List.of(link));
+        stub(dishes,"SINGLE","DRAFT",null,0);
+        when(links.linksOfGoods("E","G",true)).thenReturn(List.of(new OptionSpecPort.Link("G","GROUP",0)));
         var modifier=new PublicationSnapshot(1,"MODIFIER","MOD",0,new ModifierConfigVO("MOD","ADDON",0,"DRAFT",
                 new ModifierConfigVO.Data("Original",null,null,List.of())),null,List.of(),List.of(),List.of(),null);
         var old=revision(json,"OLD","MODIFIER","MOD",PublicationDocuments.freeze(json,modifier));
@@ -146,8 +123,8 @@ class MenuPublicationSourceTest {
                 List.of(new PublicationSnapshot.Dependency("OLD","MODIFIER","MOD",1,old.getContentHash())),
                 List.of(),List.of(),null);
         var groupRow=revision(json,"GROUP-REV","OPTION_GROUP","GROUP",PublicationDocuments.freeze(json,group));
-        var source=new MenuPublicationSource(working,dishes,links,mock(OptionGroupMapper.class),
-                mock(BundleMapper.class),mock(RecipeMapper.class),mock(MenuChannelBindingMapper.class),json);
+        var source=new MenuPublicationSource(working,new DishProfiles(dishes,json),links,
+                mock(MenuChannelBindingMapper.class),json);
         var captured=source.capture("E","A","M",true,(kind,no) -> {
             assertThat(kind).isEqualTo("OPTION_GROUP"); return groupRow;
         },revision -> { assertThat(revision).isEqualTo("OLD"); return old; },List.of());

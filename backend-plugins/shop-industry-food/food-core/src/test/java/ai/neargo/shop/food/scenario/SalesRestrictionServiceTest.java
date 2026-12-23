@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.food.dto.SalesRestrictionReq;
 import ai.neargo.shop.food.dto.SalesRestrictionQuery;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.service.SalesRestrictionService;
@@ -35,18 +34,9 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
                 .withPropertyValues("test.policy.subscriber=false")
                 .withUserConfiguration(StorePolicyPublicationTest.Publication.class).run(c -> {
             var f = prepare(c); StorePolicyPublicationTest.createPolicyTables(f);
-            String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                    + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
-                    + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-            f.sql().execute("CREATE TABLE fnb_sales_restriction (" + common + "restriction_no VARCHAR(32) UNIQUE,"
-                    + "store_no VARCHAR(32),sku_no VARCHAR(32),mode VARCHAR(16),business_date DATE,quota_qty D" +
-                            "ECIMAL(18,6),"
-                    + "reserved_qty DECIMAL(18,6),consumed_qty DECIMAL(18,6),starts_at DATETIME(3),expires_at " +
-                            "DATETIME(3),"
-                    + "status VARCHAR(16),reason VARCHAR(255),order_source VARCHAR(32),fulfillment VARCHAR(32))");
+            ProductTables.create(f.sql());
             f.sql().update("INSERT INTO ind_store_policy(tenant_no,industry_code,entity_no,policy_no,store_no,timezone) VALUES('MAIN','FNB','E','P1','A','UTC')");
             var template = c.getBean(SqlSessionTemplate.class);
-            template.getConfiguration().addMapper(SalesRestrictionMapper.class);
             var fail = new AtomicBoolean();
             GoodsCatalogQueryPort goods = new GoodsCatalogQueryPort() {
                 @Override public SkuIdentityFact getSku(String e, String s, String sku) {
@@ -59,7 +49,7 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
                     throw new UnsupportedOperationException();
                 }
             };
-            var service = new SalesRestrictionServiceImpl(template.getMapper(SalesRestrictionMapper.class),
+            var service = new SalesRestrictionServiceImpl(ProductTables.quotas(template),
                     template.getMapper(StorePolicyMapper.class),
                     FoodAuditFault.failAfterInsert(c.getBean(ActionLogMapper.class), fail::get,
                             "after-restriction-audit"),
@@ -83,7 +73,7 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
                 assertThatThrownBy(() -> c.service.evaluate("E","A","S1",scope.get(0),scope.get(1)))
                         .isInstanceOf(RuntimeException.class);
             }
-            for (String table:List.of("fnb_sales_restriction","fnb_action_log","sys_idempotent")) {
+            for (String table:List.of("prd_sales_quota","fnb_action_log","sys_idempotent")) {
                 assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM "+table,Integer.class)).isZero();
             }
             var wildcard=new SalesRestrictionReq("S1","SOLD_OUT",null,null,null,null,null,null,"all",null,null);
@@ -141,7 +131,7 @@ class SalesRestrictionServiceTest extends FoodWriteGuardFixture {
             c.fail.set(true);
             assertThatThrownBy(() -> c.service.manage("E", "A", "U", req("SOLD_OUT", null, null, null), "fail"))
                     .isInstanceOf(IllegalStateException.class);
-            for (String table : List.of("fnb_sales_restriction", "fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("prd_sales_quota", "fnb_action_log", "sys_idempotent")) {
                 assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
             }
         });

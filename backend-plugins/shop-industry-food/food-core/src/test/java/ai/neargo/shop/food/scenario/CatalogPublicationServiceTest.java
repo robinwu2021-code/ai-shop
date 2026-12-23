@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.industry.StoreMenuPort;
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.DishPresentation;
@@ -44,8 +46,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupItemMapper;
 import ai.neargo.shop.food.policy.StationPublicationSource;
 import ai.neargo.shop.food.policy.MenuPublicationSource;
 import ai.neargo.shop.food.service.impl.ConfigRevisionServiceImpl;
@@ -81,13 +81,13 @@ class CatalogPublicationServiceTest {
             when(station.currentVersion(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(1L);
             var service = new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class),
                     c.getBean(ModifierMapper.class), c.getBean(ModifierComponentMapper.class),
-                    c.getBean(OptionGroupMapper.class), c.getBean(OptionGroupItemMapper.class),
+                    c.getBean(OptionSpecPort.class),
                     c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class),
                     c.getBean("foodOutboxPublisher", OutboxPublisher.class), c.getBean(ObjectMapper.class),
                     c.getBean(PlatformTransactionManager.class), goods, (e, ids) -> List.of(),
                     Clock.fixed(Instant.parse("2026-10-21T08:00:00Z"), ZoneOffset.UTC), null, null, null,
                     null, station, () -> null)
-                    .withMenuStores(org.mockito.Mockito.mock(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper.class));
+                    .withStoreMenus(mock(StoreMenuPort.class));
             var req = new PublishConfigReq(0L, OffsetDateTime.parse("2026-10-21T08:00:00Z"), null);
             var first = service.publishStation("E", "A", "ST", "actor", req, "station-publish");
             var content = service.getRevision("E", "A", first.publication().revisionNo());
@@ -189,8 +189,7 @@ class CatalogPublicationServiceTest {
         var other=channelSnapshot(original,"OTHER_MENU","OTHER_BIND",otherAccount,0);
         t.revisions().append(revision(t.json(),"OTHER_REV","MENU","OTHER_MENU",4,
                 MenuPublicationDocuments.freeze(t.json(),other)));
-        t.sql().update("INSERT INTO fnb_menu(entity_no,menu_no,status) VALUES ('E','OTHER_MENU','PUBLISHED')");
-        t.sql().update("INSERT INTO fnb_menu_store(entity_no,menu_no,store_no) VALUES ('E','OTHER_MENU','A')");
+        ProductTables.menu(t.sql(),"E","A","OTHER_MENU","PUBLISHED");
         var working=channelSnapshot(original,"MENU","BIND","ACC",1).menu();
         when(t.menus().capture(anyString(),anyString(),anyString(),anyBoolean(),any(),any(),any()))
                 .thenReturn(working);
@@ -229,23 +228,16 @@ class CatalogPublicationServiceTest {
     private void menu(boolean dependency,boolean channel,Consumer<HistoricalMenu> test) {
         new ConfigRevisionServiceTest().run((c,f) -> {
             var json=c.getBean(ObjectMapper.class); var revisions=c.getBean(ConfigRevisionMapper.class);
-            f.sql().execute("CREATE TABLE fnb_menu (id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),"
-                    +"menu_no VARCHAR(32),status VARCHAR(16),deleted INT DEFAULT 0)");
-            f.sql().execute("CREATE TABLE fnb_menu_store (id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),"
-                    +"menu_no VARCHAR(32),store_no VARCHAR(32),deleted INT DEFAULT 0)");
             f.sql().execute("CREATE TABLE fnb_menu_channel_binding (id BIGINT AUTO_INCREMENT PRIMARY KEY,"
                     +"tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),created_at DATETIME(3),"
                     +"created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),version BIGINT DEFAULT 0,"
                     +"deleted INT DEFAULT 0,binding_no VARCHAR(32),menu_no VARCHAR(32),store_no VARCHAR(32),"
                     +"provider VARCHAR(32),channel_account_ref VARCHAR(64),external_store_ref VARCHAR(64),"
                     +"status VARCHAR(16))");
-            f.sql().update("INSERT INTO fnb_menu(entity_no,menu_no,status) VALUES ('E','MENU','PUBLISHED')");
-            f.sql().update("INSERT INTO fnb_menu_store(entity_no,menu_no,store_no) VALUES ('E','MENU','A')");
+            ProductTables.menu(f.sql(),"E","A","MENU","PUBLISHED");
             var template=c.getBean(SqlSessionTemplate.class);
             if(!template.getConfiguration().hasMapper(MenuChannelBindingMapper.class))
                 template.getConfiguration().addMapper(MenuChannelBindingMapper.class);
-            if(!template.getConfiguration().hasMapper(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper.class))
-                template.getConfiguration().addMapper(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper.class);
             var deps=new ArrayList<MenuPublicationSnapshot.Dependency>();
             if(dependency) {
                 var group=new PublicationSnapshot(1,"OPTION_GROUP","GROUP",0,null,
@@ -302,13 +294,13 @@ class CatalogPublicationServiceTest {
                 }
             };
             var service=new ConfigRevisionServiceImpl(revisions,c.getBean(ModifierMapper.class),
-                    c.getBean(ModifierComponentMapper.class),c.getBean(OptionGroupMapper.class),
-                    c.getBean(OptionGroupItemMapper.class),c.getBean(ActionLogMapper.class),
+                    c.getBean(ModifierComponentMapper.class),c.getBean(OptionSpecPort.class),
+                    c.getBean(ActionLogMapper.class),
                     c.getBean(RequestIdempotencyPort.class),c.getBean("foodOutboxPublisher",OutboxPublisher.class),json,
                     c.getBean(PlatformTransactionManager.class),goods,(e,ids) -> List.of(),
                     Clock.fixed(ConfigRevisionServiceTest.NOW.toInstant(),ZoneOffset.UTC),null,null,null,menus,null,
                     () -> authority,template.getMapper(MenuChannelBindingMapper.class))
-                    .withMenuStores(template.getMapper(ai.neargo.shop.food.mapper.FoodMappers.MenuStoreMapper.class));
+                    .withStoreMenus(ProductTables.menus(template,json));
             test.accept(new HistoricalMenu(service,f.sql(),disable,json,revisions,menus));
         });
     }

@@ -31,12 +31,10 @@ class FoodProductTableGuardTest {
 
     /** F1 尚未搬走的旧表 Mapper（{@code FoodMappers} 内部接口名）。搬完一簇删一簇，清空即 F1 完成。 */
     private static final Set<String> F1_REMAINING = Set.of(
-            "BundleChoiceMapper", "BundleGroupMapper", "BundleMapper", "DishMapper", "DishOptionGroupMapper",
-            "MenuCategoryMapper", "MenuChannelBindingMapper", "MenuContextMapper", "MenuExceptionMapper",
-            "MenuItemMapper", "MenuItemOptionGroupMapper", "MenuItemSkuMapper", "MenuMapper",
-            "MenuScheduleMapper", "MenuStoreMapper", "ModifierComponentMapper", "ModifierMapper",
-            "OptionGroupItemMapper", "OptionGroupMapper", "RecipeAdjustmentMapper", "RecipeLineMapper",
-            "RecipeMapper", "SalesQuotaClaimMapper", "SalesRestrictionMapper", "SkuStationMapper");
+            "BundleChoiceMapper", "BundleGroupMapper", "BundleMapper", "MenuChannelBindingMapper",
+            "ModifierComponentMapper", "ModifierMapper",
+            "RecipeAdjustmentMapper", "RecipeLineMapper",
+            "RecipeMapper");
 
     private static final Pattern MAPPER_DECL = Pattern.compile("interface\\s+(\\w+Mapper)\\s+extends");
 

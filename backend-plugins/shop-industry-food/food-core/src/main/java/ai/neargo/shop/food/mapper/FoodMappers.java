@@ -33,36 +33,20 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
-import ai.neargo.shop.food.entity.FnbSkuStation;
-import ai.neargo.shop.food.entity.FnbSalesRestriction;
-import ai.neargo.shop.food.entity.FnbSalesQuotaClaim;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbReturnAction;
-import ai.neargo.shop.food.entity.FnbMenu;
-import ai.neargo.shop.food.entity.FnbMenuItemOptionGroup;
-import ai.neargo.shop.food.entity.FnbMenuItemSku;
-import ai.neargo.shop.food.entity.FnbMenuItem;
-import ai.neargo.shop.food.entity.FnbMenuContext;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
-import ai.neargo.shop.food.entity.FnbMenuCategory;
-import ai.neargo.shop.food.entity.FnbMenuSchedule;
-import ai.neargo.shop.food.entity.FnbMenuException;
-import ai.neargo.shop.food.entity.FnbMenuStore;
 import ai.neargo.shop.food.entity.FnbBundle;
 import ai.neargo.shop.food.entity.FnbBundleChoice;
 import ai.neargo.shop.food.entity.FnbBundleGroup;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
-import ai.neargo.shop.food.entity.FnbDish;
-import ai.neargo.shop.food.entity.FnbDishOptionGroup;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbModifier;
 import ai.neargo.shop.food.entity.FnbModifierComponent;
-import ai.neargo.shop.food.entity.FnbOptionGroup;
-import ai.neargo.shop.food.entity.FnbOptionGroupItem;
 import ai.neargo.shop.food.entity.FnbRecipe;
 import ai.neargo.shop.food.entity.FnbRecipeAdjustment;
 import ai.neargo.shop.food.entity.FnbRecipeLine;
@@ -202,58 +186,11 @@ public final class FoodMappers {
         int replaceDraftRows(@Param("entity") String entity, @Param("recipe") String recipe);
     }
 
-    public interface MenuCategoryMapper extends BaseMapper<FnbMenuCategory> {
-        @Delete("DELETE FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
 
-    public interface MenuItemMapper extends BaseMapper<FnbMenuItem> {
-        @Delete("DELETE FROM fnb_menu_item WHERE entity_no=#{entity} AND category_no IN (SELECT categor"
-                + "y_no FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu})")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
 
-    public interface MenuItemSkuMapper extends BaseMapper<FnbMenuItemSku> {
-        @Delete("DELETE FROM fnb_menu_item_sku WHERE entity_no=#{entity} AND menu_item_no IN (SELECT me"
-                + "nu_item_no FROM fnb_menu_item WHERE entity_no=#{entity} AND category_no IN (SELECT cat"
-                + "egory_no FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu}))")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
 
-        @Select("SELECT COUNT(*) FROM fnb_recipe WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND recipe_no=#{recipe} AND sku_no=#{sku} AND deleted=0 AND status IN ('DRAFT','ACTIVE')")
-        long recipeForSku(@Param("entity") String entity, @Param("store") String store,
-                @Param("recipe") String recipe, @Param("sku") String sku);
-    }
 
-    public interface MenuItemOptionGroupMapper extends BaseMapper<FnbMenuItemOptionGroup> {
-        @Delete("DELETE FROM fnb_menu_item_option_group WHERE entity_no=#{entity} AND menu_item_no IN ("
-                + "SELECT menu_item_no FROM fnb_menu_item WHERE entity_no=#{entity} AND category_no IN (S"
-                + "ELECT category_no FROM fnb_menu_category WHERE entity_no=#{entity} AND menu_no=#{menu}"
-                + "))")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
 
-        @Select("SELECT COUNT(*) FROM fnb_option_group WHERE entity_no=#{entity} AND group_no=#{group} "
-                + "AND deleted=0 AND status IN ('DRAFT','ACTIVE')")
-        long availableGroup(@Param("entity") String entity, @Param("group") String group);
-    }
-
-    public interface MenuScheduleMapper extends BaseMapper<FnbMenuSchedule> {
-        @Delete("DELETE FROM fnb_menu_schedule WHERE entity_no=#{entity} AND menu_no=#{menu}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
-    public interface MenuExceptionMapper extends BaseMapper<FnbMenuException> {
-        @Delete("DELETE FROM fnb_menu_exception WHERE entity_no=#{entity} AND menu_no=#{menu}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
-
-    public interface MenuMapper extends BaseMapper<FnbMenu> { }
-    public interface MenuStoreMapper extends BaseMapper<FnbMenuStore> {
-        /** 门店上架的、未停用的菜单号：菜单在交易库，菜单发布修订在行业库，两边各查一次（不联表）。 */
-        @Select("SELECT DISTINCT ms.menu_no FROM fnb_menu_store ms JOIN fnb_menu m ON m.entity_no=ms.entity_no "
-                + "AND m.menu_no=ms.menu_no AND m.deleted=0 AND m.status!='DISABLED' "
-                + "WHERE ms.entity_no=#{entity} AND ms.store_no=#{store} AND ms.deleted=0")
-        List<String> activeMenuNos(@Param("entity") String entity, @Param("store") String store);
-    }
 
     public interface RecipeMapper extends BaseMapper<FnbRecipe> { }
     public interface RecipeLineMapper extends BaseMapper<FnbRecipeLine> {
@@ -273,19 +210,6 @@ public final class FoodMappers {
         int replaceDraftRows(@Param("entity") String entity, @Param("sku") String sku);
     }
 
-    public interface DishOptionGroupMapper extends BaseMapper<FnbDishOptionGroup> {
-        // Only the authorized current-store working association is replaced, never another store's binding.
-        @Delete("DELETE FROM fnb_dish_option_group WHERE entity_no=#{entity} "
-                + "AND group_no=#{group} AND goods_no=#{goods}")
-        int removeDraftBinding(@Param("entity") String entity, @Param("group") String group,
-                @Param("goods") String goods);
-    }
-    public interface OptionGroupMapper extends BaseMapper<FnbOptionGroup> { }
-    public interface OptionGroupItemMapper extends BaseMapper<FnbOptionGroupItem> {
-        // Working rows are replaceable; execution/history must use complete immutable revision snapshots.
-        @Delete("DELETE FROM fnb_option_group_item WHERE entity_no=#{entity} AND group_no=#{group}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("group") String group);
-    }
     /**
      * No generic update/delete API is exposed for publication facts.
      *
@@ -331,15 +255,6 @@ public final class FoodMappers {
         // Replace only the editable composition, never a published revision or transaction fact.
         @Delete("DELETE FROM fnb_modifier_component WHERE entity_no=#{entity} AND combo_no=#{combo}")
         int replaceDraftRows(@Param("entity") String entity, @Param("combo") String combo);
-    }
-
-    public interface DishMapper extends BaseMapper<FnbDish> {
-        /** 收银机菜单快照用：本主体全部菜品的商品号（含已删除，增量要回删除标记）。 */
-        @org.apache.ibatis.annotations.Select("SELECT goods_no FROM fnb_dish WHERE tenant_no=#{tenant} AND entity_no=#{entity}"
-                + " AND (#{includeDeleted} OR deleted=0) ORDER BY goods_no")
-        java.util.List<String> snapshotGoodsNos(@org.apache.ibatis.annotations.Param("tenant") String tenant,
-                @org.apache.ibatis.annotations.Param("entity") String entity,
-                @org.apache.ibatis.annotations.Param("includeDeleted") boolean includeDeleted);
     }
 
     public interface TableTokenMapper extends IndustryTableMapper<FnbTableToken> { }
@@ -487,38 +402,12 @@ public final class FoodMappers {
                 + "AND t.area_no=#{area} AND o.ended_at IS NULL")
         long liveOccupancies(@Param("entity") String entity, @Param("store") String store, @Param("area") String area);
     }
-    public interface MenuContextMapper extends BaseMapper<FnbMenuContext> {
-        @Delete("DELETE FROM fnb_menu_context WHERE entity_no=#{entity} AND menu_no=#{menu}")
-        int replaceDraftRows(@Param("entity") String entity, @Param("menu") String menu);
-    }
-    public interface MenuChannelBindingMapper extends BaseMapper<FnbMenuChannelBinding> { }
+    public interface MenuChannelBindingMapper extends TradeTableMapper<FnbMenuChannelBinding> { }
     public interface StationMapper extends IndustryTableMapper<FnbStation> {
         @Select("SELECT id FROM ind_store_policy WHERE tenant_no='MAIN' AND entity_no=#{entity} "
                 + "AND store_no=#{store} AND industry_code='FNB' AND deleted=0 ORDER BY id FOR UPDATE")
         List<Long> lockStore(@Param("entity") String entity, @Param("store") String store);
     }
-    public interface SkuStationMapper extends BaseMapper<FnbSkuStation> {
-        @Select("SELECT * FROM fnb_sku_station WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND sku_no=#{sku} ORDER BY id FOR UPDATE")
-        List<FnbSkuStation> lockRoutes(@Param("entity") String entity, @Param("store") String store,
-                @Param("sku") String sku);
-        @Select("SELECT * FROM fnb_sku_station WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND sku_no=#{sku} ORDER BY id")
-        List<FnbSkuStation> readRoutes(@Param("entity") String entity, @Param("store") String store,
-                @Param("sku") String sku);
-        @Update("UPDATE fnb_sku_station SET route_version=#{next},deleted=#{deleted},version=version+1 "
-                + "WHERE entity_no=#{entity} AND store_no=#{store} AND sku_no=#{sku} AND id=#{id}")
-        int retainRoute(@Param("entity") String entity, @Param("store") String store,
-                @Param("sku") String sku, @Param("id") Long id, @Param("next") long next,
-                @Param("deleted") int deleted);
-        @Select("SELECT * FROM fnb_sku_station WHERE entity_no=#{entity} AND store_no=#{store} "
-                + "AND station_no=#{station} AND deleted=0 ORDER BY sku_no,task_role")
-        List<FnbSkuStation> stationRoutes(@Param("entity") String entity, @Param("store") String store,
-                @Param("station") String station);
-    }
-
-    public interface SalesRestrictionMapper extends BaseMapper<FnbSalesRestriction> { }
-    public interface SalesQuotaClaimMapper extends BaseMapper<FnbSalesQuotaClaim> { }
     public interface ReturnMapper extends TradeTableMapper<FnbReturn> {
         /** 厨房没做成时，把审批意图上先算好的停做数量清掉。 */
         @Update("UPDATE fnb_return_amendment SET command_snapshot=NULL,version=version+1 WHERE tenant_no='MAIN' "

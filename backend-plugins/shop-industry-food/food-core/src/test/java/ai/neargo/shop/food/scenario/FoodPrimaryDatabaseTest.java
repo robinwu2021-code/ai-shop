@@ -384,25 +384,6 @@ class FoodPrimaryDatabaseTest {
     }
 
     @Test
-    void validateRejectsNarrowSpecIdentityEvenWithCurrentHistory() {
-        appliedFood();
-        sql.execute(
-                "ALTER TABLE fnb_option_group_item MODIFY COLUMN spec_value_no VARCHAR(32) NULL");
-        assertThatThrownBy(
-                        () -> validator.initialize(source, FoodProperties.MigrationMode.VALIDATE))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("64 characters");
-        assertThat(
-                        sql.queryForObject(
-                                "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns"
-                                        + " WHERE table_schema=DATABASE() AND"
-                                        + " table_name='fnb_option_group_item' AND"
-                                        + " column_name='spec_value_no'",
-                                Long.class))
-                .isEqualTo(32);
-    }
-
-    @Test
     void sharingMigrationBackfillsExistingOccupancyWithoutChangingV1() {
         Flyway.configure()
                 .dataSource(source)
@@ -715,6 +696,16 @@ class FoodPrimaryDatabaseTest {
         assertThatThrownBy(
                         () -> validator.initialize(source, FoodProperties.MigrationMode.VALIDATE))
                 .hasMessageContaining("fnb_table_area.name");
+    }
+
+    @Test
+    void addOnTablesMayBeAbsentButAreStillCheckedWhenPresent() {
+        appliedFood();
+        sql.execute("DROP TABLE fnb_bundle");
+        assertThat(initialize(FoodProperties.MigrationMode.VALIDATE).validated()).isTrue();
+        sql.execute("ALTER TABLE fnb_bundle_group DROP COLUMN group_no");
+        assertThatThrownBy(() -> initialize(FoodProperties.MigrationMode.VALIDATE))
+                .hasMessageContaining("fnb_bundle_group.group_no");
     }
 
     /** F-0：三张关联旧表挂主库，唯一键在主库上查；交易句柄绑别处时那边不需要也不检查 {@code fnb_*}。 */

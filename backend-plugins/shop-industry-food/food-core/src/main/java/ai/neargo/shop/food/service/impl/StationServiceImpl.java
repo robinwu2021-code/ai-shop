@@ -15,15 +15,14 @@ import ai.neargo.shop.food.dto.StationContracts.StationRoutesVO;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
 import ai.neargo.shop.food.dto.StationContracts.UpdateStationReq;
 import ai.neargo.shop.food.entity.FnbActionLog;
-import ai.neargo.shop.food.entity.FnbSkuStation;
 import ai.neargo.shop.food.entity.FnbStation;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SkuStationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.util.Comparator;
@@ -43,23 +42,26 @@ import tools.jackson.databind.ObjectMapper;
 /** Store policy locks serialize route edits with station enablement; remote SKU facts precede local transactions. */
 public class StationServiceImpl implements StationService {
     private final StationMapper heads;
-    private final SkuStationMapper routes;
+    private final StationRoutePort routes;
     private final ActionLogMapper actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final GoodsCatalogQueryPort catalog;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
+    private final TransactionTemplate product;
 
-    public StationServiceImpl(StationMapper heads, SkuStationMapper routes, ActionLogMapper actions,
+    public StationServiceImpl(StationMapper heads, StationRoutePort routes, ActionLogMapper actions,
             RequestIdempotencyPort idem, ObjectMapper json,
-            PlatformTransactionManager manager, GoodsCatalogQueryPort catalog) {
+            PlatformTransactionManager manager, PlatformTransactionManager productManager,
+            GoodsCatalogQueryPort catalog) {
         this.heads=heads; this.routes=routes; this.actions=actions; this.idem=idem;
         this.json=json; this.catalog=catalog;
         write=new TransactionTemplate(manager);
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         read=new TransactionTemplate(manager); read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        product=new TransactionTemplate(productManager);
     }
 
     @Override public StationMutationVO createStation(String entity,String store,String actor,
@@ -127,40 +129,34 @@ public class StationServiceImpl implements StationService {
                 || !sku.equals(fact.skuNo()) || fact.goodsNo()==null || fact.goodsNo().isBlank() || fact.version()<0) {
             throw new IllegalStateException("Invalid original SKU identity");
         }
+        // 工位在行业库、路由在商品库：持有门店锁期间只有商品库在写，路由与审计同成同败
         return command(key,scope,actor,hash,OperationVO.class,() -> {
             lockStore(entity,store);
-            var old=routes.lockRoutes(entity,store,sku);
-            long current=counter(old);
-            if(current!=req.version()) conflict();
-            for(var target:req.routes()) {
-                var row=heads.selectOne(Wrappers.<FnbStation>lambdaQuery().eq(FnbStation::getEntityNo,entity)
-                        .eq(FnbStation::getStoreNo,store).eq(FnbStation::getStationNo,target.stationNo())
-                        .last("FOR UPDATE"));
-                if(row==null || !Boolean.TRUE.equals(row.getEnabled())) bad();
-            }
-            // A never-configured empty relation is a durable idempotent no-op at version zero.
-            long next=old.isEmpty() && req.routes().isEmpty()?0:current+1;
-            var desired=new HashSet<StationRouteInput>(req.routes());
-            for(var row:old) {
-                var target=new StationRouteInput(row.getStationNo(),row.getTaskRole());
-                boolean active=desired.remove(target);
-                if(routes.retainRoute(entity,store,sku,row.getId(),next,active?0:1)!=1) conflict();
-            }
-            for(var target:desired) {
-                var row=new FnbSkuStation(); row.setEntityNo(entity); row.setStoreNo(store); row.setSkuNo(sku);
-                row.setStationNo(target.stationNo()); row.setTaskRole(target.taskRole()); row.setRouteVersion(next);
-                row.setVersion(0L); routes.insert(row);
-            }
-            var after=new StationRoutesVO(sku,next,req.routes());
-            String operation=record(entity,store,actor,key,"REPLACE_STATION_ROUTES",sku,next,
-                    routeView(sku,old),after);
-            return new OperationVO(operation,"SUCCEEDED",next,sku);
+            return product.execute(tx -> replace(entity,store,fact.goodsNo(),sku,actor,req,key));
         });
+    }
+    private OperationVO replace(String entity,String store,String goods,String sku,String actor,
+            ReplaceStationRoutesReq req,String key) {
+        var old=routes.routesOfSku(entity,store,sku,true);
+        long current=counter(old);
+        if(current!=req.version()) conflict();
+        for(var target:req.routes()) {
+            var row=heads.selectOne(Wrappers.<FnbStation>lambdaQuery().eq(FnbStation::getEntityNo,entity)
+                    .eq(FnbStation::getStoreNo,store).eq(FnbStation::getStationNo,target.stationNo())
+                    .last("FOR UPDATE"));
+            if(row==null || !Boolean.TRUE.equals(row.getEnabled())) bad();
+        }
+        // A never-configured empty relation is a durable idempotent no-op at version zero.
+        long next=old.isEmpty() && req.routes().isEmpty()?0:current+1;
+        routes.replace(entity,store,goods,sku,next,req.routes().stream()
+                .map(r -> new StationRoutePort.Route(sku,r.stationNo(),r.taskRole(),next,true)).toList());
+        var after=new StationRoutesVO(sku,next,req.routes());
+        String operation=record(entity,store,actor,key,"REPLACE_STATION_ROUTES",sku,next,routeView(sku,old),after);
+        return new OperationVO(operation,"SUCCEEDED",next,sku);
     }
     @Override public StationRoutesVO getRoutes(String entity,String store,String sku) {
         queryContext(entity,store); id(sku);
-        return DataScopeContext.executeWithoutScope(() ->
-                read.execute(tx -> routeView(sku,routes.readRoutes(entity,store,sku))));
+        return routeView(sku,routes.routesOfSku(entity,store,sku,false));
     }
 
     private <T> T command(String key,String scope,String actor,String hash,Class<T> type,
@@ -189,14 +185,14 @@ public class StationServiceImpl implements StationService {
         return new StationVO(row.getStationNo(),row.getVersion(),"DRAFT",row.getStoreNo(),row.getName(),
                 row.getStationType(),Boolean.TRUE.equals(row.getEnabled()),row.getPublishedRevisionNo());
     }
-    private static long counter(List<FnbSkuStation> rows) {
-        long v=rows.stream().mapToLong(FnbSkuStation::getRouteVersion).max().orElse(0);
+    private static long counter(List<StationRoutePort.Route> rows) {
+        long v=rows.stream().mapToLong(StationRoutePort.Route::routeVersion).max().orElse(0);
         if(v<0 || v==Long.MAX_VALUE) conflict(); return v;
     }
-    private static StationRoutesVO routeView(String sku,List<FnbSkuStation> rows) {
+    private static StationRoutesVO routeView(String sku,List<StationRoutePort.Route> rows) {
         return new StationRoutesVO(sku,counter(rows),rows.stream()
-                .filter(r -> Integer.valueOf(0).equals(r.getDeleted()))
-                .map(r -> new StationRouteInput(r.getStationNo(),r.getTaskRole()))
+                .filter(StationRoutePort.Route::active)
+                .map(r -> new StationRouteInput(r.stationNo(),r.taskRole()))
                 .sorted(Comparator.comparing(StationRouteInput::taskRole).thenComparing(StationRouteInput::stationNo))
                 .toList());
     }

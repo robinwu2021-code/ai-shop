@@ -162,6 +162,17 @@ class StoreSalesCatalogIT {
         });
     }
     @Test
+    void industryMenusInTheSameTableAreNotTheRetailCatalog() {
+        runner().run(context -> {
+            sql.update("INSERT INTO prd_store_catalog(entity_no,store_no,catalog_no,catalog_version_no,version_no,"
+                    + "stage,catalog_type,status) VALUES('E','S','MENU','R9',9,'PUBLISHED','TIME','ENABLED')");
+            publish(context, 0, "2026-10-20T00:00:00Z", DEFINITION, "K");
+            assertThat(read(context, NOW)).contains("面部护理");
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM prd_store_catalog WHERE catalog_no='MENU'",
+                    Integer.class)).isOne();
+        });
+    }
+    @Test
     void missingAndForeignReferencesDoNotCreateCatalogs() {
         runner().run(context -> {
             assertThatThrownBy(() -> publish(context, 0, "2026-10-20T00:00:00Z",

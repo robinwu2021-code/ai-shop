@@ -1,11 +1,10 @@
 package ai.neargo.shop.food.policy;
 
+import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.food.dto.DishPresentation;
 import ai.neargo.shop.food.dto.DishVO;
-import ai.neargo.shop.food.dto.MeasurementPolicy;
 import ai.neargo.shop.food.dto.MenuChannelBindingVO;
 import ai.neargo.shop.food.dto.MenuItemInput;
 import ai.neargo.shop.food.dto.MenuPublicationSnapshot.Captured;
@@ -14,15 +13,8 @@ import ai.neargo.shop.food.dto.MenuPublicationSnapshot.ItemOptions;
 import ai.neargo.shop.food.dto.PublicationSnapshot;
 import ai.neargo.shop.food.dto.RecipePublicationSnapshot;
 import ai.neargo.shop.food.entity.FnbConfigRevision;
-import ai.neargo.shop.food.entity.FnbDish;
-import ai.neargo.shop.food.entity.FnbDishOptionGroup;
 import ai.neargo.shop.food.entity.FnbMenuChannelBinding;
-import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.DishOptionGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.MenuChannelBindingMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OptionGroupMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.GoodsFact;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.ArrayList;
@@ -41,14 +33,13 @@ import tools.jackson.databind.ObjectMapper;
 /** Captures local definitions and immutable dependencies; the caller obtains original Goods authority separately. */
 public final class MenuPublicationSource {
     private final MenuWorkingDefinitionAccess working;
-    private final DishMapper dishes;
-    private final DishOptionGroupMapper dishGroups;
+    private final DishProfiles dishes;
+    private final OptionSpecPort options;
     private final MenuChannelBindingMapper bindings;
     private final ObjectMapper json;
-    public MenuPublicationSource(MenuWorkingDefinitionAccess working,DishMapper dishes,DishOptionGroupMapper dishGroups,
-            OptionGroupMapper optionGroups,BundleMapper bundles,RecipeMapper recipes,
+    public MenuPublicationSource(MenuWorkingDefinitionAccess working,DishProfiles dishes,OptionSpecPort options,
             MenuChannelBindingMapper bindings,ObjectMapper json) {
-        this.working=working; this.dishes=dishes; this.dishGroups=dishGroups; this.bindings=bindings; this.json=json;
+        this.working=working; this.dishes=dishes; this.options=options; this.bindings=bindings; this.json=json;
     }
     /** Preliminary capture can omit ALL bundle dependencies until original full Goods identity has been captured. */
     public Captured capture(String entity,String store,String number,boolean lock,
@@ -76,7 +67,7 @@ public final class MenuPublicationSource {
                 .filter(i -> Boolean.TRUE.equals(i.enabled())).toList();
         if(items.isEmpty()) bad();
         var frozenDishes=new ArrayList<DishVO>(); var metadata=new TreeMap<String,DishVO>();
-        var options=new ArrayList<ItemOptions>(); var dependencies=new TreeMap<String,Dependency>();
+        var itemOptions=new ArrayList<ItemOptions>(); var dependencies=new TreeMap<String,Dependency>();
         var selectedBindings=new TreeMap<String,MenuChannelBindingVO>();
         var goods=new HashMap<String,GoodsFact>();
         if(goodsFacts!=null) for(var g:goodsFacts) {
@@ -84,32 +75,21 @@ public final class MenuPublicationSource {
                     || goods.put(g.goodsNo(),g)!=null) bad();
         }
         for(String goodsNo:items.stream().map(MenuItemInput::goodsNo).distinct().sorted().toList()) {
-            var query=Wrappers.<FnbDish>lambdaQuery().eq(FnbDish::getEntityNo,entity).eq(FnbDish::getGoodsNo,goodsNo);
-            if(lock) query.last("FOR UPDATE"); var row=dishes.selectOne(query);
-            if(row==null || !entity.equals(row.getEntityNo()) || !goodsNo.equals(row.getGoodsNo())
-                    || !("DRAFT".equals(row.getStatus()) || "ACTIVE".equals(row.getStatus()))
-                    || row.getVersion()==null || row.getVersion()<0
-                    || row.getConfigVersion()==null || row.getConfigVersion()<0 || row.getPrepSeconds()==null) bad();
-            var view=new DishVO(goodsNo,row.getDishKind(),row.getPrepSeconds(),
-                    json.readValue(row.getPresentation(),DishPresentation.class),
-                    json.readValue(row.getMeasurementPolicy(),MeasurementPolicy.class),
-                    row.getConfigVersion(),row.getVersion());
+            var row=dishes.find(entity,goodsNo,lock);
+            if(row==null || !("DRAFT".equals(row.status()) || "ACTIVE".equals(row.status()))
+                    || row.version()<0 || row.configVersion()==null || row.configVersion()<0
+                    || row.prepSeconds()==null) bad();
+            var view=row.view();
             frozenDishes.add(view); metadata.put(goodsNo,view);
         }
         for(var item:items) {
             List<String> groups=item.optionGroupNos();
             if("INHERIT".equals(item.optionMode())) {
-                var q=Wrappers.<FnbDishOptionGroup>lambdaQuery().eq(FnbDishOptionGroup::getEntityNo,entity)
-                        .eq(FnbDishOptionGroup::getGoodsNo,item.goodsNo())
-                        .orderByAsc(FnbDishOptionGroup::getSortNo,FnbDishOptionGroup::getGroupNo);
-                if(lock) q.last("FOR UPDATE");
-                var rows=dishGroups.selectList(q);
-                if(rows.stream().anyMatch(r -> !entity.equals(r.getEntityNo())
-                        || !item.goodsNo().equals(r.getGoodsNo()))) bad();
-                groups=rows.stream().map(FnbDishOptionGroup::getGroupNo).toList();
+                groups=options.linksOfGoods(entity,item.goodsNo(),lock).stream()
+                        .map(OptionSpecPort.Link::groupNo).toList();
             }
             if(groups.size()>50 || new HashSet<>(groups).size()!=groups.size()) bad();
-            options.add(new ItemOptions(item.menuItemNo(),groups));
+            itemOptions.add(new ItemOptions(item.menuItemNo(),groups));
             for(String group:groups) add(entity,store,"OPTION_GROUP",group,selected.apply("OPTION_GROUP",group),
                     selected,byRevision,dependencies,new HashSet<>());
             for(var recipe:item.skuRecipes()) {
@@ -140,8 +120,8 @@ public final class MenuPublicationSource {
                     row.getProvider(),row.getChannelAccountRef(),row.getExternalStoreRef(),
                     row.getStatus(),row.getVersion()));
         }
-        options.sort(Comparator.comparing(ItemOptions::menuItemNo));
-        var captured=new Captured(entity,store,definition,frozenDishes,options,List.copyOf(dependencies.values()),
+        itemOptions.sort(Comparator.comparing(ItemOptions::menuItemNo));
+        var captured=new Captured(entity,store,definition,frozenDishes,itemOptions,List.copyOf(dependencies.values()),
                 List.copyOf(selectedBindings.values()));
         try { MenuPublicationDocuments.validateCapturedStructure(captured); }
         catch(RuntimeException invalid) { bad(); }
