@@ -80,9 +80,10 @@ public final class AppointmentMatching {
         catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
     }
     /** 同一批服务连着试多个开始时间（可约查询）：门店规则与服务资料只读一次，占用逐个时段算。 */
-    public Search search(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested, String requestedPerson,
-            BeautyBooking.Target replacement) {
-        return new Search(scope, publicOnly, loadInputs(scope, requested), requestedPerson, replacement,
+    public Search search(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
+            List<AppointmentAssignmentReq> specified, String requestedPerson, BeautyBooking.Target replacement) {
+        return new Search(scope, publicOnly, loadInputs(scope, requested), explicit(specified), requestedPerson,
+                replacement,
                 catalog.getPublicStore(scope.storeNo()));
     }
 
@@ -91,15 +92,18 @@ public final class AppointmentMatching {
         private final Scope scope;
         private final boolean publicOnly;
         private final List<MatchItem> inputs;
+        private final List<AppointmentAssignmentReq> specified;
         private final String requestedPerson;
         private final BeautyBooking.Target replacement;
         private final PublicStoreVO store;
 
-        private Search(Scope scope, boolean publicOnly, List<MatchItem> inputs, String requestedPerson,
-                BeautyBooking.Target replacement, PublicStoreVO store) {
+        private Search(Scope scope, boolean publicOnly, List<MatchItem> inputs,
+                List<AppointmentAssignmentReq> specified, String requestedPerson, BeautyBooking.Target replacement,
+                PublicStoreVO store) {
             this.scope = scope;
             this.publicOnly = publicOnly;
             this.inputs = inputs;
+            this.specified = specified;
             this.requestedPerson = requestedPerson;
             this.replacement = replacement;
             this.store = store;
@@ -114,10 +118,17 @@ public final class AppointmentMatching {
         /** 排不出来抛 {@code CONFLICT}，没能查全抛 {@code BEAUTY_SEARCH_INCOMPLETE}，与 {@link #match} 相同。 */
         public Matched match(OffsetDateTime startAt) {
             try {
-                return allocatePlan(scope, publicOnly, inputs, List.of(), requestedPerson, startAt, replacement,
+                return allocatePlan(scope, publicOnly, inputs, specified, requestedPerson, startAt, replacement,
                         store.policyVersionNo(), store.policy().cancelRule(), false, false);
             } catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
         }
+    }
+
+    /** 按项指派：没给是空表，最多 30 条、不能重复。 */
+    private List<AppointmentAssignmentReq> explicit(List<AppointmentAssignmentReq> specified) {
+        if (specified == null) { return List.of(); }
+        if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
+        return List.copyOf(specified);
     }
 
     private static boolean onGrid(OffsetDateTime startAt) {
@@ -133,8 +144,7 @@ public final class AppointmentMatching {
             BeautyBooking.Target replacement) {
         if (requested == null || requested.isEmpty() || requested.size() > 10 || startAt == null
                 || !startAt.toInstant().isAfter(Instant.now()) || !onGrid(startAt)) { bad(); }
-        specified = specified == null ? List.of() : List.copyOf(specified);
-        if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
+        specified = explicit(specified);
         var store = catalog.getPublicStore(scope.storeNo());
         if (tooFar(startAt, store)) { bad(); }
         var inputs = loadInputs(scope, requested);
@@ -175,8 +185,7 @@ public final class AppointmentMatching {
         var selected = requestedStart == null ? firstStart(inputs, at)
                 : requestedStart.withOffsetSameInstant(ZoneOffset.UTC);
         requireStart(selected, at, store);
-        specified = specified == null ? List.of() : List.copyOf(specified);
-        if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
+        specified = explicit(specified);
         return allocateFuture(scope, inputs, specified, requestedPerson, selected, store);
     }
 
