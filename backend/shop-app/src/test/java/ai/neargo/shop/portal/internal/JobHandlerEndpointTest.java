@@ -95,6 +95,27 @@ class JobHandlerEndpointTest {
     }
 
     @Test
+    void 每轮写一行job_exec_告警靠它判断任务慢了错了停了() {
+        var log = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("job.exec");
+        var lines = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        lines.start();
+        log.addAppender(lines);
+        try {
+            var req = new JobHandlerEndpoint.RunReq("r1", "CRON", null, Map.of());
+            endpointOf(handler("demo", in -> JobResult.ok("门店 ST1 还剩 3 单").withBacklog(3))).run("demo", TOKEN, req);
+            endpointOf(handler("demo", in -> JobResult.ok("ok"))).run("demo", TOKEN, req);
+            endpointOf(handler("demo", in -> { throw new IllegalStateException("x"); })).run("demo", TOKEN, req);
+        } finally {
+            log.detachAppender(lines);
+        }
+        // 格式由 scripts/service-watch.py 解析；detail 不进日志
+        assertThat(lines.list).extracting(e -> e.getFormattedMessage().replaceAll("ms=\\d+", "ms=_")).containsExactly(
+                "job n=demo st=SUCCESS ms=_ left=3 run=r1",
+                "job n=demo st=SUCCESS ms=_ run=r1",
+                "job n=demo st=FAILED ms=_ run=r1");
+    }
+
+    @Test
     void 令牌对了才拿得到声明() {
         ResponseEntity<List<JobDeclaration>> r =
                 endpointOf(handler("demo", in -> JobResult.ok("ok"))).declarations(TOKEN);

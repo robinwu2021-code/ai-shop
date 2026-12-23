@@ -6,6 +6,7 @@
 import { toTraditional } from "@/lib/i18n/zh-tw";
 
 const REASONS: Record<string, [zh: string, en: string]> = {
+  STORE_NOT_BEAUTY: ["这家门店不是美业门店，不能使用美业功能", "This store is not a beauty store, so beauty features are not available"],
   HOLD_NOT_LIVE: ["预留的时间已失效，请重新选时间", "The held time has expired. Please choose a time again"],
   HOLD_NOT_EXPIRED: ["预留还没到期，请稍后再试", "The held time has not expired yet. Please try again later"],
   ACTUAL_OUTSIDE_BOOKING: ["还没到预约时间，不能提前开始", "It is before the booked time, so the service cannot start yet"],

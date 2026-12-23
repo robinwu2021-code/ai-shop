@@ -14,6 +14,9 @@ import java.util.Set;
  * 缺哪一处由 {@code BeautyReasonsTest} 报出来。
  */
 public final class BeautyReasons {
+    /** 当前门店不是服务业门店，用不了美业。 */
+    public static final String STORE_NOT_BEAUTY = "STORE_NOT_BEAUTY";
+
     // 预约与资源
     /** 预留已经不在了（过期或已放掉）。 */
     public static final String HOLD_NOT_LIVE = "HOLD_NOT_LIVE";

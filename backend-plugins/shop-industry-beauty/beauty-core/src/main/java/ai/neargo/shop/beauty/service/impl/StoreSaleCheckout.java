@@ -669,7 +669,12 @@ public final class StoreSaleCheckout {
     }
 
     /** 恢复任务一轮的结果：挑到几行、几行前进了、几行失败。 */
-    public record RecoveryRound(int examined, int advanced, int failed) {}
+    public record RecoveryRound(int examined, int advanced, int failed) {
+        /** 挑到了、这一轮没有前进的。 */
+        public int remaining() {
+            return examined - advanced;
+        }
+    }
 
     // ------------------------------------------------------------------ 记履约（TDD-美业接零售试算与记履约 §4.3）
 

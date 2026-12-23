@@ -1,0 +1,22 @@
+{
+  "name": "beauty",
+  "apis": {
+    "prefixes": ["/biz/x/beauty/", "/mp/x/beauty/"],
+    "minRequests": 20,
+    "systemErrors": 1,
+    "systemErrorPct": 5,
+    "slowMs": 1000,
+    "slowPct": 10,
+    "badMs": 3000,
+    "badCount": 3,
+    "rejectedPct": 30
+  },
+  "jobs": {
+    "beauty-store-sale-recovery": {"silentMin": 10, "failures": 3, "maxMs": 60000, "maxBacklog": 50},
+    "beauty-appointment-recovery": {"silentMin": 10, "failures": 3, "maxMs": 30000, "maxBacklog": 20},
+    "beauty-reception-recovery": {"silentMin": 10, "failures": 3, "maxMs": 30000, "maxBacklog": 20},
+    "beauty-service-overdue": {"silentMin": 10, "failures": 3, "maxMs": 30000},
+    "beauty-appointment-reminder": {"silentMin": 30, "failures": 3, "maxMs": 30000},
+    "beauty-trade-exception-notice": {"silentMin": 30, "failures": 3, "maxMs": 30000, "maxBacklog": 10}
+  }
+}

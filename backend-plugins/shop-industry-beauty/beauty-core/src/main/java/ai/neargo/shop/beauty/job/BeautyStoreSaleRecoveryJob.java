@@ -30,7 +30,8 @@ public final class BeautyStoreSaleRecoveryJob implements JobHandler {
             String detail = "美业门店订单送审恢复：挑到 %d，前进 %d，失败 %d；售后退款：挑到 %d，前进 %d，失败 %d"
                     .formatted(round.examined(), round.advanced(), round.failed(), refunding.examined(),
                             refunding.advanced(), refunding.failed());
-            return failed > 0 ? JobResult.failed(detail, "STORE_SALE_RECOVERY_FAILED") : JobResult.ok(detail);
+            var result = failed > 0 ? JobResult.failed(detail, "STORE_SALE_RECOVERY_FAILED") : JobResult.ok(detail);
+            return result.withBacklog(round.remaining() + refunding.remaining());
         } catch (RuntimeException failure) {
             return JobResult.failed("美业门店订单送审恢复暂缓", failure.getClass().getSimpleName());
         }
