@@ -45,6 +45,8 @@ public final class BizKey {
     public static final String OFFLINE_RECORD = "OFR";
     /** 商家自送的配送任务（{@code ord_fulfillment.fulfillment_no}，TDD-自送配送任务指派） */
     public static final String DELIVERY_TASK = "DLT";
+    /** 门店的临时停售与限量规则（{@code prd_sales_quota.restriction_no}，TDD-限量与临时停售） */
+    public static final String SALE_RESTRICTION = "SRL";
     /** 收银班次（{@code ord_cash_shift.shift_no}，TDD-班次钱箱日结上服务端） */
     public static final String CASH_SHIFT = "CSH";
     /** 钱箱流水（{@code ord_cash_entry.entry_no}） */

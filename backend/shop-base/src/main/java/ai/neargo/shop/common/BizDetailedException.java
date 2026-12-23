@@ -9,8 +9,9 @@ import java.util.Map;
 public class BizDetailedException extends BizException {
     private final transient Map<String, Object> details;
 
-    public BizDetailedException(ErrorCode code, Map<String, Object> details) {
-        super(code);
+    /** @param args 文案里的 {0}、{1} */
+    public BizDetailedException(ErrorCode code, Map<String, Object> details, Object... args) {
+        super(code, args);
         this.details = Map.copyOf(details);
     }
 

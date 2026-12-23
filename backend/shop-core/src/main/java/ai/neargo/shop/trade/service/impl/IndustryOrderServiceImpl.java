@@ -23,6 +23,7 @@ import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
@@ -140,6 +141,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private StoreOwnershipWritePort ownershipWrites;
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) { this.ownershipWrites=ownershipWrites; }
+
+    /** 临时停售与限量（TDD-限量与临时停售 §2.4）；手工构造的测试里没有 */
+    private SaleRestrictionPort saleRestrictions;
+
+    @Autowired
+    public void setSaleRestrictions(SaleRestrictionPort saleRestrictions) {
+        this.saleRestrictions = saleRestrictions;
+    }
 
     private ai.neargo.shop.trade.stock.IndustryStockOwnerRouter stockOwners;
     @Autowired(required=false)
@@ -1005,6 +1014,15 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             "price",
                             priceEvidence));
         }
+        if (saleRestrictions != null)
+            saleRestrictions.sell(
+                    SaleRestrictionPort.Sale.enforced(
+                            identity.entityNo(), identity.storeNo(), sub.getStoreOrderNo(),
+                            prepared.source().composition().stream()
+                                    .map(c -> c.unit())
+                                    .map(u -> new SaleRestrictionPort.Line(u.skuNo(),
+                                            guard.skus().get(u.skuNo()).title(), billingQuantity(u.quantity())))
+                                    .toList()));
         // Existing quote service joins this transaction: quote retain + original rows + binding
         // commit atomically.
         var retained =

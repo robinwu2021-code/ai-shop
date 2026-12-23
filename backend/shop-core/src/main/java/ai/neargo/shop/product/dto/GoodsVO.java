@@ -535,6 +535,18 @@ public record GoodsVO(String goodsNo,
                         Long costPrice,
                         String barcode,
                         String merchantSkuCode,
-                        String saleUnit) {
+                        String saleUnit,
+                        /** 本店临时停售中（TDD-限量与临时停售 §2.7）。只在商家侧带着门店时有值；商品仍在架 */
+                        Boolean salePaused,
+                        /** 本店今天的限量还剩几件，卖超了也是 0。没设限量为空；只在商家侧带着门店时有值 */
+                        Integer saleLimitLeft) {
+
+        /** 不带停售与限量的调用点 */
+        public SkuVO(String skuNo, List<String> optionValues, String spec, long price, Long originPrice, int stock,
+                     Integer nominalGram, java.util.Map<String, Long> priceByMarket, Long storePrice, Long costPrice,
+                     String barcode, String merchantSkuCode, String saleUnit) {
+            this(skuNo, optionValues, spec, price, originPrice, stock, nominalGram, priceByMarket, storePrice, costPrice,
+                    barcode, merchantSkuCode, saleUnit, null, null);
+        }
     }
 }

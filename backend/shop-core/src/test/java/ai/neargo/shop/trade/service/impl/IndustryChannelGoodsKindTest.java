@@ -11,6 +11,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.GoodsTypes;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Scope;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.Component;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.Data;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -47,6 +49,12 @@ class IndustryChannelGoodsKindTest {
     @DisplayName("★★ 服务、卡、虚拟商品、认不出种类的都拒绝")
     void everythingElseIsRefused(String type) {
         assertThatThrownBy(() -> eligibility(type)).isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @DisplayName("渠道单按组件算件数，按重量卖的算一件（TDD-限量与临时停售 §2.4）")
+    void saleLinesCountPieces() {
+        assertThat(IndustryChannelOrderCommitter.saleLines(order())).containsExactly(new SaleRestrictionPort.Line("SKU", "商品", 1));
     }
 
     private static Map<String, SkuSnapshot> eligibility(String type) {
