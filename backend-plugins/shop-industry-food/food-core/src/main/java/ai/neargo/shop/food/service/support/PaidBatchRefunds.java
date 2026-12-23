@@ -81,6 +81,9 @@ public final class PaidBatchRefunds {
         return this;
     }
 
+    /** 谁发起的退菜：顾客只能退留在自己桌的份；厨房缺货、整批没做的不分桌 */
+    public enum ReturnFrom { CUSTOMER, STAFF, SYSTEM }
+
     /** 从这一份里退几件 */
     public record Chosen(LinePortions.Portion portion, BigDecimal qty) {
         public PortionReturn returned() {
@@ -92,12 +95,12 @@ public final class PaidBatchRefunds {
      * 要退的菜里分过份的，各退哪几份；没分过的不在结果里。没指定时先挑还没结帐、没赠送的，再挑赠送的；都结过帐时只在
      * 一张结帐单里挑，几张都有就说不清该退谁的钱，要指定哪一份。只读本地的表。
      *
-     * @param ownTable 只挑没分去别桌的：顾客只能退自己这桌的
+     * @param checkNo 店员从哪张预点单发起，只挑这桌的；没带又有几桌都还有份，拒绝，不替他挑
      */
-    public List<Chosen> pick(FnbOrderBatch batch, List<Line> wanted, boolean ownTable) {
+    public List<Chosen> pick(FnbOrderBatch batch, List<Line> wanted, ReturnFrom from, String checkNo) {
         if (portions == null || !"POSTPAY".equals(batch.getPayMode())) return List.of();
         var split = portions.load(batch.getEntityNo(), List.of(batch.getBatchNo()));
-        var homes = !ownTable || split.all().isEmpty() ? Map.<String, String>of()
+        var homes = from != ReturnFrom.CUSTOMER || split.all().isEmpty() ? Map.<String, String>of()
                 : sql(() -> lines.owners(batch.getEntityNo(), batch.getBatchNo())).stream().collect(Collectors.toMap(
                         DishOwner::foodLineNo, DishOwner::homeCheckNo, (x, y) -> x));
         var result = new ArrayList<Chosen>();
@@ -113,8 +116,12 @@ public final class PaidBatchRefunds {
                 rows = rows.stream().filter(p -> p.portionNo().equals(line.portionNo())).toList();
                 if (rows.isEmpty()) throw conflict();
             }
-            if (ownTable) rows = rows.stream()
+            if (from == ReturnFrom.CUSTOMER) rows = rows.stream()
                     .filter(p -> p.checkNo().equals(homes.get(p.foodLineNo()))).toList();
+            if (checkNo != null) rows = rows.stream().filter(p -> p.checkNo().equals(checkNo)).toList();
+            else if (from == ReturnFrom.STAFF && rows.stream().filter(p -> p.free().signum() > 0)
+                    .map(LinePortions.Portion::checkNo).distinct().count() > 1)
+                throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
             result.addAll(pick(batch, rows, line.qty()));
         }
         return result;

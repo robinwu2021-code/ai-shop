@@ -50,6 +50,7 @@ import ai.neargo.shop.food.service.impl.FoodFeeSourceServiceImpl;
 import ai.neargo.shop.food.service.impl.QueueNotificationServiceImpl;
 import ai.neargo.shop.food.mapper.FoodMappers.ReservationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReservationPreorderMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.service.DiningPricingService;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
@@ -124,9 +125,10 @@ public class FoodBusinessOperationsConfiguration {
             CheckMapper checks, @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
             ObjectProvider<ManagerGrantPort> grants, ObjectProvider<GoodsCatalogQueryPort> goods,
             OrderLineMapper lines, KitchenTaskMapper tasks, KitchenEventMapper events,
-            ObjectProvider<ProductionConsumptionService> consumption, ObjectMapper json,
+            ObjectProvider<ProductionConsumptionService> consumption, TableOccupancyMapper occupancies,
+            ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
-        return new CheckGiftServiceImpl(checkout, portions, gifts, receipts, mapper, guard,
+        return new CheckGiftServiceImpl(checkout, portions, gifts, occupancies, receipts, mapper, guard,
                 new CheckSettlementState(checks).withEvents(publisher.getIfAvailable(), manager),
                 grants::getIfUnique, goods::getIfAvailable,
                 new GiftCosts(lines, tasks, events, consumption::getIfAvailable), json, Clock.systemUTC(), manager);
