@@ -487,6 +487,20 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         assertThat(handed.path("deliveryPending").asBoolean()).as(handed.toString()).isFalse();
     }
 
+    /** 厨房把这批剩下的活做完、上桌：放台前不能还有没做完的（退菜时选了继续做的也算） */
+    void finishKitchen(String batch) throws Exception {
+        for (String role : List.of("MAKE", "PACK"))
+            for (String task : sql.queryForList("SELECT t.task_no FROM " + ind("fnb_kitchen_task") + " t JOIN "
+                    + ind("fnb_order_line") + " l ON l.food_line_no=t.food_line_no WHERE l.batch_no=? AND t.task_role=?"
+                    + " AND t.status NOT IN ('SERVED','VOIDED')", String.class, batch, role)) {
+                String status = sql.queryForObject("SELECT status FROM " + ind("fnb_kitchen_task") + " WHERE task_no=?",
+                        String.class, task);
+                for (String step : "READY".equals(status) ? List.of("serve") : List.of("start", "ready", "serve"))
+                    host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task),
+                            "qty", 1, "reason", "native " + step), staff, host.key());
+            }
+    }
+
     /** 店员申请并批准退这一道，厨房停做、不再上桌 */
     JsonNode stopAndReturn(String batch, String dish) throws Exception {
         return approve(host.post("/biz/x/food/batches/" + batch + "/business-returns", Map.of("batchVersion",
