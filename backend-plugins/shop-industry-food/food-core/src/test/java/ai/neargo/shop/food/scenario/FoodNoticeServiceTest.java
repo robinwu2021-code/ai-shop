@@ -374,6 +374,13 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
             s.ingest(event("X7", type, body.formatted("F3", "REFUNDED_ELSEWHERE", "null", table, "HANDLED"), T0));
             assertThat(c.f().sql().queryForList("SELECT status FROM fnb_notice_delivery ORDER BY id", String.class))
                     .containsExactly("EXPIRED", "DONE", "EXPIRED", "CLAIMED");
+            // 转退菜又反悔：同一条异常重新打开要再响，重投不多一条；再处理时清掉的是这一次的
+            String again = body.formatted("F1", late, "null", table, "OPENED").replace("}", ",\"round\":1}");
+            assertThat(s.ingest(event("X10", type, again, T0))).isOne();
+            assertThat(s.ingest(event("X10", type, again, T0))).isZero();
+            s.ingest(event("X11", type, again.replace("OPENED", "HANDLED"), T0));
+            assertThat(c.f().sql().queryForList("SELECT status FROM fnb_notice_delivery ORDER BY id", String.class))
+                    .containsExactly("EXPIRED", "DONE", "EXPIRED", "CLAIMED", "EXPIRED");
             // 后付整单退款只有预点单号，桌也已经离开：没有桌号照样念得通
             s.ingest(event("X9", type, body.formatted("F6", "REFUNDED_ELSEWHERE", "\"GONE\"", "null", "OPENED"), T0));
             assertThat(s.claim("E", "S", "U1", "OS1")).extracting(NoticeVO::text)

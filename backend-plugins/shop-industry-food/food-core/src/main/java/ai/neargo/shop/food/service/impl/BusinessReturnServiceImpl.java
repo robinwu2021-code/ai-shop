@@ -111,6 +111,9 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     private static final String STAFF_KEY = "BR1_";
     private static final String SHORTAGE_KEY = "BRS_";
     private static final String CUSTOMER_KEY = "BRC_";
+    /** 没进厨房的整批转来的 */
+    private static final String UNCOOKED_KEY = "BRU_";
+    private static final Set<String> WITHDRAWN = Set.of("CANCELLED", "REJECTED");
     /** 付过钱的菜拆不出对应的退款、或可退额不够：厨房缺货时不自动生成，留给人处理 */
     private static final Set<ErrorCode> NOT_REFUNDABLE = Set.of(ErrorCode.FOOD_RETURN_QTY_NOT_REFUNDABLE,
             ErrorCode.FOOD_RETURN_COMPONENT_SETTLED, ErrorCode.FOOD_RETURN_REFUND_EXCEEDS);
@@ -631,11 +634,11 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     public String returnUncooked(String entity, String store, String actor, String batchNo, String exceptionNo,
             String reason) {
         outside();
-        String requestKey = STAFF_KEY
-                + FoodCommandFingerprint.hash("uncooked-return-key:v1", entity, store, exceptionNo).substring(0, 60);
         // 上一次建好退菜就断了：换个店员来重试也认它
-        var prior = read(() -> byKey(entity, store, requestKey));
-        if (prior != null) return prior.getReturnNo();
+        var prior = read(() -> uncooked(entity, store, exceptionNo));
+        if (prior.live() != null) return prior.live().getReturnNo();
+        if (exceptions != null && !exceptions.holdBack(entity, store, batchNo)) throw conflict();
+        String requestKey = prior.nextKey();
         var batch = read(() -> batch(entity, store, batchNo));
         Supplier<CreateReq> remaining = () -> read(() -> remaining(batch, reason));
         var asked = remaining.get();
@@ -646,8 +649,60 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 .orElse(null);
     }
 
+    /** @param nextKey 没有还算数的那张时，下一张用的请求键 */
+    private record Uncooked(FnbReturn live, String nextKey) { }
+
+    /** 请求键一张接一张：撤回、驳回之后再转，是新的一张。 */
+    private Uncooked uncooked(String entity, String store, String exceptionNo) {
+        String after = "";
+        while (true) {
+            String key = UNCOOKED_KEY + FoodCommandFingerprint.hash(
+                    "uncooked-return-key:v1", entity, store, exceptionNo, after).substring(0, 60);
+            var row = byKey(entity, store, key);
+            if (row == null) return new Uncooked(null, key);
+            if (!WITHDRAWN.contains(row.getStatus())) return new Uncooked(row, null);
+            after = row.getReturnNo();
+        }
+    }
+
+    @Override
+    public String uncookedReturn(String entity, String store, String exceptionNo) {
+        var live = read(() -> uncooked(entity, store, exceptionNo)).live();
+        return live == null ? null : live.getReturnNo();
+    }
+
+    @Override
+    public List<Withdrawal> withdrawals(List<String> returnNos) {
+        if (returnNos.isEmpty()) return List.of();
+        return read(() -> returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                .in(FnbReturn::getReturnNo, returnNos)
+                .in(FnbReturn::getStatus, WITHDRAWN)).stream().map(row -> {
+                    var action = actions.selectOne(Wrappers.<FnbReturnAction>lambdaQuery()
+                            .eq(FnbReturnAction::getTenantNo, "MAIN")
+                            .eq(FnbReturnAction::getEntityNo, row.getEntityNo())
+                            .eq(FnbReturnAction::getStoreNo, row.getStoreNo())
+                            .eq(FnbReturnAction::getReturnNo, row.getReturnNo())
+                            .in(FnbReturnAction::getAction, "CANCEL", "REJECT"));
+                    return new Withdrawal(row.getReturnNo(), "REJECTED".equals(row.getStatus()),
+                            action.getOperatorNo(), action.getCreatedAt().toInstant(ZoneOffset.UTC),
+                            action.getReason());
+                }).toList());
+    }
+
+    /** 转来的退菜撤回、驳回后，原来那条异常重新等店员处理。没做成的由恢复任务补。 */
+    private void reopenException(FnbReturn row) {
+        try {
+            var exception = exceptions.overdue(row.getEntityNo(), row.getStoreNo(), row.getBatchNo());
+            if (exception == null) return;
+            withdrawals(List.of(row.getReturnNo())).forEach(undone -> exceptions.reopen(exception, undone));
+        } catch (RuntimeException later) {
+            log.warn("[food] 退菜 {} 已撤回或驳回，异常还没重新打开，等恢复任务", row.getReturnNo(), later);
+        }
+    }
+
     private CreateReq remaining(FnbOrderBatch batch, String reason) {
         String entity = batch.getEntityNo(), batchNo = batch.getBatchNo();
+        if (exceptions != null && !exceptions.heldBack(entity, batch.getStoreNo(), batchNo)) throw conflict();
         if (!kitchen.getObject().withoutMakeTicket(entity, List.of(batchNo)).contains(batchNo)) throw conflict();
         var wanted = new ArrayList<Line>();
         for (var line : lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
@@ -775,6 +830,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
 
     private static String origin(String requestKey) {
         if (requestKey.startsWith(SHORTAGE_KEY)) return "SHORTAGE";
+        if (requestKey.startsWith(UNCOOKED_KEY)) return "UNCOOKED";
         return requestKey.startsWith(CUSTOMER_KEY) ? "CUSTOMER" : "STAFF";
     }
 
@@ -806,7 +862,7 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 new CancelReq(request.version(), request.reason()), key, "reject", "REJECTED", "REJECT");
     }
 
-    /** 撤回与驳回：厨房还没处理的申请作废，占住的数量放回，应收不动。{@code version} 为空表示撤现在这一版（顾客撤回）。 */
+    /** 撤回与驳回：厨房还没处理的申请作废，占住的数量放回，应收不动。没进厨房整批转来的也可以，之后异常重新打开。{@code version} 为空表示撤现在这一版（顾客撤回）。 */
     private ReturnVO withdraw(
             String entity,
             String store,
@@ -839,7 +895,14 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                 : frozen.items().stream().map(SourceItem::foodLineNo).distinct().toList();
         // 厨房处理到一半断掉的先收尾：真停做了就不能再撤
         kitchenClaims.resolve(initial);
-        return underBatchLock(
+        boolean uncooked = initial.getRequestKey() != null && initial.getRequestKey().startsWith(UNCOOKED_KEY);
+        // 从没进过厨房，「已处理」只是记着不做；其余已处理的是厨房真动过了
+        String kitchenStatus = uncooked && "HANDLED".equals(initial.getKitchenStatus()) ? "HANDLED" : "PENDING";
+        if (uncooked && exceptions != null) {
+            var exception = exceptions.overdue(entity, store, initial.getBatchNo());
+            if (exception != null) exceptions.touch(exception);
+        }
+        var withdrawn = underBatchLock(
                 entity,
                 store,
                 initial.getBatchNo(),
@@ -864,8 +927,11 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                     long expected = request.version() == null ? row.getVersion() : request.version();
                     if (expected != row.getVersion()
                             || !FnbReturn.BUSINESS_REQUESTED.equals(row.getStatus())
-                            || !"PENDING".equals(row.getKitchenStatus())
+                            || !kitchenStatus.equals(row.getKitchenStatus())
                             || row.getCoreCaseRef() != null
+                            // 批准过的（就算退款没受理）库存可能已经放回，不能再改成要做
+                            || uncooked && refundRecords != null
+                                    && refundRecords.intent(entity, store, number, true) != null
                             || !FnbReturn.NOT_REQUESTED.equals(row.getFinancialStatus())) throw conflict();
                     if (returns.update(
                                     null,
@@ -876,14 +942,21 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                                             .eq(FnbReturn::getReturnNo, number)
                                             .eq(FnbReturn::getVersion, expected)
                                             .eq(FnbReturn::getStatus, FnbReturn.BUSINESS_REQUESTED)
-                                            .eq(FnbReturn::getKitchenStatus, "PENDING")
+                                            .eq(FnbReturn::getKitchenStatus, kitchenStatus)
                                             .eq(FnbReturn::getFinancialStatus, FnbReturn.NOT_REQUESTED)
                                             .isNull(FnbReturn::getCoreCaseRef)
+                                            // 作废了就不再算停做：之后按停做放库存、算缺货都不能带上它
+                                            .set(FnbReturn::getKitchenStatus, "PENDING")
                                             .set(FnbReturn::getStatus, status)
                                             .set(FnbReturn::getVersion, expected + 1)
                                             .set(FnbReturn::getUpdatedBy, actor)
                                             .set(FnbReturn::getUpdatedAt, now()))
                             != 1) throw conflict();
+                    if (uncooked) items.update(null, Wrappers.<FnbReturnItem>lambdaUpdate()
+                            .eq(FnbReturnItem::getTenantNo, "MAIN")
+                            .eq(FnbReturnItem::getEntityNo, entity)
+                            .eq(FnbReturnItem::getReturnNo, number)
+                            .set(FnbReturnItem::getKitchenDisposition, "KEEP"));
                     var audit = new FnbReturnAction();
                     stamp(audit, actor);
                     audit.setEntityNo(entity);
@@ -914,6 +987,8 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                     return view(head(entity, store, number, false));
                 },
                 checkedDishes);
+        if (uncooked && exceptions != null) reopenException(initial);
+        return withdrawn;
     }
 
     private List<SourceItem> sourceItems(

@@ -34,6 +34,9 @@ public interface OrderExceptionService {
      */
     int recheckRefunds(int limit);
 
+    /** 恢复任务每轮调用：转成的退菜已经撤回、驳回，异常却没来得及重新打开的，补上。返回补了几条。 */
+    int reopenWithdrawn(int limit);
+
     /** 满 24 小时还没分清的直接退款，只给平台看。 */
     List<CheckingRefund> undecidedRefunds(String entity, String store);
 

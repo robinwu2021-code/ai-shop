@@ -261,7 +261,9 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     }
 
     private static String exceptionSource(JsonNode payload) {
-        return EXCEPTION + ":" + text(payload, "exceptionNo");
+        String round = text(payload, "round");
+        return EXCEPTION + ":" + text(payload, "exceptionNo")
+                + (round == null || "0".equals(round) ? "" : ":" + round);
     }
 
     /** 门店没为这件事设过规则时的默认提醒；设过又停用的照它的，不提醒。 */
