@@ -52643,6 +52643,15 @@
         "zh": ""
       },
       {
+        "name": "FoodPayPolicy",
+        "client": "ops-web",
+        "values": [
+          "PREPAY",
+          "POSTPAY"
+        ],
+        "zh": "餐饮门店收款方案：PREPAY 先付后吃，POSTPAY 先吃后付"
+      },
+      {
         "name": "FundsMode",
         "client": "ops-web",
         "values": [
