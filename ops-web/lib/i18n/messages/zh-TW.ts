@@ -264,6 +264,8 @@ export const zhTW: Messages = {
   opsActivityType: { FULL_CUT: "滿減", QTY_CUT: "滿件減", DIRECT_CUT: "直減", FLASH: "限時特價", BUY_GIFT: "買贈", COUPON: "發券", GROUP: "團購", CUTOFF: "截單預購", COMBO: "組合優惠", FISSION: "裂變" },
   opsActivityStatus: { DRAFT: "草稿", RUNNING: "進行中", PAUSED: "已暫停", ENDED: "已結束" },
   opsActivitySchedule: { ONE_OFF: "短期", ALWAYS_ON: "長期", RECURRING: "週期" },
+  // 零售訂單的一條優惠減在哪（後端 OrderVO.DiscountLine 的 kind），顯示見 lib/order-discount；會員價是行上的單品優惠
+  orderDiscountKind: { ACTIVITY: "活動", MEMBER_PRICE: "會員價", COUPON: "優惠券", MANUAL: "人工優惠", OTHER: "其他優惠" },
   platformSlotType: { SECKILL: "秒殺", FLASH: "限時特價", FULL_REDUCE: "滿減", GIFT: "買贈", NEWCOMER: "新人禮包" },
   platformSlotStatus: { DRAFT: "草稿", SCHEDULED: "待開始", RUNNING: "進行中", ENDED: "已結束" },
   slotKind: { HOME_FLOOR: "首頁樓層", BANNER: "Banner", CHANNEL: "頻道位" },

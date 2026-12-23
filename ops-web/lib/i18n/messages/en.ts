@@ -266,6 +266,7 @@ export const en: Messages = {
   opsActivityType: { FULL_CUT: "Spend & save", QTY_CUT: "Buy more, save", DIRECT_CUT: "Instant discount", FLASH: "Flash price", BUY_GIFT: "Buy & gift", COUPON: "Coupon", GROUP: "Group buy", CUTOFF: "Pre-order cutoff", COMBO: "Bundle deal", FISSION: "Referral" },
   opsActivityStatus: { DRAFT: "Draft", RUNNING: "Running", PAUSED: "Paused", ENDED: "Ended" },
   opsActivitySchedule: { ONE_OFF: "One-off", ALWAYS_ON: "Always on", RECURRING: "Recurring" },
+  orderDiscountKind: { ACTIVITY: "Promotion", MEMBER_PRICE: "Member price", COUPON: "Coupon", MANUAL: "Manual discount", OTHER: "Other discount" },
   platformSlotType: { SECKILL: "Flash sale", FLASH: "Limited-time price", FULL_REDUCE: "Spend & save", GIFT: "Buy & get", NEWCOMER: "New-customer bundle" },
   platformSlotStatus: { DRAFT: "Draft", SCHEDULED: "Scheduled", RUNNING: "Running", ENDED: "Ended" },
   slotKind: { HOME_FLOOR: "Home floor", BANNER: "Banner", CHANNEL: "Channel slot" },
