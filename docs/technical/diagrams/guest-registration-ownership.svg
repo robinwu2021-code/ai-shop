@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14">
+  <title>散客登记现在和迁移后由谁读写</title>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
+  <rect width="960" height="520" fill="#ffffff"/>
+  <g fill="#0f172a" font-size="16" font-weight="600"><text x="30" y="34">现在</text><text x="30" y="294">迁移后</text></g>
+  <path d="M30 262H930" stroke="#cbd5e1"/>
+  <g stroke="#475569" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <path d="M230 90H378"/><path d="M230 200C310 200 320 130 378 118"/><path d="M590 100H708"/>
+    <path d="M130 120V148" stroke="none" marker-end="none"/>
+    <path d="M230 350H378"/><path d="M590 350H708"/><path d="M485 380V428"/>
+  </g>
+  <g stroke="#94a3b8" fill="#f8fafc">
+    <rect x="30" y="60" width="200" height="60" rx="8" fill="#dbeafe"/>
+    <rect x="30" y="170" width="200" height="60" rx="8"/>
+    <rect x="380" y="70" width="210" height="60" rx="8" fill="#fef3c7"/>
+    <rect x="710" y="70" width="220" height="60" rx="8" fill="#fee2e2"/>
+    <rect x="30" y="320" width="200" height="60" rx="8" fill="#dbeafe"/>
+    <rect x="380" y="320" width="210" height="60" rx="8" fill="#dbeafe"/>
+    <rect x="710" y="320" width="220" height="60" rx="8" fill="#dcfce7"/>
+    <rect x="380" y="430" width="210" height="60" rx="8" fill="#fef3c7"/>
+    <rect x="30" y="430" width="200" height="60" rx="8"/>
+  </g>
+  <g text-anchor="middle" fill="#0f172a">
+    <text x="130" y="86">美业插件</text><text x="130" y="106" font-size="12" fill="#475569">登记、核验、认领、查归属</text>
+    <text x="130" y="196">零售：顾客查订单</text><text x="130" y="216" font-size="12" fill="#475569">列表、详情、付款、确认收货</text>
+    <text x="485" y="96">宿主会员包</text><text x="485" y="116" font-size="12" fill="#475569">GuestRegistrationPort</text>
+    <text x="820" y="96" font-size="13">n_member</text><text x="820" y="116" font-size="12" fill="#475569">mbr_guest_registration</text>
+    <text x="130" y="346">美业插件的接口</text><text x="130" y="366" font-size="12" fill="#475569">对外地址与返回不变</text>
+    <text x="485" y="346">美业插件的登记服务</text><text x="485" y="366" font-size="12" fill="#475569">读写都在行业事务里</text>
+    <text x="820" y="346" font-size="13">n_industry</text><text x="820" y="366" font-size="12" fill="#475569">ind_guest_registration</text>
+    <text x="485" y="456">会员：核验账号</text><text x="485" y="476" font-size="12" fill="#475569">CustomerIdentityPort</text>
+    <text x="130" y="456">零售：顾客查订单</text><text x="130" y="476" font-size="12" fill="#475569">只按账号查，不读散客登记</text>
+  </g>
+  <g fill="#475569" font-size="12">
+    <text x="304" y="82" text-anchor="middle">进程内端口</text><text x="332" y="184">每次查订单都读</text>
+    <text x="649" y="92" text-anchor="middle">跨库写</text>
+    <text x="649" y="342" text-anchor="middle">本库写</text><text x="495" y="410">认领时</text>
+  </g>
+</svg>

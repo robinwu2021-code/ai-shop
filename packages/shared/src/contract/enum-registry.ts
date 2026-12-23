@@ -72,6 +72,8 @@ export interface EnumEntry {
 }
 
 export const ENUM_REGISTRY: EnumEntry[] = [
+  { decl: "ops-web:FoodPayPolicy", dom: "store", shape: "CLASS", verdict: "OK",
+    note: "餐饮门店收款方案：先付后吃或先吃后付，与 fnb_store_policy.pay_policy 一致；商家自己设，平台只读。" },
   { decl: "ops-web:TemplateAvailability", dom: "platform", shape: "CLASS", verdict: "OK", note: "角色模板开放、关闭与归档状态。" },
   { decl: "ops-web:TemplateAudience", dom: "platform", shape: "CLASS", verdict: "OK", note: "角色模板向全部商家或名单内主体开放。" },
   { decl: "ops-web:OpsApiKeyAccess", dom: "platform", shape: "CLASS", verdict: "OK",

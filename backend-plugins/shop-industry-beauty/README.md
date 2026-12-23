@@ -53,7 +53,7 @@ mvn -o -f backend/pom.xml -pl shop-app -am -Pbeauty-standalone test -Dtest=Beaut
 结构由部署脚本建（`deploy/ume/beauty-industry-cutover`、`deploy/ume/beauty-booking-industry`）。
 
 启动时 `BeautySchemaCheck` 在行业库上按实体全部列核对美业用到的表，缺表或缺列拒绝启动。
-`bty_source_observation`、`bty_service_execution_fence`、`bty_service_execution_stock_intent` 三张表随旧结账停用：表还在，代码不再读写，启动也不核对。
+`bty_source_observation`、`bty_service_execution_fence`、`bty_service_execution_stock_intent` 三张表随旧结账停用，由美业迁移 V9 删除（[TDD](../../docs/technical/TDD-美业库表第二批.md)）。
 
 ## 验证
 

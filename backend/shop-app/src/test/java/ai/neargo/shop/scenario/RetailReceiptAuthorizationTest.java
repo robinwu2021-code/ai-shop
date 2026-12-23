@@ -7,7 +7,6 @@ import ai.neargo.shop.trade.order.service.OrderReceiptService;
 import ai.neargo.shop.trade.order.service.query.CustomerReadScope;
 import ai.neargo.shop.trade.order.service.query.OrderCustomerAccess;
 import ai.neargo.shop.trade.service.impl.OrderServiceImpl;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -39,7 +38,7 @@ class RetailReceiptAuthorizationTest {
         var order = mock(OrderServiceImpl.class, CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(order, "customerAccess", access);
         order.setReceipts(receipts);
-        when(access.currentReadScope()).thenReturn(new CustomerReadScope("BUYER-ORIGINAL", List.of()));
+        when(access.currentReadScope()).thenReturn(new CustomerReadScope("BUYER-ORIGINAL"));
         var illegal = BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         doThrow(illegal).when(receipts).confirmCurrent("OS-ORIGINAL", OrderActor.buyer("BUYER-ORIGINAL"));
         assertThatThrownBy(() -> order.confirmReceipt("OS-ORIGINAL")).isSameAs(illegal);

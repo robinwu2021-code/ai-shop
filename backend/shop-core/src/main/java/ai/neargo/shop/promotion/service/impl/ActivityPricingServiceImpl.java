@@ -78,18 +78,22 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         }
         var eval = posEvaluate(head, entity, store, userNo, currency, lines);
         if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
-        var market = eval.market(); var audience = eval.audience(); var goodsScopes = eval.goodsScopes();
-        var rules = eval.rules(); long[] weights = eval.weights(); long off = eval.off(); boolean itemOffer = eval.itemOffer();
-        String snapshot = snapshotJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
-                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
-                currency,goodsScopes.stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),rules,
-                head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),market.timeZone(),
-                entity,head.getStoreNo(),head.getQuota(),head.getBudgetMinor(),
-                audience.stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
+        long[] weights = eval.weights(); long off = eval.off(); boolean itemOffer = eval.itemOffer();
+        String snapshot = ruleSnapshot(head, eval, entity, currency);
         String version = ActivityCommandDeduplicator.hash(snapshot);
         var taken = quota.reserve(new Request(Counter.MERCHANT, tenant, activityNo, version, head.getName(), null, userNo,
                 orderNo, subOrderNo, entity, store, currency, 1, off, 0L, off, EntUsage.POS_ORDER, snapshot, true));
         return new Use(taken.usageNo(), version, weights, !itemOffer);
+    }
+
+    /** 这一刻的规则全文；它的摘要就是老模型活动的版本号，试算与占用都从这里取 */
+    private String ruleSnapshot(PmtActivity head, PosEval eval, String entity, String currency) {
+        return snapshotJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmountMinor(),
+                head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmountMinor(),head.getBenefitQty(),head.getBenefitRef(),
+                currency,eval.goodsScopes().stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),eval.rules(),
+                head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),eval.market().timeZone(),
+                entity,head.getStoreNo(),head.getQuota(),head.getBudgetMinor(),
+                eval.audience().stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
     }
 
     private static BizException posUnavailable() { return BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE); }
@@ -171,11 +175,12 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             long off = unifiedOrders.quotePos(userNo, activityNo, new CampaignPort.MerchantAmount(entity,
                     java.util.Arrays.stream(amounts).sum(), lines.stream().mapToInt(Line::quantity).sum(), store), currency);
             return off <= 0 ? null : new Offer(activityNo, head.getName(),
-                    off, amounts, true);
+                    off, amounts, true, head.getCurrentVersionNo());
         }
         var eval = posEvaluate(head, entity, store, userNo, currency, lines);
         return eval == null || eval.off() <= 0 ? null : new Offer(
-                activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer());
+                activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
+                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, entity, currency)));
     }
 
     @Override

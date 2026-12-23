@@ -41157,6 +41157,20 @@
         "module": "shop-base"
       },
       {
+        "host": "Manual",
+        "name": "AMOUNT",
+        "value": "AMOUNT",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Manual",
+        "name": "PERCENT",
+        "value": "PERCENT",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "host": "Discount",
         "name": "ACTIVITY",
         "value": "ACTIVITY",
@@ -48378,6 +48392,16 @@
         "module": "shop-base"
       },
       {
+        "name": "ActivityMode",
+        "values": [
+          "AUTO",
+          "EXPLICIT",
+          "NONE"
+        ],
+        "zh": "活动怎么选：自动带出本店进行中的、只用点名的、不用",
+        "module": "shop-base"
+      },
+      {
         "name": "Actor",
         "values": [
           "BUYER",
@@ -49634,6 +49658,15 @@
         "module": "shop-base"
       },
       {
+        "name": "Funder",
+        "values": [
+          "MERCHANT",
+          "PLATFORM"
+        ],
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "name": "FundsPath",
         "values": [
           "DIRECT",
@@ -49829,6 +49862,16 @@
           "OUTCOME_UNKNOWN"
         ],
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "name": "Kind",
+        "values": [
+          "ITEM_ACTIVITY",
+          "ORDER_ACTIVITY",
+          "COUPON"
+        ],
+        "zh": "按算的先后排列",
         "module": "shop-base"
       },
       {
@@ -52641,6 +52684,15 @@
           "multiselect"
         ],
         "zh": ""
+      },
+      {
+        "name": "FoodPayPolicy",
+        "client": "ops-web",
+        "values": [
+          "PREPAY",
+          "POSTPAY"
+        ],
+        "zh": "餐饮门店收款方案：PREPAY 先付后吃，POSTPAY 先吃后付"
       },
       {
         "name": "FundsMode",
@@ -60507,7 +60559,7 @@
       "host": "TransactedOrders",
       "name": "SQL_SCRIPT",
       "type": "String",
-      "value": "\"o.status IN ('WAIT_FULFILL','FULFILLING','COMPLETED','REFUNDED')\" + \" AND o.order_kind &lt",
+      "value": "\"o.status IN ('\" + OrdSubOrder.WAIT_FULFILL + \"','\" + OrdSubOrder.FULFILLING + \"','\" + OrdSubOrder.COMPLETED + \"','\" + OrdSubOrder.REFUNDED + \"')\" + \" AND o.order_kind &lt",
       "zh": "注解 SQL 用的同一条件，订单表别名为 o。",
       "module": "shop-core"
     },
@@ -60651,7 +60703,7 @@
       "host": "StoreOrderProjectionSql",
       "name": "SET",
       "type": "String",
-      "value": "\"UPDATE ord_store_order s SET\" + \" currency = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END,\" + \" paid_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END,\" + \" pay_deadline_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END,\" + \" payable_sealed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END,\" + \" pay_scene = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END,\" + \" receipt_provenance = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END,\" + \" offline_confirmed_by = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END,\" + \" offline_confirmed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END,\" + \" client_order_no = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END,\" + \" invoice_timing = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END,\" + \" points_integrated = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,\" + \" pay_stage = CASE\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE'\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING'\" + \" ELSE 'NONE' END ELSE 'NONE' END,\" + \" pay_state = CASE\" + \" WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'\" + \" WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'\" + \" WHEN s.status = 'REFUNDED' THEN 'REFUNDED'\" + DINE_BATCH + \" WHEN s.refunded_minor = 0 THEN 'PAID'\" + \" WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,\" + \" progress = CASE\" + \" WHEN s.order_channel = 'STORE' THEN 'NONE'\" + \" WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED'\" + \" WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW'\" + \" WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER'\" + \" WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
+      "value": "\"UPDATE ord_store_order s SET\" + \" currency = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END,\" + \" paid_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END,\" + \" pay_deadline_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END,\" + \" payable_sealed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END,\" + \" pay_scene = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END,\" + \" receipt_provenance = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END,\" + \" offline_confirmed_by = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END,\" + \" offline_confirmed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END,\" + \" client_order_no = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END,\" + \" invoice_timing = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END,\" + \" points_integrated = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,\" + \" pay_stage = CASE\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('\" + OrdOrder.WAIT_OFFLINE_PAY + \"','TO_OFF_PAY') THEN 'OFFLINE'\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('\" + OrdOrder.POINTS_PENDING + \"','TO_POINTS') THEN '\" + OrdOrder.POINTS_PENDING + \"'\" + \" ELSE 'NONE' END ELSE 'NONE' END,\" + \" pay_state = CASE\" + \" WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'\" + \" WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'\" + \" WHEN s.status = 'REFUNDED' THEN 'REFUNDED'\" + DINE_BATCH + \" WHEN s.refunded_minor = 0 THEN 'PAID'\" + \" WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,\" + \" progress = CASE\" + \" WHEN s.order_channel = 'STORE' THEN 'NONE'\" + \" WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED'\" + \" WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW'\" + \" WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER'\" + \" WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
       "zh": "编译期常量（注解里要用），所以整段写死。",
       "module": "shop-core"
     },
@@ -60805,6 +60857,14 @@
       "type": "int",
       "value": "50",
       "zh": "会在前面加「平台代客取消：」「商家取消：」的入口：给前缀留出位置",
+      "module": "shop-core"
+    },
+    {
+      "host": "InterventionLabel",
+      "name": "MAX_REMARK",
+      "type": "int",
+      "value": "35",
+      "zh": "列宽 64，减去固定文字 10 与最长的一对状态词 FULFILLING、COMPLETED 共 19",
       "module": "shop-core"
     },
     {
@@ -61067,7 +61127,7 @@
       "host": "TradeStates",
       "name": "UNPAID",
       "type": "Set<String>",
-      "value": "Set.of(\"WAIT_PAY\", \"TO_PAY\")",
+      "value": "Set.of(OrdOrder.WAIT_PAY, \"TO_PAY\")",
       "zh": "设计注释里的「待付款」写法 TO_PAY 与 WAIT_PAY 同义（T1-Q1）。",
       "module": "shop-core"
     },
@@ -61075,7 +61135,7 @@
       "host": "TradeStates",
       "name": "TO_FULFILL",
       "type": "Set<String>",
-      "value": "Set.of(\"TO_FULFILL\", \"WAIT_FULFILL\")",
+      "value": "Set.of(\"TO_FULFILL\", OrdSubOrder.WAIT_FULFILL)",
       "zh": "子单已付款待履约：短值 TO_FULFILL，旧值 WAIT_FULFILL",
       "module": "shop-core"
     },
@@ -61083,7 +61143,7 @@
       "host": "TradeStates",
       "name": "TO_OFF_PAY",
       "type": "Set<String>",
-      "value": "Set.of(\"TO_OFF_PAY\", \"WAIT_OFFLINE_PAY\")",
+      "value": "Set.of(\"TO_OFF_PAY\", OrdOrder.WAIT_OFFLINE_PAY)",
       "zh": "支付单待当面收款：短值 TO_OFF_PAY，旧值 WAIT_OFFLINE_PAY",
       "module": "shop-core"
     },
@@ -61091,7 +61151,7 @@
       "host": "TradeStates",
       "name": "TO_POINTS",
       "type": "Set<String>",
-      "value": "Set.of(\"TO_POINTS\", \"POINTS_PENDING\")",
+      "value": "Set.of(\"TO_POINTS\", OrdOrder.POINTS_PENDING)",
       "zh": "支付单积分待确认：短值 TO_POINTS，旧值 POINTS_PENDING",
       "module": "shop-core"
     },
@@ -61357,6 +61417,14 @@
       "type": "String",
       "value": "\"SYSTEM-RECON\"",
       "zh": "回查、对帐时记在 near-pay 的操作员（只校验非空，不做权限判断）",
+      "module": "shop-gateway"
+    },
+    {
+      "host": "StoreOrderCollectionReconcileJob",
+      "name": "KINDS",
+      "type": "java.util.Set<String>",
+      "value": "java.util.Set.of(\"STORE_ORDER\", \"BIZ_COLLECT\")",
+      "zh": "",
       "module": "shop-gateway"
     },
     {

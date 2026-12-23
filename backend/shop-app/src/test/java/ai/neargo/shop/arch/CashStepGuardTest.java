@@ -26,6 +26,9 @@ class CashStepGuardTest {
 
     private static final String COUPON = "shop-base/src/main/java/ai/neargo/shop/common/promotion/CouponCalculation.java";
 
+    private static final String SHARES = "shop-base/src/main/java/ai/neargo/shop/common/ProportionalShares.java";
+    private static final Pattern ALLOCATE = Pattern.compile("\\b(?:LineShares|ProportionalShares)\\.allocate\\(");
+
     /** 算价的类：一处都不许有 */
     private static final List<String> PRICING = List.of(
             CORE + "trade/service/impl/StoreOrderBenefitPricing.java",
@@ -34,6 +37,8 @@ class CashStepGuardTest {
             CORE + "trade/service/impl/PosSaleQuote.java",
             CORE + "trade/service/impl/StoreOrderServiceImpl.java",
             CORE + "trade/order/refund/policy/LineShares.java",
+            SHARES,
+            CORE + "promotion/port/OrderBenefitPortImpl.java",
             CORE + "promotion/service/impl/ActivityPricingServiceImpl.java",
             CORE + "promotion/service/impl/UnifiedOrderActivityPricingServiceImpl.java",
             CORE + "promotion/service/impl/CouponUseServiceImpl.java",
@@ -68,9 +73,9 @@ class CashStepGuardTest {
         for (String path : PRICING) {
             if (path.endsWith("LineShares.java")) continue;
             String code = code(BACKEND.resolve(path));
-            for (int at = code.indexOf("LineShares.allocate("); at >= 0; at = code.indexOf("LineShares.allocate(", at + 1)) {
+            for (var call : ALLOCATE.matcher(code).results().toList()) {
                 calls++;
-                assertThat(arguments(code, code.indexOf('(', at))).as(path + " 的分摊没带步长").isEqualTo(3);
+                assertThat(arguments(code, call.end() - 1)).as(path + " 的分摊没带步长").isEqualTo(3);
             }
         }
         assertThat(calls).as("一处分摊都没扫到，类搬走了就跟着改").isPositive();

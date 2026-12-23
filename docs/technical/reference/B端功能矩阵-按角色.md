@@ -603,7 +603,7 @@
 - `/biz/store-orders`
 - `/biz/store-orders/offline-import`
 - `/biz/store-orders/{storeOrderNo}/cancel`
-- `/biz/x/food/batch/checkout`
+- `/biz/x/food/batch/settlement/create`
 - `/biz/x/food/checks/checkout`
 
 ### `AFTERSALE`　（OWNER）

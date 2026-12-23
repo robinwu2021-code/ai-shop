@@ -21,6 +21,7 @@ import ai.neargo.shop.numbering.DocumentNumberFormatter;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.ReservedDocumentNumber;
 import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
@@ -161,16 +162,17 @@ class StoreSalePlacementTest {
         var restrictions = mock(SaleRestrictionPort.class);
         var records = mock(OfflineRecordService.class, Answers.RETURNS_DEEP_STUBS);
         var json = JsonMapper.builder().build();
+        var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS);
         orders = new StoreOrderServiceImpl(mock(OrderMapper.class), db.orders, db.items, mock(InvoiceDataFillMapper.class),
                 goods, mock(GoodsPricingPolicyPort.class), ownership, numbers, none(), db.tx,
                 mock(StoreOrderSettlementService.class));
-        Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "posActivities",
-                activities, "posFacts", db.facts, "posCoupons", coupons, "counterQuotes", db.quotes, "saleRestrictions",
+        Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "benefits",
+                benefits, "posFacts", db.facts, "counterQuotes", db.quotes, "saleRestrictions",
                 restrictions, "storeDirectory", stores, "cashSteps", STEPS)
                 .forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
         held = new PosHoldServiceImpl(holds, goods, orders, records, json);
-        counter = new CounterQuoteServiceImpl(db.quotes, goods, activities, members, coupons, orders, held, json, STEPS, db.tx, 300);
-        industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, activities, members, coupons, orders, ownership,
+        counter = new CounterQuoteServiceImpl(db.quotes, goods, benefits, members, orders, held, json, STEPS, db.tx, 300);
+        industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, benefits, members, orders, ownership,
                 json, STEPS, 300);
 
         var sequence = new AtomicLong();

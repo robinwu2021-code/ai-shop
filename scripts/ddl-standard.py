@@ -16,8 +16,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 INDUSTRY = ('fnb_', 'ind_', 'bty_', 'rsv_')
-# 没有代码用、下一批就删的表（美业任务清单 3.16），不对齐
-RETIRING = {'bty_service_execution_fence', 'bty_service_execution_stock_intent', 'bty_source_observation'}
 TARGETS = {
     'docs/technical/design/schema/ddl/06-n_industry.sql': INDUSTRY,
     'docs/technical/design/schema/retail-ddl/food-industry-tables.sql': INDUSTRY,
@@ -77,8 +75,8 @@ COLUMN_COMMENTS = {
         'identity_kind': '开单时的顾客身份类型：USER 会员、GUEST 临客', 'identity_ref': '开单时的顾客身份引用：用户号或临客号',
         'source_reception_operation_no': '开出本工单的接待操作编号', 'appointment_arrangement_revision': '开单时的预约安排版本；没有预约的为空',
         'frozen_scope': '开单时冻结的服务范围'},
-    'bty_trade_binding': {'admission_kind': '准入方式：STORE_SALE 零售门店订单；LEGACY_FUNDED、MANUAL_OFFLINE 只在旧行上'},
-    'bty_source_allocation_guard': {'admission_kind': '准入方式：STORE_SALE 零售门店订单；LEGACY_FUNDED、MANUAL_OFFLINE 只在旧行上'},
+    'bty_trade_binding': {'admission_kind': '准入方式：STORE_SALE 零售门店订单'},
+    'bty_source_allocation_guard': {'admission_kind': '准入方式：STORE_SALE 零售门店订单'},
 }
 TABLE_COMMENTS = {'fnb_kds_voice_command': '厨显语音指令', 'fnb_capacity_claim': '出餐时段的数量占用', 'fnb_service_slot': '出餐时段与可接数量'}
 # 整表补公共列：原主键改成唯一键
@@ -147,7 +145,7 @@ def table(name, inner, tail):
 
 def rewrite(sql, prefixes):
     def one(m):
-        if not m.group(2).startswith(prefixes) or m.group(2) in RETIRING:
+        if not m.group(2).startswith(prefixes):
             return m.group(0)
         inner, tail = table(m.group(2), m.group(3), m.group(4))
         return m.group(1) + inner + tail
@@ -159,7 +157,7 @@ def alter(sql, prefixes, reverse=False):
     out = []
     for m in TABLE.finditer(sql):
         name = m.group(2)
-        if not name.startswith(prefixes) or name in RETIRING:
+        if not name.startswith(prefixes):
             continue
         inner, tail = table(name, '\n'.join(map(fix_text, m.group(3).split('\n'))), fix_text(m.group(4)))
         a, b = (m.group(3), m.group(4)), (inner, tail)

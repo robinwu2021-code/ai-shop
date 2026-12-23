@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1323** 个入口：支付 128、零售 758、餐饮 277、服务业 68、库存 46、平台与通用 46。
+共 **1324** 个入口：支付 128、零售 758、餐饮 277、服务业 69、库存 46、平台与通用 46。
 
 ## 支付（128）
 
@@ -1558,7 +1558,6 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/food/batch/cancel` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOrderBatchController |
-| POST | `/biz/x/food/batch/checkout` | `@perm.canAnyBiz('biz:order:create','biz:verify') and @perm.canAnyBiz('biz:order:create','mch:pay:collect')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizSettlementController |
 | POST | `/biz/x/food/batch/confirm-packing` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningHandoverController |
 | POST | `/biz/x/food/batch/custody-receipt/list` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningHandoverController |
 | POST | `/biz/x/food/batch/get` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOrderBatchController |
@@ -1566,6 +1565,7 @@
 | POST | `/biz/x/food/batch/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningBatchQueryController |
 | POST | `/biz/x/food/batch/pickup-verification/get` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningPickupVerificationController |
 | POST | `/biz/x/food/batch/place` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOrderBatchController |
+| POST | `/biz/x/food/batch/settlement/create` | `@perm.canAnyBiz('biz:order:create','biz:verify') and @perm.canAnyBiz('biz:order:create','mch:pay:collect')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizSettlementController |
 | POST | `/biz/x/food/batch/unpaid-pickup/cancel` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizUnpaidPickupController |
 | POST | `/biz/x/food/batch/unpaid-pickup/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizUnpaidPickupController |
 | POST | `/biz/x/food/batch/verify-pickup` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningPickupVerificationController |
@@ -2090,9 +2090,9 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（68）
+## 服务业（69）
 
-网关判权：只要求登录 53、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 68。生产：未部署 68。
+网关判权：只要求登录 54、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 69。生产：未部署 69。
 
 ### x/beauty/affected-appointment（1）
 
@@ -2231,12 +2231,13 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/service-history/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceHistoryController |
 
-### x/beauty/service-submission（2）
+### x/beauty/service-submission（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/service-submission/create` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | GET | `/biz/x/beauty/service-submission/get` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
+| POST | `/biz/x/beauty/service-submission/quote` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
 
 ### x/beauty/service-task（10）
 

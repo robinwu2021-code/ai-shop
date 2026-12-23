@@ -4012,6 +4012,12 @@ components:
         - "name"
         - "status"
       additionalProperties: false
+    FoodPayPolicy:
+      type: "string"
+      enum:
+        - "PREPAY"
+        - "POSTPAY"
+      description: "餐饮门店收款方案：PREPAY 先付后吃，POSTPAY 先吃后付"
     FoodStoreCapability:
       type: "object"
       properties:
@@ -4022,10 +4028,7 @@ components:
           type: "string"
           description: "门店号"
         payPolicy:
-          type: "string"
-          enum:
-            - "PREPAY"
-            - "POSTPAY"
+          "$ref": "#/components/schemas/FoodPayPolicy"
           description: "商家自己设的收款方案，平台只读：PREPAY 先付后吃，POSTPAY 先吃后付"
         prepayDineIn:
           type: "boolean"

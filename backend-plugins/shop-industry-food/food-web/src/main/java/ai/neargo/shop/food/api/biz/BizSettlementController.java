@@ -75,7 +75,7 @@ public class BizSettlementController {
     }
 
     /** 店员后付外带按批次结帐，权限同整桌结帐。 */
-    @PostMapping("/biz/x/food/batch/checkout")
+    @PostMapping("/biz/x/food/batch/settlement/create")
     @PreAuthorize("@perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.VERIFY + "')"
             + " and @perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.PAY_COLLECT + "')")
     public DiningSettlementVO batchCheckout(@RequestBody @jakarta.validation.Valid BatchCommands.Checkout body,

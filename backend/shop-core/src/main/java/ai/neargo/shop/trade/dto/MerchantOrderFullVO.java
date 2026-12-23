@@ -17,11 +17,13 @@ import java.util.List;
  * @param invoice  顾客申请过发票才有
  * @param deliveries 每行服务做了几份，没有登记过的给空数组
  * @param paymentExceptions 多收的付款，只供显示，不算进上面的金额；没有的给空数组
+ * @param payGroup 这笔付款整体的张数与应付，可能含别的门店的订单；没有合并支付单的柜台单为空
  */
 public record MerchantOrderFullVO(OrderVO order, String currency, String remark, String storeRemark,
                                   Customer customer, Source source,
                                   List<Payment> payments, List<Operation> operations, Invoice invoice,
-                                  List<ServiceDeliveryVO> deliveries, List<PaymentExceptionVO> paymentExceptions) {
+                                  List<ServiceDeliveryVO> deliveries, List<PaymentExceptionVO> paymentExceptions,
+                                  PayGroup payGroup) {
 
     /** @param phone 口径同 OrderVO.receiver：自送 / 快递给全号，其余后四位 */
     public record Customer(String nickname, String receiverName, String phone, String salutation) {
@@ -35,7 +37,7 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
      * @param kind          ONLINE / OFFLINE
      * @param payDocumentNo 主单号（支付根）；线上单在「收款」里可用 channelTradeNo 搜到对应支付订单
      * @param confirmedBy   线下收款的确认人
-     * @param paymentMethod 实际付款工具；线上单当面收的是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，旧入口确认的为空。CARD 本身不能区分实体刷卡和线上信用卡
+     * @param paymentMethod 实际付款工具；线下收的（柜台单与线上单当面收）是 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER，线上单走旧入口确认的为空。CARD 本身不能区分实体刷卡和线上信用卡
      * @param payEntry 原始受理入口，旧单可空
      * @param refundRoute 退款路径 CASH / ORIGINAL / TERMINAL，是否可退仍以退款预览为准
      */
@@ -53,5 +55,9 @@ public record MerchantOrderFullVO(OrderVO order, String currency, String remark,
 
     public record Invoice(String requestNo, String status, String titleType, String title, String invoiceNo,
                           Long issuedAt, long amountMinor) {
+    }
+
+    /** @param amountMinor 整笔应付；{@code payments} 里的金额是这张子单的 */
+    public record PayGroup(int orderCount, long amountMinor) {
     }
 }

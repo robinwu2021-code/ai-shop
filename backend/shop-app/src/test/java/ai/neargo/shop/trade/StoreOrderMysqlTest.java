@@ -191,6 +191,7 @@ class StoreOrderMysqlTest {
     static final BuyerCmd CARRIER = new BuyerCmd("CARRIER", null, null, "3J0002", "/ABC+123", null);
 
     @Autowired PosActivityPort activities;
+    @Autowired ai.neargo.shop.spi.marketing.OrderBenefitPort benefits;
     @Autowired PosSaleMemberPort members;
     @Autowired PosActivitySaleMapper saleFacts;
     @Autowired StoreOrderService orders;
@@ -889,7 +890,7 @@ class StoreOrderMysqlTest {
                 }
             });
         }
-        return new ai.neargo.shop.trade.payment.OnlinePaymentService(
+        return new ai.neargo.shop.trade.payment.impl.OnlinePaymentServiceImpl(
                 new StaticListableBeanFactory(ports).getBeanProvider(ai.neargo.shop.spi.pay.PaymentPort.class),
                 new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.user.MerchantQueryPort.class), true);
     }
@@ -915,7 +916,7 @@ class StoreOrderMysqlTest {
                 return new RefundHandle("PRF-C7-1", status[0], null);
             }
         };
-        var online = new ai.neargo.shop.trade.payment.OnlinePaymentService(
+        var online = new ai.neargo.shop.trade.payment.impl.OnlinePaymentServiceImpl(
                 new org.springframework.beans.factory.support.StaticListableBeanFactory(java.util.Map.of("p", port))
                         .getBeanProvider(ai.neargo.shop.spi.pay.PaymentPort.class),
                 new org.springframework.beans.factory.support.StaticListableBeanFactory()
@@ -2484,7 +2485,7 @@ class StoreOrderMysqlTest {
 
     /** 把这张单的门店退款事件逐条交给退券、退名额的消费者：线上由发件箱投递，这里没起发件箱 */
     private void deliverRefunds(StoreSaleView view) {
-        var consumer = new StoreOrderBenefitReturnConsumer(subOrders, activities, coupons, (key, def) -> def, objectMapper);
+        var consumer = new StoreOrderBenefitReturnConsumer(subOrders, benefits, (key, def) -> def, objectMapper);
         jdbc.queryForList("SELECT event_no, payload FROM sys_outbox WHERE event_type='STORE_ORDER_REFUNDED' AND aggregate_id=?"
                 + " ORDER BY id", view.storeOrderNo()).forEach(row -> consumer.consumePayload(String.valueOf(row.get("event_no")),
                 view.storeOrderNo(), String.valueOf(row.get("payload"))));
@@ -5375,6 +5376,11 @@ class StoreOrderMysqlTest {
         }
         @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
+        @Bean
+        ai.neargo.shop.spi.marketing.OrderBenefitPort orderBenefits(PosActivityPort activities, FakeCoupons coupons,
+                ai.neargo.shop.common.CashSteps cashSteps) {
+            return new ai.neargo.shop.promotion.port.OrderBenefitPortImpl(activities, coupons, cashSteps);
+        }
 
         @Bean
         ai.neargo.shop.common.CashSteps cashSteps() {
@@ -5387,11 +5393,11 @@ class StoreOrderMysqlTest {
         @Bean
         ai.neargo.shop.trade.service.CounterQuoteService counterQuotes(
                 ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper quotes, GoodsQueryPort goods,
-                PosActivityPort activities, PosSaleMemberPort members, FakeCoupons coupons, StoreOrderService orders,
+                ai.neargo.shop.spi.marketing.OrderBenefitPort benefits, PosSaleMemberPort members, StoreOrderService orders,
                 PosHoldService holds, tools.jackson.databind.ObjectMapper json, ai.neargo.shop.common.CashSteps cashSteps,
                 PlatformTransactionManager tx) {
-            return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, activities, members,
-                    coupons, orders, holds, json, cashSteps, tx, 300);
+            return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, benefits, members,
+                    orders, holds, json, cashSteps, tx, 300);
         }
 
         @Bean

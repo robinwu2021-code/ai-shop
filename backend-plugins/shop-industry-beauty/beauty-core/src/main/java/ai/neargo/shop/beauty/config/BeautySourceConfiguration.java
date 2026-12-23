@@ -25,6 +25,7 @@ import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.BeautyNoticeScan;
 import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.OverrunReader;
+import ai.neargo.shop.beauty.service.impl.CheckoutBenefits;
 import ai.neargo.shop.beauty.service.impl.DayOverviewServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleBoardServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleExceptionServiceImpl;
@@ -309,7 +310,8 @@ public class BeautySourceConfiguration {
             @Qualifier("beautyReceptionClock") Clock clock,
             BeautyMappers.TradeBindingMapper bindings,
             StoreSaleCheckout storeSaleCheckout,
-            PricedCheckout pricedCheckout) {
+            PricedCheckout pricedCheckout,
+            BeautyMappers.StorePolicyMapper policies) {
         return new ServiceSubmissionServiceImpl(
                 db,
                 access,
@@ -320,7 +322,8 @@ public class BeautySourceConfiguration {
                 bindings,
                 clock,
                 storeSaleCheckout,
-                pricedCheckout);
+                pricedCheckout,
+                new CheckoutBenefits(db, policies, access));
     }
 
     /** 做过的服务项目退款或补做（TDD-美业售后与按量退）。轻量审批、素材存储只有嵌入部署有。 */

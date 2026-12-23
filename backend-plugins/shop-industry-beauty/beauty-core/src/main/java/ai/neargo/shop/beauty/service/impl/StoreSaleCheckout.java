@@ -5,6 +5,7 @@ import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO;
 import ai.neargo.shop.beauty.dto.AppointmentPaymentVO;
+import ai.neargo.shop.beauty.dto.CheckoutQuoteVO;
 import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.StoreOrderVO;
@@ -211,10 +212,21 @@ public final class StoreSaleCheckout {
             List<FrozenTask> tasks,
             @JsonInclude(JsonInclude.Include.NON_NULL) PricedCheckout.Pricing pricing,
             @JsonInclude(JsonInclude.Include.NON_NULL) SubmitServicesReq.BenefitChoice benefit,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<WorkOrderGoods.Line> goods) {
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<WorkOrderGoods.Line> goods,
+            @JsonInclude(JsonInclude.Include.NON_NULL) SubmitServicesReq.Reprice manual,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long expectedTotalMinor) {
         public Frozen {
             tasks = List.copyOf(tasks);
             goods = goods == null ? List.of() : List.copyOf(goods);
+        }
+
+        /** 不改价、不核对应收 */
+        public Frozen(int schemaVersion, String namespaceHash, String keyHash, String realm, String subjectKind,
+                String actorNo, long originalScopeRevision, long targetScopeRevision, String customerKind,
+                String memberNo, List<FrozenTask> tasks, PricedCheckout.Pricing pricing,
+                SubmitServicesReq.BenefitChoice benefit, List<WorkOrderGoods.Line> goods) {
+            this(schemaVersion, namespaceHash, keyHash, realm, subjectKind, actorNo, originalScopeRevision,
+                    targetScopeRevision, customerKind, memberNo, tasks, pricing, benefit, goods, null, null);
         }
 
         public List<String> taskNos() {
@@ -243,16 +255,18 @@ public final class StoreSaleCheckout {
      * 事务 1 的最后一步（调用者的行业库事务内）：写送审行，{@code status=BOUND}、交易进度 {@code PLACING}。
      *
      * @param goods 一起出账的商品；没有为空表
-     * @param benefit 选的活动与券；没选为 null
+     * @param source 顾客、选的活动与券、改价和顾客看过的应收
      * @param pricing 走试算的来源；按门店现价建单的为 null
      * @param quote 改价后带来的试算单；没带为 null，建单前自己试算
      */
     BtyServiceSubmission accept(SubmissionContext ctx, List<FrozenTask> selected, List<WorkOrderGoods.Line> goods,
-            CounterCustomerRef customer, SubmitServicesReq.BenefitChoice benefit, PricedCheckout.Pricing pricing,
+            SubmitServicesReq.SourceSelection source, PricedCheckout.Pricing pricing,
             PricingCheckoutPort.QuoteVO quote) {
+        var customer = source.counterCustomer();
         var frozen = new Frozen(SCHEMA_VERSION, ctx.namespaceHash(), ctx.keyHash(), ctx.realm(), ctx.subjectKind(),
                 ctx.actorNo(), ctx.originalScopeRevision(), ctx.targetScopeRevision(), customer.kind(),
-                customer.memberNo(), selected, pricing, benefit, goods);
+                customer.memberNo(), selected, pricing, source.benefit(), goods, source.manual(),
+                source.expectedTotalMinor());
         var row = new BtyServiceSubmission();
         row.setEntityNo(ctx.entityNo());
         row.setStoreNo(ctx.storeNo());
@@ -914,7 +928,7 @@ public final class StoreSaleCheckout {
         var order = row.getStoreOrderNo() == null ? null : retail.get(row.getStoreOrderNo());
         return new AppointmentPaymentVO(row.getStoreOrderNo(), row.getTradeState(),
                 order == null ? null : order.currency(), order == null ? null : order.totalMinor(),
-                order == null ? row.getTradePaidMinor() : Long.valueOf(order.paidMinor()));
+                order == null ? row.getTradePaidAmount() : Long.valueOf(order.paidMinor()));
     }
 
     private static boolean cancelled(IndustryStoreOrderPort.View view) {
@@ -1182,7 +1196,7 @@ public final class StoreSaleCheckout {
     }
 
     /** 没有优惠的不带这一项 */
-    private static Long discount(IndustryStoreOrderPort.View order) {
+    static Long discount(IndustryStoreOrderPort.View order) {
         return order.discountMinor() == null || order.discountMinor() == 0 ? null : order.discountMinor();
     }
 
@@ -1244,27 +1258,59 @@ public final class StoreSaleCheckout {
 
     /** 规则 1、2：一次送审一张单；服务按 SKU 合并成行，随单买的商品接在后面，都是门店价 × 数量。 */
     private IndustryStoreOrderPort.CreateCommand createCommand(BtyServiceSubmission row, Frozen frozen, String actor) {
-        String entity = row.getEntityNo(), store = row.getStoreNo();
+        var services = new ArrayList<ServiceLine>();
+        lines(frozen).forEach((ref, selected) -> services.add(new ServiceLine(ref, selected.getFirst().skuNo(),
+                quantity(selected).intValueExact())));
+        return command(row.getEntityNo(), row.getStoreNo(), actor, row.getSubmissionNo(), services, frozen.goods(),
+                frozen.memberNo(), benefit(frozen.benefit(), frozen.manual(), frozen.expectedTotalMinor()));
+    }
+
+    /** 订单里的一行服务：同一个 SKU 的任务合并。 */
+    private record ServiceLine(String ref, String skuNo, int quantity) {}
+
+    /**
+     * 收款前试算：同样的行、同样的选择此刻会算成多少。只读，不写送审、不占优惠；选的用不上与建单一样整笔拒绝。必须在事务外调用。
+     *
+     * @param quantities 选中的服务：SKU → 份数
+     */
+    public CheckoutQuoteVO quote(String entity, String store, String actor, String workOrderNo,
+            Map<String, Integer> quantities, List<WorkOrderGoods.Line> goods, SubmitServicesReq.SourceSelection source,
+            boolean benefitEnabled) {
+        var services = quantities.entrySet().stream().map(e -> new ServiceLine(e.getKey(), e.getKey(), e.getValue()))
+                .toList();
+        var command = command(entity, store, actor, workOrderNo, services, goods, source.counterCustomer().memberNo(),
+                benefit(source.benefit(), source.manual(), null));
+        var priced = storeOrders.getObject().quote(command);
+        return new CheckoutQuoteVO(command.currency(), priced.goodsMinor(), priced.totalMinor(), priced.discounts(),
+                benefitEnabled);
+    }
+
+    /** 什么都没选、也不核对应收的为 null：走零售原来的建单。 */
+    private static IndustryStoreOrderPort.Benefit benefit(SubmitServicesReq.BenefitChoice chosen,
+            SubmitServicesReq.Reprice manual, Long expectedTotalMinor) {
+        if (chosen == null && manual == null && expectedTotalMinor == null) return null;
+        return new IndustryStoreOrderPort.Benefit(
+                chosen == null ? IndustryStoreOrderPort.Benefit.NONE : chosen.activityMode(),
+                chosen == null ? null : chosen.activityNos(), chosen == null ? null : chosen.couponNo(),
+                expectedTotalMinor, manual == null ? null : manual.toRetail());
+    }
+
+    private IndustryStoreOrderPort.CreateCommand command(String entity, String store, String actor, String orderRef,
+            List<ServiceLine> services, List<WorkOrderGoods.Line> goods, String memberNo,
+            IndustryStoreOrderPort.Benefit benefit) {
         var lines = new ArrayList<IndustryStoreOrderPort.Line>();
-        lines(frozen).forEach((ref, selected) -> {
-            String sku = selected.getFirst().skuNo();
-            int quantity = quantity(selected).intValueExact();
-            long price = prices.price(entity, store, sku).minor();
-            lines.add(new IndustryStoreOrderPort.Line(ref, sku, null, quantity,
-                    Math.multiplyExact(price, (long) quantity)));
-        });
-        for (var item : frozen.goods()) {
+        for (var service : services) {
+            long price = prices.price(entity, store, service.skuNo()).minor();
+            lines.add(new IndustryStoreOrderPort.Line(service.ref(), service.skuNo(), null, service.quantity(),
+                    Math.multiplyExact(price, (long) service.quantity())));
+        }
+        for (var item : goods) {
             long price = prices.goods(entity, store, item.skuNo()).minor();
             lines.add(new IndustryStoreOrderPort.Line(item.lineRef(), item.skuNo(), null, item.quantity(),
                     Math.multiplyExact(price, (long) item.quantity())));
         }
-        var chosen = frozen.benefit();
-        // 应收没有预先冻结（美业送审时不报价），不带核对金额；算出来多少看返回的门店订单
-        var benefit = chosen == null ? null : new IndustryStoreOrderPort.Benefit(chosen.activityMode(),
-                chosen.activityNos(), chosen.couponNo(), null);
-        return new IndustryStoreOrderPort.CreateCommand(entity, store, actor, CALLER, FULFILLMENT,
-                row.getSubmissionNo(), row.getSubmissionNo(), prices.currency(entity), lines, 0, frozen.memberNo(),
-                null, benefit);
+        return new IndustryStoreOrderPort.CreateCommand(entity, store, actor, CALLER, FULFILLMENT, orderRef, orderRef,
+                prices.currency(entity), lines, 0, memberNo, null, benefit);
     }
 
     /**
