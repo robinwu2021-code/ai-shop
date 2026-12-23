@@ -3,20 +3,25 @@
 
 全部从代码推出来，不手写：
   · ops-web/lib/nav.ts                    菜单（主菜单 / 分组 / 子功能 / 链接）
+  · ops-web/lib/platform-menu-aliases.json、platform-nav.ts  不在 nav.ts 里的入口（客户管理、支付中心、电子发票二级菜单）
   · ops-web/app/**                        页签由哪个文件承载、调了哪些 api.*、开了哪些抽屉
   · ops-web/lib/api/https/*.ts            api 方法 → 端点
   · docs/technical/API清单/endpoints.tsv  端点 → 触达的表
+  · ops-web/known-mock-endpoints.txt      页面在调、后端还没有的端点（check-ops-contract.mjs 保证它准）
 
 用法： python3 scripts/gen-ops-page-inventory.py [--check]
 """
-import collections, csv, pathlib, re, sys
+import collections, csv, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WEB = ROOT / "ops-web"
 DOC = ROOT / "docs/technical/reference/运营端-菜单页面功能清单.md"
+MISSING = WEB / "known-mock-endpoints.txt"
 TSV = ROOT / "docs/technical/API清单/endpoints.tsv"
 # 每个写端点都会顺带写的表，不是任何页面的「核心表」
 NOISE = {"sys_audit_log", "sys_outbox", "sys_setting", "sys_notify_log", "notify_message", "ops_staff"}
+# 页面一打开就跳去支付中心的旧入口：原组件还在，但没人看得到，不算「后端没有」
+JUMPS = {"/orders?tab=pay", "/orders?tab=repair", "/finance?tab=pay-channels"}
 DRAWER = re.compile(r"<(Drawer|FormDrawer|FormDialog|AdmissionDetailDrawer)(?=[\s>])")
 
 
@@ -36,6 +41,12 @@ def nav():
         if m:
             g = re.search(r'group: "([^"]+)"', line)
             yield section, g.group(1) if g else "—", m.group(2), m.group(1), "gated:" in line
+    names = {"customers": "客户管理", "payment-center": "支付中心"}
+    aliases = json.loads((WEB / "lib/platform-menu-aliases.json").read_text())
+    for a in sorted(aliases, key=lambda a: a["href"].split("?")[0]):
+        yield names[a["href"].strip("/").split("?")[0]], a["group"], a["label"], a["href"], False
+    for href, label in re.findall(r"\{ href: '(/e-invoices[^']*)', label: '([^']+)'", (WEB / "lib/platform-nav.ts").read_text()):
+        yield "电子发票", "电子发票", label, href, False
 
 
 def norm(p):
@@ -89,6 +100,10 @@ def carrier(href):
     if not page.exists():
         return [], False
     s = page.read_text()
+    if path == "/payment-center":  # 页签 → 组件是一张映射表，不是 {tab === … &&}
+        tab = query.partition("tab=")[2]
+        name = re.search(r'^  "?%s"?: (\w+),' % re.escape(tab), s, re.M).group(1)
+        return closure((page.parent / (re.search(r'\{ %s \} from "(\.[^"]+)"' % name, s).group(1) + ".tsx")).resolve()), False
     tab = dict(kv.split("=", 1) for kv in query.split("&") if "=" in kv).get("tab")
     keys = re.search(r"TAB_KEYS\s*=\s*\[(.*?)\]", s, re.S)
     if not keys:
@@ -103,19 +118,28 @@ def carrier(href):
                 f = (page.parent / (imp.group(1) + ".tsx")).resolve()
                 if f.exists():
                     return closure(f), False
+    # 几个页签挤在一行里的写法：`{tab==="x"&&<XTab/>}`
+    m = re.search(r'tab\s*===\s*"%s"\s*&&\s*<([A-Z]\w+)' % re.escape(tab), s)
+    imp = m and re.search(r'import \{[^}]*\b%s\b[^}]*\} from "(\.[^"]+)"' % m.group(1), s)
+    if imp:
+        return closure((page.parent / (imp.group(1) + ".tsx")).resolve()), False
     return [page], True
 
 
 def main():
     methods, eps = api_methods(), endpoints()
+    missing = {(v, norm(p)) for v, p in re.findall(r"^(GET|POST|PUT|DELETE) (\S+)", MISSING.read_text(), re.M)}
     rows, inline = [], 0
     for section, group, label, href, gated in nav():
         files, is_inline = carrier(href)
         inline += is_inline
-        src = "\n".join(f.read_text() for f in files)
+        near_pay = href.startswith("/payment-center")
+        src = "" if near_pay else "\n".join(f.read_text() for f in files)
         verbs, tables, writes = collections.Counter(), collections.Counter(), collections.Counter()
+        called = set()
         for name in set(re.findall(r"\bapi\s*\.\s*(\w+)", src)):
             for verb, p in methods.get(name, []):
+                called.add((verb, p))
                 low = name.lower()
                 kind = ("查" if verb == "GET" else
                         "删" if verb == "DELETE" or re.match(r"(remove|delete|archive)", low) else
@@ -129,7 +153,8 @@ def main():
         drawers = sum(len(DRAWER.findall(f.read_text())) for f in files)
         rows.append((section, group, label, href, gated,
                      (str(files[0].relative_to(WEB / "app")) if files else "—"), is_inline,
-                     (tables, writes), "".join(k for k in "增删查改" if verbs[k]) or "—", drawers))
+                     (tables, writes), "".join(k for k in "增删查改" if verbs[k]) or "—", drawers,
+                     "跳转支付中心" if href in JUMPS else f"缺 {len(called & missing)}/{len(called)}" if called & missing else ""))
     # 核心表 = 读写都碰到的优先；到处都碰的表（门店、主体）按出现的页面数降权
     seen_by = collections.Counter(t for f, (r, w) in {x[5]: x[7] for x in rows}.items() for t in set(r) | set(w))
 
@@ -140,21 +165,26 @@ def main():
 
     # 平台商城的端点清单只登记到鉴权时读的账号与角色表，推不出业务表，留空比写错好
     rows = [x[:7] + ([] if x[3].startswith("/mall") else pick(*x[7]),) + x[8:] for x in rows]
+    lacking = [x for x in rows if x[-1].startswith("缺")]
+    dead = [x for x in lacking if len(set(re.findall(r"\d+", x[-1]))) == 1]
     out = ["# 运营端 · 菜单页面功能清单", "",
            "> 状态：**生成物**，勿手改 —— 由 `python3 scripts/gen-ops-page-inventory.py` 生成。",
            "> 页面怎么拼、什么用抽屉什么用弹窗，见 [规范-运营端-列表与抽屉](../design/规范-运营端-列表与抽屉.md)。", "",
            f"共 {len(rows)} 个子功能，其中 {inline} 个仍写在 `page.tsx` 里、与同页其它页签混在一起"
-           "（标 ⚠，它们的表与动作是**整页合计**，不是单个页签的）。", "",
+           "（标 ⚠，它们的表与动作是**整页合计**，不是单个页签的）。",
+           f"{len(lacking)} 个子功能调了后端没有的接口，其中 {len(dead)} 个**一个接口都没有** —— mock 下看着正常，连真后端打不开。", "",
            "- **核心表**：由页面调用的端点反查触达表推出，读写都碰到的优先；空白表示端点清单里没有对应记录（平台商城、结算分账等）。",
            "- **动作**：按 API 方法名与 HTTP 方法归类，`save*` 同时算增和改。",
-           "- **浮层**：该页面文件（含它引用的同级组件）里抽屉与弹窗的个数，不含确认框。", ""]
+           "- **浮层**：该页面文件（含它引用的同级组件）里抽屉与弹窗的个数，不含确认框。",
+           "- **后端**：`缺 a/b` 是这一页调的 b 个接口里有 a 个后端还没有；空白是都有；`跳转支付中心` 是旧入口，打开即跳走。只看接口在不在，不看表在不在。",
+           "- 支付中心走 near-pay，接口与表不在这个仓库，所以核心表、动作、后端三列留空。", ""]
     cur = None
-    for sec, group, label, href, gated, f, inl, core, crud, n in rows:
+    for sec, group, label, href, gated, f, inl, core, crud, n, gap in rows:
         if sec != cur:
             cur = sec
-            out += ["", f"## {sec}", "", "| 分组 | 子功能 | 链接 | 页面文件 | 核心表 | 动作 | 浮层 |", "|---|---|---|---|---|---|--:|"]
+            out += ["", f"## {sec}", "", "| 分组 | 子功能 | 链接 | 页面文件 | 核心表 | 动作 | 浮层 | 后端 |", "|---|---|---|---|---|---|--:|---|"]
         out.append(f"| {group} | {label}{'（按部署开关）' if gated else ''} | `{href}` | {'⚠ ' if inl else ''}`{f}` | "
-                   f"{'、'.join(f'`{t}`' for t in core)} | {crud} | {n} |")
+                   f"{'、'.join(f'`{t}`' for t in core)} | {crud} | {n} | {gap} |")
     text = "\n".join(out) + "\n"
     if "--check" in sys.argv:
         ok = DOC.exists() and DOC.read_text() == text

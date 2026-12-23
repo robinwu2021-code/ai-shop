@@ -15,7 +15,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Drawer, DrawerSection, Field, FieldGrid } from "@/components/ui/drawer";
 import { FormDialog } from "@/components/ui/form-dialog";
-import { Pagination } from "@/components/ui/misc";
+import { ErrorState, Pagination, Skeleton } from "@/components/ui/misc";
 import { HelpNote } from "@/components/ui/help-note";
 import { Notice } from "@/components/ui/notice";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,8 @@ export function GoodsAuditTab({ c, canAudit }: { c: ProductsCopy; canAudit: bool
     queryFn: () => api.goodsDraftPreview(current!.goodsNo),
     enabled: !!current,
   });
+  /** 差异读到了才许通过；读到 null 也算读到（没有草稿）。驳回不受影响 */
+  const draftSeen = draftPreview.isSuccess && !draftPreview.isFetching;
 
   const columns: Column<GoodsAudit>[] = [
     { header: c.gaColNo, cell: (g) => g.goodsNo, numeric: true, align: "start" },
@@ -116,7 +118,7 @@ export function GoodsAuditTab({ c, canAudit }: { c: ProductsCopy; canAudit: bool
         footer={current && canAudit ? (
           <>
             <Button variant="outline" onClick={() => reject(current)}>{c.gaReject}</Button>
-            <Button onClick={() => setApproving(true)}>{c.gaApprove}</Button>
+            <Button disabled={!draftSeen} onClick={() => setApproving(true)}>{c.gaApprove}</Button>
           </>
         ) : null}
       >
@@ -137,6 +139,9 @@ export function GoodsAuditTab({ c, canAudit }: { c: ProductsCopy; canAudit: bool
               )}
             </DrawerSection>
 
+            {draftPreview.isError
+              ? <ErrorState error={draftPreview.error} onRetry={() => void draftPreview.refetch()} />
+              : draftPreview.isPending && <Skeleton className="mt-4 h-20 w-full" />}
             {draftPreview.data && (
               <DrawerSection title={c.gaDraftSection}>
                 <HelpNote className="mb-3">{c.gaDraftHint}</HelpNote>

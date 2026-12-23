@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { yuanToMinor } from "@/lib/utils";
 import type { DepositTxnType, PayQuota } from "@/lib/types";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { FormDialog } from "@/components/ui/form-dialog";
@@ -31,8 +32,10 @@ export function DepositTxnDialog({ c, merchantNo, requestNo, onClose, onDone }: 
   const [txnType, setTxnType] = useState<DepositTxnType>("PAY");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
+  // 界面按元收，接口按分（与下面的额度弹窗同一口径）
+  const minor = yuanToMinor(amount);
   const addTxn = useMutation({
-    mutationFn: () =>
+    mutationFn: (amountMinor: number) =>
       api.addDepositTxn({
         merchantNo,
         txnType,
@@ -45,8 +48,8 @@ export function DepositTxnDialog({ c, merchantNo, requestNo, onClose, onDone }: 
          * 后端现在也按类型校验符号，这里是第一道。
          */
         amountMinor: txnType === "DEDUCT" || txnType === "REFUND"
-          ? -Math.abs(Number(amount))
-          : Math.abs(Number(amount)),
+          ? -amountMinor
+          : amountMinor,
         reason: reason || undefined,
         requestNo,
       }),
@@ -59,7 +62,7 @@ export function DepositTxnDialog({ c, merchantNo, requestNo, onClose, onDone }: 
   });
   return (
     <FormDialog open title={c.adAddTxn} desc={merchantNo} onClose={onClose} submitText={c.adTxnSubmit}
-      danger={txnType === "DEDUCT"} submitting={addTxn.isPending} disabled={!amount || Number.isNaN(Number(amount))} onSubmit={() => addTxn.mutate()}>
+      danger={txnType === "DEDUCT"} submitting={addTxn.isPending} disabled={!minor} onSubmit={() => minor && addTxn.mutate(minor)}>
       <div className="space-y-1">
         <Label required>{c.adColTxnType}</Label>
         <FilterSelect
@@ -70,7 +73,7 @@ export function DepositTxnDialog({ c, merchantNo, requestNo, onClose, onDone }: 
       </div>
       <div className="space-y-1">
         <Label htmlFor="ad-amount" required>{c.adFieldAmount}</Label>
-        <Input id="ad-amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <Input id="ad-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
       </div>
       <div className="space-y-1">
         <Label htmlFor="ad-reason">{c.adFieldReason}</Label>

@@ -17,7 +17,7 @@ import { PayListPage, PayRefCell, useDraftOperator } from "@/app/payment-center/
 import { ORDER_STATUSES, type AttemptRow, type OrderRow, type RefundRow } from "@/app/payment-center/_api/types";
 import { fmtTime, money } from "@/lib/utils";
 import { ORDERS_COPY, REFUND_PROCESSING } from "./orders-copy";
-import { DetailLoader, MiniTable, datetimePattern, parseLocalDateTime, toMinor, usePayCenterApi, useRun, useStatusMap, useTabList, usePc } from "./shared";
+import { DetailLoader, MiniTable, datetimePattern, outcomeUnknown, parseLocalDateTime, toMinor, usePayCenterApi, useRefresh, useRun, useStatusMap, useTabList, usePc } from "./shared";
 
 const NAME = "orders";
 const TONES = { SUCCEEDED: "success", PARTIALLY_REFUNDED: "warning", REFUNDED: "warning", FAILED: "danger", AWAITING_PAYMENT: "info", AWAITING_CONFIRM: "warning", AUTHORIZED: "info" } as const;
@@ -27,6 +27,7 @@ export function OrdersTab({ header }: { header: React.ReactNode }) {
   const m = useCopy(ORDERS_COPY);
   const operator = useDraftOperator();
   const run = useRun(NAME);
+  const refresh = useRefresh(NAME);
   const statusMap = useStatusMap("order", ORDER_STATUSES, TONES);
   const list = useTabList<OrderRow, { status: string; needsAttention: boolean; payChannel: string }>(NAME, { status: "", needsAttention: false, payChannel: "" }, (api, q) => api.orders.list(q));
   // 台湾主流渠道快捷筛选（near-pay 订单列表的 payChannel 参数）
@@ -110,6 +111,16 @@ export function OrdersTab({ header }: { header: React.ReactNode }) {
             onSubmit={(v) => run(() => api.orders.manualSettle(ctx.row!.payOrderNo, {
               amountMinor: toMinor(v.amount), paidAt: parseLocalDateTime(v.paidAt), channelTradeNo: String(v.channelTradeNo || "") || undefined, reason: String(v.reason),
             }))}
+            recovery={{
+              unknown: outcomeUnknown,
+              // near-pay 没有按这次提交查询的接口，看支付单本身：已入账就是生效了
+              lookup: async () => {
+                const { status } = (await api.orders.detail(ctx.row!.payOrderNo)).record.order;
+                const paid = ["SUCCEEDED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(status);
+                if (paid) await refresh();
+                return paid;
+              },
+            }}
             onDone={ctx.back ?? ctx.close}
           />
         </>
