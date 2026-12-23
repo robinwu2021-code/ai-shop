@@ -34,6 +34,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import java.util.List;
 
 /** trade 域的 Mapper 集合。 */
 public final class TradeMappers {
@@ -79,6 +80,20 @@ public final class TradeMappers {
                   AND appointment_slot_no IS NOT NULL AND appointment_released_at IS NULL
                 """)
         int markAppointmentReleased(@Param("subOrderNo") String subOrderNo, @Param("at") long at);
+
+        /** 含某类商品、在这段时间付清的单号，按单号升序。线上单的付清时间在合并支付单上 */
+        @Select(
+                """
+                SELECT o.store_order_no FROM ord_store_order o
+                LEFT JOIN ord_pay_group g ON g.pay_group_no = o.pay_group_no AND g.deleted = 0
+                WHERE o.deleted = 0 AND o.store_order_no > #{after}
+                  AND COALESCE(o.paid_at, g.paid_at) >= #{from} AND COALESCE(o.paid_at, g.paid_at) < #{to}
+                  AND EXISTS (SELECT 1 FROM ord_item i WHERE i.store_order_no = o.store_order_no
+                              AND i.category_type = #{type} AND i.deleted = 0)
+                ORDER BY o.store_order_no LIMIT #{limit}
+                """)
+        List<String> paidWithType(@Param("type") String type, @Param("from") long from, @Param("to") long to,
+                @Param("after") String after, @Param("limit") int limit);
     }
 
     public interface OrderItemMapper extends TradeTableMapper<OrdItem> {}

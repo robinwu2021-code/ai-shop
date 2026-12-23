@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 632 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 634 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -18,7 +18,7 @@
 |---|---|---|---|---|---|---|---|---|
 | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 124 | ✅ | — | — | — | — | — |
 | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
-| `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
+| `CAMPAIGN` | 营销活动、开团、报价 | 51 | ✅ | — | — | — | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 46 | ✅ | — | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 28 | ✅ | — | — | — | — | — |
@@ -306,6 +306,8 @@
 - `/biz/quote/{quoteNo}/revise`
 - `/biz/times-card/create`
 - `/biz/times-card/get`
+- `/biz/times-card/issue-failure/list`
+- `/biz/times-card/issue-failure/retry`
 - `/biz/times-card/list`
 - `/biz/times-card/status/update`
 - `/biz/times-card/update`

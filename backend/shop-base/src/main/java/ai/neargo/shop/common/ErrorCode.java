@@ -648,6 +648,8 @@ public enum ErrorCode {
     TIMES_CARD_SOLD_OUT(40047, "err.marketing.times_card_sold_out"),
     /** 这个人买的张数会超过每人限购 */
     TIMES_CARD_USER_LIMIT(40048, "err.marketing.times_card_user_limit"),
+    /** 次卡类商品有规格没绑次卡定义：卖出去发不了卡，不能上架 */
+    TIMES_CARD_NOT_DEFINED(40049, "err.marketing.times_card_not_defined"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
