@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.client.AcquiringOrderApi;
@@ -40,7 +41,8 @@ class AcquiringStoreTerminalPaymentPortTest {
     private final AcquiringOrderApi api = mock(AcquiringOrderApi.class);
     private final PaySourceLinkApi links = mock(PaySourceLinkApi.class);
     private final AcquiringStoreTerminalPaymentPort port =
-            new AcquiringStoreTerminalPaymentPort(api, links, "MAIN", Map.of("MALL", "cred"));
+            new AcquiringStoreTerminalPaymentPort(api, links, "MAIN", Map.of("MALL", "cred"),
+                    new CashSteps(new TaiwanMarketPort()));
 
     private static Create create(long amount) {
         return new Create("TPA1", "SO1", "E1", "ST1", "T1", amount, "TWD", "门店销售", EXPIRE, "MA1");
@@ -102,6 +104,17 @@ class AcquiringStoreTerminalPaymentPortTest {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
         verifyNoInteractions(api, links);
+    }
+
+    /** 有角分的币种不受整元限制 */
+    @Test
+    void cents_are_sent_as_they_are_in_other_currencies() {
+        linked();
+        when(api.create(any(), any(), any(), any())).thenReturn(PortResult.ok(view("CREATED", List.of())));
+        port.create(new Create("TPA1", "SO1", "E1", "ST1", "T1", 10050, "CNY", "门店销售", EXPIRE, "MA1"));
+        var cmd = ArgumentCaptor.forClass(CreateOrder.class);
+        verify(api).create(any(), any(), any(), cmd.capture());
+        assertThat(cmd.getValue().amountMinor()).isEqualTo(10050);
     }
 
     /** 06 号契约 §7.9：钱包单带 terminalMethod=WALLET_QR；刷卡不带（create_sends_terminal_and_attempt_no）；门店没开通原样回码 */

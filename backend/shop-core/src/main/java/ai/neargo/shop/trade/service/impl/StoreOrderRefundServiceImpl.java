@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.idem.IdempotencyScope;
@@ -77,6 +78,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private final ObjectProvider<StoreTerminalRefundService> terminal;
     private final ObjectProvider<CollectionRefundPort> collections;
     private final ServiceLineRefunds serviceLines;
+    private final CashSteps cashSteps;
     private final TransactionTemplate writes;
     private final Clock clock;
     @Autowired
@@ -100,7 +102,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             StoreOrderRefundMapper plans, OrderItemMapper items, RefundLedgerMapper ledger,
             StoreOrderSettlementService settlements,
             ObjectProvider<StoreTerminalRefundService> terminal, ObjectProvider<CollectionRefundPort> collections,
-            ServiceLineRefunds serviceLines,
+            ServiceLineRefunds serviceLines, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<Clock> clock) {
         this.subOrders = subOrders;
@@ -112,6 +114,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         this.terminal = terminal;
         this.collections = collections;
         this.serviceLines = serviceLines;
+        this.cashSteps = cashSteps;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.clock = clock.getIfAvailable(Clock::systemDefaultZone);
@@ -359,7 +362,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             claims.put(item.getId(), new long[] {line.qty(), minor});
             after = Math.addExact(after, minor);
         }
-        long step = BasicRefundPolicy.cashStep(sub.getCurrency());
+        long step = cashSteps.of(sub.getCurrency());
         return new LineRefund(after / step * step - before / step * step, claims);
     }
 
@@ -390,11 +393,11 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     }
 
     /** 从最近的收款开始逐笔分，直到分满；{@code amountMinor} 为空 = 剩余可退全额 */
-    private static List<Take> allocate(OrdSubOrder sub, List<Source> sources, Long amountMinor) {
+    private List<Take> allocate(OrdSubOrder sub, List<Source> sources, Long amountMinor) {
         long total = left(sources);
         long want = amountMinor == null ? total : amountMinor;
         if (want <= 0 || want > total) throw BizException.of(ErrorCode.PAY_REFUND_EXCEEDS, total);
-        if (want % BasicRefundPolicy.cashStep(sub.getCurrency()) != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (!cashSteps.onStep(want, sub.getCurrency())) throw BizException.of(ErrorCode.BAD_REQUEST);
         var takes = new ArrayList<Take>();
         for (var source : sources) {
             long amount = Math.min(want, source.left());

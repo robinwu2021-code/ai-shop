@@ -191,6 +191,7 @@ class StoreOrderMysqlTest {
     static final BuyerCmd CARRIER = new BuyerCmd("CARRIER", null, null, "3J0002", "/ABC+123", null);
 
     @Autowired PosActivityPort activities;
+    @Autowired ai.neargo.shop.common.CashSteps cashSteps;
     @Autowired ai.neargo.shop.spi.marketing.OrderBenefitPort benefits;
     @Autowired PosSaleMemberPort members;
     @Autowired PosActivitySaleMapper saleFacts;
@@ -2696,7 +2697,7 @@ class StoreOrderMysqlTest {
         org.mockito.Mockito.when(markets.find("TW")).thenReturn(java.util.Optional.of(market));
         var beans = new StaticListableBeanFactory(Map.of("o", orders, "s", stores, "m", markets, "a", collectionAttempts));
         var service = new ai.neargo.shop.paybridge.StoreOrderCollectionService(subOrders, settlements,
-                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay);
+                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay, cashSteps);
         service.setQuickPay(beans.getBeanProvider(StoreOrderService.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.pay.MarketPort.class));
@@ -2742,7 +2743,7 @@ class StoreOrderMysqlTest {
         org.mockito.Mockito.when(markets.find("TW")).thenReturn(java.util.Optional.of(market));
         var beans = new StaticListableBeanFactory(Map.of("o", orders, "s", stores, "m", markets, "a", collectionAttempts));
         var collections = new ai.neargo.shop.paybridge.StoreOrderCollectionService(subOrders, settlements,
-                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay);
+                beans.getBeanProvider(ai.neargo.shop.trade.service.CollectionAttempts.class), pay, cashSteps);
         collections.setQuickPay(beans.getBeanProvider(StoreOrderService.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.user.PaymentCollectionFactsPort.class),
                 beans.getBeanProvider(ai.neargo.shop.spi.pay.MarketPort.class));
@@ -5335,8 +5336,10 @@ class StoreOrderMysqlTest {
                 ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
                 ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper progress,
                 ai.neargo.shop.trade.order.mapper.StatusCasMapper locks,
-                ai.neargo.shop.trade.order.transition.TradeStatusWriter writer, OutboxEventBus events) {
-            return new ai.neargo.shop.trade.service.impl.ServiceLineRefunds(items, plans, progress, locks, writer, events);
+                ai.neargo.shop.trade.order.transition.TradeStatusWriter writer, OutboxEventBus events,
+                ai.neargo.shop.common.CashSteps cashSteps) {
+            return new ai.neargo.shop.trade.service.impl.ServiceLineRefunds(items, plans, progress, locks, writer, events,
+                    cashSteps);
         }
 
         @Bean
@@ -5534,14 +5537,14 @@ class StoreOrderMysqlTest {
                 OrderItemMapper items, RefundLedgerMapper ledger,
                 StoreOrderSettlementService settlements, StoreTerminalRefundService terminalRefunds,
                 FakeCollectionRefunds collectionRefunds, ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLines,
-                PlatformTransactionManager tx) {
+                ai.neargo.shop.common.CashSteps cashSteps, PlatformTransactionManager tx) {
             return new ai.neargo.shop.trade.service.impl.StoreOrderRefundServiceImpl(subs, payments, plans, items,
                     ledger, settlements,
                     new StaticListableBeanFactory(Map.of("t", terminalRefunds))
                             .getBeanProvider(StoreTerminalRefundService.class),
                     new StaticListableBeanFactory(Map.of("c", collectionRefunds))
                             .getBeanProvider(ai.neargo.shop.spi.pay.CollectionRefundPort.class),
-                    serviceLines, tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
+                    serviceLines, cashSteps, tx, new StaticListableBeanFactory().getBeanProvider(java.time.Clock.class));
         }
 
         @Bean
@@ -5565,10 +5568,11 @@ class StoreOrderMysqlTest {
         @Bean
         StoreTerminalPaymentService terminal(TerminalPaymentMapper attempts, OrderMapper orders, SubOrderMapper subs,
                 OfflinePaymentMapper payments, StoreOrderSettlementService settlements, FakeTerminal terminalPay,
-                ai.neargo.shop.trade.service.CollectionAttempts collections, PlatformTransactionManager tx) {
+                ai.neargo.shop.trade.service.CollectionAttempts collections, ai.neargo.shop.common.CashSteps cashSteps,
+                PlatformTransactionManager tx) {
             var service = new StoreTerminalPaymentServiceImpl(attempts, orders, subs, payments, settlements,
                     new StaticListableBeanFactory(Map.of("terminalPay", terminalPay))
-                            .getBeanProvider(StoreTerminalPaymentPort.class), tx, 10);
+                            .getBeanProvider(StoreTerminalPaymentPort.class), cashSteps, tx, 10);
             service.setSequenceNumbers(sequences(tx));
             service.setCollectionAttempts(collections);
             return service;
@@ -5593,13 +5597,13 @@ class StoreOrderMysqlTest {
         @Bean
         StoreTerminalRefundService terminalRefunds(TerminalRefundMapper refunds, TerminalPaymentMapper attempts,
                 OrderMapper orders, FakeRefunds refundPay, FakeGrants grants, StoreTerminalPaymentService terminal,
-                PlatformTransactionManager tx) {
+                ai.neargo.shop.common.CashSteps cashSteps, PlatformTransactionManager tx) {
             var service = new StoreTerminalRefundServiceImpl(refunds, attempts, orders,
                     new StaticListableBeanFactory(Map.of("refundPay", refundPay))
                             .getBeanProvider(StoreTerminalRefundPort.class),
                     new StaticListableBeanFactory(Map.of("grants", grants)).getBeanProvider(ManagerGrantPort.class),
                     new StaticListableBeanFactory(Map.of("terminal", terminal))
-                            .getBeanProvider(StoreTerminalPaymentService.class), tx);
+                            .getBeanProvider(StoreTerminalPaymentService.class), cashSteps, tx);
             service.setSequenceNumbers(sequences(tx));
             return service;
         }

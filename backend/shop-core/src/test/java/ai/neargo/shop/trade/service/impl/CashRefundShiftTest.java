@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
@@ -171,7 +172,7 @@ class CashRefundShiftTest {
         var service = new StoreOrderRefundServiceImpl(orders, payments, session.getMapper(StoreOrderRefundMapper.class),
                 mock(TradeMappers.OrderItemMapper.class), mock(RefundLedgerMapper.class), booked,
                 provider((StoreTerminalRefundService) null), provider((CollectionRefundPort) null),
-                mock(ServiceLineRefunds.class), manager, provider(clock));
+                mock(ServiceLineRefunds.class), CashStepsFixture.taiwan(), manager, provider(clock));
         service.refund(new Scope("E1", "S1", "U1", true, true, true), new RefundCmd("SO1", 300L, "退", "K1"));
         assertThat(db.queryForObject("SELECT COUNT(*) FROM ord_payment", Integer.class)).isEqualTo(1);
     }

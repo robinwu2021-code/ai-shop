@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -488,7 +489,7 @@ class AfterSaleStoreRefundFlowTest {
                 session.getMapper(StoreOrderRefundMapper.class),
                 mock(TradeMappers.OrderItemMapper.class), ledger, bookkeeping(),
                 provider(StoreTerminalRefundService.class, null),
-                provider(CollectionRefundPort.class, pay), mock(ServiceLineRefunds.class), manager,
+                provider(CollectionRefundPort.class, pay), mock(ServiceLineRefunds.class), CashStepsFixture.taiwan(), manager,
                 provider(Clock.class, null));
         service.setAfterSales(settlement);
         return service;
@@ -508,7 +509,8 @@ class AfterSaleStoreRefundFlowTest {
         when(intents.selectOne(any())).thenReturn(intent);
         return new AfterSaleStoreRefunds(session.getMapper(AfterSaleRefundMapper.class), afterSales, orders, query,
                 mock(AfterSaleLineStore.class), evidence, intents, settlement,
-                provider(StoreOrderRefundService.class, refunds), new ObjectMapper(), manager, enabled);
+                provider(StoreOrderRefundService.class, refunds), new ObjectMapper(), CashStepsFixture.taiwan(), manager,
+                enabled);
     }
 
     /** {@code value} 为空 = 没有这个 Bean */
