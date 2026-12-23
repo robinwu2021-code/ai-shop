@@ -1591,7 +1591,7 @@ class IndustryOrderServiceTest {
 
     /** 实物商品不走到店服务；试算单的币种必须就是来源价格的币种 */
     @ParameterizedTest
-    @CsvSource({"NORMAL,TWD", "SERVICE,CNY"})
+    @CsvSource({"NORMAL,TWD", "VIRTUAL,TWD", "CARD,TWD", "SERVICE,CNY"})
     void storeServiceRejectsPhysicalGoodsAndARelabelledCurrency(String goodsType, String quoteCurrency) {
         var f = new ServiceOrder(true, goodsType, "TWD", quoteCurrency);
         assertUnsupported(() -> service.placeForService(f.command, "KEY", Fulfillments.STORE_VERIFY, true));

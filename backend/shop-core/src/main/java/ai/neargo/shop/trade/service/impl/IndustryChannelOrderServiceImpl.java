@@ -24,6 +24,8 @@ import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import ai.neargo.shop.trade.delivery.SellableKinds;
+import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.entity.OrdChannelImport;
 import ai.neargo.shop.trade.entity.OrdChannelPolicy;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -509,7 +511,7 @@ public final class IndustryChannelOrderServiceImpl implements IndustryChannelOrd
                             && scope.storeNo().equals(sku.storeNo())
                             && sku.onSale()
                             && !sku.limited()
-                            && Set.of("NORMAL", "FRESH").contains(sku.categoryType())
+                            && SellableKinds.sellable(Route.CHANNEL, sku.categoryType())
                             && (sku.saleMode() == null
                                     || "NORMAL".equals(sku.saleMode())
                                     || sku.activityOnly()

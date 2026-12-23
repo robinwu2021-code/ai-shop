@@ -49,6 +49,7 @@ import ai.neargo.shop.numbering.store.PrefixSequences;
 import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.port.GoodsPricingPolicyPortImpl;
 import ai.neargo.shop.product.service.impl.GoodsPricingPolicyServiceImpl;
+import ai.neargo.shop.spi.marketing.StoredValueReturnPort;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.Line;
 import ai.neargo.shop.spi.pay.MarketPort;
@@ -56,6 +57,7 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -4812,6 +4814,12 @@ class StoreOrderMysqlTest {
             return service;
         }
 
+        /** 储值付的那部分怎么退由会员营销库负责，另由 {@code StoredValueReturnMysqlTest} 测 */
+        @Bean
+        StoredValueReturnPort storedValueReturns() {
+            return mock(StoredValueReturnPort.class);
+        }
+
         @Bean
         FakeCollections payOrders() {
             return new FakeCollections();
@@ -4885,7 +4893,7 @@ class StoreOrderMysqlTest {
         }
 
         private static SkuSnapshot snapshot(String skuNo, String goodsNo, String storeNo, String title, long price) {
-            return new SkuSnapshot(skuNo, goodsNo, "E1", title, null, null, "RETAIL", null, price, 10, true,
+            return new SkuSnapshot(skuNo, goodsNo, "E1", title, null, null, GoodsTypes.NORMAL, null, price, 10, true,
                     new ArrayList<>(), null, null, null, null, null, storeNo);
         }
     }

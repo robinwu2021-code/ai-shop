@@ -24,6 +24,8 @@ import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
+import ai.neargo.shop.trade.delivery.SellableKinds;
+import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.entity.OrdInvoiceDataFill;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -261,11 +263,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     private static final java.time.Duration OFFLINE_WINDOW = java.time.Duration.ofDays(30);
     private static final java.time.Duration OFFLINE_SKEW = java.time.Duration.ofMinutes(5);
 
-    /** 卡要服务端开，离线卖不了 */
+    /** 卡要服务端开，虚拟商品没人能发，离线都卖不了 */
     private void requireOfflineSellable(Scope scope, OfflineImportCmd cmd) {
         var skuNos = cmd.lines().stream().map(OfflineLine::skuNo).filter(java.util.Objects::nonNull).distinct().toList();
         if (!skuNos.isEmpty() && goods.snapshot(skuNos, Map.of(scope.entityNo(), scope.storeNo())).values().stream()
-                .anyMatch(sku -> "CARD".equals(sku.categoryType()))) {
+                .anyMatch(sku -> !SellableKinds.sellable(Route.OFFLINE, sku.categoryType()))) {
             throw offlineRefused("OFFLINE_ORDER_LINE_UNSUPPORTED");
         }
     }
@@ -498,6 +500,9 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             }
             goodsMinor = Math.addExact(goodsMinor, item.getAmount());
             lines.add(item);
+        }
+        for (var item : lines) {
+            SellableKinds.require(offline ? Route.OFFLINE : Route.COUNTER, item.getCategoryType(), item.getTitle());
         }
         var cardSkus = lines.stream().filter(l -> TimesCardSalePort.GOODS_TYPE.equals(l.getCategoryType()))
                 .map(OrdItem::getSkuNo).distinct().toList();

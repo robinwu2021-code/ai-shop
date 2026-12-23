@@ -7,11 +7,9 @@
 #
 # 这里是立闸那天（2026-12-22）已有的。改法：跨域共用的取值放到 spi 包里由所属域提供；没用到的 import 删掉。
 #
-# 现有三处（2026-12-22）：交易域售后用了商品域的商品类型常量；履约域自提服务用了交易域订单实体上的状态常量。
+# 现有一处：履约域自提服务用了交易域订单实体上的状态常量。
 #
 # 一行 = 「来源域 -> 目标域  引用方的类 import 被引用的类」（类名省去前缀 ai.neargo.shop.）。
 # 重写：-Darch.baseline.record=true（只在确认收敛后用，见 ArchBaseline）。
 
 fulfillment -> trade  fulfillment.service.impl.PickupServiceImpl import trade.entity.OrdSubOrder
-trade -> product  trade.service.impl.AfterSaleServiceImpl import product.policy.GoodsKinds
-trade -> product  trade.service.impl.IndustryOrderServiceImpl import product.policy.GoodsKinds

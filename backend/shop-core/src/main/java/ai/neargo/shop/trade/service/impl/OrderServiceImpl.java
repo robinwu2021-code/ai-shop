@@ -40,6 +40,8 @@ import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PickupQueryPort;
+import ai.neargo.shop.trade.delivery.SellableKinds;
+import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.dto.OrderPayMethodVO;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
@@ -3521,6 +3523,7 @@ public class OrderServiceImpl implements OrderService {
             lines.add(new Line(s, item.qty()));
         }
         for (Line line : lines) {
+            SellableKinds.require(Route.ONLINE, line.snapshot.categoryType(), line.snapshot.title());
             if (timesCards != null && TimesCardSalePort.GOODS_TYPE.equals(line.snapshot.categoryType())) {
                 // 线上下单一定有买家
                 timesCards.requireSellable(line.snapshot.merchantNo(), List.of(line.skuNo()), true);

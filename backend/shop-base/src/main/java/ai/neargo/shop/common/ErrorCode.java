@@ -396,6 +396,11 @@ public enum ErrorCode {
     CHECKOUT_RECEIPT_EVIDENCE_INVALID(20022, "err.trade.checkout_receipt_evidence_invalid"),
     CHECKOUT_PAYMENT_PARAMS_UNAVAILABLE(20023, "err.trade.checkout_payment_params_unavailable"),
     MANAGED_SERVICE_COMPLETION_BLOCKED(20018, "err.trade.managed_service_completion_blocked"),
+    /**
+     * 这种商品没人能交付，不许卖（TDD-付清后按商品种类交接 §2.5）。回显商品名。
+     * 不复用「已下架」：商品确实在架，说它下架了，商家会反复去上架。
+     */
+    GOODS_KIND_NOT_SELLABLE(20037, "err.trade.goods_kind_not_sellable"),
     /** 门店零售单（TDD-统一订单与开票资料）：当前状态不允许这个动作（已付款 / 已取消的单不能取消）。 */
     STORE_ORDER_STATE_INVALID(20024, "err.trade.store_order_state_invalid"),
     /** 门店零售单的明细加整单调整后合计小于 0。 */
