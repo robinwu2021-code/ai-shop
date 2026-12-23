@@ -19,6 +19,7 @@ import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.LineQty;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.RefundResult;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Scope;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -52,17 +54,19 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
     private final IndustryOrderSourceMapper sources;
     private final ObjectProvider<InventoryDemandPlanPort> demandPlans;
     private final StockPort stock;
+    private final IndustryStockHolds holds;
     private final ObjectMapper json;
 
     public IndustryOrderRefundPortImpl(StoreOrderRefundService refunds, SubOrderMapper orders, OrderItemMapper items,
             IndustryOrderSourceMapper sources, ObjectProvider<InventoryDemandPlanPort> demandPlans, StockPort stock,
-            ObjectMapper json) {
+            IndustryStockHolds holds, ObjectMapper json) {
         this.refunds = refunds;
         this.orders = orders;
         this.items = items;
         this.sources = sources;
         this.demandPlans = demandPlans;
         this.stock = stock;
+        this.holds = holds;
         this.json = json;
     }
 
@@ -119,6 +123,8 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
             releasePlan(json.readValue(source.getDemandPlanSnapshot(), Plan.class), operationNo, releases);
             return;
         }
+        var held = holds.pieces(source).stream().map(StockPort.SkuQty::skuNo).collect(Collectors.toSet());
+        if (held.isEmpty()) return;
         var sub = order(entityNo, storeNo, source.getSubOrderNo());
         if (!Integer.valueOf(2).equals(sub.getInventoryLifecycleVersion())) {
             log.warn("[industry-refund] {} 没有需求计划，也不是付款时分配库存的单，停做的数量没有放回，待人工", orderNo);
@@ -126,6 +132,7 @@ public class IndustryOrderRefundPortImpl implements IndustryOrderRefundPort {
         }
         var targets = new LinkedHashMap<String, Integer>();
         for (var item : rows(sub.getStoreOrderNo())) {
+            if (!held.contains(item.getSkuNo())) continue;
             cancelled(releases, item.getSourceComponentRef())
                     .map(q -> q.setScale(0, RoundingMode.DOWN).intValueExact()).filter(q -> q > 0)
                     .ifPresent(q -> targets.merge(item.getSkuNo(), q, Integer::sum));

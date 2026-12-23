@@ -15,11 +15,9 @@
 
 commercebridge.EntityPlanPurchaseConfiguration -> merchant.mapper.MerchantMappers$MchEntityMapper
 invbridge.FulfillmentStockIssueConsumer -> trade.entity.OrdIndustryOrderSource
-invbridge.FulfillmentStockIssueConsumer -> trade.entity.OrdItem
 invbridge.FulfillmentStockIssueConsumer -> trade.entity.OrdOrder
 invbridge.FulfillmentStockIssueConsumer -> trade.entity.OrdSubOrder
 invbridge.FulfillmentStockIssueConsumer -> trade.mapper.TradeMappers$IndustryOrderSourceMapper
-invbridge.FulfillmentStockIssueConsumer -> trade.order.mapper.OrderItemMapper
 invbridge.FulfillmentStockIssueConsumer -> trade.order.mapper.PaymentMapper
 invbridge.FulfillmentStockIssueConsumer -> trade.order.mapper.StoreOrderMapper
 invbridge.StockSyncAppService -> product.legacy.PrdStoreStockSync

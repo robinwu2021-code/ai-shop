@@ -7,9 +7,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
@@ -47,6 +49,7 @@ import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.service.impl.IndustryOrderAmendmentServiceImpl;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -90,6 +93,21 @@ class IndustryOrderAmendmentServiceTest {
         }
     }
 
+    /** 整单都不记库存的后付单没有计划也能退菜，不问库存；有整件占用却没有计划的照旧不开放 */
+    @Test
+    void anUntrackedOrderIsReducedWithoutTheInventory() {
+        var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        f.bound.setDemandPlanNo(null);
+        f.bound.setDemandPlanHash(null);
+        f.bound.setDemandPlanSnapshot(null);
+        assertCode(f, ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);
+
+        when(f.holds.nothing(f.bound)).thenReturn(true);
+        assertThat(f.service.amend(f.command(), "KEY").status()).isEqualTo("CONFIRMED");
+        verify(f.persistence).appendDebt(any());
+        verifyNoInteractions(f.inventory);
+    }
+
     /**
      * 台湾的单整张只算一次税，行上的税是摊来的，可能是 0。商品 NT$1、服务费 NT$11，这一行没分到税；
      * 费用单独再算一次税是 NT$1，商品的未税额会变成 NT$2，比商品本身还多，退菜就退不了。
@@ -130,7 +148,9 @@ class IndustryOrderAmendmentServiceTest {
         final IndustryAmendmentSourcePort food = mock(IndustryAmendmentSourcePort.class);
         final IndustryAmendmentSourcePort demo = mock(IndustryAmendmentSourcePort.class);
         final InventoryDemandPlanPort inventory = mock(InventoryDemandPlanPort.class);
+        final IndustryStockHolds holds = mock(IndustryStockHolds.class);
         final Reference ref;
+        OrdIndustryOrderSource bound;
         List<IndustryAmendmentSourcePort> registered = List.of(food, demo);
         final IndustryOrderAmendmentServiceImpl service;
 
@@ -149,7 +169,7 @@ class IndustryOrderAmendmentServiceTest {
             var orders = mock(PaymentMapper.class);
             var subs = mock(StoreOrderMapper.class);
             var items = mock(OrderItemMapper.class);
-            var bound = binding(source);
+            bound = binding(source);
             when(sources.selectOne(any())).thenReturn(bound);
             var order = new OrdOrder();
             order.setPayGroupNo("O");
@@ -179,7 +199,7 @@ class IndustryOrderAmendmentServiceTest {
             ObjectProvider<PricingFeeScopePort> fees = provider(List.of(mock(PricingFeeScopePort.class)));
             service = new IndustryOrderAmendmentServiceImpl(persistence, null, null, manager, json, sources, orders,
                     subs, items, owners, stock, evidenceProvider(), fees,
-                    IndustrySourceFixture.registry(IndustrySourceFixture.DEMO));
+                    IndustrySourceFixture.registry(IndustrySourceFixture.DEMO), holds);
         }
 
         Command command() {
@@ -206,8 +226,8 @@ class IndustryOrderAmendmentServiceTest {
                             new BigDecimal("2"), "EA", "e".repeat(64)))));
             var hash = InventoryDemandPlanFacts.hash(new InventoryDemandPlanPort.Plan(scope, "DPLAN", null, branches));
             var plan = new InventoryDemandPlanPort.Plan(scope, "DPLAN", hash, branches);
-            when(inventory.query(scope)).thenReturn(receipt(plan, "0"));
-            when(inventory.releaseTo(eq(scope), anyString(), eq(hash), any())).thenReturn(receipt(plan, "1"));
+            doReturn(receipt(plan, "0")).when(inventory).query(scope);
+            doReturn(receipt(plan, "1")).when(inventory).releaseTo(eq(scope), anyString(), eq(hash), any());
             var row = new OrdIndustryOrderSource();
             row.setTenantNo("MAIN");
             row.setEntityNo("E");
@@ -247,7 +267,7 @@ class IndustryOrderAmendmentServiceTest {
                 doAnswer(confirm -> {
                     row.set(journal(d, "CONFIRMED"));
                     return null;
-                }).when(persistence).confirm(anyLong(), anyString(), anyString());
+                }).when(persistence).confirm(anyLong(), any(), anyString());
                 return null;
             }).when(persistence).insert(any());
             when(persistence.reduced(any(), anyLong(), any())).thenReturn(BigDecimal.ZERO);

@@ -3,11 +3,17 @@ package ai.neargo.shop.trade;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Branch;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Leaf;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Fulfill;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.ItemTarget;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.VerifyPickup;
+import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
@@ -21,6 +27,7 @@ import ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
+import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -28,6 +35,7 @@ import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.service.impl.IndustryFulfillmentServiceImpl;
+import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +48,8 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -47,11 +57,14 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import tools.jackson.databind.ObjectMapper;
 
@@ -66,6 +79,7 @@ class IndustryFulfillmentServiceTest {
     private OrdSubOrder fixtureSub;
     private OrdOrder fixtureOrder;
     private OrdItem fixtureItem;
+    private OrdCreateIntent fixtureIntent;
     private final IndustryFulfillmentMapper journal=mock(IndustryFulfillmentMapper.class);
     private final IndustryOrderSourceMapper sources=mock(IndustryOrderSourceMapper.class);
     private final PaymentMapper orders=mock(PaymentMapper.class);
@@ -176,7 +190,7 @@ class IndustryFulfillmentServiceTest {
         sub.setInventoryLifecycleVersion(3); sub.setStatus("WAIT_FULFILL"); sub.setVersion(0L);
         sub.setVerifyCode(absentCode?null:"123456"); when(subs.selectOne(any())).thenReturn(sub);
         var line=new OrdItem(); line.setSkuNo("SKU"); line.setQty(1); when(items.selectList(any())).thenReturn(List.of(line));
-        var intent=new OrdCreateIntent(); intent.setPayNo("O"); intent.setUserNo("buyer"); intent.setStatus("COMMITTED"); intent.setStockAuthority("INDUSTRY_INVENTORY_V2");
+        var intent=new OrdCreateIntent(); fixtureIntent=intent; intent.setPayNo("O"); intent.setUserNo("buyer"); intent.setStatus("COMMITTED"); intent.setStockAuthority("INDUSTRY_INVENTORY_V2");
         intent.setStockNeedsJson("[{\"skuNo\":\"SKU\",\"qty\":1,\"storeNo\":\"S\","
                 + "\"fulfillmentRef\":\"SUB\",\"lifecycleVersion\":3}]");
         when(intents.selectOne(any())).thenReturn(intent);
@@ -204,6 +218,83 @@ class IndustryFulfillmentServiceTest {
         assertThat(progress.get()).isEqualByComparingTo("2");
         org.mockito.Mockito.verifyNoInteractions(inventory);
         assertThat(ref.source().sourceSystem()).isEqualTo("BEAUTY");
+    }
+    /** 不记库存的堂食单没有计划也能分次上菜，上完就完成；先付、后付一样，都不问库存 */
+    @ParameterizedTest @ValueSource(strings={"PREPAY","POSTPAY"})
+    void untrackedDineInOrderIsServedInRoundsWithoutStock(String mode) {
+        var service=service(); untracked(mode); progress(service); wireJournal(false);
+        assertThat(service.query(reference,"actor","k0").lines()).hasSize(1);
+        assertThat(service.fulfill(served(0,"1"),"k1").status()).isEqualTo("PARTIAL");
+        var last=service.fulfill(served(1,"2"),"k2");
+        assertThat(last.status()).isEqualTo("VERIFIED");
+        assertThat(last.subOrderStatus()).isEqualTo("COMPLETED");
+        verifyNoInteractions(inventory);
+    }
+    /** 外送交给骑手只算送出，不算完成 */
+    @Test void untrackedDeliveryIsShippedNotCompleted() {
+        var service=service(); untracked("POSTPAY"); progress(service); wireJournal(false);
+        fixtureSub.setFulfillment("MERCHANT_DELIVERY"); fixtureSub.setStatus("WAIT_FULFILL");
+        var receipt=service.fulfill(new Fulfill(reference,"actor",0,"DELIVERY_HANDOVER","OP",null,null,"RIDER","REF",
+                served(0,"2").lines()),"k");
+        assertThat(receipt.status()).isEqualTo("HANDOVER_COMPLETE");
+        verify(writer).order(any(),eq(OrderEvent.SHIP_BY_MERCHANT),any(),anyString(),anyString(),any());
+        verify(writer,never()).order(any(),eq(OrderEvent.VERIFIED),any(),anyString(),anyString(),any());
+    }
+    @Test void untrackedPickupIsVerifiedByItsCodeAlone() {
+        var service=service(); fixture(false); wireSuccessfulIssue(false); fixtureIntent.setStockNeedsJson("[]");
+        assertCode(() -> service.verifyPickup(new VerifyPickup(reference,"actor",0,"999999"),"bad"),ErrorCode.CONFLICT);
+        var receipt=service.verifyPickup(new VerifyPickup(reference,"actor",0,"123456"),"key");
+        assertThat(receipt.status()).isEqualTo("VERIFIED");
+        assertThat(receipt.inventoryState()).isNull();
+        verifyNoInteractions(inventory);
+    }
+    /** 一单里一道记一道不记：取餐只出记库存的那道 */
+    @Test void mixedPickupIssuesOnlyWhatWasReserved() {
+        var service=service(); fixture(false); wireSuccessfulIssue(false);
+        var beer=new OrdItem(); beer.setSkuNo("SKU"); beer.setQty(1);
+        var noodle=new OrdItem(); noodle.setSkuNo("NOODLE"); noodle.setQty(1);
+        when(items.selectList(any())).thenReturn(List.of(beer,noodle));
+        assertThat(service.verifyPickup(new VerifyPickup(reference,"actor",0,"123456"),"key").status())
+                .isEqualTo("VERIFIED");
+        verify(inventory).issue(new InventoryReservationPort.Scope("MAIN","E","O"),"SUB");
+    }
+    /** 有清单的单，清单里没有的那道菜不记库存：照样记它上了几份，出库只出清单里的 */
+    @Test void aDishLeftOutOfThePlanIsServedWithTheRest() {
+        var service=service(); var source=untracked("POSTPAY"); var done=progress(service); wireJournal(false);
+        var plans=mock(InventoryDemandPlanPort.class); var one=BigDecimal.ONE; var hash="e".repeat(64);
+        var stock=new InventoryReservationPort.Scope("MAIN","E","O"); String beer="b".repeat(64);
+        var branches=List.of(new Branch(beer,"SUB","S","FINISHED_SKU",one,"EA",List.of(new Leaf("L","BEER",one,"EA",hash))));
+        var plan=new Plan(stock,"PLAN",InventoryDemandPlanFacts.hash(new Plan(stock,"PLAN",null,branches)),branches);
+        var json=new ObjectMapper(); source.setDemandPlanNo("PLAN"); source.setDemandPlanHash(plan.planHash());
+        source.setDemandPlanSnapshot(json.writeValueAsString(plan));
+        source.setAllocationsJson(json.writeValueAsString(List.of(
+                new Allocation("L1","f".repeat(64),10L,2,200,"CNY","h",new BigDecimal("2"),"EA"))));
+        when(plans.query(stock)).thenReturn(new InventoryDemandPlanPort.Receipt(stock,"PLAN",plan.planHash(),
+                "ACCEPTED_UNPAID",3,null,List.of()));
+        service.stockOwnerRouter(router(plans));
+        var receipt=service.fulfill(new Fulfill(reference,"actor",0,"DINE_IN","OP",plan.planHash(),null,null,null,
+                served(0,"2").lines()),"k");
+        assertThat(receipt.status()).isEqualTo("VERIFIED");
+        assertThat(done.get()).isEqualByComparingTo("2");
+        verify(plans,never()).issueTo(any(),anyString(),anyString(),anyString(),any());
+    }
+    private static IndustryStockOwnerRouter router(InventoryDemandPlanPort plans) {
+        var router=mock(IndustryStockOwnerRouter.class); when(router.exact(any(),any(),anyInt())).thenReturn(plans);
+        return router;
+    }
+    private static Fulfill served(long version,String cumulative) {
+        return new Fulfill(new Reference(new Scope("MAIN","E","S"),new PricingSourceRef("FOOD","CART","C",1,null,null),
+                "O","SUB"),"actor",version,"DINE_IN","OP",null,null,null,null,
+                List.of(new ItemTarget(10L,"f".repeat(64),new BigDecimal(cumulative),"EA")));
+    }
+    /** 一张堂食单，2 份不记库存的菜；先付的已经付清 */
+    private OrdIndustryOrderSource untracked(String mode) {
+        demo(); boolean prepay="PREPAY".equals(mode); fixtureIntent.setStockNeedsJson("[]");
+        var source=source(); source.setOrderMode(mode); source.setStatus(prepay?"BOUND":"ACCEPTED");
+        when(sources.selectOne(any())).thenReturn(source);
+        fixtureOrder.setStatus(prepay?"PAID":"WAIT_PAY"); fixtureOrder.setPaidAt(prepay?1L:null);
+        fixtureSub.setFulfillment("DINE_IN"); fixtureSub.setInventoryLifecycleVersion(prepay?2:3);
+        return source;
     }
     /** 退掉的份数不再要求做完：买 2 退 1，做完 1 份即完成 */
     @Test void refundedServiceQuantityIsNoLongerOwed() {
