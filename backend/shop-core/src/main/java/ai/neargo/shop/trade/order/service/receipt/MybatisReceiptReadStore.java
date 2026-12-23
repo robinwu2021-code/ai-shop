@@ -105,7 +105,8 @@ public class MybatisReceiptReadStore {
     /** WAIT_RECEIPT retains its receipt notification path; all other active disputes prevent auto receipt. */
     public boolean openAfterSale(OrdSubOrder order) {
         List<OrdAfterSale> tickets = DataScopeContext.executeWithoutScope(() -> afterSales.selectList(
-                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, order.getStoreOrderNo())));
+                Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, order.getStoreOrderNo())
+                        .apply(OrdAfterSale.CUSTOMER_ONLY)));
         boolean disputed = tickets.stream().anyMatch(as -> !AfterSaleStatus.ENDED.contains(as.getStatus())
                 && !OrdAfterSale.WAIT_RECEIPT.equals(as.getStatus()));
         String slot = DataScopeContext.executeWithoutScope(() -> locks.openAfterSaleNo(order.getStoreOrderNo()));

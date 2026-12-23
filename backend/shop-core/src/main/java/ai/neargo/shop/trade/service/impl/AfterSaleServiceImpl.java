@@ -571,6 +571,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         return java.util.Optional.ofNullable(DataScopeContext.executeWithoutScope(() ->
                 documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
                         .eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
+                        .apply(OrdAfterSale.CUSTOMER_ONLY)
                         .orderByDesc(OrdAfterSale::getId).last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo)));
     }
 
@@ -646,7 +647,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (storeNos != null && storeNos.isEmpty()) {
             return List.of();
         }
-        var w = Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getEntityNo, merchantNo);
+        var w = Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getEntityNo, merchantNo)
+                .apply(OrdAfterSale.CUSTOMER_ONLY);
         if (status != null && !status.isBlank()) {
             w.eq(OrdAfterSale::getStatus, status);
         }
@@ -677,6 +679,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return ai.neargo.shop.common.PageData.empty(page, size);
         }
         var query = Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getEntityNo, merchantNo)
+                .apply(OrdAfterSale.CUSTOMER_ONLY)
                 .apply("EXISTS (SELECT 1 FROM ord_store_order so WHERE so.store_order_no = ord_after_sale.store_order_no "
                         + "AND so.store_no = {0} AND so.deleted = 0)", storeNo);
         if (pending) {
@@ -708,7 +711,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     public AfterSaleVO merchantDetail(String merchantNo, String storeNo, String afterSaleNo) {
         OrdAfterSale as = DataScopeContext.executeWithoutScope(() -> documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getAfterSaleNo, afterSaleNo)
-                        .eq(OrdAfterSale::getEntityNo, merchantNo).last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
+                        .eq(OrdAfterSale::getEntityNo, merchantNo).apply(OrdAfterSale.CUSTOMER_ONLY)
+                        .last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
         OrdSubOrder sub = as == null ? null : subOrderOf(as.getStoreOrderNo());
         if (sub == null || storeNo == null || !storeNo.equals(sub.getStoreNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
@@ -729,6 +733,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
                         .eq(OrdAfterSale::getEntityNo, merchantNo)
                         .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)
+                        .apply(OrdAfterSale.CUSTOMER_ONLY)
                         .orderByDesc(OrdAfterSale::getId).last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
         return as == null ? null : detailOf(as);
     }
@@ -1186,7 +1191,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         OrdAfterSale as = DataScopeContext.executeWithoutScope(() ->
                 documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
                         .eq(OrdAfterSale::getAfterSaleNo, afterSaleNo)
-                        .eq(OrdAfterSale::getEntityNo, merchantNo)
+                        .eq(OrdAfterSale::getEntityNo, merchantNo).apply(OrdAfterSale.CUSTOMER_ONLY)
                         .last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
         if (as == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
@@ -1202,6 +1207,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
                         .eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
                         .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)
+                        .apply(OrdAfterSale.CUSTOMER_ONLY)
                         .last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
     }
 
@@ -1269,6 +1275,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
          */
         OrdAfterSale as = documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
                 .eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
+                .apply(OrdAfterSale.CUSTOMER_ONLY)
                 .orderByDesc(OrdAfterSale::getId)
                 .last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo);
         return java.util.Optional.ofNullable(as).map(this::detailOf);
@@ -1372,6 +1379,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     @Override
     public int merchantPendingCount(String merchantNo, String storeNo) {
         var q = Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getEntityNo, merchantNo)
+                .apply(OrdAfterSale.CUSTOMER_ONLY)
                 .in(OrdAfterSale::getStatus, OrdAfterSale.APPLIED, OrdAfterSale.RETURNING,
                         OrdAfterSale.WAIT_RECEIPT);
         if (storeNo != null && !storeNo.isBlank()) {
@@ -1404,7 +1412,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
 
     @Override
     public List<OpsAfterSaleVO> opsList(String status, String merchantNo) {
-        var w = Wrappers.<OrdAfterSale>lambdaQuery();
+        var w = Wrappers.<OrdAfterSale>lambdaQuery().apply(OrdAfterSale.CUSTOMER_ONLY);
         if (status != null && !status.isBlank()) {
             w.eq(OrdAfterSale::getStatus, status);
         }
@@ -1949,7 +1957,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                                          com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<OrdAfterSale>> where) {
         LocalDateTime cutoff = LocalDateTime.ofInstant(
                 java.time.Instant.ofEpochMilli(idleBefore), java.time.ZoneId.systemDefault());
-        var q = Wrappers.<OrdAfterSale>lambdaQuery();
+        var q = Wrappers.<OrdAfterSale>lambdaQuery().apply(OrdAfterSale.CUSTOMER_ONLY);
         where.accept(q);
         q.lt(OrdAfterSale::getUpdatedAt, cutoff)
                 .orderByAsc(OrdAfterSale::getUpdatedAt)
@@ -2088,7 +2096,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     private OrdAfterSale bySystem(String afterSaleNo) {
         return DataScopeContext.executeWithoutScope(() ->
                 documentNumbers.loadOne(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", afterSaleMapper.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
-                        .eq(OrdAfterSale::getAfterSaleNo, afterSaleNo).last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
+                        .eq(OrdAfterSale::getAfterSaleNo, afterSaleNo).apply(OrdAfterSale.CUSTOMER_ONLY)
+                        .last("limit 1")), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo));
     }
 
     /** 责任方取值域，与 {@code ord_after_sale.liability} 的注释一致。 */

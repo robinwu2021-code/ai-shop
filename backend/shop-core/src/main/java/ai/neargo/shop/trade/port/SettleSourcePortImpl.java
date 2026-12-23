@@ -88,7 +88,8 @@ public class SettleSourcePortImpl implements SettleSourcePort {
         java.util.Set<String> openAfterSale = DataScopeContext.executeWithoutScope(() ->
                         afterSaleMapper.selectList(Wrappers.<OrdAfterSale>lambdaQuery()
                                 .in(OrdAfterSale::getStoreOrderNo, subOrderNos)
-                                .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)))
+                                .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)
+                                .apply(OrdAfterSale.CUSTOMER_ONLY)))
                 .stream()
                 .map(OrdAfterSale::getStoreOrderNo)
                 .collect(Collectors.toSet());
