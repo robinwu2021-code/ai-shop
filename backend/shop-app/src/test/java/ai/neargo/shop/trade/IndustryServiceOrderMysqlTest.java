@@ -49,6 +49,7 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.trade.assembler.PricingQuoteAssembler;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
 import ai.neargo.shop.trade.dto.PricingPreparation.RuntimeConfig;
+import ai.neargo.shop.trade.order.policy.PaymentImpactPolicy;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import ai.neargo.shop.trade.port.StoreTerminalPaymentResultPortImpl;
@@ -1020,7 +1021,10 @@ class IndustryServiceOrderMysqlTest {
                 .map(type -> real.containsKey(type) ? real.get(type) : mock(type)).toArray());
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));
         ReflectionTestUtils.setField(service, "storeSettlements", context.getBeanProvider(StoreOrderSettlementService.class));
-        ReflectionTestUtils.setField(service, "counterAttempts", context.getBeanProvider(StoreTerminalPaymentService.class));
+        service.setPaymentImpact(new PaymentImpactPolicy(mapper(ai.neargo.shop.trade.order.mapper.PaymentMapper.class),
+                mapper(ai.neargo.shop.trade.order.mapper.StoreOrderMapper.class), mock(MerchantQueryPort.class),
+                context.getBeanProvider(StoreTerminalPaymentService.class),
+                context.getBeanProvider(StoreOrderSettlementService.class)));
         return service;
     }
 
