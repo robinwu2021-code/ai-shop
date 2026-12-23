@@ -28,6 +28,7 @@ import ai.neargo.shop.food.port.IndustryBatchCollectionPortImpl;
 import ai.neargo.shop.food.service.impl.BusinessCloseServiceImpl;
 import ai.neargo.shop.food.service.support.BusinessDayFacts;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -285,7 +286,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         run(c -> {
             c.postpaid("B1", "C1");
             c.check("C1", DAY, "OPEN", "RELEASED");
-            c.postpaid("B2", null);
+            c.pickup("B2");
             c.postpaid("B3", "C3");
             c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B3'", DAY.minusDays(1));
             c.check("C3", DAY.minusDays(1), "OPEN", "RELEASED");
@@ -316,14 +317,14 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         run(c -> {
             c.postpaid("B1", "C1");
             c.check("C1", DAY, "OPEN", "RELEASED");
-            c.postpaid("B2", null);
-            c.postpaid("B3", null);
+            c.pickup("B2");
+            c.pickup("B3");
             var signed = c.accept(c.preview());
             assertThat(signed.report().money()).isEqualTo(new Money(0, 0, 0, 3600, 0, 0));
 
             c.sql.update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
             c.bill("SET1", "C1", "PAID", 1200, 1200, 0, Map.of("B1", 1200L));
-            c.bound("B2", "PAID", 1200, 1200, 0);
+            c.paidPickup("B2");
             assertThat(c.report()).as("关了的那天不变").isEqualTo(signed.report());
 
             c.prepaid("B9", "PAID", 500, 500, 0);
@@ -348,11 +349,11 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
     @Test
     void daysSignedOutOfOrderStillCountLateMoneyOnce() {
         run(c -> {
-            c.postpaid("B1", null);
+            c.pickup("B1");
             c.accept(c.preview());
-            c.postpaid("B2", null);
+            c.pickup("B2");
             c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B2'", DAY.plusDays(1));
-            c.bound("B1", "PAID", 1200, 1200, 0);
+            c.paidPickup("B1");
             var third = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(2), "CNY"), "D3");
             assertThat(third.report().lateCollected()).extracting(Issue::sourceRef).containsExactly("B1");
             c.sign(third);
@@ -361,7 +362,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             assertThat(second.report().lateCollected()).as("后天那份已经列过").isEmpty();
             c.accept(second);
 
-            c.bound("B2", "PAID", 1200, 1200, 0);
+            c.paidPickup("B2");
             var fourth = c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(3), "CNY"));
             assertThat(fourth.lateCollected()).extracting(Issue::sourceRef).containsExactly("B2");
             assertThat(fourth.money().lateCollectedMinor()).isEqualTo(1200);
@@ -394,6 +395,46 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             assertThat(signed.previewedBy()).isEqualTo("MAKER");
             assertThat(signed.signedBy()).isEqualTo("MAKER");
             assertThat(c.dayStatus()).isEqualTo("CLOSED");
+        });
+    }
+
+    /** 后付外带：没收 → 正在收 → 收在另一张单上；对不上零售订单的拦住；作废的算坏帐 */
+    @Test
+    void pickupFollowsTheBillThatCollectedIt() {
+        run(c -> {
+            c.pickup("B1");
+            assertThat(c.report().uncollected()).extracting(Issue::sourceRef, Issue::amountMinor)
+                    .containsExactly(tuple("B1", 1200L));
+
+            c.pickupBill("B1", "FROZEN", null, 1100);
+            assertThat(c.report().issues()).as("还没建成门店订单，没人付得了").isEmpty();
+            assertThat(c.report().money().uncollectedMinor()).isEqualTo(1100);
+
+            c.pickupBill("B1", "COLLECTING", "OS-B1", 1100);
+            assertThat(c.report().uncollected()).isEmpty();
+            assertThat(c.report().issues()).extracting(Issue::kind, Issue::sourceRef, Issue::reason, Issue::amountMinor)
+                    .containsExactly(tuple("PAY_UNKNOWN", "B1", "PICKUP_SETTLING", 1100L));
+
+            c.pickupBill("B1", "SETTLED", "OS-B1", 1100);
+            assertThat(c.report().issues()).extracting(Issue::reason).containsExactly("PAYMENT_UNCONFIRMED");
+            c.views.put("OS-B1", new View("OS-B1", "SET-B1", "PAID", "CNY", 1100, 1100, 300));
+            var collected = c.report();
+            assertThat(collected.issues()).isEmpty();
+            assertThat(collected.uncollected()).isEmpty();
+            assertThat(collected.money()).as("只算收了钱的那张").isEqualTo(new Money(1100, 300, 800, 0, 0, 0));
+            assertThat(collected.settlementAttemptCount()).isEqualTo(1);
+
+            c.pickup("B2");
+            c.sql.update("INSERT INTO fnb_operation_receipt(entity_no,store_no,operation_no,object_type,object_no,action,"
+                    + "request_no,result_json) VALUES('E','S','OP2','ORDER_BATCH','B2','CANCEL_UNPAID','K2',"
+                    + "'{\"unpaidMinor\":1200,\"currency\":\"CNY\"}')");
+            assertThat(c.report().uncollected()).isEmpty();
+            assertThat(c.report().money()).isEqualTo(new Money(1100, 300, 800, 0, 1200, 0));
+
+            c.pickup("B3");
+            c.sql.update("DELETE FROM fnb_core_order_binding WHERE batch_no='B3'");
+            assertThat(c.report().issues()).extracting(Issue::sourceRef, Issue::reason)
+                    .containsExactly(tuple("B3", "PAYMENT_UNCONFIRMED"));
         });
     }
 
@@ -633,7 +674,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     new IndustryBatchCollectionPortImpl(batches, lines, checks, receipts, settlements, items, json),
                     new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items, () -> roots,
                             () -> storeOrders, json, Clock.systemUTC(), manager)
-                            .withReturns(components, returns, returnItems),
+                            .withReturns(components, returns, returnItems)
+                            .withPickups(new PickupReceipts(batches, receipts, json, Clock.systemUTC(), manager)),
                     () -> storeOrders, () -> roots, json);
             service = new BusinessCloseServiceImpl(session.getMapper(BusinessDayMapper.class),
                     session.getMapper(CloseRunMapper.class), session.getMapper(CloseBalanceMapper.class),
@@ -767,6 +809,26 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             views.put(v.storeOrderNo(), new View(v.storeOrderNo(), no, v.status(), currency, v.totalMinor(), v.paidMinor()));
             core.put(no, new IndustryOrderPort.Result("ROOT-" + no, "SO-" + no, "Q", "PAID", currency, v.totalMinor(), 1, 3,
                     List.of(), "PREPAY", "COMPLETED", false, null, null, null));
+        }
+
+        /** 店员后付外带：零售有一张待付款的单 */
+        void pickup(String no) {
+            batch(no, null, "ACCEPTED", "POSTPAY");
+            sql.update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no=?", no);
+            bound(no, View.AWAITING_PAYMENT, 1200, 0, 0);
+        }
+
+        void paidPickup(String batch) {
+            pickupBill(batch, "SETTLED", "OS-" + batch, 1200);
+            views.put("OS-" + batch, new View("OS-" + batch, "SET-" + batch, "PAID", "CNY", 1200, 1200, 0));
+        }
+
+        /** 按批次结帐的那张单，和批次原来的零售订单不是同一张 */
+        void pickupBill(String batch, String status, String storeOrder, long due) {
+            sql.update("DELETE FROM fnb_settlement WHERE quote_ref=?", "BATCH:" + batch);
+            sql.update("INSERT INTO fnb_settlement(entity_no,store_no,settlement_no,quote_ref,status,currency,due_amount,"
+                    + "core_cashier_ref) VALUES('E','S',?,?,?,'CNY',?,?)", "SET-" + batch, "BATCH:" + batch, status, due,
+                    storeOrder);
         }
 
         /** 后付的一批，不建零售订单 */
