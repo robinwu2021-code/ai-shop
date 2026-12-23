@@ -53,7 +53,7 @@ EVENTS = {                                   # 零售事件 → 美业处理它�
 }
 STATES = {                                   # 节点映射「状态」列的对象 → 状态常量在哪个类
     "预约": "BtyAppointment", "版本": "BtyAppointmentArrangement", "工单": "BtyWorkOrder", "任务": "BtyServiceTask",
-    "步骤": "BtyServiceStep", "送审": "TradeState", "接待操作": "BtyReceptionOperation", "占用": "RsvBooking",
+    "步骤": "BtyServiceStep", "送审": "TradeState", "接待操作": "BtyReceptionOperation", "占用": "RsvBooking", "售后": "BtyServiceAftersale",
 }
 RETAIL = {"trade", "pricing"}                # spi 下属于零售交易的包，其余算平台
 BEAN = {"getObject", "getIfAvailable", "getIfUnique"}

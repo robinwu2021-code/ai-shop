@@ -1,6 +1,6 @@
 # TDD-美业售后与按量退
 
-状态：实现中（2026-12-23）
+状态：已实现，未部署（2026-12-23）
 关联：[美业-任务清单](美业-任务清单.md) 2.20；[美业-功能接口库表对齐](美业-功能接口库表对齐.md) Q20；[美业-场景清单](美业-场景清单.md) S28；[TDD-美业换人接手与提前结束](TDD-美业换人接手与提前结束.md)；[TDD-美业只退一项作废对应任务](TDD-美业只退一项作废对应任务.md)
 创建：2026-12-23 · 最后更新：2026-12-23
 
@@ -90,6 +90,7 @@
 
 - 错误用现有的 10409，明细：`TASK_UNFINISHED`（还没做完或结束）、`AFTERSALE_OPEN`（这一项已有没了结的）、`REFUND_EXCEEDS`（超过还能退的）、`OWN_APPLICATION`（自己提的不能自己批）。无明细的是版本已变。
 - 不加权限码、配置。
+- 照片列登记进平台的图片引用（`industry:bty_service_aftersale.images#aftersale_no`），否则图片回收会把照片当没人用的删掉。
 
 宿主改两处，都是通用字段，不带行业字样：
 
@@ -114,8 +115,8 @@
 
 9. 做过的（`done_qty` 大于 0）按金额退。开了工一点没做的先按份退一份，零售因此知道这份不会再做；金额与按份算的不一致（审批人改过、有服务费）时改按金额退。
 10. 每次退款的请求键是「售后号-第几次」。重发、恢复都用同一个键，零售只退一次。
-11. 零售回 `PROCESSING`（要到刷卡机操作、通道没回结果）时停在「退款中」。看详情时顺便查一次，恢复任务每分钟查一次。
-12. 没退成转 `REFUND_FAILED`，记原因。重试先查上一次是不是后来退成了；没有才用新的键退剩下的。没退成的不挡新的申请，重试时会重新核额度。
+11. 零售回 `PROCESSING`（要到刷卡机操作、通道没回结果）时停在「退款中」。看详情时，已有退款号的顺便查一次；恢复任务每分钟查一次，先记下查看时刻再去问，一张卡住不挡后面的。
+12. 没退成转 `REFUND_FAILED`，记原因。重试先查上一次是不是后来退成了；没有才用新的键退剩下的。没退成的不挡新的申请，重试时会重新核额度。零售按份退是先记份数再退钱，退失败份数也不退回，所以有过退款号的重试一律改按金额。
 13. 恢复并进现有任务 `beauty-store-sale-recovery`，不新增任务。
 
 ### 规则：向零售记履约
@@ -125,7 +126,7 @@
 
 ### 影响端
 
-- Pocket：服务单里已了结的项目多「申請售後」，首页「待處理」旁多「售後」入口，新页 B30 列表、B31 申请与详情。
+- Pocket：服务单里已了结的项目多「申請售後」，首页「待處理」旁多「售後」入口，新页 B30 售後列表、B31 申請售後、B32 售後詳情；提前結束（B28）之后接着问要不要退款或补做。
 - H5、ops-web 不改。
 
 ### 计划
@@ -137,3 +138,68 @@
 | 3 | 插件：审批、退款、重试、恢复、补做；接口 |
 | 4 | Pocket：申请、列表、详情、审批 |
 | 5 | 文档、生成器、检查 |
+
+## §5 对账三 · 实现 → 需求（测试）
+
+没写类名的都在 `ServiceAftersaleIT`（19 条，连本机 MySQL，零售端口用替身）。Pocket 的写明 Pocket。
+
+| AC | 测试 |
+|---|---|
+| AC1 | `unfinishedServiceIsRefused`、`amountAndImagesAreChecked`；Pocket `redoAfterStopping`、`readsQuoteListAndDetail` |
+| AC2 | `defaultAmountFollowsTheUndonePart`、`finishedServiceSuggestsNothing` |
+| AC3 | `refundsOfOneServiceNeverExceedWhatWasPaid`。只核了先后两次提，没有做两个线程同时提的测试 |
+| AC4 | `handlerApprovesWithAnotherAmountAndMoneyGoesBack`、`handlerRefundsAtOnceAndReplayIsHarmless`、`applicantCannotApproveOwnApplication`；Pocket `refundNeedsApprovalThenHandlerChangesTheAmount` |
+| AC5 | `rejectedApplicationIsClosedWithTheReason`；宿主 `LightApprovalFlowTest` |
+| AC6 | `untouchedServiceIsRefundedByLineUnlessAmountDiffers`、`partOfAnUntouchedServiceFallsBackToAmount`；宿主 `IndustryServiceOrderMysqlTest` |
+| AC7 | `failedRefundIsRetriedWithTheRest`、`lateSuccessIsNotRefundedAgain`、`definiteRefusalIsShownAsFailed`、`lostRefundResponseIsRecoveredWithTheSameKey`、`processingRefundSettlesWhenViewed` |
+| AC8 | `redoIsOnlyRecorded`；Pocket `redoAfterStopping` |
+| AC9 | `technicianSeesOnlyOwnApplications` |
+| AC10 | `partlyDoneServiceIsReportedAsWhole` |
+| AC11 | `handlerRefundsAtOnceAndReplayIsHarmless`；Pocket `resendingKeepsTheKey`、`confirmsBeforeRefundingAndReloadsWhenStale` |
+| 路径与内容 | `BeautyNoIdPathTest`；Pocket `writesWhatTheContractSays` |
+| 照片不被回收 | `BeautyMediaRefAutoConfigurationTest` |
+
+结果（2026-12-23，本机）：
+
+- 宿主：`LightApprovalFlowTest` 2 条、`IndustryServiceOrderMysqlTest` 19 条、`PricingManualAuthorityTest` 11 条全过。
+- 美业：售后、按试算结账、迁移对齐、无编号路径、图片登记、架构、装配共 96 条全过。
+- Pocket：`feature:beauty` 182 条、`core:common` 77 条全过；`app` 只跑了接口清单与技师任务相关的 2 条，也过。接口清单校验通过，新页面看过截图。
+- **没有跑完**：美业整套跑到一半中断，中断前的 17 个类里只有 `ServiceTaskStartGateIT` 有 3 条失败，是以前登记过的旧问题。按开发期只跑基本测试的约定没有再补，留给统一的完整测试。餐饮的退款测试也没重跑。
+- **没有验证**：没连真后端与 .81，没在真机或模拟器上走过，没有真的退过一笔钱。
+
+本来就失败的宿主测试，没有修：`CommonTableAccessTest` 1 条（别的文件越界访问）、`FoodPaidOrderRefundTest` 9 条里 6 条（测试用的 H2 不认 `UPDATE … JOIN`）、`IndustryServiceOrderMysqlTest` 在没给 `StoredValueReturnPort` 替身时起不来（本次在这个测试类里补了替身）。
+
+## §6 对账二 · 设计 → 实现
+
+ai-shop `17f435ec4b`（宿主端口）、`50f1c0fefc`（插件）；Pocket `0980053661`。与设计不同或设计没写到的：
+
+| 处 | 设计 | 实现 |
+|---|---|---|
+| Pocket 页面 | B30 列表、B31 申请与详情 | 申请 B31、详情 B32 分开；提前结束后直接问要不要申请 |
+| 图片回收 | 没提 | 照片列登记进平台的图片引用，否则会被回收 |
+| 退款失败后重试 | 换新的键再退 | 有过退款号的，重试一律按金额退，因为零售的份数已经记上 |
+| 审批信息 | 列表、详情都给 | 只有详情给，列表不逐条去查审批单 |
+
+## §9 遗留
+
+- 按试算建的单，一点没做又只退一部分钱的，零售停在履约中。
+- 储值付的单不能只退一部分，会停在「沒退成」，只能整笔退。
+- 美业单独部署时没有轻量审批，提售后回 `BEAUTY_DEPENDENCY_UNAVAILABLE`。现在是嵌入部署，不受影响。
+- 在零售通用退款页对美业单按份退，仍会作废同款里没开工的那份。做过的要从服务单申请。
+- 列表不显示谁提的。技师在 Pocket 没有售后列表入口，只能在提前结束后申请。
+- 照片只能从相簿选，不能直接拍；看照片要素材存储给出完整网址（腾讯云存储可以，本机磁盘的相对地址显示不出）。
+
+## §10 上线
+
+1. 先在 .61 执行 [V5](../../deploy/ume/beauty-aftersale-industry/README.md)，新包启动时会核对这张表。审批用的 `sys_approval` 已经有了。
+2. 再换后端包。不加配置、不加定时任务。
+3. 最后发 Pocket。先发 Pocket 的话，售后页会报错，其他页不受影响。
+
+回退：换回旧包即可，旧包不认识新表。没处理完的售后停在原处，换回新包后接着走。
+
+## §11 变更记录
+
+| 日期 | 变更 | 原因 |
+|---|---|---|
+| 2026-12-23 | 建档，四个问题由用户定 | 任务 2.20 |
+| 2026-12-23 | 实现，差别见 §6 | 未部署 |

@@ -3,8 +3,8 @@
 <desc id="d">50 个场景按发生的阶段分八列，绿色能走完，黄色只通一部分，灰色没做。</desc>
 <rect width="1158" height="522" fill="#ffffff"/>
 <text x="16" y="28" font-size="17" font-weight="600" fill="#1f2933">美业场景：按发生的先后分八段</text>
-<rect x="16" y="40" width="14" height="14" rx="3" fill="#d8efe0" stroke="#2e7d4f"/><text x="36" y="52" font-size="12" fill="#3e4c59">能走完 13</text>
-<rect x="136" y="40" width="14" height="14" rx="3" fill="#fdf0cf" stroke="#a87400"/><text x="156" y="52" font-size="12" fill="#3e4c59">只通一部分 18</text>
+<rect x="16" y="40" width="14" height="14" rx="3" fill="#d8efe0" stroke="#2e7d4f"/><text x="36" y="52" font-size="12" fill="#3e4c59">能走完 14</text>
+<rect x="136" y="40" width="14" height="14" rx="3" fill="#fdf0cf" stroke="#a87400"/><text x="156" y="52" font-size="12" fill="#3e4c59">只通一部分 17</text>
 <rect x="256" y="40" width="14" height="14" rx="3" fill="#eceef1" stroke="#7a828c"/><text x="276" y="52" font-size="12" fill="#3e4c59">没做 19</text>
 <text x="82.0" y="82" font-size="14" font-weight="600" text-anchor="middle" fill="#1f2933">准备</text>
 <rect x="16" y="92" width="132" height="38" rx="6" fill="#fdf0cf" stroke="#a87400"/><text x="25" y="107" font-size="10.5" fill="#a87400">S01 ◐</text><text x="25" y="122" font-size="12.5" fill="#1f2933">定预约规则</text>
@@ -53,7 +53,7 @@
 <rect x="726" y="230" width="132" height="38" rx="6" fill="#eceef1" stroke="#7a828c"/><text x="735" y="245" font-size="10.5" fill="#7a828c">S47 ○</text><text x="735" y="260" font-size="12.5" fill="#1f2933">回访</text>
 <text x="934.0" y="82" font-size="14" font-weight="600" text-anchor="middle" fill="#1f2933">退款</text>
 <rect x="868" y="92" width="132" height="38" rx="6" fill="#d8efe0" stroke="#2e7d4f"/><text x="877" y="107" font-size="10.5" fill="#2e7d4f">S27 ●</text><text x="877" y="122" font-size="12.5" fill="#1f2933">没做就退</text>
-<rect x="868" y="138" width="132" height="38" rx="6" fill="#fdf0cf" stroke="#a87400"/><text x="877" y="153" font-size="10.5" fill="#a87400">S28 ◐</text><text x="877" y="168" font-size="12.5" fill="#1f2933">做了再退或补做</text>
+<rect x="868" y="138" width="132" height="38" rx="6" fill="#d8efe0" stroke="#2e7d4f"/><text x="877" y="153" font-size="10.5" fill="#2e7d4f">S28 ●</text><text x="877" y="168" font-size="12.5" fill="#1f2933">做了再退或补做</text>
 <text x="1076.0" y="82" font-size="14" font-weight="600" text-anchor="middle" fill="#1f2933">资产与看数</text>
 <rect x="1010" y="92" width="132" height="38" rx="6" fill="#fdf0cf" stroke="#a87400"/><text x="1019" y="107" font-size="10.5" fill="#a87400">S29 ◐</text><text x="1019" y="122" font-size="12.5" fill="#1f2933">办储值买次卡</text>
 <rect x="1010" y="138" width="132" height="38" rx="6" fill="#eceef1" stroke="#7a828c"/><text x="1019" y="153" font-size="10.5" fill="#7a828c">S43 ○</text><text x="1019" y="168" font-size="12.5" fill="#1f2933">次卡分次做</text>
