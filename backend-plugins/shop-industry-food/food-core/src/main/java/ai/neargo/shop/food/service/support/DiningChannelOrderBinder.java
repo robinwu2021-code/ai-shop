@@ -16,12 +16,10 @@ import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbOrderLine;
-import ai.neargo.shop.food.entity.FnbOrderModifier;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OrderModifierMapper;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Acceptance;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Allocation;
@@ -43,7 +41,6 @@ public final class DiningChannelOrderBinder {
     private final DiningChannelSourceStore store;
     private final OrderLineMapper lines;
     private final OrderComponentMapper components;
-    private final OrderModifierMapper modifiers;
     private final CoreOrderBindingMapper bindings;
     private final CoreLineAllocationMapper allocations;
     private final OutboxPublisher publisher;
@@ -52,14 +49,12 @@ public final class DiningChannelOrderBinder {
             DiningChannelSourceStore store,
             OrderLineMapper lines,
             OrderComponentMapper components,
-            OrderModifierMapper modifiers,
             CoreOrderBindingMapper bindings,
             CoreLineAllocationMapper allocations,
             OutboxPublisher publisher) {
         this.store = store;
         this.lines = lines;
         this.components = components;
-        this.modifiers = modifiers;
         this.bindings = bindings;
         this.allocations = allocations;
         this.publisher = publisher;
@@ -170,7 +165,6 @@ public final class DiningChannelOrderBinder {
                                                 .toList()));
                         line.setDisplaySnapshot(store.json.writeValueAsString(input));
                         lines.insert(line);
-                        var componentNumbers = new HashMap<String, String>();
                         var originalLine =
                                 frozen.original().lines().stream()
                                         .filter(
@@ -239,8 +233,6 @@ public final class DiningChannelOrderBinder {
                             nativeComponent.setSelectionSnapshot(
                                     store.json.writeValueAsString(component));
                             components.insert(nativeComponent);
-                            componentNumbers.put(
-                                    component.externalLineRef(), nativeComponent.getComponentNo());
                             var link = new FnbCoreLineAllocation();
                             store.stamp(link, key.entityNo());
                             link.setEntityNo(key.entityNo());
@@ -254,51 +246,6 @@ public final class DiningChannelOrderBinder {
                             link.setCurrency(allocation.currency());
                             link.setUnit(allocation.unit());
                             allocations.insert(link);
-                        }
-                        for (var choice : input.selections()) {
-                            var modifier = new FnbOrderModifier();
-                            store.stamp(modifier, key.entityNo());
-                            modifier.setEntityNo(key.entityNo());
-                            modifier.setSelectionNo(BizKey.next("FSEL"));
-                            modifier.setFoodLineNo(line.getFoodLineNo());
-                            modifier.setSourceKind(choice.sourceKind());
-                            modifier.setSourceNo(choice.sourceNo());
-                            modifier.setQty(choice.qty());
-                            modifier.setSelectionSnapshot(store.json.writeValueAsString(choice));
-                            // Non-SKU tastes are retained without manufacturing a financial
-                            // component or stock item.
-                            if ("MODIFIER".equals(choice.sourceKind())) {
-                                var possible =
-                                        originalLine.getFirst().components().stream()
-                                                .filter(
-                                                        component ->
-                                                                "OPTION"
-                                                                                .equals(
-                                                                                        component
-                                                                                                .externalKind())
-                                                                        && choice.groupNo()
-                                                                                .equals(
-                                                                                        component
-                                                                                                .selectionGroupNo())
-                                                                        && choice.sourceKind()
-                                                                                .equals(
-                                                                                        component
-                                                                                                .selectionSourceKind())
-                                                                        && choice.sourceNo()
-                                                                                .equals(
-                                                                                        component
-                                                                                                .selectionSourceNo()))
-                                                .toList();
-                                require(possible.size() <= 1);
-                                if (!possible.isEmpty()) {
-                                    String number =
-                                            componentNumbers.get(
-                                                    possible.getFirst().externalLineRef());
-                                    require(number != null);
-                                    modifier.setComponentNo(number);
-                                }
-                            }
-                            modifiers.insert(modifier);
                         }
                     }
                     require(mapped.isEmpty());
