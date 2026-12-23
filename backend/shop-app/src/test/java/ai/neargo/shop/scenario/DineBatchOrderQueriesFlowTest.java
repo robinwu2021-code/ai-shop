@@ -102,6 +102,42 @@ class DineBatchOrderQueriesFlowTest {
     }
 
     @Test
+    @DisplayName("★★★ 顾客列表：结帐单记着他就只列结帐单，能打开；没记着的照列点菜单；别人看不到这张结帐单")
+    void customerSeesTheBillInsteadOfItsBatches() throws Exception {
+        var me = buyer("13107230001");
+        var other = buyer("13107230002");
+        String mine = batch(me.no(), "PAID", 2);
+        String second = batch(me.no(), "PAID", 1);
+        String theirs = batch(other.no(), "PAID", 1);
+        String bill = bill(me.no(), "PAID", mine, second, theirs);
+        String walkIn = batch(me.no(), "PAID", 1);
+        bill(null, "PAID", walkIn);
+        String open = batch(me.no(), "UNPAID", 1);
+        String unpaidBill = bill(me.no(), "UNPAID", open);
+        String express = order(me.no(), "WAIT_FULFILL", "EXPRESS");
+        String retail = order(me.no(), "COMPLETED", "DINE_IN");
+        jdbc.update("UPDATE ord_store_order SET pay_group_no=NULL, customer_kind='WALK_IN',"
+                + " admission_kind='STORE_SALE' WHERE store_order_no=?", retail);
+
+        var page = get(me, "/mp/order?page=1&size=50").path("data");
+        assertThat(numbers(page)).containsExactlyInAnyOrder(bill, walkIn, open, express);
+        assertThat(page.path("total").asInt()).isEqualTo(4);
+        var first = get(me, "/mp/order?page=1&size=3").path("data");
+        assertThat(first.path("records").size()).isEqualTo(3);
+        assertThat(first.path("total").asInt()).isEqualTo(4);
+        var row = StreamSupport.stream(page.path("records").spliterator(), false)
+                .filter(r -> bill.equals(r.path("orderNo").asString())).findFirst().orElseThrow();
+        assertThat(row.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(row.path("amount").path("paidMinor").asLong()).as(row.toString()).isEqualTo(4000);
+
+        assertThat(get(me, "/mp/order/" + bill).path("data").path("items").size()).isEqualTo(3);
+        assertThat(get(me, "/mp/order/" + mine).path("code").asInt()).as("旧链接仍能打开").isZero();
+        assertThat(get(me, "/mp/order/" + unpaidBill).path("code").asInt()).isEqualTo(10404);
+        assertThat(get(other, "/mp/order/" + bill).path("code").asInt()).isEqualTo(10404);
+        assertThat(numbers(get(other, "/mp/order?page=1&size=50").path("data"))).containsExactly(theirs);
+    }
+
+    @Test
     @DisplayName("★★★ 在途：没付的点菜单挡注销，付清、作废的不挡；普通单照挡")
     void onlyUnconcludedBatchesAreOpen() {
         String user = "U" + run;
