@@ -59,6 +59,7 @@ import ai.neargo.shop.food.policy.StationPublicationDocuments;
 import ai.neargo.shop.food.service.FoodStationRuntimeService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.ServiceSlotService;
+import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
@@ -117,6 +118,13 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
     private final ObjectMapper json;
     private final TransactionTemplate write;
     private ObjectProvider<ProductionConsumptionService> production;
+    private OrderExceptionRecords exceptions;
+
+    /** 店员已把没进厨房的批次转了退菜或结束：迟到的受理事件不再送厨房。 */
+    @Autowired(required = false)
+    public void orderExceptions(OrderExceptionRecords exceptions) {
+        this.exceptions = exceptions;
+    }
 
     @Autowired
     public void configureProduction(ObjectProvider<ProductionConsumptionService> production) {
@@ -298,6 +306,8 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                     var scheduled = existing.isEmpty() ? null : existing.getFirst();
                     if (scheduled != null && !"SCHEDULED".equals(scheduled.getStatus()))
                         return ticket(entity, scheduled);
+                    if (scheduled == null && exceptions != null && exceptions.notCooking(entity, store, batchNo))
+                        return new TicketVO(null, batchNo, "MAKE", null, "CLOSED", List.of());
                     var frozen = json.readTree(batch.getFrozenRequest()).get("kitchenRoutes");
                     if (frozen == null || frozen.isNull()) throw conflict();
                     var routes = json.treeToValue(frozen, FrozenRoutes.class);
