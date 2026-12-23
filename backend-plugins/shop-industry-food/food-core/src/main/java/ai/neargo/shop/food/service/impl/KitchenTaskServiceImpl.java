@@ -281,8 +281,11 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                                 revision.getContentHash()));
                             }
                     }
-                    for (String sku : skus)
-                        if (found.stream().noneMatch(r -> r.skuNo().equals(sku))) throw conflict();
+                    var missing = skus.stream()
+                            .filter(sku -> found.stream().noneMatch(r -> r.skuNo().equals(sku))).toList();
+                    // 这里只有规格号；下单那边换成菜名再给人看
+                    if (!missing.isEmpty())
+                        throw BizException.of(ErrorCode.FOOD_DISH_STATION_MISSING, missing.toArray());
                     return new FrozenRoutes(found);
                 });
     }

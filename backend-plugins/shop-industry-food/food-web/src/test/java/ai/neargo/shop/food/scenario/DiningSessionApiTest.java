@@ -62,8 +62,8 @@ class DiningSessionApiTest {
                     .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"tableNo\":\"T1\",\"version\":0,\"reason\":\"撤销\"}"))
                     .andExpect(jsonPath("$.data.operation.status").value("SUCCEEDED"));
-            // 确认入桌要核销权限：这个夹具里的账号只有门店权限，所以这里只验路由在、权限在拦
-            mvc.perform(post("/biz/x/food/session/authorize").header("Authorization",auth)
+            // 确认入桌要核销权限：没有它的店员被拦
+            mvc.perform(post("/biz/x/food/session/authorize").header("Authorization",token(c,"cashier"))
                     .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"checkNo\":\"C1\",\"sessionNo\":\"S1\",\"version\":2}"))
                     .andExpect(jsonPath("$.code").value(70006));

@@ -132,9 +132,12 @@
 | 验什么 | 测试 | 结果 |
 |---|---|---|
 | 每种拦截、关闭与重复提交、多币种、换 JVM 时区、各种金额 | `BusinessCloseEvidenceTest`（25 条，H2 与 MySQL 9.7 各一遍） | 通过 |
-| 先付从开台走到关账，含线上付、部分退款，收退与零售汇总相等 | `FoodPrepayFlowNativeIT#prepaidDayClosesAndAgreesWithRetail`，单库与三库分开各一遍 | 通过 |
+| 先付从开台走到关账，含线上付、部分退款，收退与零售汇总相等 | `FoodPrepayFlowNativeIT#prepaidDayClosesAndAgreesWithRetail` | 单库通过；**三库分开现在是红的**，见下 |
 | 先吃后付从开台走到关账，含坏账作废，收退与零售汇总相等，零售报表成交仍是 0 | `FoodPostpayFlowNativeIT#postpaidDayClosesAndAgreesWithRetail`，单库与三库分开各一遍 | 通过 |
 | 开关 `business-close` 打开时启动校验 | 上面两条整链都是开着启动的 | 通过 |
 | 建表稿 10：建、重复执行会停、回退、重建 | 本机临时 MySQL 9.7 | 通过 |
+
+三库分开时先付那条卡在顾客线上付款确认不了，是零售待改（[换行业库 TDD](TDD-餐饮点餐表换行业库.md) §9 第 1 件），还没走到日结；
+测试绕开那处缺口时通过过一次。三库的必启任务检查也因 §9 第 2 件是红的，与日结无关。经营报表读营业日（§9 第 6 件）三库下已通过。
 
 没验证：没在 166 与 .61 上执行建表稿、没部署；外卖平台代收的单没走过整链；Pocket 页面还没有。

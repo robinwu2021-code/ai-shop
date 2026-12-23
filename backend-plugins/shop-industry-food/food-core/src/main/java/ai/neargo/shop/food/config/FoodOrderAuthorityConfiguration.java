@@ -6,7 +6,9 @@ import ai.neargo.shop.food.service.DiningOrderAuthorityService;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.impl.DiningOrderAuthorityServiceImpl;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
+import ai.neargo.shop.spi.product.InvManagedPort;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -29,7 +31,9 @@ public class FoodOrderAuthorityConfiguration {
             DiningIdentityService identities,
             ConfigRevisionService revisions,
             ai.neargo.shop.food.spi.FoodMaterialSource materials,
+            ObjectProvider<InvManagedPort> managed,
             ObjectMapper json) {
-        return new DiningOrderAuthorityServiceImpl(facts, identities, revisions, materials.port(), json);
+        return new DiningOrderAuthorityServiceImpl(facts, identities, revisions, materials.port(), json)
+                .withManaged(managed.getIfAvailable());
     }
 }

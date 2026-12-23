@@ -1,4 +1,4 @@
--- 与 deploy/ume/food-tables/08-n_industry-day-close.sql 同一份
+-- 与 deploy/ume/food-tables/10-n_industry-day-close.sql 同一份
 CREATE TABLE `fnb_business_day` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键，自增',
   `tenant_no` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT 'MAIN' COMMENT '租户号，一期为 MAIN',

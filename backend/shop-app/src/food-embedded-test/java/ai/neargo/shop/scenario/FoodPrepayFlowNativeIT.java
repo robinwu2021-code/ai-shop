@@ -331,7 +331,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         stock.update("UPDATE inv_stock_balance SET on_hand=reserved");
         try {
             assertThatThrownBy(() -> staffPlace(Map.of(), place)).isInstanceOf(AssertionError.class)
-                    .hasMessageContaining("20005");
+                    .hasMessageContaining("80130");
         } finally {
             before.forEach(row -> stock.update("UPDATE inv_stock_balance SET on_hand=? WHERE id=?",
                     row.get("on_hand"), row.get("id")));

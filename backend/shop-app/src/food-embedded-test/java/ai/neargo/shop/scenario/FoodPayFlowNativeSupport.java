@@ -203,6 +203,11 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 店员点两份送单：{@code cart} 是建车参数，{@code place} 是下单时另带的参数 */
     JsonNode staffPlace(Map<String, Object> cart, Map<String, Object> place) throws Exception {
+        return submit(staffCart(cart), place);
+    }
+
+    /** 店员建车、点两份，先不送 */
+    String staffCart(Map<String, Object> cart) throws Exception {
         var opened = new HashMap<String, Object>(Map.of("storeNo", STORE, "orderSource", "POS",
                 "fulfillment", "DINE_IN"));
         opened.putAll(cart);
@@ -212,6 +217,18 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         for (String ref : List.of("A", "B"))
             version = host.post("/biz/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
                     "version", version, "line", line(ref)), staff, host.key()).path("version").asLong();
+        return cartNo;
+    }
+
+    /** 按车现在的版本报价、送单；被拒过的车可以再送 */
+    JsonNode submit(String cartNo, Map<String, Object> place) throws Exception {
+        return host.post("/biz/x/food/batch/place", quoted(cartNo, place), staff, host.key());
+    }
+
+    /** 报价，回送单要的内容 */
+    Map<String, Object> quoted(String cartNo, Map<String, Object> place) throws Exception {
+        long version = sql.queryForObject("SELECT version FROM " + ind("fnb_check_cart") + " WHERE cart_no=?",
+                Long.class, cartNo);
         clearOfQuoteCutoff();
         var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes",
                 Map.of("cartNo", cartNo, "version", version), staff, host.key());
@@ -219,7 +236,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "quoteNo", quote.path("quoteNo").asString(),
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()));
         body.putAll(place);
-        return host.post("/biz/x/food/batch/place", body, staff, host.key());
+        return body;
     }
 
     /**
