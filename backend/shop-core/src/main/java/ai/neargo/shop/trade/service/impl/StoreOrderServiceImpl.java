@@ -60,6 +60,8 @@ import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql;
 import ai.neargo.shop.spi.trade.OrderEvents;
 
 /**
@@ -360,7 +362,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                         + CollectionAttemptStatus.ACTIVE_SQL + " OR t.updated_at >= {0})", cutoff)
                 // 收过一部分钱的不自动取消，留给店员退款或补收
                 .notExists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN' AND p.store_order_no=ord_store_order.store_order_no"
-                        + " AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0")
+                        + " AND p.purpose=" + Sql.PAY + " AND p.status=" + Sql.CONFIRMED + " AND p.deleted=0")
                 .orderByAsc("id").last("LIMIT " + Math.max(1, limit))));
         int cancelled = 0;
         for (var order : abandoned) {
@@ -742,7 +744,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 sub.getCurrency());
         var refunds = settlements.terminalRefunds(sub.getEntityNo(), sub.getStoreOrderNo()).stream().map(r -> {
             // 退回异常收款（P3 review B5）：那笔不是这单的销售收入，没有发票要处理
-            if ("RETURN".equals(r.kind())) {
+            if (RefundKind.RETURN.equals(r.kind())) {
                 return new RefundView(r.refundNo(), r.amountMinor(), r.kind(), r.refundedAt(), "NONE", null, null);
             }
             var done = port == null ? java.util.Optional.<InvoicePort.RefundAdjustment>empty()

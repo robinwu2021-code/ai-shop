@@ -17,14 +17,14 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.entity.OrdItem;
-import ai.neargo.shop.trade.entity.OrdOfflineRecord;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.entity.OrdStoreCollection;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.payment.OfflineReceipt;
+import ai.neargo.shop.trade.payment.StoreCollection;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -51,6 +51,9 @@ import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import ai.neargo.shop.trade.payment.OnlinePaymentService;
 import ai.neargo.shop.trade.order.machine.payment.PaymentContext;
 import ai.neargo.shop.trade.order.machine.payment.PaymentEvent;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.AbnormalReason;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
 
 /**
  * {@link StoreOrderSettlementService} 的实现。
@@ -141,7 +144,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     // ------------------------------------------------------------------ 现金记录
 
     @Override
-    public void afterOfflineRecorded(OrdOfflineRecord record, String shareNo, java.time.Instant receivedAt) {
+    public void afterOfflineRecorded(OfflineReceipt record, String shareNo, java.time.Instant receivedAt) {
         var sub = lockStoreSale(record.getEntityNo(), record.getStoreNo(), record.getOrderNo());
         var split = splits == null ? null : splits.getIfAvailable();
         if (shareNo != null && (sub == null || split == null)) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -185,7 +188,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     @Override
-    public void refundCash(OrdOfflineRecord record, String actorNo) {
+    public void refundCash(OfflineReceipt record, String actorNo) {
         var sub = lockStoreSale(record.getEntityNo(), record.getStoreNo(), record.getOrderNo());
         if (sub == null || !OrdSubOrder.COMPLETED.equals(sub.getStatus()) || sub.getRefundedMinor() != 0) {
             throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
@@ -237,8 +240,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             }
             long existing = offlinePayments.countCollection(c.payOrderNo());
             if (existing > 0) return false;
-            var row = new OrdStoreCollection();
-            row.setTenantNo("MAIN");
+            var row = new StoreCollection();
             row.setPayOrderNo(c.payOrderNo());
             row.setOrderNo(sub.getPayGroupNo());
             row.setSubOrderNo(sub.getStoreOrderNo());
@@ -264,12 +266,13 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 // 付清之后还超出应付：这一笔记为多收（订单改造 K2；退还走 K6 / 人工）
                 if (paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency())
                         > sub.getPayAmount()) {
-                    offlinePayments.markCollectionException(c.payOrderNo(), "AMOUNT_MISMATCH");
+                    offlinePayments.markCollectionException(c.payOrderNo(), AbnormalReason.AMOUNT_MISMATCH);
                 }
             } else {
                 // 已付清 / 已取消后才到的钱照记，并标成异常：取消后到的 LATE（K6 自动原路退），付清后又到的 DUPLICATE；
                 // 旧人工收款单停收后在途到账的也记 DUPLICATE（整笔不属于订单，由店员在异常收款里退回，不自动退）
-                String reason = OrdSubOrder.CANCELLED.equals(sub.getStatus()) ? "LATE" : "DUPLICATE";
+                String reason = OrdSubOrder.CANCELLED.equals(sub.getStatus()) ? AbnormalReason.LATE
+                        : AbnormalReason.DUPLICATE;
                 offlinePayments.markCollectionException(c.payOrderNo(), reason);
                 log.warn("[store-order] 收款 {} 到达时订单 {} 已是 {}，只记不转状态，记为异常 {}", c.payOrderNo(),
                         sub.getStoreOrderNo(), sub.getStatus(), reason);
@@ -284,7 +287,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public void recordTerminalRefund(TerminalRefund r) {
         var sub = insertRefundRow(r, r.kind());
         applyRefund(sub, r.payOrderNo(), r.refundNo(), r.refundMinor(), r.kind(), "TERMINAL_" + r.kind(),
-                "VOID".equals(r.kind()) ? "终端撤销" : "终端退款");
+                RefundKind.VOID.equals(r.kind()) ? "终端撤销" : "终端退款");
     }
 
     @Override
@@ -310,7 +313,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     sub.getStoreOrderNo(), r.source(), null, r.payChannel(), r.requestKey(),
                     r.correctsRecordNo(), r.kind(), r.refundedAt(), operator));
             applyRefund(sub, r.payOrderNo(), r.requestKey(), r.refundMinor(), r.kind(), r.source() + "_REFUND",
-                    "OFFLINE".equals(r.source()) ? "现金退款" : "原路退款");
+                    Source.OFFLINE.equals(r.source()) ? "现金退款" : "原路退款");
             return true;
         }));
     }
@@ -347,8 +350,9 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             recordReturn(row, payOrderNo, refundNo, refundMinor, refundedAt, operator);
             return true;
         }
-        recordOrderRefund(new OrderRefund((String) col(row, "store_order_no"), "STORE_COLLECT", null, payOrderNo,
-                (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"), refundMinor, "REFUND",
+        recordOrderRefund(new OrderRefund((String) col(row, "store_order_no"), Source.STORE_COLLECT, null, payOrderNo,
+                (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"), refundMinor,
+                RefundKind.REFUND,
                 refundedAt, operator));
         return true;
     }
@@ -374,8 +378,8 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
      */
     private boolean isReturn(java.util.Map<String, Object> row, String payOrderNo, long refundMinor) {
         String reason = (String) col(row, "exception_reason");
-        if ("LATE".equals(reason) || "DUPLICATE".equals(reason)) return true;
-        if (!"AMOUNT_MISMATCH".equals(reason)) return false;
+        if (AbnormalReason.LATE.equals(reason) || AbnormalReason.DUPLICATE.equals(reason)) return true;
+        if (!AbnormalReason.AMOUNT_MISMATCH.equals(reason)) return false;
         return unscoped(() -> offlinePayments.abnormalPayments(null, null, payOrderNo, false, 1)).stream()
                 .anyMatch(p -> p.returnMinor() == refundMinor)
                 && unscoped(() -> refundPlans.inFlight((String) col(row, "record_no"))) == 0;
@@ -395,13 +399,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                     .eq("store_order_no", col(row, "store_order_no")).last("LIMIT 1 FOR UPDATE")));
             if (sub == null || sub.getEntityNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
-            if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), "STORE_COLLECT", refundNo)) > 0) {
+            if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), Source.STORE_COLLECT, refundNo)) > 0) {
                 return null;
             }
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
                     BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
-                    "STORE_COLLECT", null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),
-                    RETURN_NOTE, refundedAt, operator == null || operator.length() > 32 ? null : operator));
+                    Source.STORE_COLLECT, null, (String) col(row, "pay_channel"), refundNo,
+                    (String) col(row, "record_no"), RefundKind.RETURN, refundedAt,
+                    operator == null || operator.length() > 32 ? null : operator));
             log.info("[store-order] {} 异常收款 {}（{}） 已原路退回 {}：{}", sub.getStoreOrderNo(), payOrderNo,
                     col(row, "exception_reason"), refundNo, refundMinor);
             return null;
@@ -431,18 +436,20 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     @Override
     public boolean recordLateOnlineReturn(String payOrderNo, String refundNo, long refundMinor,
-                                          java.time.LocalDateTime refundedAt) {
+                                          java.time.LocalDateTime refundedAt, String operator) {
         var row = unscoped(() -> offlinePayments.lateOnlineRow(payOrderNo));
         if (row == null) return false;
         return Boolean.TRUE.equals(writes.execute(tx -> {
             var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                     .eq("store_order_no", col(row, "store_order_no")).last("LIMIT 1 FOR UPDATE")));
             if (sub == null || sub.getEntityNo() == null) return false;
-            if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), "ONLINE", refundNo)) > 0) return true;
+            if (unscoped(() -> offlinePayments.countRefundKey(sub.getEntityNo(), Source.ONLINE, refundNo)) > 0) {
+                return true;
+            }
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
                     BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
-                    "ONLINE", null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),
-                    RETURN_NOTE, refundedAt, null));
+                    Source.ONLINE, null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),
+                    RefundKind.RETURN, refundedAt, operator == null || operator.length() > 32 ? null : operator));
             log.info("[store-order] 线上晚到付款 {} 已原路退回 {}：{}", payOrderNo, refundNo, refundMinor);
             return true;
         }));
@@ -461,7 +468,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 : Math.min(online, unscoped(() -> refundPlans.afterSaleRefunds(sub.getStoreOrderNo(), true)));
         for (var x : unscoped(() -> offlinePayments.orderRefunds(sub.getEntityNo(), sub.getStoreOrderNo()))) {
             long amount = ((Number) col(x, "amount_minor")).longValue();
-            if (RETURN_NOTE.equals(col(x, "kind"))) returned += amount;
+            if (RefundKind.RETURN.equals(col(x, "kind"))) returned += amount;
             else refunded += amount;
         }
         return new long[] {refunded, returned};
@@ -602,13 +609,10 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     @Override
     public void recordTerminalReturn(TerminalRefund r) {
-        var sub = insertRefundRow(r, RETURN_NOTE);
+        var sub = insertRefundRow(r, RefundKind.RETURN);
         log.info("[store-order] {} 异常收款 {} 整笔退回 {}：{}，抵掉原收款流水", sub.getStoreOrderNo(), r.payOrderNo(),
                 r.refundNo(), r.refundMinor());
     }
-
-    /** 退款流水的 note：退回异常收款（订单详情显示为 kind RETURN、发票处理 NONE） */
-    static final String RETURN_NOTE = "RETURN";
 
     private OrdSubOrder insertRefundRow(TerminalRefund r, String note) {
         var sub = unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
@@ -635,7 +639,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     public long paidMinor(String entityNo, String storeNo, String subOrderNo, String currency) {
         return unscoped(() -> Math.addExact(sumOffline(entityNo, storeNo, subOrderNo, currency),
                 collectionsOf(subOrderNo).stream().filter(r -> currency.equals(r.getCurrency()))
-                        .mapToLong(OrdStoreCollection::getPaidMinor).sum()));
+                        .mapToLong(StoreCollection::getPaidMinor).sum()));
     }
 
     @Override
@@ -673,7 +677,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 sub.getStoreOrderNo(), currency));
         var collected = unscoped(() -> collectionsOf(sub.getStoreOrderNo())).stream()
                 .filter(r -> currency.equals(r.getCurrency())).toList();
-        long paid = Math.addExact(cash, collected.stream().mapToLong(OrdStoreCollection::getPaidMinor).sum());
+        long paid = Math.addExact(cash, collected.stream().mapToLong(StoreCollection::getPaidMinor).sum());
         if (paid < sub.getPayAmount()) return;
         String channel = channel(cash > 0, collected);
         String tenant = sub.getTenantNo();
@@ -755,7 +759,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     /** 小票上这笔收款的名称：刷卡的写卡组织与末四位（如 {@code VISA **** 3294}），其余同原来（通道名或「收款码」） */
-    public static String tenderLabel(OrdStoreCollection r) {
+    public static String tenderLabel(StoreCollection r) {
         if (r.getCardBrand() != null || r.getCardMasked() != null) {
             return ((r.getCardBrand() == null ? "CARD" : r.getCardBrand()) + " "
                     + (r.getCardMasked() == null ? "" : r.getCardMasked())).trim();
@@ -765,7 +769,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     /** 只有现金 → OFFLINE；只有一种收款通道 → 该通道；混合 → MIXED。列宽 16。 */
-    private static String channel(boolean cash, List<OrdStoreCollection> collected) {
+    private static String channel(boolean cash, List<StoreCollection> collected) {
         var channels = collected.stream().map(r -> r.getPayChannel() == null ? CHANNEL_COLLECT : r.getPayChannel())
                 .distinct().toList();
         if (channels.isEmpty()) return PayChannels.OFFLINE;
@@ -822,7 +826,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (changed != 1) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
     }
 
-    private List<OrdStoreCollection> collectionsOf(String subOrderNo) {
+    private List<StoreCollection> collectionsOf(String subOrderNo) {
         return offlinePayments.collections(subOrderNo);
     }
 

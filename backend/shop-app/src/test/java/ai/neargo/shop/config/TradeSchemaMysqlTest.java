@@ -67,15 +67,21 @@ class TradeSchemaMysqlTest {
                     + " (1, 'TPA1', 'P3-01', NULL), (2, 'TPA2', 'P3-01', 'WALLET_QR')");
             old.execute("CREATE TABLE prd_goods (id bigint PRIMARY KEY, audit_reason varchar(512) NULL)");
             old.update("INSERT INTO prd_goods (id, audit_reason) VALUES (1, '平台强制下架：主图与实物不符')");
+            // V13（零售 G01）：存量 SKU 上的条码；一个 SKU 每个市场一行，最先落的是本市场
+            old.execute(baselineTable("prd_sku"));
+            old.execute(baselineTable("prd_sku_barcode"));
+            old.update("INSERT INTO prd_sku (id, sku_no, goods_no, entity_no, market, barcode, deleted) VALUES"
+                    + " (1, 'K1', 'G1', 'E1', 'TW', ' 471001 ', 0), (2, 'K1', 'G1', 'E1', 'CN', '471999', 0),"
+                    + " (3, 'K2', 'G2', 'E1', 'TW', '471001', 0), (4, 'K3', 'G3', 'E1', 'TW', NULL, 0),"
+                    + " (5, 'K4', 'G4', 'E1', 'TW', '471004', 1), (6, 'K5', 'G5', 'E1', 'TW', '', 0)");
             // V7（零售 T1.4）：存量库已按部署脚本手工建过挂单表、里面有数据
             old.execute(Files.readString(Path.of("../../deploy/ume/v2-166-release/14-pos-hold.sql")));
             old.update("INSERT INTO ord_pos_hold (tenant_no, entity_no, store_no, hold_no, request_hash, currency, amount_minor,"
                     + " items, status, expires_at, created_by) VALUES ('MAIN', 'E1', 'S1', 'H1', REPEAT('a', 64), 'TWD', 100,"
                     + " '[]', 'OPEN', NOW(3), 'U1')");
             // V11：存量库里集单、求团的表是 V1 的结构，各放一行
-            String baseline = Files.readString(Path.of("../shop-core/src/main/resources/db/n_trade/V1__trade_baseline.sql"));
             for (String table : new String[]{"cmt_period", "rfq_request", "rfq_request_interest", "rfq_quote"}) {
-                old.execute(createTable(baseline, table));
+                old.execute(baselineTable(table));
             }
             old.update("INSERT INTO cmt_period (period_no, activity_no, entity_no, period_date, cutoff_at, pickup_date)"
                     + " VALUES ('PP1', 'A1', 'E1', '2025-12-22', 1766365323456, '2025-12-23')");
@@ -93,6 +99,15 @@ class TradeSchemaMysqlTest {
             }
             // V10 只加列、不补存量标记（按原因前缀补标记由人执行，见 TDD-上下架以门店层为准 §3）
             assertThat(old.queryForObject("SELECT platform_suspended FROM prd_goods", Integer.class)).isZero();
+            // V13：每个 SKU 一行主码，两家店的同码商品都在；没填的、已退役的不进；换了唯一键，和空库建出来的一样
+            assertThat(old.queryForList("SELECT CONCAT_WS('|', sku_no, barcode, pack_level, pack_qty, is_primary, status, tenant_no)"
+                    + " FROM prd_sku_barcode ORDER BY sku_no", String.class))
+                    .containsExactly("K1|471001|UNIT|1.000|1|ACTIVE|MAIN", "K2|471001|UNIT|1.000|1|ACTIVE|MAIN");
+            assertThat(shape(root, fresh, "prd_sku_barcode")).isEqualTo(shape(root, existing, "prd_sku_barcode"));
+            assertThat(old.queryForList("SELECT CONCAT(index_name, '|', non_unique) FROM information_schema.statistics"
+                    + " WHERE table_schema = DATABASE() AND table_name = 'prd_sku_barcode' AND column_name = 'barcode'"
+                    + " ORDER BY 1", String.class)).containsExactly("idx_prd_sku_barcode_entity_no_barcode|1",
+                    "uk_prd_sku_barcode_sku_no_barcode|0");
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));
@@ -144,12 +159,13 @@ class TradeSchemaMysqlTest {
         }
     }
 
-    /** 从基线脚本里取一张表的建表语句 */
-    private static String createTable(String script, String table) {
-        int from = script.indexOf("CREATE TABLE `" + table + "` (");
-        assertThat(from).as(table + " 不在基线里").isNotNegative();
-        return script.substring(from, script.indexOf("\n) ENGINE", from))
-                + "\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
+    /** V1 里一张表的建表语句：存量库的样子就是它 */
+    private static String baselineTable(String table) throws Exception {
+        String v1 = Files.readString(Path.of("../shop-core/src/main/resources/db/n_trade/V1__trade_baseline.sql"));
+        var m = java.util.regex.Pattern.compile("CREATE TABLE (IF NOT EXISTS )?`?" + table + "`? \\(.*?;", java.util.regex.Pattern.DOTALL)
+                .matcher(v1);
+        assertThat(m.find()).as("V1 里没有 %s", table).isTrue();
+        return m.group();
     }
 
     /** 表的排序规则、每一列（顺序、类型、可空、默认值、自动值、排序规则）和每个索引列；不含注释 */

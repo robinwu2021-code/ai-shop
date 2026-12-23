@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1276** 个入口：支付 128、零售 741、餐饮 259、服务业 56、库存 46、平台与通用 46。
+共 **1285** 个入口：支付 128、零售 750、餐饮 259、服务业 56、库存 46、平台与通用 46。
 
 ## 支付（128）
 
@@ -197,9 +197,9 @@
 | GET | `/biz/stored-value/record/get` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 | GET | `/biz/stored-value/record/list` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 
-## 零售（741）
+## 零售（750）
 
-网关判权：能提前判 464、只要求登录 195、留给入口判 82。构建：默认构建 673、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 339。
+网关判权：能提前判 467、只要求登录 195、留给入口判 88。构建：默认构建 682、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 348。
 
 ### activities（6）
 
@@ -816,13 +816,18 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/number/segment/allocate` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizNumberSegmentController |
 
-### order（21）
+### order（26）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOrderController |
 | POST | `/biz/order/delivery-completions` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizCourierController |
+| POST | `/biz/order/delivery-task/assign` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizDeliveryTaskController |
+| POST | `/biz/order/delivery-task/cancel` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizDeliveryTaskController |
+| GET | `/biz/order/delivery-task/courier/list` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizDeliveryTaskController |
+| POST | `/biz/order/delivery-task/start` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizCourierController |
 | GET | `/biz/order/delivery-tasks` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizCourierController |
+| GET | `/biz/order/store-delivery-task/list` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizDeliveryTaskController |
 | GET | `/biz/order/summary` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizOrderController |
 | GET | `/biz/order/worklist` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOrderController |
 | GET | `/biz/order/{subOrderNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOrderController |
@@ -1129,14 +1134,18 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/role-templates` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizRoleTemplateController |
 
-### sku-identity（4）
+### sku-identity（8）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/sku-identity/barcode` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
+| POST | `/biz/sku-identity/barcode/delete` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizSkuBarcodeController |
+| GET | `/biz/sku-identity/barcode/list` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizSkuBarcodeController |
+| POST | `/biz/sku-identity/barcode/primary/update` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizSkuBarcodeController |
 | GET | `/biz/sku-identity/export` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
 | POST | `/biz/sku-identity/import` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
 | POST | `/biz/sku-identity/import/plan` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
+| GET | `/biz/sku-identity/lookup` | `@perm.memberOfSelectedStore(#store) and @perm.canAnyBiz('biz:order:create','biz:goods','biz:stock')` | 留给入口判 | 默认构建 | 未部署 | BizSkuBarcodeController |
 
 ### space（9）
 

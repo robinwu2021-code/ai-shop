@@ -358,7 +358,8 @@ CREATE TABLE `prd_sku_barcode` (
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间，每次修改自动更新',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_prd_sku_barcode_entity_no_barcode` (`entity_no`, `barcode`)
+  UNIQUE KEY `uk_prd_sku_barcode_sku_no_barcode` (`sku_no`, `barcode`),
+  KEY `idx_prd_sku_barcode_entity_no_barcode` (`entity_no`, `barcode`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='SKU 条码：一个 SKU 可以有多个条码，记码的类型（单品码、箱码）与换算数量';
 
 CREATE TABLE `prd_spec_dim` (

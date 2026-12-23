@@ -6,8 +6,8 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
-import ai.neargo.shop.trade.entity.OrdOfflineRecord;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.payment.OfflineReceipt;
 import java.math.BigDecimal;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -48,7 +48,7 @@ public class OfflineRecordInvoiceSourcePortImpl implements InvoiceSourcePort {
         if (r != null && StoredValueTenderPort.RECHARGE_BIZ_TYPE.equals(r.getBizType())) {
             throw BizException.of(ErrorCode.SV_RECORD_LOCKED);
         }
-        if (r == null || !OrdOfflineRecord.RECORDED.equals(r.getStatus()) || r.getAmountMinor() == null
+        if (r == null || !OfflineReceipt.RECORDED.equals(r.getStatus()) || r.getAmountMinor() == null
                 || r.getAmountMinor() <= 0 || r.getReceivedAt() == null) {
             throw BizException.of(ErrorCode.INVOICE_SOURCE_NOT_READY);
         }

@@ -25,8 +25,8 @@
 <text x="126.0" y="152.0" font-size="12" fill="#1F2933">把散装商品放上秤，读出重</text>
 <text x="126.0" y="168.0" font-size="12" fill="#1F2933">量</text>
 <text x="126.0" y="186.0" font-size="10.5" fill="#52606D">外：收银端本机</text>
-<rect x="312.0" y="114.0" width="172" height="84" rx="6" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.2"/>
-<text x="322.0" y="133.0" font-size="11.5" font-weight="600" fill="#DC2626">第 2 步</text>
+<rect x="312.0" y="114.0" width="172" height="84" rx="6" fill="#FFFBEB" stroke="#D97706" stroke-width="1.2"/>
+<text x="322.0" y="133.0" font-size="11.5" font-weight="600" fill="#D97706">第 2 步</text>
 <text x="322.0" y="152.0" font-size="12" fill="#1F2933">扫秤码或输货号，对到是哪</text>
 <text x="322.0" y="168.0" font-size="12" fill="#1F2933">个商品</text>
 <text x="322.0" y="186.0" font-size="10.5" fill="#52606D">GN-P76</text>

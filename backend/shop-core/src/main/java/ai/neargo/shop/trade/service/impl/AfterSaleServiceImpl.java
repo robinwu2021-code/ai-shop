@@ -1095,9 +1095,21 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             lines.add(new StockPort.SkuQty(it.getSkuNo(), l.qty(), sub.getStoreNo()));
         }
         if (lines.isEmpty()) return StockPort.RestoreResult.PENDING;
-        var restored = stockPort.restore(as.getAfterSaleNo(), as.getPayGroupNo(), lines);
+        var restored = stockPort.restoreOriginal(as.getAfterSaleNo(), as.getPayGroupNo(), as.getStoreOrderNo(), lines);
         if (restored == StockPort.RestoreResult.COMPLETED) as.setStockRestored(1);
         return restored;
+    }
+
+    /**
+     * 退款收尾时的退货入库：还不回去不影响退款（钱已经退了），售后单上 {@code stock_restored} 保持 0，记错误日志待人工，
+     * 修好后用 {@link #reconcileReturnedStock} 补。只接业务上还不回去；数据库出错照旧抛出，整笔收尾回滚后重跑。
+     */
+    private void restockOrFlag(OrdAfterSale as, ai.neargo.shop.trade.order.refund.model.RefundPlan plan) {
+        try {
+            restoreStockIfReturned(as, plan);
+        } catch (BizException e) {
+            LOG.error("[after-sale] {} 退款已完成，退货入库失败，待人工：{}", as.getAfterSaleNo(), e.toString());
+        }
     }
 
     /** Original stock work only: never prepares, confirms, commits or retries a financial effect. */
@@ -1839,7 +1851,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 refundObligations.prepare("PRF-"+no);
                 pointsResources.prepare(as,plan);
             } else {
-                restoreStockIfReturned(as,plan);
+                restockOrFlag(as,plan);
                 settleRefundTerminal(as,cash==0?"积分退款已确认":"退款到账已核验",cash,result.progress()==RefundProgress.FULL,plan);
                 pointsRefundSource.commit(no);
                 pointsClosure.finalizeSubOrder(plan.subOrderNo());

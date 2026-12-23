@@ -19,6 +19,8 @@ import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
@@ -53,7 +55,6 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     private static final Logger log = LoggerFactory.getLogger(StoreOrderRefundServiceImpl.class);
     static final String CASH = "CASH", CARD = "CARD", COLLECT = "COLLECT",
             STORED_VALUE = PaymentMethods.STORED_VALUE;
-    private static final String ONLINE = "ONLINE";
     private static final String PENDING = "PENDING", PROCESSING = "PROCESSING", SUCCEEDED = "SUCCEEDED",
             FAILED = "FAILED";
     private static final Set<String> OPEN = Set.of(PENDING, PROCESSING);
@@ -317,7 +318,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         for (var row : payments.refundSources(sub.getStoreOrderNo())) {
             long left = Math.max(0, num(row, "amount_minor") - num(row, "refunded_minor")
                     - plans.inFlight((String) col(row, "record_no")));
-            if (ONLINE.equals(col(row, "source"))) {
+            if (OrderPaymentCodes.Source.ONLINE.equals(col(row, "source"))) {
                 long taken = Math.min(left, afterSale);
                 left -= taken;
                 afterSale -= taken;
@@ -375,7 +376,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     }
 
     private static String kindOf(Map<String, Object> row) {
-        if ("OFFLINE".equals(col(row, "source"))) {
+        if (OrderPaymentCodes.Source.OFFLINE.equals(col(row, "source"))) {
             if (!CASH.equals(col(row, "method"))) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
             return CASH;
         }
@@ -398,7 +399,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                     // 退款号先记上：记流水的同一个事务里就能认出这一笔已退成，不必等下面再标
                     mark(id, PROCESSING, legKey, null);
                     settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
-                            "OFFLINE", CASH, null, null, legKey, source, amount, CASH, now(), scope.operatorNo()));
+                            OrderPaymentCodes.Source.OFFLINE, CASH, null, null, legKey, source, amount,
+                            RefundKind.CASH, now(), scope.operatorNo()));
                     mark(id, SUCCEEDED, legKey, null);
                 }
                 case STORED_VALUE -> returnStoredValue(sub, leg, legKey, scope.operatorNo());
@@ -413,7 +415,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                 default -> {
                     var port = collections.getIfAvailable();
                     if (port == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
-                    boolean online = ONLINE.equals(col(leg, "pay_source"));
+                    boolean online = OrderPaymentCodes.Source.ONLINE.equals(col(leg, "pay_source"));
                     CollectionRefundPort.Result r;
                     try {
                         r = online
@@ -467,11 +469,11 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                     : LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(r.succeededAt()), clock.getZone());
             // 退款号先记上：记流水的同一个事务里就能认出这一笔已退成
             mark(id, PROCESSING, r.refundNo(), null);
-            if (ONLINE.equals(col(leg, "pay_source"))) {
-                settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(), ONLINE,
+            if (OrderPaymentCodes.Source.ONLINE.equals(col(leg, "pay_source"))) {
+                settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
+                        OrderPaymentCodes.Source.ONLINE,
                         null, payOrderNo, (String) col(leg, "pay_channel"), r.refundNo(),
-                        (String) col(leg, "source_no"),
-                        amount, "REFUND", at, operator));
+                        (String) col(leg, "source_no"), amount, RefundKind.REFUND, at, operator));
             } else {
                 settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount, at, operator);
             }

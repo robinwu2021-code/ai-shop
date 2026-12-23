@@ -12,7 +12,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.Line;
-import ai.neargo.shop.trade.entity.OrdOfflineRecord;
+import ai.neargo.shop.trade.payment.OfflineReceipt;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -29,7 +29,7 @@ class OfflineRecordInvoiceSourcePortImplTest {
 
     OfflinePaymentMapper payments = mock(OfflinePaymentMapper.class);
     OfflineRecordInvoiceSourcePortImpl port = new OfflineRecordInvoiceSourcePortImpl(payments);
-    OrdOfflineRecord r = new OrdOfflineRecord();
+    OfflineReceipt r = new OfflineReceipt();
 
     @BeforeEach
     void recordedCash() {
@@ -40,7 +40,7 @@ class OfflineRecordInvoiceSourcePortImplTest {
         r.setCurrency("TWD");
         r.setNote("早餐 3 份");
         r.setReceivedAt(LocalDateTime.of(2026, 11, 23, 1, 2, 3));
-        r.setStatus(OrdOfflineRecord.RECORDED);
+        r.setStatus(OfflineReceipt.RECORDED);
         when(payments.lock(any(), any(), any(), any())).thenReturn(r);
     }
 
@@ -74,9 +74,9 @@ class OfflineRecordInvoiceSourcePortImplTest {
 
     @Test
     void acP2VoidedMissingOrOtherStoreRecordIsNotReady() {
-        r.setStatus(OrdOfflineRecord.VOIDED);
+        r.setStatus(OfflineReceipt.VOIDED);
         notReady(SCOPE);
-        r.setStatus(OrdOfflineRecord.RECORDED);
+        r.setStatus(OfflineReceipt.RECORDED);
         r.setAmountMinor(0L);
         notReady(SCOPE);
         when(payments.lock(any(), any(), any(), any())).thenReturn(null); // 别店的单：按门店收窄后查不到

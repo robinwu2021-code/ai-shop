@@ -154,7 +154,7 @@ const OVERLAY: Record<string, Record<string, string>> = {
   "类目规格": { en: "Category Specs" },
   "当面付禁": { en: "Payment Restrictions" },
   "库存概览": { en: "Stock Overview" },
-  "订单履约": { en: "Orders" },
+  "订单配送": { en: "Orders & delivery" },
   "异常订单": { en: "Exceptions" },
   "代客下单": { en: "Assisted Orders" },
   "收款核对": { en: "Verification" },

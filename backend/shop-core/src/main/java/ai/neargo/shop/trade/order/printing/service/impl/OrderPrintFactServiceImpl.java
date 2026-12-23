@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.order.printing.service.impl;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.print.api.*;
@@ -102,7 +103,8 @@ public class OrderPrintFactServiceImpl implements OrderPrintFactService {
                                 .eq("store_order_no", subNo)
                                 .eq("scene", scene));
         if (!existing.isEmpty()) return ref(existing.getFirst());
-        var fact = capture.get();
+        // 归属由调用方先验过；商家会话的数据域按本人收窄，不解除就读不到顾客的订单，备货与发货会整个失败
+        var fact = DataScopeContext.executeWithoutScope(capture);
         facts.insert(fact);
         var ref = ref(fact);
         events.publish(new OrderPrintFactReady(orderNo, subNo, ref));

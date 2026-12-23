@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.payment.OrderPaymentCodes;
+
 /**
  * 班次、钱箱、日结用到的取值，只在这里定义；Java 与注解 SQL 都引用它，不写字面量（TDD-班次钱箱日结上服务端 §2.2）。
  *
@@ -74,16 +76,15 @@ public final class CashShiftCodes {
     }
 
     /**
-     * 班次要读的 {@code ord_payment} 取值。那张表还没有自己的常量类（收款链在别处改），先集中在这里，
-     * 等它有了常量再改成引用。
+     * 班次要读的 {@code ord_payment} 取值，状态引用 {@link OrderPaymentCodes}。
      */
     public static final class Payment {
         /** {@code method}：现金 */
         public static final String CASH = "CASH";
         /** {@code status}：已收 */
-        public static final String CONFIRMED = "CONFIRMED";
+        public static final String CONFIRMED = OrderPaymentCodes.Status.CONFIRMED;
         /** {@code status}：已冲正（钱当时进过钱箱，退出去的是另一行负数） */
-        public static final String REVERSED = "REVERSED";
+        public static final String REVERSED = OrderPaymentCodes.Status.REVERSED;
 
         private Payment() {
         }

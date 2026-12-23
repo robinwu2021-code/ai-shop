@@ -3,16 +3,14 @@ package ai.neargo.shop.trade.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import ai.neargo.shop.trade.entity.OrdOfflineRecord;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.payment.OfflineReceipt;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
-import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.mybatis.spring.SqlSessionTemplate;
@@ -37,13 +35,12 @@ class OfflinePaymentCanonicalMysqlTest {
         var configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.addMapper(OfflinePaymentMapper.class);
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(configuration, "offline-payment"), OrdOfflineRecord.class);
         var factory = new MybatisSqlSessionFactoryBean();
         factory.setDataSource(ds);
         factory.setConfiguration(configuration);
         var payments = new SqlSessionTemplate(factory.getObject()).getMapper(OfflinePaymentMapper.class);
 
-        var record = new OrdOfflineRecord();
+        var record = new OfflineReceipt();
         record.setTenantNo("MAIN");
         record.setEntityNo("E1");
         record.setStoreNo("S1");
@@ -67,12 +64,12 @@ class OfflinePaymentCanonicalMysqlTest {
         assertThat(jdbc.queryForMap("SELECT pay_group_no,store_order_no,biz_no FROM ord_payment WHERE record_no='R1'"))
                 .containsEntry("pay_group_no", "ORDER1").containsEntry("store_order_no", "SUB1")
                 .containsEntry("biz_no", record.getBizNo());
-        assertThat(payments.list(Wrappers.<OrdOfflineRecord>lambdaQuery()
-                .eq(OrdOfflineRecord::getTenantNo, "MAIN").eq(OrdOfflineRecord::getBizNo, record.getBizNo())))
-                .extracting(OrdOfflineRecord::getRecordNo).containsExactly("R1");
+        assertThat(payments.list(Wrappers.<OfflineReceipt>query()
+                .eq("tenant_no", "MAIN").eq("biz_no", record.getBizNo())))
+                .extracting(OfflineReceipt::getRecordNo).containsExactly("R1");
         assertThat(payments.sumRecordedOfOrder("MAIN", "E1", "S1", "SUB1", "TWD")).isEqualTo(250);
 
-        record.setStatus(OrdOfflineRecord.REFUNDED);
+        record.setStatus(OfflineReceipt.REFUNDED);
         record.setCorrected(false);
         record.setOfflineHistory("[{\"action\":\"CREATE\"},{\"action\":\"REFUND\"}]");
         assertThat(payments.update(record)).isEqualTo(1);

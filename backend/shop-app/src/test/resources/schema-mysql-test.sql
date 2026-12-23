@@ -1264,7 +1264,7 @@ CREATE TABLE IF NOT EXISTS prd_sku_barcode (
   updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(64) DEFAULT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT prd_sku_barcode__uk_prd_sku_barcode_entity_no_barcode UNIQUE (entity_no, barcode)
+  CONSTRAINT prd_sku_barcode__uk_prd_sku_barcode_sku_no_barcode UNIQUE (sku_no, barcode)
 )
 $$
 CREATE TABLE IF NOT EXISTS prd_spec_dim (
@@ -26465,6 +26465,66 @@ WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/day-close/list'
 $$
 UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL
 $$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'biz:ship','BIZ_ROLE_PERMS','发货与标记送达','biz:ship','IMPLEMENTED',1,'INLINE','ACTION',310,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:ship')
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-task/assign','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#assign','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-task/assign')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-task/assign'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-task/cancel','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#cancel','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-task/cancel')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-task/cancel'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/order/store-delivery-task/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#storeTasks','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/store-delivery-task/list')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/store-delivery-task/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','GET','/biz/order/delivery-task/courier/list','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizDeliveryTaskController#couriers','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='GET' AND pattern='/biz/order/delivery-task/courier/list')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:ship','biz:ship','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/order/delivery-task/courier/list'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
+INSERT IGNORE INTO sys_api_resource (end_code,method,pattern,source,location,access,handler,status,stale)
+SELECT 'biz','POST','/biz/order/delivery-task/start','SCAN','LOCAL','POINT',
+       'ai.neargo.shop.trade.api.biz.BizCourierController#start','ENABLED',0
+WHERE NOT EXISTS (SELECT 1 FROM sys_api_resource WHERE end_code='biz' AND method='POST' AND pattern='/biz/order/delivery-task/start')
+$$
+INSERT IGNORE INTO sys_api_action_rule (resource_id,selector,match_value,perm_code,created_by,updated_by)
+SELECT r.id,'STATIC','biz:delivery:self','biz:delivery:self','SYS:V781','SYS:V781'
+FROM sys_api_resource r
+WHERE r.end_code='biz' AND r.method='POST' AND r.pattern='/biz/order/delivery-task/start'
+  AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
+$$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0
@@ -27004,6 +27064,50 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
     CONSTRAINT uk_otr_refund UNIQUE (tenant_no,refund_no)
 )
 $$
+CREATE TABLE IF NOT EXISTS ord_fulfillment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) DEFAULT NULL,
+    fulfillment_no varchar(32) DEFAULT NULL,
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
+    source_system varchar(32) DEFAULT NULL,
+    source_type varchar(32) DEFAULT NULL,
+    source_no varchar(32) DEFAULT NULL,
+    source_version bigint DEFAULT NULL,
+    actor_no varchar(64) DEFAULT NULL,
+    verify_code_hash char(64) DEFAULT NULL,
+    status varchar(10) DEFAULT NULL,
+    inventory_receipt_json longtext NULL,
+    error_code varchar(32) DEFAULT NULL,
+    fulfillment_kind varchar(32) DEFAULT NULL,
+    command_snapshot TEXT NULL,
+    external_fulfillment_ref varchar(128) DEFAULT NULL,
+    stage varchar(24) DEFAULT NULL,
+    rider_ref varchar(256) DEFAULT NULL,
+    express_company varchar(32) DEFAULT NULL,
+    express_no varchar(32) DEFAULT NULL,
+    pickup_no varchar(32) DEFAULT NULL,
+    pickup_name varchar(128) DEFAULT NULL,
+    pickup_address varchar(255) DEFAULT NULL,
+    pickup_time_slot varchar(32) DEFAULT NULL,
+    arrived_at datetime(3) DEFAULT NULL,
+    verify_type varchar(16) DEFAULT NULL,
+    verified_by varchar(32) DEFAULT NULL,
+    delivered_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    evidence_json TEXT NULL,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_fulfillment_industry_fulfillment_no UNIQUE (fulfillment_no)
+)
+$$
 ALTER TABLE ord_pay_group ADD COLUMN visit_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_pay_group ADD COLUMN payable_sealed_at bigint DEFAULT NULL
@@ -27445,6 +27549,12 @@ CREATE TABLE IF NOT EXISTS pmt_auto_coupon_rule (
   UNIQUE KEY uk_auto_coupon_type (tenant_no, entity_no, trigger_type),
   KEY ix_auto_coupon_due (enabled, trigger_type, scanned_at)
 )
+$$
+DROP TABLE IF EXISTS ord_offline_record_event
+$$
+DROP TABLE IF EXISTS ord_offline_record
+$$
+DROP TABLE IF EXISTS ord_store_collection
 $$
 SET SESSION sql_mode = DEFAULT
 $$

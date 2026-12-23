@@ -1,10 +1,4 @@
-package ai.neargo.shop.trade.entity;
-
-import ai.neargo.shop.common.BaseEntity;
-
-import com.baomidou.mybatisplus.annotation.FieldStrategy;
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableName;
+package ai.neargo.shop.trade.payment;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -12,47 +6,38 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * 商家自报的一笔 App 外收款（TDD-商户App外部记账）。
+ * 商家自报的一笔 App 外收款（TDD-商户App外部记账），存 {@code ord_payment}。这个类只传值，没有自己的表。
  *
- * <p>只保存当前值；每一步的前后值在 {@link OrdOfflineRecordEvent}。它不是支付单：不进支付台账、
+ * <p>只保存当前值；每一步的前后值在 {@link OfflineReceiptEvent}。它不是支付单：不进支付台账、
  * 不进通道对账。已付门店零售单的单笔现金收款可记全额退款。
  * 更正、作废与退款时由乐观锁将对外的 {@code version} 加一。
+ *
+ * <p>{@code method}、{@code status} 是对外的取值；SQL 只碰 {@code storedMethod}、{@code storedStatus}，
+ * 换算在这两对方法里各做一次，规则在 {@link OfflineReceiptCodes}。
  */
 @Getter
 @Setter
-@TableName("ord_offline_record")
-public class OrdOfflineRecord extends BaseEntity {
+public class OfflineReceipt {
     public static final String RECORDED = "RECORDED";
     public static final String VOIDED = "VOIDED";
     public static final String REFUNDED = "REFUNDED";
 
-    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private Long id;
+    private String tenantNo;
     private String recordNo;
-
-    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String entityNo;
-
-    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String storeNo;
-
     private Long amountMinor;
-
-    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String currency;
-
     private String method;
-
-    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String orderNo;
 
     /** 插件业务单号（餐饮结算单、美业工单等），只作门店内引用，供收款汇总按单号查 */
     private String bizNo;
 
     /** 业务类型；{@code SV_RECHARGE} 是储值充值收的钱，只能在充值单上撤销 */
-    @TableField(exist = false)
     private String bizType;
 
-    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String note;
 
     /** 实际收款时刻，UTC。 */
@@ -60,18 +45,32 @@ public class OrdOfflineRecord extends BaseEntity {
 
     private String status;
     private Boolean corrected;
-
-    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String recordedBy;
 
-    /** SHA-256(Idempotency-Key)；原文不落库。 */
-    @TableField(updateStrategy = FieldStrategy.NEVER)
-    private String idemKeyHash;
-
     /** 首次请求体摘要，判「同键不同体」。 */
-    @TableField(updateStrategy = FieldStrategy.NEVER)
     private String requestHash;
 
-    @TableField(exist = false)
+    /** 留痕，{@link OfflineReceiptEvent} 数组的 JSON */
     private String offlineHistory;
+
+    private Long version;
+
+    /** 建行时间，JVM 本地时间 */
+    private LocalDateTime createdAt;
+
+    public String getStoredMethod() {
+        return OfflineReceiptCodes.storedMethod(method);
+    }
+
+    public void setStoredMethod(String stored) {
+        method = OfflineReceiptCodes.shownMethod(stored);
+    }
+
+    public String getStoredStatus() {
+        return OfflineReceiptCodes.storedStatus(status);
+    }
+
+    public void setStoredStatus(String stored) {
+        status = OfflineReceiptCodes.shownStatus(stored);
+    }
 }

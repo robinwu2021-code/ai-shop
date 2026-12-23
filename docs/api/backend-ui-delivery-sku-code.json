@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "零售任务 G01：后端先行，由 Pocket 收银机接入（TDD-按码找商品 §4），本仓库的旧 b-app 不接。",
+  "plan": "docs/technical/TDD-按码找商品.md",
+  "contract": "docs/api/sku-code.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/TDD-按码找商品.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/sku-identity/lookup",
+      "task": "G01"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/sku-identity/barcode/list",
+      "task": "G01"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/sku-identity/barcode/delete",
+      "task": "G01"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/sku-identity/barcode/primary/update",
+      "task": "G01"
+    }
+  ]
+}

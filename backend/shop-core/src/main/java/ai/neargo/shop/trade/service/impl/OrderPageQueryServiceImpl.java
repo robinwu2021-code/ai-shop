@@ -11,6 +11,7 @@ import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.common.time.BusinessCalendar;
@@ -245,8 +246,10 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             }
             if (entries.contains(CASH)) {
                 x.or().exists("SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN'"
-                        + " AND p.store_order_no=ord_store_order.store_order_no AND p.source='OFFLINE' AND p.method='CASH'"
-                        + " AND p.purpose='PAY' AND p.status IN ('CONFIRMED','REVERSED') AND p.deleted=0");
+                        + " AND p.store_order_no=ord_store_order.store_order_no AND p.source=" + Sql.OFFLINE
+                        + " AND p.method='CASH'"
+                        + " AND p.purpose=" + Sql.PAY + " AND p.status IN (" + Sql.CONFIRMED + "," + Sql.REVERSED
+                        + ") AND p.deleted=0");
             }
         });
     }

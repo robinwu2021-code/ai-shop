@@ -13,6 +13,7 @@ import ai.neargo.shop.trade.entity.*;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.*;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
@@ -153,7 +154,7 @@ public class BusinessPrintFactServiceImpl implements BusinessPrintFactService {
         fields.put("originalPaymentNo",originalNo);
         fields.put("refundedAmount",money(e.refundMinor(),currency));
         fields.put("refundChannel",channel);
-        fields.put("refundReason",refund==null||refund.note()==null ? StoreRefundReceiptMapper.PURPOSE_REFUND : refund.note());
+        fields.put("refundReason",refund==null||refund.note()==null ? RefundKind.REFUND : refund.note());
         fields.put("refundedTotal",money(e.refundedMinorTotal(),currency));
         fields.put("orderNo",sub.getStoreOrderNo());
         fields.put("fullRefund",e.full());
