@@ -1827,25 +1827,25 @@
       ]
     },
     {
-      "scene": "SERVICE_START",
+      "scene": "SERVICE_ORDER",
       "group": "BEAUTY",
-      "name": "服务执行单",
-      "title": "服务执行单 · 请核对注意事项",
-      "purpose": "开工任务及必要安全提醒",
+      "name": "服務單",
+      "title": "服務單 · 非付款憑證",
+      "purpose": "顧客到店後的服務內容、人員與注意事項",
       "payloadSchemaVersion": 1,
       "sourceTypes": [
-        "SERVICE_TASK"
+        "SERVICE_WORK_ORDER"
       ],
-      "sourceContract": "beauty.service-start-snapshot",
+      "sourceContract": "beauty.service-order",
       "triggers": [
-        "SERVICE_TASK_RELEASED"
+        "MANUAL_SERVICE_ORDER"
       ],
-      "autoTrigger": true,
+      "autoTrigger": false,
       "manualMode": "EXISTING_FACT_ONLY",
-      "critical": true,
-      "executionDocument": true,
+      "critical": false,
+      "executionDocument": false,
       "paymentEvidence": false,
-      "mandatoryNotice": "服务执行单 · 请核对注意事项",
+      "mandatoryNotice": "服務單 · 非付款憑證",
       "lineMode": "SERVICE",
       "lineFields": [
         "lineRef",
@@ -1855,32 +1855,26 @@
       ],
       "requiredFields": [
         {
-          "path": "fields.workOrderNo",
-          "label": "工单",
-          "type": "String",
-          "required": true
-        },
-        {
-          "path": "fields.serviceTaskNo",
-          "label": "任务",
-          "type": "String",
-          "required": true
-        },
-        {
           "path": "fields.customerDisplay",
-          "label": "顾客",
+          "label": "顧客",
           "type": "String",
           "required": true
         },
         {
           "path": "fields.personnelDisplay",
-          "label": "执行人员",
+          "label": "服務人員",
           "type": "String",
           "required": true
         },
         {
+          "path": "fields.appointmentAt",
+          "label": "預約時間",
+          "type": "DateTime",
+          "required": true
+        },
+        {
           "path": "fields.safetyNotice",
-          "label": "必要注意事项",
+          "label": "注意事項",
           "type": "String",
           "required": true
         },
@@ -1914,10 +1908,105 @@
         "system.jobKind",
         "system.copyIndex",
         "system.generatedAt",
-        "fields.workOrderNo",
+        "fields.customerDisplay",
+        "fields.personnelDisplay",
+        "fields.appointmentAt",
+        "fields.safetyNotice",
+        "lines"
+      ]
+    },
+    {
+      "scene": "SERVICE_START",
+      "group": "BEAUTY",
+      "name": "任務單",
+      "title": "任務單 · 請核對注意事項",
+      "purpose": "一項服務給技師的執行單",
+      "payloadSchemaVersion": 1,
+      "sourceTypes": [
+        "SERVICE_TASK"
+      ],
+      "sourceContract": "beauty.service-task",
+      "triggers": [
+        "MANUAL_SERVICE_TASK"
+      ],
+      "autoTrigger": false,
+      "manualMode": "EXISTING_FACT_ONLY",
+      "critical": true,
+      "executionDocument": true,
+      "paymentEvidence": false,
+      "mandatoryNotice": "任務單 · 請核對注意事項",
+      "lineMode": "SERVICE",
+      "lineFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "requiredFields": [
+        {
+          "path": "fields.serviceTaskNo",
+          "label": "任務",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.customerDisplay",
+          "label": "顧客",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.personnelDisplay",
+          "label": "服務人員",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "fields.plannedStartAt",
+          "label": "預計開始",
+          "type": "DateTime",
+          "required": true
+        },
+        {
+          "path": "fields.safetyNotice",
+          "label": "注意事項",
+          "type": "String",
+          "required": true
+        },
+        {
+          "path": "lines",
+          "type": "Lines<SERVICE>",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 500
+        }
+      ],
+      "defaultVariants": {
+        "58": "STANDARD_58",
+        "80": "STANDARD_80"
+      },
+      "fallback": "SAME_SCENE_SAME_VARIANT",
+      "priority": 0,
+      "lineRequiredFields": [
+        "lineRef",
+        "title",
+        "quantity",
+        "unit"
+      ],
+      "mandatoryPrintPaths": [
+        "store.name",
+        "source.no",
+        "source.factNo",
+        "source.revision",
+        "source.occurredAt",
+        "system.ticketNo",
+        "system.jobKind",
+        "system.copyIndex",
+        "system.generatedAt",
         "fields.serviceTaskNo",
         "fields.customerDisplay",
         "fields.personnelDisplay",
+        "fields.plannedStartAt",
         "fields.safetyNotice",
         "lines"
       ]
@@ -1925,23 +2014,23 @@
     {
       "scene": "SERVICE_COMPLETE",
       "group": "BEAUTY",
-      "name": "服务完成单",
-      "title": "服务完成单 · 非付款凭证",
-      "purpose": "记录完成项目及实际人员",
+      "name": "消費憑條",
+      "title": "消費憑條 · 非付款憑證",
+      "purpose": "做完的項目與實際服務人員，交給顧客",
       "payloadSchemaVersion": 1,
       "sourceTypes": [
         "SERVICE_COMPLETION"
       ],
-      "sourceContract": "beauty.service-completion-snapshot",
+      "sourceContract": "beauty.service-completion",
       "triggers": [
-        "SERVICE_COMPLETED"
+        "MANUAL_SERVICE_COMPLETE"
       ],
-      "autoTrigger": true,
+      "autoTrigger": false,
       "manualMode": "EXISTING_FACT_ONLY",
       "critical": false,
       "executionDocument": false,
       "paymentEvidence": false,
-      "mandatoryNotice": "服务完成单 · 非付款凭证",
+      "mandatoryNotice": "消費憑條 · 非付款憑證",
       "lineMode": "SERVICE",
       "lineFields": [
         "lineRef",
@@ -1951,26 +2040,14 @@
       ],
       "requiredFields": [
         {
-          "path": "fields.workOrderNo",
-          "label": "工单",
+          "path": "fields.customerDisplay",
+          "label": "顧客",
           "type": "String",
-          "required": true
-        },
-        {
-          "path": "fields.completionNo",
-          "label": "完成记录",
-          "type": "String",
-          "required": true
-        },
-        {
-          "path": "fields.completedAt",
-          "label": "完成时间",
-          "type": "DateTime",
           "required": true
         },
         {
           "path": "fields.personnelDisplay",
-          "label": "实际服务人员",
+          "label": "服務人員",
           "type": "String",
           "required": true
         },
@@ -2004,9 +2081,7 @@
         "system.jobKind",
         "system.copyIndex",
         "system.generatedAt",
-        "fields.workOrderNo",
-        "fields.completionNo",
-        "fields.completedAt",
+        "fields.customerDisplay",
         "fields.personnelDisplay",
         "lines"
       ]

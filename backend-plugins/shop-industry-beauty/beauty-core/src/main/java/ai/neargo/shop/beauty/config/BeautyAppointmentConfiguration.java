@@ -15,6 +15,7 @@ import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentPreparation;
 import ai.neargo.shop.beauty.service.impl.AppointmentRecovery;
+import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.AppointmentServiceImpl;
 import ai.neargo.shop.beauty.service.impl.BeautyAudit;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
@@ -84,8 +85,9 @@ public class BeautyAppointmentConfiguration {
     AppointmentCoordinator appointmentCoordinator(
             AppointmentPersistence db,
             AppointmentAccess access,
-            ReceptionAccess receptionAccess) {
-        return new AppointmentCoordinator(db, access, receptionAccess);
+            ReceptionAccess receptionAccess,
+            BeautyNotices notices) {
+        return new AppointmentCoordinator(db, access, receptionAccess, notices);
     }
     /** BAPI-119 首期子集：服务业报表（TDD-服务业报表） */
     @Bean

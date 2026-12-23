@@ -129,6 +129,12 @@ class ServiceTaskHandoverIT extends StoreSaleFixture {
             linkedPersonnel = "P1";
             refused(() -> pause(context, opened, task, "K-OLD"), ErrorCode.FORBIDDEN);
             linkedPersonnel = "P2";
+            assertThat(flow(context).myTasks("E", "S", "A")).singleElement().satisfies(mine -> {
+                assertThat(mine.handover().fromName()).isEqualTo("P1");
+                assertThat(mine.handover().reason()).isEqualTo(REASON);
+                assertThat(mine.expectedEndAt()).isNotNull();
+                assertThat(mine.overrun()).isFalse();
+            });
             finishAt(context, opened.workOrderNo(), task, 16);
             allowed = true;
             close(context, opened);
