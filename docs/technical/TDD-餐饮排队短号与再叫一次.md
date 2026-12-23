@@ -107,7 +107,7 @@
 实际改动与 §2 一致。另外：
 
 - `BizQueueController` 用现有的 `QueueService.change`，动作 `CALL_AGAIN`；独立部署的内部接口不用改。
-- 测试用的行业库脚本加 `db/n_industry/V8__queue_short_no.sql`，与 `11` 同一段。
+- 测试用的行业库脚本加 `db/n_industry/V9__queue_short_no.sql`，与 `11` 同一段。
 - 重出了 `60-API到数据库` 与 `API清单`。
 
 **上线顺序**：先执行 `11`，再换包。没执行就换包，启动校验会拦住，餐饮起不来。
