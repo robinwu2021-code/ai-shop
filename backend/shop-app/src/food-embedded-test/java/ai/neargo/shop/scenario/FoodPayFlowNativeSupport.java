@@ -76,6 +76,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     FoodNonPaymentNativeHttpIT host;
     String staff;
+    /** 哪一行排在哪个道次；没写的随单走 */
+    final Map<String, String> courses = new HashMap<>();
 
     @DynamicPropertySource
     static void inventoryService(DynamicPropertyRegistry registry) {
@@ -313,10 +315,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 + " ON i.category_no=c.category_no WHERE c.catalog_no=?", String.class, menu.number());
         String goods = sql.queryForObject("SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
                 String.class, menu.skuNo());
-        return Map.ofEntries(Map.entry("sourceLineRef", ref), Map.entry("menuNo", menu.number()),
+        var line = new HashMap<String, Object>(Map.ofEntries(Map.entry("sourceLineRef", ref), Map.entry("menuNo", menu.number()),
                 Map.entry("menuItemNo", item), Map.entry("menuRevisionNo", menu.revision()),
                 Map.entry("goodsNo", goods), Map.entry("skuNo", menu.skuNo()), Map.entry("qty", 1),
-                Map.entry("selections", List.of()), Map.entry("bundleChoices", List.of()));
+                Map.entry("selections", List.of()), Map.entry("bundleChoices", List.of())));
+        if (courses.containsKey(ref)) line.put("courseNo", courses.get(ref));
+        return line;
     }
 
     /** 零售付清后餐饮当场受理，再下达厨房 */

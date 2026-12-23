@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1296** 个入口：支付 128、零售 750、餐饮 270、服务业 56、库存 46、平台与通用 46。
+共 **1299** 个入口：支付 128、零售 750、餐饮 273、服务业 56、库存 46、平台与通用 46。
 
 ## 支付（128）
 
@@ -1536,9 +1536,9 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（270）
+## 餐饮（273）
 
-网关判权：能提前判 270。构建：插件 shop-industry-food 270。生产：未部署 270。
+网关判权：能提前判 270、留给入口判 3。构建：插件 shop-industry-food 273。生产：未部署 273。
 
 ### x/food/batch（9）
 
@@ -1735,6 +1735,14 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/food/config-revisions` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizConfigRevisionController |
 | POST | `/biz/x/food/config-revisions/{revisionNo}:republish` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizConfigRevisionController |
+
+### x/food/course（3）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/food/course/create` | ?TABLE_SIDE | 留给入口判 | 插件 shop-industry-food | 未部署 | BizCourseController |
+| POST | `/biz/x/food/course/list` | ?TABLE_SIDE | 留给入口判 | 插件 shop-industry-food | 未部署 | BizCourseController |
+| POST | `/biz/x/food/course/status/update` | ?TABLE_SIDE | 留给入口判 | 插件 shop-industry-food | 未部署 | BizCourseController |
 
 ### x/food/courses（2）
 

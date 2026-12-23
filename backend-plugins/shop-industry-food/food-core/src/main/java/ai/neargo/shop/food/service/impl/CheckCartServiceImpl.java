@@ -24,6 +24,7 @@ import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
+import ai.neargo.shop.food.entity.FnbCourse;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbSeat;
 import ai.neargo.shop.food.entity.FnbTable;
@@ -32,6 +33,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.CheckCartItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CourseMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
@@ -140,6 +142,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     private final CheckMapper checks;
     private final GuestSessionMapper sessions;
     private final SeatMapper seats;
+    private CourseMapper courses;
     private final TableOccupancyMapper occupancies;
     private final TableResourceLocks resources;
     private final TableMapper tables;
@@ -187,6 +190,12 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    }
+
+    /** 分道上菜要核对道次；没装时带道次的菜一律拒绝。 */
+    @Autowired(required = false)
+    public void setCourses(CourseMapper courses) {
+        this.courses = courses;
     }
 
     private record Envelope(int schema, OrderLineInput line) {}
@@ -744,6 +753,17 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
             throw new IllegalStateException("Prepared offline cart command requires its owning write transaction");
     }
 
+    /** 道次只由店员排，而且要是这张预点单上还没关的（TDD-餐饮分道上菜）。 */
+    private void course(FnbCheckCart row, String courseNo, CartAccess access) {
+        if (access != null || courses == null || row.getCheckNo() == null) bad();
+        var course = courses.selectOne(Wrappers.<FnbCourse>lambdaQuery()
+                .eq(FnbCourse::getEntityNo, row.getEntityNo())
+                .eq(FnbCourse::getCheckNo, row.getCheckNo())
+                .eq(FnbCourse::getCourseNo, courseNo));
+        if (course == null) missing();
+        if ("CLOSED".equals(course.getStatus())) conflict();
+    }
+
     private CartVersionVO replaceValidated(String entity,String store,String number,String source,String actor,
             ReplaceCartLineReq req,String key,CartAccess access) {
         String operation=access==null?"REPLACE_CART_LINE":"C_REPLACE_CART_LINE";
@@ -760,7 +780,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                     var row = locked(entity, store, number, access);
                     editable(row, req.version());
                     var line = req.line();
-                    if (line.courseNo() != null) bad();
+                    if (line.courseNo() != null) course(row, line.courseNo(), access);
                     if (line.seatNo() != null
                             && (row.getCheckNo() == null
                                     || seats.selectCount(

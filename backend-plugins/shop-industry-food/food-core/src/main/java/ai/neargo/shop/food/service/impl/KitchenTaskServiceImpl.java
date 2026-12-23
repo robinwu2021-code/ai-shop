@@ -464,10 +464,10 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         if (matched.isEmpty()) throw conflict();
         String state = "QUEUED";
         if (line.getCourseNo() != null) {
-            var course = course(entity, line.getCourseNo(), false);
+            // 加锁读最新状态：刚叫起的别又建成等叫。下单后道次才关的照常做，不能让这批卡在厨房外
+            var course = course(entity, line.getCourseNo(), true);
             var batch = batch(entity, null, line.getBatchNo(), false);
-            if (!course.getCheckNo().equals(batch.getCheckNo())
-                    || "CLOSED".equals(course.getStatus())) throw conflict();
+            if (!course.getCheckNo().equals(batch.getCheckNo())) throw conflict();
             if ("HELD".equals(course.getStatus())) state = "HELD";
         }
         for (var route : matched) {
