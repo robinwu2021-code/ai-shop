@@ -123,6 +123,14 @@ public class PricingFeeRuleServiceImpl
     }
 
     @Override
+    public Plan ofQuote(Scope scope, String quoteNo) {
+        var rows = mapper.quoteResult(scope.tenantNo(), scope.entityNo(), scope.storeNo(), quoteNo);
+        if (rows.isEmpty() || rows.getFirst().get("result_snapshot") == null) return null;
+        var node = json.readTree((String) rows.getFirst().get("result_snapshot")).get("feePlan");
+        return node == null || node.isNull() ? null : json.treeToValue(node, Plan.class);
+    }
+
+    @Override
     public Plan resolve(Snapshot source) {
         if (source.fees() == null || source.fees().isEmpty()) return null;
         var result = new ArrayList<Resolved>();

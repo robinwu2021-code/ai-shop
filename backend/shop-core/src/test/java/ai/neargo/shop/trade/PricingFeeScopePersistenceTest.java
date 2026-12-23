@@ -270,6 +270,8 @@ public class PricingFeeScopePersistenceTest {
                                 plan,
                                 "lines",
                                 List.of(Map.of("source", original.prices().units().getFirst())))));
+        assertThat(service.ofQuote(scope, "Q1")).isEqualTo(plan);
+        assertThat(service.ofQuote(scope, "MISSING")).isNull();
         db.update(
                 "INSERT INTO ord_industry_amendment"
                         + " VALUES('MAIN','E','S','O1','S1','AM1','HASH','CONFIRMED')");

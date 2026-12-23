@@ -9,17 +9,17 @@ import ai.neargo.shop.common.ProportionalShares;
 import ai.neargo.shop.spi.invoice.InvoicePort.Scope;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 import ai.neargo.shop.spi.trade.PricingFeeFacts;
+import ai.neargo.shop.spi.trade.PricingFeeRulePort;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteLine;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
-import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.refund.policy.LineShares;
 import ai.neargo.shop.trade.policy.InvoiceReadinessPolicy;
@@ -69,20 +69,20 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
     private final OrderMapper orders;
     private final OrderItemMapper items;
     private final IndustryOrderSourceMapper industrySources;
-    private final PriceQuoteMapper quotes;
     private final PriceQuoteLineMapper quoteLines;
+    private final PricingFeeRulePort fees;
     private final ObjectMapper json;
     private final CashSteps cashSteps;
 
     public SubOrderInvoiceSourcePortImpl(SubOrderMapper subOrders, OrderMapper orders, OrderItemMapper items,
-            IndustryOrderSourceMapper industrySources, PriceQuoteMapper quotes, PriceQuoteLineMapper quoteLines,
+            IndustryOrderSourceMapper industrySources, PriceQuoteLineMapper quoteLines, PricingFeeRulePort fees,
             ObjectMapper json, CashSteps cashSteps) {
         this.subOrders = subOrders;
         this.orders = orders;
         this.items = items;
         this.industrySources = industrySources;
-        this.quotes = quotes;
         this.quoteLines = quoteLines;
+        this.fees = fees;
         this.json = json;
         this.cashSteps = cashSteps;
     }
@@ -141,8 +141,8 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
             amounts = wholeAmounts(amounts, step);
             discount -= tail;
         }
-        var fees = feeLines(scope, binding, value(sub.getFeeMinor()));
-        var feeByItem = fees.isEmpty() ? Map.<Long, Long>of() : feeByItem(binding);
+        var charged = feeEntries(scope, binding, value(sub.getFeeMinor()));
+        var feeByItem = feeByItem(binding, charged);
         var lines = new ArrayList<Line>();
         var weightByType = new LinkedHashMap<String, Long>();
         var deductedByType = new LinkedHashMap<String, Long>();
@@ -161,7 +161,7 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
                     amount == item.getAmount() ? item.getPrice() : BigDecimal.valueOf(amount)
                             .divide(quantity, 0, RoundingMode.HALF_UP).longValue(), amount, type));
         }
-        lines.addAll(fees);
+        lines.addAll(feeLines(charged));
         if (freight > 0) lines.add(new Line("FREIGHT", "運費", BigDecimal.ONE, null, freight, freight, Line.TAXABLE));
         boolean byLinePaid = weigh == 0 && deductedByType.values().stream().allMatch(d -> d >= 0)
                 && deductedByType.values().stream().reduce(0L, Math::addExact) == discount + points;
@@ -196,30 +196,35 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
         return Arrays.stream(units).map(u -> u * step).toArray();
     }
 
+    private record Fee(PricingFeeFacts.Kind kind, PricingFeeFacts.Entry entry) {}
+
     /**
-     * 应收里的服务费、包装费等各开一行，课税别取费用规则冻结在报价里的那个（TDD-试算与报价统一 §3.5）。
-     * 报价里没有费用明细的（渠道单的平台收费）不猜，仍因明细对不上实付而不开。
+     * 应收里的服务费、包装费等，取冻结在报价里的明细。报价里没有费用明细的（渠道单的平台收费）不猜课税别，
+     * 仍因明细对不上实付而不开；有明细却与订单上的费用不等的，不开。
      */
-    private List<Line> feeLines(Scope scope, OrdIndustryOrderSource binding, long fee) {
+    private List<Fee> feeEntries(Scope scope, OrdIndustryOrderSource binding, long fee) {
         if (fee == 0 || binding == null || binding.getQuoteNo() == null) return List.of();
-        var quote = quotes.selectOne(new QueryWrapper<OrdPriceQuote>().eq("tenant_no", scope.tenantNo())
-                .eq("quote_no", binding.getQuoteNo()));
-        if (quote == null || quote.getResultSnapshot() == null) return List.of();
-        var node = json.readTree(quote.getResultSnapshot()).get("feePlan");
-        if (node == null || node.isNull()) return List.of();
+        var plan = fees.ofQuote(new PricingSourceFactsPort.Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo()),
+                binding.getQuoteNo());
+        if (plan == null) return List.of();
+        var out = plan.fees().stream().flatMap(f -> f.entries().stream().map(e -> new Fee(f.source().kind(), e)))
+                .toList();
+        if (out.stream().mapToLong(f -> f.entry().amountMinor()).sum() != fee) throw notReady();
+        return out;
+    }
+
+    /** 每种费用、每个课税别一行（TDD-试算与报价统一 §3.5） */
+    private static List<Line> feeLines(List<Fee> fees) {
         var amounts = new TreeMap<PricingFeeFacts.Kind, Map<String, Long>>();
-        for (var resolved : json.treeToValue(node, PricingFeeFacts.Plan.class).fees()) {
-            for (var entry : resolved.entries()) {
-                amounts.computeIfAbsent(resolved.source().kind(), k -> new TreeMap<>())
-                        .merge(lineType(entry.taxClass().name()), entry.amountMinor(), Math::addExact);
-            }
+        for (var fee : fees) {
+            amounts.computeIfAbsent(fee.kind(), k -> new TreeMap<>())
+                    .merge(lineType(fee.entry().taxClass().name()), fee.entry().amountMinor(), Math::addExact);
         }
         var lines = new ArrayList<Line>();
         amounts.forEach((kind, byType) -> byType.forEach((type, amount) -> {
             if (amount > 0) lines.add(new Line("FEE:" + kind + ":" + type, feeName(kind), BigDecimal.ONE, null,
                     amount, amount, type));
         }));
-        if (lines.stream().mapToLong(Line::amountMinor).sum() != fee) throw notReady();
         return lines;
     }
 
@@ -233,15 +238,16 @@ public class SubOrderInvoiceSourcePortImpl implements InvoiceSourcePort {
         };
     }
 
-    /** 订单行 id → 报价摊到这一行的费用 */
-    private Map<Long, Long> feeByItem(OrdIndustryOrderSource binding) {
-        var byLine = new HashMap<List<String>, Long>();
-        for (var q : quoteLines.selectList(new QueryWrapper<OrdPriceQuoteLine>()
-                .eq("quote_no", binding.getQuoteNo()))) {
-            byLine.merge(Arrays.asList(q.getSourceLineNo(), blankToNull(q.getComponentRef())),
-                    value(q.getFeeMinor()), Math::addExact);
-        }
+    /** 订单行 id → 摊到这一行的费用 */
+    private Map<Long, Long> feeByItem(OrdIndustryOrderSource binding, List<Fee> fees) {
         var out = new HashMap<Long, Long>();
+        if (fees.isEmpty()) return out;
+        var byLine = new HashMap<List<String>, Long>();
+        for (var fee : fees) {
+            var portion = fee.entry().portion();
+            byLine.merge(Arrays.asList(portion.sourceLineNo(), blankToNull(portion.componentRef())),
+                    fee.entry().amountMinor(), Math::addExact);
+        }
         for (var a : json.readTree(binding.getAllocationsJson()).path("allocations")) {
             out.merge(a.path("orderItemId").asLong(), byLine.getOrDefault(Arrays.asList(
                     a.path("sourceLineNo").asText(), blankToNull(a.path("componentRef").asString(null))), 0L),

@@ -25,18 +25,17 @@ import ai.neargo.shop.spi.invoice.InvoiceSourcePort.InvoiceSource;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort.Line;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.trade.PricingFeeFacts;
+import ai.neargo.shop.spi.trade.PricingFeeRulePort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
-import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteLine;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
-import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -53,16 +52,16 @@ import tools.jackson.databind.json.JsonMapper;
 /** 已付子单 → 发票来源的金额组成与课税别（PRD AC5、AC13，TDD-发票模块 §2.4）。 */
 class SubOrderInvoiceSourcePortImplTest {
 
-    static final Scope SCOPE = new Scope("T1", "E1", "S1", "U1");
+    static final Scope SCOPE = new Scope("MAIN", "E1", "S1", "U1");
 
     SubOrderMapper subs = mock(SubOrderMapper.class);
     OrderMapper orders = mock(OrderMapper.class);
     OrderItemMapper items = mock(OrderItemMapper.class);
     IndustryOrderSourceMapper bindings = mock(IndustryOrderSourceMapper.class);
-    PriceQuoteMapper quotes = mock(PriceQuoteMapper.class);
     PriceQuoteLineMapper quoteLines = mock(PriceQuoteLineMapper.class);
+    PricingFeeRulePort fees = mock(PricingFeeRulePort.class);
     MarketPort markets = mock(MarketPort.class);
-    SubOrderInvoiceSourcePortImpl port = new SubOrderInvoiceSourcePortImpl(subs, orders, items, bindings, quotes, quoteLines,
+    SubOrderInvoiceSourcePortImpl port = new SubOrderInvoiceSourcePortImpl(subs, orders, items, bindings, quoteLines, fees,
             JsonMapper.builder().build(), new CashSteps(markets));
     OrdSubOrder sub = new OrdSubOrder();
     OrdOrder order = new OrdOrder();
@@ -386,7 +385,7 @@ class SubOrderInvoiceSourcePortImplTest {
     @Test
     void feesWithoutAPlanStayOutOfTheLines() {
         withFee(3_000, 3_000);
-        when(quotes.selectOne(any())).thenReturn(null);
+        when(fees.ofQuote(any(), any())).thenReturn(null);
         var source = port.load(SCOPE, "SUB_ORDER", "SUB1");
         assertEquals(source.totalMinor() - 3_000, source.lines().stream().mapToLong(Line::amountMinor).sum());
     }
@@ -401,11 +400,7 @@ class SubOrderInvoiceSourcePortImplTest {
         when(items.selectList(any())).thenReturn(List.of(paid(item(11L, "牛肉麵", 20_000L), 21_000),
                 paid(item(12L, "滷味", 10_000L), 11_000)));
         when(bindings.selectOne(any())).thenReturn(binding());
-        var beef = quote("L1", "STANDARD");
-        beef.setFeeMinor(2_000L);
-        var egg = quote("L2", "EXEMPT");
-        egg.setFeeMinor(1_000L);
-        when(quoteLines.selectList(any())).thenReturn(List.of(beef, egg));
+        when(quoteLines.selectList(any())).thenReturn(List.of(quote("L1", "STANDARD"), quote("L2", "EXEMPT")));
         var units = List.of(unit("L1", 20_000), unit("L2", 10_000));
         var fee = new PricingFeeEngine().calculate(new PricingFacts("TWD", "a".repeat(64), 1, units),
                 new PricingFeeFacts.Source("RULE", "REV", "CART", PricingFeeFacts.Kind.SERVICE, BigDecimal.ONE, "ORDER",
@@ -414,10 +409,8 @@ class SubOrderInvoiceSourcePortImplTest {
                         new PricingFeeFacts.Definition(PricingFeeFacts.Kind.SERVICE, PricingFeeFacts.Method.FIXED,
                                 "ORDER", "TWD", planned, null, TaxClass.STANDARD)),
                 new PricingFeeFacts.ScopeBasis("CART", "RULE", "TWD", 0, 0, -1), List.of(), 100);
-        var quote = new OrdPriceQuote();
-        quote.setResultSnapshot(JsonMapper.builder().build().writeValueAsString(Map.of("feePlan",
-                new PricingFeeFacts.Plan(List.of(fee), PricingSnapshotHash.of(List.of(fee))))));
-        when(quotes.selectOne(any())).thenReturn(quote);
+        when(fees.ofQuote(new PricingSourceFactsPort.Scope("MAIN", "E1", "S1"), "Q1"))
+                .thenReturn(new PricingFeeFacts.Plan(List.of(fee), PricingSnapshotHash.of(List.of(fee))));
     }
 
     private static PricingUnit unit(String line, long amount) {
