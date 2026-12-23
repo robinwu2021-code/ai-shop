@@ -66,7 +66,7 @@ public class BizFoodKdsController {
             @Valid @RequestBody RegisterDeviceReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             HttpServletRequest request) {
-        var c = scope.current(request);
+        var c = scope.settings(null, request);
         return service.register(
                 c.merchantNo(), c.currentStoreNo(), SecurityUtils.currentUserNo(), req, key);
     }
@@ -74,7 +74,7 @@ public class BizFoodKdsController {
     @GetMapping("/biz/x/food/devices")
     @PreAuthorize("@perm.canBiz('" + BizPerms.RECEIVE + "')")
     public List<StoreDeviceVO> list(HttpServletRequest request) {
-        var c = scope.current(request);
+        var c = scope.settings(null, request);
         return service.list(c.merchantNo(), c.currentStoreNo());
     }
 
@@ -85,7 +85,7 @@ public class BizFoodKdsController {
             @PathVariable @NotBlank @Size(max = 32) String deviceNo,
             @Valid @RequestBody DeviceStatusReq req,
             HttpServletRequest request) {
-        var c = scope.current(request);
+        var c = scope.settings(null, request);
         return service.changeStatus(
                 c.merchantNo(), c.currentStoreNo(), SecurityUtils.currentUserNo(), deviceNo, req);
     }
@@ -97,7 +97,7 @@ public class BizFoodKdsController {
             @PathVariable @NotBlank @Size(max = 32) String deviceNo,
             @Valid @RequestBody DeviceStationsReq req,
             HttpServletRequest request) {
-        var c = scope.current(request);
+        var c = scope.settings(null, request);
         return service.assignStations(
                 c.merchantNo(), c.currentStoreNo(), SecurityUtils.currentUserNo(), deviceNo, req);
     }

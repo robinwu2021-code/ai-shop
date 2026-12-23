@@ -706,6 +706,31 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         throw new AssertionError("expected BizDetailedException");
     }
 
+    /** 用不上的活动：零售给的原因、差多少都留着，再加上去掉哪几个；只是不能一起用的那个不列进去 */
+    @Test void aRefusedActivityKeepsTheReasonAndHowMuchIsMissing() {
+        run(c -> {
+            var small = Map.<String, Object>of("activityNo", "A1", "reason", "THRESHOLD_NOT_MET", "shortMinor", 1500L);
+            var exclusive = Map.<String, Object>of("activityNo", "A2", "reason", "EXCLUSIVE");
+            var said = new java.util.HashMap<>(small);
+            said.put("unusable", List.of(small, exclusive));
+            when(c.storeOrders().quote(any())).thenAnswer(call -> {
+                IndustryStoreOrderPort.CreateCommand command = call.getArgument(0);
+                if (command.benefit().activityNos().contains("A1"))
+                    throw new BizDetailedException(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, said);
+                return new IndustryStoreOrderPort.Quote(4500, 4300, List.of());
+            });
+            for (var chosen : List.of(List.of("A1"), List.of("A1", "A2"))) {
+                var expected = new java.util.HashMap<>(said);
+                expected.put("unavailableActivityNos", List.of("A1"));
+                assertThatThrownBy(() -> c.service().checkout("E", "A", "STAFF", "C1", "k" + chosen.size(),
+                        new DiningCheckoutBenefit("M1", null, chosen, null), null))
+                        .isInstanceOfSatisfying(BizDetailedException.class,
+                                e -> assertThat(e.details()).isEqualTo(expected));
+                assertThat(checkStatus(c)).isEqualTo("OPEN");
+            }
+        });
+    }
+
     /** 改单重结：原单占的是活动最后一份名额，取消后活动也不恢复。店员看得到是哪个活动，去掉它再结，收款前就有新金额 */
     @Test void checkingOutAgainAfterTheActivityEndedNamesItAndWorksWithoutIt() {
         run(c -> {
@@ -1412,6 +1437,37 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     sql.getMapper(ReturnItemMapper.class)).withPickups(receipts);
             test.accept(new Takeaway(c, receipts, new UnpaidPickupServiceImpl(sql.getMapper(OrderBatchMapper.class),
                     receipts, c.service())));
+        });
+    }
+
+    /** 零售不收这种单：结帐单当场取消，外带还能再收、能作废；以前留下的由轮询取消 */
+    @Test void aTakeawayRetailRefusesIsNotLeftCollecting() {
+        takeaway(t -> {
+            var refused = BizException.of(ErrorCode.BAD_REQUEST);
+            t.c().failCreate().set(true);
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null)))
+                    .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+            var stuck = t.c().settlements().selectOne(
+                    Wrappers.<FnbSettlement>lambdaQuery().eq(FnbSettlement::getQuoteRef, "BATCH:B1"));
+            assertThat(stuck.getStatus()).as("结果不明的留着").isEqualTo("FROZEN");
+            doThrow(refused).when(t.c().storeOrders()).create(any());
+            assertThat(t.service().recover(stuck).status()).isEqualTo("CANCELLED");
+
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null, null)))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            assertThat(t.c().f().sql().queryForList("SELECT DISTINCT status FROM fnb_settlement", String.class))
+                    .containsExactly("CANCELLED");
+        });
+    }
+
+    /** 整桌结帐被零售拒绝也一样：桌台退回用餐中 */
+    @Test void aTableRetailRefusesGoesBackToOpen() {
+        run(c -> {
+            doThrow(BizException.of(ErrorCode.BAD_REQUEST)).when(c.storeOrders()).create(any());
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", null, null)))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            assertThat(c.settlements().activeCheckoutCount("E", "C1")).isZero();
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
         });
     }
 

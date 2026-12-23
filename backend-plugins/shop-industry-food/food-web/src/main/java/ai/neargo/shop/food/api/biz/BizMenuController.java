@@ -1,13 +1,13 @@
 package ai.neargo.shop.food.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.BizContextFilter;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.SetConfigStatusReq;
+import ai.neargo.shop.food.api.FoodBizStoreScope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
@@ -30,7 +30,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.util.List;
 import java.util.Set;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Profile;
@@ -53,11 +52,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class BizMenuController {
     private final MenuService service;
-    private final StoreDirectoryPort stores;
-    private final FoodRequestScopeValidator scope;
+    private final FoodBizStoreScope scope;
 
     public BizMenuController(MenuService service, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
-        this.service = service; this.stores = stores; this.scope = scope;
+        this.service = service; this.scope = new FoodBizStoreScope(stores, scope);
     }
 
     /** Creates a named menu without accepting ownership or publication facts. */
@@ -67,7 +65,7 @@ public class BizMenuController {
             @Valid @RequestBody CreateMenuReq req,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
         queryFields(request, Set.of());
-        var context = requireStore(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.createMenu(context.merchantNo(), storeNo, SecurityUtils.currentUserNo(), req, key);
     }
 
@@ -80,7 +78,7 @@ public class BizMenuController {
         queryFields(request, Set.of());
         var context = BizContext.current();
         if (context.currentStoreNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        requireStore(context.currentStoreNo(), request);
+        scope.settings(context.currentStoreNo(), request);
         return service.updateMenu(context.merchantNo(), context.currentStoreNo(), menuNo,
                 SecurityUtils.currentUserNo(), req, key);
     }
@@ -94,7 +92,7 @@ public class BizMenuController {
         queryFields(request, Set.of());
         var context = BizContext.current();
         if (context.currentStoreNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        requireStore(context.currentStoreNo(), request);
+        scope.settings(context.currentStoreNo(), request);
         return switch (req) {
             case ReplaceMenuContextsReq contexts -> service.replaceContexts(context.merchantNo(),
                     context.currentStoreNo(), number, SecurityUtils.currentUserNo(), contexts, key);
@@ -112,7 +110,7 @@ public class BizMenuController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
         queryFields(request, Set.of()); var context = BizContext.current();
         if (context.currentStoreNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        requireStore(context.currentStoreNo(), request);
+        scope.settings(context.currentStoreNo(), request);
         return service.disableMenu(context.merchantNo(), context.currentStoreNo(), number,
                 SecurityUtils.currentUserNo(), req, key);
     }
@@ -125,7 +123,7 @@ public class BizMenuController {
         queryFields(request, Set.of());
         var store = BizContext.current().currentStoreNo();
         if (store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        var context = requireStore(store, request);
+        var context = scope.settings(store, request);
         return service.setStatusMenu(context.merchantNo(), store, SecurityUtils.currentUserNo(), req, key);
     }
 
@@ -135,7 +133,7 @@ public class BizMenuController {
     public MenuConfigResultVO getMenu(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @PathVariable("configNo") @NotBlank @Size(max=32) String number, HttpServletRequest request) {
         queryFields(request, Set.of());
-        var context = requireStore(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.getMenu(context.merchantNo(), storeNo, number);
     }
 
@@ -145,7 +143,7 @@ public class BizMenuController {
     public PageData<MenuVO> listMenus(@PathVariable("storeNo") @NotBlank @Size(max=32) String storeNo,
             @Valid @ModelAttribute ListMenusQuery query, HttpServletRequest request) {
         queryFields(request, Set.of("page", "size", "status", "keyword"));
-        var context = requireStore(storeNo, request);
+        var context = scope.settings(storeNo, request);
         return service.listMenus(context.merchantNo(), storeNo, query);
     }
 
@@ -154,16 +152,5 @@ public class BizMenuController {
                 || request.getParameterMap().values().stream().anyMatch(values -> values.length != 1)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-    }
-
-    private BizContext requireStore(String storeNo, HttpServletRequest request) {
-        var context = BizContext.current();
-        scope.requireStoreTarget(context.merchantNo(), context.currentStoreNo(), context.merchantNo(), storeNo,
-                request.getHeader(BizContextFilter.STORE_HEADER), context.storeNos());
-        var card = stores.cards(List.of(storeNo)).get(storeNo);
-        if (card == null) throw BizException.of(ErrorCode.NOT_FOUND);
-        scope.requireStoreTarget(context.merchantNo(), context.currentStoreNo(), card.entityNo(), card.storeNo(),
-                request.getHeader(BizContextFilter.STORE_HEADER), context.storeNos());
-        return context;
     }
 }

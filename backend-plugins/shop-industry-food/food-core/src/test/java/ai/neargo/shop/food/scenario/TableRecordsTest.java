@@ -366,6 +366,21 @@ class TableRecordsTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 上一次菜后厨记三笔，这里只出一笔：堂食是上菜，外带是交餐。 */
+    @Test void handingADishOverIsOneRecord() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1");
+            c.order("B2", null, "POSTPAY", null, 1, "L2");
+            c.sql().update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no='B2'");
+            for (String dish : List.of("L1", "L2"))
+                for (String action : List.of("SERVE", "CUSTODY_HANDOVER", "HANDOVER")) c.cooked(dish, action, "U3", 5);
+            assertThat(c.check("C1")).extracting(TableRecordVO::action).containsExactly("SERVE", "PLACE_ORDER");
+            assertThat(c.batch("B2")).extracting(TableRecordVO::action)
+                    .containsExactly("CUSTODY_HANDOVER", "PLACE_ORDER");
+        });
+    }
+
     /** 结帐时的人工折扣：原因与减了多少都带；挂帐单的是本机时间，挂外带批次的是 UTC。 */
     @Test void checkoutDiscountsCarryTheReasonAndHowMuchWasTakenOff() {
         run(c -> {

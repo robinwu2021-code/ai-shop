@@ -7,6 +7,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.mapper.FoodMappers;
 import ai.neargo.shop.food.port.DiningReportFactsPortAdapter;
+import ai.neargo.shop.food.service.FoodMaintenanceService;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.report.ReportAffectedDaysPort;
@@ -20,6 +21,7 @@ import ai.neargo.shop.trade.port.IndustryReportFactsPortAdapter;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import tools.jackson.databind.JsonNode;
@@ -33,8 +35,18 @@ import java.util.Map;
 class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
     @Override String payPolicy() { return "POSTPAY"; }
 
+    @Autowired FoodMaintenanceService maintenance;
+
     @BeforeEach
     void matchTheRealTradeSchema() { dropLegacyPartyChecks(); }
+
+    /** 十几条用例共用一份备料，每条先补一些 */
+    @BeforeEach
+    void moreMaterial() {
+        var stock = FoodInventoryService.get();
+        for (String item : stock.sql().queryForList("SELECT DISTINCT item_id FROM inv_stock_balance", String.class))
+            stock.receive("M0001", STORE, item, 100);
+    }
 
     @Test
     void memberTableEatsFirstThenPaysAndTheGuestSessionEnds() throws Exception {
@@ -49,7 +61,6 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         eatThenPay(buyer(), Map.of());
     }
 
-    /** 菜全退光：没有欠款，取消开台收掉这桌，桌台待清 */
     /** 报价过期被拒：说清是过期，菜还在车里，重新报价就能送成 */
     @Test
     void expiredQuoteIsNamedAndTheSameCartIsSentWithANewQuote() throws Exception {
@@ -64,6 +75,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(submit(cart, place).path("status").asString()).isEqualTo("ACCEPTED");
     }
 
+    /** 菜全退光：没有欠款，取消开台收掉这桌，桌台待清 */
     @Test
     void tableWithEveryDishReturnedCanBeCleared() throws Exception {
         var seated = seat();
@@ -80,9 +92,53 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         host.post("/biz/x/food/check/clear", clearBody(seated.check()), staff, host.key());
         assertThat(checkStatus(seated.check())).isEqualTo("VOIDED");
         assertThat(endReason(seated.check())).isEqualTo("CLEARED");
+        assertThat(turnover(seated.check())).isEqualTo("TO_CLEAN");
         assertThat(settlements(seated.check())).isZero();
         assertThat(collected(batch).shares()).extracting(IndustryBatchCollectionPort.Share::status)
                 .containsExactly(IndustryBatchCollectionPort.Status.NOTHING_DUE);
+    }
+
+    /** 人数开台后、下单后都能改，帐单不变；超过桌台容量、正在收款时不能改，付清后照常关单 */
+    @Test
+    void partySizeChangesBeforeAndAfterOrderingWithoutTouchingTheBill() throws Exception {
+        var seated = seat();
+        assertThat(party(seated.check(), 3).path("code").asInt()).as("开台后").isZero();
+        assertThat(partySize(seated.check())).isEqualTo(3);
+
+        String batch = staffPlace(Map.of("checkNo", seated.check()), Map.of("buyerNo", seated.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        long due = bill(seated).path("payableMinor").asLong();
+        assertThat(party(seated.check(), 4).path("code").asInt()).as("下单后加人").isZero();
+        assertThat(party(seated.check(), 1).path("code").asInt()).as("下单后减人").isZero();
+        assertThat(partySize(seated.check())).isEqualTo(1);
+        assertThat(party(seated.check(), 5).path("code").asInt()).as("这桌只坐四位").isNotZero();
+        assertThat(partySize(seated.check())).isEqualTo(1);
+        assertThat(bill(seated).path("payableMinor").asLong()).isEqualTo(due).isEqualTo(2 * dishPrice());
+
+        var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", seated.check()), staff, host.key());
+        assertThat(party(seated.check(), 2).path("code").asInt()).as("正在收款").isNotZero();
+        collect(settlement.path("storeOrderNo").asString(), due);
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
+                .isEqualTo("CLOSED");
+        maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
+        assertThat(turnover(seated.check())).isEqualTo("TO_CLEAN");
+    }
+
+    private JsonNode party(String check, int people) throws Exception {
+        return host.request("POST", "/biz/x/food/check/seat/update", Map.of("checkNo", check, "version",
+                checkVersion(check), "partySize", people, "seats", List.of(), "reason", "native party"), staff,
+                host.key());
+    }
+
+    private int partySize(String check) throws Exception {
+        return host.post("/biz/x/food/check/get", Map.of("checkNo", check), staff, host.key()).path("check")
+                .path("partySize").asInt();
+    }
+
+    private String turnover(String check) {
+        return sql.queryForObject("SELECT turnover_state FROM " + ind("fnb_table") + " WHERE table_no=(SELECT table_no"
+                + " FROM " + ind("fnb_table_occupancy") + " WHERE check_no=?)", String.class, check);
     }
 
     /** 还没进厨房就退掉的菜，店员看到的是已退，不是待制作 */
@@ -102,6 +158,37 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
     private List<String> kitchenStatuses(String check) throws Exception {
         return host.post("/biz/x/food/check/line/list", Map.of("checkNo", check), staff, host.key()).path("lines").valueStream()
                 .map(line -> line.path("kitchenStatus").asString()).toList();
+    }
+
+    /** 整批都上完、付清之后还能退：钱从结帐单退，后厨记报损；上一次菜操作记录里只有一笔 */
+    @Test
+    void aDishCanBeReturnedAfterEverythingWasServedAndPaid() throws Exception {
+        var seated = seat();
+        String batch = staffPlace(Map.of("checkNo", seated.check()), Map.of("buyerNo", seated.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        var dishes = foodLines(batch);
+        for (String dish : dishes) cook(dish, batch);
+        serve(batch, dishes.toArray(String[]::new));
+        String order = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", seated.check()), staff, host.key())
+                .path("storeOrderNo").asString();
+        collect(order, 2 * dishPrice());
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
+                .isEqualTo("CLOSED");
+
+        for (String dish : dishes) {
+            var refund = stopAndReturn(batch, dish).path("refund");
+            assertThat(refund.path("status").asString()).as(refund.toString()).isEqualTo("SUCCEEDED");
+            assertThat(refund.path("storeOrderNo").asString()).isEqualTo(order);
+            assertThat(refund.path("amountMinor").asLong()).isEqualTo(dishPrice() / 100 * 100);
+        }
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_kitchen_event") + " e JOIN "
+                + ind("fnb_kitchen_task") + " t ON t.task_no=e.task_no JOIN " + ind("fnb_order_line")
+                + " l ON l.food_line_no=t.food_line_no WHERE l.batch_no=? AND e.event_type='RETURN_LOSS'", Long.class,
+                batch)).as("上过的菜记报损").isPositive();
+        assertThat(host.post("/biz/x/food/table/record/list", Map.of("checkNo", seated.check(), "size", 100), staff,
+                host.key()).path("records").valueStream().map(row -> row.path("action").asString()).toList())
+                .contains("SERVE").doesNotContain("CUSTODY_HANDOVER", "HANDOVER");
     }
 
     /** 客人走了没付：放台后要写明按坏帐作废，欠款留在操作记录里 */

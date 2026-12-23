@@ -81,6 +81,12 @@
 - 生效的判据与客人扫码一致：没吊销、没到期。
 - 当页桌号一次查完，走 `uk_fnb_table_token_active`。
 
+**待补证照的店也能先设定（2026-12-23 补）**：主体是 `PENDING_LICENSE` 的店在顾客看的门店目录里查不到，原来所有餐饮接口都回 10404。
+设定类接口改走 `FoodBizStoreScope#settings`：以登录身份里能进的门店为准（主体被封的登录时就没有），目录查得到时照样核对归属。
+范围：桌区、桌台（列表、详情、新增、修改、启停、归档）、桌码换发与作废、出品站与菜品分站、菜品、口味组、加料、套餐、配方、餐牌、渠道餐牌绑定、发布、停售限量、经营策略、营业日历、厨显设备、通知规则。
+不放行：开台、清台、换桌、购物车、报价、送单、结帐、退菜、厨房操作、点餐目录、日结与报表。口径与商品课税别一致（用户 2026-12-03 确认待补证照的主体能管自己的商品）。
+测试：`FoodPolicyApiTest#aStoreStillWaitingForItsLicenceCanBeSetUp`、`TableConfigurationApiTest#tablesCanBeSetUpBeforeTheLicenceButNotOperated`。
+
 ### 模块设计
 
 | 动作 | 路径 | 说明 |

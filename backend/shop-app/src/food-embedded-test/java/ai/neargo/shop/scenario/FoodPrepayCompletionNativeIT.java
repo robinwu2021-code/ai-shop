@@ -33,6 +33,16 @@ class FoodPrepayCompletionNativeIT extends FoodPayFlowNativeSupport {
         assertThat(storeOrderStatus(order.storeOrder())).isEqualTo("COMPLETED");
     }
 
+    /** 都上完、单已完成，客人再退一道 */
+    @Test
+    void aDishCanBeReturnedAfterTheOrderCompleted() throws Exception {
+        var order = paid();
+        for (String dish : List.of(order.first(), order.last())) cook(dish, order.batch());
+        serve(order.batch(), order.first(), order.last());
+        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo("COMPLETED");
+        refunded(stopAndReturn(order.batch(), order.last()));
+    }
+
     /** 等叫的菜没叫起，单不完成；叫起做完上完才完成 */
     @Test
     void aHeldDishKeepsTheOrderOpenUntilItIsFiredAndServed() throws Exception {

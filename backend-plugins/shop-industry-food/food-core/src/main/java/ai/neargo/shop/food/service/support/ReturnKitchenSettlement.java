@@ -63,6 +63,8 @@ public final class ReturnKitchenSettlement {
             Consumer<List<Stopped>> planned) {
         claims.handle(source, new ReturnKitchenClaims.Request(actor, operation, null, reason), (row, batch) -> {
             if (ReturnKitchenClaims.HANDLED.equals(row.getKitchenStatus())) return null;
+            // 等锁的时候被撤回了：菜不能停
+            if (!FnbReturn.UNSETTLED.contains(row.getStatus())) throw conflict();
             var acts = new ArrayList<Act>();
             var stopped = new ArrayList<Stopped>();
             var dispositions = new LinkedHashMap<String, String>();

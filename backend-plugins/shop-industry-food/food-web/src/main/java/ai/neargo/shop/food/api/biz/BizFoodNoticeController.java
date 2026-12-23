@@ -49,14 +49,14 @@ public class BizFoodNoticeController {
     @PostMapping("/biz/x/food/notice-rule/get")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     public List<RuleVO> rules(HttpServletRequest request) {
-        var c = scope.current(request);
+        var c = scope.settings(null, request);
         return service().rules(c.merchantNo(), c.currentStoreNo());
     }
 
     @PostMapping("/biz/x/food/notice-rule/save")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE_ADMIN + "')")
     public RuleVO save(@Valid @RequestBody RuleReq req, HttpServletRequest request) {
-        var c = scope.current(request);
+        var c = scope.settings(null, request);
         return service().saveRule(c.merchantNo(), c.currentStoreNo(), SecurityUtils.currentUserNo(), req);
     }
 

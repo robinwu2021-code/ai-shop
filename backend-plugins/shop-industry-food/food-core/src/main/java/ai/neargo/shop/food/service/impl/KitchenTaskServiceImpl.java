@@ -652,7 +652,9 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
 
     private EventVO perform(
             String entity, String store, String actor, String taskNo, TaskActionReq req, String key) {
-        var task = lockedTask(entity, store, taskNo);
+        // 整批上完之后厨房不能再动这道菜，但客人照样可以退
+        var task = "RETURN_DISPOSE".equals(req.action())
+                ? lockedRow(entity, store, taskNo) : lockedTask(entity, store, taskNo);
         if (req.version() == null || !req.version().equals(task.getVersion()))
             throw conflict();
         if (Set.of("START", "FIRE").contains(req.action()))
@@ -1620,7 +1622,20 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         return task;
     }
 
+    /** 锁住要改的任务；这道菜已经随整批交接完的不许再改。 */
     private FnbKitchenTask lockedTask(String entity, String store, String number) {
+        var row = lockedRow(entity, store, number);
+        var lineTasks =
+                tasks.selectList(
+                        Wrappers.<FnbKitchenTask>lambdaQuery()
+                                .eq(FnbKitchenTask::getEntityNo, entity)
+                                .eq(FnbKitchenTask::getFoodLineNo, row.getFoodLineNo()));
+        for (var related : lineTasks)
+            if (factQty(entity, related.getTaskNo(), "HANDOVER").signum() > 0) throw conflict();
+        return row;
+    }
+
+    private FnbKitchenTask lockedRow(String entity, String store, String number) {
         var original = scopedTask(entity, store, number);
         batch(entity, store, head(entity, original.getTicketNo()).getBatchNo(), true);
         var row =
@@ -1630,18 +1645,6 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                 .eq(FnbKitchenTask::getTaskNo, number)
                                 .last("FOR UPDATE"));
         if (row == null) throw missing();
-        var lineTasks =
-                tasks.selectList(
-                        Wrappers.<FnbKitchenTask>lambdaQuery()
-                                .eq(FnbKitchenTask::getEntityNo, entity)
-                                .eq(FnbKitchenTask::getFoodLineNo, row.getFoodLineNo()));
-        for (var related : lineTasks)
-            if (!events.selectList(
-                            Wrappers.<FnbKitchenEvent>lambdaQuery()
-                                    .eq(FnbKitchenEvent::getEntityNo, entity)
-                                    .eq(FnbKitchenEvent::getTaskNo, related.getTaskNo())
-                                    .eq(FnbKitchenEvent::getAction, "HANDOVER"))
-                    .isEmpty()) throw conflict();
         return row;
     }
 
