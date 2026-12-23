@@ -22,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -42,6 +43,8 @@ final class FoodChannelVerticalMenuFixture {
     final String token;
     /** 不接渠道时菜单对哪些下单场景开放、商品支持哪些履约；先付整链换成堂食 */
     List<Map<String, String>> contexts = List.of(Map.of("orderSource", "KIOSK", "fulfillment", "PICKUP"));
+    /** 餐牌里给这道菜单设的价（分）；空 = 沿用商品价 */
+    Long menuPriceMinor;
     String fulfillments = "[\"CHANNEL_DELIVERY\",\"STORE_PICKUP\"]";
 
     FoodChannelVerticalMenuFixture(
@@ -53,6 +56,13 @@ final class FoodChannelVerticalMenuFixture {
         original.port = port;
         original.tokens = context.getBean(TokenStore.class);
         token = original.token();
+    }
+
+    private Map<String, Object> priced(String skuNo, Map<String, Object> item) {
+        if (menuPriceMinor == null) return item;
+        var priced = new HashMap<>(item);
+        priced.put("skuPrices", List.of(Map.of("skuNo", skuNo, "priceMinor", menuPriceMinor, "currency", "TWD")));
+        return priced;
     }
 
     Menu publish(FoodChannelVerticalProvisioning.ExternalStore external) throws Exception {
@@ -300,7 +310,7 @@ final class FoodChannelVerticalMenuFixture {
                                                 0,
                                                 "items",
                                                 List.of(
-                                                        Map.of(
+                                                        priced(sku.getSkuNo(), Map.of(
                                                                 "goodsNo",
                                                                 goods.getGoodsNo(),
                                                                 "sortNo",
@@ -328,7 +338,7 @@ final class FoodChannelVerticalMenuFixture {
                                                                                         sku
                                                                                                 .getSkuNo(),
                                                                                         "recipeNo",
-                                                                                        recipe))))))),
+                                                                                        recipe)))))))),
                         token);
         var contexts =
                 f.ok(

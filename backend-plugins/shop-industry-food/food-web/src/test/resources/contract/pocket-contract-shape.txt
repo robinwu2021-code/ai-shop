@@ -78,9 +78,9 @@ POST /biz/x/food/carts/{cartNo}:archive
   header Idempotency-Key:String
   -> OperationResultVO{operation:OperationVO{operationNo:String,status:String,version:long,resultRef:String}}
 POST /biz/x/food/checks/checkout
-  body CheckoutBody{checkNo:String}
+  body CheckoutBody{checkNo:String,memberNo:String,activityMode:String,activityNos:[String],couponNo:String}
   header Idempotency-Key:String
-  -> DiningSettlementVO{settlementNo:String,storeNo:String,batchNo:String,checkNo:String,orderNo:String,subOrderNo:String,status:String,currency:String,dueMinor:long,scopeHash:String,confirmationDigest:String,version:long,batchStatus:String,coreOrderStatus:String,payment:PaymentVO{outTradeNo:String,payChannel:String,status:String,payParams:{String:Object},paramsExpiresAt:String},readyToAccept:boolean,storeOrderNo:String,payMethods:[PayMethod{payChannel:String,name:String}]}
+  -> DiningSettlementVO{settlementNo:String,storeNo:String,batchNo:String,checkNo:String,orderNo:String,subOrderNo:String,status:String,currency:String,dueMinor:long,scopeHash:String,confirmationDigest:String,version:long,batchStatus:String,coreOrderStatus:String,payment:PaymentVO{outTradeNo:String,payChannel:String,status:String,payParams:{String:Object},paramsExpiresAt:String},readyToAccept:boolean,storeOrderNo:String,payMethods:[PayMethod{payChannel:String,name:String}],discounts:[Discount{kind:String,refNo:String,name:String,amountMinor:long}]}
 POST /biz/x/food/checks/{checkNo}:clear
   path String
   body ClearCheckReq{version:Long,reason:String,approvalRef:String,occupancyNos:[String]}

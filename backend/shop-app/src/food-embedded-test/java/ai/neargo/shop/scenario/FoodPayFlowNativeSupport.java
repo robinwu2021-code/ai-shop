@@ -88,6 +88,9 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     /** 菜价（分）；台币两位小数，缺省沿用种子里的 49.80 */
     long dishPriceMinor() { return 4980; }
 
+    /** 餐牌另设的价（分）；空 = 餐牌没设，用商品价 */
+    Long menuPriceMinor() { return null; }
+
     /** 开店：收款方案、收款号、菜单与工位；先付店另由平台打开先付堂食 */
     @BeforeEach
     void openStore() throws Exception {
@@ -123,6 +126,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 Map.of("orderSource", "H5", "fulfillment", "PICKUP"));
         fixture.fulfillments = "[\"STORE_PICKUP\",\"DINE_IN\"]";
         sql.update("UPDATE prd_sku SET price=? WHERE sku_no='SK0001'", dishPriceMinor());
+        fixture.menuPriceMinor = menuPriceMinor();
         menu = fixture.publish(null, "RECIPE_MATERIAL");
         host.awaitCapabilityWindow();
     }
