@@ -97,6 +97,6 @@ Pocket 代客预约与改约页（B12）的可选时段在本机算，不看班�
 | B12 改问后端，失败可重试，草稿送出前也问 | Pocket `BookController#loadSlots`、`RemoteBeautyRepository#bookableTimes`、`BeautyAppointmentDrafts` |
 
 2026-12-23 后端：`AvailabilityQueryIT` 6 条、`AppointmentMatchingSearchTest` 12 条、`AppointmentIncompleteSearchTest` 2 条、
-`AppointmentBusinessIT` 21 条、`ScheduleExceptionIT` 20 条，全部通过（真实 MySQL）。没有在真机或模拟器上点过。
+`AppointmentBusinessIT` 21 条、`ScheduleExceptionIT` 20 条，全部通过（真实 MySQL）。Pocket `feature:beauty` 184 条通过（连同「顧客指定」一起跑）。没有在真机或模拟器上点过。
 
 **上线次序**：后端先上。旧后端不认识新字段，按 5 分钟一格只回得了一天的前 4 小时，也不会让出改约自己的那一段。

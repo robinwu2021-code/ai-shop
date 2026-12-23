@@ -82,8 +82,8 @@ public final class AppointmentServiceImpl implements AppointmentService {
         access.merchant(entity, store, actor, true);
         AppointmentPersistence.require(store.equals(req.storeNo()));
         var scope = matching.scope(store); AppointmentPersistence.require(entity.equals(scope.entityNo()));
-        return preparations.save(matching.match(scope, false, req.items(), req.requestedAssignments(), null,
-                req.startAt()), req.customerRef(), req.guestNo(), null, 0);
+        return preparations.save(matching.match(scope, false, req.items(), req.requestedAssignments(),
+                req.requestedPersonnelNo(), req.startAt()), req.customerRef(), req.guestNo(), null, 0);
     }
     @Override
     public AppointmentPreviewVO previewMyAppointment(String user, PreviewMyAppointmentReq req) {

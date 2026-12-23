@@ -168,7 +168,7 @@ public final class AppointmentMatching {
     }
     /** Uses every raw resource offset before choosing a service grid; allocation stays in the existing engine. */
     public Matched matchWalkIn(Scope scope, List<AppointmentItemReq> requested,
-            List<AppointmentAssignmentReq> specified, OffsetDateTime requestedStart, Instant at) {
+            List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime requestedStart, Instant at) {
         var store = catalog.getPublicStore(scope.storeNo());
         var inputs = loadInputs(scope, requested);
         var selected = requestedStart == null ? firstStart(inputs, at)
@@ -176,7 +176,7 @@ public final class AppointmentMatching {
         requireStart(selected, at, store);
         specified = specified == null ? List.of() : List.copyOf(specified);
         if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
-        return allocateFuture(scope, inputs, specified, null, selected, store);
+        return allocateFuture(scope, inputs, specified, requestedPerson, selected, store);
     }
 
     /**
@@ -389,7 +389,7 @@ public final class AppointmentMatching {
         String plan = ResourcePlanContract.encode(demands, qualifications);
         return new Matched(scope, policyVersion, startAt.withOffsetSameInstant(ZoneOffset.UTC),
                 lastServiceEnd.atOffset(ZoneOffset.UTC), plan,
-                new Snapshot(items, assignments, price, cancelRule, publicOnly ? requestedPerson : null),
+                new Snapshot(items, assignments, price, cancelRule, requestedPerson),
                 pool.size() < 50);
     }
     /** No IO here: undo every allocation on backtrack and distinguish exhausted work from proven infeasibility. */
@@ -496,8 +496,8 @@ public final class AppointmentMatching {
     /** A bounded search cannot claim that unexamined candidates do not exist. */
     public static final class IncompleteSearch extends RuntimeException { }
     /**
-     * 一版安排。{@code requestedPersonnelNo} 是顾客在自己这端指定的技师，没指定、由系统排的为空；店里试算时填的人只是安排，
-     * 不记在这里。
+     * 一版安排。{@code requestedPersonnelNo} 是顾客指定的技师——自己在顾客端选的，或店里代他标明的；没指定为空。店里只说
+     * 「由谁做」的是安排，在 assignments 里。
      */
     public record Snapshot(List<AppointmentPlanItemVO> items, List<AppointmentAssignmentVO> assignments,
             long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo) { }

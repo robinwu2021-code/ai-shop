@@ -323,6 +323,24 @@ class WorkOrderItemIT extends StoreSaleFixture {
 
     // ------------------------------------------------------------------ 共用
 
+    /** 加项时标明是顾客指定的：只写在新加的那一项；没另说由谁做就排这一位。 */
+    @Test
+    void addedItemCanBeTheCustomersChoice() {
+        withTechnician().run(context -> {
+            var opened = arrived(context, 1);
+            sql.update("UPDATE bty_appointment_item SET requested_personnel_no=NULL");
+            login(LoginUser.merchant("A", "operator"));
+            var request = new AddWorkOrderItemReq(workOrderRevision(opened), "SKU", null, null, "P1");
+            context.getBean(WorkOrderItemService.class).addItem("E", "S", "A", opened.workOrderNo(), request, "ADD");
+            assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item ORDER BY sequence_no",
+                    String.class)).containsExactly(null, "P1");
+            // 同一个键换了指定就不是同一次请求
+            assertThatThrownBy(() -> context.getBean(WorkOrderItemService.class).addItem("E", "S", "A",
+                    opened.workOrderNo(), new AddWorkOrderItemReq(request.expectedRevision(), "SKU", null, null), "ADD"))
+                    .isInstanceOf(BizException.class);
+        });
+    }
+
     private WorkOrderVO arrived(ApplicationContext context, int items) {
         return arrive(context, book(context, items, CreateMyAppointmentReq.AT_STORE, "BOOK").appointmentNo());
     }
