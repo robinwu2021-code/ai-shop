@@ -3,6 +3,7 @@ package ai.neargo.job.worker;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.job.engine.JobWorkerProperties;
+import ai.neargo.job.store.JobStoreConfig;
 import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,10 +33,10 @@ class JobSchedulerShutdownTest {
     }
 
     @Test
-    @DisplayName("★★ 调度器依赖 jobDataSource —— 于是它先于连接池被销毁，在跑的任务收尾时连接池还在")
+    @DisplayName("★★ 调度器依赖任务库连接池 —— 于是它先于连接池被销毁，在跑的任务收尾时连接池还在")
     void schedulerIsDestroyedBeforeTheDataSource() throws NoSuchMethodException {
         Method m = JobWorkerConfig.class.getDeclaredMethod("jobTaskScheduler", JobWorkerProperties.class);
         assertThat(m.getAnnotation(DependsOn.class)).isNotNull();
-        assertThat(m.getAnnotation(DependsOn.class).value()).contains("jobDataSource");
+        assertThat(m.getAnnotation(DependsOn.class).value()).contains(JobStoreConfig.DATA_SOURCE);
     }
 }
