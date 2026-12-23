@@ -948,7 +948,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         // 只锁自己的车行。预点单、会话是别的模块的表：锁住车之后读它们的状态，不加锁。
         // 读完后预点单刚好被关或冻结的那一下，这次改车会写成功；下单时带锁再查一次，放台、关单也会把车关掉。
         var row = head(entity, store, number, true);
-        // 店员代客先付的车两样都没有，也没有买家（只有先付店建得出来），没有别的归属要核；顾客自己的外带车有买家，店员照旧改不了。
+        // 店员代客先付的车两样都没有，也没有买家，没有别的归属要核；顾客自己的外带车有买家，店员照旧改不了。
         boolean counterPrepay = row.getCheckNo() == null && row.getSessionNo() == null && row.getBuyerNo() == null;
         // 顾客改不挂预点单的车：下面 customer 校验的是来访会话本身；先付桌车建车的会话过期了，同桌的人照样能改。
         if (!counterPrepay && (access == null || row.getCheckNo() != null))
@@ -1373,14 +1373,14 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 || source.chars().anyMatch(Character::isISOControl)) bad();
     }
 
-    /** 店员代客先付：堂食要平台给这家店开了先付堂食，外带是先付店就行；与 {@code staffPlace} 收的范围一致。 */
+    /** 店员代客先付：堂食要是先付店、平台也给它开了先付堂食；外带哪种店都行。与 {@code staffPlace} 收的范围一致。 */
     private void counterPrepay(String entity, String store, String fulfillment) {
         var service = policies.get();
         if (service == null || !List.of("DINE_IN", "PICKUP").contains(fulfillment == null ? "" : fulfillment)) bad();
+        if ("PICKUP".equals(fulfillment)) return;
         var policy = service.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
         if (!"PREPAY".equals(policy.payPolicy())
-                || "DINE_IN".equals(fulfillment)
-                        && !policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)) bad();
+                || !policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)) bad();
     }
 
     private static void createInput(String check, String session, String fulfillment) {

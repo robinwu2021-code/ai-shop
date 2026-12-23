@@ -239,8 +239,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
             }
         });
     }
-    /** 店员代客先付没有预点单也没有会话：只有先付店能建、能改；后付店、没开先付堂食的店、顾客自己的外带车都不行 */
-    @Test void staffPrepaidCartNeedsNeitherCheckNorSessionButOnlyInAPrepayStore() {
+    /** 店员代客先付没有预点单也没有会话：堂食只有先付店能建、能改，外带哪种店都行；顾客自己的外带车店员改不了 */
+    @Test void staffPrepaidCartNeedsNeitherCheckNorSessionButDineInOnlyInAPrepayStore() {
         run(t -> {
             var policy=mock(StoreOperationPolicyResultVO.class);
             var operation=mock(StoreOperationService.class);
@@ -255,6 +255,9 @@ class CartServiceTest extends FoodWriteGuardFixture {
             when(policy.payPolicy()).thenReturn("POSTPAY");
             assertThatThrownBy(() -> t.service.createCart("E","A","staff",dineIn,"postpay"))
                     .isInstanceOf(BizException.class);
+            // 外带不看门店的堂食付法
+            assertThat(t.service.createCart("E","A","staff",new CreateCartReq(null,null,null,"POS","PICKUP",null),
+                    "postpay-pickup").cart().fulfillment()).isEqualTo("PICKUP");
 
             when(policy.payPolicy()).thenReturn("PREPAY");
             var cart=t.service.createCart("E","A","staff",dineIn,"prepay").cart();

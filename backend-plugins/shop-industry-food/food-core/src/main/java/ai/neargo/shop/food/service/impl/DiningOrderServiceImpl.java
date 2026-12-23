@@ -367,14 +367,15 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             FrozenRoutes kitchenRoutes,
             Plan inventoryPlan,
             String tableNo,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String note) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) String note,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String partyName) {
         private Frozen(
                 int schema,
                 DiningPriceFacts facts,
                 QuoteVO quote,
                 StoreOperationPolicyResultVO policy,
                 FrozenRoutes routes) {
-            this(schema, facts, quote, policy, routes, null, null, null);
+            this(schema, facts, quote, policy, routes, null, null, null, null);
         }
 
         /** 先付堂食没有预点单，桌号冻结在这里，也写到批次的桌号列（TDD-餐饮先付堂食 §2.1）。 */
@@ -385,8 +386,9 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 StoreOperationPolicyResultVO policy,
                 FrozenRoutes routes,
                 String tableNo,
-                String note) {
-            this(schema, facts, quote, policy, routes, null, tableNo, note);
+                String note,
+                String partyName) {
+            this(schema, facts, quote, policy, routes, null, tableNo, note, partyName);
         }
     }
 
@@ -431,6 +433,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         if (anonymous && (!prepay && !"DINE_IN".equals(cart.getFulfillment()) || cart.getSessionNo() != null))
             throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (req.partyName() != null && (!anonymous || cart.getCheckNo() != null))
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        // 店员的外带车：零售还不能收后付外带的钱，收款接口接上之前只收先付
+        final boolean pickup = "PICKUP".equals(cart.getFulfillment());
+        if (pickup && !prepay && cart.getSessionNo() == null) throw unsupported();
         String requestKey =
                 PricingSnapshotHash.of(List.of("FOOD_STAFF_PLACEMENT_KEY_V1", actor, key));
         String hash =
@@ -470,7 +477,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             if (!quote.sourceHash().equals(projection.prices().sourceSnapshotHash()))
                 throw conflict();
             var policy = policies.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
-            if (!req.payMode().equals(policy.payPolicy())) throw conflict();
+            // 门店付法管堂食和外送；店员代下的外带每张单自己选
+            if (!(pickup && prepay) && !req.payMode().equals(policy.payPolicy())) throw conflict();
             if (prepay && "DINE_IN".equals(cart.getFulfillment())
                     && (!policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)
                     || req.tableNo() != null && !carts.activeTable(entity, store, req.tableNo())))
@@ -486,7 +494,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                     .toList());
             // 代客方在它自己的事务里建、按本次送单的键幂等；只记在批次上，不写回购物车，所以已确认的报价不变
             final String party = anonymous
-                    ? tableParty(entity, store, actor, cart.getCheckNo(), requestKey) : req.partyNo();
+                    ? tableParty(entity, store, actor, cart.getCheckNo(), req.partyName(), requestKey)
+                    : req.partyNo();
             batch =
                     staged(cart, req.version(), actor, key, () -> prepare(
                                                             cart,
@@ -499,7 +508,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                             "MERCHANT",
                                                             new Frozen(
                                                                     2, evidence, quote, policy,
-                                                                    routes, req.tableNo(), req.note())));
+                                                                    routes, req.tableNo(), req.note(),
+                                                                    req.partyName())));
         }
         if (LOST.contains(batch.getStatus())) return view(batch, null);
         if (FnbReturn.CANCEL_PENDING.equals(batch.getStatus()))
@@ -900,7 +910,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                     policy,
                                                                     routes,
                                                                     table,
-                                                                    req.note())));
+                                                                    req.note(),
+                                                                    null)));
         }
         if (LOST.contains(batch.getStatus())) return view(batch, null);
         if (binding(batch) != null) return current(batch, actor(access));
@@ -1371,7 +1382,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                 frozen.kitchenRoutes(),
                                                                 result.inventoryPlan(),
                                                                 frozen.tableNo(),
-                                                                frozen.note())));
+                                                                frozen.note(),
+                                                                frozen.partyName())));
                                         batch.setStatus("BOUND");
                                         batch.setUpdatedBy(batch.getOperatorNo());
                                         if (batches.updateById(batch) != 1) throw conflict();
@@ -1509,11 +1521,12 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         return this;
     }
 
-    private String tableParty(String entity, String store, String actor, String check, String requestKey) {
+    private String tableParty(String entity, String store, String actor, String check, String name,
+            String requestKey) {
         var service = identities.get();
         if (service == null) throw unsupported();
         return service.createStaffParty(entity, store, actor,
-                new StaffPartyReq(check, check == null ? "散客" : check, TABLE_PARTY_SECONDS), requestKey).party().sessionNo();
+                new StaffPartyReq(check, name != null ? name : check == null ? "散客" : check, TABLE_PARTY_SECONDS), requestKey).party().sessionNo();
     }
 
     private Supplier<TableOccupancyOperations> tableOps = () -> null;
@@ -1767,7 +1780,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 batch.getQuoteHash(),
                 checkout == null || !"WAIT_PAY".equals(seen.coreStatus()) ? null
                         : checkout.payDeadline(entity, store, batch.getBatchNo()),
-                returnNos.isEmpty() ? null : returnNos);
+                returnNos.isEmpty() ? null : returnNos, null);
     }
 
     /** 登录的顾客本人下的单；店员代下的不算。 */
@@ -1828,7 +1841,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 core == null ? null : core.actualReceivableMinor(),
                 batch.getVersion(),
                 ordered.tableNo(),
-                items == null ? ordered.items() : items);
+                items == null ? ordered.items() : items,
+                null, null, null, null, ordered.partyName());
     }
 
     private static final List<String> LOST = List.of("CANCELLED", "FAILED");

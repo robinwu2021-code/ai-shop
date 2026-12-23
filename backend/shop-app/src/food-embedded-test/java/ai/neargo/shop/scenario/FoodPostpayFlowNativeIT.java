@@ -350,6 +350,45 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(revoked(sessionNo)).as("关单后顾客手上的桌码会话收回").isTrue();
     }
 
+    /** 后付店的店员外带先付：散客留称呼，付清才进厨房，做好打包、凭取餐码取走 */
+    @Test
+    void walkInTakeawayIsPrepaidInAPostpayStoreAndPickedUpWithItsCode() throws Exception {
+        allowWalkInOrders();
+        var placed = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("payMode", "PREPAY", "partyName", "王小姐"));
+        String batch = placed.path("batchNo").asString();
+        String storeOrder = placed.path("subOrderNo").asString();
+        assertThat(placed.path("partyName").asString()).isEqualTo("王小姐");
+        assertThat(dishesInKitchen(batch)).as("没付款不进厨房").isZero();
+        collect(storeOrder, placed.path("amountMinor").asLong());
+        acceptPaid(batch, storeOrder);
+
+        var dishes = foodLines(batch);
+        for (String dish : dishes) cook(dish, batch);
+        for (String task : sql.queryForList("SELECT t.task_no FROM " + ind("fnb_kitchen_task") + " t JOIN "
+                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no WHERE k.batch_no=? AND k.kind='MAKE'"
+                + " AND t.task_role='PACK'", String.class, batch))
+            for (String step : List.of("start", "ready"))
+                host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task), "qty", 1,
+                        "reason", "native pack"), staff, host.key());
+        var lines = dishes.stream().map(dish -> Map.of("foodLineNo", dish, "qty", 1)).toList();
+        host.post("/biz/x/food/batch/confirm-packing", Map.of("batchNo", batch, "lines", lines, "reason", "native pack"),
+                staff, host.key());
+        host.post("/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "PICKUP", "lines", lines,
+                "reason", "native pickup"), staff, host.key());
+
+        // 临时：零售当面收款还不发取餐码，这里手工补一个，只为验后半段；零售补上后删掉这一行
+        sql.update("UPDATE ord_store_order SET verify_code='731904' WHERE store_order_no=? AND verify_code IS NULL",
+                storeOrder);
+        // 散客没有会员端可看，取餐码由店员从订单详情告诉他
+        String code = host.ok("GET", "/biz/order/" + storeOrder, null, staff).path("verifyCode").asString();
+        assertThat(code).matches("[0-9]{6}");
+        var picked = host.post("/biz/x/food/batch/verify-pickup", Map.of("batchNo", batch, "expectedVersion",
+                sql.queryForObject("SELECT version FROM ord_store_order WHERE store_order_no=?", Long.class, storeOrder),
+                "verifyCode", code), staff, host.key());
+        assertThat(picked.path("batchNo").asString()).isEqualTo(batch);
+        assertThat(storeOrderStatus(storeOrder)).isEqualTo("COMPLETED");
+    }
+
     /** 分道上菜：排了道次的菜下单后等叫，叫起才能做；没排的照常做 */
     @Test
     void aDishInALaterCourseWaitsUntilItIsFired() throws Exception {

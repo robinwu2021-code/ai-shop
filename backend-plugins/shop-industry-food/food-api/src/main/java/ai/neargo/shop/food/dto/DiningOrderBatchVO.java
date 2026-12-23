@@ -14,6 +14,7 @@ import java.util.List;
  * @param confirmationDigest 下单时确认的那份，建结帐单时原样带回
  * @param payExpiresAt 还没付清时零售订单的付款截止；读不到就没有
  * @param returnNos 这张单的退菜申请，新的在前
+ * @param partyName 散客外带的称呼
  */
 public record DiningOrderBatchVO(String batchNo, String storeNo, String checkNo, String cartNo,
         long cartVersion, String quoteNo, String status, String payMode, LocalDate businessDate,
@@ -23,7 +24,8 @@ public record DiningOrderBatchVO(String batchNo, String storeNo, String checkNo,
         @JsonInclude(JsonInclude.Include.NON_NULL) String settlementNo,
         @JsonInclude(JsonInclude.Include.NON_NULL) String confirmationDigest,
         @JsonInclude(JsonInclude.Include.NON_NULL) Instant payExpiresAt,
-        @JsonInclude(JsonInclude.Include.NON_NULL) List<String> returnNos) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<String> returnNos,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String partyName) {
     public DiningOrderBatchVO(String batchNo, String storeNo, String checkNo, String cartNo,
             long cartVersion, String quoteNo, String status, String payMode, LocalDate businessDate,
             String orderNo, String subOrderNo, String coreStatus, String currency, Long amountMinor, long version) {
@@ -36,6 +38,6 @@ public record DiningOrderBatchVO(String batchNo, String storeNo, String checkNo,
             String orderNo, String subOrderNo, String coreStatus, String currency, Long amountMinor, long version,
             String tableNo, List<DiningBatchItemVO> items) {
         this(batchNo, storeNo, checkNo, cartNo, cartVersion, quoteNo, status, payMode, businessDate, orderNo,
-                subOrderNo, coreStatus, currency, amountMinor, version, tableNo, items, null, null, null, null);
+                subOrderNo, coreStatus, currency, amountMinor, version, tableNo, items, null, null, null, null, null);
     }
 }
