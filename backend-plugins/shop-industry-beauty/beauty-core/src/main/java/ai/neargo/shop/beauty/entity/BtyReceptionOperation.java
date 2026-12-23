@@ -18,6 +18,8 @@ public class BtyReceptionOperation extends BaseEntity {
     public static final String RESOURCE_PENDING = "TO_BOOK";
     public static final String SUCCEEDED = "SUCCEEDED";
     public static final String REJECTED = "REJECTED";
+    /** 散客登记（{@code action}）；登记与它在同一个事务里落成，没有中间阶段。 */
+    public static final String REGISTER_GUEST = "REGISTER_GUEST";
     /** entity_no; scoped internal persistence only. */
     private String entityNo;
     /** store_no; scoped internal persistence only. */

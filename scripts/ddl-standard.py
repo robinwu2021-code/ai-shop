@@ -59,7 +59,7 @@ COLUMN_COMMENTS = {
     'bty_reception_operation': {
         'operation_no': '接待操作编号', 'actor_no': '操作人编号', 'actor_realm': '操作人所在的登录端', 'actor_kind': '操作人账号类型',
         'endpoint': '受理的接口编号，如 BAPI-032', 'action': '动作：CHECK_IN 到店签到、RECEIVE_WALK_IN 直客接待、OPEN_WORK_ORDER 开工单、'
-        'RECEPTION_EXCEPTION 接待异常处理、CLAIM_GUEST 临客认领', 'key_hash': '请求键摘要，同一操作人同一接口同一键只受理一次',
+        'RECEPTION_EXCEPTION 接待异常处理、REGISTER_GUEST 散客登记、CLAIM_GUEST 临客认领', 'key_hash': '请求键摘要，同一操作人同一接口同一键只受理一次',
         'request_hash': '请求内容摘要，同键重放时比对', 'appointment_no': '预约单号；没有预约的为空', 'work_order_no': '开出的工单号；还没开单为空',
         'identity_kind': '顾客身份类型：USER 会员、GUEST 临客', 'identity_ref': '顾客身份引用：用户号或临客号',
         'appointment_operation_no': '推进预约时的预约操作编号', 'derived_key_hash': '推进后续步骤用的派生请求键摘要',

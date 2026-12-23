@@ -2,9 +2,6 @@ package ai.neargo.shop.beauty.config;
 
 import ai.neargo.shop.beauty.port.RemoteMerchantOperatorAccessPort;
 import ai.neargo.shop.beauty.port.RemoteCustomerIdentityPort;
-import ai.neargo.shop.beauty.port.RemoteGuestRegistrationPort;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
-import ai.neargo.shop.spi.member.GuestRegistrationInternalApi;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.member.CustomerIdentityInternalApi;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
@@ -63,18 +60,6 @@ public class BeautyMerchantClientConfiguration {
                 http.client(
                         ServiceName.PLATFORM,
                         CustomerIdentityInternalApi.class,
-                        Duration.ofSeconds(5)),
-                new InternalBindings(token));
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(GuestRegistrationPort.class)
-    GuestRegistrationPort beautyRemoteGuestRegistrationPort(
-            InternalHttp http, @Value("${shop.services.internal-token:}") String token) {
-        return new RemoteGuestRegistrationPort(
-                http.client(
-                        ServiceName.PLATFORM,
-                        GuestRegistrationInternalApi.class,
                         Duration.ofSeconds(5)),
                 new InternalBindings(token));
     }

@@ -6,7 +6,7 @@ auth_ticket	设计表·代码在用	n_platform	n_platform	0		shop-core,shop-gate
 biz_print_fact	非设计·代码在用·仅旧库			0	是	shop-core	保留	biz_print_fact
 bty_appointment_operation	非设计·代码在用·新库有		n_trade_v2	0	是	shop-industry-beauty	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
 bty_arrival_challenge	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	账号认证库 auth_ticket（用途 = 到店核验）
-bty_guest_claim_receipt	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	会员营销库 mbr_guest_registration
+bty_guest_claim_receipt	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	保留	行业库 bty_guest_claim_receipt
 bty_reception_operation	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	不建表：防重是功能能力（应用层防重，加业务表上的唯一键兜底）
 bty_service_execution_fence	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	并入	ord_execution
 bty_service_execution_stock_intent	设计表·代码在用	n_industry	n_industry	0	是	shop-industry-beauty	退役	库存桥接指令

@@ -1,13 +1,13 @@
 # TDD-散客登记迁行业库
 
-状态：已确认，实现中（2026-12-23 用户按建议批准 D1–D7；第 1 步零售停读已写完，已合入 v2，未上线）
+状态：已实现，未部署（2026-12-23）。零售停读已合入 v2；美业接管与删旧代码也已合入 v2；正式库的脚本一份都没执行
 关联需求：[美业-任务清单](美业-任务清单.md) 3.17、[美业-功能接口库表对齐](美业-功能接口库表对齐.md) Q08（节点 N201、N307）
 档位：动库表和域间端口
 创建：2026-12-23 · 最后更新：2026-12-23
 
 **要做的事**：散客登记从会员库 `n_member.mbr_guest_registration` 迁到行业库 `n_industry.ind_guest_registration`，由美业插件读写；零售查顾客订单不再读它。
 
-**依据范围**：代码以本分支 `60f6029c1e`（与当时的 `origin/v2` 一致）为准。没有连任何数据库；库里的情况都引自已有文档，标了「待核对」的要在执行前查。
+**依据范围**：代码以本分支 `60f6029c1e`（与当时的 `origin/v2` 一致）为准。写方案时没有连任何数据库；库里的情况都引自已有文档，标了「待核对」的要在执行前查。后来只读查过 .61：登记 18 行，受影响的历史散客单 0 张。§1 写的是改之前的样子。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -101,7 +101,7 @@
 - **内部端点**：删除 `/internal/guest-registration/*` 七个。
 - **域间端口**：删除 `spi.member.GuestRegistrationPort`、`GuestRegistrationInternalApi`。账号核验仍走已有的 `CustomerIdentityPort`。
 - **库表**：新增 `n_industry.ind_guest_registration`；退役 `mbr_guest_registration`。`bty_reception_operation` 结构不变，动作多一个取值 `REGISTER_GUEST`。
-- **迁移号**：美业 Flyway，**取下一个可用号**。
+- **迁移号**：美业 **V11**。不依赖 V10，现场先执行 V11、后执行 V10。
 - **权限码**：不变，仍用 `BizPerms.CUSTOMER`。
 - **i18n 词条**：不变。
 - **配置项**：删除 `shop.member.guest.existing-schema`。`shop.member.guest.credential-key` 名称和值都不变，改由美业插件读取。
@@ -138,7 +138,7 @@ SELECT g.state, COUNT(*) AS cnt
  GROUP BY g.state;
 ```
 
-`CLAIMED` 是现在能看到、停读后看不到的单；`REGISTERED` 是以后认领了也看不到的单。
+12-23 在 .61 查过，**0 张**。`CLAIMED` 是现在能看到、停读后看不到的单；`REGISTERED` 是以后认领了也看不到的单。
 
 **已定：停读，不保留可见（D1）。**没采用的备选做法是：在 `spi.industry` 加一个只读端口 `GuestClaimQueryPort#currentClaims`，由美业插件实现。零售按「有没有实现」区分：没有实现返回空集，照常查订单；有实现但调用失败才报依赖不可用。其余设计不变，多两处代码（端口、插件实现），独立部署还要多一个内部接口。
 
@@ -167,8 +167,8 @@ CREATE TABLE IF NOT EXISTS `ind_guest_registration` (
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   `updated_by` varchar(64) DEFAULT NULL COMMENT '更新人',
-  `version` bigint NOT NULL DEFAULT 1 COMMENT '登记版本：已登记为 1，已认领为 2',
-  `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除：0 正常、1 已删除',
+  `version` bigint NOT NULL DEFAULT '0' COMMENT '登记版本：已登记为 1，已认领为 2',
+  `deleted` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除：0 正常、1 已删除',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_ind_guest_registration_no` (`tenant_no`, `guest_no`),
   KEY `idx_ind_guest_registration_claim` (`tenant_no`, `claimed_user_no`, `status`, `entity_no`, `store_no`, `guest_no`),
@@ -233,195 +233,32 @@ CREATE TABLE IF NOT EXISTS `ind_guest_registration` (
 
 **事务**：.61 上两个库在同一实例（待核对），一条跨库 `INSERT … SELECT` 自己是一个事务，但「建表、搬数据、换包」不是。所以不依赖跨库事务：脚本都能重复执行，中断后从当前步骤重跑，以第 4 步的差异为 0 作为唯一放行条件。如果两库不在同一实例，改为导出旧表、导入行业库的临时表，再执行同样的语句。
 
-**第 0 步 · 预检与备份**
+**脚本和每一步怎么做**都在 [`deploy/ume/beauty-guest-registration/`](../../deploy/ume/beauty-guest-registration/README.md)，这里只写要点：
 
-```sql
-SELECT VERSION(), @@hostname, @@port, @@session.time_zone, @@global.time_zone;
-SHOW CREATE TABLE n_member.mbr_guest_registration;
+| 步 | 做什么 | 用哪份 | 能退回吗 |
+|---|---|---|---|
+| 0 | 预检、备份旧表 | `01-precheck.sql` | 没有改动 |
+| 1 | 建新表 | 美业 `V11__guest_registration.sql` | 能，旧包不认识它 |
+| 2 | 旧包还在跑，先搬一遍 | `02-copy.sql` | 能，清空新表 |
+| 3 | 停 .81 旧包 | — | 能，起旧包 |
+| 4 | 补搬并核对，两个数都为 0 才往下 | `02-copy.sql`、`03-verify.sql` | 能，起旧包 |
+| 5 | 起新包，切读写 | — | 能，先补数据：`04-rollback-copy-back.sql`、`03-verify.sql` |
+| 6 | 观察 7 天，旧表不该再有写入 | — | 同上 |
+| 7 | 旧表改名 | `05-retire-old-table.sql` | 能，改回原名 |
+| 8 | 再过 7 天删旧表，另行批准 | — | 只能从备份恢复 |
 
-SELECT state, version, deleted, COUNT(*) AS cnt, MIN(created_at), MAX(updated_at)
-  FROM n_member.mbr_guest_registration GROUP BY state, version, deleted;
+- **搬数据能重跑**：旧表的行只会新增，或从已登记变成已认领，两条语句覆盖全部变化。
+- **核对按秒比时间**：旧表只存到秒，新表到毫秒。
+- **退回旧包**要把 `--shop.member.guest.existing-schema=n_member` 加回去。
+- 同一次登记请求若恰好跨过换包重发，两边防重记录不在一处，会多出一条没人认领的登记。不影响已有数据，不处理。
 
--- 必须没有结果：散客号重复
-SELECT COALESCE(NULLIF(tenant_no, ''), 'MAIN') AS t, guest_no, COUNT(*)
-  FROM n_member.mbr_guest_registration GROUP BY t, guest_no HAVING COUNT(*) > 1;
+**V11 与 V8–V10 的先后**
 
--- 必须为 0：搬过去会违反新表约束的行
-SELECT COUNT(*) FROM n_member.mbr_guest_registration
- WHERE deleted <> 0 OR guest_no IS NULL OR entity_no IS NULL OR store_no IS NULL
-    OR actor_no IS NULL OR actor_kind IS NULL OR created_at IS NULL OR updated_at IS NULL
-    OR claim_token_hash IS NULL OR CHAR_LENGTH(claim_token_hash) <> 64
-    OR COALESCE(actor_realm, '') <> 'MERCHANT'
-    OR NOT COALESCE(
-         (state = 'REGISTERED' AND version = 1 AND claimed_user_no IS NULL AND claimed_at IS NULL
-           AND claim_actor_no IS NULL AND claim_actor_kind IS NULL)
-      OR (state = 'CLAIMED' AND version = 2 AND claimed_user_no IS NOT NULL AND claimed_at IS NOT NULL
-           AND claim_actor_no IS NOT NULL AND claim_actor_kind IS NOT NULL AND claim_actor_realm = 'MERCHANT'), FALSE);
+现场顺序是 V8 → V9 → **V11** → 换新包 → 跑稳后 **V10**。V10 不可逆，要等不再退回旧包才执行；V11 必须在换包前，否则新包核对缺表、起不来。
 
--- 时区：没认领过的行，两个时间写入时相同，差值应为 0
-SELECT TIMESTAMPDIFF(SECOND, created_at, updated_at) AS diff_seconds, COUNT(*)
-  FROM n_member.mbr_guest_registration WHERE state = 'REGISTERED' GROUP BY diff_seconds;
-```
-
-- `updated_at` 是 `timestamp`，读出来会随会话时区变。差值不为 0 时，把执行会话的 `time_zone` 设成让差值为 0 的值，后面每一步都用它。
-- 备份旧表，**打开备份文件确认有 `INSERT` 行**再往下走。
-- 确认 .81 新包拿到的 `credential-key` 与旧包是同一个值，只比对，不打印。
-- 有不合约束的行就停下，逐行查明原因，不在脚本里猜着补。
-
-可退回：没有改动。
-
-**第 1 步 · 建新表**
-
-.61 应用账号没有建表权限，由 root 手工执行迁移文件；执行前补 `SET NAMES utf8mb4;`，否则中文注释会乱码。确认应用账号能读写新表。
-
-```sql
-SHOW CREATE TABLE n_industry.ind_guest_registration;
-SELECT COUNT(*) FROM n_industry.ind_guest_registration;   -- 0
-```
-
-可退回：旧包不认识这张表，留着无影响；空表可直接删。
-
-**第 2 步 · 先搬一遍（旧包仍在运行）**
-
-```sql
-START TRANSACTION;
-INSERT INTO n_industry.ind_guest_registration
-  (tenant_no, entity_no, store_no, guest_no, display_name, contact_cipher, claim_token_hash, status,
-   actor_no, actor_kind, claimed_user_no, claimed_at, claim_actor_no, claim_actor_kind,
-   created_at, created_by, updated_at, updated_by, version, deleted)
-SELECT COALESCE(NULLIF(g.tenant_no, ''), 'MAIN'), g.entity_no, g.store_no, g.guest_no, g.display_name,
-       g.contact_cipher, g.claim_token_hash, g.state, g.actor_no, g.actor_kind, g.claimed_user_no, g.claimed_at,
-       g.claim_actor_no, g.claim_actor_kind, g.created_at, g.created_by, g.updated_at, g.updated_by, g.version, 0
-  FROM n_member.mbr_guest_registration g
- WHERE NOT EXISTS (SELECT 1 FROM n_industry.ind_guest_registration t
-                    WHERE t.tenant_no = COALESCE(NULLIF(g.tenant_no, ''), 'MAIN') COLLATE utf8mb4_bin
-                      AND t.guest_no = g.guest_no COLLATE utf8mb4_bin);
-
-UPDATE n_industry.ind_guest_registration t
-  JOIN n_member.mbr_guest_registration g
-    ON t.tenant_no = COALESCE(NULLIF(g.tenant_no, ''), 'MAIN') COLLATE utf8mb4_bin
-   AND t.guest_no = g.guest_no COLLATE utf8mb4_bin
-   SET t.status = g.state, t.claimed_user_no = g.claimed_user_no, t.claimed_at = g.claimed_at,
-       t.claim_actor_no = g.claim_actor_no, t.claim_actor_kind = g.claim_actor_kind,
-       t.updated_at = g.updated_at, t.updated_by = g.updated_by, t.version = g.version
- WHERE t.status = 'REGISTERED' AND g.state = 'CLAIMED';
-COMMIT;
-```
-
-旧表的行只会新增，或从已登记变成已认领，这两条语句覆盖全部变化。中断后整段重跑。
-
-可退回：清空新表即可（此时没有程序在用它）。
-
-**第 3 步 · 停 .81 旧包**
-
-停之前先看有没有停在半路的认领：
-
-```sql
-SELECT action, phase, COUNT(*) FROM n_industry.bty_reception_operation
- WHERE action = 'CLAIM_GUEST' AND phase NOT IN ('SUCCEEDED', 'REJECTED') GROUP BY action, phase;
-```
-
-有也不阻塞：登记已是 `CLAIMED` 的，新包能接着收尾；仍是 `REGISTERED` 的，重新核验身份即可。停包后确认没有别的实例还在写旧表（.80 的 v2 实例也要查）。
-
-可退回：起旧包。
-
-**第 4 步 · 补搬并核对**
-
-重跑第 2 步，再核对。**两条都必须为 0 才能起新包**：
-
-```sql
--- 旧表有而新表没有，或任一列不同
-SELECT COUNT(*) FROM n_member.mbr_guest_registration g
-  LEFT JOIN n_industry.ind_guest_registration t
-    ON t.tenant_no = COALESCE(NULLIF(g.tenant_no, ''), 'MAIN') COLLATE utf8mb4_bin
-   AND t.guest_no = g.guest_no COLLATE utf8mb4_bin
- WHERE t.id IS NULL
-    OR NOT (t.entity_no <=> g.entity_no COLLATE utf8mb4_bin)
-    OR NOT (t.store_no <=> g.store_no COLLATE utf8mb4_bin)
-    OR NOT (t.display_name COLLATE utf8mb4_bin <=> g.display_name COLLATE utf8mb4_bin)
-    OR NOT (t.contact_cipher <=> g.contact_cipher COLLATE utf8mb4_bin)
-    OR NOT (t.claim_token_hash <=> g.claim_token_hash COLLATE utf8mb4_bin)
-    OR NOT (t.status <=> g.state COLLATE utf8mb4_bin)
-    OR NOT (t.actor_no <=> g.actor_no COLLATE utf8mb4_bin)
-    OR NOT (t.actor_kind <=> g.actor_kind COLLATE utf8mb4_bin)
-    OR NOT (t.claimed_user_no <=> g.claimed_user_no COLLATE utf8mb4_bin)
-    OR NOT (t.claimed_at <=> g.claimed_at)
-    OR NOT (t.claim_actor_no <=> g.claim_actor_no COLLATE utf8mb4_bin)
-    OR NOT (t.claim_actor_kind <=> g.claim_actor_kind COLLATE utf8mb4_bin)
-    OR NOT (t.created_at <=> g.created_at) OR NOT (t.updated_at <=> g.updated_at)
-    OR NOT (t.version <=> g.version);
-
--- 新表多出来的行
-SELECT COUNT(*) FROM n_industry.ind_guest_registration t
- WHERE NOT EXISTS (SELECT 1 FROM n_member.mbr_guest_registration g
-                    WHERE g.guest_no COLLATE utf8mb4_bin = t.guest_no
-                      AND COALESCE(NULLIF(g.tenant_no, ''), 'MAIN') COLLATE utf8mb4_bin = t.tenant_no);
-```
-
-记下旧表的 `COUNT(*)` 和 `MAX(updated_at)`，第 6 步要用。可退回：起旧包，旧表没变。
-
-**第 5 步 · 起新包，切读写**
-
-启动参数去掉 `--shop.member.guest.existing-schema=n_member`，确认 `credential-key` 仍在。冒烟：登记一位散客，重发一次得到相同结果，认领，用认领账号看服务记录；再打开顾客端订单列表。新登记应只出现在新表。
-
-可退回：能，但要先补数据。顺序是停新包 → 把新增的登记和认领补回旧表 → 核对（同第 4 步）→ 带原参数起旧包：
-
-```sql
-START TRANSACTION;
-INSERT INTO n_member.mbr_guest_registration
-  (tenant_no, entity_no, store_no, guest_no, actor_no, actor_realm, actor_kind, contact_cipher, display_name,
-   claim_token_hash, state, claimed_user_no, claimed_at, claim_actor_no, claim_actor_realm, claim_actor_kind,
-   claim_revision, created_at, created_by, updated_at, updated_by, version, deleted)
-SELECT t.tenant_no, t.entity_no, t.store_no, t.guest_no, t.actor_no, 'MERCHANT', t.actor_kind, t.contact_cipher,
-       t.display_name, t.claim_token_hash, t.status, t.claimed_user_no, t.claimed_at, t.claim_actor_no,
-       IF(t.status = 'CLAIMED', 'MERCHANT', NULL), t.claim_actor_kind, t.version - 1,
-       t.created_at, t.created_by, t.updated_at, t.updated_by, t.version, 0
-  FROM n_industry.ind_guest_registration t
- WHERE NOT EXISTS (SELECT 1 FROM n_member.mbr_guest_registration g
-                    WHERE g.guest_no COLLATE utf8mb4_bin = t.guest_no
-                      AND COALESCE(NULLIF(g.tenant_no, ''), 'MAIN') COLLATE utf8mb4_bin = t.tenant_no);
-
-UPDATE n_member.mbr_guest_registration g
-  JOIN n_industry.ind_guest_registration t
-    ON g.guest_no COLLATE utf8mb4_bin = t.guest_no
-   AND COALESCE(NULLIF(g.tenant_no, ''), 'MAIN') COLLATE utf8mb4_bin = t.tenant_no
-   SET g.state = t.status, g.claimed_user_no = t.claimed_user_no, g.claimed_at = t.claimed_at,
-       g.claim_actor_no = t.claim_actor_no, g.claim_actor_realm = 'MERCHANT',
-       g.claim_actor_kind = t.claim_actor_kind, g.claim_revision = COALESCE(g.claim_revision, 0) + 1,
-       g.updated_at = t.updated_at, g.updated_by = t.updated_by, g.version = t.version
- WHERE g.state = 'REGISTERED' AND t.status = 'CLAIMED';
-COMMIT;
-```
-
-退回时的核对用第 4 步两条语句，只把三个时间列的比较改成按秒：`CAST(t.claimed_at AS DATETIME) <=> g.claimed_at`，`created_at`、`updated_at` 同样写。旧表时间列只到秒，新表到毫秒，按原样比会一直有差异。退回后再次切换，也用按秒的写法核对。
-
-切换（或退回）前后，同一次登记请求若恰好跨过换包重发，防重记录不在同一处，会多出一条没人认领的登记。不影响已有数据，不做处理。
-
-**第 6 步 · 停写旧表并观察**
-
-新包没有写旧表的代码。观察期内旧表的行数和 `MAX(updated_at)` 必须与第 4 步记录的一致，变了说明还有旧实例在写。然后收回应用账号对旧表的写权限（如果是按表授权）。
-
-**第 7 步 · 旧表改名**
-
-```sql
-RENAME TABLE n_member.mbr_guest_registration TO n_member.zz_mbr_guest_registration_20261223;  -- 日期用执行当天
-```
-
-改名后仍正常运行，说明没有遗漏的读取。可退回：改回原名；要起旧包，还要按第 5 步补数据。
-
-**第 8 步 · 删旧表**
-
-再备份一次并确认有 `INSERT` 行，核对旧表的散客号都在新表里，由用户批准后执行 `DROP TABLE`。之后只能从备份恢复。旧防重表里的登记回执含令牌密文，按那张表自己的保留期清理，不单独处理。
-
-**中断后怎么接着做**
-
-| 断在哪 | 当时的状态 | 接着做 |
-|---|---|---|
-| 1 | 表可能已建 | `SHOW CREATE TABLE` 看结构：对就继续；不对且为空，删掉重建 |
-| 2、4 | 事务没提交，自动撤销 | 整段重跑，再核对 |
-| 3 与 5 之间 | 服务停着，旧表完整 | 赶时间就起旧包，下次从第 2 步重来；否则继续第 4 步 |
-| 5 起不来 | 新表没有新写入 | 起旧包 |
-| 5 之后发现问题 | 新表有新写入 | 先补回旧表再起旧包 |
+- V11 只建一张表、改一处列注释，不碰 V10 要删的三列。
+- `BeautySchemaCheck` 在「有 V11、没有 V10」时能启动：.61 没有迁移历史表，只做列核对，新代码又不读写那三列。`BeautySchemaMigrationIT` 有这一条。
+- 正式库由 root 手工执行，不开自动迁移。以后接管迁移工具，要等 V8–V11 都执行完再把基线记成 11。
 
 ### 2.7 模块设计
 
@@ -440,33 +277,35 @@ RENAME TABLE n_member.mbr_guest_registration TO n_member.zz_mbr_guest_registrati
 
 | 动作 | 路径 | 说明 |
 |---|---|---|
-| 新增 | `beauty-core/src/main/resources/db/industry/beauty/V<下一个可用号>__guest_registration.sql` | §2.3 建表 |
+| 新增 | `beauty-core/src/main/resources/db/industry/beauty/V11__guest_registration.sql` | §2.3 建表 |
 | 新增 | `beauty-core/.../entity/IndGuestRegistration.java`，Mapper 加在 `mapper/BeautyMappers.java` | 含状态常量 |
-| 新增 | `beauty-core/.../service/impl/GuestRegistrationStore.java` | 登记行的唯一读写处：建、锁、核验、认领、查归属 |
+| 新增 | `beauty-core/.../policy/GuestRegistrationStore.java`、`GuestFact.java` | 登记行的唯一读写处：建、锁、核验、认领、查归属 |
 | 新增 | `beauty-core/.../policy/GuestCredentialCrypto.java` | 由 `MemberGuestCrypto` 搬来，固定串与配置名不变 |
 | 修改 | `service/impl/GuestRegistrationServiceImpl.java`、`ReceptionPreparation.java` | 按 §2.5 改登记和认领 |
 | 修改 | `policy/ReceptionIdentity.java`、`policy/ReceptionAccess.java` | 改读本库；身份范围类型改为插件自己的 |
-| 修改 | `ReceptionCoordinator.java`、`AppointmentPreparation.java`、`ServiceOperationRecoveryServiceImpl.java`、`policy/ServiceSubmissionAccess.java` | 跟随类型变化 |
+| 修改 | `ReceptionSteps.java`、`ServiceOperationQueryServiceImpl.java`、`entity/BtyReceptionOperation.java` | 接待操作多一种 `REGISTER_GUEST`，一次写成已完成；查询操作状态时认得它 |
 | 修改 | `WorkOrderServiceImpl.java`、`ServiceHistoryServiceImpl.java` | 改读本库 |
-| 修改 | `config/BeautyReceptionConfiguration.java`、`BeautySourceConfiguration.java`、`BeautyAppointmentConfiguration.java` | 换依赖 |
-| 修改 | `config/BeautySchemaCheck.java`、`BeautyIndustryTables`、`BeautyDataScopeRegistration`、`BeautyIndustrySchemaCheck` | 最新版本号、表名、数据范围、约束核对 |
+| 修改 | `config/BeautyReceptionConfiguration.java`、`BeautySourceConfiguration.java` | 换依赖 |
+| 修改 | `config/BeautySchemaCheck.java`、`BeautyIndustryTables`、`BeautyDataScopeRegistration` | 最新版本号、表名、数据范围 |
 | 删除 | `beauty-channel/.../port/RemoteGuestRegistrationPort.java`；修改 `BeautyMerchantClientConfiguration.java` | 独立部署不再经宿主登记 |
-| 修改 | 测试 `GuestClaimReceiptIT`、`AppointmentBusinessIT`、`ServiceHistoryIT`、`WorkOrderScopeIT`、`PricedCheckoutIT`、`GuestIdentityTransportTest`；删除 `RemoteCurrentGuestClaimTest` | 换成真实的本库读写 |
+| 修改 | 测试 `GuestClaimReceiptIT`、`AppointmentBusinessIT`、`ServiceHistoryIT`、`WorkOrderScopeIT`、`PricedCheckoutIT`、`GuestIdentityTransportTest`、`BookingServerWiringTest`、`BeautyBm04AssemblyTest`、`BeautySchemaMigrationIT`；`RemoteCurrentGuestClaimTest` 换成 `RemoteCustomerIdentityBindingTest` | 换成真实的本库读写；宿主端口只剩账号核验 |
 
 **会员与宿主**（建议由美业同一分支一起改，会员营销会话复核）
 
 | 动作 | 路径 | 说明 |
 |---|---|---|
 | 删除 | 会员包 `MbrGuestRegistration`、`MemberGuestRegistrationMapper`、`MemberGuestRegistrationService(Impl)`、`ExistingMemberGuestRegistration`、`MemberGuestRegistrationPortImpl`、`MemberGuestCrypto` | 登记代码 |
-| 修改 | 会员包 `service/impl/MemberGradeServiceImpl.java:110` | 改用独立的摘要小工具，加一条固定输入、固定输出的测试 |
+| 修改 | 会员包 `service/impl/MemberGradeServiceImpl.java:110` | 改用同目录的 `LevelRuleNo`，测试用旧代码算出的固定值 |
 | 删除 | `shop-base/.../spi/member/GuestRegistrationPort.java`、`GuestRegistrationInternalApi.java`；`shop-app/.../portal/internal/InternalGuestRegistrationController.java` | 端口和内部接口 |
-| 删除或改写 | `ExistingMemberGuestRegistrationTest`、`MemberGuestCryptoTest`、`MemberGuestRegistrationIT`、`GuestOwnerMachineTransportTest`；改 `BeautyReceptionIdentityIT`、`CheckoutFlowFixture` | 有效的用例搬到插件 |
-| 修改 | `scripts/verify-member-guest-registration.mjs`、`scripts/check-enum-fields.mjs`、`scripts/lib/schema-lineage.mjs` | 换表名或删除 |
+| 删除 | `ExistingMemberGuestRegistrationTest`、`MemberGuestCryptoTest`、`MemberGuestRegistrationIT` | 有效的用例搬到插件 |
+| 改写 | `GuestOwnerMachineTransportTest` → `CustomerIdentityMachineTransportTest`；`BeautyReceptionIdentityIT`、`CheckoutFlowFixture` | 只留账号核验；宿主装上插件后走真实票据和行业库 |
+| 删除 | `scripts/verify-member-guest-registration.mjs` | 验的是旧实现；`BeautyReceptionIdentityIT` 的跑法写在类注释里 |
+| 修改 | `scripts/check-enum-fields.mjs`、`scripts/lib/schema-lineage.mjs` | 只改说明文字；旧表由旧迁移建出，登记照留 |
 | 修改 | `deploy/ume/v2-166-release/beauty81/run.sh:17` | 去掉 `existing-schema` |
 
 旧迁移 `V597`、`V602` 不改。
 
-**设计稿**：`06-n_industry.sql` 由 `scripts/gen-retail-ddl.py` 生成，要改生成器再重出，不能手改；同时从 `07-n_member-待迁出.sql` 移除，并更新美业、餐饮两份测试副本 `src/test/resources/db/n_industry/V1__industry_design.sql`。
+**设计稿**：`06-n_industry.sql` 的生成器 `scripts/gen-retail-ddl.py` 依赖本机没有的基础 DDL 目录，跑不了，所以同库表第二批一样直接改，用 `ddl-standard.py --check` 守住；同时从 `07-n_member-待迁出.sql` 移除，并更新美业、餐饮两份测试副本 `src/test/resources/db/n_industry/V1__industry_design.sql`。
 
 **合并顺序**
 
@@ -476,11 +315,11 @@ RENAME TABLE n_member.mbr_guest_registration TO n_member.zz_mbr_guest_registrati
 4. 文档改一致（§2.8），随第 2 步合并。
 5. 旧表改名、删除，另行批准。
 
-会员营销的「数据源收口」（代码-08）不用等：它跳过这个 Mapper 即可。第 1 步没上线就不能合第 2 步，否则零售编译不过。
+会员营销的「数据源收口」（代码-08）合入本分支后少一个 Mapper。第 1 步没上线就不能合第 2 步，否则零售编译不过。
 
 ### 2.8 文档写法不一致，逐处改
 
-都在 `docs/technical/` 下，除非另写路径。三份任务清单由主会话改，这里只列建议。
+都在 `docs/technical/` 下，除非另写路径。除三份任务清单由主会话改外，**下面各处已改完**（2026-12-23）；行号是改之前的。
 
 **还写着留在会员库或会员营销库**
 
@@ -524,18 +363,18 @@ RENAME TABLE n_member.mbr_guest_registration TO n_member.zz_mbr_guest_registrati
 
 | 清单 | 改什么 |
 |---|---|
-| 美业 3.17 | 改为「方案已批准，待实现」，链接本文；拆成 §2.7 的合并步骤；「两边一起改」改为「零售先停读」 |
-| 会员营销 代码-08 | 16 个没绑库的 Mapper 减去临客这 1 个，由美业 3.17 删除 |
+| 美业 3.17 | 代码已写完、待合并，链接本文；只剩现场步骤，V11 排在 V10 之前、换包之前 |
+| 会员营销 代码-08 | 没绑库的 Mapper 减去临客这 1 个，已由美业 3.17 删除 |
 | 会员营销 库-09 | 临客登记链接本文 |
-| 零售 | 加一条「顾客查订单停读散客登记」，排在美业 3.17 之前 |
+| 零售 | 「顾客查订单停读散客登记」记为完成 |
 
 ### 2.9 用户已定的事
 
-2026-12-23 用户按建议批准，下面「结论」一列就是定稿。D1 的历史单数量仍要在零售停读上线前查一次并告诉用户；正式库的建表、换包、旧表改名和删除，执行时另行批准。
+2026-12-23 用户按建议批准，下面「结论」一列就是定稿。D1 的历史单数量已查，0 张；正式库的建表、换包、旧表改名和删除，执行时另行批准。
 
 | # | 事项 | 结论 | 没采用的做法 |
 |---|---|---|---|
-| D1 | 顾客认领过的散客历史单，顾客端还要不要看到 | **不要**，零售停读。先跑 §2.2 的 SQL 看单数 | 加只读端口，零售仍依赖行业插件 |
+| D1 | 顾客认领过的散客历史单，顾客端还要不要看到 | **不要**，零售停读。§2.2 的 SQL 查过，0 张 | 加只读端口，零售仍依赖行业插件 |
 | D2 | 登记的读写放美业插件，还是留在宿主换个库 | **放美业插件**，现在只有它用 | 留宿主要另做「没开行业库怎么办」，多一层转发 |
 | D3 | 表叫 `ind_guest_registration`，由美业迁移来建 | **是**，沿用 11-29 的表名；餐饮要用时再定共用规则 | 改名 `bty_`，以后餐饮用要再搬一次 |
 | D4 | 不带旧的防重列，改用接待操作防重 | **是**，现场的旧行也填不出这些列 | 要给旧行编造非空值 |
@@ -545,28 +384,30 @@ RENAME TABLE n_member.mbr_guest_registration TO n_member.zz_mbr_guest_registrati
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-AC5 已实现，其余是计划。开发期只跑基本单元测试，标「统一测试」的等功能都完成后一起跑。
+都在 2026-12-23 本机跑过，真 MySQL 9.7.4（AC5 是 H2）。
 
-| AC | 测试方法 | 时机 | 跑过 |
-|---|---|---|---|
-| AC1 | `GuestRegistrationServiceTest#register_replay_returns_same_guest_and_token`、`#register_same_key_different_request_conflicts` | 开发期 | 未实现 |
-| AC1 | `GuestRegistrationIT#concurrent_register_writes_one_row` | 统一测试 | 未实现 |
-| AC2 | `GuestClaimReceiptIT#claim_rolls_back_registration_receipt_and_operation_together` | 统一测试 | 未实现 |
-| AC3 | `GuestCredentialCryptoTest#decrypts_ciphertext_from_member_package`：用旧代码产生的固定密文和摘要 | 开发期 | 未实现 |
-| AC4 | `GuestRegistrationServiceTest#other_store_cannot_read_or_claim`、`#claim_requires_customer_permission` | 开发期 | 未实现 |
-| AC5 | `OrderCustomerAccessTest`（4 条）、`MybatisStoreOrderReadStoreTest`（2 条）、`RetailReceiptAuthorizationTest`（2 条）；真查订单列表的 `BuyerPaymentListResolutionFlowTest` 等 3 个场景类（5 条，H2） | 开发期 | 2026-12-23 全过；真 MySQL 没跑 |
-| AC6 | `GuestRegistrationServiceTest#operation_payload_and_result_hold_no_plain_contact_or_token` | 开发期 | 未实现 |
-| AC7 | 在本机 MySQL 按 .61 现场结构造数，跑 §2.6 第 2、4、5 步的脚本：正常、中断重跑、搬后再认领、退回四种 | 上线前 | 未实现 |
-| AC8 | `BizGuestRegistrationController` 接口测试，返回字段与迁移前一致 | 开发期 | 未实现 |
-| 等级规则号不变 | `MemberGradeServiceTest#rule_no_is_stable`：固定输入、固定输出 | 开发期 | 未实现 |
+| AC | 测试 | 结果 |
+|---|---|---|
+| AC1、AC2、AC4、AC6 | `GuestClaimReceiptIT`（8 条）：登记重发、同时发两次只登记一位、同键不同内容、认领三张表同进退、别的门店读不到、不留明文 | ✅ |
+| AC1–AC3 | `BeautyReceptionIdentityIT`（3 条）：宿主装上插件，用真实会员码票据登记并认领 | ✅ 见下 |
+| AC3 | `GuestCredentialCryptoTest`（3 条）：旧代码产生的固定密文、摘要、指纹 | ✅ |
+| AC4 | `WorkOrderScopeIT`（23 条）、`ServiceHistoryIT`（5 条） | ✅ |
+| AC5 | `OrderCustomerAccessTest`（4 条）、`MybatisStoreOrderReadStoreTest`（2 条）、`RetailReceiptAuthorizationTest`（2 条）、`BuyerPaymentListResolutionFlowTest` 等 3 个场景类（5 条） | ✅ |
+| AC7 | 按 .61 列结构造数，跑 `deploy/ume/beauty-guest-registration/` 的脚本：首次搬、重跑、没提交就断开、搬后又认领、新包写入后退回、改名 | ✅ 核对都归零 |
+| AC8 | `BeautyBm04IngressTest`（49 条）：对外接口的地址、入参、返回 | ✅ |
+| 迁移顺序 | `BeautySchemaMigrationIT`（7 条）：V1 顺序跑到 V11 并与设计稿比对；V11 先于 V8–V10；没有 V11 时拒绝启动 | ✅ |
+| 等级规则号不变 | `LevelRuleNoTest`、`MemberGradeFlowTest`（7 条） | ✅ |
+| 账号核验接口 | `CustomerIdentityMachineTransportTest`（2 条）、`GuestIdentityTransportTest`（2 条）、`RemoteCustomerIdentityBindingTest`（1 条）、`MemberCodeResolveFlowTest`（9 条） | ✅ |
+| 边界 | 宿主 `ArchitectureTest`（36 条，跳过 1）、`BeautyArchitectureTest`（19 条） | ✅ |
 
-**写方案时已试跑**：在本机临时起的 MySQL 9.7.4 上，按文档里 .61 的列建旧表、造 5 行数据，把 §2.2、§2.3、§2.6 第 0–5、7 步的 SQL 跑了一遍。首次搬、重跑、事务没提交就断开、搬后又认领、新包写入后退回，核对差异都归零；约束能拦住状态与认领字段不一致的行，预检能查出坏数据。用完已关掉。
+**`BeautyReceptionIdentityIT` 这次怎么跑的**：仓库里的 MySQL 版测试建表脚本 `schema-mysql-test.sql` 现在在 MySQL 上建不起来，v2 后加的一批 H2 写法没转换（重复加列 4 处、`DROP NOT NULL` 等 139 处语法不支持）。我在构建输出目录里去掉这些句子后跑通，仓库文件没动。脚本修好之前，照类注释的命令跑会失败在建库。
 
-这只证明 SQL 能跑、逻辑对。.61 的真实列定义、排序规则和数据没有核对，执行前仍以第 0 步为准，AC7 仍要在实现后用新包重做。
+**没跑**：全量测试；其余真 MySQL 场景。等功能都完成后统一跑。.61 的真实列定义、排序规则和数据没有核对，执行前以预检为准。
 
 ## §7 确认与完成
 
 | 日期 | 事件 |
 |---|---|
 | 2026-12-23 | 用户按建议批准方案（D1–D7） |
-| 2026-12-23 | 第 1 步（零售停读）写完，已合入 v2；12-23 查过历史单 0 张；上线前要先查 §2.2 的历史单数量 |
+| 2026-12-23 | 第 1 步（零售停读）写完，已合入 v2；历史单查过，0 张 |
+| 2026-12-23 | 第 2 步（美业接管、删会员包与宿主旧代码）写完，待合并；现场脚本写好，未执行 |

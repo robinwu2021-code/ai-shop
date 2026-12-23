@@ -1,7 +1,6 @@
 package ai.neargo.shop.beauty.scenario;
 
 import ai.neargo.shop.auth.LoginUser;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.beauty.config.BeautyAppointmentConfiguration;
 import ai.neargo.shop.beauty.config.BeautyCatalogConfiguration;
 import ai.neargo.shop.beauty.config.BeautyWriteGuardConfiguration;
@@ -12,14 +11,15 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.GuestRegistrationService;
 import ai.neargo.shop.beauty.service.ReceptionService;
+import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
-import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -32,17 +32,18 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Real MySQL/transactions; controlled member fixture. The host IT consumes real tickets. */
+/** 散客登记与认领，真实 MySQL 与事务；账号核验是受控的，真实票据由宿主的用例覆盖。 */
 class GuestClaimReceiptIT extends BeautyExecutionFixture {
     private final ObjectMapper json = new ObjectMapper();
-    private final ControlledGuest owner = new ControlledGuest();
+    private static final String KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+    private String credentialKey = KEY;
     private final ClaimGuestReq claim = new ClaimGuestReq("cr1_" + "c".repeat(43), "t".repeat(43));
     private boolean allowed = true;
     private boolean proofValid = true;
     private boolean failAudit;
     private String target = "U1";
     @BeforeEach void database() throws Exception {
-        initialize("BtyReceptionOperation", "BtyGuestClaimReceipt", "BtyArrivalChallenge", "BtyWorkOrderContext");
+        initialize("BtyReceptionOperation", "BtyGuestClaimReceipt", "BtyArrivalChallenge", "IndGuestRegistration");
         new ResourceDatabasePopulator(new ClassPathResource("platform-write-fixture.sql")).execute(database.source);
         login("A");
     }
@@ -58,7 +59,7 @@ class GuestClaimReceiptIT extends BeautyExecutionFixture {
         return runner().withUserConfiguration(BeautyCatalogConfiguration.class, BeautyAppointmentConfiguration.class,
                         BeautyWriteGuardConfiguration.class)
                 .withBean(ObjectMapper.class, () -> json)
-                .withBean(GuestRegistrationPort.class, () -> owner)
+                .withPropertyValues("shop.member.guest.credential-key=" + credentialKey)
                 .withBean(MerchantOperatorAccessPort.class, () -> q -> {
                     outside(); return allowed && "E".equals(q.entityNo()) && "S".equals(q.storeNo());
                 })
@@ -80,62 +81,141 @@ class GuestClaimReceiptIT extends BeautyExecutionFixture {
     }
     private void outside() { assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse(); }
     private int count(String table) { return sql.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class); }
-    @Test void sharedClaimCommitThenLocalRollbackRecoversReceiptWithCurrentEmployee() {
+    private String text(String query) { return sql.queryForObject(query, String.class); }
+    private static void conflict(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) { rejected(ErrorCode.CONFLICT, call); }
+    private static void rejected(ErrorCode code, org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class,
+                failure -> assertThat(failure.errorCode()).isEqualTo(code));
+    }
+
+    /** 登记：同一请求重发返回同一散客与同一令牌；内容不同报冲突；联系方式与令牌不留明文。 */
+    @Test void registrationReplaysTheOriginalTokenAndKeepsNoPlaintext() {
+        business().run(c -> {
+            var service = c.getBean(GuestRegistrationService.class);
+            var request = new RegisterGuestReq("0912-345-678", "王小姐", true);
+            var first = service.registerGuest("E", "S", "A", request, "R");
+            assertThat(first.claimToken()).matches("[A-Za-z0-9_-]{43}");
+            assertThat(first.state()).isEqualTo("REGISTERED"); assertThat(first.revision()).isEqualTo(1L);
+            assertThat(service.registerGuest("E", "S", "A", request, "R")).isEqualTo(first);
+            conflict(() -> service.registerGuest("E", "S", "A", new RegisterGuestReq("other", "王小姐", true), "R"));
+            assertThat(count("ind_guest_registration")).isOne(); assertThat(count("bty_reception_operation")).isOne();
+            for (var row : List.of(sql.queryForMap("SELECT * FROM ind_guest_registration"),
+                    sql.queryForMap("SELECT * FROM bty_reception_operation"))) {
+                assertThat(row.toString()).doesNotContain("0912-345-678").doesNotContain(first.claimToken());
+            }
+            assertThat(text("SELECT CONCAT(frozen_payload,result) FROM bty_reception_operation")).doesNotContain("王小姐");
+            var operation = c.getBean(ServiceOperationQueryService.class).getOperation("E", "S", "A",
+                    text("SELECT operation_no FROM bty_reception_operation"));
+            assertThat(operation.state()).isEqualTo("SUCCEEDED");
+            // 认领之后再重发原登记请求，仍返回登记当时的结果
+            service.claimGuest("E", "S", "A", first.guestNo(),
+                    new ClaimGuestReq(claim.verifiedIdentity(), first.claimToken()), "K");
+            assertThat(service.registerGuest("E", "S", "A", request, "R")).isEqualTo(first);
+            allowed = false;
+            assertThatThrownBy(() -> service.registerGuest("E", "S", "A", request, "R"))
+                    .isInstanceOf(BizException.class);
+        });
+    }
+
+    @Test void concurrentSameRequestRegistersOneGuest() {
+        business().run(c -> {
+            var service = c.getBean(GuestRegistrationService.class);
+            var request = new RegisterGuestReq(null, null, true);
+            var all = java.util.stream.IntStream.range(0, 6).mapToObj(i -> CompletableFuture.supplyAsync(() -> {
+                login("A");
+                try { return service.registerGuest("E", "S", "A", request, "R"); }
+                finally { SecurityContextHolder.clearContext(); }
+            })).toList();
+            assertThat(all.stream().map(CompletableFuture::join).distinct()).hasSize(1);
+            assertThat(count("ind_guest_registration")).isOne(); assertThat(count("bty_reception_operation")).isOne();
+        });
+    }
+
+    /** 没配密钥：只有登记不可用，什么都不留下；认领不需要密钥。 */
+    @Test void missingCredentialKeyRefusesOnlyRegistration() {
+        credentialKey = "";
+        business().run(c -> {
+            var service = c.getBean(GuestRegistrationService.class);
+            rejected(ErrorCode.MEMBER_GUEST_UNAVAILABLE, () -> service.registerGuest("E", "S", "A",
+                    new RegisterGuestReq("contact", "name", true), "K"));
+            assertThat(count("bty_reception_operation")).isZero(); assertThat(count("ind_guest_registration")).isZero();
+            guest("GUE1");
+            assertThat(service.claimGuest("E", "S", "A", "GUE1", claim, "K").operationState()).isEqualTo("SUCCEEDED");
+        });
+    }
+
+    /** 认领、回执、操作结果同一个事务：回执那步失败，登记也退回未认领；重新核验身份后用原键能做完。 */
+    @Test void failedClaimLeavesTheGuestUnclaimedAndCanBeRetried() {
+        guest("GUE1");
         business().run(c -> {
             var service = c.getBean(GuestRegistrationServiceImpl.class);
             failAudit = true;
             assertThatThrownBy(() -> service.claimGuest("E", "S", "A", "GUE1", claim, "K"))
                     .hasMessage("receipt-audit-rollback");
-            assertThat(owner.fact.state()).isEqualTo("CLAIMED");
+            assertThat(text("SELECT status FROM ind_guest_registration")).isEqualTo("REGISTERED");
             assertThat(count("bty_reception_operation")).isOne();
             assertThat(count("bty_guest_claim_receipt")).isZero();
-            String number = sql.queryForObject("SELECT operation_no FROM bty_reception_operation", String.class);
-            String payload = sql.queryForObject("SELECT frozen_payload FROM bty_reception_operation", String.class);
-            assertThat(payload).contains("GUE1", "U1").doesNotContain("cr1_", "tttt", "contact");
-            failAudit = false; proofValid = false; login("B");
+            String number = text("SELECT operation_no FROM bty_reception_operation");
+            assertThat(text("SELECT frozen_payload FROM bty_reception_operation"))
+                    .contains("GUE1", "U1").doesNotContain("cr1_", "tttt", "contact");
+            failAudit = false; login("B");
+            assertThat(service.recoverClaim("E", "S", "B", number).recoveryAction())
+                    .isEqualTo("REQUIRES_FRESH_IDENTITY_PROOF");
+            assertThatThrownBy(() -> service.recoverClaim("E", "OTHER", "B", number)).isInstanceOf(BizException.class);
+            login("A");
+            var result = service.claimGuest("E", "S", "A", "GUE1", claim, "K");
+            assertThat(result.operationNo()).isEqualTo(number); assertThat(result.claimRevision()).isEqualTo(2L);
+            assertThat(sql.queryForMap("SELECT status,claimed_user_no,claim_actor_no,claim_actor_kind,version"
+                    + " FROM ind_guest_registration")).containsEntry("status", "CLAIMED")
+                    .containsEntry("claimed_user_no", "U1").containsEntry("claim_actor_no", "A")
+                    .containsEntry("claim_actor_kind", "MCH").containsEntry("version", 2L);
+            assertThat(count("bty_guest_claim_receipt")).isOne();
+        });
+    }
+
+    /** 从会员库搬来的半截认领（登记已认领、回执没写）：现任店员不用重新核验就能收尾；认给了别人的收不了。 */
+    @Test void claimedBeforeTheMoveIsFinishedByTheCurrentEmployee() {
+        guest("GUE1");
+        business().run(c -> {
+            var service = c.getBean(GuestRegistrationServiceImpl.class);
+            failAudit = true;
+            assertThatThrownBy(() -> service.claimGuest("E", "S", "A", "GUE1", claim, "K"))
+                    .hasMessage("receipt-audit-rollback");
+            failAudit = false; proofValid = false;
+            String number = text("SELECT operation_no FROM bty_reception_operation");
+            claimed("GUE1", "OTHER"); login("B");
+            conflict(() -> service.recoverClaim("E", "S", "B", number));
+            assertThat(count("bty_guest_claim_receipt")).isZero();
+            claimed("GUE1", "U1");
             var result = service.recoverClaim("E", "S", "B", number);
-            assertThat(result.operationNo()).isEqualTo(number); assertThat(result.userNo()).isEqualTo("U1");
-            assertThat(owner.lastActor).isEqualTo("B"); assertThat(owner.claimCalls).isOne();
+            assertThat(result.userNo()).isEqualTo("U1");
             assertThat(service.recoverClaim("E", "S", "B", number)).isEqualTo(result);
             assertThat(count("bty_guest_claim_receipt")).isOne();
             allowed = false;
             assertThatThrownBy(() -> service.recoverClaim("E", "S", "B", number)).isInstanceOf(BizException.class);
         });
     }
-    @Test void unknownClaimKeepsOriginalIntentAndRegisteredNeedsFreshCurrentProof() {
-        business().run(c -> {
-            var service = c.getBean(GuestRegistrationServiceImpl.class);
-            owner.unknownBeforeCommit = true;
-            var pending = service.claimGuest("E", "S", "A", "GUE1", claim, "K");
-            assertThat(pending.operationState()).isEqualTo("PENDING");
-            login("B");
-            assertThat(service.recoverClaim("E", "S", "B", pending.operationNo()).recoveryAction())
-                    .isEqualTo("REQUIRES_FRESH_IDENTITY_PROOF");
-            assertThat(owner.claimCalls).isOne(); assertThat(count("bty_guest_claim_receipt")).isZero();
-            assertThatThrownBy(() -> service.recoverClaim("E", "OTHER", "B", pending.operationNo()))
-                    .isInstanceOf(BizException.class);
-            owner.fact = new GuestRegistrationPort.GuestFact("GUE1", "CLAIMED", "OTHER", 2);
-            assertThatThrownBy(() -> service.recoverClaim("E", "S", "B", pending.operationNo()))
-                    .isInstanceOf(BizException.class);
-            assertThat(count("bty_guest_claim_receipt")).isZero();
-        });
-    }
+
     @Test void receiptCannotRebindAndSuccessReplayNeedsCurrentPermissionButNoFreshTicket() {
+        guest("GUE1");
         business().run(c -> {
             var service = c.getBean(GuestRegistrationService.class);
+            rejected(ErrorCode.NOT_FOUND, () -> service.claimGuest("E", "S", "A", "GUE1",
+                    new ClaimGuestReq(claim.verifiedIdentity(), "x".repeat(43)), "WRONG"));
+            rejected(ErrorCode.NOT_FOUND, () -> service.claimGuest("E", "S", "A", "GUE2", claim, "MISSING"));
+            assertThat(count("bty_reception_operation")).isZero();
             var first = service.claimGuest("E", "S", "A", "GUE1", claim, "K");
             proofValid = false;
             assertThat(service.claimGuest("E", "S", "A", "GUE1", claim, "K")).isEqualTo(first);
             proofValid = true; target = "U2";
-            assertThatThrownBy(() -> service.claimGuest("E", "S", "A", "GUE1", claim, "OTHER"))
-                    .isInstanceOf(BizException.class);
-            owner.fact = new GuestRegistrationPort.GuestFact("GUE1", "CLAIMED", "U2", 2);
-            assertThatThrownBy(() -> service.claimGuest("E", "S", "A", "GUE1", claim, "OTHER"))
-                    .isInstanceOf(BizException.class);
-            assertThat(sql.queryForObject("SELECT user_no FROM bty_guest_claim_receipt", String.class)).isEqualTo("U1");
+            conflict(() -> service.claimGuest("E", "S", "A", "GUE1", claim, "OTHER"));
+            claimed("GUE1", "U2");
+            conflict(() -> service.claimGuest("E", "S", "A", "GUE1", claim, "OTHER"));
+            assertThat(text("SELECT user_no FROM bty_guest_claim_receipt")).isEqualTo("U1");
         });
     }
     @Test void receiptOwnershipIsAppliedBeforePagingAndRequiresCompleteScope() {
+        guest("GUE1");
         business().run(c -> {
             c.getBean(GuestRegistrationService.class).claimGuest("E", "S", "A", "GUE1", claim, "K");
             appointment("DIRECT", "S"); appointment("GUEST", "S"); appointment("ANON", "S");
@@ -178,44 +258,5 @@ class GuestClaimReceiptIT extends BeautyExecutionFixture {
             assertThatThrownBy(() -> service.issueArrivalChallenge("E", "S", "B", "K"))
                     .isInstanceOf(BizException.class);
         });
-    }
-    @Test void explicitCapabilityFailureIsNeverRegistrationPending() {
-        business().run(c -> {
-            owner.unavailable = true;
-            assertThatThrownBy(() -> c.getBean(GuestRegistrationService.class).registerGuest("E", "S", "A",
-                    new RegisterGuestReq("contact", "name", true), "K"))
-                    .isInstanceOfSatisfying(BizException.class,
-                            failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.MEMBER_GUEST_UNAVAILABLE));
-            assertThat(count("bty_reception_operation")).isZero();
-        });
-    }
-    private final class ControlledGuest implements GuestRegistrationPort {
-        GuestFact fact = new GuestFact("GUE1", "REGISTERED", null, 1);
-        boolean unavailable;
-        boolean unknownBeforeCommit;
-        int claimCalls;
-        String lastActor;
-        void current(Scope scope) {
-            outside(); lastActor = scope.identity().actorNo();
-            assertThat(lastActor).isEqualTo(SecurityUtils.requireUser().userNo());
-            assertThat(scope.storeNo()).isEqualTo("S");
-        }
-        @Override public Registration register(Scope s, RegisterCommand command) {
-            current(s); if (unavailable) { throw BizException.of(ErrorCode.MEMBER_GUEST_UNAVAILABLE); }
-            return new Registration("GUE1", "t".repeat(43), "REGISTERED", 1);
-        }
-        @Override public GuestFact get(Scope s, String number) {
-            current(s); if (!"GUE1".equals(number)) { throw BizException.of(ErrorCode.NOT_FOUND); } return fact;
-        }
-        @Override public GuestFact verify(Scope s, String number, String token) {
-            assertThat(token).isEqualTo("t".repeat(43)); return get(s, number);
-        }
-        @Override public Claim claim(Scope s, String number, ClaimCommand command) {
-            current(s); claimCalls++;
-            assertThat(count("bty_reception_operation")).isOne();
-            assertThat(command.idempotencyKey()).hasSize(64);
-            if (unknownBeforeCommit) { throw new ResultUnknown(); }
-            fact = new GuestFact(number, "CLAIMED", target, 2); return new Claim(number, target, 2);
-        }
     }
 }

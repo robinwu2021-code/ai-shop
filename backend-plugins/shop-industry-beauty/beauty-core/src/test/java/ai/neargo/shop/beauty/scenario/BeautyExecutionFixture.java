@@ -130,6 +130,17 @@ abstract class BeautyExecutionFixture {
                         + ")",
                 values.values().toArray());
     }
+    /** 门店 S 的一位散客，令牌是 43 个 t。 */
+    void guest(String guestNo) {
+        seed("ind_guest_registration", "store_no", "S", "guest_no", guestNo, "status", "REGISTERED",
+                "claim_token_hash", ai.neargo.shop.beauty.policy.GuestCredentialCrypto.hash("t".repeat(43)),
+                "actor_no", "A", "actor_kind", "USR", "version", 1L);
+    }
+    /** 把散客认到账号上。 */
+    void claimed(String guestNo, String user) {
+        sql.update("UPDATE ind_guest_registration SET status='CLAIMED',claimed_user_no=?,claimed_at=NOW(3),"
+                + "claim_actor_no='A',claim_actor_kind='USR',version=2 WHERE guest_no=?", user, guestNo);
+    }
     void appointment(String number, String store) {
         seed("bty_appointment", "appointment_no", number, "store_no", store, "source", "PHONE",
                 "status", "CONFIRMED", "start_at", T0, "end_at", T0.plusHours(1), "timezone", "UTC",
