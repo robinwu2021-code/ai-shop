@@ -51,6 +51,10 @@ abstract class StoredValueOrderScenario {
 
     @BeforeEach
     void rechargeOnce() {
+        // 正式库的订单表没有检查约束，散客单照常能建；H2 的旧结构不收
+        db.queryForList("SELECT table_name||' DROP CONSTRAINT \"'||constraint_name||'\"' FROM information_schema.table_constraints"
+                + " WHERE constraint_type='CHECK' AND table_name IN ('ord_pay_group','ord_store_order')", String.class)
+                .forEach(check -> db.execute("ALTER TABLE " + check));
         StoreOwnerFixture.store(db, entity, store);
         db.update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,first_store_no,person_no,"
                 + "status) VALUES('MAIN',?,'ENTITY',?,?,?,?,'ACTIVE')", member, entity, entity, store, person);

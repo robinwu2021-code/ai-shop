@@ -95,7 +95,7 @@ shop-core/src/main/java/ai/neargo/shop/trade/service/impl/InvoiceRequestServiceI
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/MerchantOrderServiceImpl.java 11
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/OrderServiceImpl.java 88
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreOrderServiceImpl.java 9
-shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreOrderSettlementServiceImpl.java 4
+shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreOrderSettlementServiceImpl.java 3
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreTerminalPaymentServiceImpl.java 1
 shop-core/src/main/java/ai/neargo/shop/trade/service/impl/StoreTerminalRefundServiceImpl.java 1
 shop-core/src/main/java/ai/neargo/shop/user/entity/UsrAccount.java 2

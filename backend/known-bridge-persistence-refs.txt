@@ -107,10 +107,6 @@ paybridge.WxPushEventService -> trade.entity.OrdSubOrder
 paybridge.WxPushEventService -> trade.order.mapper.PaymentMapper
 paybridge.WxPushEventService -> trade.order.mapper.StoreOrderMapper
 paybridge.WxShippingUploadService -> trade.entity.TrdShippingUpload
-paybridge.impl.EntitlementRecoveryScanServiceImpl -> trade.entitlement.entity.OrdEntOrderUse
-paybridge.impl.EntitlementRecoveryScanServiceImpl -> trade.entitlement.entity.OrdEntServiceOrder
-paybridge.impl.EntitlementRecoveryScanServiceImpl -> trade.mapper.EntitlementOrderUseMapper
-paybridge.impl.EntitlementRecoveryScanServiceImpl -> trade.mapper.EntitlementServiceOrderMapper
 paybridge.impl.OrderPaymentResultServiceImpl -> trade.entity.OrdOrder
 paybridge.impl.OrderPaymentResultServiceImpl -> trade.mapper.TradeMappers$OrderMapper
 printbridge.PrintActorFactory -> merchant.entity.MchStore

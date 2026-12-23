@@ -55,7 +55,7 @@ class CouponExpiryReminderFlowTest {
     private record Holder(String userNo, String memberNo) { }
 
     private Holder member() {
-        String phone = "1350000" + (++seq);
+        String phone = "135099" + (10_000 + ++seq);
         String userNo = "U-CER-" + seq;
         String personNo = persons.resolveOrCreateByPhone(phone).getPersonNo();
         persons.bindOnLogin(userNo, phone);

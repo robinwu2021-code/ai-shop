@@ -38,7 +38,7 @@ class EntitlementOrderSourceFactsFlowTest {
 
     @BeforeEach
     void setup() {
-        String id = UUID.randomUUID().toString();
+        String id = UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         order = "OF-O" + id;
         sub = "OF-SO" + id;
         user = "OF-U" + id;
