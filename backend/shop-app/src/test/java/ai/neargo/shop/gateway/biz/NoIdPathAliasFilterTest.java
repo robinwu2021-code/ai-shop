@@ -463,17 +463,16 @@ class NoIdPathAliasFilterTest {
         }
     }
 
-    /** TDD-餐饮退菜补全 AC7：Pocket 在用的旧地址转到新地址，编号留在请求体里；带编号的老模板已经不认。 */
+    /** TDD-餐饮退菜补全 AC7：Pocket 换成新地址后，旧地址不再转过去。 */
     @Test
-    void dining_return_decisions_reach_the_renamed_paths() throws Exception {
+    void retired_dining_return_paths_are_not_rewritten() throws Exception {
         var shipped = new NoIdPathAliasConfiguration().noIdPathAliasFilter(JSON);
         String body = "{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"mistake\"}";
         for (String action : List.of("approve", "cancel")) {
             var chain = new MockFilterChain();
             shipped.doFilter(json("POST", "/biz/x/food/business-return/" + action, body), new MockHttpServletResponse(), chain);
             var out = (HttpServletRequest) chain.getRequest();
-            assertEquals("/biz/x/food/return/" + action, out.getRequestURI());
-            assertEquals(body, new String(out.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+            assertEquals("/biz/x/food/business-return/" + action, out.getRequestURI());
         }
     }
 

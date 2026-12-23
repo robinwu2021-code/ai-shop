@@ -462,9 +462,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                     staff, host.key());
             result = host.post(approve, approval, staff, key);
         }
-        // 还没换地址的 Pocket 用旧地址重放，也要认得出是同一次
-        for (String path : List.of(approve, "/biz/x/food/business-return/approve"))
-            assertThat(host.post(path, approval, staff, key)).as("重放不再退一次").isEqualTo(result);
+        assertThat(host.post(approve, approval, staff, key)).as("重放不再退一次").isEqualTo(result);
         return result;
     }
 
