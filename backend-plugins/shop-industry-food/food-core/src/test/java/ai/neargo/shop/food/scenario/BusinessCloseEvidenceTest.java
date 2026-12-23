@@ -9,11 +9,14 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.AdjustmentReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ApproveCarryReq;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.Closing;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.CurrencyClose;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Money;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.PreviewReq;
@@ -27,6 +30,7 @@ import ai.neargo.shop.food.port.IndustryBatchCollectionPortImpl;
 import ai.neargo.shop.food.service.impl.BusinessCloseServiceImpl;
 import ai.neargo.shop.food.service.support.BusinessDayFacts;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -115,7 +119,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             var preview = c.preview();
             assertThat(preview.report().issues()).isEmpty();
             assertThat(preview.report().uncollected()).isEmpty();
-            assertThat(preview.report().money()).isEqualTo(new Money(3600, 1600, 2000, 0, 0));
+            assertThat(preview.report().money()).isEqualTo(new Money(3600, 1600, 2000, 0, 0, 0));
 
             var signed = c.sign(preview);
             assertThat(signed.status()).isEqualTo("SIGNED");
@@ -146,13 +150,22 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.prepaid("B1", "PAID", 1200, 1200, 0);
             c.prepaid("B2", "PAID", 900, 900, 0);
             c.currency("B2", "USD");
+            var open = List.of(new CurrencyClose("CNY", false, null, null), new CurrencyClose("USD", false, null, null));
+            assertThat(c.report().closing()).as("还没开过").isEqualTo(new Closing(null, open));
             c.day();
-            c.sign(c.preview());
+            var preview = c.preview();
+            assertThat(preview.report().closing()).as("快照里没有").isNull();
+            assertThat(c.report().closing()).as("只预览不算签").isEqualTo(new Closing("OPEN", open));
+            var cny = c.sign(preview);
             assertThat(c.dayStatus()).isEqualTo("CLOSING");
+            assertThat(c.report().closing()).isEqualTo(new Closing("CLOSING", List.of(
+                    new CurrencyClose("CNY", true, cny.closeNo(), cny.signedAt()), open.get(1))));
             var usd = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY, "USD"), "KEY");
             assertThat(usd.report().money().collectedMinor()).isEqualTo(900);
             c.sign(usd);
             assertThat(c.dayStatus()).isEqualTo("CLOSED");
+            assertThat(c.report().closing().dayStatus()).isEqualTo("CLOSED");
+            assertThat(c.report().closing().currencies()).allMatch(CurrencyClose::signed);
         });
     }
 
@@ -163,7 +176,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.day();
             var preview = c.preview();
             c.prepaid("B2", "PAID", 500, 500, 0);
-            refused(ErrorCode.CONFLICT, () -> c.sign(preview));
+            refused(ErrorCode.FOOD_DAY_CHANGED, () -> c.sign(preview));
             assertThat(c.dayStatus()).isEqualTo("OPEN");
             assertThat(c.sign(c.preview()).status()).isEqualTo("SIGNED");
         });
@@ -175,7 +188,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.day();
             var preview = c.preview();
             c.sql.update("UPDATE fnb_business_day SET ends_at=?", LocalDateTime.now(ZoneOffset.UTC).plusHours(1));
-            refused(ErrorCode.CONFLICT, () -> c.sign(preview));
+            refused(ErrorCode.FOOD_DAY_NOT_ENDED, () -> c.sign(preview));
         });
     }
 
@@ -278,13 +291,13 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 放了台没收钱的帐单、没收钱的后付外带：单独列为未收，不混在没处理的里面；怎么关等规则定下来，先不让签 */
+    /** 放了台没收钱的帐单、没收钱的后付外带：单独列为未收，不混在没处理的里面；签的人确认了才能关 */
     @Test
     void releasedTableAndUnpaidPickupAreListedAsUncollected() {
         run(c -> {
             c.postpaid("B1", "C1");
             c.check("C1", DAY, "OPEN", "RELEASED");
-            c.postpaid("B2", null);
+            c.pickup("B2");
             c.postpaid("B3", "C3");
             c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B3'", DAY.minusDays(1));
             c.check("C3", DAY.minusDays(1), "OPEN", "RELEASED");
@@ -295,9 +308,144 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     .containsExactly(tuple("B2", "PICKUP_UNPAID", 1200L), tuple("C1", "RELEASED_UNPAID", 1200L),
                             tuple("C3", "RELEASED_UNPAID", 1200L));
             assertThat(report.money().uncollectedMinor()).as("早先几天的不算进这天").isEqualTo(2400);
-            c.day();
             var preview = c.preview();
-            refused(ErrorCode.CONFLICT, () -> c.sign(preview));
+            assertThatThrownBy(() -> c.sign(preview)).isInstanceOfSatisfying(BizDetailedException.class, e -> {
+                assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_DAY_UNCOLLECTED);
+                assertThat((List<?>) e.details().get("uncollected")).as("更早的不用确认").extracting("sourceRef")
+                        .containsExactly("B2", "C1");
+            });
+            var signed = c.accept(preview);
+            assertThat(c.dayStatus()).isEqualTo("CLOSED");
+            assertThat(signed.report().uncollected()).as("每张单和金额留在签的那份里").isEqualTo(report.uncollected());
+            assertThat(signed.previewedBy()).isEqualTo("MAKER");
+            assertThat(signed.signedBy()).isEqualTo("SIGNER");
+        });
+    }
+
+    /** 关帐后才收到：那天的不变，收回来的在下一天单独列，两天加起来只算一次；还没收的再列一次，不用确认也能签 */
+    @Test
+    void moneyCollectedAfterTheCloseIsCountedOnceOnTheNextDay() {
+        run(c -> {
+            c.postpaid("B1", "C1");
+            c.check("C1", DAY, "OPEN", "RELEASED");
+            c.pickup("B2");
+            c.pickup("B3");
+            var signed = c.accept(c.preview());
+            assertThat(signed.report().money()).isEqualTo(new Money(0, 0, 0, 3600, 0, 0));
+
+            c.sql.update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
+            c.bill("SET1", "C1", "PAID", 1200, 1200, 0, Map.of("B1", 1200L));
+            c.paidPickup("B2");
+            assertThat(c.report().withClosing(null)).as("关了的那天不变").isEqualTo(signed.report());
+
+            c.prepaid("B9", "PAID", 500, 500, 0);
+            c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B9'", DAY.plusDays(1));
+            var next = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(1), "CNY"), "NEXT");
+            assertThat(next.report().money()).isEqualTo(new Money(500, 0, 500, 0, 0, 2400));
+            assertThat(next.report().lateCollected()).extracting(Issue::sourceRef, Issue::reason, Issue::businessDate,
+                    Issue::amountMinor).containsExactlyInAnyOrder(tuple("C1", "LATE_COLLECTED", DAY, 1200L),
+                    tuple("B2", "LATE_COLLECTED", DAY, 1200L));
+            assertThat(next.report().uncollected()).extracting(Issue::sourceRef, Issue::businessDate)
+                    .containsExactly(tuple("B3", DAY));
+            assertThat(c.sign(next).status()).isEqualTo("SIGNED");
+
+            c.sql.update("UPDATE fnb_order_batch SET status='CANCELLED' WHERE batch_no='B3'");
+            var third = c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(2), "CNY"));
+            assertThat(third.uncollected()).isEmpty();
+            assertThat(third.lateCollected()).as("收回来的只列一次").isEmpty();
+        });
+    }
+
+    /** 先签后天、再补签明天：补收只列一次，补签那天的未收也不会漏 */
+    @Test
+    void daysSignedOutOfOrderStillCountLateMoneyOnce() {
+        run(c -> {
+            c.pickup("B1");
+            c.accept(c.preview());
+            c.pickup("B2");
+            c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B2'", DAY.plusDays(1));
+            c.paidPickup("B1");
+            var third = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(2), "CNY"), "D3");
+            assertThat(third.report().lateCollected()).extracting(Issue::sourceRef).containsExactly("B1");
+            c.sign(third);
+
+            var second = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY.plusDays(1), "CNY"), "D2");
+            assertThat(second.report().lateCollected()).as("后天那份已经列过").isEmpty();
+            c.accept(second);
+
+            c.paidPickup("B2");
+            var fourth = c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(3), "CNY"));
+            assertThat(fourth.lateCollected()).extracting(Issue::sourceRef).containsExactly("B2");
+            assertThat(fourth.money().lateCollectedMinor()).isEqualTo(1200);
+        });
+    }
+
+    /** 坐过切日的桌走了才收到：隔天那几批已经算在隔天的实收里，补收只算前一天的 */
+    @Test
+    void lateMoneyOfATableAcrossTheCutoverIsNotCountedTwice() {
+        run(c -> {
+            c.postpaid("B1", "C1");
+            c.postpaid("B2", "C1");
+            c.sql.update("UPDATE fnb_order_batch SET business_date=? WHERE batch_no='B2'", DAY.plusDays(1));
+            c.check("C1", DAY, "OPEN", "RELEASED");
+            assertThat(c.accept(c.preview()).report().money().uncollectedMinor()).isEqualTo(2400);
+            c.sql.update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='C1'");
+            c.bill("SET1", "C1", "PAID", 2400, 2400, 0, new java.util.TreeMap<>(Map.of("B1", 1200L, "B2", 1200L)));
+            assertThat(c.service.report("E", "S", "A", new PreviewReq(DAY.plusDays(1), "CNY")).money())
+                    .isEqualTo(new Money(1200, 0, 1200, 0, 0, 1200));
+        });
+    }
+
+    /** 一个人的店：自己预览自己签，两步都留名；没开营业日的，预览时顺手开 */
+    @Test
+    void onePersonCanPreviewAndSign() {
+        run(c -> {
+            var preview = c.preview();
+            var signed = c.service.sign("E", "S", "MAKER",
+                    new SignReq(preview.closeNo(), preview.snapshotHash(), null), "ONE");
+            assertThat(signed.previewedBy()).isEqualTo("MAKER");
+            assertThat(signed.signedBy()).isEqualTo("MAKER");
+            assertThat(c.dayStatus()).isEqualTo("CLOSED");
+        });
+    }
+
+    /** 后付外带：没收 → 正在收 → 收在另一张单上；对不上零售订单的拦住；作废的算坏帐 */
+    @Test
+    void pickupFollowsTheBillThatCollectedIt() {
+        run(c -> {
+            c.pickup("B1");
+            assertThat(c.report().uncollected()).extracting(Issue::sourceRef, Issue::amountMinor)
+                    .containsExactly(tuple("B1", 1200L));
+
+            c.pickupBill("B1", "FROZEN", null, 1100);
+            assertThat(c.report().issues()).as("还没建成门店订单，没人付得了").isEmpty();
+            assertThat(c.report().money().uncollectedMinor()).isEqualTo(1100);
+
+            c.pickupBill("B1", "COLLECTING", "OS-B1", 1100);
+            assertThat(c.report().uncollected()).isEmpty();
+            assertThat(c.report().issues()).extracting(Issue::kind, Issue::sourceRef, Issue::reason, Issue::amountMinor)
+                    .containsExactly(tuple("PAY_UNKNOWN", "B1", "PICKUP_SETTLING", 1100L));
+
+            c.pickupBill("B1", "SETTLED", "OS-B1", 1100);
+            assertThat(c.report().issues()).extracting(Issue::reason).containsExactly("PAYMENT_UNCONFIRMED");
+            c.views.put("OS-B1", new View("OS-B1", "SET-B1", "PAID", "CNY", 1100, 1100, 300));
+            var collected = c.report();
+            assertThat(collected.issues()).isEmpty();
+            assertThat(collected.uncollected()).isEmpty();
+            assertThat(collected.money()).as("只算收了钱的那张").isEqualTo(new Money(1100, 300, 800, 0, 0, 0));
+            assertThat(collected.settlementAttemptCount()).isEqualTo(1);
+
+            c.pickup("B2");
+            c.sql.update("INSERT INTO fnb_operation_receipt(entity_no,store_no,operation_no,object_type,object_no,action,"
+                    + "request_no,result_json,created_at) VALUES('E','S','OP2','ORDER_BATCH','B2','CANCEL_UNPAID','K2',"
+                    + "'{\"unpaidMinor\":1200,\"currency\":\"CNY\"}',CURRENT_TIMESTAMP)");
+            assertThat(c.report().uncollected()).isEmpty();
+            assertThat(c.report().money()).isEqualTo(new Money(1100, 300, 800, 0, 1200, 0));
+
+            c.pickup("B3");
+            c.sql.update("DELETE FROM fnb_core_order_binding WHERE batch_no='B3'");
+            assertThat(c.report().issues()).extracting(Issue::sourceRef, Issue::reason)
+                    .containsExactly(tuple("B3", "PAYMENT_UNCONFIRMED"));
         });
     }
 
@@ -315,7 +463,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.bill("SET1", "C1", "PAID", 800, 800, 100, Map.of("B1", 800L));
             c.bill("SET2", "C2", "PAID", 360, 360, 0, Map.of("B1", 400L));
             assertThat(c.report().issues()).isEmpty();
-            assertThat(c.report().money()).isEqualTo(new Money(1160, 100, 1060, 0, 0));
+            assertThat(c.report().money()).isEqualTo(new Money(1160, 100, 1060, 0, 0, 0));
 
             // 第三桌坐过了切日：前一天 100、这天 200，一起收了 299
             c.postpaid("B8", "C3");
@@ -337,7 +485,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         run(c -> {
             c.prepaid("B1", "PAID", 1200, 0, 300);
             assertThat(c.report().issues()).isEmpty();
-            assertThat(c.report().money()).isEqualTo(new Money(1200, 300, 900, 0, 0));
+            assertThat(c.report().money()).isEqualTo(new Money(1200, 300, 900, 0, 0, 0));
         });
     }
 
@@ -350,7 +498,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     + "request_no,result_json) VALUES('E','S','OP','CHECK','C1','CANCEL','K',"
                     + "'{\"unpaidMinor\":1200,\"currency\":\"CNY\"}')");
             assertThat(c.report().issues()).isEmpty();
-            assertThat(c.report().money()).isEqualTo(new Money(0, 0, 0, 0, 1200));
+            assertThat(c.report().money()).isEqualTo(new Money(0, 0, 0, 0, 1200, 0));
         });
     }
 
@@ -377,7 +525,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.day();
             var next = c.service.open("E", "S", "MAKER", DAY.plusDays(1), "NEXT");
             var preview = c.preview();
-            refused(ErrorCode.CONFLICT, () -> c.sign(preview));
+            refused(ErrorCode.FOOD_DAY_UNRESOLVED, () -> c.sign(preview));
             var row = c.service.exceptions("E", "S", "A", preview.closeNo()).getFirst();
             var proposal = new ProposeCarryReq(row.version(), "OWNER", next.dayNo(), "明天接着查");
             var proposed = c.service.proposeCarry("E", "S", "MAKER", preview.closeNo(), row.exceptionNo(), proposal, "P");
@@ -537,7 +685,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     new IndustryBatchCollectionPortImpl(batches, lines, checks, receipts, settlements, items, json),
                     new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items, () -> roots,
                             () -> storeOrders, json, Clock.systemUTC(), manager)
-                            .withReturns(components, returns, returnItems),
+                            .withReturns(components, returns, returnItems)
+                            .withPickups(new PickupReceipts(batches, receipts, json, Clock.systemUTC(), manager)),
                     () -> storeOrders, () -> roots, json);
             service = new BusinessCloseServiceImpl(session.getMapper(BusinessDayMapper.class),
                     session.getMapper(CloseRunMapper.class), session.getMapper(CloseBalanceMapper.class),
@@ -607,7 +756,14 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         }
 
         CloseVO sign(CloseVO preview) {
-            return service.sign("E", "S", "SIGNER", new SignReq(preview.closeNo(), preview.snapshotHash()), "KEY" + ++keys);
+            return service.sign("E", "S", "SIGNER", new SignReq(preview.closeNo(), preview.snapshotHash(), null),
+                    "KEY" + ++keys);
+        }
+
+        /** 确认了未收再签 */
+        CloseVO accept(CloseVO preview) {
+            return service.sign("E", "S", "SIGNER", new SignReq(preview.closeNo(), preview.snapshotHash(), true),
+                    "KEY" + ++keys);
         }
 
         String dayStatus() {
@@ -624,7 +780,10 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     Issue::amountMinor).containsExactly(tuple(kind, ref, reason, handleAt, amount));
             day();
             var preview = preview();
-            refused(ErrorCode.CONFLICT, () -> sign(preview));
+            assertThatThrownBy(() -> sign(preview)).isInstanceOfSatisfying(BizDetailedException.class, e -> {
+                assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_DAY_UNRESOLVED);
+                assertThat(e.details().get("issues")).as("拒绝时带回清单").isEqualTo(preview.report().issues());
+            });
             assertThat(dayStatus()).isEqualTo("OPEN");
         }
 
@@ -640,6 +799,11 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
         /** 自己有收款单的一批 */
         void prepaid(String no, String status, long total, long paid, long refunded) {
             batch(no, null, "ACCEPTED", "PREPAY");
+            bound(no, status, total, paid, refunded);
+        }
+
+        /** 给一批配上收款单 */
+        void bound(String no, String status, long total, long paid, long refunded) {
             sql.update("INSERT INTO fnb_core_order_binding(entity_no,binding_no,batch_no,payment_root_no,store_order_no,"
                     + "status) VALUES('E',?,?,?,?,'BOUND')", "K-" + no, no, "ROOT-" + no, "SO-" + no);
             views.put("SO-" + no, new View("SO-" + no, no, status, "CNY", total, paid, refunded));
@@ -656,6 +820,26 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             views.put(v.storeOrderNo(), new View(v.storeOrderNo(), no, v.status(), currency, v.totalMinor(), v.paidMinor()));
             core.put(no, new IndustryOrderPort.Result("ROOT-" + no, "SO-" + no, "Q", "PAID", currency, v.totalMinor(), 1, 3,
                     List.of(), "PREPAY", "COMPLETED", false, null, null, null));
+        }
+
+        /** 店员后付外带：零售有一张待付款的单 */
+        void pickup(String no) {
+            batch(no, null, "ACCEPTED", "POSTPAY");
+            sql.update("UPDATE fnb_order_batch SET fulfillment='PICKUP' WHERE batch_no=?", no);
+            bound(no, View.AWAITING_PAYMENT, 1200, 0, 0);
+        }
+
+        void paidPickup(String batch) {
+            pickupBill(batch, "SETTLED", "OS-" + batch, 1200);
+            views.put("OS-" + batch, new View("OS-" + batch, "SET-" + batch, "PAID", "CNY", 1200, 1200, 0));
+        }
+
+        /** 按批次结帐的那张单，和批次原来的零售订单不是同一张 */
+        void pickupBill(String batch, String status, String storeOrder, long due) {
+            sql.update("DELETE FROM fnb_settlement WHERE quote_ref=?", "BATCH:" + batch);
+            sql.update("INSERT INTO fnb_settlement(entity_no,store_no,settlement_no,quote_ref,status,currency,due_amount,"
+                    + "core_cashier_ref) VALUES('E','S',?,?,?,'CNY',?,?)", "SET-" + batch, "BATCH:" + batch, status, due,
+                    storeOrder);
         }
 
         /** 后付的一批，不建零售订单 */

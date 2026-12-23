@@ -34407,6 +34407,30 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.day_changed",
+          "zh-CN": "预览之后又有变动，请重新预览再签。",
+          "en": "Something changed after the preview. Preview again, then sign.",
+          "ar": "حدث تغيير بعد المعاينة. أعد المعاينة ثم وقّع."
+        },
+        {
+          "key": "err.food.day_not_ended",
+          "zh-CN": "这个营业日还没结束，过了切日时间才能关账。",
+          "en": "This business day has not ended yet. You can close it after the daily cutover time.",
+          "ar": "لم ينتهِ يوم العمل بعد. يمكنك إقفاله بعد وقت نهاية اليوم."
+        },
+        {
+          "key": "err.food.day_uncollected",
+          "zh-CN": "今天有客人走了还没收的钱，确认后才能关账。",
+          "en": "Some orders from this day are still unpaid. Confirm them before closing the day.",
+          "ar": "توجد طلبات من هذا اليوم لم تُدفع بعد. أكّدها قبل إقفال اليوم."
+        },
+        {
+          "key": "err.food.day_unresolved",
+          "zh-CN": "还有没处理完的事，处理完才能关账。",
+          "en": "Some items are still open. Finish them before closing the day.",
+          "ar": "لا تزال هناك أمور لم تُعالج. أكملها قبل إقفال اليوم."
+        },
+        {
           "key": "err.food.dish_station_missing",
           "zh-CN": "{0} 还没分配出品站，没有送厨。请先在出品站设置里分配，再送单。",
           "en": "{0} has no kitchen station. The order was not sent. Assign a station first, then send again.",
@@ -49456,6 +49480,10 @@
           "FOOD_TABLE_PAYING",
           "FOOD_TABLE_TARGET_ORDERING",
           "FOOD_TABLE_MOVING",
+          "FOOD_DAY_NOT_ENDED",
+          "FOOD_DAY_UNRESOLVED",
+          "FOOD_DAY_UNCOLLECTED",
+          "FOOD_DAY_CHANGED",
           "FOOD_DISH_STOCK_SHORT",
           "FOOD_DISH_STATION_MISSING",
           "FOOD_DISH_STOCK_UNREADY",

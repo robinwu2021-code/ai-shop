@@ -70,6 +70,11 @@ public class RemoteBusinessCloseService implements BusinessCloseService {
                 case 403 -> ErrorCode.FORBIDDEN;
                 case 404 -> ErrorCode.NOT_FOUND;
                 case 409 -> ErrorCode.CONFLICT;
+                // 明细不跨服务带回，页面照预览里的显示
+                case 412 -> ErrorCode.FOOD_DAY_CHANGED;
+                case 423 -> ErrorCode.FOOD_DAY_UNRESOLVED;
+                case 425 -> ErrorCode.FOOD_DAY_NOT_ENDED;
+                case 428 -> ErrorCode.FOOD_DAY_UNCOLLECTED;
                 default -> null;
             };
             if(code!=null) throw BizException.of(code);

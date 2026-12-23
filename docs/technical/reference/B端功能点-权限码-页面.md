@@ -675,7 +675,7 @@
 | —（b-app 未接） | — | `/biz/sku-identity/lookup` | — | — |
 | —（b-app 未接） | — | `/biz/member/coupon/list` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
-| —（b-app 未接） | — | `/biz/x/food/batch/checkout` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/batch/settlement/create` | — | — |
 
 ### `biz:aftersale`　售后同意/驳回/收货
 
@@ -1395,7 +1395,7 @@
 | `/biz/x/commerce/sync-runs/{}` | `biz:store:admin` | 老板 |
 | `/biz/x/commerce/sync-runs/{}/items` | `biz:store:admin` | 老板 |
 | `/biz/x/commerce/sync-runs/{}{}-queued` | `biz:store:admin` | 老板 |
-| `/biz/x/food/batch/checkout` | `biz:order:create` | 老板、店员 |
+| `/biz/x/food/batch/settlement/create` | `biz:order:create` | 老板、店员 |
 | `/biz/x/food/bottle-custody` | `biz:verify` | 老板 |
 | `/biz/x/food/bottle-custody/{}` | `biz:verify` | 老板 |
 | `/biz/x/food/bottle-custody/{}/movements` | `biz:verify` | 老板 |

@@ -58,13 +58,16 @@ public final class BusinessCloseContracts {
      * @param netMinor         实收 − 退款
      * @param uncollectedMinor 客人走了还没收的；有哪张说不出金额时不含那张
      * @param writtenOffMinor  作废成坏帐的，不算在实收里
+     * @param lateCollectedMinor 上次日结列为未收、这次收回来的。它属于前几天的单，不含在 {@code collectedMinor} 里；
+     *                         零售把它算在收款当天，对帐时要加上这一项
      */
     public record Money(
             long collectedMinor,
             long refundedMinor,
             long netMinor,
             long uncollectedMinor,
-            long writtenOffMinor) {}
+            long writtenOffMinor,
+            long lateCollectedMinor) {}
 
     public record ReportVO(
             LocalDate businessDate,
@@ -86,15 +89,36 @@ public final class BusinessCloseContracts {
             @JsonInclude(JsonInclude.Include.NON_NULL) Long effectiveReceivableMinor,
             @JsonInclude(JsonInclude.Include.NON_NULL) Long receivableAdjustmentMinor,
             Money money,
-            /** 客人走了还没收钱的单：不拦关帐，每天都会再列，直到收了或作废 */
+            /**
+             * 客人走了还没收钱的单，每天都会再列，直到收了或作废。{@code businessDate} 等于这天的，签的人要确认；
+             * 更早的只提示
+             */
             List<Issue> uncollected,
+            /** 上次日结列为未收、这次收回来的，逐单列出 */
+            List<Issue> lateCollected,
             /** 这天出现过的币种；都签完才算关闭 */
-            List<String> currencies) {
+            List<String> currencies,
+            /** 现在关到哪了；只有查报表时带，签核快照里没有 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) Closing closing) {
         public ReportVO {
             if (originalOrderReceivables != null)
                 originalOrderReceivables = List.copyOf(originalOrderReceivables);
         }
+
+        public ReportVO withClosing(Closing value) {
+            return new ReportVO(businessDate, currency, batchCount, quantitiesByUnit,
+                    originalOrderServiceQuantitiesByActionUnit, returnAndServiceScope, settlementAttemptCount,
+                    requestedDueMinor, returnCount, salesCompleteness, settlementCompleteness, refundCompleteness,
+                    issues, sourceHash, originalOrderReceivables, effectiveReceivableMinor,
+                    receivableAdjustmentMinor, money, uncollected, lateCollected, currencies, value);
+        }
     }
+
+    /** @param dayStatus 营业日状态 OPEN、CLOSING、CLOSED；还没开过就为空 */
+    public record Closing(String dayStatus, List<CurrencyClose> currencies) {}
+
+    /** 一个币种签了没有；没签时 {@code closeNo}、{@code signedAt} 为空。 */
+    public record CurrencyClose(String currency, boolean signed, String closeNo, LocalDateTime signedAt) {}
 
     public record OrderReceivable(
             String batchNo,
@@ -115,10 +139,21 @@ public final class BusinessCloseContracts {
             String status,
             String snapshotHash,
             String previousCloseNo,
+            String previewedBy,
             String signedBy,
             LocalDateTime signedAt,
             ReportVO report,
-            long version) {}
+            long version,
+            /** 姓名在读的时候查；查不到就没有，页面显示编号 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) String previewedByName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String signedByName) {
+        public CloseVO withNames(Map<String, String> names) {
+            return new CloseVO(closeNo, dayNo, currency, revision, status, snapshotHash, previousCloseNo,
+                    previewedBy, signedBy, signedAt, report, version,
+                    previewedBy == null ? null : names.get(previewedBy),
+                    signedBy == null ? null : names.get(signedBy));
+        }
+    }
 
     public record PreviewReq(
             @NotNull LocalDate businessDate,
@@ -126,7 +161,27 @@ public final class BusinessCloseContracts {
 
     public record SignReq(
             @NotBlank @Size(max = 32) String closeNo,
-            @NotBlank @Pattern(regexp = "[a-f0-9]{64}") String snapshotHash) {}
+            @NotBlank @Pattern(regexp = "[a-f0-9]{64}") String snapshotHash,
+            /** 签的人确认这天的未收可以先关帐；没有当天的未收时不用给 */
+            Boolean acceptUncollected) {}
+
+    public record OpenReq(@NotNull LocalDate businessDate) {}
+
+    public record CloseReq(@NotBlank @Size(max = 32) String closeNo) {}
+
+    /** 结转、批准要指明是哪份日结的哪一件 */
+    public record CarryCreateReq(
+            @NotBlank @Size(max = 32) String closeNo,
+            @NotBlank @Size(max = 32) String exceptionNo,
+            @NotNull @Min(0) Long version,
+            @NotBlank @Size(max = 32) String ownerNo,
+            @NotBlank @Size(max = 32) String nextDayNo,
+            @NotBlank @Size(max = 255) String reason) {}
+
+    public record CarryApproveReq(
+            @NotBlank @Size(max = 32) String closeNo,
+            @NotBlank @Size(max = 32) String exceptionNo,
+            @NotNull @Min(0) Long version) {}
 
     /** Local work ownership and two-person review; never a financial settlement approval. */
     public record ExceptionVO(
