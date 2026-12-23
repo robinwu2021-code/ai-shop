@@ -6,6 +6,7 @@ import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
+import ai.neargo.shop.food.dto.TableRecordVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.policy.TableFailures;
@@ -54,6 +55,10 @@ public class InternalTableController {
     public PageData<TableOccupancyVO> listOccupancies(
             @Valid @RequestBody TableInternalApi.TableOccupancyLookup c) {
         return service.listOccupancies(c.entityNo(), c.storeNo(), c.query());
+    }
+    @PostMapping(TableInternalApi.TABLE_RECORD_LIST_PATH)
+    public PageData<TableRecordVO> listRecords(@Valid @RequestBody TableInternalApi.TableRecordLookup c) {
+        return service.listRecords(c.entityNo(), c.storeNo(), c.query());
     }
     @PostMapping(TableInternalApi.TABLE_CLEAN_PATH)
     public TableResultVO cleanTable(@Valid @RequestBody TableInternalApi.TableCleanCommand c) {

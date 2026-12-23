@@ -78,6 +78,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     private static final String MAIN = "MAIN";
     private static final String ACCEPTED = "DINING_ORDER_ACCEPTED";
     private static final String EXCEPTION = "FOOD_ORDER_EXCEPTION";
+    private static final String SETTLEMENT = "DINING_SETTLEMENT_CHANGED";
     private static final Pattern FIELD = Pattern.compile("\\{([A-Za-z0-9_]+)}");
     /** 不指定设备时，收银、服务员通知分别由哪类设备领。 */
     private static final Map<String, String> ANY_DEVICE = Map.of("CASHIER", "OFFLINE_POS", "WAITER", "ORDER_SCREEN");
@@ -205,6 +206,9 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                 .orderByAsc(FnbNoticeRule::getId));
         if (matched.isEmpty()) matched = defaultRule(entity, store, event.eventType(), action);
         if (matched.isEmpty()) return 0;
+        // 先付、外带的结帐单没有帐单可重新打开，默认的「结帐已取消」不播；门店自己设的规则照播
+        if (matched.getFirst().getId() == null && SETTLEMENT.equals(event.eventType())
+                && text(payload, "checkNo") == null) return 0;
         var fields = fields(entity, payload);
         if (matched.getFirst().getId() == null || EXCEPTION.equals(event.eventType())) {
             boolean traditional = traditional(entity, store);

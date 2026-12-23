@@ -23,6 +23,7 @@ import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.food.service.support.TableRecords;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -112,6 +113,9 @@ import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.impl.DiningPricingFactsServiceImpl;
 import ai.neargo.shop.food.service.impl.CheckCartServiceImpl;
 import ai.neargo.shop.food.service.impl.FoodTableViewServiceImpl;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
+import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartItemMapper;
 import ai.neargo.shop.food.service.ConfigRevisionService;
@@ -450,6 +454,20 @@ public class FoodAutoConfiguration {
             RequestIdempotencyPort idem, ReservationTableMapper reservationTables,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
         return new TableServiceImpl(areas, tables, actions, idem, manager, reservationTables);
+    }
+
+    /** 整桌操作记录：只读。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    TableRecords tableRecords(CheckMapper checks, TableMapper tables, TableOccupancyMapper occupancies,
+            TableOperationMapper operations, OperationReceiptMapper receipts, OrderBatchMapper batches,
+            OrderLineMapper lines, CoreOrderBindingMapper bindings, CheckCartMapper carts, GuestSessionMapper sessions,
+            KitchenTaskMapper tasks, KitchenEventMapper events, ReturnMapper returns, ReturnItemMapper returnItems,
+            ReturnActionMapper returnActions, FoodReturnAmendmentMapper approvals, SettlementMapper settlements,
+            TableOccupancyOperations tableOps, ObjectMapper json) {
+        return new TableRecords(new TableRecords.Orders(checks, tables, occupancies, operations, receipts, batches,
+                lines, bindings, carts, sessions), new TableRecords.Followups(tasks, events, returns, returnItems,
+                returnActions, approvals, settlements), tableOps, json);
     }
 
     @Bean

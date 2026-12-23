@@ -47,7 +47,7 @@ class InternalTableConfigurationApiTest {
     private final WebApplicationContextRunner runner = new WebApplicationContextRunner()
             .withUserConfiguration(Host.class).withPropertyValues("shop.food.enabled=true",
                     "shop.services.internal-token=table-test", ai.neargo.shop.food.scope.FoodScopeTestSigning.KEY_PROPERTY);
-    @Test void allSixTypedRoutesReturnUnwrappedResponses() {
+    @Test void typedRoutesReturnUnwrappedResponses() {
         runner.run(c -> {
             var mvc=mvc(c);
             String scope="\"entityNo\":\"E\",\"storeNo\":\"A\"";
@@ -56,6 +56,7 @@ class InternalTableConfigurationApiTest {
             for(String[] spec:List.of(
                     new String[]{TableInternalApi.TABLE_LIST_PATH,"{"+scope+"}","$.total"},
                     new String[]{TableInternalApi.TABLE_GET_PATH,"{"+scope+id+"}","$.table.capacity"},
+                    new String[]{TableInternalApi.TABLE_RECORD_LIST_PATH,"{"+scope+",\"query\":{\"checkNo\":\"C1\",\"includeCart\":true}}","$.records[0].occurredAt"},
                     new String[]{TableInternalApi.TABLE_CREATE_PATH,"{"+scope+actor+",\"table\":{\"areaNo\":\"AREA1\",\"code\":\"T1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0}}","$.table.capacity"},
                     new String[]{TableInternalApi.TABLE_SAVE_PATH,"{"+scope+id+actor+",\"table\":{\"areaNo\":\"AREA1\",\"name\":\"四人桌\",\"capacity\":4,\"sortNo\":0,\"version\":0}}","$.table.capacity"},
                     new String[]{TableInternalApi.TABLE_STATUS_PATH,"{"+scope+id+actor+",\"table\":{\"status\":\"DISABLED\",\"reason\":\"调整\",\"version\":0}}","$.table.capacity"},
@@ -111,6 +112,13 @@ class InternalTableConfigurationApiTest {
                 }
                 public PageData<TableVO> listTables(String e,String s,ListTablesQuery q) {
                     return PageData.of(List.of(table(e,s,"T1").table()),1,1,20);
+                }
+                public PageData<ai.neargo.shop.food.dto.TableRecordVO> listRecords(String e,String s,
+                        ai.neargo.shop.food.dto.TableCommands.RecordList q) {
+                    assertThat(e).isEqualTo("E");assertThat(s).isEqualTo("A");
+                    assertThat(q.checkNo()).isEqualTo("C1");assertThat(q.includeCart()).isTrue();
+                    return PageData.of(List.of(new ai.neargo.shop.food.dto.TableRecordVO("PAY:1","PAID",
+                            java.time.Instant.EPOCH,null,null,null,null,null,5000L,"TWD",null,null,null)),1,1,20);
                 }
                 public TableResultVO getTable(String e,String s,String n) { return table(e,s,n); }
                 public OperationResultVO transferPrepay(String e,String s,String a,

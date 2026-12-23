@@ -15,6 +15,7 @@ import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
 import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
+import ai.neargo.shop.food.dto.TableRecordVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.policy.TableFailures;
@@ -90,6 +91,10 @@ public class RemoteTableService implements TableService {
             TableCommands.OccupancyList query) {
         return invoke(() -> api.listOccupancies(
                 new TableInternalApi.TableOccupancyLookup(entityNo, storeNo, query)));
+    }
+    @Override
+    public PageData<TableRecordVO> listRecords(String entityNo, String storeNo, TableCommands.RecordList query) {
+        return invoke(() -> api.listRecords(new TableInternalApi.TableRecordLookup(entityNo, storeNo, query)));
     }
     @Override
     public TableResultVO cleanTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
