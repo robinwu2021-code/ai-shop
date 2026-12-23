@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" width="1120" height="640" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
   <title>统一后的先后：从标价到应收十步</title>
-  <desc>取价给出标价后，零售先处理改价；会员营销一次算完单品优惠、整单活动、券三步；零售再算整单人工优惠；然后是费用、配送费、税、取整，得到应收。积分、储值是付款方式，排在应收之后。</desc>
+  <desc>取价给出标价后，零售先处理改价；会员营销一次算完单品优惠、整单活动、券三步；零售再算整单人工优惠；然后是费用、配送费、取整、税，得到应收。积分、储值是付款方式，排在应收之后。</desc>
   <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
   <rect width="1120" height="640" fill="#ffffff"/>
   <text x="24" y="34" font-size="17" fill="#0f172a" font-weight="600">统一后的先后：从标价到应收十步</text>
@@ -46,15 +46,15 @@
   <text x="556.0" y="298.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">履约端口</text>
   <text x="556.0" y="317.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">门槛按标价合计</text>
   <path d="M656,293 L672,293" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
-  <rect x="672" y="250" width="200" height="86" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
-  <text x="772.0" y="279.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">8 税</text>
-  <text x="772.0" y="298.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">平台税设置</text>
-  <text x="772.0" y="317.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">含税拆出，未税加上</text>
+  <rect x="672" y="250" width="200" height="86" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
+  <text x="772.0" y="279.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">8 取整</text>
+  <text x="772.0" y="298.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">零售</text>
+  <text x="772.0" y="317.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">落到币种步长</text>
   <path d="M872,293 L888,293" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
-  <rect x="888" y="250" width="200" height="86" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
-  <text x="988.0" y="279.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">9 取整</text>
-  <text x="988.0" y="298.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">零售</text>
-  <text x="988.0" y="317.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">落到币种步长</text>
+  <rect x="888" y="250" width="200" height="86" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="988.0" y="279.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">9 税</text>
+  <text x="988.0" y="298.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">平台税设置</text>
+  <text x="988.0" y="317.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">台湾：含税，整张算到元</text>
   <path d="M988,336 L988,372 L556,372 L556,400" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#a)"/>
   <rect x="346" y="400" width="420" height="76" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.4"/>
   <text x="556.0" y="433.5" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">应收</text>
