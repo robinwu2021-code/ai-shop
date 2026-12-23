@@ -62,6 +62,9 @@ class OwnerTechnicianLinkFlowTest {
     void ownerLinksAndUnlinksHimself() throws Exception {
         Shop shop = shop("18700291001");
         JsonNode person = personnel(shop, "阿店");
+        // 没绑也要有这个键：App 靠它分辨「没绑」和「旧后端」
+        assertThat(person.path("account").isNull()).isTrue();
+        assertThat(listed(shop, no(person)).path("account").isNull()).isTrue();
         String before = perms(shop.token);
         assertThat(operator(shop).state()).isEqualTo(LinkState.UNLINKED);
 
@@ -79,7 +82,7 @@ class OwnerTechnicianLinkFlowTest {
         ok(link(shop, linked, null));
 
         assertThat(operator(shop).state()).isEqualTo(LinkState.UNLINKED);
-        assertThat(listed(shop, no(person)).path("account").isMissingNode()).isTrue();
+        assertThat(listed(shop, no(person)).path("account").isNull()).isTrue();
         assertThat(perms(shop.token)).isEqualTo(before);
         assertThat(perms(TestLogin.merchantOwner(mvc(), json, otpStore, shop.phone))).isEqualTo(before);
     }

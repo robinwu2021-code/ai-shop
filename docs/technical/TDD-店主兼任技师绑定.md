@@ -53,13 +53,13 @@
 
 不加接口、表、列、权限码、错误码，**没有要执行的脚本**。用到的三个接口（`GET /biz/personnel`、`POST /biz/personnel/account-links`、`POST /biz/personnel/status-changes`）和 `GET /biz/staff` 都已登记权限规则（`biz:store:admin`）。
 
-加字段，没有值时不出现在 JSON 里：
+加字段：
 
 | 接口 | 字段 | 说明 |
 |---|---|---|
-| `GET /biz/personnel` 的每个人员 | `account` | `{accountNo, displayName, employeeCode, owner, status}`；没绑就没有 |
+| `GET /biz/personnel` 的每个人员 | `account` | `{accountNo, displayName, employeeCode, owner, status}`；没绑明确回 `null`，不省略。新建人员的返回同一个对象，也一样 |
 | `POST /biz/personnel/status-changes` 返回 | `accountEffect` | `NONE` 没动账号；`DISABLED` 账号一起停了；`OWNER_KEPT` 绑的是店主，只停了人员。`accountDisabled` 含义不变 |
-| `GET /biz/staff` 的每个账号 | `linkedPersonnel` | `{personnelNo, displayName, status, revision}`；没绑就没有 |
+| `GET /biz/staff` 的每个账号 | `linkedPersonnel` | `{personnelNo, displayName, status, revision}`；没绑不出现。只有这个列表给，别的接口回员工时没有它，不代表没绑 |
 
 `account` 不带手机和 Email。店主没设显示名时 `displayName` 为空，由 App 写「店主」。
 
@@ -113,7 +113,7 @@
 
 | 场景 | 怎么接 | 旧后端 |
 |---|---|---|
-| 人员列表显示绑了谁 | 用 `account`；`owner=true` 标「店主」 | 没有这个字段：分不出没绑还是后端旧，不显示绑定状态 |
+| 人员列表显示绑了谁 | 用 `account`；`owner=true` 标「店主」 | 有 `account` 且为 `null` 是没绑；没有这个字段是后端旧，显示「读不到绑定状态」 |
 | 选账号 | `GET /biz/staff`，留 `status=ACTIVE` 且没有 `linkedPersonnel` 的；`isOwner=true` 的就是店主 | 没有 `linkedPersonnel`：全列出来，选到已占用的由后端拒绝 |
 | 绑定 | `POST /biz/personnel/account-links`：`personnelNo`、`expectedRevision`（取人员的 `revision`）、`accountNo`；请求头 `Idempotency-Key` | 绑店主回 10400，`data` 为空：提示后端还没更新 |
 | 解绑 | 同上，`accountNo` 传 `null` | 停用、离职的人员回 10409 |
