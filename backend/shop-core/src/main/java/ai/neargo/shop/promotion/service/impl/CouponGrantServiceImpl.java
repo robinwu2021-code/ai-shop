@@ -673,7 +673,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     }
 
     private static boolean issuable(EntTemplate t) {
-        return EntTemplate.ACTIVE.equals(t.getStatus()) && !Integer.valueOf(1).equals(t.getIssuePaused());
+        return EntTemplate.ACTIVE.equals(t.getStatus()) && !Integer.valueOf(1).equals(t.getIssuePaused())
+                && t.getArchivedAt() == null;
     }
 
     private static boolean open(EntTemplate t, LocalDateTime now) {

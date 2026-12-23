@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
@@ -32,27 +31,15 @@ public class MediaUsageService {
     private final MediaPurgeService purgeService;
     private final MediaStore mediaStore;
 
-    /**
-     * 可回收占比超过它，页面置顶红条并<b>禁用批量回收</b> ——
-     * 多半是有图片列没登记进 {@link MediaRefSource}。
-     *
-     * <p><b>与 {@link MediaScanner} 读同一个配置项</b>。初版这里写死了 0.5，
-     * 而扫描器那边读配置 —— 调了配置之后，日志里的告警阈值变了、
-     * 而真正拦住删除按钮的这一侧还停在 0.5。两份判据里偏偏是没跟着变的那个更要紧。
-     */
-    private final double abnormalRatio;
-
     public MediaUsageService(
             SysMediaAssetMapper assetMapper,
             SysMediaPurgeBatchMapper batchMapper,
             MediaPurgeService purgeService,
-            MediaStore mediaStore,
-            @Value("${shop.media.scan.abnormal-ratio-alert:0.5}") double abnormalRatio) {
+            MediaStore mediaStore) {
         this.assetMapper = assetMapper;
         this.batchMapper = batchMapper;
         this.purgeService = purgeService;
         this.mediaStore = mediaStore;
-        this.abnormalRatio = abnormalRatio;
     }
 
     /** 顶部四张卡。{@code abnormal} 为真时前端置顶红条并禁用批量回收。 */
@@ -72,7 +59,7 @@ public class MediaUsageService {
                 activeCount++;
             }
         }
-        boolean abnormal = !all.isEmpty() && (double) reclaimableCount / all.size() > abnormalRatio;
+        boolean abnormal = purgeService.abnormal(reclaimableCount, all.size());
         return new OverviewVO(activeBytes + reclaimableBytes, all.size(),
                 activeBytes, activeCount, reclaimableBytes, reclaimableCount, abnormal);
     }

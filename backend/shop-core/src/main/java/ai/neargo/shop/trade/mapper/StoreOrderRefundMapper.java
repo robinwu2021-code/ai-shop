@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.mapper;
 
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.ONLINE;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
@@ -162,6 +163,27 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
                 AND state IN ('PENDING','PROCESSING') AND deleted=0
             """)
     long inFlight(String sourceNo);
+
+    /** 这笔收款上有没有一笔订单退款用的是这个 near-pay 退款单号（不论成败） */
+    @Select("""
+            SELECT COUNT(*) FROM ord_refund_obligation
+            WHERE tenant_no='MAIN' AND source_no=#{sourceNo} AND authority_proof=#{refundNo} AND execution_no LIKE 'SRX%'
+                AND deleted=0
+            """)
+    long countRefund(@Param("sourceNo") String sourceNo, @Param("refundNo") String refundNo);
+
+    record OnlineLeg(String storeOrderNo, String sourceNo, String payChannel) { }
+
+    /** 线上付的那笔上，用这个 near-pay 退款单号的一笔订单退款（合并付款有几张订单，退款单号只属于其中一张） */
+    @Select("""
+            SELECT o.store_order_no,o.source_no,p.pay_channel
+            FROM ord_payment p JOIN ord_refund_obligation o ON o.tenant_no='MAIN' AND o.source_no=p.record_no
+            WHERE p.tenant_no='MAIN' AND p.pay_order_no=#{payOrderNo} AND p.deleted=0
+                AND p.source=""" + ONLINE + """
+                 AND o.authority_proof=#{refundNo} AND o.execution_no LIKE 'SRX%' AND o.deleted=0
+            LIMIT 1
+            """)
+    OnlineLeg onlineLeg(@Param("payOrderNo") String payOrderNo, @Param("refundNo") String refundNo);
 
     @Update("""
             UPDATE ord_refund_obligation SET state=#{state},authority_proof=COALESCE(#{proof},authority_proof),

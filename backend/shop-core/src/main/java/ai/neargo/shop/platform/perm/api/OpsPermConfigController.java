@@ -6,6 +6,7 @@ import ai.neargo.shop.platform.perm.PermConfigService.MenuFunctionVO;
 import ai.neargo.shop.platform.perm.PermConfigService.RoleVO;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -190,6 +191,7 @@ public class OpsPermConfigController {
     public record CreateRoleReq(String roleCode, String name) {
     }
 
-    public record PointsReq(@NotBlank @Size(max = 64) String roleCode, List<String> pointCodes) {
+    /** @param pointCodes 必填。整体替换，漏传不能当成「一个都不要」，那会清空整个角色 */
+    public record PointsReq(@NotBlank @Size(max = 64) String roleCode, @NotNull List<String> pointCodes) {
     }
 }

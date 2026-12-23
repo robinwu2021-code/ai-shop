@@ -8,8 +8,3 @@ import type { MarketingCopy } from "./copy";
 export function couponValue(coupon: Coupon, c: MarketingCopy) {
   return coupon.type === "DISCOUNT" ? fill(c.discountValue, { n: (coupon.value / 1000).toFixed(1) }) : money(coupon.value);
 }
-
-export const toDatetimeLocal = (ms: number) => {
-  const d = new Date(ms - new Date().getTimezoneOffset() * 60_000);
-  return d.toISOString().slice(0, 16);
-};
