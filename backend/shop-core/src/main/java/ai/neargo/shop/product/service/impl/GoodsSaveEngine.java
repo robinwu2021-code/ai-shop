@@ -137,6 +137,7 @@ public class GoodsSaveEngine {
     /** 在售商品的修改：存草稿、线上不动，回的是线上版 */
     private GoodsVO saveAsDraft(PrdGoods live, SaveCommand cmd, String current) {
         writes.lockOwnership(live.getEntityNo(), live.getStoreNo());
+        skuWriter.requireBarcodesFree(live, cmd.skus());
         revisions.saveDraft(live.getGoodsNo(), live.getEntityNo(), live.getVersion(), commands.write(cmd),
                 commands.summarize(live, cmd), cmd.entrySource());
         return query.detail(live.getEntityNo(), live.getGoodsNo(), current);

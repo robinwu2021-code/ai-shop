@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1366** 个入口：支付 243、零售 719、餐饮 259、服务业 53、库存 46、平台与通用 46。
+共 **1370** 个入口：支付 243、零售 723、餐饮 259、服务业 53、库存 46、平台与通用 46。
 
 ## 支付（243）
 
@@ -347,9 +347,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（719）
+## 零售（723）
 
-网关判权：能提前判 454、只要求登录 183、留给入口判 82。构建：默认构建 651、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 308。
+网关判权：能提前判 457、只要求登录 183、留给入口判 83。构建：默认构建 655、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 312。
 
 ### activities（6）
 
@@ -1247,14 +1247,18 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/role-templates` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizRoleTemplateController |
 
-### sku-identity（4）
+### sku-identity（8）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/sku-identity/barcode` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
+| POST | `/biz/sku-identity/barcode/delete` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizSkuBarcodeController |
+| GET | `/biz/sku-identity/barcode/list` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizSkuBarcodeController |
+| POST | `/biz/sku-identity/barcode/primary/update` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 未部署 | BizSkuBarcodeController |
 | GET | `/biz/sku-identity/export` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
 | POST | `/biz/sku-identity/import` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
 | POST | `/biz/sku-identity/import/plan` | `@perm.canBiz('biz:goods')` | 能提前判 | 默认构建 | 已入网关 | BizSkuIdentityController |
+| GET | `/biz/sku-identity/lookup` | `@perm.memberOfSelectedStore(#store) and @perm.canAnyBiz('biz:order:create','biz:goods','biz:stock')` | 留给入口判 | 默认构建 | 未部署 | BizSkuBarcodeController |
 
 ### space（9）
 

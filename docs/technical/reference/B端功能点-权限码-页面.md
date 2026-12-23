@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 588 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 592 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -23,7 +23,7 @@
 |---|---|---|---|---|---|---|---|---|---|
 | `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 101 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
-| `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 44 | ✅ | — | — | — | — | — |
+| `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 47 | ✅ | — | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 42 | ✅ | — | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 29 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
@@ -36,7 +36,7 @@
 | `biz:print:config` | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | — | — | — | — | — |
 | `biz:ship` | `SHIP` | 发货、标记自送送达 | 10 | ✅ | — | — | — | — | — |
-| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 8 | ✅ | — | ✅ | — | — | — |
+| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 9 | ✅ | — | ✅ | — | — | — |
 | `biz:print:resolve` | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 8 | ✅ | — | — | — | — | — |
 | `biz:invoice:issue` | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 8 | ✅ | — | — | — | — | — |
 | `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 7 | ✅ | — | — | ✅ | — | — |
@@ -308,6 +308,9 @@
 | 标准品搜索（建品用） | GET | `/biz/spu-std` | `mSpuStdSearch` | goods-edit |
 | 本店货架类目各自能用的规格 | GET | `/biz/store-spec-dims` | `mStoreSpecDims` | my-specs |
 | —（b-app 未接） | — | `/biz/store-sales-catalog/versions` | — | — |
+| —（b-app 未接） | — | `/biz/sku-identity/barcode/list` | — | — |
+| —（b-app 未接） | — | `/biz/sku-identity/barcode/delete` | — | — |
+| —（b-app 未接） | — | `/biz/sku-identity/barcode/primary/update` | — | — |
 | —（b-app 未接） | — | `/biz/card-product-bindings` | — | — |
 | —（b-app 未接） | — | `/biz/card-product-presets` | — | — |
 | —（b-app 未接） | — | `/biz/store-sales-catalog` | — | — |
@@ -667,6 +670,7 @@
 | —（b-app 未接） | — | `/biz/store-order/quote/confirm` | — | — |
 | —（b-app 未接） | — | `/biz/store-orders/{}/cancel` | — | — |
 | —（b-app 未接） | — | `/biz/register/products` | — | — |
+| —（b-app 未接） | — | `/biz/sku-identity/lookup` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
 
 ### `biz:print:resolve`　外部收款更正与作废，不含退款
@@ -1267,6 +1271,10 @@
 | `/biz/role-templates` | `biz:store:admin` | 老板 |
 | `/biz/role/{}` | `biz:store:admin` | 老板 |
 | `/biz/role/{}/delete` | `biz:store:admin` | 老板 |
+| `/biz/sku-identity/barcode/delete` | `biz:goods` | 老板 |
+| `/biz/sku-identity/barcode/list` | `biz:goods` | 老板 |
+| `/biz/sku-identity/barcode/primary/update` | `biz:goods` | 老板 |
+| `/biz/sku-identity/lookup` | `biz:order:create` | 老板、店员 |
 | `/biz/staff/contact` | `biz:store:admin` | 老板 |
 | `/biz/staff/login` | `biz:store:admin` | 老板 |
 | `/biz/staff/next-employee-code` | `biz:store:admin` | 老板 |

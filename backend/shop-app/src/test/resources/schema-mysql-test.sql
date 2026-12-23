@@ -1264,7 +1264,7 @@ CREATE TABLE IF NOT EXISTS prd_sku_barcode (
   updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(64) DEFAULT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT prd_sku_barcode__uk_prd_sku_barcode_entity_no_barcode UNIQUE (entity_no, barcode)
+  CONSTRAINT prd_sku_barcode__uk_prd_sku_barcode_sku_no_barcode UNIQUE (sku_no, barcode)
 )
 $$
 CREATE TABLE IF NOT EXISTS prd_spec_dim (

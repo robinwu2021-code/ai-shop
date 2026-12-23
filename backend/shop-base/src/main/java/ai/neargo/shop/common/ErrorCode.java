@@ -1498,6 +1498,9 @@ public enum ErrorCode {
      */
     GOODS_TITLE_BANNED_WORD_REASON(80023, "err.goods.title_banned_word_reason"),
 
+    /** 保存商品时填的条码，本店另一件商品正在用（参数：条码）。不复用 CONFLICT：那句「请刷新后重试」刷新多少次都没用 */
+    GOODS_BARCODE_TAKEN(80025, "err.goods.barcode_taken"),
+
     /** 草稿基于的线上版本已被别人改过（多端编辑/运营强改）。拒并引导先看差异，不静默覆盖 */
     GOODS_DRAFT_STALE(80018, "err.goods.draft_stale"),
 
