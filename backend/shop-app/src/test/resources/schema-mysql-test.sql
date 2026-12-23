@@ -26581,6 +26581,11 @@ UPDATE sys_function_point SET backend_status='IMPLEMENTED',updated_at=CURRENT_TI
 $$
 UPDATE sys_function_point SET backend_status='NOT_IMPLEMENTED',perm_code=NULL,updated_at=CURRENT_TIMESTAMP WHERE point_code='OPS_FINANCE__PAYCENTER_LEDGER_ENTRIES' AND (backend_status<>'NOT_IMPLEMENTED' OR perm_code IS NOT NULL)
 $$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'mch:pay:external:refund','BIZ_ROLE_PERMS','线下收款退款（非现金）','mch:pay:external:refund','IMPLEMENTED',0,'NONE','ACTION',821,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='mch:pay:external:refund')
+$$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0

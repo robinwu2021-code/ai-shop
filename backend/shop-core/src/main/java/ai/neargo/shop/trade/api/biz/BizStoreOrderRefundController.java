@@ -86,6 +86,7 @@ public class BizStoreOrderRefundController {
     private Scope scope(boolean write) {
         var ctx = BizContext.current();
         if (!ctx.can(BizPerms.PAY_REFUND) && !ctx.can(BizPerms.CASH_REFUND) && !ctx.can(BizPerms.SV_REFUND)
+                && !ctx.can(BizPerms.EXTERNAL_REFUND)
                 && (write || !ctx.can(BizPerms.PAY_COLLECT))) {
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.PAY_REFUND));
         }
@@ -93,7 +94,8 @@ public class BizStoreOrderRefundController {
         var user = SecurityUtils.requireUser();
         return new Scope(merchantNo, BizContext.requireStoreNo(),
                 operators.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH),
-                ctx.can(BizPerms.CASH_REFUND), ctx.can(BizPerms.PAY_REFUND), ctx.can(BizPerms.SV_REFUND));
+                ctx.can(BizPerms.CASH_REFUND), ctx.can(BizPerms.PAY_REFUND), ctx.can(BizPerms.SV_REFUND),
+                ctx.can(BizPerms.EXTERNAL_REFUND));
     }
 
     /** {@code lines} 给了就按行退（零售门店单、到店服务的行业单），金额由后端按行算；同时给 {@code amountMinor} 须与它一致 */

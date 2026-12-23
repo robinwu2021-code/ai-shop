@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.trade.dto.PaymentExceptionVO;
 import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -34,13 +35,17 @@ public interface OrderPageQueryService {
      * 时间都是毫秒。{@code entry} 是付成的那次收款的入口（没付成取最近一次，现金为 CASH）；{@code collectState}：COLLECTING 收款中、
      * TO_CONFIRM 结果待确认；{@code refundState} 在途或失败的退款：TERMINAL_REQUIRED 待到终端执行、PROCESSING 处理中、
      * TO_CONFIRM 结果待确认、FAILED 最近一次失败。没有这些情况为空。
+     *
+     * @param paySummary     旧字段：已入账收款的方式，库里的词，去重后用 {@code +} 连接；分不出外接刷卡机与终端刷卡
+     * @param paymentMethods 已入账收款的方式，去重；取值与订单详情的 {@code paymentMethod} 相同（线下收款是
+     *                       {@link OfflineReceiptCodes#METHODS}）。没收款、没记方式的给空数组
      */
     record Row(String orderNo, String storeOrderNo, String payGroupNo, String storeNo, String orderChannel,
                String caller, String status, String payState, String progress, String paySummary, String fulfillment,
                long payAmount, long refundedMinor, String currency, String itemSummary, int itemCount,
                String cardLast4, Long checkoutAt, long createdAt, Long paidAt,
                String orderKind, String remark, String operatorNo, String entry, String payOrderNo, String collectState,
-               String refundState) { }
+               String refundState, List<String> paymentMethods) { }
 
     record Page(List<Row> items, String nextCursor) { }
 
