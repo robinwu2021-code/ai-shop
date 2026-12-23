@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 649 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 650 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -33,7 +33,7 @@
 | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
 | `AFTERSALE` | 售后同意/驳回/收货 | 13 | ✅ | — | — | — | — | — |
 | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 12 | ✅ | — | — | — | — | — |
-| `RECEIVE` | 到货登记、分拣单、短少上报 | 8 | ✅ | — | — | ✅ | — | — |
+| `RECEIVE` | 到货登记、分拣单、短少上报 | 9 | ✅ | — | — | ✅ | — | — |
 | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 8 | ✅ | — | — | — | — | — |
 | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
 | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
@@ -653,6 +653,7 @@
 - `/biz/pickup/picking`
 - `/biz/pickup/{orderNo}/report`
 - `/biz/realtime/ack`
+- `/biz/realtime/inbox/claim`
 - `/biz/realtime/stream`
 - `/biz/stores/{storeNo}/pos/access`
 

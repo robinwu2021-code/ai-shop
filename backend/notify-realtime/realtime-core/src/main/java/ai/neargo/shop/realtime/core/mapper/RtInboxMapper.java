@@ -29,6 +29,13 @@ public interface RtInboxMapper extends BaseMapper<RtInbox> {
     int ack(@Param("entity") String entity, @Param("store") String store, @Param("inboxNos") List<String> inboxNos,
             @Param("result") String result, @Param("now") LocalDateTime now);
 
+    /** 凭这一次领取确认：还是第 {@code attempts} 次领的、租约没过 */
+    @Update("UPDATE rt_inbox SET status='ACKED', result=#{result}, acked_at=#{now}, version=version+1,"
+            + " updated_at=#{now} WHERE id=#{id} AND deleted=0 AND status='DELIVERED' AND attempts=#{attempts}"
+            + " AND lease_until>#{now}")
+    int ackLease(@Param("id") long id, @Param("attempts") int attempts, @Param("result") String result,
+                 @Param("now") LocalDateTime now);
+
     /** 过期作废，分批 */
     @Update("UPDATE rt_inbox SET status='EXPIRED', version=version+1, updated_at=#{now}"
             + " WHERE deleted=0 AND status IN ('PENDING','DELIVERED') AND expires_at<=#{now} LIMIT 500")

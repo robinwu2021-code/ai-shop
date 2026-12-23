@@ -6,6 +6,7 @@ import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
+import ai.neargo.shop.food.service.FoodPickupCallService;
 import ai.neargo.shop.food.service.FoodStuckOrderService;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.food.service.impl.FoodStuckOrderServiceImpl;
@@ -617,8 +618,8 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     UnpaidPickupServiceImpl unpaidPickupService(OrderBatchMapper batches, PickupReceipts receipts,
-            DiningPostpayCheckout checkout) {
-        return new UnpaidPickupServiceImpl(batches, receipts, checkout);
+            DiningPostpayCheckout checkout, ObjectProvider<FoodPickupCallService> calls) {
+        return new UnpaidPickupServiceImpl(batches, receipts, checkout).withCalls(calls::getIfAvailable);
     }
 
     @Bean

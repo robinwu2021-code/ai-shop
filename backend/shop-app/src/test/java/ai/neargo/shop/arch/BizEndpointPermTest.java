@@ -863,6 +863,7 @@ class BizEndpointPermTest {
                     // 实时通知（TDD-实时通知模块SSE §2.10）：门店端建连与确认收件箱消息；能收哪些业务另由归属域授权
                     put("/biz/realtime/stream", BizPerms.RECEIVE);
                     put("/biz/realtime/ack", BizPerms.RECEIVE);
+                    put("/biz/realtime/inbox/claim", BizPerms.RECEIVE);
                     put("/biz/payment/collect-status", BizPerms.PAY_ORDER_VIEW);
                     put("/biz/payment/orders/lookup", BizPerms.PAY_ORDER_VIEW);
                     put("/biz/payment/orders/{payOrderNo}", BizPerms.PAY_ORDER_VIEW);

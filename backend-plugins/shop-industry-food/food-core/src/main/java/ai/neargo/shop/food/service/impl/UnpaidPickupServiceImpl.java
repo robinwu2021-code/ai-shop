@@ -11,6 +11,7 @@ import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.policy.OrderedSummary;
+import ai.neargo.shop.food.service.FoodPickupCallService;
 import ai.neargo.shop.food.service.UnpaidPickupService;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.PickupReceipts;
@@ -39,11 +40,18 @@ public class UnpaidPickupServiceImpl implements UnpaidPickupService {
     private final OrderBatchMapper batches;
     private final PickupReceipts receipts;
     private final DiningPostpayCheckout checkout;
+    private Supplier<FoodPickupCallService> calls = () -> null;
 
     public UnpaidPickupServiceImpl(OrderBatchMapper batches, PickupReceipts receipts, DiningPostpayCheckout checkout) {
         this.batches = batches;
         this.receipts = receipts;
         this.checkout = checkout;
+    }
+
+    /** 装上后，作废的那一单不再叫号 */
+    public UnpaidPickupServiceImpl withCalls(Supplier<FoodPickupCallService> calls) {
+        this.calls = calls;
+        return this;
     }
 
     @Override
@@ -101,7 +109,18 @@ public class UnpaidPickupServiceImpl implements UnpaidPickupService {
         var request = new PickupReceipts.Request(actor, reason, key);
         var batch = sql(() -> receipts.takeaway(entity, store, batchNo));
         var done = checkout.writeOff(batch, version, request);
+        uncall(entity, store, batchNo);
         return new UnpaidPickupVO.Cancelled(batchNo, done.operationNo(), done.unpaidMinor(), done.currency());
+    }
+
+    /** 作废已经记下；撤不掉也只是多叫一次，不影响作废 */
+    private void uncall(String entity, String store, String batchNo) {
+        try {
+            var service = calls.get();
+            if (service != null) service.withdraw(entity, store, batchNo);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("[food] 作废的外带 {} 还没播的叫号没撤掉", batchNo, unavailable);
+        }
     }
 
     /** 过了收款这一关，真正交餐时用它包住对零售的调用 */
