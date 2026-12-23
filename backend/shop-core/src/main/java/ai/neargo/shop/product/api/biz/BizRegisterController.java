@@ -27,17 +27,30 @@ public class BizRegisterController {
         this.listPrices = listPrices;
     }
 
-    public record RegisterSku(String skuNo, List<String> optionValues, String barcode, long price, int stock) {}
+    /**
+     * @param price         一个 {@code saleUnit} 的价
+     * @param salePaused    本店临时停售中，商品仍在架
+     * @param saleLimitLeft 本店今天的限量还剩几件，没设限量为空
+     * @param saleUnit      计价单位，如 件、斤
+     */
+    public record RegisterSku(String skuNo, List<String> optionValues, String barcode, long price, int stock,
+                              boolean salePaused, Integer saleLimitLeft, String saleUnit) {}
 
-    /** @param type 商品类型：实物、服务等，收银端据此分开实物与服务项目 */
-    public record RegisterProduct(String goodsNo, String title, String cover, List<RegisterSku> skus, String type) {
+    /**
+     * @param type    商品类型：实物、服务等，收银端据此分开实物与服务项目
+     * @param weighed 是否称重商品；空 = 没填过，按计件处理
+     */
+    public record RegisterProduct(String goodsNo, String title, String cover, List<RegisterSku> skus, String type,
+                                  Boolean weighed) {
         /** @param catalogPrices 本店此刻的目录内售价，SKU 号 → 价 */
         static RegisterProduct from(GoodsVO item, Map<String, Long> catalogPrices) {
             List<RegisterSku> skus = item.skus() == null ? List.of() : item.skus().stream()
                     .map(s -> new RegisterSku(s.skuNo(), s.optionValues(), s.barcode(),
-                            SkuListPrices.pick(catalogPrices.get(s.skuNo()), s.storePrice(), s.price()).orZero(), s.stock()))
+                            SkuListPrices.pick(catalogPrices.get(s.skuNo()), s.storePrice(), s.price()).orZero(), s.stock(),
+                            Boolean.TRUE.equals(s.salePaused()), s.saleLimitLeft(), s.saleUnit()))
                     .toList();
-            return new RegisterProduct(item.goodsNo(), item.title(), item.cover(), skus, item.type());
+            return new RegisterProduct(item.goodsNo(), item.title(), item.cover(), skus, item.type(),
+                    item.weighed());
         }
     }
 
