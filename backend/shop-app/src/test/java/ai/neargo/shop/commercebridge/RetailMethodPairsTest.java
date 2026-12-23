@@ -46,7 +46,7 @@ class RetailMethodPairsTest {
     private static final CommerceRoutePolicy POLICY = new CommerceRoutePolicy(ShopStoreMemberRoutes.ALL);
     private static final List<Pair> PAIRS = pairs();
     private static final Map<String, String[]> ALIASES = aliases();
-    private static final List<Handler> HANDLERS = handlers();
+    private static final List<Handler> HANDLERS = handlers("ai/neargo/shop/**/Biz*Controller");
 
     static List<Pair> pairs() {
         try {
@@ -75,12 +75,12 @@ class RetailMethodPairsTest {
     }
 
     /** B 端控制器的处理方法。按类文件找、不按组件扫描：组件扫描会按 {@code @Profile("api")} 把它们全部跳过。 */
-    private static List<Handler> handlers() {
+    static List<Handler> handlers(String classes) {
         var resolver = new PathMatchingResourcePatternResolver();
         var metadata = new CachingMetadataReaderFactory(resolver);
         List<Handler> out = new ArrayList<>();
         try {
-            for (var file : resolver.getResources("classpath*:ai/neargo/shop/**/Biz*Controller.class")) {
+            for (var file : resolver.getResources("classpath*:" + classes + ".class")) {
                 var reader = metadata.getMetadataReader(file);
                 if (!reader.getAnnotationMetadata().hasAnnotation(RestController.class.getName())) continue;
                 Class<?> type = Class.forName(reader.getClassMetadata().getClassName());

@@ -262,6 +262,8 @@ export const zh = {
   opsActivityType: { FULL_CUT: "满减", QTY_CUT: "满件减", DIRECT_CUT: "直减", FLASH: "限时特价", BUY_GIFT: "买赠", COUPON: "发券", GROUP: "团购", CUTOFF: "截单预售", COMBO: "组合优惠", FISSION: "裂变" },
   opsActivityStatus: { DRAFT: "草稿", RUNNING: "进行中", PAUSED: "已暂停", ENDED: "已结束" },
   opsActivitySchedule: { ONE_OFF: "短期", ALWAYS_ON: "长期", RECURRING: "周期" },
+  // 零售订单的一条优惠减在哪（后端 OrderVO.DiscountLine 的 kind），显示见 lib/order-discount；会员价是行上的单品优惠
+  orderDiscountKind: { ACTIVITY: "活动", MEMBER_PRICE: "会员价", COUPON: "优惠券", MANUAL: "人工优惠", OTHER: "其他优惠" },
   platformSlotType: { SECKILL: "秒杀", FLASH: "限时特价", FULL_REDUCE: "满减", GIFT: "买赠", NEWCOMER: "新人礼包" },
   platformSlotStatus: { DRAFT: "草稿", SCHEDULED: "待开始", RUNNING: "进行中", ENDED: "已结束" },
   slotKind: { HOME_FLOOR: "首页楼层", BANNER: "Banner", CHANNEL: "频道位" },

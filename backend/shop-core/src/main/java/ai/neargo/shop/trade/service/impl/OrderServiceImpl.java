@@ -116,6 +116,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -1517,14 +1518,17 @@ public class OrderServiceImpl implements OrderService {
         };
         try {
             if (sourceTransactions == null) return compare.get();
-            var aside = new org.springframework.transaction.support.TransactionTemplate(
-                    java.util.Objects.requireNonNull(sourceTransactions.getTransactionManager()));
-            aside.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
-            return aside.execute(s -> compare.get());
+            return aside(tradeTransactions).execute(t -> aside(sourceTransactions).execute(s -> compare.get()));
         } catch (RuntimeException failed) {
             log.warn("[online-pricing] 比对没算成，不影响下单", failed);
             return new Comparison(List.of(), failed.getClass().getSimpleName());
         }
+    }
+
+    private static TransactionTemplate aside(TransactionTemplate open) {
+        var aside = new TransactionTemplate(java.util.Objects.requireNonNull(open.getTransactionManager()));
+        aside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+        return aside;
     }
 
     /** @param refused 统一入口拒了这一单（错误码）；算成了为空 */
@@ -1832,7 +1836,7 @@ public class OrderServiceImpl implements OrderService {
         java.util.function.Supplier<OrderVO> create = () -> idempotency.execute(
                 idempotencyKey, "POST /mp/order", userNo, inputHash, OrderVO.class,
                 () -> doCreate(cmd, userNo, payMinutes, idempotencyKey, inputHash));
-        OrderVO initial = sourceTransactions == null ? create.get() : sourceTransactions.execute(s -> create.get());
+        OrderVO initial = inBothTransactions(create);
         if (!ai.neargo.shop.trade.order.contract.ContractOrderStatus.POINTS_PROCESSING.equals(initial.status())) return initial;
         String root = initial.payOrderNo();
         var staged = pointsPlacement.inspect(root);
@@ -2893,7 +2897,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     /**
-     * 付款确认写交易库的订单，也写主库的收款额度与积分。分库时外层开主库、内层开交易库：交易库失败，主库一起回滚；
+     * 付款确认写交易库的订单，也写主库的收款额度与积分，所以两边都开（{@link #inBothTransactions}）；
      * 提交后动作等两边都提交才执行。调用方已在交易库事务里（当面收款）时只加入它，主库不能先于它提交。
      */
     private void inPaymentTransactions(boolean callerTransaction, Runnable confirm) {
@@ -2902,9 +2906,20 @@ public class OrderServiceImpl implements OrderService {
         } else if (callerTransaction) {
             tradeTransactions.executeWithoutResult(s -> confirm.run());
         } else {
-            sourceTransactions.executeWithoutResult(
-                    s -> tradeTransactions.executeWithoutResult(t -> confirm.run()));
+            inBothTransactions(() -> {
+                confirm.run();
+                return null;
+            });
         }
+    }
+
+    /**
+     * 下单与付款确认既写主库也写交易库：外层开主库、内层开交易库，交易库失败时两边一起回滚。
+     * 两者是同一个库时，内层就是加入外层。
+     */
+    private <T> T inBothTransactions(java.util.function.Supplier<T> work) {
+        if (tradeTransactions == null) return work.get();
+        return sourceTransactions.execute(s -> tradeTransactions.execute(t -> work.get()));
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
