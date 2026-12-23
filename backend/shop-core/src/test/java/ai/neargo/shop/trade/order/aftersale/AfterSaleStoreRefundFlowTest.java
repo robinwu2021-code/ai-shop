@@ -69,6 +69,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.ObjectProvider;
@@ -150,6 +152,7 @@ class AfterSaleStoreRefundFlowTest {
         verify(pay, times(1)).refundOnline(anyBoolean(), any(), anyLong(), any(), any(), any());
         verifyNoInteractions(completion);
         assertThat(storeRefunds.progress("AS1").status()).isEqualTo("PROCESSING");
+        assertThat(needsAttention()).as("在途的不进待办").isFalse();
 
         replies(new Result("PR1", "SUCCEEDED", null));
         jdbc.update("UPDATE ord_refund_obligation SET next_attempt_at=0 WHERE execution_no LIKE 'SRX%'");
@@ -172,6 +175,7 @@ class AfterSaleStoreRefundFlowTest {
             assertThat(p.status()).isEqualTo("FAILED");
             assertThat(p.errorCode()).isEqualTo("CHANNEL_REFUSED");
         });
+        assertThat(needsAttention()).as("退不成的进待办").isTrue();
         refunds.reconcile(10);
         verify(pay, times(1)).refundOnline(anyBoolean(), any(), anyLong(), any(), any(), any());
 
@@ -179,9 +183,25 @@ class AfterSaleStoreRefundFlowTest {
         storeRefunds.retry("AS1", "OP1");
 
         assertClosed(2000, true, false);
+        assertThat(needsAttention()).as("退成了就不在待办里").isFalse();
         var key = ArgumentCaptor.forClass(String.class);
         verify(pay, times(2)).refundOnline(anyBoolean(), any(), anyLong(), key.capture(), any(), any());
         assertThat(key.getAllValues().getFirst()).isNotEqualTo(key.getAllValues().getLast());
+    }
+
+    /** 旧执行（{@code RF-}）的失败也认，在途的不认 */
+    @ParameterizedTest
+    @CsvSource({"FAILED,true", "PROCESSING,false", "UNKNOWN,false", "PENDING,false", "SUCCEEDED,false"})
+    void theFormerExecutionNeedsAttentionOnlyWhenItFailed(String state, boolean expected) {
+        jdbc.update("INSERT INTO ord_refund_obligation(tenant_no,execution_no,after_sale_no,store_order_no,kind,"
+                + "source_no,state) VALUES('MAIN','RF-AS1','AS1','SO1','CASH','P1',?)", state);
+        assertThat(needsAttention()).isEqualTo(expected);
+    }
+
+    /** 商家待办的那一个条件 */
+    private boolean needsAttention() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM ord_after_sale WHERE " + AfterSaleRefundMapper.REFUND_FAILED,
+                Integer.class) == 1;
     }
 
     /** 钱已退出去、记账却没成：不能算退失败，否则人点重试就会再退一笔；下次对账用同一个退款号补记 */
@@ -572,6 +592,8 @@ class AfterSaleStoreRefundFlowTest {
         jdbc.execute("CREATE TABLE ord_store_order (tenant_no VARCHAR(32), store_order_no VARCHAR(32),"
                 + " entity_no VARCHAR(32), store_no VARCHAR(32))");
         jdbc.update("INSERT INTO ord_store_order VALUES('MAIN','SO1','E1','S1')");
+        jdbc.execute("CREATE TABLE ord_after_sale (after_sale_no VARCHAR(32), store_order_no VARCHAR(32))");
+        jdbc.update("INSERT INTO ord_after_sale VALUES('AS1','SO1')");
         var configuration = new MybatisConfiguration();
         configuration.addMapper(AfterSaleRefundMapper.class);
         configuration.addMapper(StoreOrderRefundMapper.class);
