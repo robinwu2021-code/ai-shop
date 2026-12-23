@@ -29,7 +29,8 @@ public class InternalDiningPickupVerificationController {
     }
     @PostMapping(DiningPickupVerificationInternalApi.VERIFY_PATH)
     public PickupVerificationVO verify(@Valid @RequestBody DiningPickupVerificationInternalApi.Command c) {
-        return service.verify(c.entityNo(),c.storeNo(),c.actorNo(),c.batchNo(),c.definition(),c.idempotencyKey());
+        return service.verify(c.entityNo(),c.storeNo(),c.actorNo(),c.batchNo(),c.definition(),c.idempotencyKey(),
+                c.mayRelease());
     }
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Void> businessFailure(BizException failure) {

@@ -299,6 +299,18 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 店员后付外带按批次结的帐：没有桌，小票写自取 */
+    @Test void takeawayCheckoutReceiptSaysPickupInsteadOfATable() {
+        run(c -> {
+            settlement(c.f(), "FS5", "SETTLED");
+            c.f().sql().update("UPDATE fnb_settlement SET quote_ref='BATCH:B1',"
+                    + "request_snapshot=REPLACE(request_snapshot,'\"checkNo\":\"C1\"','\"checkNo\":null')");
+            var doc = c.document(c.service().checkout("E", "A", "FS5").getFirst());
+            assertThat(doc.path("fields").path("tableLabel").asString()).isEqualTo("自取");
+            assertThat(doc.path("lines")).hasSize(2);
+        });
+    }
+
     @Test void preBillNeedsACollectingCheckoutAndIsFrozenOnce() {
         run(c -> {
             assertThatThrownBy(() -> c.service().preBill("E", "A", "C1"))

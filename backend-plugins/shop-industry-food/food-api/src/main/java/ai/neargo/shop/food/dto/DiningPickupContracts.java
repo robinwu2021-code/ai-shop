@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.dto;
 
+import jakarta.validation.constraints.Size;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.product.CatalogRevisionDeserializer;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Receipt;
@@ -26,9 +27,15 @@ public final class DiningPickupContracts {
                     @NotBlank
                     @Pattern(regexp = "[0-9]{6}")
                     String verifyCode,
-            String custodyOperationNo) {
+            String custodyOperationNo,
+            Boolean allowUnpaid,
+            @Size(max = 255) String reason) {
         public VerifyPickupReq(Long expectedVersion, String verifyCode) {
             this(expectedVersion, verifyCode, null);
+        }
+
+        public VerifyPickupReq(Long expectedVersion, String verifyCode, String custodyOperationNo) {
+            this(expectedVersion, verifyCode, custodyOperationNo, null, null);
         }
 
         @JsonAnySetter

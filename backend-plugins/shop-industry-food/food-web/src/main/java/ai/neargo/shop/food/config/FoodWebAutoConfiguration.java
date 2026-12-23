@@ -1,5 +1,9 @@
 package ai.neargo.shop.food.config;
 
+import org.springframework.beans.factory.annotation.Qualifier;
+import ai.neargo.shop.auth.PermChecker;
+import ai.neargo.shop.food.api.biz.BizUnpaidPickupController;
+import ai.neargo.shop.food.service.UnpaidPickupService;
 import ai.neargo.shop.food.api.FoodBizDataScopeInterceptor;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.api.biz.BizBundleController;
@@ -215,8 +219,18 @@ public class FoodWebAutoConfiguration {
     BizDiningPickupVerificationController bizDiningPickupVerificationController(
             DiningPickupVerificationService service,
             StoreDirectoryPort stores,
+            FoodRequestScopeValidator scope, @Qualifier("perm") PermChecker permissions) {
+        return new BizDiningPickupVerificationController(service, stores, scope, permissions);
+    }
+
+    @Bean
+    @Profile("api")
+    @Conditional(PolicyEnabled.class)
+    @ConditionalOnBean({UnpaidPickupService.class, StoreDirectoryPort.class})
+    @ConditionalOnMissingBean(BizUnpaidPickupController.class)
+    BizUnpaidPickupController bizUnpaidPickupController(UnpaidPickupService service, StoreDirectoryPort stores,
             FoodRequestScopeValidator scope) {
-        return new BizDiningPickupVerificationController(service, stores, scope);
+        return new BizUnpaidPickupController(service, stores, scope);
     }
 
     @Bean

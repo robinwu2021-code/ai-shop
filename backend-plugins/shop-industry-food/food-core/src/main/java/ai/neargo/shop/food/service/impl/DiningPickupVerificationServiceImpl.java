@@ -45,6 +45,13 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
     private final Supplier<IndustryFulfillmentPort> authority;
     private final OrderLineMapper lines;
     private final OrderComponentMapper components;
+    private UnpaidPickupServiceImpl unpaid;
+
+    /** 装上后，店员后付外带没收清时先拦。 */
+    public DiningPickupVerificationServiceImpl withUnpaid(UnpaidPickupServiceImpl unpaid) {
+        this.unpaid = unpaid;
+        return this;
+    }
 
     public DiningPickupVerificationServiceImpl(
             OrderBatchMapper batches,
@@ -76,7 +83,8 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
             String actor,
             String batch,
             VerifyPickupReq req,
-            String key) {
+            String key,
+            boolean mayRelease) {
         context(entity, store, actor, batch, key);
         if (req == null
                 || req.expectedVersion() == null
@@ -85,6 +93,10 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
                 || req.verifyCode() == null
                 || !req.verifyCode().matches("[0-9]{6}")) throw bad();
         var reference = reference(entity, store, batch);
+        Runnable release =
+                unpaid == null
+                        ? () -> {}
+                        : unpaid.beforePickup(entity, store, actor, batch, req, mayRelease, key);
         var custody =
                 kitchen.custodyReceipts(entity, store, batch).stream()
                         .filter(r -> "CUSTODY_HANDOVER".equals(r.action()))
@@ -111,6 +123,7 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
                     || !entity.equals(plan.scope().entityNo()))
                 throw BizException.of(ErrorCode.CONFLICT);
             var targets = CustodyFulfillmentPolicy.targets(custody, selected, quantities);
+            release.run();
             var receipt =
                     owner().fulfill(
                                     new IndustryFulfillmentPort.Fulfill(
@@ -129,6 +142,7 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
             return new PickupVerificationVO(batch, true, receipt);
         }
         if (!handed(entity, store, batch)) throw BizException.of(ErrorCode.CONFLICT);
+        release.run();
         var receipt =
                 owner().verifyPickup(
                                 new VerifyPickup(

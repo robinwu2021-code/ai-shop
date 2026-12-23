@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -125,6 +126,14 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
         } catch (BizException unreadable) {
             return Long.MAX_VALUE;
         }
+    }
+
+    private PickupReceipts pickups;
+
+    /** 店员后付外带作废后不再算没收的钱。 */
+    @Autowired(required = false)
+    public void pickupReceipts(PickupReceipts pickups) {
+        this.pickups = pickups;
     }
 
     private FoodBusinessOperationsMapper operationSources;
@@ -927,8 +936,7 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                                                                 .eq(FnbSettlement::getCurrency, req.currency())
                                                                 .eq(FnbSettlement::getSettlementNo, item.getSettlementNo())))
                                             if ("SETTLED".equals(row.getStatus())
-                                                    && row.getQuoteRef() != null
-                                                    && row.getQuoteRef().startsWith(DiningPostpayCheckout.QUOTE_PREFIX)
+                                                    && DiningPostpayCheckout.owns(row)
                                                     && row.getCoreCashierRef() != null
                                                     && row.getCoreCashierRef().equals(item.getStoreOrderNo()))
                                                 found.put(row.getSettlementNo(), row);
@@ -1134,7 +1142,8 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         : paidItems.stream().mapToLong(item -> Objects.requireNonNullElse(item.getDueAmount(), 0L))
                                 .reduce(0, Math::addExact)
                                 >= (unbound ? unbilledDue(batch) : actual.effectiveMinor());
-                if (!collectedAtCheckout && (actual == null || actual.effectiveMinor() > 0))
+                boolean writtenOff = pickups != null && PickupReceipts.matches(batch) && pickups.writtenOff(batch);
+                if (!collectedAtCheckout && !writtenOff && (actual == null || actual.effectiveMinor() > 0))
                     issues.add(new Issue("AR", batch.getBatchNo()));
             }
         }

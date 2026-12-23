@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.food.service.support.KitchenTaskLabels;
 import org.springframework.core.env.Environment;
@@ -103,7 +104,8 @@ public class FoodOperationsConfiguration {
     DiningPickupVerificationService diningPickupVerificationService(FoodMappers.OrderBatchMapper batches,
             FoodMappers.CoreOrderBindingMapper bindings,KitchenTaskService kitchen,
             ObjectProvider<IndustryFulfillmentPort> fulfillment,FoodMappers.OrderLineMapper lines,
-            FoodMappers.OrderComponentMapper components) {
-        return new DiningPickupVerificationServiceImpl(batches,bindings,kitchen,fulfillment::getIfUnique,lines,components);
+            FoodMappers.OrderComponentMapper components,ObjectProvider<UnpaidPickupServiceImpl> unpaid) {
+        return new DiningPickupVerificationServiceImpl(batches,bindings,kitchen,fulfillment::getIfUnique,lines,components)
+                .withUnpaid(unpaid.getIfAvailable());
     }
 }

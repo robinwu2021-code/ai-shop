@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
@@ -35,6 +37,7 @@ import ai.neargo.shop.food.dto.KitchenContracts.FrozenRoutes;
 import ai.neargo.shop.food.dto.SalesQuotaClaimSource;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
+import ai.neargo.shop.food.dto.UnpaidPickupVO;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
@@ -178,6 +181,20 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     @Autowired(required = false)
     public void batchStock(BatchStock stock) {
         this.stock = stock;
+    }
+
+    private DiningPostpayCheckout checkoutDue;
+    private boolean takeawayPostpay;
+
+    /**
+     * 店员后付外带。
+     *
+     * @param open 能不能下新单；默认关，零售能收餐饮外带的款之后才开。已有的单不受它影响
+     */
+    public DiningOrderServiceImpl withTakeawayPostpay(DiningPostpayCheckout checkout, boolean open) {
+        this.checkoutDue = checkout;
+        this.takeawayPostpay = open;
+        return this;
     }
 
     @Autowired(required = false)
@@ -468,13 +485,13 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                 || cart.getBuyerNo() != null)) throw unsupported();
         if (req.tableNo() != null && !"DINE_IN".equals(cart.getFulfillment()))
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        if (anonymous && (!prepay && !"DINE_IN".equals(cart.getFulfillment()) || cart.getSessionNo() != null))
-            throw BizException.of(ErrorCode.BAD_REQUEST);
+        final boolean pickup = "PICKUP".equals(cart.getFulfillment());
+        if (anonymous && (!prepay && !"DINE_IN".equals(cart.getFulfillment()) && !(pickup && takeawayPostpay)
+                || cart.getSessionNo() != null)) throw BizException.of(ErrorCode.BAD_REQUEST);
         if (req.partyName() != null && (!anonymous || cart.getCheckNo() != null))
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        // 店员的外带车：零售还不能收后付外带的钱，收款接口接上之前只收先付
-        final boolean pickup = "PICKUP".equals(cart.getFulfillment());
-        if (pickup && !prepay && cart.getSessionNo() == null) throw unsupported();
+        // 店员的外带车：零售能收后付外带的钱之前（开关关着）只收先付
+        if (pickup && !prepay && !takeawayPostpay && cart.getSessionNo() == null) throw unsupported();
         String requestKey =
                 PricingSnapshotHash.of(List.of("FOOD_STAFF_PLACEMENT_KEY_V1", actor, key));
         String hash =
@@ -511,7 +528,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 throw conflict();
             var policy = policies.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
             // 门店付法管堂食和外送；店员代下的外带每张单自己选
-            if (!(pickup && prepay) && !req.payMode().equals(policy.payPolicy())) throw conflict();
+            if (!(pickup && (prepay || takeawayPostpay)) && !req.payMode().equals(policy.payPolicy())) throw conflict();
             if (prepay && "DINE_IN".equals(cart.getFulfillment())
                     && (!policy.capabilities().contains(StoreTradingOptions.PREPAY_DINE_IN)
                     || req.tableNo() != null && !carts.activeTable(entity, store, req.tableNo())))
@@ -1027,7 +1044,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                         new Scope("MAIN", entity, store),
                                         actor,
                                         binding.getPaymentRootNo());
-        return view(batch, result, staffItems(batch));
+        var seen = view(batch, result, staffItems(batch));
+        if (result == null || checkoutDue == null || !PickupReceipts.matches(batch)) return seen;
+        var due = checkoutDue.pickupDue(batch, result);
+        return seen.withPickupPayment(new UnpaidPickupVO.Payment(due.collected(), due.dueMinor(), due.currency(),
+                due.pickedUp(), due.writtenOff(), due.settlementNo()));
     }
 
     @Override

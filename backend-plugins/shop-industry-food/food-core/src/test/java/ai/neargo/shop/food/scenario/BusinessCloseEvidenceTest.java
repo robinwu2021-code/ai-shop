@@ -16,6 +16,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
+import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.Issue;
@@ -138,6 +139,35 @@ class BusinessCloseEvidenceTest {
         var report=f.service.report("E","S","A",f.query);
         assertThat(report.issues()).doesNotContain(new Issue("AR","B"),new Issue("PAY_UNKNOWN","SET"));
         assertThat(report.requestedDueMinor()).isEqualTo(1200);
+    }
+
+    /** 店员后付外带：没收的算 AR，作废后不算；按批次结帐付清的认得出来 */
+    @Test void unpaidTakeawayIsReceivableUntilWrittenOffOrCollected() {
+        var f=new Fixture(); var batch=f.batch(); batch.setStatus("ACCEPTED"); batch.setPayMode("POSTPAY");
+        batch.setFulfillment("PICKUP"); batch.setCheckNo(null);
+        when(f.bindings.selectList(any())).thenReturn(List.of());
+        assertThat(f.service.report("E","S","A",f.query).issues()).contains(new Issue("AR","B"));
+        var receipts=mock(PickupReceipts.class);
+        f.service.pickupReceipts(receipts);
+        assertThat(f.service.report("E","S","A",f.query).issues()).contains(new Issue("AR","B"));
+        when(receipts.writtenOff(any())).thenReturn(true);
+        assertThat(f.service.report("E","S","A",f.query).issues()).doesNotContain(new Issue("AR","B"));
+
+        when(receipts.writtenOff(any())).thenReturn(false);
+        var item=new FnbSettlementItem(); item.setSettlementNo("SET"); item.setPaymentRootNo("O1");
+        item.setStoreOrderNo("OS1"); item.setScopeKey("BATCH:B");
+        when(f.items.selectList(any())).thenReturn(List.of(item));
+        var settlement=new FnbSettlement(); settlement.setSettlementNo("SET"); settlement.setCurrency("CNY");
+        settlement.setDueAmount(1200L); settlement.setStatus("SETTLED"); settlement.setQuoteRef("BATCH:B");
+        settlement.setCoreCashierRef("OS1");
+        when(f.settlements.selectList(any())).thenReturn(List.of(settlement));
+        var port=mock(IndustryStoreOrderPort.class);
+        when(port.get("E","S","OS1")).thenReturn(new IndustryStoreOrderPort.View("OS1","SET","PAID","CNY",1200L,1200L));
+        @SuppressWarnings("unchecked") ObjectProvider<IndustryStoreOrderPort> providers=mock(ObjectProvider.class);
+        when(providers.getIfUnique()).thenReturn(port);
+        f.service.checkoutOrderProvider(providers);
+        assertThat(f.service.report("E","S","A",f.query).issues())
+                .doesNotContain(new Issue("AR","B"),new Issue("PAY_UNKNOWN","SET"));
     }
 
     /** 订单改造 V2：后付结帐的门店订单核对已付清 → 它覆盖的批次不报 AR、结帐不报 PAY_UNKNOWN；没付足照旧报 */

@@ -745,6 +745,21 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 店员后付外带按批次结的帐：收清后从那张单退；正在收款时先不能退 */
+    @Test
+    void takeawayBilledByItsBatchRefundsFromThatBill() {
+        settled(true, c -> {
+            c.db().update("UPDATE fnb_order_batch SET check_no=NULL,fulfillment='PICKUP'");
+            c.db().update("UPDATE fnb_settlement SET quote_ref='BATCH:B',status='COLLECTING'");
+            c.db().update("UPDATE fnb_settlement_item SET check_no=NULL,scope_key='BATCH:B'");
+            assertThat(code(() -> c.request("k0", "1"))).isEqualTo(ErrorCode.CONFLICT);
+            c.db().update("UPDATE fnb_settlement SET status='SETTLED'");
+            var asked = c.request("k1", "1");
+            assertThat(asked.refund().storeOrderNo()).isEqualTo("SO1");
+            assertThat(c.approve(asked, "a1").refund().amountMinor()).isEqualTo(1000);
+        });
+    }
+
     @Test
     void settledTableWithARetailOrderReleasesItsStock() {
         settled(true, c -> {

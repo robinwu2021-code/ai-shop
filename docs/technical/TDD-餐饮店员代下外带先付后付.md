@@ -1,6 +1,6 @@
 # TDD-餐饮店员代下外带：先付、后付都收（C4.5）
 
-状态：已确认（§4 用户 2026-12-23 定）；先付那一半餐饮侧已写完，取餐等零售补发取餐码（§2）；后付那一半未写，等零售放行才能收款
+状态：已确认（§4 用户 2026-12-23 定）；先付那一半餐饮侧已写完，取餐等零售补发取餐码（§2）；后付那一半见 §2.1，写好后默认关着，等零售放行才开
 关联需求：餐饮任务清单 C4.5；用户 2026-12-23：「店員代客下的外帶單支持先付款，也支持后付款」
 创建：2026-12-23
 
@@ -106,6 +106,46 @@
 
 先付那一半做好就发给 Pocket；后付的字段等代码写完再发。
 
+## §2.1 后付那一半的契约（2026-12-23 写代码时定）
+
+**开关**：`shop.food.takeaway-postpay-enabled`（环境变量 `SHOP_FOOD_TAKEAWAY_POSTPAY_ENABLED`），默认 `false`。
+关着时店员下后付外带照旧被拒。只挡下单，不挡已有单的收款、取餐、作废。零售的 `STORE_PICKUP` 放行与当面收款补发取餐码都合入后才能开。
+
+**怎么认一张按批次的结帐单**：不改表。
+- `fnb_settlement.quote_ref` 与 `fnb_settlement_item.scope_key` 都写 `BATCH:<批次号>`，`check_no` 为空。整桌结帐仍是 `CHECK:` 开头。
+- 门店订单的履约方式写 `STORE_PICKUP`。
+
+**防重复**：没有预点单可以占，用批次行的锁排队。落结帐单与申请退菜都先锁批次行，锁里再核对：
+没有收款中或已付清的结帐单、没有作废过、退菜状态和冻结时一样。退菜、作废在有结帐单时拒绝。
+
+### 接口（都是 POST）
+
+| 接口 | 权限 | 请求 | 返回 |
+|---|---|---|---|
+| `/biz/x/food/batch/checkout` | 同整桌结帐，要 `Idempotency-Key` | `batchNo`、`version`，可带 `memberNo`、`activityMode`、`activityNos`、`couponNo` | 同整桌结帐，`batchNo` 有值、`checkNo` 为空 |
+| `/biz/x/food/batch/verify-pickup` | `biz:verify`，不变 | 多两个可空字段 `allowUnpaid`、`reason` | 不变 |
+| `/biz/x/food/batch/unpaid-pickup/list` | `biz:order:view` | 可空 `storeNo`、`page`、`size`（最多 50，默认 20） | 分页，见下 |
+| `/biz/x/food/batch/unpaid-pickup/cancel` | `biz:aftersale`，要 `Idempotency-Key` | `batchNo`、`version`、`reason`（必填，最多 255 字） | `batchNo`、`operationNo`、`unpaidMinor`、`currency` |
+
+- 没收清就核销：10409，`data` 为 `unpaid=true`、`dueMinor`、`currency`。带了 `allowUnpaid=true` 但没有 `biz:aftersale`：10403；没填原因：10400。
+- 列表每行：`batchNo`、`version`、`orderNo`、`subOrderNo`、`partyName`、`dueMinor`、`currency`、`createdAt`、`pickedUp`、
+  `settlementNo`（正在收款时有）、`release`（没收款就交了餐的：`operatorNo`、`at`、`reason`、`unpaidMinor`）。
+  应收为 0 的不列，所以一页可能少于 `size`。
+- `batch/get`：后付外带多一个 `pickupPayment`：`collected`、`dueMinor`、`currency`、`pickedUp`、`writtenOff`、`settlementNo`。`batch/list` 不变。
+
+**与 §2 不同的一处**：列表不带取餐码。零售没有给餐饮读取餐码的接口，店员用 `subOrderNo` 调 `GET /biz/order/{subOrderNo}` 取 `verifyCode`。
+
+餐饮单独部署成一个服务时（现在不是），内部调用只传状态码，核销被拒的 10409 不带 `data`，端上改读 `batch/get` 的 `pickupPayment`。
+
+### 记录放哪里
+行业库的 `fnb_operation_receipt`，`object_type=ORDER_BATCH`，不改表：
+`RELEASE_UNPAID`（没收款先交餐）、`CANCEL_UNPAID`（作废）、`COLLECTED`（已收清，待收清单据此不再读它）。
+前两种记操作人、时间、原因，`result_json` 记没收的金额与币种。
+
+### 作废后
+- 日结不再列这一批的 `AR`；不能再收款、不能再核销取餐；菜占着的成品库存不放回，与整桌作废一样。
+- 正在收款或收过钱：10409；退菜没批完：`FOOD_RETURN_PENDING`。
+
 ## §3 不做
 - 外带后付不能挂到堂食的桌上一起结。
 - 不做超时自动作废：菜可能已经做了，由店员决定。
@@ -125,8 +165,13 @@
 | AC | 测试 |
 |---|---|
 | AC1、AC3（先付） | 已过：`DiningOrderServiceTest#takeawayMayBePrepaidInAPostpayStoreAndKeepsTheWalkInName`；`FoodPostpayFlowNativeIT#walkInTakeawayIsPrepaidInAPostpayStoreAndPickedUpWithItsCode`（取餐码是测试里手工补的） |
-| AC1、AC2 | 两种付法的店各下先付、后付外带一张；堂食不能反着选；顾客自提后付被拒 |
-| AC3 | 散客后付外带走真零售、真 MySQL 建单，约束放得过 |
-| AC4 | 收清后营业额只多一笔；重复发起拿回同一张结帐单 |
-| AC5 | 没收清核销被拒；放行后仍列为欠款 |
-| AC6 | 作废后不再列 `AR`；收过钱的不能作废 |
+| AC1、AC3（后付） | `DiningOrderServiceTest#postpayTakeawayIsPlacedOnlyWhenItsSwitchIsOn`、`DiningOrderAuthorityTest`；默认关：`FoodPostpayFlowNativeIT#postpayTakeawayStaysClosedByDefault`；开着走真零售、真 MySQL：`FoodTakeawayPostpayNativeIT` |
+| AC4 | `DiningPostpayCheckoutTest`：按批次只建一张、换机器接着收、两台同时结只有一张、收清后不能再收；`PaidReturnRefundTest#takeawayBilledByItsBatchRefundsFromThatBill`；`FoodPrintServiceTest#takeawayCheckoutReceiptSaysPickupInsteadOfATable` |
+| AC5 | `DiningPostpayCheckoutTest#unpaidFoodIsHandedOverOnlyWithAftersaleRightAndAReason`、`#aJustPaidTakeawayIsHandedOverWithoutWaitingForThePaymentNotice`；`FoodTakeawayPostpayNativeIT`（取餐码是测试里手工补的） |
+| AC6 | `DiningPostpayCheckoutTest#unpaidTakeawaysStayListedUntilCollected`、`#writingOffRecordsWhoWhenWhyAndHowMuch`；`BusinessCloseEvidenceTest#unpaidTakeawayIsReceivableUntilWrittenOffOrCollected`；`FoodTakeawayPostpayNativeIT` |
+
+**还没验、要等零售**
+- 真零售收款：现在建自取的门店订单会被拒，结帐单停在 `FROZEN`（`FoodTakeawayPostpayNativeIT#checkoutWaitsForRetailToAcceptPickupOrders` 钉着这个现状，放行后改成收清）。
+  停在 `FROZEN` 时不能作废、不能退菜，这也是放行前不能开开关的原因。
+- 营业额只多一笔：结帐另建一张门店订单，原来那张待付的零售单收清后怎么收尾，要零售处理。
+- 单独部署餐饮服务时的内部接口只编译过，没跑过。

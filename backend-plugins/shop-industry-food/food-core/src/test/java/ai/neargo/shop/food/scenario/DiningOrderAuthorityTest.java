@@ -470,6 +470,15 @@ class DiningOrderAuthorityTest {
         assertThatThrownBy(() -> service.party(placedFor("OTHER", Mode.PREPAY))).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> service.party(placedFor("WALK-IN", Mode.POSTPAY)))
                 .isInstanceOf(BizException.class);
+
+        // 外带没有桌，后付也收散客；不能挂着桌单的代客方
+        var takeaway = new CartVO("C", "S", null, null, null, "OPEN", "POS", "PICKUP", null, 3L, picked.cart().lines());
+        var pickup = new DiningPriceFacts.Payload("E", null, takeaway, picked.menus(), List.of(), List.of(), List.of(),
+                picked.units(), picked.composition(), "CNY", 100L);
+        when(facts.staff("E", "S", "C", 3))
+                .thenReturn(new DiningPriceFacts(1, pickup, PricingSnapshotHash.of(pickup)));
+        assertThat(service.party(placedFor("WALK-IN", Mode.POSTPAY)).partyNo()).isEqualTo("WALK-IN");
+        assertThatThrownBy(() -> service.party(placedFor("OTHER", Mode.POSTPAY))).isInstanceOf(BizException.class);
     }
 
     private Command placedFor(String party) {

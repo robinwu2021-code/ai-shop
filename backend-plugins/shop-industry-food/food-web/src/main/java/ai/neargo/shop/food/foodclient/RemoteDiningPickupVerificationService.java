@@ -16,9 +16,9 @@ public class RemoteDiningPickupVerificationService implements DiningPickupVerifi
     private final DiningPickupVerificationInternalApi api;
     public RemoteDiningPickupVerificationService(DiningPickupVerificationInternalApi api) { this.api=api; }
     @Override public PickupVerificationVO verify(String entity,String store,String actor,String batch,
-            VerifyPickupReq req,String key) {
+            VerifyPickupReq req,String key,boolean mayRelease) {
         return invoke(batch,() -> api.verify(new DiningPickupVerificationInternalApi.Command(entity,store,actor,
-                batch,key,req)));
+                batch,key,req,mayRelease)));
     }
     @Override public PickupVerificationVO get(String entity,String store,String actor,String batch,String key) {
         return invoke(batch,() -> api.get(new DiningPickupVerificationInternalApi.Query(entity,store,actor,batch,key)));

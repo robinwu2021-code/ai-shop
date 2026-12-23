@@ -15,7 +15,8 @@ public interface DiningPickupVerificationInternalApi {
     @PostExchange(VERIFY_PATH) PickupVerificationVO verify(@RequestBody Command command);
     @PostExchange(GET_PATH) PickupVerificationVO get(@RequestBody Query command);
     record Command(@NotBlank String entityNo,@NotBlank String storeNo,@NotBlank String actorNo,
-            @NotBlank String batchNo,@NotBlank String idempotencyKey,@Valid @NotNull VerifyPickupReq definition) {
+            @NotBlank String batchNo,@NotBlank String idempotencyKey,@Valid @NotNull VerifyPickupReq definition,
+            boolean mayRelease) {
         @Override public String toString() { return "FoodPickupVerifyCommand[REDACTED]"; }
     }
     record Query(@NotBlank String entityNo,@NotBlank String storeNo,@NotBlank String actorNo,
