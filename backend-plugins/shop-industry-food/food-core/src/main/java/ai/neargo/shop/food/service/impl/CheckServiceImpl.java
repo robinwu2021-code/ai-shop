@@ -473,7 +473,15 @@ public class CheckServiceImpl implements CheckService {
         }
     }
 
-    /** 清台补做的扫描（预点单为准）：已作废、结帐或放台（状态或服务状态不再是 OPEN），占台却还在的，交桌台结束。 */
+    private Supplier<ai.neargo.shop.food.service.support.PaidCheckTables> paidTables = () -> null;
+
+    /** 装上后，付清的桌等菜上完才转待清；没装时付清就转。 */
+    @Autowired(required = false)
+    public void setPaidTables(ObjectProvider<ai.neargo.shop.food.service.support.PaidCheckTables> provider) {
+        this.paidTables = provider::getIfAvailable;
+    }
+
+    /** 清台补做的扫描（预点单为准）：作废、并走、放台了占台却还在的，付清了菜也上完的，交桌台结束。 */
     public int recoverClosings(int limit) {
         return tableOps.recoverClosings(
                 limit,
@@ -482,9 +490,11 @@ public class CheckServiceImpl implements CheckService {
                             Wrappers.<FnbCheck>lambdaQuery()
                                     .eq(FnbCheck::getEntityNo, entity)
                                     .eq(FnbCheck::getCheckNo, number));
+                    if (check == null) return false;
+                    var paid = paidTables.get();
+                    if (paid != null) return paid.releasable(check);
                     // 结帐中的客人还在桌上，不算放台（只有已关、作废、合并，或服务状态不再开着才算）。
-                    return check != null
-                            && !(CheckSettlementState.live(check.getStatus())
+                    return !(CheckSettlementState.live(check.getStatus())
                                     && "OPEN".equals(check.getServiceState()));
                 });
     }

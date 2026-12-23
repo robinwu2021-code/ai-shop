@@ -123,6 +123,8 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
                 .isEqualTo("CLOSED");
         maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
+        assertThat(turnover(seated.check())).as("菜还没上").isEqualTo("IN_USE");
+        finishKitchen(batch);
         assertThat(turnover(seated.check())).isEqualTo("TO_CLEAN");
     }
 

@@ -17,6 +17,7 @@ import ai.neargo.shop.food.service.impl.OrderExceptionServiceImpl;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.DirectRefundEventConsumer;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.PaidCheckTables;
 import ai.neargo.shop.food.service.support.PrepayBatchTables;
 import ai.neargo.shop.food.service.support.PrepayTableTransfer;
 import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
@@ -643,8 +644,8 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     OfflineTableBillPort offlineTableBillPort(TableMapper tables,
-            TableOccupancyMapper occupancies, DiningPostpayCheckout postpay) {
-        return new OfflineTableBillPortImpl(tables, occupancies, postpay);
+            TableOccupancyMapper occupancies, CheckMapper checks, DiningPostpayCheckout postpay) {
+        return new OfflineTableBillPortImpl(tables, occupancies, checks, postpay);
     }
 
     /** 一桌后付的帐单（只读）；收款走结帐建的门店订单（订单改造 V2） */
@@ -787,6 +788,15 @@ public class FoodAutoConfiguration {
         return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC())
                 .withOccupancies(() -> tables), tables, carts::getIfAvailable)
                 .withTransfers(transfers::getIfAvailable);
+    }
+
+    /** 付清后桌子等菜上完再转待清（TDD-餐饮付清后等菜上完再清台）。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    PaidCheckTables paidCheckTables(CheckMapper checks, OrderLineMapper lines, FoodIndustryOperationsMapper industry,
+            ReturnItemMapper returns, LinePortions portions, OrderExceptionRecords exceptions,
+            TableOccupancyOperations tables) {
+        return new PaidCheckTables(checks, lines, industry, returns, portions, exceptions, tables);
     }
 
     /** 先付桌换到空桌（TDD-餐饮先付换桌与完成 §2）。 */

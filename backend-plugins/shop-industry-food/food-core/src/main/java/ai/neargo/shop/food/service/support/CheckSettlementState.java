@@ -74,7 +74,7 @@ public final class CheckSettlementState {
         return moved(entity, store, checkNo, actor, SETTLING, OPEN, "REOPEN");
     }
 
-    /** 付清 → 已关。上线前发起、还停在开着的结帐也照样关。清台由预点单关闭的补做扫描去做。 */
+    /** 付清 → 已关。上线前发起、还停在开着的结帐也照样关。桌子等菜上完再转待清，见 {@link PaidCheckTables}。 */
     public boolean close(String entity, String store, String checkNo, String actor) {
         return checks.update(null, Wrappers.<FnbCheck>lambdaUpdate()
                 .eq(FnbCheck::getEntityNo, entity)

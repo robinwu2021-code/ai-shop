@@ -221,7 +221,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     sql.getMapper(SettlementMapper.class), sql.getMapper(SettlementItemMapper.class), () -> roots,
                     () -> storeOrders, new ObjectMapper(), Clock.systemUTC(), context.getBean(PlatformTransactionManager.class));
             test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate,
-                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service),
+                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), sql.getMapper(CheckMapper.class), service),
                     sql.getMapper(CheckMapper.class), sql, roots));
         });
     }
@@ -622,6 +622,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             occupy(c.f(), "T1", "C2", SEATED);
             assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isEmpty();
             assertThat(c.settlements().selectCount(null)).isZero();
+            // 拼桌的另一桌付清了、还在等菜：不会再付一次，收的就是没付的那桌
+            c.f().sql().update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C2','A','CLOSED','POSTPAY')");
+            assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isPresent();
         });
     }
 

@@ -358,6 +358,34 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(state(f,held)).isEqualTo("IN_USE");
         });
     }
+    /** 付清后店员随时能清台，不必等菜上完：只清这一张，补做扫描不会把清好的桌又标成待清；拼桌里还有没付清的不能清。 */
+    @Test void staffMayCleanAPaidTableWithoutWaitingForItsDishes() {
+        run(c -> {
+            var f=fixture(c);var t1=table(c,"T1");var t2=table(c,"T2");var service=c.getBean(TableService.class);
+            var checks=c.getBean(CheckService.class);
+            var check=checks.openCheck("E","A","actor",new OpenCheckReq(List.of(t1.tableNo(),t2.tableNo()),6,"PREPAY",null,
+                    List.of(new TableVersionReq(t1.tableNo(),t1.version()),new TableVersionReq(t2.tableNo(),t2.version())),
+                    "EXCLUSIVE",List.of(),null),"open").check();
+            var vacated=new ArrayList<String>();
+            var ops=tableOps(c,(entity,store,table,actor) -> vacated.add(table));
+            var beans=new DefaultListableBeanFactory();beans.registerSingleton("ops",ops);
+            beans.registerSingleton("checks",c.getBean(CheckMapper.class));
+            TableServiceImpl impl=AopTestUtils.getUltimateTargetObject(service);
+            impl.setOccupancyOperations(beans.getBeanProvider(TableOccupancyOperations.class));
+            impl.setChecks(beans.getBeanProvider(CheckMapper.class));
+            DiningSessionTest.code(() -> service.cleanTable("E","A",t1.tableNo(),"actor",
+                    service.getTable("E","A",t1.tableNo()).table().version(),"unpaid"),ErrorCode.CONFLICT);
+
+            f.sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no=?",check.checkNo());
+            assertThat(service.cleanTable("E","A",t1.tableNo(),"actor",
+                    service.getTable("E","A",t1.tableNo()).table().version(),"paid").table().turnoverState()).isEqualTo("IDLE");
+            assertThat(vacated).containsExactly(t1.tableNo());assertThat(state(f,t2)).isEqualTo("IN_USE");
+            ops.endClosed("E","A",check.checkNo());
+            assertThat(state(f,t1)).isEqualTo("IDLE");assertThat(state(f,t2)).isEqualTo("TO_CLEAN");
+            assertThat(f.sql().queryForList("SELECT DISTINCT end_reason FROM fnb_table_occupancy",String.class))
+                    .containsExactly("CLEARED");
+        });
+    }
     private static String state(Fixture f,TableVO t) {
         return f.sql().queryForObject("SELECT turnover_state FROM fnb_table WHERE table_no=?",String.class,t.tableNo());
     }

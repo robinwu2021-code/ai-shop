@@ -27,7 +27,7 @@
   5. 事务内记单号：`status=COLLECTING`，`core_cashier_ref` 记门店订单号；每批一行 `fnb_settlement_item`（`store_order_no` = 门店订单号，`payment_root_no` = 批次的核心根，`scope_key = CHECK:<账单号>:<批次号>`）。
   - 第 4、5 步中断：轮询按结帐单接着做（同一结帐单号不会建第二张）。同一 `Idempotency-Key` 重放回同一张结帐单。
 - **付清 / 取消回写**：`recoverOriginal` 认出后付结帐单后走 `DiningPostpayCheckout.recover`：查门店订单——
-  - 付清：结帐单 `SETTLED`，账单 `CLOSED` + `closed_at`（清台由已有的账单关闭补偿 `recoverClosings` 做）。冻结后又受理了新批次的，账单不关，留给下一次结帐。
+  - 付清：结帐单 `SETTLED`，账单 `CLOSED` + `closed_at`（桌子等菜都上完或退完再转待清，见 [TDD-餐饮付清后等菜上完再清台](TDD-餐饮付清后等菜上完再清台.md)）。冻结后又受理了新批次的，账单不关，留给下一次结帐。
   - 已取消：结帐单 `CANCELLED`，账单保持 OPEN，可以继续加菜、再结帐。
   - 触发：`DiningPaidEventConsumer` 现在订阅 `STORE_ORDER_PAID` 和 `STORE_ORDER_CANCELLED`（都只认 `caller=FOOD`），按 `fnb_settlement_item.store_order_no`（I11）找结帐单；轮询照旧兜底（`DiningTransactionRecoveryServiceImpl` 对没有批次号的结帐单，`SETTLED` / `CANCELLED` 即收尾）。
 - **结帐中不加菜**：`DiningOrderServiceImpl.staffPlace` 新下单前查 `SettlementMapper.activeCheckoutCount`（这桌有 FROZEN / COLLECTING 的后付结帐单），有就 409。
