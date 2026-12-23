@@ -95,6 +95,26 @@ public class OrderOperationsAcceptanceTest {
         verify(f.tables).release("E", "S", "C2", "staff");
     }
 
+    /** 退菜批完的桌能放台；还没定案的不能。 */
+    @Test
+    void serviceReleaseAcceptsSettledReturnsAndRefusesOpenOnes() {
+        for (String status : List.of("APPROVED", "REJECTED", "CANCELLED", "BUSINESS_REQUESTED", "APPROVAL_PENDING", "APPROVAL_UNKNOWN")) {
+            var f = new Collaboration();
+            f.db.execute("CREATE TABLE fnb_kitchen_task (entity_no VARCHAR(32),food_line_no VARCHAR(32),status VARCHAR(32),deleted INT DEFAULT 0)");
+            f.db.update("INSERT INTO fnb_return VALUES ('E','S','R1',?,0)", status);
+            f.db.update("INSERT INTO fnb_return_item VALUES ('E','R1','L1',0)");
+            if (FnbReturn.UNSETTLED.contains(status)) {
+                assertThatThrownBy(() -> f.service.releaseService("E", "S", "staff", "C1", 0, "客人离店", "release"))
+                        .isInstanceOf(BizException.class);
+                verifyNoInteractions(f.tables);
+            } else {
+                f.service.releaseService("E", "S", "staff", "C1", 0, "客人离店", "release");
+                assertThat(f.text("SELECT service_state FROM fnb_check WHERE check_no='C1'")).isEqualTo("RELEASED");
+                verify(f.tables).release("E", "S", "C1", "staff");
+            }
+        }
+    }
+
     @Test
     void serviceReleaseRetryRedoesTheStepsThatFailedAfterCommit() {
         var f = new Collaboration();

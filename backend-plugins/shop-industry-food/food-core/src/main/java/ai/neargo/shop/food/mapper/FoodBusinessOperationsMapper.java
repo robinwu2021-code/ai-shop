@@ -296,7 +296,7 @@ public class FoodBusinessOperationsMapper {
                 "SELECT COUNT(*) FROM fnb_return_item i JOIN fnb_return r ON"
                     + " r.entity_no=i.entity_no AND r.return_no=i.return_no WHERE i.entity_no=? AND"
                     + " i.food_line_no=? AND i.deleted=0 AND r.deleted=0 AND r.status NOT IN"
-                    + " ('REJECTED','CLOSED')",
+                    + " ('REJECTED','CANCELLED','CLOSED','APPROVED')",
                 Long.class,
                 e,
                 line);

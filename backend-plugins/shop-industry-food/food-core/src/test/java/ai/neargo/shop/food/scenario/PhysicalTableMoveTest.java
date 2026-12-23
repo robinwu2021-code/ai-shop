@@ -50,8 +50,6 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
                 +"status VARCHAR(24),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_reservation_table(tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 +"store_no VARCHAR(32),reservation_no VARCHAR(32),table_no VARCHAR(32),deleted INT DEFAULT 0)");
-        f.sql().execute("ALTER TABLE fnb_order_batch ADD COLUMN batch_no VARCHAR(32)");
-        f.sql().execute("ALTER TABLE fnb_order_batch ADD COLUMN status VARCHAR(24)");
         f.sql().execute("ALTER TABLE fnb_check_batch_membership ADD COLUMN batch_no VARCHAR(32)");
         f.sql().execute("CREATE TABLE fnb_core_order_binding(entity_no VARCHAR(32),binding_no VARCHAR(32),"
                 +"batch_no VARCHAR(32),payment_root_no VARCHAR(32),store_order_no VARCHAR(32),status VARCHAR(24),"

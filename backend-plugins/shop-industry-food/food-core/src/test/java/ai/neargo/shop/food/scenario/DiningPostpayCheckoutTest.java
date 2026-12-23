@@ -76,7 +76,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),updated_by VARCHAR(32),"
                     + "version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
             f.sql().execute("CREATE TABLE fnb_order_batch (" + common + "batch_no VARCHAR(32),store_no VARCHAR(32),check_no VARCHAR(32),"
-                    + "request_key VARCHAR(64),request_hash VARCHAR(64),source VARCHAR(32),buyer_no VARCHAR(32),party_no VARCHAR(32),operator_no VARCHAR(32),"
+                    + "table_no VARCHAR(32),request_key VARCHAR(64),request_hash VARCHAR(64),source VARCHAR(32),buyer_no VARCHAR(32),party_no VARCHAR(32),operator_no VARCHAR(32),"
                     + "status VARCHAR(24),frozen_request TEXT,accepted_at DATETIME(3),cart_no VARCHAR(32),cart_version BIGINT,quote_ref VARCHAR(32),"
                     + "quote_hash VARCHAR(64),business_date DATE,policy_no VARCHAR(32),fulfillment VARCHAR(32),pay_mode VARCHAR(16),"
                     + "scheduled_at DATETIME(3),actor_realm VARCHAR(32),payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3))");
@@ -84,10 +84,10 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "store_order_no VARCHAR(32) UNIQUE,status VARCHAR(24))");
             f.sql().execute("CREATE TABLE fnb_order_line (" + common + "food_line_no VARCHAR(32),batch_no VARCHAR(32),goods_no VARCHAR(32),"
                     + "sku_no VARCHAR(32),qty DECIMAL(12,3),seat_no VARCHAR(32),course_no VARCHAR(32),selection_version BIGINT,"
-                    + "display_snapshot TEXT,source_line_ref VARCHAR(64),config_revision_nos TEXT,unit VARCHAR(16))");
+                    + "unit_amount BIGINT,receivable_amount BIGINT,currency CHAR(3),display_snapshot TEXT,source_line_ref VARCHAR(64),config_revision_nos TEXT,unit VARCHAR(16))");
             f.sql().execute("CREATE TABLE fnb_check (" + common + "check_no VARCHAR(32),store_no VARCHAR(32),business_date DATE,"
                     + "policy_no VARCHAR(32),party_size INT,pay_mode VARCHAR(16),status VARCHAR(24),opened_at DATETIME(3),"
-                    + "closed_at DATETIME(3),service_employee_no VARCHAR(32),service_state VARCHAR(24))");
+                    + "closed_at DATETIME(3),service_employee_no VARCHAR(32),service_state VARCHAR(24),current_settlement_no VARCHAR(64))");
             f.sql().execute("CREATE TABLE fnb_settlement (" + common + "settlement_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),currency CHAR(3),"
                     + "status VARCHAR(24),scope_hash CHAR(64) NOT NULL,quote_ref VARCHAR(64) NOT NULL,due_amount BIGINT NOT NULL,"
                     + "core_cashier_ref VARCHAR(64),expires_at DATETIME(3) NOT NULL,request_key VARCHAR(64),request_hash CHAR(64),"
@@ -101,7 +101,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "turnover_state VARCHAR(10),UNIQUE(store_no,code))");
             f.sql().execute("CREATE TABLE fnb_table_occupancy (" + common + "occupancy_no VARCHAR(32),table_no VARCHAR(32),"
                     + "check_no VARCHAR(32),seats INT,started_at DATETIME(3),ended_at DATETIME(3),resource_claim_no VARCHAR(32),"
-                    + "sharing_mode VARCHAR(16))");
+                    + "sharing_mode VARCHAR(16),source_kind VARCHAR(16),source_no VARCHAR(32),end_reason VARCHAR(24))");
             f.sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code,status) VALUES('E','T1','A','5','ACTIVE')");
             occupy(f, "T1", "C1", SEATED);
             f.sql().update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C1','A','OPEN','POSTPAY')");
@@ -234,7 +234,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
 
             var items = c.f().sql().queryForList("SELECT payment_root_no,store_order_no,due_amount,scope_key FROM fnb_settlement_item "
                     + "WHERE settlement_no=? ORDER BY id", view.settlementNo());
-            assertThat(items).extracting(r -> r.get("PAYMENT_ROOT_NO") + ":" + r.get("STORE_ORDER_NO") + ":" + r.get("DUE_MINOR") + ":" + r.get("SCOPE_KEY"))
+            assertThat(items).extracting(r -> r.get("PAYMENT_ROOT_NO") + ":" + r.get("STORE_ORDER_NO") + ":" + r.get("DUE_AMOUNT") + ":" + r.get("SCOPE_KEY"))
                     .containsExactly("O1:" + view.storeOrderNo() + ":3000:CHECK:C1:B1", "O2:" + view.storeOrderNo() + ":1500:CHECK:C1:B2");
             assertThat(row(c, view.settlementNo()).getCoreCashierRef()).isEqualTo(view.storeOrderNo());
 

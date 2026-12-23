@@ -11,6 +11,8 @@ import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.ActionLogVO;
+import ai.neargo.shop.food.dto.CancelCheckReq;
+import ai.neargo.shop.food.dto.CheckCancelVO;
 import ai.neargo.shop.food.dto.CheckDetailVO;
 import ai.neargo.shop.food.dto.CheckResultVO;
 import ai.neargo.shop.food.dto.CheckVO;
@@ -58,6 +60,7 @@ import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.CommandBusinessKey;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -127,6 +130,27 @@ public class CheckServiceImpl implements CheckService {
     @Autowired(required = false)
     public void setServiceForms(FoodBusinessOperationsMapper serviceForms) {
         this.serviceForms = serviceForms;
+    }
+
+    /** 后付帐单还有多少钱没收由结帐一侧回答；没装配时，有过交易的帐单一律不能取消开台、作废。 */
+    private Supplier<DiningPostpayCheckout> postpay = () -> null;
+
+    @Autowired(required = false)
+    public void setPostpay(ObjectProvider<DiningPostpayCheckout> provider) {
+        this.postpay = provider::getIfAvailable;
+    }
+
+    /** 帐单关掉后关它名下的购物车，经购物车服务去写。 */
+    private Supplier<CheckCartService> carts = () -> null;
+
+    @Autowired(required = false)
+    public void setCarts(ObjectProvider<CheckCartService> provider) {
+        this.carts = provider::getIfAvailable;
+    }
+
+    private void closeCarts(String entity, String store, String number, String actor) {
+        var service = carts.get();
+        if (service != null) service.closeCheckCarts(entity, store, number, actor);
     }
 
     private List<String> formNos(FnbCheck row) {
@@ -646,7 +670,7 @@ public class CheckServiceImpl implements CheckService {
                                 || !"OPEN".equals(check.getStatus())
                                 || !"OPEN".equals(check.getServiceState()))
                             throw BizException.of(ErrorCode.CONFLICT);
-                        noTrade(check);
+                        partyChangeable(check);
                         saveSeatRows(check, desired, actor);
                         check.setPartySize(req.partySize());
                         update(check, actor);
@@ -658,7 +682,8 @@ public class CheckServiceImpl implements CheckService {
                                 before.get() == null ? view(check) : before.get(),
                                 key,
                                 operationNo,
-                                beforeSeats.get() == null ? List.of() : beforeSeats.get());
+                                beforeSeats.get() == null ? List.of() : beforeSeats.get(),
+                                null);
                         return new CheckResultVO(view(check));
                     },
                     check -> new CheckResultVO(view(check)));
@@ -714,7 +739,7 @@ public class CheckServiceImpl implements CheckService {
                             || !"OPEN".equals(check.getStatus())
                             || !"OPEN".equals(check.getServiceState()))
                         throw BizException.of(ErrorCode.CONFLICT);
-                    noTrade(check);
+                    partyChangeable(check);
                     before.set(view(check));
                     beforeSeats.set(seatViews(check));
                 });
@@ -747,6 +772,7 @@ public class CheckServiceImpl implements CheckService {
             tableOps.step(entity, operationNo, () -> endCleared(entity, store, number, operationNo, key, hash, actor, reason, null));
             land(entity, operationNo);
             var check = find(entity, store, number, false);
+            if (!CheckSettlementState.live(check.getStatus())) closeCarts(entity, store, number, actor);
             return new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number);
         }
         var current = find(entity, store, number, false);
@@ -755,8 +781,8 @@ public class CheckServiceImpl implements CheckService {
         if (chosen.size() != requested.size()) throw BizException.of(ErrorCode.NOT_FOUND);
         if (chosen.isEmpty() && !active.isEmpty()) bad();
         Map<String, Object> expected = Map.of("checkVersion", req.version(), "occupancyNos", requested);
-        // 先在两边各读一次：有交易事实、待处理或外部占用的不清台（原先在同一事务里查，顺序不变）。
-        noTradeFacts(current);
+        // 先在两边各读一次：还有没收的钱、待处理或外部占用的不清台。应收要问零售，只能在事务外算；锁住后只比有没有变。
+        String facts = closable(current, actor);
         TableOccupancyOperations.localResources(active, tableOps.tableRows(entity, store, tableNos(active)));
         if (chosen.size() == active.size()) {
             // 全部清台、账单作废：订单域先（以订单为准），业务域随后结束占台；没做成的由清台补做扫描结束。
@@ -778,7 +804,7 @@ public class CheckServiceImpl implements CheckService {
                                         || !"OPEN".equals(check.getStatus())
                                         || !"OPEN".equals(check.getServiceState()))
                                     throw BizException.of(ErrorCode.CONFLICT);
-                                noTradeFacts(check);
+                                stillClosable(check, facts);
                                 var before = view(check);
                                 check.setServiceState("RELEASED");
                                 check.setStatus("VOIDED");
@@ -793,6 +819,7 @@ public class CheckServiceImpl implements CheckService {
                     entity,
                     operationNo,
                     () -> endCleared(entity, store, number, operationNo, key, hash, actor, reason, expected));
+            closeCarts(entity, store, number, actor);
             return result;
         }
         // 部分清台：只改业务域（结束选中的占台、其余重新分配座位），订单域随后给账单加版本、记事件。
@@ -808,7 +835,7 @@ public class CheckServiceImpl implements CheckService {
                             || !"OPEN".equals(check.getStatus())
                             || !"OPEN".equals(check.getServiceState()))
                         throw BizException.of(ErrorCode.CONFLICT);
-                    noTradeFacts(check);
+                    stillClosable(check, facts);
                     before.set(view(check));
                     tableOps.clearPartially(
                             owner(check),
@@ -839,6 +866,103 @@ public class CheckServiceImpl implements CheckService {
                     return new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number);
                 },
                 check -> new OperationVO(operationNo, "SUCCEEDED", check.getVersion(), number)));
+    }
+
+    /**
+     * 作废已放台、还开着的帐单：客人走了，剩下的不收了。没收的金额与帐单作废写在同一个事务的操作记录里；
+     * 桌台在放台时已经空出来，这里只把没做完的收尾再做一遍。零售那边的待付订单不动。
+     */
+    @Override
+    public CheckCancelVO cancelCheck(
+            String entity,
+            String store,
+            String number,
+            String actor,
+            CancelCheckReq req,
+            String key) {
+        id(number);
+        if (req == null) bad();
+        version(req.version());
+        String reason = text(req.reason(), 255);
+        boolean writeOff = Boolean.TRUE.equals(req.writeOff());
+        String hash =
+                FoodCommandFingerprint.hash(
+                        number, req.version().toString(), reason, Boolean.toString(writeOff));
+        commandScope(entity, store, actor, key);
+        String operationNo = CommandBusinessKey.derive("FOPR", "CANCEL", entity, store, actor, key);
+        // 已经作废过（重放）就不再算欠款，直接进下面那一步拿原结果。
+        DiningPostpayCheckout.Outstanding owed = null;
+        if (!applied(entity, number, operationNo)) {
+            var current = find(entity, store, number, false);
+            cancellable(current, req.version());
+            owed = tradeFacts(current) == 0 ? null : owed(current, actor);
+            if (owed != null && owed.owedMinor() > 0 && !writeOff)
+                throw BizException.of(ErrorCode.CONFLICT);
+        }
+        String facts = owed == null ? null : owed.facts();
+        var unpaid = new Unpaid(owed == null ? 0 : owed.owedMinor(), owed == null ? null : owed.currency());
+        var result =
+                orderStep(
+                        "CANCEL",
+                        entity,
+                        store,
+                        actor,
+                        key,
+                        hash,
+                        CheckCancelVO.class,
+                        number,
+                        operationNo,
+                        check -> {
+                            cancellable(check, req.version());
+                            unchanged(check, facts);
+                            var before = view(check);
+                            check.setStatus("VOIDED");
+                            check.setClosedAt(now());
+                            update(check, actor);
+                            changed(
+                                    check,
+                                    actor,
+                                    "CANCEL",
+                                    reason,
+                                    before,
+                                    key,
+                                    operationNo,
+                                    seatViews(check),
+                                    json.writeValueAsString(unpaid));
+                            return new CheckCancelVO(
+                                    number, check.getVersion(), operationNo, unpaid.unpaidMinor(), unpaid.currency());
+                        },
+                        check -> {
+                            var original = unpaid(action(entity, number, operationNo));
+                            return new CheckCancelVO(number, check.getVersion(), operationNo,
+                                    original.unpaidMinor(), original.currency());
+                        });
+        tableOps.release(entity, store, number, actor);
+        closeCarts(entity, store, number, actor);
+        return result;
+    }
+
+    /** 只作废已放台、还开着的：还在用餐的先放台或取消开台，正在结帐的先取消结帐。 */
+    private static void cancellable(FnbCheck row, long version) {
+        if (row.getVersion() != version
+                || !"OPEN".equals(row.getStatus())
+                || !"RELEASED".equals(row.getServiceState())) throw BizException.of(ErrorCode.CONFLICT);
+    }
+
+    /** 作废时没收的钱，存在操作记录的 result_json。 */
+    private record Unpaid(long unpaidMinor, String currency) {}
+
+    private Unpaid unpaid(FnbOperationReceipt row) {
+        return json.readValue(row.getResultJson(), Unpaid.class);
+    }
+
+    private FnbOperationReceipt action(String entity, String number, String operationNo) {
+        return actions.selectOne(
+                Wrappers.<FnbOperationReceipt>lambdaQuery()
+                        .eq(FnbOperationReceipt::getEntityNo, entity)
+                        .eq(FnbOperationReceipt::getObjectType, "CHECK")
+                        .eq(FnbOperationReceipt::getObjectNo, number)
+                        .eq(FnbOperationReceipt::getOperationNo, operationNo));
     }
 
     @Override
@@ -1068,15 +1192,19 @@ public class CheckServiceImpl implements CheckService {
         return PageData.of(
                 result.getRecords().stream()
                         .map(
-                                a ->
-                                        new ActionLogVO(
-                                                a.getOperationNo(),
-                                                a.getAction(),
-                                                a.getOperatorNo(),
-                                                a.getCreatedAt()
-                                                        .atZone(ZoneId.systemDefault())
-                                                        .toInstant(),
-                                                a.getReason()))
+                                a -> {
+                                    var unpaid = "CANCEL".equals(a.getAction()) ? unpaid(a) : null;
+                                    return new ActionLogVO(
+                                            a.getOperationNo(),
+                                            a.getAction(),
+                                            a.getOperatorNo(),
+                                            a.getCreatedAt()
+                                                    .atZone(ZoneId.systemDefault())
+                                                    .toInstant(),
+                                            a.getReason(),
+                                            unpaid == null ? null : unpaid.unpaidMinor(),
+                                            unpaid == null ? null : unpaid.currency());
+                                })
                         .toList(),
                 result.getTotal(),
                 page,
@@ -1181,21 +1309,51 @@ public class CheckServiceImpl implements CheckService {
         }
     }
 
-    private void noTrade(FnbCheck row) {
-        if (!"PREPAY".equals(row.getPayMode())) throw BizException.of(ErrorCode.CONFLICT);
-        noTradeFacts(row);
-    }
-
-    /** Empty POSTPAY reception has no receivable; any original trade/unknown fact still blocks release. */
-    private void noTradeFacts(FnbCheck row) {
+    /** 改人数只看桌台与放题：有没有点菜都能改，先付后付都一样。正在结帐、有服务单的由帐单守卫挡。 */
+    private void partyChangeable(FnbCheck row) {
         if (!("PREPAY".equals(row.getPayMode()) || "POSTPAY".equals(row.getPayMode()))
-                || checks.orderFacts(row.getEntityNo(), row.getCheckNo()) > 0
-                || settlements != null && settlements.checkFacts(row.getEntityNo(), row.getCheckNo()) > 0
-                || industry.buffetEntitlements(
-                                row.getEntityNo(), formNos(row), false)
-                        > 0
+                || industry.buffetEntitlements(row.getEntityNo(), formNos(row), false) > 0
                 || tableOps.externalOrPending(row.getEntityNo(), row.getCheckNo()) > 0)
             throw BizException.of(ErrorCode.CONFLICT);
+    }
+
+    private long tradeFacts(FnbCheck row) {
+        return checks.orderFacts(row.getEntityNo(), row.getCheckNo())
+                + (settlements == null ? 0 : settlements.checkFacts(row.getEntityNo(), row.getCheckNo()));
+    }
+
+    /**
+     * 能不能取消开台（事务外）：没点过菜，或者后付的菜全退光、撤光，一分钱都不欠。
+     * 返回当时的交易状态摘要，没点过菜为空；锁住帐单后用 {@link #stillClosable} 再比一次。
+     */
+    private String closable(FnbCheck row, String actor) {
+        partyChangeable(row);
+        if (checks.cartFacts(row.getEntityNo(), row.getCheckNo()) > 0) throw BizException.of(ErrorCode.CONFLICT);
+        if (tradeFacts(row) == 0) return null;
+        var owed = owed(row, actor);
+        if (owed.owedMinor() != 0) throw BizException.of(ErrorCode.CONFLICT);
+        return owed.facts();
+    }
+
+    private void stillClosable(FnbCheck row, String facts) {
+        partyChangeable(row);
+        if (checks.cartFacts(row.getEntityNo(), row.getCheckNo()) > 0) throw BizException.of(ErrorCode.CONFLICT);
+        unchanged(row, facts);
+    }
+
+    /** 交易状态与事务外算欠款时一样（{@code facts} 空 = 那时没有交易）。 */
+    private void unchanged(FnbCheck row, String facts) {
+        boolean same = facts == null
+                ? tradeFacts(row) == 0
+                : facts.equals(postpay.get().facts(row.getEntityNo(), row.getStoreNo(), row.getCheckNo()));
+        if (!same) throw BizException.of(ErrorCode.CONFLICT);
+    }
+
+    /** 有过交易的帐单还欠多少。先付的不走这里：付没付清由订单自己管。 */
+    private DiningPostpayCheckout.Outstanding owed(FnbCheck row, String actor) {
+        var service = postpay.get();
+        if (service == null || !"POSTPAY".equals(row.getPayMode())) throw BizException.of(ErrorCode.CONFLICT);
+        return service.outstanding(row.getEntityNo(), row.getStoreNo(), actor, row.getCheckNo());
     }
 
     private List<FnbTableOccupancy> active(FnbCheck row) {
@@ -1313,6 +1471,8 @@ public class CheckServiceImpl implements CheckService {
 
     private void saveSeatRows(FnbCheck check, List<SeatReq> desired, String actor) {
         var history = seats.history(check.getEntityNo(), check.getCheckNo());
+        // 有菜占着的座位不能删、不能改名：菜记的是座位号，改了就送错人。
+        var used = checks.usedSeats(check.getEntityNo(), check.getCheckNo());
         var retained = new HashSet<String>();
         for (var input : desired) {
             FnbSeat row = null;
@@ -1340,6 +1500,8 @@ public class CheckServiceImpl implements CheckService {
                 // Untraded free-label changes keep seat identity; uniqueness conflicts roll back
                 // the whole request.
                 if (!row.getLabel().equals(input.label()) || row.getDeleted() != 0) {
+                    if (used.contains(row.getSeatNo()) && !row.getLabel().equals(input.label()))
+                        throw BizException.of(ErrorCode.CONFLICT);
                     if (row.getVersion() == Long.MAX_VALUE
                             || seats.save(
                                             check.getEntityNo(),
@@ -1357,7 +1519,8 @@ public class CheckServiceImpl implements CheckService {
         }
         for (var row : history)
             if (row.getDeleted() == 0 && !retained.contains(row.getSeatNo())) {
-                if (row.getVersion() == Long.MAX_VALUE
+                if (used.contains(row.getSeatNo())
+                        || row.getVersion() == Long.MAX_VALUE
                         || seats.save(
                                         check.getEntityNo(),
                                         check.getCheckNo(),
@@ -1387,7 +1550,8 @@ public class CheckServiceImpl implements CheckService {
                 before,
                 key,
                 operation,
-                before == null ? List.of() : seatViews(check));
+                before == null ? List.of() : seatViews(check),
+                null);
     }
 
     private void changed(
@@ -1398,7 +1562,8 @@ public class CheckServiceImpl implements CheckService {
             CheckVO before,
             String key,
             String operation,
-            List<SeatReq> beforeSeats) {
+            List<SeatReq> beforeSeats,
+            String resultJson) {
         var after = view(check);
         var afterSeats = seatViews(check);
         var row = new FnbOperationReceipt();
@@ -1424,6 +1589,7 @@ public class CheckServiceImpl implements CheckService {
         row.setResultHash(
                 FoodCommandFingerprint.hash(
                         json.writeValueAsString(after), json.writeValueAsString(afterSeats)));
+        row.setResultJson(resultJson);
         initialize(row, actor);
         actions.insert(row);
         publisher.publish(
