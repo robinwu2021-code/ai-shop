@@ -199,4 +199,36 @@ class IndustryBenefitOrderServiceTest {
         row.setRetainedRef("SO-1");
         return row;
     }
+
+    /** 美业送来的行金额是现价（特价）× 件数：换回标价，特价由会员营销减，应收不变；没选活动也一样 */
+    @Test
+    void aBeautyOrderStartsFromTheListPriceToo() {
+        when(goods.bookingSnapshot("E1", "S1", "SKU-A")).thenReturn(new GoodsQueryPort.SkuSnapshot("SKU-A", "G-A", "E1",
+                "護理", null, null, "SERVICE", "C1", 2000, 10, true, List.of(), null, null, null, null, null, "S1",
+                "FLASH-1", 500));
+        when(activities.limitedPrices("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
+        when(activities.evaluate(any(), any(), any(), eq("USER-1"), any(), eq("FLASH-1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("FLASH-1", "限時特價", 1000, new long[] {1000}, false, "V", true));
+        var order = new CreateCmd("S-1", "S-1", null, "TWD", List.of(new LineCmd("SKU", "SKU-A", 2, 2000L, null, null,
+                null, "B1", 4000L)), List.of(), null, null, null, "M1", null,
+                new Source("BEAUTY", "STORE_VERIFY", null, null, null), null);
+
+        assertThat(service.quote(SCOPE, order, new Benefit("NONE", null, null, null)).discounts())
+                .containsExactly(new Discount("ACTIVITY", "FLASH-1", "限時特價", 1000));
+        service.create(SCOPE, order, new Benefit("NONE", null, null, 4000L));
+        var sent = ArgumentCaptor.forClass(CreateCmd.class);
+        verify(orders).create(eq(SCOPE), sent.capture());
+        var line = sent.getValue().lines().getFirst();
+        assertThat(List.of(line.unitPriceMinor(), line.amountMinor())).containsExactly(2500L, 5000L);
+        assertThat(line.sourceBatchNo()).isEqualTo("B1");
+        assertThat(sent.getValue().adjustments()).containsExactly(new AdjustmentCmd("ACTIVITY", "限時特價", -1000, "FLASH-1"));
+        assertThat(sent.getValue().quoted().itemLines()).isEqualTo(Map.of("FLASH-1", List.of(0)));
+    }
+
+    /** 餐饮的行金额是点单时定的，不换、也不自动带特价 */
+    @Test
+    void aTableIsPricedByTheRestaurant() {
+        assertThat(service.quote(SCOPE, table(0), new Benefit("NONE", null, null, null)).totalMinor()).isEqualTo(3000);
+        verifyNoInteractions(activities);
+    }
 }

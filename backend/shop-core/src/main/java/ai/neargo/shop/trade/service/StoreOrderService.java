@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service;
 
 import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 门店零售单（TDD-统一订单与开票资料，ADR-065）：店员在 POS 给散客建单，订单行自带开票品名与课税别。
@@ -128,9 +129,18 @@ public interface StoreOrderService {
     /**
      * 按柜台报价建的单（TDD-零售柜台服务端算价）：调整项取自报价，建单同一事务把报价标成已用、占用这张券。
      *
-     * @param couponNo 报价里用的券（顾客持有的那张的号）；没用券为空
+     * @param couponNo  报价里用的券（顾客持有的那张的号）；没用券为空
+     * @param itemLines 报价里每个单品活动减在哪几行（活动号 → 从 0 数的行）：占名额时按同样的行重算
      */
-    record Quoted(String quoteNo, String couponNo) {}
+    record Quoted(String quoteNo, String couponNo, Map<String, List<Integer>> itemLines) {
+        public Quoted {
+            if (itemLines == null) itemLines = Map.of();
+        }
+
+        public Quoted(String quoteNo, String couponNo) {
+            this(quoteNo, couponNo, null);
+        }
+    }
 
     /**
      * @param memberNo 会员号：有没有选活动都记到订单上（N4）

@@ -442,11 +442,13 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                         || sku.storeNo() != null && !scope.storeNo().equals(sku.storeNo()))
                     throw BizException.of(ErrorCode.NOT_FOUND);
                 // 行业报价的单（餐饮）成交价由行业定（核心报价、退菜后），不按商品现价比；按门店现价的行业（美业）行金额
-                // 必须等于门店现价 × 件数，对不上（价已变）确定地拒，不看改价权限
+                // 必须等于门店现价 × 件数，对不上（价已变）确定地拒，不看改价权限。
+                // 按报价建的单从标价开始，限时特价在优惠里；没有报价的（旧建单、离线补传、没用优惠的行业单）仍比成交价
+                long storeUnit = cmd.quoted() == null ? sku.price() : sku.listPrice();
                 if (storePrice) {
-                    if (Math.multiplyExact(sku.price(), (long) line.quantity()) != item.getAmount())
+                    if (Math.multiplyExact(storeUnit, (long) line.quantity()) != item.getAmount())
                         throw BizException.of(ErrorCode.PRICE_CHANGED);
-                } else if (!industry && sku.price() != line.unitPriceMinor() && !scope.mayReprice())
+                } else if (!industry && storeUnit != line.unitPriceMinor() && !scope.mayReprice())
                     throw forbidden(BizPerms.ORDER_REPRICE);
                 item.setGoodsNo(sku.goodsNo());
                 item.setSkuNo(sku.skuNo());
@@ -614,7 +616,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         var picks = new ArrayList<OrderBenefitPort.Pick>();
         for (var activity : selected) picks.add(OrderBenefitPort.Pick.activity(activity.activityNo(),
-                Math.negateExact(activity.amountMinor())));
+                Math.negateExact(activity.amountMinor()),
+                quoted == null ? null : quoted.itemLines().get(activity.activityNo())));
         if (couponMinor != 0) picks.add(OrderBenefitPort.Pick.coupon(quoted.couponNo(), couponMinor));
         long cashStep = cashSteps.of(cmd.currency());
         var used = picks.isEmpty() ? List.<OrderBenefitPort.Occupied>of() : benefits.occupy(subNo.value(),

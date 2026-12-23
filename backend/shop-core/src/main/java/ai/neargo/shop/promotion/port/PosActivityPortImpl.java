@@ -40,4 +40,9 @@ public class PosActivityPortImpl implements PosActivityPort {
     public List<String> running(String tenant, String entity, String store) {
         return pricing.running(tenant, entity, store);
     }
+
+    @Override
+    public List<String> limitedPrices(String tenant, String entity, String store) {
+        return pricing.limitedPrices(tenant, entity, store);
+    }
 }

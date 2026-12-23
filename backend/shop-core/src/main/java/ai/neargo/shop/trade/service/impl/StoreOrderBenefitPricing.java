@@ -25,7 +25,10 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 
 /**
  * 门店订单的报价怎么拼（TDD-零售柜台服务端算价 §2、TDD-试算与报价统一 §6.4）：活动与券由会员营销经 {@link OrderBenefitPort}
@@ -41,14 +44,11 @@ final class StoreOrderBenefitPricing {
     /**
      * 存在 {@code result_snapshot} 里的报价正文
      *
-     * @param hold 来自哪张挂单的哪次认领；不是挂单来的为空
+     * @param hold      来自哪张挂单的哪次认领；不是挂单来的为空
+     * @param itemLines 见 {@link Quoted#itemLines}；这一项之前存下的报价没有，读出来为空
      */
     record Body(String memberNo, List<LineView> lines, List<DiscountView> discounts,
-            List<UnavailableView> unavailable, PosHoldService.Claim hold) {
-        Body(String memberNo, List<LineView> lines, List<DiscountView> discounts, List<UnavailableView> unavailable) {
-            this(memberNo, lines, discounts, unavailable, null);
-        }
-    }
+            List<UnavailableView> unavailable, PosHoldService.Claim hold, Map<String, List<Integer>> itemLines) {}
 
     /** @param activityMode 空 = 自动带出 */
     record Choice(String activityMode, List<String> activityNos, String couponNo) {}
@@ -61,9 +61,13 @@ final class StoreOrderBenefitPricing {
         List<DiscountView> off(long base, long step);
     }
 
-    /** @param payable 每行应付：先扣这一行的活动优惠，剩下的按比例摊券与整单优惠 —— 建单主干同一摊法 */
+    /**
+     * @param payable   每行应付：先扣这一行的活动优惠，剩下的按比例摊券与整单优惠 —— 建单主干同一摊法
+     * @param itemLines 见 {@link Quoted#itemLines}
+     */
     record Priced(long goodsMinor, long activityMinor, long couponMinor, long manualMinor, long receivableMinor,
-            long[] payable, List<DiscountView> discounts, List<UnavailableView> unavailable) {}
+            long[] payable, List<DiscountView> discounts, List<UnavailableView> unavailable,
+            Map<String, List<Integer>> itemLines) {}
 
     private final OrderBenefitPort benefits;
     private final CashSteps cashSteps;
@@ -85,7 +89,12 @@ final class StoreOrderBenefitPricing {
         long activityMinor = 0;
         long couponMinor = 0;
         var discounts = new ArrayList<DiscountView>();
+        var itemLines = new LinkedHashMap<String, List<Integer>>();
         for (var item : used.applied()) {
+            if (item.kind() == OrderBenefitPort.Kind.ITEM_ACTIVITY) {
+                itemLines.put(item.benefitNo(), IntStream.range(0, remaining.length)
+                        .filter(i -> item.lineMinor().get(i) > 0).boxed().toList());
+            }
             boolean activity = item.kind().activity();
             if (activity) {
                 activityMinor += item.amountMinor();
@@ -102,7 +111,7 @@ final class StoreOrderBenefitPricing {
         return new Priced(goodsMinor, activityMinor, couponMinor, manualMinor, receivable,
                 LineShares.allocate(receivable, remaining, step), discounts, used.unused().stream()
                         .map(no -> new UnavailableView(CounterQuoteService.DISCOUNT_ACTIVITY, no,
-                                CounterQuoteService.REASON_EXCLUSIVE)).toList());
+                                CounterQuoteService.REASON_EXCLUSIVE)).toList(), itemLines);
     }
 
     /** 没写或不认识的按自动带出 */
@@ -180,10 +189,10 @@ final class StoreOrderBenefitPricing {
         }).toList();
     }
 
-    static Quoted quoted(String quoteNo, List<DiscountView> discounts) {
+    static Quoted quoted(String quoteNo, List<DiscountView> discounts, Map<String, List<Integer>> itemLines) {
         return new Quoted(quoteNo, discounts.stream()
                 .filter(d -> CounterQuoteService.DISCOUNT_COUPON.equals(d.kind()))
-                .map(DiscountView::refNo).findFirst().orElse(null));
+                .map(DiscountView::refNo).findFirst().orElse(null), itemLines);
     }
 
     static LocalDateTime now() {
