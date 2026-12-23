@@ -41258,6 +41258,13 @@
       },
       {
         "host": "Discount",
+        "name": "MEMBER_PRICE",
+        "value": "MEMBER_PRICE",
+        "zh": "会员价，按权益等级打折",
+        "module": "shop-base"
+      },
+      {
+        "host": "Discount",
         "name": "COUPON",
         "value": "COUPON",
         "zh": "",
@@ -45248,6 +45255,13 @@
       },
       {
         "host": "DiscountLine",
+        "name": "MEMBER_PRICE",
+        "value": "MEMBER_PRICE",
+        "zh": "会员价：按权益等级打折",
+        "module": "shop-core"
+      },
+      {
+        "host": "DiscountLine",
         "name": "COUPON",
         "value": "COUPON",
         "zh": "",
@@ -46434,6 +46448,13 @@
         "name": "ACTIVITY",
         "value": "ACTIVITY",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Kind",
+        "name": "MEMBER_PRICE",
+        "value": "MEMBER_PRICE",
+        "zh": "会员价：按权益等级打折",
         "module": "shop-core"
       },
       {
@@ -50033,6 +50054,7 @@
         "name": "Kind",
         "values": [
           "ITEM_ACTIVITY",
+          "MEMBER_PRICE",
           "ORDER_ACTIVITY",
           "COUPON"
         ],
@@ -60311,6 +60333,14 @@
       "module": "shop-core"
     },
     {
+      "host": "GradeThreshold",
+      "name": "FULL_PRICE_BP",
+      "type": "int",
+      "value": "10_000",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
       "host": "MemberRows",
       "name": "ENTITY_SQL",
       "type": "String",
@@ -61147,6 +61177,14 @@
       "name": "COUPON",
       "type": "String",
       "value": "\"'\" + Kind.COUPON + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "MEMBER_PRICE",
+      "type": "String",
+      "value": "\"'\" + Kind.MEMBER_PRICE + \"'\"",
       "zh": "",
       "module": "shop-core"
     },

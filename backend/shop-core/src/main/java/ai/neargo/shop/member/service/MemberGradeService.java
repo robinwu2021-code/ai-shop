@@ -3,6 +3,7 @@ package ai.neargo.shop.member.service;
 import ai.neargo.shop.member.dto.MemberVOs.GradeRuleVO;
 import ai.neargo.shop.member.dto.MemberVOs.GradeThreshold;
 import ai.neargo.shop.member.entity.MbrLevelRule.Basis;
+import ai.neargo.shop.spi.member.MemberQueryPort.GradeDiscount;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +15,9 @@ public interface MemberGradeService {
 
     /** 当前生效的规则；没发布过或已停用为空 */
     Optional<GradeRuleVO> active(String tenantNo, String entityNo);
+
+    /** 当前规则里这一级打几折；没有规则、没有这一级、这一级不打折都是空 */
+    Optional<GradeDiscount> discount(String tenantNo, String entityNo, String gradeCode);
 
     /**
      * 发布一整份规则，立即生效并给全部会员重新定级。

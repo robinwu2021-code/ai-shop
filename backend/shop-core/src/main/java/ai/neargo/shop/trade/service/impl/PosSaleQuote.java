@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -51,7 +52,7 @@ final class PosSaleQuote {
             afterActivity[i] = lines.get(i).getAmount() - activityTotals[i] - lines.get(i).getPaidShareMinor();
         }
         long[] coupons = within(afterActivity, totals(used, lines.size(), false), step);
-        int couponStep = (int) used.stream().filter(u -> u.kind().activity()).count();
+        int couponStep = (int) used.stream().filter(u -> u.kind().beforeCoupon()).count();
         String[] quoteLineNos = new String[lines.size()];
         for (int i = 0; i < lines.size(); i++) {
             String sourceLineNo = BizKey.next("OL");
@@ -78,12 +79,13 @@ final class PosSaleQuote {
         }
         for (int n = 0; n < used.size(); n++) {
             var activity = used.get(n);
-            if (!activity.kind().activity()) continue;
+            if (!activity.kind().beforeCoupon()) continue;
+            boolean memberPrice = activity.kind() == OrderBenefitPort.Kind.MEMBER_PRICE;
             for (int i = 0; i < quoteLineNos.length; i++) {
                 long off = activity.lineMinor().get(i);
                 if (off == 0) continue;
                 facts.insertAllocation(new Allocation(tenant, BizKey.next("QA"), quoteNo, quoteLineNos[i], orderNo, subNo,
-                        Kind.ACTIVITY, Status.APPLIED, n, activity.useNo(), activity.benefitNo(),
+                        memberPrice ? Kind.MEMBER_PRICE : Kind.ACTIVITY, memberPrice ? null : Status.APPLIED, n, activity.useNo(), activity.benefitNo(),
                         ruleVersion(activity.versionNo()), activity.versionNo(), activity.basisMinor().get(i), off,
                         order.getCurrency(), order.getUserNo()));
             }
@@ -91,15 +93,15 @@ final class PosSaleQuote {
         requireLinked(facts.linkQuote(tenant, subNo, orderNo, quoteNo));
     }
 
-    /** 每行被活动减掉多少 */
+    /** 每行被活动与会员价减掉多少 */
     static long[] activityTotals(List<Occupied> used, int lines) {
         return totals(used, lines, true);
     }
 
-    private static long[] totals(List<Occupied> used, int lines, boolean activity) {
+    private static long[] totals(List<Occupied> used, int lines, boolean beforeCoupon) {
         long[] out = new long[lines];
         for (var item : used) {
-            if (item.kind().activity() != activity) continue;
+            if (item.kind().beforeCoupon() != beforeCoupon) continue;
             for (int i = 0; i < lines; i++) out[i] += item.lineMinor().get(i);
         }
         return out;

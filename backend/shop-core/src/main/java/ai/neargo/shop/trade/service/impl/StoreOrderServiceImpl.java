@@ -614,17 +614,23 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         // 券只能随服务端报价来：有金额就得有券号、有买家，反过来也一样
         if ((couponMinor != 0) != (quoted != null && quoted.couponNo() != null) || couponMinor != 0 && sub.getUserNo() == null)
             throw BizException.of(ErrorCode.BAD_REQUEST);
+        // 会员价也只能随报价来，金额要与报价里的一样
+        var memberPrice = quoted == null ? null : quoted.memberPrice();
+        long memberMinor = cmd.adjustments().stream().filter(a -> ADJUSTMENT_MEMBER_PRICE.equals(a.kind()))
+                .mapToLong(a -> Math.negateExact(a.amountMinor())).sum();
+        if (memberMinor != (memberPrice == null ? 0 : memberPrice.amountMinor())) throw BizException.of(ErrorCode.BAD_REQUEST);
         var picks = new ArrayList<OrderBenefitPort.Pick>();
         for (var activity : selected) picks.add(OrderBenefitPort.Pick.activity(activity.activityNo(),
                 Math.negateExact(activity.amountMinor()),
                 quoted == null ? null : quoted.itemLines().get(activity.activityNo())));
+        if (memberPrice != null) picks.add(OrderBenefitPort.Pick.memberPrice(memberPrice));
         if (couponMinor != 0) picks.add(OrderBenefitPort.Pick.coupon(quoted.couponNo(), couponMinor));
         long cashStep = cashSteps.of(cmd.currency());
         var used = picks.isEmpty() ? List.<OrderBenefitPort.Occupied>of() : benefits.occupy(subNo.value(),
                 new OrderBenefitPort.Cart(TENANT, scope.entityNo(), scope.storeNo(), sub.getUserNo(), cmd.currency(),
                         plan.lines().stream().map(l -> new OrderBenefitPort.Line(l.getGoodsNo(), l.getCategoryNo(),
                                 l.getQty(), l.getAmount())).toList()), picks);
-        if (!selected.isEmpty()) {
+        if (used.stream().anyMatch(u -> u.kind().beforeCoupon())) {
             long[] activityTotals = PosSaleQuote.activityTotals(used, plan.lines().size());
             long[] remaining = new long[plan.lines().size()];
             for (int i=0;i<remaining.length;i++) remaining[i]=plan.lines().get(i).getAmount()-activityTotals[i];

@@ -162,7 +162,7 @@ class StoreSalePlacementTest {
         var restrictions = mock(SaleRestrictionPort.class);
         var records = mock(OfflineRecordService.class, Answers.RETURNS_DEEP_STUBS);
         var json = JsonMapper.builder().build();
-        var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS);
+        var benefits = new OrderBenefitPortImpl(activities, coupons, STEPS, mock(ai.neargo.shop.spi.member.MemberQueryPort.class));
         orders = new StoreOrderServiceImpl(mock(OrderMapper.class), db.orders, db.items, mock(InvoiceDataFillMapper.class),
                 goods, mock(GoodsPricingPolicyPort.class), ownership, numbers, none(), db.tx,
                 mock(StoreOrderSettlementService.class));

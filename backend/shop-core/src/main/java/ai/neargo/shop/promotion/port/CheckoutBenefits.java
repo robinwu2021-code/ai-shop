@@ -5,6 +5,7 @@ import static ai.neargo.shop.promotion.port.OrderBenefitPortImpl.couponShares;
 import static ai.neargo.shop.promotion.port.OrderBenefitPortImpl.fits;
 import static ai.neargo.shop.promotion.port.OrderBenefitPortImpl.subtract;
 import static ai.neargo.shop.promotion.port.OrderBenefitPortImpl.unavailable;
+import static ai.neargo.shop.promotion.port.OrderBenefitPortImpl.unboxed;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashStepPolicy;
@@ -30,6 +31,7 @@ import ai.neargo.shop.spi.marketing.OrderBenefitPort.Suggestion;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort.OnlineOffer;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Shopper;
+import ai.neargo.shop.spi.member.MemberQueryPort;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -37,6 +39,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * 线上一次提交的优惠怎么排（TDD-试算与报价统一 §6.8）。先后与取舍同 {@link OrderBenefitPortImpl}；不同的是渠道的几个参数：
@@ -49,21 +52,63 @@ final class CheckoutBenefits {
     private final PosActivityPort activities;
     private final CouponPort coupons;
     private final CashSteps cashSteps;
+    private final MemberQueryPort members;
 
-    CheckoutBenefits(PosActivityPort activities, CouponPort coupons, CashSteps cashSteps) {
+    CheckoutBenefits(PosActivityPort activities, CouponPort coupons, CashSteps cashSteps, MemberQueryPort members) {
         this.activities = activities;
         this.coupons = coupons;
         this.cashSteps = cashSteps;
+        this.members = members;
     }
 
     // ------------------------------------------------------------------ 试算
 
     CheckoutResult evaluate(Checkout checkout) {
-        var stores = checkout.stores().stream().map(s -> new Store(s, checkout.platformFunded())).toList();
-        stores.forEach(Store::evaluate);
-        var suggestion = checkout.listOptions() ? suggest(checkout, stores) : null;
-        var coupon = checkout.couponNo() == null || checkout.couponNo().isBlank() ? null : coupon(checkout, stores);
-        return new CheckoutResult(stores.stream().map(Store::result).toList(), coupon, suggestion);
+        var plain = checkout.stores().stream().map(s -> new Store(s, checkout.platformFunded(), null)).toList();
+        plain.forEach(Store::evaluate);
+        var ways = withMemberPrice(checkout, plain);
+        Priced best = null;
+        for (var stores : ways) {
+            var priced = stores == plain ? price(checkout, stores)
+                    : OrderBenefitPortImpl.unlessUnusable(() -> price(checkout, stores));
+            if (priced != null && (best == null || priced.due() < best.due())) best = priced;
+        }
+        // 可选的整单活动按不带会员价列：选了哪个，都会再比一次带不带
+        var used = best;
+        return new CheckoutResult(IntStream.range(0, plain.size()).mapToObj(i -> used.stores().get(i).result(
+                used.couponMinor()[i], plain.get(i).options)).toList(), used.coupon(),
+                checkout.listOptions() ? suggest(checkout, ways) : null);
+    }
+
+    /**
+     * 会员价怎么用（§6.10）：都不用、每家店各取便宜的、每家店都用。第一种在最前，一样便宜就不带会员价。
+     * 只有一家店有会员价时就是带与不带两种；几家店一起用券时，券的门槛可能让另外两种更省。
+     */
+    private List<List<Store>> withMemberPrice(Checkout checkout, List<Store> plain) {
+        var all = plain.stream().map(p -> {
+            var offer = MemberPriceOffer.of(members, p.cart, i -> !p.asked.settled().contains(i), p.step);
+            if (offer == null) return p;
+            var store = new Store(p.asked, checkout.platformFunded(), offer);
+            return OrderBenefitPortImpl.unlessUnusable(() -> {
+                store.evaluate();
+                return store;
+            }) == null ? p : store;
+        }).toList();
+        if (all.equals(plain)) return List.of(plain);
+        var cheapest = IntStream.range(0, plain.size())
+                .mapToObj(i -> all.get(i).due() < plain.get(i).due() ? all.get(i) : plain.get(i)).toList();
+        return Stream.of(plain, cheapest, all).distinct().toList();
+    }
+
+    /** 一种算法的结果 @param couponMinor 券减在每家店的每一行 */
+    private record Priced(List<Store> stores, CouponResult coupon, long[][] couponMinor, long due) {}
+
+    private Priced price(Checkout checkout, List<Store> stores) {
+        long[][] couponMinor = stores.stream().map(s -> new long[s.left.length]).toArray(long[][]::new);
+        var coupon = checkout.couponNo() == null || checkout.couponNo().isBlank() ? null
+                : coupon(checkout, stores, couponMinor);
+        return new Priced(stores, coupon, couponMinor, stores.stream().mapToLong(Store::due).sum()
+                - (coupon == null ? 0 : coupon.amountMinor()));
     }
 
     /** 一家店：先按行挑单品优惠，再在没减过的行上挑整单活动 */
@@ -71,6 +116,8 @@ final class CheckoutBenefits {
         final Cart cart;
         final StoreCart asked;
         final boolean platformFunded;
+        /** 不带会员价为空 */
+        final MemberPriceOffer member;
         final long step;
         final long[] left;
         final long[] off;
@@ -79,16 +126,15 @@ final class CheckoutBenefits {
         /** 单品优惠减了多少，换哪个整单活动都有 */
         long itemMinor;
         long orderMinor;
-        long[] couponMinor;
 
-        Store(StoreCart asked, boolean platformFunded) {
+        Store(StoreCart asked, boolean platformFunded, MemberPriceOffer member) {
+            this.member = member;
             this.asked = asked;
             this.cart = asked.cart();
             this.platformFunded = platformFunded;
             step = cashSteps.of(cart.currency());
             left = cart.lines().stream().mapToLong(l -> l.amountMinor()).toArray();
             off = new long[left.length];
-            couponMinor = new long[left.length];
         }
 
         void evaluate() {
@@ -107,7 +153,7 @@ final class CheckoutBenefits {
         }
 
         /**
-         * 一行至多一项：几个限时特价、几个买赠里取这一行上最值的那个；一样值，特价先于买赠、先遇到的先。
+         * 一行至多一项：几个限时特价、几个买赠里取这一行上最值的那个；一样值，特价先于买赠、先遇到的先，会员价在最后。
          *
          * @return 有行被单品优惠用掉了
          */
@@ -121,13 +167,25 @@ final class CheckoutBenefits {
                     if (worth > (winner[i] == null ? 0 : winner[i].offer().weights()[i])) winner[i] = offer;
                 }
             }
+            boolean[] discounted = new boolean[left.length];
+            for (int i = 0; member != null && i < left.length; i++) {
+                discounted[i] = member.off()[i] > (winner[i] == null ? 0 : winner[i].offer().weights()[i]);
+                if (discounted[i]) winner[i] = null;
+            }
             for (var offer : items) {
                 var lines = IntStream.range(0, left.length).filter(i -> winner[i] == offer).boxed().toList();
                 if (lines.isEmpty()) continue;
                 lines.forEach(i -> taken[i] = true);
                 grant(offer, lines, lines.stream().mapToLong(i -> offer.offer().weights()[i]).sum());
             }
-            return Arrays.stream(winner).anyMatch(Objects::nonNull);
+            var price = member == null ? null : member.applied(i -> discounted[i]);
+            if (price != null) {
+                subtract(unboxed(price.lineMinor()), off, left);
+                var lines = IntStream.range(0, left.length).filter(i -> discounted[i]).boxed().toList();
+                lines.forEach(i -> taken[i] = true);
+                granted.add(new Granted(price, 0, null, lines, List.of()));
+            }
+            return price != null || Arrays.stream(winner).anyMatch(Objects::nonNull);
         }
 
         private OnlineOffer chosen() {
@@ -168,7 +226,7 @@ final class CheckoutBenefits {
             return Arrays.stream(left).sum();
         }
 
-        StoreResult result() {
+        StoreResult result(long[] couponMinor, List<OnlineOffer> options) {
             return new StoreResult(List.copyOf(granted), boxed(couponMinor), options.stream().map(o -> new Option(
                     o.offer().activityNo(), o.offer().name(), o.offer().amountMinor())).toList());
         }
@@ -191,7 +249,7 @@ final class CheckoutBenefits {
     // ------------------------------------------------------------------ 券
 
     /** 券能减多少，先按各店剩下要付的摊到店，再摊到行；落在每一家的步长上。减 0 就是用不上，与柜台一样 */
-    private CouponResult coupon(Checkout checkout, List<Store> stores) {
+    private CouponResult coupon(Checkout checkout, List<Store> stores, long[][] couponMinor) {
         var dues = stores.stream().map(Store::due).toList();
         var allocation = allocate(checkout, checkout.couponNo(), stores, dues);
         long step = stores.stream().mapToLong(s -> s.step).max().orElse(1);
@@ -206,8 +264,7 @@ final class CheckoutBenefits {
         if (total <= 0 || total > Arrays.stream(amounts).sum()) throw BizException.of(ErrorCode.COUPON_NOT_APPLICABLE);
         long[] shares = ProportionalShares.allocate(total, amounts, step);
         for (int i = 0; i < shares.length; i++) {
-            var store = stores.get(i);
-            if (shares[i] > 0) store.couponMinor = couponShares(shares[i], amounts[i], store.left, step);
+            if (shares[i] > 0) couponMinor[i] = couponShares(shares[i], amounts[i], stores.get(i).left, step);
         }
         return new CouponResult(checkout.couponNo(), allocation.title(),
                 allocation.byMerchant() ? Funder.MERCHANT : Funder.PLATFORM, total);
@@ -224,12 +281,24 @@ final class CheckoutBenefits {
     /**
      * 活动与券一起枚举：参加满减后金额可能掉到券的门槛以下，只用券反而更省。单品优惠每种组合都有。
      * 一样省的取先遇到的：每家店减得多的在前、不参加在最后，券不用在最前，改动最少的先。
+     *
+     * @param ways 会员价的几种用法，第一种是都不用；提交时会自己取便宜的，所以这里取最省的那种
      */
-    private Suggestion suggest(Checkout checkout, List<Store> stores) {
+    private Suggestion suggest(Checkout checkout, List<List<Store>> ways) {
+        var plain = ways.getFirst();
         var held = new ArrayList<String>();
         held.add(null);
         if (checkout.userNo() != null) held.addAll(coupons.heldUsable(checkout.userNo()));
-        if (held.size() == 1 && stores.stream().allMatch(s -> s.options.isEmpty())) return null;
+        if (held.size() == 1 && plain.stream().allMatch(s -> s.options.isEmpty())) return null;
+        Suggestion best = null;
+        for (var stores : ways) {
+            var found = suggest(checkout, stores, held, plain);
+            if (best == null || found.discountMinor() > best.discountMinor()) best = found;
+        }
+        return best;
+    }
+
+    private Suggestion suggest(Checkout checkout, List<Store> stores, List<String> held, List<Store> plain) {
         long step = stores.stream().mapToLong(s -> s.step).max().orElse(1);
         long items = stores.stream().mapToLong(s -> s.itemMinor).sum();
         long best = -1;
@@ -250,7 +319,7 @@ final class CheckoutBenefits {
         var chosen = new ArrayList<String>();
         for (int i = 0; i < stores.size(); i++) {
             var offer = bestOffers.get(i);
-            chosen.add(stores.get(i).options.isEmpty() ? null
+            chosen.add(plain.get(i).options.isEmpty() ? null
                     : offer == null ? CampaignPort.CHOICE_NONE : offer.offer().activityNo());
         }
         return new Suggestion(chosen, bestCoupon, items + best);
@@ -297,8 +366,15 @@ final class CheckoutBenefits {
         var out = new ArrayList<List<Occupied>>();
         for (int s = 0; s < result.stores().size(); s++) {
             var granted = result.stores().get(s).granted();
-            for (int i = 0; i < granted.size(); i++) wanted.add(new Wanted(s, i, granted.get(i)));
             out.add(new ArrayList<>(java.util.Collections.nCopies(granted.size(), (Occupied) null)));
+            for (int i = 0; i < granted.size(); i++) {
+                var applied = granted.get(i).applied();
+                // 会员价没有名额，不用占
+                if (applied.kind() != Kind.MEMBER_PRICE) wanted.add(new Wanted(s, i, granted.get(i)));
+                else out.get(s).set(i, new Occupied(applied.kind(), applied.benefitNo(), null, applied.versionNo(),
+                        checkout.stores().get(s).cart().lines().stream().map(l -> l.amountMinor()).toList(),
+                        applied.lineMinor()));
+            }
         }
         // 按活动号、再按门店排：几张单同时占时加锁次序一致
         wanted.sort(Comparator.comparing((Wanted w) -> w.granted().applied().benefitNo())
