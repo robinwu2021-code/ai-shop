@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
 import ai.neargo.shop.food.service.DiningSessionService;
@@ -85,7 +86,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.service.CatalogService;
 import ai.neargo.shop.food.service.impl.CheckCartServiceImpl;
-import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort.StoreCard;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;

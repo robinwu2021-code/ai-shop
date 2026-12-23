@@ -1,4 +1,4 @@
-package ai.neargo.shop.food.service.impl;
+package ai.neargo.shop.food.service.support;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BaseEntity;
@@ -31,8 +31,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
-import ai.neargo.shop.food.service.support.CheckSettlementState;
-import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -88,7 +86,7 @@ import java.util.stream.Collectors;
  * <p>任何一步中断，轮询（{@code DiningTransactionRecoveryServiceImpl}）按结帐单接着做，不会建第二张门店订单。
  */
 public class DiningPostpayCheckout {
-    static final String QUOTE_PREFIX = "CHECK:";
+    public static final String QUOTE_PREFIX = "CHECK:";
     /** 还在下单、受理中的批次：结帐前要等它落定，否则这桌的帐不全 */
     private static final Set<String> BATCH_PENDING =
             Set.of("PREPARED", "PLACING", "UNKNOWN", "BOUND", "CANCEL_PENDING");
@@ -129,7 +127,7 @@ public class DiningPostpayCheckout {
     private record Dish(String foodLineNo, IndustryStoreOrderPort.Line line) { }
 
     /** 一个后付批次：核心根、核心子单、冻结时的应收 */
-    record Part(String batchNo, String rootNo, String subOrderNo, long dueMinor, long sourceVersion) { }
+    public record Part(String batchNo, String rootNo, String subOrderNo, long dueMinor, long sourceVersion) { }
 
     private final OrderBatchMapper batches;
     private final OrderLineMapper lines;
@@ -181,7 +179,7 @@ public class DiningPostpayCheckout {
     }
 
     /** 结帐单是不是后付一桌结帐（原有的先付结帐单 quote_ref 是核心报价号） */
-    static boolean owns(FnbSettlement source) {
+    public static boolean owns(FnbSettlement source) {
         return source.getQuoteRef() != null && source.getQuoteRef().startsWith(QUOTE_PREFIX);
     }
 
@@ -353,14 +351,14 @@ public class DiningPostpayCheckout {
      *
      * @param facts 读的时候各批次、退菜的状态摘要；锁住帐单后用 {@link #facts} 再比一次，变了就要重来
      */
-    record Outstanding(String facts, long owedMinor, String currency) { }
+    public record Outstanding(String facts, long owedMinor, String currency) { }
 
     /**
      * 还有多少钱没收（TDD-餐饮关台放台作废与改人数 §2），口径与结帐冻结一致：只算现在归这张帐单的菜，移走的不算
      * （TDD-餐饮拆菜移批后的结帐）。要读零售的应收，只能在事务外调。
      * 说不清的一律拒绝：有批次没落定、有先付批次、已经收过钱、有没取消的结帐单；退菜没批完单独报。
      */
-    Outstanding outstanding(String entity, String store, String actor, String checkNo) {
+    public Outstanding outstanding(String entity, String store, String actor, String checkNo) {
         outside();
         var source = sql(() -> source(entity, store, checkNo));
         if (sql(() -> source.returns().stream().anyMatch(r -> !RETURN_DONE.contains(String.valueOf(r.getStatus()))
@@ -403,7 +401,7 @@ public class DiningPostpayCheckout {
     }
 
     /** 现在的批次、退菜状态摘要；只读餐饮自己的表，可以在锁住帐单的事务里调。 */
-    String facts(String entity, String store, String checkNo) {
+    public String facts(String entity, String store, String checkNo) {
         return sql(() -> source(entity, store, checkNo)).facts();
     }
 
@@ -719,7 +717,7 @@ public class DiningPostpayCheckout {
     }
 
     /** 店员看的待收帐单：每批归这桌的应收。没有零售订单的批次拒绝。 */
-    List<OwnedBatch> ownedBatches(String entity, String store, String actor, String checkNo) {
+    public List<OwnedBatch> ownedBatches(String entity, String store, String actor, String checkNo) {
         outside();
         var result = new ArrayList<OwnedBatch>();
         for (var root : sql(() -> accepted(entity, store, checkNo))) {
@@ -735,7 +733,7 @@ public class DiningPostpayCheckout {
         return result;
     }
 
-    record OwnedBatch(String batchNo, IndustryOrderPort.Result order, long dueMinor) { }
+    public record OwnedBatch(String batchNo, IndustryOrderPort.Result order, long dueMinor) { }
 
     /** 一批的菜：核心分摊（有退菜时用退后的）按来源行合并，品项取下单时的 SKU；全退的行不列 */
     private List<Dish> lines(FnbOrderBatch batch, IndustryOrderPort.Result actual) {

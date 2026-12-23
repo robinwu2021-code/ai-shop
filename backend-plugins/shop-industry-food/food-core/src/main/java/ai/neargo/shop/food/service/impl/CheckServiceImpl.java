@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.common.BaseEntity;
