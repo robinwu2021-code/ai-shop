@@ -124,4 +124,7 @@ public class OrdPriceQuoteAllocation extends BaseEntity {
 
     /** 承担这笔优惠的主体；跨主体时清分直接取 */
     private String bearerEntityNo;
+
+    /** 下单时的优惠名称快照：活动名、券名、等级名，活动改名不跟着变；人工优惠为空，原因在 reason */
+    private String benefitName;
 }

@@ -650,8 +650,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     .setSql("version=version+1")) != 1) throw BizException.of(ErrorCode.CHECKOUT_QUOTE_STALE);
         }
         if (cmd.activityFactsVersion() != null) {
-            PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(), used, quoted,
-                    cashStep);
+            PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(), used,
+                    cmd.adjustments(), quoted, cashStep);
         }
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
