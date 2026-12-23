@@ -525,9 +525,8 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(DiningTenderService.class)
-    DiningTenderService diningTenderService(OrderBatchMapper batches, CoreOrderBindingMapper bindings,
-            ObjectProvider<IndustryOrderPort> orders) {
-        return new DiningTenderServiceImpl(batches, bindings, orders::getIfUnique);
+    DiningTenderService diningTenderService(DiningPostpayCheckout postpay) {
+        return new DiningTenderServiceImpl(postpay);
     }
 
     @Bean

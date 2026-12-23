@@ -299,6 +299,24 @@ public final class FoodMappers {
                 @Param("store") String store,
                 @Param("check") String check);
 
+        /**
+         * 这张帐单现在拥有的菜：行归属 → 整批归属 → 下单时的帐单。先按索引取碰过这张帐单的批次，不扫整店历史。还没有菜的批次也回一行，菜号为空。
+         */
+        @Select("SELECT b.batch_no,l.food_line_no FROM (SELECT batch_no FROM fnb_order_batch WHERE"
+                +" entity_no=#{entity} AND check_no=#{check} UNION SELECT batch_no FROM fnb_check_batch_membership"
+                +" WHERE entity_no=#{entity} AND check_no=#{check} UNION SELECT batch_no FROM"
+                +" fnb_check_line_membership WHERE entity_no=#{entity} AND store_no=#{store} AND check_no=#{check}) c"
+                +" JOIN fnb_order_batch b ON b.batch_no=c.batch_no LEFT JOIN fnb_order_line l ON"
+                +" l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
+                +" LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=b.entity_no AND lm.deleted=0"
+                +" AND lm.active_line_no=l.food_line_no"
+                +" LEFT JOIN fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND bm.batch_no=b.batch_no"
+                +" AND bm.deleted=0 AND bm.detached_at IS NULL"
+                +" WHERE b.tenant_no='MAIN' AND b.deleted=0 AND b.entity_no=#{entity} AND b.store_no=#{store}"
+                +" AND COALESCE(lm.check_no,bm.check_no,b.check_no)=#{check} ORDER BY b.id,l.id")
+        List<OwnedLine> owned(@Param("entity") String entity,@Param("store") String store,@Param("check") String check);
+        record OwnedLine(String batchNo,String foodLineNo) { }
+
         @Select(
                 "SELECT membership_no AS membershipNo,check_no AS checkNo,batch_no AS"
                         + " batchNo,version,attached_at AS attachedAt,operation_no AS operationNo FROM"

@@ -17,6 +17,7 @@ import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbReturn;
+import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
@@ -55,8 +56,10 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,6 +67,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * 订单改造 V2：餐饮后付一桌结帐。
@@ -145,11 +149,13 @@ public class DiningPostpayCheckout {
     private OutboxPublisher events;
     private UnbilledBatchReceivable unbilled;
     private ReturnMapper returns;
+    private ReturnItemMapper returnItems;
 
     /** 装上后，没有零售订单的后付堂食批次也能结帐（应收从批次行算，扣已核准的退菜）。不装时遇到这种批次就拒绝。 */
     public DiningPostpayCheckout withReturns(OrderComponentMapper components, ReturnMapper returns,
             ReturnItemMapper returnItems) {
         this.returns = returns;
+        this.returnItems = returnItems;
         this.unbilled = new UnbilledBatchReceivable(lines, components, returns, returnItems, json);
         return this;
     }
@@ -350,15 +356,15 @@ public class DiningPostpayCheckout {
     record Outstanding(String facts, long owedMinor, String currency) { }
 
     /**
-     * 还有多少钱没收（TDD-餐饮关台放台作废与改人数 §2），口径与结帐冻结一致。批次取原来下在这张帐单上的，加上现在归它的
-     * （拆菜、移批进来的），两边都算，宁可多挡。要读零售的应收，只能在事务外调。
+     * 还有多少钱没收（TDD-餐饮关台放台作废与改人数 §2），口径与结帐冻结一致：只算现在归这张帐单的菜，移走的不算
+     * （TDD-餐饮拆菜移批后的结帐）。要读零售的应收，只能在事务外调。
      * 说不清的一律拒绝：有批次没落定、有先付批次、已经收过钱、有没取消的结帐单；退菜没批完单独报。
      */
     Outstanding outstanding(String entity, String store, String actor, String checkNo) {
         outside();
         var source = sql(() -> source(entity, store, checkNo));
-        if (source.returns().stream().anyMatch(r -> !RETURN_DONE.contains(String.valueOf(r.getStatus()))))
-            throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
+        if (sql(() -> source.returns().stream().anyMatch(r -> !RETURN_DONE.contains(String.valueOf(r.getStatus()))
+                && touches(r, source.owned())))) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
         if (sql(() -> settled(entity, checkNo))) throw conflict();
         var live = source.batches().stream()
                 .filter(b -> !Set.of("CANCELLED", "FAILED").contains(String.valueOf(b.getStatus()))).toList();
@@ -366,14 +372,15 @@ public class DiningPostpayCheckout {
             throw conflict();
         long owed = 0;
         String currency = null;
-        for (var root : sql(() -> bound(entity, live))) {
+        for (var root : sql(() -> bound(entity, live, source.owned()))) {
             long amount;
             String unit;
             if (root.binding() == null) {
                 if (unbilled == null) throw conflict();
                 var own = sql(() -> unbilled.read(root.batch()));
-                if (own.returnsPending()) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
-                amount = own.effectiveMinor();
+                if (root.whole() && own.returnsPending()) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
+                amount = own.lines().stream().filter(l -> root.owns(l.foodLineNo()))
+                        .mapToLong(UnbilledBatchReceivable.Line::effectiveMinor).reduce(0, Math::addExact);
                 unit = own.currency();
             } else {
                 var actual = roots().getForStore(new Scope("MAIN", entity, store), actor,
@@ -382,7 +389,7 @@ public class DiningPostpayCheckout {
                         || !root.binding().getPaymentRootNo().equals(actual.orderNo())
                         || !root.binding().getStoreOrderNo().equals(actual.subOrderNo())) throw conflict();
                 if ("CANCELLED".equals(actual.status())) continue;
-                amount = receivable(actual);
+                amount = share(root, actual).dueMinor();
                 unit = actual.currency();
                 // 单独付清过：收过钱的帐单不能当没发生
                 if ("PAID".equals(actual.status()) && amount > 0) throw conflict();
@@ -400,10 +407,12 @@ public class DiningPostpayCheckout {
         return sql(() -> source(entity, store, checkNo)).facts();
     }
 
-    private record Source(List<FnbOrderBatch> batches, List<FnbReturn> returns) {
+    /** @param owned 每批里归这张帐单的菜 */
+    private record Source(List<FnbOrderBatch> batches, List<FnbReturn> returns, Map<String, Set<String>> owned) {
         String facts() {
             var all = new ArrayList<String>();
             batches.forEach(b -> all.add("B:" + b.getBatchNo() + ":" + b.getStatus()));
+            owned.forEach((batch, dishes) -> dishes.forEach(line -> all.add("L:" + batch + ":" + line)));
             returns.forEach(r -> all.add("R:" + r.getReturnNo() + ":" + r.getStatus()));
             return PricingSnapshotHash.of(all.stream().sorted().toList());
         }
@@ -411,19 +420,36 @@ public class DiningPostpayCheckout {
 
     private Source source(String entity, String store, String checkNo) {
         if (returns == null) throw conflict();
-        var current = checkRows.currentBatchNos(entity, store, checkNo);
+        var owned = owned(entity, store, checkNo);
+        if (owned.isEmpty()) return new Source(List.of(), List.of(), owned);
         var found = batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
                 .eq(FnbOrderBatch::getTenantNo, "MAIN")
                 .eq(FnbOrderBatch::getEntityNo, entity)
                 .eq(FnbOrderBatch::getStoreNo, store)
-                .and(w -> w.eq(FnbOrderBatch::getCheckNo, checkNo)
-                        .or(!current.isEmpty(), o -> o.in(FnbOrderBatch::getBatchNo, current))));
-        var numbers = found.stream().map(FnbOrderBatch::getBatchNo).toList();
+                .in(FnbOrderBatch::getBatchNo, owned.keySet()));
         return new Source(found, returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
                 .eq(FnbReturn::getTenantNo, "MAIN")
                 .eq(FnbReturn::getEntityNo, entity)
-                .and(w -> w.eq(FnbReturn::getCheckNo, checkNo)
-                        .or(!numbers.isEmpty(), o -> o.in(FnbReturn::getBatchNo, numbers)))));
+                .in(FnbReturn::getBatchNo, owned.keySet())), owned);
+    }
+
+    /** 这张帐单现在有哪些批次、每批里的哪些菜；批次还没有菜时是空集合。 */
+    private Map<String, Set<String>> owned(String entity, String store, String checkNo) {
+        var result = new LinkedHashMap<String, Set<String>>();
+        for (var row : checkRows.owned(entity, store, checkNo)) {
+            var dishes = result.computeIfAbsent(row.batchNo(), ignored -> new LinkedHashSet<>());
+            if (row.foodLineNo() != null) dishes.add(row.foodLineNo());
+        }
+        return result;
+    }
+
+    /** 这张退菜单退的是不是归这张帐单的菜；没有明细的说不清，算是。 */
+    private boolean touches(FnbReturn row, Map<String, Set<String>> owned) {
+        var items = returnItems.selectList(Wrappers.<FnbReturnItem>lambdaQuery()
+                .eq(FnbReturnItem::getEntityNo, row.getEntityNo())
+                .eq(FnbReturnItem::getReturnNo, row.getReturnNo()));
+        var mine = owned.getOrDefault(row.getBatchNo(), Set.of());
+        return items.isEmpty() || items.stream().anyMatch(i -> mine.contains(i.getFoodLineNo()));
     }
 
     /** 这张帐单有没有没取消的结帐单（进行中的、已经付清的）。 */
@@ -459,12 +485,15 @@ public class DiningPostpayCheckout {
             if (pendingBatches(entity, checkNo) != 0) throw conflict();
             var roots = accepted(entity, store, checkNo);
             // 预点单已经是结帐中，不会再有新的退菜申请进来，这里查一次就够
-            if (returns != null && !roots.isEmpty() && returns.selectCount(Wrappers.<FnbReturn>lambdaQuery()
-                    .eq(FnbReturn::getTenantNo, "MAIN")
-                    .eq(FnbReturn::getEntityNo, entity)
-                    .in(FnbReturn::getBatchNo, batchNos(roots))
-                    .in(FnbReturn::getStatus, FnbReturn.UNSETTLED)) != 0)
-                throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
+            if (returns != null && !roots.isEmpty()) {
+                var owned = owned(entity, store, checkNo);
+                if (returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                        .eq(FnbReturn::getTenantNo, "MAIN")
+                        .eq(FnbReturn::getEntityNo, entity)
+                        .in(FnbReturn::getBatchNo, batchNos(roots))
+                        .in(FnbReturn::getStatus, FnbReturn.UNSETTLED)).stream().anyMatch(r -> touches(r, owned)))
+                    throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
+            }
             return roots;
         });
         var sum = receivables(entity, store, actor, accepted, true);
@@ -497,7 +526,7 @@ public class DiningPostpayCheckout {
         var out = new ArrayList<Dish>();
         for (var root : accepted) {
             if (root.binding() == null) {
-                var own = unbilledLines(root.batch(), settling);
+                var own = unbilledLines(root, settling);
                 if (currency != null && !currency.equals(own.currency())) throw conflict();
                 currency = own.currency();
                 long receivable = own.lines().stream().mapToLong(d -> d.line().amountMinor()).sum();
@@ -517,21 +546,17 @@ public class DiningPostpayCheckout {
             // 已单独收过的批次（旧的整桌当面收款）、已取消的不再进这张单
             if ("PAID".equals(actual.status()) || "CANCELLED".equals(actual.status())) continue;
             currency = actual.currency();
-            long receivable = receivable(actual);
-            parts.add(new Part(root.batch().getBatchNo(), actual.orderNo(), actual.subOrderNo(), receivable,
+            var share = share(root, actual);
+            parts.add(new Part(root.batch().getBatchNo(), actual.orderNo(), actual.subOrderNo(), share.dueMinor(),
                     actual.sourceVersion()));
-            due = Math.addExact(due, receivable);
-            long listed = 0;
-            for (var dish : lines(root.batch(), actual)) {
-                out.add(dish);
-                listed = Math.addExact(listed, dish.line().amountMinor());
-            }
+            due = Math.addExact(due, share.dueMinor());
+            out.addAll(share.dishes());
             // 行合计与应收的差：多出的是批次级费用（服务费等），少的是批次级优惠，统一记整单优惠
-            if (receivable > listed) {
+            if (share.diffMinor() > 0) {
                 out.add(new Dish("", new IndustryStoreOrderPort.Line(root.batch().getBatchNo(), null, "其他费用", 1,
-                        receivable - listed)));
-                fee = Math.addExact(fee, receivable - listed);
-            } else discount = Math.addExact(discount, listed - receivable);
+                        share.diffMinor())));
+                fee = Math.addExact(fee, share.diffMinor());
+            } else discount = Math.addExact(discount, -share.diffMinor());
         }
         return new Receivables(currency, due, discount, fee, parts, out);
     }
@@ -552,12 +577,14 @@ public class DiningPostpayCheckout {
         // 单独付清、取消的批次不在结帐里，这里也不列
         var counted = sum.parts().stream().map(Part::batchNo).toList();
         var shown = accepted.stream().map(Root::batch).filter(b -> counted.contains(b.getBatchNo())).toList();
+        var mine = accepted.stream().collect(Collectors.toMap(root -> root.batch().getBatchNo(), root -> root));
         var rows = shown.isEmpty() ? List.<FnbOrderLine>of() : sql(() -> lines.selectList(
                 Wrappers.<FnbOrderLine>lambdaQuery()
                         .eq(FnbOrderLine::getTenantNo, "MAIN")
                         .eq(FnbOrderLine::getEntityNo, entity)
                         .in(FnbOrderLine::getBatchNo, counted)
-                        .orderByAsc(FnbOrderLine::getId)));
+                        .orderByAsc(FnbOrderLine::getId))).stream()
+                .filter(l -> mine.get(l.getBatchNo()).owns(l.getFoodLineNo())).toList();
         var names = titles.apply(rows.stream().map(FnbOrderLine::getGoodsNo).filter(Objects::nonNull).distinct()
                 .toList());
         var amounts = new HashMap<String, Long>();
@@ -611,6 +638,73 @@ public class DiningPostpayCheckout {
                 .orderByDesc(FnbSettlement::getId)
                 .last("LIMIT 1"));
     }
+
+    /** 一批里归这桌的部分：应收 = 各行金额 + 批次级差额（费用为正，优惠为负）。 */
+    private record Share(long dueMinor, long diffMinor, List<Dish> dishes) { }
+
+    /**
+     * 整批都归这桌就用这批的应收；只有一部分时取这几道菜的金额，批次级差额按退后金额分摊。分摊只看这一批自己的行，
+     * 与谁来算无关，所以各桌加起来等于这批的应收。
+     */
+    private Share share(Root root, IndustryOrderPort.Result actual) {
+        long receivable = receivable(actual);
+        var all = lines(root.batch(), actual);
+        if (root.whole()) {
+            long listed = all.stream().mapToLong(d -> d.line().amountMinor()).reduce(0, Math::addExact);
+            return new Share(receivable, Math.subtractExact(receivable, listed), all);
+        }
+        // 对不上菜的行没有归属，和批次级差额一起分摊
+        var dishes = all.stream().filter(d -> !d.foodLineNo().isEmpty())
+                .sorted(Comparator.comparing(Dish::foodLineNo)).toList();
+        long listed = dishes.stream().mapToLong(d -> d.line().amountMinor()).reduce(0, Math::addExact);
+        long diff = Math.subtractExact(receivable, listed);
+        // 菜都退光了还有批次级费用：没有金额可分摊，归这批第一道菜所在的桌
+        if (diff != 0 && listed == 0) {
+            long whole = root.owns(first(root.batch())) ? diff : 0;
+            return new Share(whole, whole, List.of());
+        }
+        long seen = 0, given = 0, mine = 0, own = 0;
+        for (var dish : dishes) {
+            seen = Math.addExact(seen, dish.line().amountMinor());
+            // 先乘后除，累计取整：每行分到累计数的差，最后一行正好分完
+            long upTo = diff == 0 ? 0 : BigDecimal.valueOf(diff).multiply(BigDecimal.valueOf(seen))
+                    .divide(BigDecimal.valueOf(listed), 0, RoundingMode.DOWN).longValueExact();
+            if (root.owns(dish.foodLineNo())) {
+                mine = Math.addExact(mine, upTo - given);
+                own = Math.addExact(own, dish.line().amountMinor());
+            }
+            given = upTo;
+        }
+        return new Share(Math.addExact(own, mine), mine,
+                all.stream().filter(d -> root.owns(d.foodLineNo())).toList());
+    }
+
+    private String first(FnbOrderBatch batch) {
+        return sql(() -> lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                .eq(FnbOrderLine::getTenantNo, "MAIN")
+                .eq(FnbOrderLine::getEntityNo, batch.getEntityNo())
+                .eq(FnbOrderLine::getBatchNo, batch.getBatchNo()))).stream()
+                .map(FnbOrderLine::getFoodLineNo).min(Comparator.naturalOrder()).orElseThrow();
+    }
+
+    /** 店员看的待收帐单：每批归这桌的应收。没有零售订单的批次拒绝。 */
+    List<OwnedBatch> ownedBatches(String entity, String store, String actor, String checkNo) {
+        outside();
+        var result = new ArrayList<OwnedBatch>();
+        for (var root : sql(() -> accepted(entity, store, checkNo))) {
+            if (root.binding() == null) throw conflict();
+            var actual = roots().getForStore(new Scope("MAIN", entity, store), actor,
+                    root.binding().getPaymentRootNo());
+            if (actual == null
+                    || !root.binding().getPaymentRootNo().equals(actual.orderNo())
+                    || !root.binding().getStoreOrderNo().equals(actual.subOrderNo())
+                    || actual.currency() == null) throw conflict();
+            result.add(new OwnedBatch(root.batch().getBatchNo(), actual, share(root, actual).dueMinor()));
+        }
+        return result;
+    }
+
+    record OwnedBatch(String batchNo, IndustryOrderPort.Result order, long dueMinor) { }
 
     /** 一批的菜：核心分摊（有退菜时用退后的）按来源行合并，品项取下单时的 SKU；全退的行不列 */
     private List<Dish> lines(FnbOrderBatch batch, IndustryOrderPort.Result actual) {
@@ -803,23 +897,41 @@ public class DiningPostpayCheckout {
                 new PublishOptions("FOOD_CHECK:" + checkNo, 1));
     }
 
-    private record Root(FnbOrderBatch batch, FnbCoreOrderBinding binding) { }
+    /** @param owned 这批里归这桌的菜；整批都归这桌时为空 */
+    private record Root(FnbOrderBatch batch, FnbCoreOrderBinding binding, Set<String> owned) {
+        boolean whole() {
+            return owned == null;
+        }
 
+        boolean owns(String foodLineNo) {
+            return owned == null || owned.contains(foodLineNo);
+        }
+    }
+
+    /** 有菜归这桌的已受理后付批次。 */
     private List<Root> accepted(String entity, String store, String checkNo) {
+        var owned = owned(entity, store, checkNo);
+        if (owned.isEmpty()) return List.of();
         var accepted = batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
                 .eq(FnbOrderBatch::getTenantNo, "MAIN")
                 .eq(FnbOrderBatch::getEntityNo, entity)
                 .eq(FnbOrderBatch::getStoreNo, store)
-                .eq(FnbOrderBatch::getCheckNo, checkNo)
+                .in(FnbOrderBatch::getBatchNo, owned.keySet())
                 .eq(FnbOrderBatch::getPayMode, "POSTPAY")
                 .eq(FnbOrderBatch::getStatus, "ACCEPTED")
                 .orderByAsc(FnbOrderBatch::getId));
-        return bound(entity, accepted);
+        return bound(entity, accepted, owned);
     }
 
     /** 每批对上它的零售订单；从来没有过零售订单的留空，对不清楚的拒绝。 */
-    private List<Root> bound(String entity, List<FnbOrderBatch> accepted) {
+    private List<Root> bound(String entity, List<FnbOrderBatch> accepted, Map<String, Set<String>> owned) {
         if (accepted.isEmpty()) return List.of();
+        var elsewhere = lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                .eq(FnbOrderLine::getTenantNo, "MAIN")
+                .eq(FnbOrderLine::getEntityNo, entity)
+                .in(FnbOrderLine::getBatchNo, accepted.stream().map(FnbOrderBatch::getBatchNo).toList())).stream()
+                .filter(l -> !owned.get(l.getBatchNo()).contains(l.getFoodLineNo()))
+                .map(FnbOrderLine::getBatchNo).collect(Collectors.toSet());
         var bound = bindings.selectList(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
                 .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
                 .eq(FnbCoreOrderBinding::getEntityNo, entity)
@@ -827,13 +939,14 @@ public class DiningPostpayCheckout {
                 .eq(FnbCoreOrderBinding::getStatus, "BOUND"));
         var result = new ArrayList<Root>();
         for (var batch : accepted) {
+            var part = elsewhere.contains(batch.getBatchNo()) ? owned.get(batch.getBatchNo()) : null;
             var matches = bound.stream().filter(b -> batch.getBatchNo().equals(b.getBatchNo())).toList();
             if (matches.isEmpty() && unbilled(batch)) {
-                result.add(new Root(batch, null));
+                result.add(new Root(batch, null, part));
                 continue;
             }
             if (matches.size() != 1) throw conflict();
-            result.add(new Root(batch, matches.getFirst()));
+            result.add(new Root(batch, matches.getFirst(), part));
         }
         return result;
     }
@@ -851,13 +964,15 @@ public class DiningPostpayCheckout {
     private record Unbilled(String currency, List<Dish> lines) { }
 
     /** 没有零售订单的一批：逐行应收见 {@link UnbilledBatchReceivable}；退菜还没定案的批次不能结帐，全退的行不列。 */
-    private Unbilled unbilledLines(FnbOrderBatch batch, boolean settling) {
+    private Unbilled unbilledLines(Root root, boolean settling) {
+        var batch = root.batch();
         if (unbilled == null) throw conflict();
         var read = sql(() -> unbilled.read(batch));
-        if (settling && read.returnsPending()) throw conflict();
+        // 拆开的批次：退的是不是自己的菜，前面已逐张看过
+        if (settling && root.whole() && read.returnsPending()) throw conflict();
         var result = new ArrayList<Dish>();
         for (var line : read.lines()) {
-            if (line.keptQty().signum() == 0) continue;
+            if (line.keptQty().signum() == 0 || !root.owns(line.foodLineNo())) continue;
             result.add(new Dish(line.foodLineNo(), new IndustryStoreOrderPort.Line(batch.getBatchNo(), line.skuNo(),
                     null, line.keptQty().setScale(0, RoundingMode.CEILING).intValueExact(), line.effectiveMinor())));
         }
