@@ -320,9 +320,21 @@ GN-P65	表	prd_store_catalog	对上	已实现	GS-37
 GN-P65	方法	StoreSalesCatalogService#publish	对上	已实现	GS-37
 GN-P66	表	prd_store_catalog	对上	未核	
 GN-P67	表	prd_store_catalog	对上	未核	
-GN-P68	表	prd_sales_quota	对上	未实现	GS-37
-GN-P69	表	prd_sales_quota	对上	未实现	
-GN-P70	表	prd_sales_quota	对上	未实现	GS-37
+GN-P68	接口	POST /biz/sale-restriction/pause/update	底表外，代码里有	已实现	GS-37
+GN-P68	接口	POST /biz/sale-restriction/limit/update	底表外，代码里有	已实现	GS-37
+GN-P68	接口	GET /biz/sale-restriction/list	底表外，代码里有	已实现	GS-37
+GN-P68	表	prd_sales_quota	对上	已实现	GS-37
+GN-P68	方法	SaleRestrictionService#pause	对上	已实现	GS-37
+GN-P68	方法	SaleRestrictionService#limit	对上	已实现	GS-37
+GN-P68	方法	SaleRestrictionService#list	对上	已实现	GS-37
+GN-P69	接口	POST /biz/sale-restriction/pause/cancel	底表外，代码里有	已实现	
+GN-P69	接口	POST /biz/sale-restriction/limit/cancel	底表外，代码里有	已实现	
+GN-P69	表	prd_sales_quota	对上	已实现	
+GN-P69	方法	SaleRestrictionService#resume	对上	已实现	
+GN-P69	方法	SaleRestrictionService#unlimit	对上	已实现	
+GN-P70	表	prd_sales_quota	对上	已实现	GS-37
+GN-P70	方法	SaleRestrictionBook#sell	对上	已实现	GS-37
+GN-P70	方法	SaleRestrictionBook#states	对上	已实现	GS-37
 GN-P71	接口	PUT /biz/store/{storeNo}/sell-rules	对上	已实现	GS-38
 GN-P71	表	prd_sellable_rule	对上	已实现	GS-38
 GN-P71	方法	StockSyncAppService#saveRule	对上	已实现	GS-38
@@ -457,14 +469,14 @@ GN-O06	接口	POST /biz/register/hold-releases	对上	已实现
 GN-O06	表	ord_pos_hold	对上	已实现	
 GN-O06	方法	PosHoldService#release	对上	已实现	
 GN-O07	表	ord_pos_hold	对上	已实现	
-GN-O08	接口	POST /biz/register/hold-payments	对上	已实现	GS-11
-GN-O08	表	ord_pos_hold	对上	已实现	GS-11
-GN-O08	方法	PosHoldService#pay	对上	已实现	GS-11
+GN-O08	接口	POST /biz/register/hold-payments	对上	已实现	
+GN-O08	表	ord_pos_hold	对上	已实现	
+GN-O08	方法	PosHoldService#pay	对上	已实现	
 GN-O09	表	ord_pos_hold	对上	已实现	
-GN-O173	接口	POST /biz/store-order/quote/confirm	对上	已实现	
-GN-O173	表	ord_pos_hold	对上	已实现	
-GN-O173	方法	PosHoldService#order	对上	已实现	
-GN-O173	方法	StoreOrderService#withHeldSale	对上	已实现	
+GN-O173	接口	POST /biz/store-order/quote/confirm	对上	已实现	GS-11
+GN-O173	表	ord_pos_hold	对上	已实现	GS-11
+GN-O173	方法	PosHoldService#order	对上	已实现	GS-11
+GN-O173	方法	StoreOrderService#withHeldSale	对上	已实现	GS-11
 GN-O10	接口	POST /ops/pricing-templates	对上	已实现	
 GN-O10	接口	POST /ops/pricing-templates/seed-import	对上	已实现	
 GN-O10	表	ord_pricing_template	对上	已实现	
@@ -528,11 +540,11 @@ GN-O25	表	ord_manual_price_adjustment	对上	已实现	GS-10
 GN-O25	表	ord_manual_price_policy	对上	已实现	GS-10
 GN-O25	方法	PricingManualAdjustmentService#get	对上	已实现	GS-10
 GN-O25	方法	PricingManualAdjustmentService#getPolicy	对上	已实现	GS-10
-GN-O26	接口	POST /biz/store-order/quote/create	对上	已实现	GS-09、GS-10
-GN-O26	表	ord_price_quote	对上	已实现	GS-09、GS-10
-GN-O26	表	ord_pos_hold	对上	已实现	GS-09、GS-10
-GN-O26	方法	CounterQuoteService#create	对上	已实现	GS-09、GS-10
-GN-O26	方法	PosHoldService#claimed	对上	已实现	GS-09、GS-10
+GN-O26	接口	POST /biz/store-order/quote/create	对上	已实现	GS-09、GS-10、GS-11
+GN-O26	表	ord_price_quote	对上	已实现	GS-09、GS-10、GS-11
+GN-O26	表	ord_pos_hold	对上	已实现	GS-09、GS-10、GS-11
+GN-O26	方法	CounterQuoteService#create	对上	已实现	GS-09、GS-10、GS-11
+GN-O26	方法	PosHoldService#claimed	对上	已实现	GS-09、GS-10、GS-11
 GN-O27	接口	POST /biz/store-order/quote/create	对上	已实现	
 GN-O27	表	ord_price_quote	对上	已实现	
 GN-O27	方法	CounterQuoteService#create	对上	已实现	
@@ -540,9 +552,9 @@ GN-O28	接口	GET /biz/store-order/quote/get	对上	已实现
 GN-O28	表	ord_price_quote	对上	已实现	
 GN-O28	方法	CounterQuoteService#get	对上	已实现	
 GN-O29	表	ord_price_quote	对上	已实现	
-GN-O30	接口	POST /biz/store-order/quote/confirm	对上	已实现	GS-09
-GN-O30	表	ord_price_quote	对上	已实现	GS-09
-GN-O30	方法	CounterQuoteService#createOrder	对上	已实现	GS-09
+GN-O30	接口	POST /biz/store-order/quote/confirm	对上	已实现	GS-09、GS-11
+GN-O30	表	ord_price_quote	对上	已实现	GS-09、GS-11
+GN-O30	方法	CounterQuoteService#createOrder	对上	已实现	GS-09、GS-11
 GN-O31	接口	POST /internal/trade/pricing-checkout/customer/quote	对上	部分	GS-19、GS-20
 GN-O31	接口	POST /internal/trade/pricing-checkout/staff/quote	对上	部分	GS-19、GS-20
 GN-O31	表	ord_price_quote	对上	部分	GS-19、GS-20
@@ -556,15 +568,15 @@ GN-O33	接口	POST /mp/order/preview	对上	已实现	GS-15
 GN-O33	接口	POST /mp/order/points-quote	对上	已实现	GS-15
 GN-O33	方法	OrderService#preview	对上	已实现	GS-15
 GN-O33	方法	OrderService#quotePoints	对上	已实现	GS-15
-GN-O34	接口	POST /biz/store-orders	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10、GS-11
-GN-O34	表	ord_store_order	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10、GS-11
-GN-O34	表	ord_item	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10、GS-11
-GN-O34	表	ord_price_quote	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10、GS-11
-GN-O34	方法	StoreOrderService#create	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10、GS-11
-GN-O35	接口	POST /biz/store-order/quote/confirm	对上	已实现	GS-09
-GN-O35	表	ord_store_order	对上	已实现	GS-09
-GN-O35	表	ord_item	对上	已实现	GS-09
-GN-O35	方法	CounterQuoteService#createOrder	对上	已实现	GS-09
+GN-O34	接口	POST /biz/store-orders	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10
+GN-O34	表	ord_store_order	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10
+GN-O34	表	ord_item	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10
+GN-O34	表	ord_price_quote	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10
+GN-O34	方法	StoreOrderService#create	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-05、GS-06、GS-07、GS-08、GS-10
+GN-O35	接口	POST /biz/store-order/quote/confirm	对上	已实现	GS-09、GS-11
+GN-O35	表	ord_store_order	对上	已实现	GS-09、GS-11
+GN-O35	表	ord_item	对上	已实现	GS-09、GS-11
+GN-O35	方法	CounterQuoteService#createOrder	对上	已实现	GS-09、GS-11
 GN-O36	接口	POST /biz/payment/collection	对上	已实现	GS-12
 GN-O36	表	ord_store_order	对上	已实现	GS-12
 GN-O37	接口	POST /public/standee/order	对上	已实现	GS-14
@@ -584,6 +596,7 @@ GN-O39	方法	StoreOrderService#create	对上	已实现	GS-19、GS-20
 GN-O40	接口	POST /internal/trade/industry-orders/place	对上	部分	
 GN-O40	接口	POST /internal/trade/industry-orders/service/place	对上	部分	
 GN-O40	接口	POST /internal/trade/industry-orders/store/dining-room/place	对上	部分	
+GN-O40	接口	POST /internal/trade/industry-orders/cancel	对上	部分	
 GN-O40	表	ord_store_order	对上	部分	
 GN-O40	表	ord_item	对上	部分	
 GN-O40	表	ord_industry_order_source	对上	部分	
@@ -602,8 +615,9 @@ GN-O43	接口	POST /internal/trade/industry-amendment/query	对上	部分
 GN-O43	表	ord_item	对上	部分	
 GN-O43	表	ord_store_order	对上	部分	
 GN-O44	表	ord_industry_order_source	对上	已实现	GS-18、GS-19、GS-20
-GN-O45	表	ord_card_sale_snapshot	对上	部分	GS-08、GS-16
-GN-O45	方法	TimesCardSalePort#hold	对上	部分	GS-08、GS-16
+GN-O45	表	pmt_reservation	底表外，代码里有	已实现	GS-08、GS-16
+GN-O45	方法	TimesCardSalePort#hold	对上	已实现	GS-08、GS-16
+GN-O45	方法	TimesCardSaleServiceImpl#hold	对上	已实现	GS-08、GS-16
 GN-O46	接口	PUT /biz/store-orders/{storeOrderNo}/invoice-data	对上	已实现	GS-01
 GN-O46	表	ord_invoice_data_fill	对上	已实现	GS-01
 GN-O46	方法	StoreOrderService#fillInvoiceData	对上	已实现	GS-01
@@ -636,9 +650,9 @@ GN-O55	表	ord_pay_group	对上	已实现
 GN-O55	方法	OrderService#closeExpiredOrders	对上	已实现	
 GN-O55	方法	PaymentImpactPolicy#counterCollecting	对上	已实现	
 GN-O56	表	ord_pay_group	对上	已实现	
-GN-O57	接口	POST /biz/store-orders/{storeOrderNo}/terminal-payments	对上	已实现	GS-01、GS-03、GS-05、GS-06、GS-07、GS-08、GS-09、GS-10、GS-19、GS-20
-GN-O57	表	ord_terminal_payment	对上	已实现	GS-01、GS-03、GS-05、GS-06、GS-07、GS-08、GS-09、GS-10、GS-19、GS-20
-GN-O57	方法	StoreTerminalPaymentService#create	对上	已实现	GS-01、GS-03、GS-05、GS-06、GS-07、GS-08、GS-09、GS-10、GS-19、GS-20
+GN-O57	接口	POST /biz/store-orders/{storeOrderNo}/terminal-payments	对上	已实现	GS-01、GS-03、GS-05、GS-06、GS-07、GS-08、GS-09、GS-10、GS-11、GS-19、GS-20
+GN-O57	表	ord_terminal_payment	对上	已实现	GS-01、GS-03、GS-05、GS-06、GS-07、GS-08、GS-09、GS-10、GS-11、GS-19、GS-20
+GN-O57	方法	StoreTerminalPaymentService#create	对上	已实现	GS-01、GS-03、GS-05、GS-06、GS-07、GS-08、GS-09、GS-10、GS-11、GS-19、GS-20
 GN-O58	接口	POST /biz/store-orders/collections	对上	已实现	GS-02、GS-03、GS-04、GS-09、GS-12、GS-19、GS-20
 GN-O58	表	ord_terminal_payment	对上	已实现	GS-02、GS-03、GS-04、GS-09、GS-12、GS-19、GS-20
 GN-O58	方法	StoreOrderCollectionPort#link	对上	已实现	GS-02、GS-03、GS-04、GS-09、GS-12、GS-19、GS-20
@@ -747,6 +761,8 @@ GN-O83	方法	MerchantOrderService#list	对上	已实现	GS-18、GS-22、GS-23�
 GN-O83	方法	MerchantOrderService#full	对上	已实现	GS-18、GS-22、GS-23、GS-25、GS-26、GS-27、GS-28、GS-31
 GN-O83	方法	MerchantOrderService#detail	对上	已实现	GS-18、GS-22、GS-23、GS-25、GS-26、GS-27、GS-28、GS-31
 GN-O83	方法	MerchantOrderService#worklist	对上	已实现	GS-18、GS-22、GS-23、GS-25、GS-26、GS-27、GS-28、GS-31
+GN-O83	方法	OrderPageQueryService#page	对上	已实现	GS-18、GS-22、GS-23、GS-25、GS-26、GS-27、GS-28、GS-31
+GN-O83	方法	OrderPageQueryService#summary	对上	已实现	GS-18、GS-22、GS-23、GS-25、GS-26、GS-27、GS-28、GS-31
 GN-O83	方法	StoreOrderService#get	对上	已实现	GS-18、GS-22、GS-23、GS-25、GS-26、GS-27、GS-28、GS-31
 GN-O84	接口	GET /mp/order	对上	已实现	GS-15、GS-22、GS-24、GS-29
 GN-O84	接口	GET /mp/order/{orderNo}	对上	已实现	GS-15、GS-22、GS-24、GS-29
@@ -861,6 +877,21 @@ GN-O171	表	ord_store_order	对上	已实现
 GN-O171	方法	CourierTaskService#storeTasks	对上	已实现	
 GN-O172	接口	GET /biz/order/delivery-task/courier/list	底表外，代码里有	已实现	GS-23
 GN-O172	方法	CourierTaskService#couriers	对上	已实现	GS-23
+GN-O174	表	ord_fulfillment_unit	对上	部分	
+GN-O174	表	ord_store_order	对上	部分	
+GN-O174	表	ord_item	对上	部分	
+GN-O174	方法	SoldServicePort#list	对上	部分	
+GN-O174	方法	SoldServicePort#find	对上	部分	
+GN-O175	表	ord_fulfillment_unit	对上	部分	
+GN-O175	表	ord_store_order	对上	部分	
+GN-O175	表	ord_item	对上	部分	
+GN-O175	方法	SoldServicePort#claim	对上	部分	
+GN-O176	表	ord_fulfillment_unit	对上	部分	
+GN-O176	方法	SoldServicePort#start	对上	部分	
+GN-O177	表	ord_fulfillment_unit	对上	部分	
+GN-O177	方法	SoldServicePort#complete	对上	部分	
+GN-O178	表	ord_fulfillment_unit	对上	部分	
+GN-O178	方法	SoldServicePort#release	对上	部分	
 GN-O105	接口	POST /biz/store-orders/{storeOrderNo}/cancel	对上	已实现	GS-26
 GN-O105	接口	POST /mp/order/{orderNo}/cancel	对上	已实现	GS-26
 GN-O105	接口	POST /internal/trade/store-orders/cancel	对上	已实现	GS-26
@@ -878,11 +909,7 @@ GN-O106	方法	StoreOrderService#cancelAbandonedQuickPay	对上	已实现
 GN-O106	方法	PaymentImpactPolicy#counterCollecting	对上	已实现	
 GN-O107	表	ord_store_order	对上	未核	
 GN-O108	表	ord_store_order	对上	未核	
-GN-O109	接口	POST /ops/orders/{orderNo}/proxy-cancel	对上	已实现	
-GN-O109	接口	POST /internal/trade/channel-orders/cancel	对上	已实现	
-GN-O109	接口	POST /internal/trade/industry-orders/cancel	对上	已实现	
-GN-O109	表	ord_store_order	对上	已实现	
-GN-O109	方法	OrderService#cancelByPlatform	对上	已实现	
+GN-O109	表	ord_store_order	对上	未实现	
 GN-O110	接口	POST /biz/store-orders/refunds/preview	对上	已实现	GS-27、GS-28
 GN-O110	接口	POST /internal/trade/order-refunds/preview	对上	已实现	GS-27、GS-28
 GN-O110	接口	POST /internal/trade/order-refunds/items	对上	已实现	GS-27、GS-28
@@ -975,11 +1002,12 @@ GN-O134	接口	POST /biz/after-sale/{afterSaleNo}/confirm-refund	对上	已实�
 GN-O134	表	ord_after_sale	对上	已实现	
 GN-O134	方法	AfterSaleService#confirmRefund	对上	已实现	
 GN-O135	表	ord_after_sale	对上	已实现	GS-29、GS-30
-GN-O135	方法	AfterSaleServiceImpl#doRefund	对上	已实现	GS-29、GS-30
+GN-O135	方法	AfterSaleRefundCompletion#complete	对上	已实现	GS-29、GS-30
 GN-O136	表	ord_after_sale	对上	已实现	
 GN-O137	接口	POST /ops/after-sales/{afterSaleNo}/recover	对上	已实现	
 GN-O137	表	ord_after_sale	对上	已实现	
-GN-O137	表	ord_refund_execution	对上	已实现	
+GN-O137	表	ord_refund_obligation	对上	已实现	
+GN-O137	表	ord_points_refund_execution	对上	已实现	
 GN-O137	方法	AfterSaleService#recoverRefund	对上	已实现	
 GN-O138	表	ord_after_sale	对上	未核	
 GN-O139	接口	POST /mp/after-sale/{afterSaleNo}/escalate	对上	已实现	GS-29
@@ -1011,8 +1039,14 @@ GN-O145	方法	AfterSaleService#merchantDetail	对上	已实现	GS-29
 GN-O145	方法	AfterSaleService#merchantActiveForOrder	对上	已实现	GS-29
 GN-O146	接口	POST /ops/after-sales/fast-refund-rule	对上	已实现	
 GN-O146	接口	GET /ops/after-sales/fast-refund-rule	对上	已实现	
-GN-O147	表	ord_refund_execution	对上	已实现	GS-29、GS-30
-GN-O148	表	ord_refund_execution	对上	未核	GS-29、GS-30
+GN-O147	表	ord_refund_obligation	对上	已实现	GS-29、GS-30
+GN-O147	表	ord_points_refund_execution	对上	已实现	GS-29、GS-30
+GN-O147	方法	BasicRefundExecutionServiceImpl#prepare	对上	已实现	GS-29、GS-30
+GN-O148	表	ord_refund_obligation	对上	未核	GS-29、GS-30
+GN-O148	表	ord_points_refund_execution	对上	未核	GS-29、GS-30
+GN-O148	方法	BasicRefundExecutionServiceImpl#dispatch	对上	未核	GS-29、GS-30
+GN-O148	方法	BasicRefundExecutionServiceImpl#applyResult	对上	未核	GS-29、GS-30
+GN-O148	方法	BasicRefundExecutionServiceImpl#recover	对上	未核	GS-29、GS-30
 GN-O150	接口	POST /biz/cash-shift/open	对上	已实现	GS-39
 GN-O150	表	ord_cash_shift	对上	已实现	GS-39
 GN-O150	表	ord_cash_entry	对上	已实现	GS-39
