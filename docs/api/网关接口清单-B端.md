@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1334** 个入口：支付 134、零售 758、餐饮 280、服务业 70、库存 46、平台与通用 46。
+共 **1339** 个入口：支付 134、零售 758、餐饮 280、服务业 75、库存 46、平台与通用 46。
 
 ## 支付（134）
 
@@ -2104,9 +2104,9 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（70）
+## 服务业（75）
 
-网关判权：只要求登录 55、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 70。生产：未部署 70。
+网关判权：只要求登录 60、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 75。生产：未部署 75。
 
 ### x/beauty/affected-appointment（1）
 
@@ -2114,7 +2114,7 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/affected-appointment/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizScheduleExceptionController |
 
-### x/beauty/appointment（8）
+### x/beauty/appointment（9）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -2122,6 +2122,7 @@
 | POST | `/biz/x/beauty/appointment/change/create` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
 | POST | `/biz/x/beauty/appointment/change/preview` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
 | POST | `/biz/x/beauty/appointment/create` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
+| POST | `/biz/x/beauty/appointment/customer/update` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
 | GET | `/biz/x/beauty/appointment/get` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
 | GET | `/biz/x/beauty/appointment/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
 | POST | `/biz/x/beauty/appointment/no-show/create` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAppointmentController |
@@ -2171,11 +2172,13 @@
 | GET | `/biz/x/beauty/operation/get` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceOperationController |
 | POST | `/biz/x/beauty/operation/resume` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceOperationController |
 
-### x/beauty/reception-exception（1）
+### x/beauty/reception-exception（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/reception-exception/create` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizReceptionController |
+| GET | `/biz/x/beauty/reception-exception/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizReceptionController |
+| POST | `/biz/x/beauty/reception-exception/resolve` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizReceptionController |
 
 ### x/beauty/report（1）
 
@@ -2245,13 +2248,15 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/service-history/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceHistoryController |
 
-### x/beauty/service-submission（3）
+### x/beauty/service-submission（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/service-submission/create` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizWorkOrderController |
 | GET | `/biz/x/beauty/service-submission/get` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
+| GET | `/biz/x/beauty/service-submission/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
 | POST | `/biz/x/beauty/service-submission/quote` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
+| POST | `/biz/x/beauty/service-submission/resume` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceSubmissionController |
 
 ### x/beauty/service-task（10）
 

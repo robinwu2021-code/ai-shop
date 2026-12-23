@@ -1,6 +1,8 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
+import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.shop.auth.SecurityUtils;
@@ -26,6 +28,7 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 
@@ -68,13 +71,22 @@ public final class AppointmentPreparation {
             long expected) {
         return save(match, customerRef, null, null, target, expected);
     }
+    /** 顾客已经由服务端认定的新约。 */
+    AppointmentPreviewVO save(AppointmentMatching.Matched match, ReceptionIdentity.VerifiedIdentity customer) {
+        return save(match, null, null, null, customer, null, 0);
+    }
     public AppointmentPreviewVO save(AppointmentMatching.Matched match, String customerRef, String guestNo, String memberNo,
             BtyAppointment target, long expected) {
+        return save(match, customerRef, guestNo, memberNo, null, target, expected);
+    }
+    private AppointmentPreviewVO save(AppointmentMatching.Matched match, String customerRef, String guestNo,
+            String memberNo, ReceptionIdentity.VerifiedIdentity known, BtyAppointment target, long expected) {
         var user = SecurityUtils.requireUser();
         String customer;
         String verifiedGuest = null;
         if (customerRef != null && guestNo != null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-        ReceptionIdentity.VerifiedIdentity guest = guestNo == null ? null
+        ReceptionIdentity.VerifiedIdentity guest = known != null ? ("GUEST".equals(known.kind())
+                ? identities.guest(match.scope().entityNo(), match.scope().storeNo(), known.reference()) : known) : guestNo == null ? null
                 : identities.guest(match.scope().entityNo(), match.scope().storeNo(), guestNo);
         if (user.isConsumer()) {
             access.consumer(user.userNo()); customer = target == null ? user.userNo() : target.getCustomerRef();
@@ -119,10 +131,7 @@ public final class AppointmentPreparation {
         }
         if (guestNo != null) {
             if (reference != null) { throw BizException.of(ErrorCode.BAD_REQUEST); }
-            var identity = identities.guest(preview.getEntityNo(), preview.getStoreNo(), guestNo);
-            AppointmentPersistence.require("USER".equals(identity.kind())
-                    ? identity.reference().equals(preview.getCustomerRef()) && preview.getGuestRef() == null
-                    : preview.getCustomerRef() == null && identity.reference().equals(preview.getGuestRef()));
+            requireSame(preview, identities.guest(preview.getEntityNo(), preview.getStoreNo(), guestNo));
             return;
         }
         if (preview.getGuestRef() != null && !preview.getGuestRef().startsWith("BTG")) {
@@ -134,6 +143,53 @@ public final class AppointmentPreparation {
                 BizKey.next("BTCR"), IdempotencyScope.requestHash(reference)),
                 new CustomerIdentityPort.ReferenceQuery(preview.getEntityNo(), preview.getStoreNo(), reference));
         AppointmentPersistence.require(resolved.userNo().equals(preview.getCustomerRef()));
+    }
+    /** 预览时的顾客就是服务端认定的这一位。 */
+    void customer(BtyAppointmentArrangement preview, ReceptionIdentity.VerifiedIdentity known) {
+        requireSame(preview, "GUEST".equals(known.kind())
+                ? identities.guest(preview.getEntityNo(), preview.getStoreNo(), known.reference()) : known);
+    }
+    private static void requireSame(BtyAppointmentArrangement preview, ReceptionIdentity.VerifiedIdentity identity) {
+        AppointmentPersistence.require("USER".equals(identity.kind())
+                ? identity.reference().equals(preview.getCustomerRef()) && preview.getGuestRef() == null
+                : preview.getCustomerRef() == null && identity.reference().equals(preview.getGuestRef()));
+    }
+    /**
+     * 给没登记顾客的预约补登记。已经是这个人就什么都不改（重复提交无害）；开了单的服务单上已经记着顾客，不能只改预约。
+     * 只改预约单，过去的修订照旧留着当时的样子。
+     */
+    void registerCustomer(BtyAppointment observed, RegisterAppointmentCustomerReq req) {
+        String entity = observed.getEntityNo(), store = observed.getStoreNo();
+        var who = req.guestNo() != null ? identities.guest(entity, store, req.guestNo())
+                : new ReceptionIdentity.VerifiedIdentity("USER", identities.customerMember(entity, store, req.memberNo()));
+        String user = "USER".equals(who.kind()) ? who.reference() : null;
+        String guest = user == null ? who.reference() : null;
+        db.tx(() -> {
+            var root = db.lock(observed);
+            if (Objects.equals(root.getCustomerRef(), user) && Objects.equals(root.getGuestRef(), guest)) return null;
+            if (root.getCustomerRef() != null || !ReceptionIdentity.anonymous(root.getGuestRef())) {
+                throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CUSTOMER_SET);
+            }
+            if (db.roots.countWorkOrders(entity, store, root.getAppointmentNo()) != 0) {
+                throw BeautyReasons.conflict(BeautyReasons.WORK_ORDER_OPENED);
+            }
+            if (!root.getVersion().equals(req.expectedRevision())) {
+                throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CHANGED);
+            }
+            AppointmentPersistence.require(BtyAppointment.CONFIRMED.equals(root.getStatus())
+                    || BtyAppointment.ARRIVED.equals(root.getStatus()));
+            AppointmentPersistence.require(db.roots.update(null, Wrappers.<BtyAppointment>lambdaUpdate()
+                    .set(BtyAppointment::getCustomerRef, user).set(BtyAppointment::getGuestRef, guest)
+                    .set(BtyAppointment::getVersion, root.getVersion() + 1)
+                    .set(BtyAppointment::getUpdatedBy, access.actor().operatorNo())
+                    .set(BtyAppointment::getUpdatedAt, AppointmentPersistence.now())
+                    .eq(BtyAppointment::getTenantNo, root.getTenantNo()).eq(BtyAppointment::getEntityNo, entity)
+                    .eq(BtyAppointment::getAppointmentNo, root.getAppointmentNo())
+                    .eq(BtyAppointment::getVersion, root.getVersion())) == 1);
+            db.audit.record(BeautyAudit.Action.APPOINTMENT_CUSTOMER, entity, store, root.getAppointmentNo(), null,
+                    BeautyAudit.facts("appointmentNo", root.getAppointmentNo(), "customerRef", user, "guestRef", guest));
+            return null;
+        });
     }
     public AppointmentPreviewVO view(BtyAppointmentArrangement p) {
         var snapshot = db.json.readValue(p.getSnapshot(), AppointmentMatching.Snapshot.class);
@@ -165,7 +221,12 @@ public final class AppointmentPreparation {
 
     public AppointmentChange prepare(BtyAppointmentArrangement preview, BtyAppointment target,
             long expected, String action, String key, String hash, String requestEvidence) {
-        return prepare(preview, target, expected, action, key, hash, requestEvidence, () -> { }, null);
+        return prepare(preview, target, expected, action, key, hash, requestEvidence, root -> { });
+    }
+    /** {@code done}：变更做成后在同一个事务里再做的；被资源拒绝的不做。 */
+    AppointmentChange prepare(BtyAppointmentArrangement preview, BtyAppointment target, long expected, String action,
+            String key, String hash, String requestEvidence, Consumer<BtyAppointment> done) {
+        return prepare(preview, target, expected, action, key, hash, requestEvidence, () -> { }, null, done);
     }
     public AppointmentChange prepareReception(BtyAppointmentArrangement preview, BtyAppointment target,
             long expected, String key, String hash, PreparedWorkOrderScope scope, WorkOrderPreparation frozen,
@@ -177,15 +238,15 @@ public final class AppointmentPreparation {
             long expected, String key, String hash, PreparedWorkOrderScope scope, WorkOrderPreparation frozen,
             String requestEvidence, String receptionOperationNo) {
         return prepare(preview, target, expected, "RECEPTION_CHANGE", key, hash, requestEvidence,
-                () -> frozen.verifyLocked(scope), receptionOperationNo);
+                () -> frozen.verifyLocked(scope), receptionOperationNo, root -> { });
     }
     private AppointmentChange prepare(BtyAppointmentArrangement preview, BtyAppointment target,
             long expected, String action, String key, String hash, String requestEvidence, Runnable lockedCheck,
-            String receptionOperationNo) {
+            String receptionOperationNo, Consumer<BtyAppointment> done) {
         // 预约变更（行业事务）做完，再把变更号挂到开单的接待操作上（ReceptionSteps）。
         // 重放、竞争的赢家也都走一遍挂接，上一次预约侧提交后断了也能补上
         var op = prepareAppointment(preview, target, expected, action, key, hash, requestEvidence, lockedCheck,
-                receptionOperationNo);
+                receptionOperationNo, done);
         return receptionOperationNo == null ? op : linkOuter(receptionOperationNo, op);
     }
     private AppointmentChange linkOuter(String receptionOperationNo, AppointmentChange op) {
@@ -206,7 +267,7 @@ public final class AppointmentPreparation {
     }
     private AppointmentChange prepareAppointment(BtyAppointmentArrangement preview, BtyAppointment target,
             long expected, String action, String key, String hash, String requestEvidence, Runnable lockedCheck,
-            String receptionOperationNo) {
+            String receptionOperationNo, Consumer<BtyAppointment> done) {
         boolean release = "CANCEL".equals(action) || "NO_SHOW".equals(action);
         if (release) { access.root(target, true); }
         else { own(preview); }
@@ -261,7 +322,9 @@ public final class AppointmentPreparation {
                     AppointmentPersistence.require(BtyReceptionOperation.OPEN_PENDING.equals(outer.getPhase()));
                 }
                 lockedCheck.run();
-                return prepareLocked(preview, root, action, keyHash, hash, requestEvidence, BizKey.next("BTOP"));
+                var change = prepareLocked(preview, root, action, keyHash, hash, requestEvidence, BizKey.next("BTOP"));
+                if (change.succeeded()) { done.accept(root); }
+                return change;
             });
         } catch (DuplicateKeyException race) {
             var winner = db.accepted(preview.getEntityNo(), preview.getStoreNo(), action, keyHash, hash);

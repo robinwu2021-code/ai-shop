@@ -37,6 +37,22 @@ public final class BeautyReasons {
 
     /** 预约被别人改过，重新读一次再试。 */
     public static final String APPOINTMENT_CHANGED = "APPOINTMENT_CHANGED";
+    /** 预约已经登记了别的顾客。 */
+    public static final String APPOINTMENT_CUSTOMER_SET = "APPOINTMENT_CUSTOMER_SET";
+    /** 已经开了服务单，不能再改预约上的。 */
+    public static final String WORK_ORDER_OPENED = "WORK_ORDER_OPENED";
+    /** 这条接待异常已经用别的方式了结。 */
+    public static final String EXCEPTION_RESOLVED = "EXCEPTION_RESOLVED";
+    /** 这条补做已经排了预约。 */
+    public static final String REDO_SCHEDULED = "REDO_SCHEDULED";
+    /** 补做只能是原来那一项。 */
+    public static final String REDO_ITEMS_FIXED = "REDO_ITEMS_FIXED";
+    /** 免费补做，不用付款。 */
+    public static final String REDO_FREE = "REDO_FREE";
+    /** 选的项目正在另一次结账里，还没付清：接着那一次做，见 {@code service-submission/list}。 */
+    public static final String CHECKOUT_IN_PROGRESS = "CHECKOUT_IN_PROGRESS";
+    /** 选的项目已经付过款。 */
+    public static final String TASK_BILLED = "TASK_BILLED";
     /** 还没到约定的开始时间，不能记爽约。 */
     public static final String APPOINTMENT_NOT_STARTED = "APPOINTMENT_NOT_STARTED";
     /** 可约的时间没能查全，不能说没有。 */
@@ -126,7 +142,7 @@ public final class BeautyReasons {
             PLAN_START_IN_PAST, CURRENT_HOLD_EXISTS, RESOURCE_PLAN_REQUIRED, ALREADY_PAID, PAYMENT_IN_PROGRESS,
             APPOINTMENT_PAID_CONTACT_STORE, PRICING_QUOTE_FAILED, PRICING_QUOTE_UNAVAILABLE, PRICING_QUOTE_EXPIRED,
             RESOURCE_REJECTED, ARRIVAL_REQUIRES_RESCHEDULE, APPOINTMENT_CHANGED, SEARCH_INCOMPLETE,
-            DEPENDENCY_UNAVAILABLE, ErrorCode.STOCK_SHORT_ITEMS.name());
+            DEPENDENCY_UNAVAILABLE, REDO_ITEMS_FIXED, REDO_FREE, ErrorCode.STOCK_SHORT_ITEMS.name());
 
     /** 错误码自己就说明了原因的，明细码照样给，端上只认一处。 */
     private static final Map<ErrorCode, String> OF_CODE = Map.of(
