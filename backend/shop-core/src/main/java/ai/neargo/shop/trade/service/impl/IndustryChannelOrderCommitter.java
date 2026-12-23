@@ -5,6 +5,7 @@ import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Receipt;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderFacts;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Acceptance;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Allocation;
@@ -58,6 +59,14 @@ public final class IndustryChannelOrderCommitter {
     @Autowired
     public void setDeliveries(OrderLineDelivery deliveries) {
         this.deliveries = deliveries;
+    }
+
+    /** 临时停售与限量（TDD-限量与临时停售 §2.4）；手工构造的测试里没有 */
+    private SaleRestrictionPort saleRestrictions;
+
+    @Autowired
+    public void setSaleRestrictions(SaleRestrictionPort saleRestrictions) {
+        this.saleRestrictions = saleRestrictions;
     }
 
     private final IndustryChannelOrderStore store;
@@ -245,6 +254,11 @@ public final class IndustryChannelOrderCommitter {
                                         component.physicalQuantity(),
                                         component.unit()));
                     }
+                    // 平台已经成交，只计数不拦
+                    if (saleRestrictions != null)
+                        saleRestrictions.sell(
+                                SaleRestrictionPort.Sale.counted(row.getEntityNo(), row.getStoreNo(),
+                                        row.getSubOrderNo(), data.orderedAt(), saleLines(data)));
                     // 渠道单没有付清这一步，接单就可以交付
                     deliveries.sync(sub);
                     var originalStock=store.preparation(row,false);
@@ -347,6 +361,15 @@ public final class IndustryChannelOrderCommitter {
                 store.json
                         .readValue(row.getAllocationsJson(), StoredAcceptance.class)
                         .allocations());
+    }
+
+    /** 每个组件各算几件；按重量卖的算一件，与行业单同一口径 */
+    static List<SaleRestrictionPort.Line> saleLines(Data data) {
+        return data.components().stream()
+                .map(c -> new SaleRestrictionPort.Line(c.skuNo(), c.title(),
+                        c.physicalQuantity().stripTrailingZeros().scale() > 0
+                                ? 1 : c.physicalQuantity().intValueExact()))
+                .toList();
     }
 
     static String fulfillment(Data data) {

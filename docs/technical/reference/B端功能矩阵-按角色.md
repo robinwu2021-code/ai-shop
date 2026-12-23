@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 632 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 637 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -18,8 +18,8 @@
 |---|---|---|---|---|---|---|---|---|
 | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 124 | ✅ | — | — | — | — | — |
 | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
+| `GOODS` | 建/改商品、上下架、规格模板、识图 | 51 | ✅ | — | — | — | — | — |
 | `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
-| `GOODS` | 建/改商品、上下架、规格模板、识图 | 46 | ✅ | — | — | — | — | — |
 | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 28 | ✅ | — | — | — | — | — |
 | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 21 | ✅ | — | — | — | — | — |
@@ -75,7 +75,7 @@
 | `SERVICE_TASK_APPROVE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 | `SERVICE_TASK_CLOSE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 
-**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`CAMPAIGN`、`GOODS`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`INVOICE_SETUP`、`SHIP`、`PRINT_CONFIG`、`AFTERSALE`、`PRINT_RESOLVE`、`INVOICE_ISSUE`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_READ`、`SV_ACCOUNT_READ`、`INVOICE_VOID`、`SV_CONSUME_CREATE`、`PRINT_SUBMIT`、`PRINT_REPRINT`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_CREATE`、`PRINT_SIMULATE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`PRINT_EXTRA`、`SV_REFUND`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_USE`、`ENT_ISSUE`、`ENT_READ`、`ENT_TEMPLATE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`ENT_ISSUE_MANAGE`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`
+**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`GOODS`、`CAMPAIGN`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`INVOICE_SETUP`、`SHIP`、`PRINT_CONFIG`、`AFTERSALE`、`PRINT_RESOLVE`、`INVOICE_ISSUE`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_READ`、`SV_ACCOUNT_READ`、`INVOICE_VOID`、`SV_CONSUME_CREATE`、`PRINT_SUBMIT`、`PRINT_REPRINT`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_CREATE`、`PRINT_SIMULATE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`PRINT_EXTRA`、`SV_REFUND`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_USE`、`ENT_ISSUE`、`ENT_READ`、`ENT_TEMPLATE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`ENT_ISSUE_MANAGE`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`
 —— 它们是「能把钱和人改掉」的那几组，连店长都不下放。
 
 ## 二、每个权限点覆盖的端点
@@ -263,6 +263,60 @@
 - `/biz/store/{storeNo}/stock-reconcile/{operationNo}`
 - `/biz/store/{storeNo}/stock-sync`
 
+### `GOODS`　（OWNER）
+
+- `/biz/card-product-presets`
+- `/biz/chain/peer-stock`
+- `/biz/chain/store-dispatch`
+- `/biz/chain/store-dispatches`
+- `/biz/chain/store-dispatches/apply`
+- `/biz/goods/describe`
+- `/biz/goods/parse-text`
+- `/biz/goods/recognize`
+- `/biz/goods/save`
+- `/biz/goods/zip-import`
+- `/biz/goods/zip-plan`
+- `/biz/goods/{goodsNo}/draft`
+- `/biz/goods/{goodsNo}/draft/discard`
+- `/biz/goods/{goodsNo}/inv-mode`
+- `/biz/goods/{goodsNo}/pay-mode`
+- `/biz/goods/{goodsNo}/presale`
+- `/biz/goods/{goodsNo}/publish`
+- `/biz/goods/{goodsNo}/publish-preview`
+- `/biz/goods/{goodsNo}/revisions`
+- `/biz/goods/{goodsNo}/revisions/{revisionNo}`
+- `/biz/goods/{goodsNo}/revisions/{revisionNo}/fork`
+- `/biz/goods/{goodsNo}/store-price`
+- `/biz/goods/{goodsNo}/submit`
+- `/biz/goods/{goodsNo}/toggle`
+- `/biz/inventory/category-setting/{categoryNo}`
+- `/biz/my-spec-dims`
+- `/biz/my-spec-dims/{dimNo}/archive`
+- `/biz/my-spec-dims/{dimNo}/rename`
+- `/biz/pickable-props`
+- `/biz/sale-restriction/limit/cancel`
+- `/biz/sale-restriction/limit/update`
+- `/biz/sale-restriction/list`
+- `/biz/sale-restriction/pause/cancel`
+- `/biz/sale-restriction/pause/update`
+- `/biz/sku-identity/barcode`
+- `/biz/sku-identity/barcode/delete`
+- `/biz/sku-identity/barcode/list`
+- `/biz/sku-identity/barcode/primary/update`
+- `/biz/sku-identity/export`
+- `/biz/sku-identity/import`
+- `/biz/sku-identity/import/plan`
+- `/biz/spec-dims`
+- `/biz/spec-dims/{dimNo}/values`
+- `/biz/spec-override/{categoryNo}`
+- `/biz/spec-props`
+- `/biz/spec-templates`
+- `/biz/spec-values`
+- `/biz/spu-std`
+- `/biz/store-sales-catalog`
+- `/biz/store-sales-catalog/versions`
+- `/biz/store-spec-dims`
+
 ### `CAMPAIGN`　（OWNER）
 
 - `/biz/activities`
@@ -314,55 +368,6 @@
 - `/biz/unified-activity/publish`
 - `/biz/unified-activity/status/update`
 - `/biz/unified-activity/update`
-
-### `GOODS`　（OWNER）
-
-- `/biz/card-product-presets`
-- `/biz/chain/peer-stock`
-- `/biz/chain/store-dispatch`
-- `/biz/chain/store-dispatches`
-- `/biz/chain/store-dispatches/apply`
-- `/biz/goods/describe`
-- `/biz/goods/parse-text`
-- `/biz/goods/recognize`
-- `/biz/goods/save`
-- `/biz/goods/zip-import`
-- `/biz/goods/zip-plan`
-- `/biz/goods/{goodsNo}/draft`
-- `/biz/goods/{goodsNo}/draft/discard`
-- `/biz/goods/{goodsNo}/inv-mode`
-- `/biz/goods/{goodsNo}/pay-mode`
-- `/biz/goods/{goodsNo}/presale`
-- `/biz/goods/{goodsNo}/publish`
-- `/biz/goods/{goodsNo}/publish-preview`
-- `/biz/goods/{goodsNo}/revisions`
-- `/biz/goods/{goodsNo}/revisions/{revisionNo}`
-- `/biz/goods/{goodsNo}/revisions/{revisionNo}/fork`
-- `/biz/goods/{goodsNo}/store-price`
-- `/biz/goods/{goodsNo}/submit`
-- `/biz/goods/{goodsNo}/toggle`
-- `/biz/inventory/category-setting/{categoryNo}`
-- `/biz/my-spec-dims`
-- `/biz/my-spec-dims/{dimNo}/archive`
-- `/biz/my-spec-dims/{dimNo}/rename`
-- `/biz/pickable-props`
-- `/biz/sku-identity/barcode`
-- `/biz/sku-identity/barcode/delete`
-- `/biz/sku-identity/barcode/list`
-- `/biz/sku-identity/barcode/primary/update`
-- `/biz/sku-identity/export`
-- `/biz/sku-identity/import`
-- `/biz/sku-identity/import/plan`
-- `/biz/spec-dims`
-- `/biz/spec-dims/{dimNo}/values`
-- `/biz/spec-override/{categoryNo}`
-- `/biz/spec-props`
-- `/biz/spec-templates`
-- `/biz/spec-values`
-- `/biz/spu-std`
-- `/biz/store-sales-catalog`
-- `/biz/store-sales-catalog/versions`
-- `/biz/store-spec-dims`
 
 ### `CUSTOMER`　（OWNER）
 

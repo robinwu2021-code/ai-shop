@@ -53,9 +53,12 @@ public interface SkuCodeLookupPort {
      * @param price       一个计量单位在本店的目录价（最小货币单位）；会员价与活动由算价接口算
      * @param stock       本店可售数
      * @param status      商品在本店的状态词，同商家商品列表
+     * @param salePaused    本店临时停售中；商品仍在架，下单会被拒
+     * @param saleLimitLeft 本店今天的限量还剩几件；没设限量为空
      */
     record Item(CodeKind codeKind, String barcodeType, String packLevel, BigDecimal packQty, Boolean primary,
                 String skuNo, String goodsNo, String title, String cover, String type, List<String> optionValues,
-                String saleUnit, Boolean weighed, long price, int stock, boolean onSale, String status) {
+                String saleUnit, Boolean weighed, long price, int stock, boolean onSale, String status,
+                boolean salePaused, Integer saleLimitLeft) {
     }
 }

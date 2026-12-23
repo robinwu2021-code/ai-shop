@@ -21,6 +21,7 @@ import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -137,6 +138,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @Autowired(required = false) private TimesCardSalePort timesCards;
     /** 柜台报价：建单同一事务标成已用；取消时查这一单用没用券 */
     @Autowired private PriceQuoteMapper counterQuotes;
+    /** 临时停售与限量；手工构造的测试里没有 */
+    @Autowired private SaleRestrictionPort saleRestrictions;
     /** SKU 行建单锁、付清扣（{@link StoreOrderSettlementServiceImpl}）、取消放；lockNo = 子单号（TDD-统一订单与开票资料 P3 增量 · AC13） */
     @Autowired private StockPort stock;
     /** 指定终端收款（TDD-门店销售单指定终端收款）：P3 还可能刷卡时不能取消销售单，否则钱会落到已取消的单上 */
@@ -675,10 +678,24 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 .anyMatch(l -> TimesCardSalePort.GOODS_TYPE.equals(l.getCategoryType()))) {
             timesCards.hold(subNo.value());
         }
+        registerSale(scope, cmd, subNo.value(), plan.lines());
         // 最后一步才锁：前面任何一步失败都不用放锁。行业单不锁：菜的库存在加菜时已由行业的库存生命周期处理
         // 离线单也不锁：货已经拿走，收银机另报线下卖出扣库存
         if (!industry(cmd) && offline == null && lockStock(subNo.value(), scope.storeNo(), plan.lines())) locked.set(subNo.value());
         return subNo.value();
+    }
+
+    /**
+     * 登记这张单卖了什么：停售、限量不够的拒（TDD-限量与临时停售 §2.4）。离线单货已经拿走、按门店现价的行业单服务可能
+     * 已经做完，只计数不拦；行业自己报价的点单时已经判过，不再计一遍。
+     */
+    private void registerSale(Scope scope, CreateCmd cmd, String subOrderNo, List<OrdItem> lines) {
+        var policy = policy(cmd);
+        if (saleRestrictions == null || policy != null && !policy.storePrice()) return;
+        var offline = cmd.source().offline();
+        saleRestrictions.sell(new SaleRestrictionPort.Sale(scope.entityNo(), scope.storeNo(), subOrderNo,
+                offline == null ? java.time.Instant.now() : offline.orderedAt(), offline == null && policy == null,
+                lines.stream().map(l -> new SaleRestrictionPort.Line(l.getSkuNo(), l.getTitle(), l.getQty())).toList()));
     }
 
     /**

@@ -195,6 +195,10 @@ ADD_COLUMNS = {
     'rsv_booking': [
         "`current_key` varchar(64) COLLATE utf8mb4_bin GENERATED ALWAYS AS ((case when (`is_current` = 1) then `source_no` end)) STORED COMMENT '当前占用的仲裁键：当前行等于来源编号，否则为空（取代 mch_booking_owner）'",
     ],
+    # 限量与临时停售（TDD-限量与临时停售 §2.1，V16）：同一范围至多一条在生效
+    'prd_sales_quota': [
+        "`active_key` varchar(160) COLLATE utf8mb4_bin GENERATED ALWAYS AS (CASE WHEN `status` = 'ACTIVE' AND `deleted` = 0 THEN CONCAT_WS('|', `mode`, `store_no`, `sku_no`, COALESCE(CONCAT(`business_date`, ''), ''), COALESCE(`order_source`, ''), COALESCE(`fulfillment`, '')) END) STORED COMMENT '生效中 = 方式|门店|SKU|营业日|来源|履约，解除后为空；配合唯一键保证同一范围的规则至多一条在生效'",
+    ],
     'prd_stock_lock': [
         "`source_manifest_hash` char(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '来源清单摘要'",
         "`lifecycle_version` int NOT NULL DEFAULT 0 COMMENT '生命周期版本'",
@@ -271,6 +275,7 @@ ADD_UNIQUE = {
     'ord_sub_order': [('sub_order_no',), ('pickup_no', 'verify_code')],
     'ord_order': [('order_no',)],
     'prd_stock_lock': [('restriction_no', 'batch_no'), ('claim_no',)],
+    'prd_sales_quota': [('active_key',)],
     'prd_spec_usage': [('scope_type', 'scope_ref', 'dim_no', 'value_no')],
     'ind_assignment': [('assignment_no',)],
     'chn_order': [('channel_store_key', 'external_order_key')],
@@ -309,6 +314,8 @@ NAMED_INDEX = {
     'ord_order': [('idx_order_replaces', ('tenant_no', 'store_no', 'replaces_order_no'))],
 }
 ADD_INDEX = {
+    'prd_sales_quota': [('store_no', 'sku_no', 'status')],
+    'prd_stock_lock': [('batch_no',)],
     'prd_sku_barcode': [('entity_no', 'barcode')],
     'prd_fulfillment_requirement': [('goods_no', 'definition_version')],
     'ind_assignment': [('target_type', 'target_no'), ('entity_no', 'store_no', 'planned_start_at')],

@@ -28,6 +28,8 @@ import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.GoodsTypes;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
+import ai.neargo.shop.spi.product.SaleRestrictionPort.Sale;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -90,6 +92,7 @@ class StoreOrderServiceImplIndustryCallerTest {
     private final StoreOrderSettlementService settlements = mock(StoreOrderSettlementService.class);
     private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
     private final StockPort stock = mock(StockPort.class);
+    private final SaleRestrictionPort restrictions = mock(SaleRestrictionPort.class);
     private StoreOrderServiceImpl service;
     private OrdSubOrder inserted;
     private final List<OrdItem> insertedItems = new ArrayList<>();
@@ -100,6 +103,7 @@ class StoreOrderServiceImplIndustryCallerTest {
                 ownership, numbers, none(InvoicePort.class), tx, settlements);
         ReflectionTestUtils.setField(service, "posMembers", members);
         ReflectionTestUtils.setField(service, "stock", stock);
+        ReflectionTestUtils.setField(service, "saleRestrictions", restrictions);
         ReflectionTestUtils.setField(service, "posActivities", mock(PosActivityPort.class));
         ReflectionTestUtils.setField(service, "posFacts", mock(PosActivitySaleMapper.class));
         when(numbers.withReservation(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
@@ -226,6 +230,66 @@ class StoreOrderServiceImplIndustryCallerTest {
         assertCode(() -> service.create(SCOPE, industry("BTSU-7", BEAUTY, Fulfillments.DINE_IN, null, null,
                 line("B1", "SKU-A", 1, 900))), ErrorCode.BAD_REQUEST);
         assertThat(inserted).isNull();
+    }
+
+    private static CreateCmd counter(String key) {
+        return new CreateCmd(key, "C-" + key, "POS", "TWD", List.of(new LineCmd(OrdItem.LINE_SKU, "SKU-A", 2, 2500, null, null,
+                null)), List.of(), null, null, null, null, null, new Source(null, null, null, null, null), null);
+    }
+
+    private static SkuSnapshot tissue() {
+        return new SkuSnapshot("SKU-A", "G-A", "E1", "Test Tissue", null, null, GoodsTypes.NORMAL, null, 2500, 10, true,
+                List.of(), null, null, null, null, null, "S1");
+    }
+
+    private Sale sold() {
+        var sale = ArgumentCaptor.forClass(Sale.class);
+        verify(restrictions).sell(sale.capture());
+        org.mockito.Mockito.clearInvocations(restrictions);
+        return sale.getValue();
+    }
+
+    /** 停售与限量（TDD-限量与临时停售 §2.4）：柜台单拦；离线、按门店现价的行业单只计；行业自己报价的不再计 */
+    @Test
+    void saleRestrictionsFollowWhoStillCanRefuse() {
+        when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-A", tissue()));
+        when(stock.lock(anyString(), anyList())).thenReturn(List.of());
+        service.create(SCOPE, counter("K-1"));
+        var sale = sold();
+        assertThat(sale.enforce()).isTrue();
+        assertThat(List.of(sale.entityNo(), sale.storeNo(), sale.storeOrderNo()))
+                .containsExactly("E1", "S1", inserted.getStoreOrderNo());
+        assertThat(sale.lines()).containsExactly(new SaleRestrictionPort.Line("SKU-A", "Test Tissue", 2));
+
+        inserted = null;
+        insertedItems.clear();
+        Instant then = Instant.now().minusSeconds(3600);
+        service.importOffline(SCOPE, new StoreOrderService.OfflineImportCmd("K-O", "OFF-1", "L-1", "DEV-1", "STAFF-9", then,
+                "TWD", 2500, null, false, null,
+                List.of(new StoreOrderService.OfflineLine("SKU-A", "Test Tissue", 1, 2500, 0, false, null))));
+        sale = sold();
+        assertThat(sale.enforce()).as("货已经拿走").isFalse();
+        assertThat(sale.soldAt()).as("按成交时刻").isEqualTo(then);
+
+        inserted = null;
+        insertedItems.clear();
+        when(goods.bookingSnapshot("E1", "S1", "SKU-CUT")).thenReturn(service("SKU-CUT", 80000));
+        service.create(SCOPE, industry("BTSU-9", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                line("BTSL-9", "SKU-CUT", 1, 80000)));
+        assertThat(sold().enforce()).as("服务可能已经做完").isFalse();
+
+        inserted = null;
+        insertedItems.clear();
+        service.create(SCOPE, industry("FSET-9", FOOD, Fulfillments.DINE_IN, null, null, line("B1", "SKU-A", 1, 900)));
+        verify(restrictions, never()).sell(any());
+    }
+
+    @Test
+    void refusedSaleNeverReachesStock() {
+        when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-A", tissue()));
+        org.mockito.Mockito.doThrow(BizException.of(ErrorCode.GOODS_SALE_PAUSED, "Test Tissue")).when(restrictions).sell(any());
+        assertCode(() -> service.create(SCOPE, counter("K-2")), ErrorCode.GOODS_SALE_PAUSED);
+        verify(stock, never()).lock(anyString(), anyList());
     }
 
     /** 虚拟商品没人能发：柜台收银、行业门店单、离线补传建单时就拒绝，不落单 */

@@ -1,0 +1,322 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "门店临时停售与限量",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-限量与临时停售.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。下单被拒时：20038 商品临时停售，data 带 skuNo、title；20039 限量不够，data 带 skuNo、title、left。"
+  },
+  "paths": {
+    "/biz/sale-restriction/list": {
+      "get": {
+        "summary": "本店没过期的停售与限量，含之后几天的",
+        "x-permission": "biz:goods | biz:stock | biz:order:create（有其一），且是本店成员",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "停售与限量",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "mode",
+                      "skuNo",
+                      "startsAt",
+                      "reason"
+                    ],
+                    "properties": {
+                      "mode": {
+                        "type": "string",
+                        "description": "SOLD_OUT 临时停售；QUOTA 限量",
+                        "enum": [
+                          "SOLD_OUT",
+                          "QUOTA"
+                        ]
+                      },
+                      "skuNo": {
+                        "type": "string",
+                        "description": "SKU 编号"
+                      },
+                      "goodsNo": {
+                        "type": "string",
+                        "description": "商品编号；商品已不在本店时为空",
+                        "nullable": true
+                      },
+                      "title": {
+                        "type": "string",
+                        "description": "商品名；商品已不在本店时为空",
+                        "nullable": true
+                      },
+                      "spec": {
+                        "type": "string",
+                        "description": "规格",
+                        "nullable": true
+                      },
+                      "businessDate": {
+                        "type": "string",
+                        "description": "限量算哪一天；停售为空",
+                        "format": "date",
+                        "nullable": true
+                      },
+                      "startsAt": {
+                        "type": "string",
+                        "description": "从什么时候起",
+                        "format": "date-time"
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "description": "到什么时候自动失效；空 = 直到手动解除",
+                        "format": "date-time",
+                        "nullable": true
+                      },
+                      "limitQty": {
+                        "type": "integer",
+                        "format": "int32",
+                        "nullable": true,
+                        "description": "限量几件；停售为空"
+                      },
+                      "soldQty": {
+                        "type": "integer",
+                        "format": "int32",
+                        "nullable": true,
+                        "description": "从设定起已卖几件，未付款的单也算；停售为空"
+                      },
+                      "leftQty": {
+                        "type": "integer",
+                        "format": "int32",
+                        "nullable": true,
+                        "description": "还剩几件，卖超了是 0；停售为空"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "description": "原因，没填是空串"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/sale-restriction/pause/update": {
+      "post": {
+        "summary": "设停售；已经在停的改到期时刻与原因。不是本店的商品回 10404",
+        "x-permission": "biz:goods，且是本店成员",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "skuNo": {
+                    "type": "string",
+                    "description": "SKU 编号",
+                    "maxLength": 32
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "description": "到什么时候自动恢复，要晚于现在；不填是直到手动解除",
+                    "format": "date-time"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "原因，可不填",
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "skuNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，无数据"
+          }
+        }
+      }
+    },
+    "/biz/sale-restriction/pause/cancel": {
+      "post": {
+        "summary": "解除停售；本来没停也是成功",
+        "x-permission": "biz:goods，且是本店成员",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "skuNo": {
+                    "type": "string",
+                    "description": "SKU 编号",
+                    "maxLength": 32
+                  }
+                },
+                "required": [
+                  "skuNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，无数据"
+          }
+        }
+      }
+    },
+    "/biz/sale-restriction/limit/update": {
+      "post": {
+        "summary": "设某天的限量；已经设过的只改数量与原因，已卖的保留。过去的日期回 10400，不是本店的商品回 10404",
+        "x-permission": "biz:goods，且是本店成员",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "skuNo": {
+                    "type": "string",
+                    "description": "SKU 编号",
+                    "maxLength": 32
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 999999,
+                    "description": "这一天最多卖几件；从设定那一刻开始数"
+                  },
+                  "businessDate": {
+                    "type": "string",
+                    "description": "算哪一天，自然日 yyyy-MM-dd；不填是今天",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "原因，可不填",
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "skuNo",
+                  "quantity"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，无数据"
+          }
+        }
+      }
+    },
+    "/biz/sale-restriction/limit/cancel": {
+      "post": {
+        "summary": "解除某天的限量；本来没设也是成功",
+        "x-permission": "biz:goods，且是本店成员",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "skuNo": {
+                    "type": "string",
+                    "description": "SKU 编号",
+                    "maxLength": 32
+                  },
+                  "businessDate": {
+                    "type": "string",
+                    "description": "算哪一天，自然日 yyyy-MM-dd；不填是今天",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "skuNo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功，无数据"
+          }
+        }
+      }
+    }
+  }
+}
