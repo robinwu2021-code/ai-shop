@@ -172,7 +172,7 @@ b-app POST /biz/invoice-channel-routes/activations
 # 2026-12-22：平台补贴明细（TDD-平台补贴随结算单补给商家）。页面在 Pocket，随功能-21 做；补贴真正进结算单之前先不露出。
 b-app GET /biz/platform-subsidy/list
 
-# 2026-12-23：次卡的定义与撤销扣次（TDD-次卡定义售卖扣次退次）。后端先行，页面在 Pocket 随会员营销功能-20 做。
+# 2026-12-23：次卡的定义（TDD-次卡定义售卖扣次退次）。后端先行，页面在 Pocket 随会员营销功能-20 做。
 b-app GET /biz/times-card/get
 b-app GET /biz/times-card/list
 b-app POST /biz/times-card/create
@@ -184,3 +184,30 @@ b-app GET /biz/auto-coupon/list
 b-app POST /biz/auto-coupon/update
 b-app POST /biz/member/birthday/update
 c-app POST /mp/my-membership/birthday/update
+
+# 储值（2026-12-23）：后端先做完，充值与付款开关默认关。门店页面在 Pocket 还没排，顾客侧 H5 用户定了先不做；
+# 顾客确认付款没有页面之前，不能打开储值付款。
+b-app GET /biz/stored-value/account/get
+b-app GET /biz/stored-value/account/list
+b-app GET /biz/stored-value/payment/get
+b-app GET /biz/stored-value/plan/get
+b-app GET /biz/stored-value/plan/list
+b-app GET /biz/stored-value/recharge/get
+b-app GET /biz/stored-value/record/get
+b-app GET /biz/stored-value/record/list
+b-app POST /biz/stored-value/payment/cancel
+b-app POST /biz/stored-value/payment/create
+b-app POST /biz/stored-value/payment/refund
+b-app POST /biz/stored-value/plan/create
+b-app POST /biz/stored-value/plan/status/update
+b-app POST /biz/stored-value/recharge/cancel
+b-app POST /biz/stored-value/recharge/create
+b-app POST /biz/stored-value/recharge/receive
+b-app POST /biz/stored-value/recharge/reverse
+c-app GET /mp/stored-value/payment/get
+c-app GET /mp/stored-value/payment/list
+c-app GET /mp/stored-value/record/get
+c-app GET /mp/stored-value/record/list
+c-app GET /mp/stored-value/store/list
+c-app POST /mp/stored-value/payment/confirm
+c-app POST /mp/stored-value/payment/reject
