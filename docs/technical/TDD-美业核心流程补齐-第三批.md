@@ -1,6 +1,6 @@
 # TDD-美业核心流程补齐-第三批
 
-状态：实现中
+状态：已实现（未部署）
 关联：[美业-任务清单](美业-任务清单.md) §1.0 的 5.34；上一批 [TDD-美业核心流程补齐-第二批](TDD-美业核心流程补齐-第二批.md)；[TDD-美业店里标明顾客指定](TDD-美业店里标明顾客指定.md)；[TDD-美业售后与按量退](TDD-美业售后与按量退.md)
 代码基线：ai-shop `1ade335c42`
 创建：2026-12-23 · 最后更新：2026-12-23
@@ -145,12 +145,30 @@ record Attempt(String payOrderNo, String refundAttemptNo, String status) { }
 
 ## §5 对账三 · 实现 → 验证
 
-（实现后回填）
+| AC | 测试 |
+|---|---|
+| AC1、AC2 | `ServiceAftersaleRulesTest#cardRefundsCarryTheAttemptOfTheirOwnPayment` |
+| AC1、AC3 | `ServiceAftersaleIT#cardRefundCanBeContinuedFromTheAftersale`（零售端口是替身） |
+| AC4 | `AppointmentMatchingSearchTest#searchHonoursTheSameAssignmentsAsThePreview`、`AvailabilityQueryIT#assignmentsMustFitTheItems` |
+| AC4、AC5 | `AvailabilityQueryIT#perItemAssignmentsListWhatThePreviewAccepts`，原有各条不变 |
+| AC6 | `AppointmentMatchingSearchTest#eachItemFollowsItsOwnRequestedPerson`、`WalkInRecoveryIT#walkInKeepsThePersonAskedForOnEachItem` |
+| AC6、AC7、AC8 | `AppointmentBusinessIT#eachItemKeepsItsOwnRequestedPerson` |
+| AC8（服务单） | `WalkInRecoveryIT#walkInKeepsThePersonAskedForOnEachItem` |
+| AC9 | `ServiceTaskWorkflowIT#onlyTheItemAskedForCountsAsDesignated`、`SchedulingReportIT` |
+| AC10 | `ServiceAftersaleRulesTest#ordinaryAppointmentRequestsKeepTheirReplayHash`；整单字段的原有用例全过 |
+| AC11 | `PrintTicketServiceTest#ticketsSayWhichServiceTaskTheyAreFor` |
+| AC12 | `ServiceTaskTicketIT#technicianSeesAndPrintsOnlyOwnTicket`、`BeautyNoIdPathTest#own_task_tickets_are_listed_printed_and_reprinted` |
+
+跑过的：美业 `beauty-core` 单测 158、受影响的 16 个连库类 274；`beauty-web` 104、`beauty-channel` 25（跳过 1）、`beauty-server` 52；打印中心 4 个类 13；`BeautyCatalogBeanNamesTest` 2。`ArchitectureTest` 带插件参数有 4 条红，都是原来就有的。全量由主会话跑。
+
+**没验证的**：没有在真实打印中心上印过任务单，技师的接口只用替身验证到「交给打印中心」为止；零售没实现端口，真实的申请号没走过。
 
 ## §6 偏差与没做的
 
-（实现后回填）
+- 小票清单没有按人过滤。技师角色本来就进不了打印中心的接口；自定义角色给了打印权限又给了看订单，就是让他看全店的，再过滤会让兼收银的人印不了服务单。
+- 店里改约的试算结果里，沿用下来的顾客指定不显示，改完再读预约就有。
+- 顾客自己约、自己改也能按项指定，是同一个请求形状带来的，H5 没有改。
 
 ## §7 要用户定的
 
-（实现后回填）
+没有挡住上线的。零售何时实现 `IndustryTerminalRefundPort` 由主会话安排；建议与下一拨零售改动一起，在那之前 App 照旧去订单页退。
