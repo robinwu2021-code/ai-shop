@@ -81,6 +81,16 @@ class DineBatchOrderQueriesFlowTest {
     }
 
     @Test
+    @DisplayName("★★★ 商家待办：点菜单付没付都不算待发货，快递单照算；按店合计一致")
+    void merchantTodoSkipsDineBatches() {
+        batch("U", "UNPAID", 1);
+        batch("U", "PAID", 1);
+        order("U", "WAIT_FULFILL", "EXPRESS");
+        assertThat(merchantOrders.todo(entity, List.of(store), List.of()).toShip()).isEqualTo(1);
+        assertThat(merchantOrders.todoByStore(entity, List.of(store)).get(store).toShip()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("★★★ 在途：没付的点菜单挡注销，付清、作废的不挡；普通单照挡")
     void onlyUnconcludedBatchesAreOpen() {
         String user = "U" + run;
