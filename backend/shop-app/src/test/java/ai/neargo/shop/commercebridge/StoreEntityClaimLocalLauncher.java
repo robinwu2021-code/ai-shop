@@ -166,7 +166,7 @@ public final class StoreEntityClaimLocalLauncher {
                 new ResourceDatabasePopulator(new ClassPathResource("db/migration/V645__merchant_login_ticket.sql")).execute(f.db.ds);
             }
             // Fail startup on incomplete owned history instead of interpreting a missing table as clean.
-            for (String table : List.of("ord_pay_group", "ord_store_order", "ord_offline_record", "ord_after_sale",
+            for (String table : List.of("ord_pay_group", "ord_store_order", "ord_payment", "ord_after_sale",
                     "mch_chain_store", "mch_brand_change", "mch_brand_financial_change", "mch_store_entity_claim",
                     "usr_login_ticket",
                     "mch_service_area", "mch_fulfillment_channel", "mch_entity_community")) f.db.jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class);
@@ -271,7 +271,7 @@ public final class StoreEntityClaimLocalLauncher {
     /** Physical owner facts only, extracted from frozen production SQL without H2 conversion. */
     private static void historySchema(BizLoginStoreNativeMysqlTest.LoginFixture f) throws IOException {
         production(f, "V1__baseline.sql", "ord_pay_group", "ord_store_order", "ord_after_sale", "prd_goods", "prd_sku");
-        production(f, "V637__ord_offline_record.sql", "ord_offline_record");
+        production(f, "../n_trade/V1__trade_baseline.sql", "ord_payment");
         production(f, "V599__checkout_source_foundation.sql", "ord_checkout_operation", "ord_checkout_confirmation");
         production(f, "V495__entitlement_service_order.sql", "ord_ent_service_order");
         production(f, "V612__external_certificate_consumption.sql", "ord_external_certificate_use");
@@ -311,7 +311,7 @@ public final class StoreEntityClaimLocalLauncher {
     private static void production(BizLoginStoreNativeMysqlTest.LoginFixture f,String migration,String... tables) throws IOException {
         String sql = new ClassPathResource("db/migration/" + migration).getContentAsString(StandardCharsets.UTF_8);
         for (String table : tables) {
-            var match = Pattern.compile("(?s)CREATE TABLE(?: IF NOT EXISTS)?\\s+" + Pattern.quote(table) + "\\s*\\(.*?\n\\)(?:\\s*ENGINE[^;]*)?\\s*;").matcher(sql);
+            var match = Pattern.compile("(?s)CREATE TABLE(?: IF NOT EXISTS)?\\s+`?" + Pattern.quote(table) + "`?\\s*\\(.*?\n\\)(?:\\s*ENGINE[^;]*)?\\s*;").matcher(sql);
             if (!match.find()) throw new IllegalStateException("Missing production CREATE: " + table);
             f.db.jdbc.execute(mysqlDdl(match.group()));
         }

@@ -692,7 +692,7 @@ class IndustryServiceOrderMysqlTest {
         new ai.neargo.shop.paybridge.LateCollectionReturnJob(context.getBean(
                 ai.neargo.shop.trade.mapper.OfflinePaymentMapper.class), settlements, collectionRefunds, java.time.Clock.systemUTC()).run(null);
         assertEquals(List.of("PYO-W-LATE/" + TOTAL + "/"
-                + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-W-LATE")), collectionRefunds.calls);
+                + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-W-LATE", 0)), collectionRefunds.calls);
         assertEquals("CANCELLED|0", state(order));
         assertTrue(eventsOf(order, "STORE_ORDER_REFUNDED").isEmpty());
     }

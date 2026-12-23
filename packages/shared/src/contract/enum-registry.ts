@@ -87,9 +87,9 @@ export const ENUM_REGISTRY: EnumEntry[] = [
   { decl: "b-app:OfflineRecordMethod", dom: "trade", shape: "CLASS", verdict: "OK",
     note: "商家自报的 App 外收款方式，与 BizOfflineRecordController.METHODS 的请求校验一致；不代表平台支付通道。" },
   { decl: "b-app:OfflineRecordStatus", dom: "trade", shape: "STATUS", verdict: "OK", words: ["RECORDED", "VOIDED", "REFUNDED"],
-    note: "外部记账当前状态，与 OrdOfflineRecord 常量一致；作废仍保留审计历史。" },
+    note: "外部记账当前状态，与 OfflineReceipt 常量一致；作废仍保留审计历史。" },
   { decl: "b-app:OfflineRecordAction", dom: "trade", shape: "CLASS", verdict: "OK",
-    note: "外部记账只追加事件的动作，与 OrdOfflineRecordEvent.CREATE / CORRECT / VOID / REFUND 一致。" },
+    note: "外部记账只追加事件的动作，与 OfflineReceiptEvent.CREATE / CORRECT / VOID / REFUND 一致。" },
   // 网关接口资源（TDD-网关层与统一权限，V679；运营端「接口资源」页）
   { decl: "ops-web:ApiResourceAccess", dom: "platform", shape: "CLASS", verdict: "OK", note: "接口要求的权限类别：PUBLIC 公开 / LOGIN 登录即可 / POINT 需功能点 / DEFER 交给入口方法判；对应 sys_api_resource.access。" },
   { decl: "ops-web:ApiResourceAdjustableAccess", dom: "platform", shape: "CLASS", verdict: "OK", note: "运营可在库里把接口调整成的类别，是 ApiResourceAccess 去掉 PUBLIC 的子集（不允许调成公开）。" },

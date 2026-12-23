@@ -1,16 +1,16 @@
 # TDD-收款事实与异常收款统一
 
-状态：设计稿，未实现；方案甲用户 2026-12-22 已定，§6 其余八项待定
+状态：§3.3 第 1–3 步已实现，未合并、未部署；第 0 步与第 4 步以后未做。方案甲用户 2026-12-22 已定，§6 其余八项待定，其中第 4 项先按暂定值 3 次实现
 关联：零售任务清单 G31、G32（对账 D47、D48），T8.6、T8.7、T7.3；[v2 评审优化方案](v2评审优化方案-2026-12-10.md) 待决策第 2 项
-创建：2026-12-22 · 最后更新：2026-12-22
+创建：2026-12-22 · 最后更新：2026-12-23
 
-两件事一起定：收到的钱只在一处记、只用一套状态（G31）；收到了但订单用不上的钱，不管从哪来，都落成同一种记录，在一处看、一处退（G32）。本篇只有设计，没有改代码、迁移和测试。
+两件事一起定：收到的钱只在一处记、只用一套状态（G31）；收到了但订单用不上的钱，不管从哪来，都落成同一种记录，在一处看、一处退（G32）。第一、二章的「现状」写的是动手之前，第 1–3 步做完后的样子见 §3.7。
 
 **结论**
 
 - **G31**：收款早已只存 `ord_payment` 一张表，没有第二处存储。剩下的是名字和取值没收干净：三个实体还挂着旧表名，状态靠 SQL 里的字面量来回翻译。不用搬数据。
 - **G32**：不建新表。异常的钱都记在 `ord_payment` 上，加一列「不属于订单的金额」；要退时写一条现有的退款义务 `ord_refund_obligation`。线上单独那张 `ord_payment_resolution` 并进来后删掉。
-- **先修一处会卡住钱的缺口**：关单后到账的钱自动退失败一次后，就再也退不成，也没有页面能看到（§3.3 第 1 条）。
+- **先修一处会卡住钱的缺口**：关单后到账的钱自动退失败一次后，就再也退不成，也没有页面能看到（§2.3 第 1 条）。第 1 步已堵上。
 
 **怎么读证据**：表里带代码位置的是读代码核实过的；写明「推断」的没有核实。代码以本分支 `9e1d04ce6` 为准，near-pay 以它的 `origin/main@4ee86e580` 为准。没有连任何库。
 
@@ -292,9 +292,9 @@ M1 新列直接用 `_amount` 后缀。原有的 `amount_minor` 改名归 T7.3，
 | 步 | 内容 | 任务 | 风险 | 回退 |
 |---|---|---|---|---|
 | 0 | 在现场跑 §4 的核对，按结果定 M3、M4 要不要写 | G31、G32 | 无，只读 | — |
-| 1 | **先堵缺口**：自动退失败后换退款号重试，满 3 次停；失败次数照 `ABR…` 的写法记在 `offline_history`；停下来的 `LATE`（含线上）进现有两个列表 | G32 | 低。换号前必须确认上一笔是明确失败，处理中的不能换 | 退代码 |
-| 2 | 建 `OrderPaymentCodes`，字面量全部换成常量；`CashShiftCodes.Payment` 改成引用它 | G31 | 低，SQL 文本不变 | 退代码 |
-| 3 | 三个传值类去掉 `@TableName` 与 `BaseEntity`，改名为 `OfflineReceipt`、`OfflineReceiptEvent`、`StoreCollection`；翻译挪到 Java；测试夹具删旧表；三份登记表删行 | G31 | 中。线下记账列表的查询条件现在作用在翻译后的列上（`OfflineRecordServiceImpl:177,246`），要一起改成原列与原值 | 退代码 |
+| 1（已实现，`c0e8c0c43`） | **先堵缺口**：自动退失败后换退款号重试，满 3 次停（**暂定值**，§6 第 4 项）；失败次数照 `ABR…` 的写法记在 `offline_history`；停下来的 `LATE`（含线上）进现有两个列表 | G32 | 低。换号前必须确认上一笔是明确失败，处理中的不能换 | 退代码 |
+| 2（已实现，`d25110c5c`） | 建 `OrderPaymentCodes`，字面量全部换成常量；`CashShiftCodes.Payment` 改成引用它 | G31 | 低，SQL 文本不变 | 退代码 |
+| 3（已实现，`cad4acec5`） | 三个传值类去掉 `@TableName` 与 `BaseEntity`，改名为 `OfflineReceipt`、`OfflineReceiptEvent`、`StoreCollection`；翻译挪到 Java；测试夹具删旧表；两份登记表删行（`known-legacy-table-names.txt` 三行、`known-bridge-persistence-refs.txt` 一行） | G31 | 中。线下记账列表的查询条件现在作用在翻译后的列上（`OfflineRecordServiceImpl:177,246`），要一起改成原列与原值 | 退代码 |
 | 4 | 退现金收成一条，`REVERSED` 不再写入 | T8.6 | 中。整笔退会查发票，收口时要留住 | 退代码；历史行两种都认 |
 | 5 | M1；标异常时写 `exception_amount`；所有「订单实收」改用同一个 SQL 常量，`RETURN_DUE` 删掉 | G32 | **高**，影响付清判断、可退额、汇总。改前改后对同一批数据各算一次，必须一致 | 退代码，列留着 |
 | 6 | M2；退回改写退回义务；`LateCollectionReturnJob` 停用 | G32 | **高**，动的是退款。退款号按 §2.6 第 3 条接上 | 先停任务，确认没有处理中的退回义务，再退代码 |
@@ -316,9 +316,9 @@ M1 新列直接用 `_amount` 后缀。原有的 `amount_minor` 改名归 T7.3，
 
 | 测试 | 守什么 |
 |---|---|
-| 扩 `LegacyTradeStorageSwitchTest` | 旧表名也不许出现在 `@TableName`；第 10 步后把 `ord_payment_resolution` 加进去 |
-| 新 `OrderPaymentWriteGateTest`，写法照 `CollectionAttemptStatusGateTest` | 只有 `OfflinePaymentMapper` 与班次盖章能写 `ord_payment`；`PaymentPortImpl` 在 T8.7 定去留前列为例外 |
-| 新 `OrderPaymentCodesGateTest` | 注解 SQL 与服务里不出现 `ord_payment` 状态、来源、用途、异常原因的字面量 |
+| 扩 `LegacyTradeStorageSwitchTest`（已建） | 旧表名也不许出现在 `@TableName`；第 10 步后把 `ord_payment_resolution` 加进去 |
+| 新 `OrderPaymentWriteGateTest`，写法照 `StoreOrderWriteGateTest` | 只有 `OfflinePaymentMapper` 与班次盖章能写 `ord_payment`；`PaymentPortImpl` 在 T8.7 定去留前列为例外 |
+| 新 `OrderPaymentCodesGateTest`（已建） | 注解 SQL 与服务里不出现 `ord_payment` 状态、来源、用途、异常原因的字面量；SQL 里不出现线下记账的对外取值 |
 | 同上 | 「订单实收」只有一个写法：除那个常量外，不许再有 `exception_reason` 参与金额计算 |
 
 业务测试至少要有：
@@ -339,6 +339,29 @@ M1 新列直接用 `_amount` 后缀。原有的 `amount_minor` 改名归 T7.3，
 | `checkout-h5` | 不改 | 没有用到这些字段 |
 | 本仓库运营端 | 删一块 | 支付中心异常页底部的订单异常表（`exceptions-tab.tsx` 引 `order-payment-resolutions.tsx`）。页面有变动，要重跑界面清单 |
 | near-pay 运营端 | 改 | 「重复付款」页改名「异常收款」，合进终端与线上，加「退回失败」筛选与「不退」；换新路径。支付侧「支付异常」页不动 |
+
+### 3.7 第 1–3 步实现后的样子
+
+**第 1 步**
+
+- 换号只认 near-pay 明确回「失败」。处理中、结果不明、调用抛异常都不记失败，下一轮拿原号再问，所以不会换号后退两次。
+- 第一次的退款号与以前相同（`LTR…`，不带次数），换版时在途的退款接得上；第 n 次失败后才换新号。
+- 停下来的晚到款进现有两个异常收款列表，由人点退回。接口形状不变，**`reason` 多一个取值 `LATE`**，near-pay 运营端与 Pocket 要认它。
+- 线上合并付款涉及几家店时，提前按 §2.6「谁能看」落地：单店不给看；运营看得到全部门店才给看。
+- **还留一个缺口**：支付服务一直抛异常、不回「失败」时，晚到款不计次、不进列表，只有日志。异常分不清钱退没退，不能当失败换号；第 6 步改用退款义务后，义务本身看得到，这个缺口才补上。
+
+**第 2 步**
+
+- `OrderPaymentCodes` 比 §1.5 多一组 `Sql`：同样的取值带好引号，给注解 SQL 拼接用。
+- 现金的 `method` 取值不在五组里，仍在 `CashShiftCodes.Payment.CASH`。
+
+**第 3 步**
+
+- 翻译在 `T/payment/OfflineReceiptCodes.java`。`OfflineReceipt` 的 `method`、`status` 是对外取值，SQL 只碰 `storedMethod`、`storedStatus`，换算在这两对方法里，调用方不用记得去调。
+- 列表与汇总的条件写在 `ord_payment` 的原列与原值上。原来只有「只看现金」一种走原列，现在各种组合都走同一条查询，`listRaw` 删掉。
+- `offline_history` 的 JSON 字段一个没动，旧留痕照样读得出。
+- 测试建表里的三张旧表由旧主库迁移链生成，不加删表迁移就没法从生成结果里去掉，所以在 `schema-test-extra.sql` 末尾删表。测试库里已没有这三张表，`schema-test.sql` 里仍能搜到。
+- 按旧主库迁移统计的表血缘、数据域登记（`scripts/lib/schema-lineage.mjs`、`data-scope-coverage.test.ts`）没动，那里说的是迁移，不是代码。
 
 ---
 
@@ -466,7 +489,7 @@ WHERE x.deleted=0;
 | 1 | 异常收款放哪（**已定，2026-12-22**） | 方案甲：记在 `ord_payment`，用退款义务处置，不建表 | 选乙要长期对两份账；选丙退两次的风险还在 |
 | 2 | 运营处理异常收款的页面放哪边 | near-pay 运营端，照 12-17「本仓库运营端不再做支付类页面」，本仓库那块删掉 | 两边各一半，就是现在的样子 |
 | 3 | 运营退回用哪个权限码 | 统一 `pay:order:compensate` | 用 `pay:order:manage` 则能退钱的人更多 |
-| 4 | 自动退失败几次转人工 | 3 次 | 次数越多顾客等得越久 |
+| 4 | 自动退失败几次转人工（**先按 3 次实现，暂定值**，改 `OfflinePaymentMapper.LATE_AUTO_RETURN_LIMIT` 一处） | 3 次 | 次数越多顾客等得越久 |
 | 5 | 线上的重复款、核对不过的款能不能退 | 能，由运营退 | 保持只能看，钱要去支付侧另找办法退 |
 | 6 | 要不要「不退」 | 要，只给运营，必须写原因 | 已经当面还给顾客的，会一直挂在待办里 |
 | 7 | 刷卡异常运营能不能代退 | 不能，只能看，由店里在原终端退 | 能代退要先改 near-pay |

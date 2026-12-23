@@ -26971,5 +26971,11 @@ ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL
 $$
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL
 $$
+DROP TABLE IF EXISTS ord_offline_record_event
+$$
+DROP TABLE IF EXISTS ord_offline_record
+$$
+DROP TABLE IF EXISTS ord_store_collection
+$$
 SET SESSION sql_mode = DEFAULT
 $$

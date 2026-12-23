@@ -1,5 +1,9 @@
 package ai.neargo.shop.trade.mapper;
 
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CONFIRMED;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.OFFLINE;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
+
 import ai.neargo.shop.common.config.TradeSqlMapper;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -128,14 +132,16 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         AND a.deleted=0
         """;
 
-    String CASH_RETURN = """
-        FROM ord_payment r JOIN ord_payment p ON p.tenant_no=r.tenant_no AND p.record_no=r.corrects_record_no
-          AND p.entity_no=r.entity_no AND p.store_no=r.store_no AND p.store_order_no=r.store_order_no AND p.deleted=0
-        WHERE r.tenant_no=s.tenant_no AND r.entity_no=s.entity_no AND r.store_no=s.store_no
-          AND r.store_order_no=s.store_order_no AND r.currency=s.currency AND r.source='OFFLINE' AND r.method='CASH'
-          AND p.currency=r.currency AND p.source='OFFLINE' AND p.method='CASH' AND p.status='REVERSED'
-          AND p.amount_minor=s.pay_amount AND r.amount_minor=-p.amount_minor AND r.status='CONFIRMED' AND r.deleted=0
-        """;
+    String CASH_RETURN = "FROM ord_payment r JOIN ord_payment p ON p.tenant_no=r.tenant_no"
+            + " AND p.record_no=r.corrects_record_no"
+            + " AND p.entity_no=r.entity_no AND p.store_no=r.store_no AND p.store_order_no=r.store_order_no"
+            + " AND p.deleted=0"
+            + " WHERE r.tenant_no=s.tenant_no AND r.entity_no=s.entity_no AND r.store_no=s.store_no"
+            + " AND r.store_order_no=s.store_order_no AND r.currency=s.currency AND r.source=" + OFFLINE
+            + " AND r.method='CASH'"
+            + " AND p.currency=r.currency AND p.source=" + OFFLINE + " AND p.method='CASH' AND p.status=" + REVERSED
+            + " AND p.amount_minor=s.pay_amount AND r.amount_minor=-p.amount_minor AND r.status=" + CONFIRMED
+            + " AND r.deleted=0 ";
 
     @Select("""
         SELECT s.store_order_no sub_no,s.currency,s.paid_at,

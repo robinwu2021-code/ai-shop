@@ -505,3 +505,9 @@ ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAI
 ALTER TABLE ord_store_order MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';
 ALTER TABLE ord_price_quote MODIFY COLUMN request_hash CHAR(64) NULL;
 ALTER TABLE ord_price_quote MODIFY COLUMN facts_hash CHAR(64) NULL;
+
+-- 收款只存 ord_payment（TDD-收款事实与异常收款统一 §3.3 第 3 步）。这三张旧表由旧主库迁移链带出来，代码不再读写，
+-- 测试库里也不留：谁再写回旧表，测试当场报表不存在。
+DROP TABLE IF EXISTS ord_offline_record_event;
+DROP TABLE IF EXISTS ord_offline_record;
+DROP TABLE IF EXISTS ord_store_collection;
