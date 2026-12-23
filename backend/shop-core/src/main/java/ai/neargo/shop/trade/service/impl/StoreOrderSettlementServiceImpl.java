@@ -430,7 +430,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
 
     @Override
     public boolean recordLateOnlineReturn(String payOrderNo, String refundNo, long refundMinor,
-                                          java.time.LocalDateTime refundedAt) {
+                                          java.time.LocalDateTime refundedAt, String operator) {
         var row = unscoped(() -> offlinePayments.lateOnlineRow(payOrderNo));
         if (row == null) return false;
         return Boolean.TRUE.equals(writes.execute(tx -> {
@@ -441,7 +441,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             unscoped(() -> offlinePayments.insertOrderRefund(sub.getEntityNo(), sub.getStoreNo(),
                     BizKey.next(BizKey.OFFLINE_RECORD), -refundMinor, sub.getCurrency(), null, sub.getStoreOrderNo(),
                     "ONLINE", null, (String) col(row, "pay_channel"), refundNo, (String) col(row, "record_no"),
-                    RETURN_NOTE, refundedAt, null));
+                    RETURN_NOTE, refundedAt, operator == null || operator.length() > 32 ? null : operator));
             log.info("[store-order] 线上晚到付款 {} 已原路退回 {}：{}", payOrderNo, refundNo, refundMinor);
             return true;
         }));

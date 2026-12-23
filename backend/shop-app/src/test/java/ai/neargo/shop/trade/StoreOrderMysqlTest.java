@@ -482,7 +482,7 @@ class StoreOrderMysqlTest {
         collectionRefunds.status = "SUCCEEDED";
         job.run(null);
         job.run(null);
-        assertEquals(List.of("PYO-K6-LATE/1000/" + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-K6-LATE")),
+        assertEquals(List.of("PYO-K6-LATE/1000/" + ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-K6-LATE", 0)),
                 collectionRefunds.calls.stream().filter(c -> c.startsWith("PYO-K6-LATE/")).distinct().toList(),
                 "同一个外部退款号");
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND amount_minor=-1000"
@@ -511,6 +511,182 @@ class StoreOrderMysqlTest {
         assertEquals(1, collectionRefunds.calls.stream().filter(c -> c.startsWith("PYO-A2-LATE/")).count(), "只退一次");
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND amount_minor=-1000"
                 + " AND store_order_no='" + view.storeOrderNo() + "'"));
+    }
+
+    /** G32 第 1 步：上一笔明确失败才换退款号；处理中、支付服务报错都还用原来的号，也不算失败 */
+    @Test
+    void aFailedAutomaticReturnIsRetriedWithANewRefundNumber() {
+        var view = lateSale("POS-G32-RETRY", "PYO-G32-RETRY");
+        var job = lateReturnJob(null);
+        collectionRefunds.status = "PROCESSING";
+        job.run(null);
+        collectionRefunds.fails = new IllegalStateException("pay service down");
+        job.run(null);
+        collectionRefunds.fails = null;
+        collectionRefunds.status = "FAILED";
+        collectionRefunds.failCode = "CHANNEL_REJECTED";
+        job.run(null);
+        assertEquals(1, failedReturns("PYO-G32-RETRY"), "只有明确失败的那次算数");
+        collectionRefunds.status = "PROCESSING";
+        job.run(null);
+        collectionRefunds.status = "SUCCEEDED";
+        job.run(null);
+        job.run(null);
+
+        var numbers = lateRefundNumbers("PYO-G32-RETRY");
+        assertEquals(5, numbers.size(), "退成之后不再找支付服务");
+        assertEquals(1, java.util.Set.copyOf(numbers.subList(0, 3)).size(), "没有明确失败之前是同一个号");
+        assertEquals(1, java.util.Set.copyOf(numbers.subList(3, 5)).size(), "换号之后处理中也不再换");
+        assertNotEquals(numbers.get(2), numbers.get(3), "明确失败后换号");
+        assertEquals("RETURN_FAILED|CHANNEL_REJECTED", jdbc.queryForObject("SELECT CONCAT(JSON_UNQUOTE(JSON_EXTRACT("
+                + "offline_history,'$[0].action')),'|',JSON_UNQUOTE(JSON_EXTRACT(offline_history,'$[0].failCode')))"
+                + " FROM ord_payment WHERE pay_order_no='PYO-G32-RETRY'", String.class));
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND store_order_no='"
+                + view.storeOrderNo() + "'"));
+        assertEquals(List.of(), abnormal("S1", false, view), "自动退着的不进待办");
+        assertEquals(List.of(), abnormal("S1", true, view), "自动退成的也不进");
+        assertEquals("CANCELLED|0", orderState(view));
+    }
+
+    /** 换版时在途的退款要接得上：第一次的退款号不能变 */
+    @Test
+    void theFirstAutomaticReturnKeepsTheRefundNumberItAlwaysHad() {
+        lateSale("POS-G32-FIRST", "PYO-G32-FIRST");
+        lateReturnJob(null).run(null);
+        assertEquals(List.of("LTR" + ai.neargo.shop.idem.IdempotencyScope.requestHash("LATE_RETURN_V1", "PYO-G32-FIRST")
+                .substring(0, 29).toUpperCase(java.util.Locale.ROOT)), lateRefundNumbers("PYO-G32-FIRST"));
+    }
+
+    /** G32 第 1 步：失败满 3 次就停，进店里和运营的待办；人确认后再换一个号退 */
+    @Test
+    void anAutomaticReturnStopsAfterThreeFailuresAndWaitsForAPerson() {
+        var view = lateSale("POS-G32-STOP", "PYO-G32-STOP");
+        var job = lateReturnJob(null);
+        collectionRefunds.status = "FAILED";
+        for (int i = 0; i < 2; i++) job.run(null);
+        assertEquals(List.of(), abnormal("S1", false, view), "没满 3 次还在自动退");
+        assertCode(ErrorCode.NOT_FOUND, () -> abnormalPayments.confirm("E1", "S1", "PYO-G32-STOP", "U1"));
+        for (int i = 0; i < 3; i++) job.run(null);
+        assertEquals(3, lateRefundNumbers("PYO-G32-STOP").size(), "满 3 次不再自动退");
+        assertEquals(3, java.util.Set.copyOf(lateRefundNumbers("PYO-G32-STOP")).size(), "三次三个号");
+        assertEquals(List.of("PYO-G32-STOP|LATE|1000"), abnormal("S1", false, view));
+        assertEquals(List.of(), abnormal("S2", false, view), "别的门店看不到");
+        assertTrue(abnormalPayments.list(null, null, false, 200).stream().anyMatch(i -> "PYO-G32-STOP".equals(i.payOrderNo())),
+                "运营端也看得到");
+
+        assertEquals("FAILED", abnormalPayments.confirm("E1", "S1", "PYO-G32-STOP", "U1").status());
+        collectionRefunds.status = "SUCCEEDED";
+        assertEquals("SUCCEEDED", abnormalPayments.confirm(null, null, "PYO-G32-STOP", "OPS1").status());
+        assertEquals(5, java.util.Set.copyOf(lateRefundNumbers("PYO-G32-STOP")).size(), "人工每次失败后也换号");
+        job.run(null);
+        assertEquals(5, lateRefundNumbers("PYO-G32-STOP").size());
+        assertEquals(List.of(), abnormal("S1", false, view));
+        assertEquals(List.of("PYO-G32-STOP|LATE|1000"), abnormal("S1", true, view));
+        assertEquals("CANCELLED|0", orderState(view));
+    }
+
+    /** 线上关单后到账的同一套：失败换号、满 3 次停、进待办、人工按原业务类型退 */
+    @Test
+    void aStoppedOnlineReturnIsFinishedFromTheTodoList() {
+        var view = sale("POS-G32-ONLINE");
+        orders.cancel(CLERK, view.storeOrderNo(), "逾期");
+        assertTrue(settlements.recordLateOnline(view.storeOrderNo(), "PYO-G32-ONLINE", "MALL_ORDER", 1000, "TWD", "LINEPAY"));
+        var calls = new java.util.ArrayList<String>();
+        // 支付服务没装时什么都没发出去，不能算失败
+        lateReturnJob(onlineReturns(null, calls)).run(null);
+        assertEquals(0, failedReturns("PYO-G32-ONLINE"));
+        var job = lateReturnJob(onlineReturns("REJECTED", calls));
+        for (int i = 0; i < 4; i++) job.run(null);
+        assertEquals(3, calls.size(), "满 3 次不再自动退");
+        assertEquals(3, java.util.Set.copyOf(calls).size(), "三次三个号");
+        assertEquals(List.of("PYO-G32-ONLINE|LATE|1000"), abnormal("S1", false, view));
+
+        collectionRefunds.status = "SUCCEEDED";
+        var done = abnormalPayments.confirm("E1", "S1", "PYO-G32-ONLINE", "U1");
+        assertEquals("SUCCEEDED", done.status());
+        assertTrue(collectionRefunds.calls.getLast().startsWith("MALL_ORDER/PYO-G32-ONLINE/1000/"), "按原业务类型退");
+        assertEquals("U1", jdbc.queryForObject("SELECT recorded_by FROM ord_payment WHERE purpose='REFUND' AND note='RETURN'"
+                + " AND source='ONLINE' AND store_order_no=?", String.class, view.storeOrderNo()), "谁退的要留下");
+        assertEquals(List.of(), abnormal("S1", false, view));
+        assertEquals(List.of("PYO-G32-ONLINE|LATE|1000"), abnormal("S1", true, view));
+    }
+
+    /** 合并付款记的是几家店合计的钱：单店看不到也退不了；运营要能看到全部门店才给 */
+    @Test
+    void aStoppedOnlineReturnOfSeveralStoresIsLeftToOperatorsWhoSeeThemAll() {
+        var mine = sale("POS-G32-PG1");
+        var other = sale("POS-G32-PG2");
+        for (var v : List.of(mine, other)) orders.cancel(CLERK, v.storeOrderNo(), "逾期");
+        jdbc.update("UPDATE ord_store_order SET pay_group_no='PG-G32' WHERE store_order_no IN (?,?)", mine.storeOrderNo(),
+                other.storeOrderNo());
+        assertTrue(settlements.recordLateOnline("PG-G32", "PYO-G32-PG", "PAY_GROUP", 2000, "TWD", "LINEPAY"));
+        var row = jdbc.queryForMap("SELECT store_order_no FROM ord_payment WHERE pay_order_no='PYO-G32-PG'");
+        var second = mine.storeOrderNo().equals(row.get("store_order_no")) ? other : mine;
+        jdbc.update("UPDATE ord_store_order SET entity_no='E-OTHER',store_no='S-OTHER' WHERE store_order_no=?",
+                second.storeOrderNo());
+        var job = lateReturnJob(onlineReturns("FAILED", new java.util.ArrayList<>()));
+        for (int i = 0; i < 3; i++) job.run(null);
+
+        assertTrue(abnormalPayments.list("E1", "S1", false, 200).stream().noneMatch(i -> "PYO-G32-PG".equals(i.payOrderNo())),
+                "单店看不到别家的钱");
+        assertCode(ErrorCode.NOT_FOUND, () -> abnormalPayments.confirm("E1", "S1", "PYO-G32-PG", "U1"));
+        try {
+            DataScopeContext.set(DataScopeSpec.of(ScopeDim.MERCHANT, java.util.Set.of("E1")));
+            assertTrue(abnormalPayments.list(null, null, false, 200).stream()
+                    .noneMatch(i -> "PYO-G32-PG".equals(i.payOrderNo())), "只管其中一家的运营也看不到");
+            DataScopeContext.set(DataScopeSpec.of(ScopeDim.MERCHANT, java.util.Set.of("E1", "E-OTHER")));
+            assertTrue(abnormalPayments.list(null, null, false, 200).stream().anyMatch(i -> "PYO-G32-PG".equals(i.payOrderNo())));
+            collectionRefunds.status = "SUCCEEDED";
+            assertEquals("SUCCEEDED", abnormalPayments.confirm(null, null, "PYO-G32-PG", "OPS1").status());
+        } finally {
+            DataScopeContext.clear();
+        }
+    }
+
+    /** 一张已取消、之后才收到 1000 的门店订单 */
+    private StoreSaleView lateSale(String clientOrderNo, String payOrderNo) {
+        var view = sale(clientOrderNo);
+        orders.cancel(CLERK, view.storeOrderNo(), "不要了");
+        assertTrue(settlements.attachCollection(collection(payOrderNo, "S1", view.storeOrderNo(), "TWD", 1000)));
+        return view;
+    }
+
+    private ai.neargo.shop.paybridge.LateCollectionReturnJob lateReturnJob(
+            ai.neargo.shop.trade.payment.OnlinePaymentService online) {
+        var job = new ai.neargo.shop.paybridge.LateCollectionReturnJob(collectionRows, settlements, collectionRefunds,
+                java.time.Clock.systemUTC());
+        if (online != null) job.setOnline(online);
+        return job;
+    }
+
+    private int failedReturns(String payOrderNo) {
+        return jdbc.queryForObject("SELECT COALESCE(JSON_LENGTH(offline_history),0) FROM ord_payment WHERE pay_order_no=?",
+                Integer.class, payOrderNo);
+    }
+
+    /** 这笔收款先后用过的退款号，按发出的顺序 */
+    private List<String> lateRefundNumbers(String payOrderNo) {
+        return collectionRefunds.calls.stream().filter(c -> c.startsWith(payOrderNo + "/"))
+                .map(c -> c.substring(c.lastIndexOf('/') + 1)).toList();
+    }
+
+    /** @param status 支付服务每次都这么答；空 = 没装支付服务 */
+    private static ai.neargo.shop.trade.payment.OnlinePaymentService onlineReturns(String status, List<String> calls) {
+        var ports = new java.util.HashMap<String, Object>();
+        if (status != null) {
+            ports.put("p", new ai.neargo.shop.spi.pay.PaymentPort() {
+                public PaymentHandle createPayment(InternalCreatePaymentCmd cmd) { return null; }
+                public PaymentHandle queryPayment(String bizType, String payOrderNo, ai.neargo.shop.spi.pay.CallSource source) { return null; }
+                public PaymentHandle closePayment(String bizType, String outOrderNo, String reason, ai.neargo.shop.spi.pay.CallSource source) { return null; }
+                public RefundHandle requestRefund(InternalRefundCmd cmd) {
+                    calls.add(cmd.bizType() + "/" + cmd.payOrderNo() + "/" + cmd.amountMinor() + "/" + cmd.outRefundNo());
+                    return new RefundHandle("PRF-" + cmd.outRefundNo(), status, null);
+                }
+            });
+        }
+        return new ai.neargo.shop.trade.payment.OnlinePaymentService(
+                new StaticListableBeanFactory(ports).getBeanProvider(ai.neargo.shop.spi.pay.PaymentPort.class),
+                new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.user.MerchantQueryPort.class), true);
     }
 
     /** 订单改造 C7 / G4：线上单关了才付成功的记 LATE（只记一次），任务按业务类型原路退全额、记一行退回；重跑不再退 */
@@ -548,7 +724,7 @@ class StoreOrderMysqlTest {
         status[0] = "SUCCEEDED";
         job.run(null);
         job.run(null);
-        String out = ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-C7-LATE");
+        String out = ai.neargo.shop.paybridge.LateCollectionReturnJob.outRefundNo("PYO-C7-LATE", 0);
         assertEquals(List.of("PAY_GROUP/PYO-C7-LATE/1000/" + out), calls.stream().distinct().toList());
         assertEquals(2, calls.size(), "退回记上之后不再找 near-pay");
         assertEquals(1, count("SELECT COUNT(*) FROM ord_payment WHERE purpose='REFUND' AND note='RETURN' AND source='ONLINE'"
@@ -4115,6 +4291,12 @@ class StoreOrderMysqlTest {
             if (arrives != null) arrives.at(payOrderNo, "RF-" + outRefundNo.substring(3, 13), amountMinor);
             if (fails != null) throw fails;
             return new Result("RF-" + outRefundNo.substring(3, 13), status, 1_765_400_000_000L, failCode, pending);
+        }
+
+        public Result refundLateOnline(String bizType, String payOrderNo, long amountMinor, String outRefundNo,
+                                       String operatorNo, String reason) {
+            calls.add(bizType + "/" + payOrderNo + "/" + amountMinor + "/" + outRefundNo);
+            return new Result("RF-" + outRefundNo.substring(3, 13), status, null, failCode, pending);
         }
     }
 

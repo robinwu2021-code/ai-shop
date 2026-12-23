@@ -26,16 +26,25 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                 - (SELECT o.pay_amount FROM ord_store_order o WHERE o.tenant_no='MAIN' AND o.store_order_no=p.store_order_no)))
                 ELSE p.amount_minor END)""";
 
-    /** 待人工退回的异常收款：重复款、多收。取消后才到的自动退；刷卡机收的由终端异常单退回原终端 */
+    /** 关单后才到账的自动退，明确失败满这么多次就停，转人工（TDD-收款事实与异常收款统一 §6 第 4 项，暂定值） */
+    int LATE_AUTO_RETURN_LIMIT = 3;
+
+    /** 一笔异常收款（{@code p}）退回明确失败过几次：{@link #recordFailedReturn} 每次失败记一条 */
+    String FAILED_RETURNS = "COALESCE(JSON_LENGTH(p.offline_history),0)";
+
+    /** 待人工退回的异常收款：重复款、多收，和自动退失败满次数停下来的晚到款（含线上）。刷卡机收的由终端异常单退回原终端 */
     String ABNORMAL = """
-             p.tenant_no='MAIN' AND p.source='STORE_COLLECT' AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0
-                AND p.exception_reason IN ('DUPLICATE','AMOUNT_MISMATCH') AND p.pay_order_no IS NOT NULL
+             p.tenant_no='MAIN' AND p.purpose='PAY' AND p.status='CONFIRMED' AND p.deleted=0 AND p.pay_order_no IS NOT NULL
+                AND ((p.source='STORE_COLLECT' AND p.exception_reason IN ('DUPLICATE','AMOUNT_MISMATCH'))
+                  OR (p.source IN ('STORE_COLLECT','ONLINE') AND p.exception_reason='LATE'
+                    AND """ + " " + FAILED_RETURNS + ">=" + LATE_AUTO_RETURN_LIMIT + "))" + """
                 AND NOT EXISTS (SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'
                     AND t.pay_order_no=p.pay_order_no AND t.terminal_no IS NOT NULL AND t.deleted=0)""";
 
     record AbnormalPayment(String entityNo, String storeNo, String storeOrderNo, String recordNo, String payOrderNo, String reason,
             Long paidMinor, Long returnMinor, String currency, String payChannel, LocalDateTime receivedAt,
-            String refundNo, LocalDateTime returnedAt, String returnedBy, int failedReturns) { }
+            String refundNo, LocalDateTime returnedAt, String returnedBy, int failedReturns, String source, String bizType,
+            String payGroupNo) { }
 
     /** 异常收款待办。{@code done} 为假 = 还没退回，最早的在前；为真 = 已退回，最近的在前 */
     @Select("""
@@ -44,7 +53,8 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                 p.amount_minor AS paid_minor, """ + RETURN_DUE + """
              AS return_minor, p.currency, p.pay_channel, p.received_at,
                 r.request_key AS refund_no, r.received_at AS returned_at, r.recorded_by AS returned_by,
-                COALESCE(JSON_LENGTH(p.offline_history),0) AS failed_returns
+                """ + FAILED_RETURNS + """
+             AS failed_returns, p.source, CASE WHEN p.source='ONLINE' THEN p.note END AS biz_type, p.pay_group_no
             FROM ord_payment p JOIN ord_store_order s ON s.tenant_no='MAIN' AND s.store_order_no=p.store_order_no
                 LEFT JOIN ord_payment r ON r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
                 AND r.purpose='REFUND' AND r.note='RETURN' AND r.deleted=0
@@ -60,6 +70,21 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     List<AbnormalPayment> abnormalPayments(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
             @Param("payOrderNo") String payOrderNo, @Param("done") Boolean done, @Param("limit") int limit);
+
+    record GroupOrders(String payGroupNo, long orders) { }
+
+    /** 合并付款各有几张门店订单：给了门店就只数这家的，不给按调用时的数据域数 */
+    @Select("""
+            <script>
+            SELECT pay_group_no, COUNT(*) AS orders FROM ord_store_order
+            WHERE tenant_no='MAIN' AND pay_group_no IN
+                <foreach item="no" collection="nos" open="(" separator="," close=")">#{no}</foreach>
+                <if test="entityNo != null"> AND entity_no=#{entityNo} AND store_no=#{storeNo}</if>
+            GROUP BY pay_group_no
+            </script>
+            """)
+    List<GroupOrders> groupOrders(@Param("nos") java.util.Collection<String> payGroupNos,
+            @Param("entityNo") String entityNo, @Param("storeNo") String storeNo);
 
     /** 记一次退回失败（留痕，次数也用来给下一次换退款号）；次数对不上说明别人已经记过，不重复记 */
     @Update("""
@@ -313,14 +338,17 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             String payGroupNo, String storeOrderNo, String payOrderNo, String payChannel, String bizType,
             LocalDateTime receivedAt);
 
-    /** 订单改造 C7：线上晚到、还没退回的付款 */
+    /** 订单改造 C7：线上晚到、还没退回、还该自动退的付款 */
     @Select("""
-            SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor,p.note AS biz_type FROM ord_payment p
+            SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor,p.note AS biz_type,p.record_no,
+            """ + FAILED_RETURNS + """
+             AS failed_returns FROM ord_payment p
             WHERE p.tenant_no='MAIN' AND p.source='ONLINE' AND p.purpose='PAY' AND p.exception_reason='LATE'
                 AND p.pay_order_no IS NOT NULL AND p.deleted=0
                 AND NOT EXISTS (SELECT 1 FROM ord_payment r WHERE r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
                     AND r.purpose='REFUND' AND r.deleted=0)
-            ORDER BY p.id LIMIT #{limit}
+                AND """ + " " + FAILED_RETURNS + "<" + LATE_AUTO_RETURN_LIMIT + """
+             ORDER BY p.id LIMIT #{limit}
             """)
     List<java.util.Map<String, Object>> lateOnlinePayments(int limit);
 
@@ -334,18 +362,21 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     java.util.Map<String, Object> lateOnlineRow(String no);
 
     /**
-     * 订单改造 K6：取消后才到账（LATE）、还没退回的收款单，先到先退。终端单（尝试行有终端号）
+     * 订单改造 K6：取消后才到账（LATE）、还没退回、还该自动退的收款单，先到先退。终端单（尝试行有终端号）
      * 除外：near-pay 不接受终端单走普通退款，它由终端异常单「退回」到原终端执行（TDD-扫码付款与退款统一 AS-1）
      */
     @Select("""
-            SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor FROM ord_payment p
+            SELECT p.store_no,p.store_order_no,p.pay_order_no,p.amount_minor,p.record_no,
+            """ + FAILED_RETURNS + """
+             AS failed_returns FROM ord_payment p
             WHERE p.tenant_no='MAIN' AND p.source='STORE_COLLECT' AND p.purpose='PAY' AND p.exception_reason='LATE'
                 AND p.pay_order_no IS NOT NULL AND p.deleted=0
                 AND NOT EXISTS (SELECT 1 FROM ord_payment r WHERE r.tenant_no='MAIN' AND r.corrects_record_no=p.record_no
                     AND r.purpose='REFUND' AND r.deleted=0)
                 AND NOT EXISTS (SELECT 1 FROM ord_terminal_payment t WHERE t.tenant_no='MAIN'
                     AND t.pay_order_no=p.pay_order_no AND t.terminal_no IS NOT NULL AND t.deleted=0)
-            ORDER BY p.id LIMIT #{limit}
+                AND """ + " " + FAILED_RETURNS + "<" + LATE_AUTO_RETURN_LIMIT + """
+             ORDER BY p.id LIMIT #{limit}
             """)
     List<java.util.Map<String, Object>> lateCollections(int limit);
 

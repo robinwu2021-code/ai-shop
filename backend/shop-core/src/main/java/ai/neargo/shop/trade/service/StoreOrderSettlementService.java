@@ -128,9 +128,13 @@ public interface StoreOrderSettlementService {
         return false;
     }
 
-    /** 订单改造 C7：线上晚到的那笔退回了，记一行退回（note RETURN）抵掉；同一退款号只记一次。没有这笔返回 false */
+    /**
+     * 订单改造 C7：线上晚到的那笔退回了，记一行退回（note RETURN）抵掉；同一退款号只记一次。没有这笔返回 false
+     *
+     * @param operator 谁退的；自动退的为空
+     */
     default boolean recordLateOnlineReturn(String payOrderNo, String refundNo, long refundMinor,
-                                           java.time.LocalDateTime refundedAt) {
+                                           java.time.LocalDateTime refundedAt, String operator) {
         return false;
     }
 
