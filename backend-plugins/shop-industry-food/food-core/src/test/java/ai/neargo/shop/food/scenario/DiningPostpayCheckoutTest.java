@@ -26,6 +26,7 @@ import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
 import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
@@ -618,7 +619,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     @Test void chosenBenefitsAreFrozenAndSentWithTheExpectedTotal() {
         run(c -> {
             quoted(c, 4000, ACTIVITY, COUPON);
-            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO);
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO, null);
             assertThat(view.dueMinor()).isEqualTo(4000);
             assertThat(view.discounts()).containsExactly(ACTIVITY, COUPON);
             var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
@@ -627,10 +628,10 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(command.getValue().benefit()).isEqualTo(new IndustryStoreOrderPort.Benefit(
                     IndustryStoreOrderPort.Benefit.EXPLICIT, List.of("A1"), "CP-1", 4000L));
             // 正在收：同样的选择回原单，换了选择要先取消
-            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k2", AUTO).settlementNo())
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k2", AUTO, null).settlementNo())
                     .isEqualTo(view.settlementNo());
             assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k3",
-                    new DiningCheckoutBenefit("M1", null, null, null)))).isEqualTo(ErrorCode.CONFLICT);
+                    new DiningCheckoutBenefit("M1", null, null, null), null))).isEqualTo(ErrorCode.CONFLICT);
         });
     }
 
@@ -638,7 +639,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     @Test void aChoiceRefusedByTheQuoteLeavesNoSettlement() {
         run(c -> {
             when(c.storeOrders().quote(any())).thenThrow(BizException.of(ErrorCode.COUPON_NOT_APPLICABLE));
-            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO)))
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO, null)))
                     .isEqualTo(ErrorCode.COUPON_NOT_APPLICABLE);
             assertThat(c.settlements().selectCount(null)).isZero();
             assertThat(checkStatus(c)).isEqualTo("OPEN");
@@ -650,7 +651,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         run(c -> {
             quoted(c, 4000, ACTIVITY, COUPON);
             doThrow(BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE)).when(c.storeOrders()).create(any());
-            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO)))
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO, null)))
                     .isEqualTo(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
             assertThat(c.settlements().activeCheckoutCount("E", "C1")).isZero();
             assertThat(checkStatus(c)).isEqualTo("OPEN");
@@ -662,7 +663,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         run(c -> {
             quoted(c, 4000, ACTIVITY, COUPON);
             c.failCreate().set(true);
-            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO)))
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO, null)))
                     .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED);
             var frozen = c.settlements().selectOne(
                     Wrappers.<FnbSettlement>lambdaQuery().eq(FnbSettlement::getQuoteRef, "CHECK:C1"));
@@ -678,12 +679,12 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     @Test void aNewCheckoutAfterCancelIsPricedAgain() {
         run(c -> {
             quoted(c, 4000, ACTIVITY, COUPON);
-            var first = c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO);
+            var first = c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO, null);
             c.orderStatus().put(first.storeOrderNo(), "CANCELLED");
             c.service().recover(row(c, first.settlementNo()));
             line(c.f(), "B1", "L9", "SKU9");
             quoted(c, 3500, ACTIVITY);
-            var second = c.service().checkout("E", "A", "STAFF", "C1", "k2", AUTO);
+            var second = c.service().checkout("E", "A", "STAFF", "C1", "k2", AUTO, null);
             assertThat(second.settlementNo()).isNotEqualTo(first.settlementNo());
             assertThat(second.dueMinor()).isEqualTo(3500);
             verify(c.storeOrders(), times(2)).quote(any());
@@ -703,7 +704,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         run(c -> {
             quoted(c, 4000, ACTIVITY);
             var both = new DiningCheckoutBenefit("M1", null, List.of("A1", "A2"), null);
-            var first = c.service().checkout("E", "A", "STAFF", "C1", "k1", both);
+            var first = c.service().checkout("E", "A", "STAFF", "C1", "k1", both, null);
             c.orderStatus().put(first.storeOrderNo(), "CANCELLED");
             c.service().recover(row(c, first.settlementNo()));
             // A1 已结束，A2 还能用
@@ -714,11 +715,11 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
                 return new IndustryStoreOrderPort.Quote(4500, 4300, List.of(left));
             });
-            assertThat(unavailable(() -> c.service().checkout("E", "A", "STAFF", "C1", "k2", both)))
+            assertThat(unavailable(() -> c.service().checkout("E", "A", "STAFF", "C1", "k2", both, null)))
                     .isEqualTo(List.of("A1"));
             assertThat(checkStatus(c)).isEqualTo("OPEN");
             var second = c.service().checkout("E", "A", "STAFF", "C1", "k3",
-                    new DiningCheckoutBenefit("M1", null, List.of("A2"), null));
+                    new DiningCheckoutBenefit("M1", null, List.of("A2"), null), null);
             assertThat(second.status()).isEqualTo("COLLECTING");
             assertThat(second.dueMinor()).isEqualTo(4300);
             assertThat(second.discounts()).containsExactly(left);
@@ -731,7 +732,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             quoted(c, 4000, ACTIVITY);
             doThrow(BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE)).when(c.storeOrders()).create(any());
             assertThat(unavailable(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1",
-                    new DiningCheckoutBenefit("M1", null, List.of("A1"), null)))).isEqualTo(List.of("A1"));
+                    new DiningCheckoutBenefit("M1", null, List.of("A1"), null), null))).isEqualTo(List.of("A1"));
             assertThat(checkStatus(c)).isEqualTo("OPEN");
             when(c.storeOrders().quote(any())).thenAnswer(call -> {
                 IndustryStoreOrderPort.CreateCommand command = call.getArgument(0);
@@ -740,9 +741,93 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                 return new IndustryStoreOrderPort.Quote(4500, 4300, List.of());
             });
             assertThatThrownBy(() -> c.service().checkout("E", "A", "STAFF", "C1", "k2",
-                    new DiningCheckoutBenefit("M1", null, List.of("A1", "A2"), null)))
+                    new DiningCheckoutBenefit("M1", null, List.of("A1", "A2"), null), null))
                     .isInstanceOf(BizException.class).isNotInstanceOf(BizDetailedException.class);
         });
+    }
+
+    // ------------------------------------------------------------------ 试算与应收核对（TDD-餐饮结帐折扣抹零与会员券 §3）
+
+    /** 试算与接着的结帐同一个数；看一眼不锁桌、不建单、不留东西 */
+    @Test void theQuoteMatchesCheckoutAndLeavesNothingBehind() {
+        run(c -> {
+            var plain = c.service().quote("E", "A", "STAFF", "C1", null);
+            assertThat(plain).isEqualTo(new DiningCheckoutQuoteVO("C1", "CNY", 4800, 0, 300, 4500, List.of()));
+            quoted(c, 4000, ACTIVITY, COUPON);
+            var chosen = c.service().quote("E", "A", "STAFF", "C1", AUTO);
+            assertThat(chosen).isEqualTo(
+                    new DiningCheckoutQuoteVO("C1", "CNY", 4800, 0, 800, 4000, List.of(ACTIVITY, COUPON)));
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            assertThat(c.settlements().selectCount(null)).isZero();
+            verify(c.storeOrders(), never()).create(any());
+
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO, chosen.dueMinor()).dueMinor())
+                    .isEqualTo(4000);
+            assertThat(code(() -> c.service().quote("E", "A", "STAFF", "C1", null)))
+                    .as("已经在收款").isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
+    /** 结帐会拒绝的，试算一样拒绝 */
+    @Test void theQuoteRefusesWhatCheckoutWouldRefuse() {
+        run(c -> {
+            assertThat(code(() -> c.service().quote("E", "OTHER", "STAFF", "C1", null))).isEqualTo(ErrorCode.NOT_FOUND);
+            when(c.storeOrders().quote(any())).thenThrow(BizException.of(ErrorCode.COUPON_NOT_APPLICABLE));
+            assertThat(code(() -> c.service().quote("E", "A", "STAFF", "C1", AUTO)))
+                    .isEqualTo(ErrorCode.COUPON_NOT_APPLICABLE);
+            batch(c.f(), "B5", "C1", "PLACING", "O5", "S5");
+            assertThat(code(() -> c.service().quote("E", "A", "STAFF", "C1", null))).isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
+    /** 店员看完试算后又变了价：不落结帐单、这桌退回用餐中；同一个键按新的应收再送就能结 */
+    @Test void aChangedAmountIsNotCollectedWithoutAskingAgain() {
+        run(c -> {
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", null, 4400L)))
+                    .isEqualTo(ErrorCode.PRICE_CHANGED);
+            assertThat(c.settlements().selectCount(null)).isZero();
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+            verify(c.storeOrders(), never()).create(any());
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", null, 4500L);
+            assertThat(view.dueMinor()).isEqualTo(4500);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k2", null, 4400L).settlementNo())
+                    .as("已经在收的回原来那张").isEqualTo(view.settlementNo());
+        });
+        takeaway(t -> {
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, 2900L)))
+                    .isEqualTo(ErrorCode.PRICE_CHANGED);
+            assertThat(t.c().settlements().selectCount(null)).isZero();
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, 3000L).dueMinor())
+                    .isEqualTo(3000);
+        });
+    }
+
+    /** 服务费单独存进快照；收款中的帐单照快照，不跟着零售现在的数变。没有费用时快照与从前一样 */
+    @Test void theFeeIsFrozenApartFromTheDiscountedDue() {
+        run(c -> {
+            doReturn(result("O1", "S1", "WAIT_PAY", 3200, null,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            quoted(c, 4200, ACTIVITY);
+            var chosen = new DiningCheckoutBenefit("M1", null, List.of("A1"), null);
+            assertThat(c.service().quote("E", "A", "STAFF", "C1", chosen)).isEqualTo(
+                    new DiningCheckoutQuoteVO("C1", "CNY", 4800, 200, 800, 4200, List.of(ACTIVITY)));
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", chosen, 4200L);
+            var frozen = new ObjectMapper().readTree(row(c, view.settlementNo()).getRequestSnapshot());
+            assertThat(frozen.get("dueMinor").asLong()).isEqualTo(4200);
+            assertThat(frozen.get("feeMinor").asLong()).isEqualTo(200);
+
+            doReturn(result("O1", "S1", "WAIT_PAY", 3500, null,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            doReturn(new IndustryStoreOrderPort.View(view.storeOrderNo(), view.settlementNo(), "AWAITING_PAYMENT",
+                    "CNY", 4200, 0)).when(c.storeOrders()).get("E", "A", view.storeOrderNo());
+            var bill = bill(c);
+            assertThat(List.of(bill.goodsMinor(), bill.feeMinor(), bill.discountMinor(), bill.payableMinor()))
+                    .containsExactly(4800L, 200L, 800L, 4200L);
+        });
+        run(c -> assertThat(row(c, c.service().checkout("E", "A", "STAFF", "C1", "k1").settlementNo())
+                .getRequestSnapshot()).doesNotContain("feeMinor"));
     }
 
     // ------------------------------------------------------------------ 整桌帐单（TDD-餐饮整桌帐单）
@@ -773,7 +858,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             c.f().sql().update("DELETE FROM fnb_order_batch WHERE batch_no='B4'");
             quoted(c, 4000, ACTIVITY);
             var checkout = c.service().checkout("E", "A", "STAFF", "C1", "k1",
-                    new DiningCheckoutBenefit("M1", null, List.of("A1"), null));
+                    new DiningCheckoutBenefit("M1", null, List.of("A1"), null), null);
             assertThat(open.payableMinor()).isEqualTo(4500);
             doReturn(new IndustryStoreOrderPort.View(checkout.storeOrderNo(), checkout.settlementNo(),
                     "AWAITING_PAYMENT", "CNY", 4000, 1000)).when(c.storeOrders()).get("E", "A", checkout.storeOrderNo());
@@ -1003,7 +1088,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         run(c -> {
             quoted(c, 4000, new Discount(Discount.ACTIVITY, "ACT1", "满减", 500));
             c.service().checkout("E", "A", "STAFF", "C1", "a",
-                    new DiningCheckoutBenefit(null, "EXPLICIT", List.of("ACT1"), null));
+                    new DiningCheckoutBenefit(null, "EXPLICIT", List.of("ACT1"), null), null);
             settle(c, "C1");
             assertThat(collection(c, "B1").collectedMinor(NOT_PAID)).isEqualTo(2666);
             assertThat(collection(c, "B2").collectedMinor(NOT_PAID)).isEqualTo(1334);
@@ -1091,14 +1176,14 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
 
     @Test void aPostpayTakeawayIsCheckedOutByItsBatchOnlyOnce() {
         takeaway(t -> {
-            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 9, "k0", null)))
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 9, "k0", null, null)))
                     .as("页面过期").isEqualTo(ErrorCode.CONFLICT);
-            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B2", 0, "k0", null)))
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B2", 0, "k0", null, null)))
                     .as("堂食批次不能按批次结").isEqualTo(ErrorCode.CONFLICT);
-            assertThat(code(() -> t.service().checkoutBatch("E", "OTHER", "STAFF", "B1", 0, "k0", null)))
+            assertThat(code(() -> t.service().checkoutBatch("E", "OTHER", "STAFF", "B1", 0, "k0", null, null)))
                     .isEqualTo(ErrorCode.NOT_FOUND);
 
-            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null);
 
             assertThat(view.status()).isEqualTo("COLLECTING");
             assertThat(view.batchNo()).isEqualTo("B1");
@@ -1115,13 +1200,13 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     .containsEntry("QUOTE_REF", "BATCH:B1").containsEntry("SCOPE_KEY", "BATCH:B1")
                     .containsEntry("CHECK_NO", null);
 
-            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null).settlementNo())
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null).settlementNo())
                     .isEqualTo(view.settlementNo());
-            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null).settlementNo())
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null, null).settlementNo())
                     .as("换一台机器接着收同一张").isEqualTo(view.settlementNo());
             t.pay(view.storeOrderNo());
             assertThat(t.service().recover(row(t.c(), view.settlementNo())).status()).isEqualTo("SETTLED");
-            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k3", null)))
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k3", null, null)))
                     .as("收清了不能再收一次").isEqualTo(ErrorCode.CONFLICT);
             verify(t.c().storeOrders(), times(1)).create(any());
             assertThat(checkStatus(t.c())).as("不动桌上的帐单").isEqualTo("OPEN");
@@ -1133,7 +1218,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
                 var both = List.of("k1", "k2").stream().map(key -> pool.submit(() -> {
                     try {
-                        return t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, key, null).settlementNo();
+                        return t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, key, null, null).settlementNo();
                     } catch (RuntimeException busy) {
                         return null;
                     }
@@ -1150,7 +1235,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         takeaway(t -> {
             t.c().f().sql().update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
                     + "VALUES('E','R1','A','B1','BUSINESS_REQUESTED')");
-            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null)))
                     .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
             assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1")))
                     .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
@@ -1169,7 +1254,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                 assertThat(row.release()).isNull();
             });
             assertThat(t.unpaid().list("E", "OTHER", "STAFF", 1, 20).records()).isEmpty();
-            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null);
             assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records()).singleElement()
                     .satisfies(row -> assertThat(row.settlementNo()).isEqualTo(view.settlementNo()));
             assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1")))
@@ -1193,7 +1278,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         takeaway(t -> {
             t.service().withCashStep(currency -> 700);
             assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records().getFirst().dueMinor()).isEqualTo(2800);
-            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null).dueMinor()).isEqualTo(2800);
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null).dueMinor()).isEqualTo(2800);
         });
     }
 
@@ -1214,7 +1299,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     .containsEntry("OPERATOR_NO", "BOSS").containsEntry("REASON", "客人没来")
                     .doesNotContainEntry("CREATED_AT", null);
             assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).total()).isZero();
-            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null)))
                     .as("作废了不能再收").isEqualTo(ErrorCode.CONFLICT);
         });
     }
@@ -1294,18 +1379,18 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
 
     @Test void collectingAndReleasingAtTheSameTimeOnlyOneWins() {
         takeaway(t -> {
-            meanwhile(t, () -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null));
+            meanwhile(t, () -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null));
             assertThat(code(() -> t.service().release(t.batch(), LATER))).isEqualTo(ErrorCode.CONFLICT);
             assertThat(live(t, "RELEASE_UNPAID")).isZero();
             assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isEqualTo(1);
         });
         takeaway(t -> {
             meanwhile(t, () -> t.service().release(t.batch(), LATER));
-            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null)))
                     .isEqualTo(ErrorCode.CONFLICT);
             assertThat(live(t, "RELEASE_UNPAID")).isOne();
             assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isZero();
-            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null).dueMinor())
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null, null).dueMinor())
                     .as("放行之后照样能收").isEqualTo(3000);
         });
     }
@@ -1361,7 +1446,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(now.get().unpaid()).isTrue();
             t.service().release(t.batch(), LATER);
             assertThat(now.get().unpaid()).as("放行后仍没收").isTrue();
-            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null);
             assertThat(now.get().unpaid()).as("正在收也还没收到").isTrue();
             t.pay(view.storeOrderNo());
             t.service().recover(row(t.c(), view.settlementNo()));
@@ -1380,7 +1465,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         takeaway(t -> {
             var owner = mock(IndustryFulfillmentPort.class);
             var counter = counter(t, owner);
-            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null);
             var plain = new VerifyPickupReq(0L, "123456");
             assertThat(code(() -> counter.verify("E", "A", "STAFF", "B1", plain, "p1")))
                     .isEqualTo(ErrorCode.FOOD_PICKUP_UNPAID);

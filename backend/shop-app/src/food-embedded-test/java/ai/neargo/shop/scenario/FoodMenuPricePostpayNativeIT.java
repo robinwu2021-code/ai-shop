@@ -113,7 +113,14 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
                 "couponNos", List.of(coupon)), staff, host.key());
         var choice = Map.of("checkNo", check, "memberNo", member, "activityNos", List.of(activity),
                 "couponNo", coupon);
-        var first = host.post("/biz/x/food/checks/checkout", choice, staff, host.key());
+        var trial = host.post("/biz/x/food/check/quote", choice, staff, host.key());
+        assertThat(couponStatus(coupon, customer)).as("试算不占券").isEqualTo("UNUSED");
+        assertThat(trial.path("goodsMinor").asLong()).isEqualTo(8000);
+        assertThat(trial.path("discountMinor").asLong()).isEqualTo(1600);
+        var confirmed = new java.util.HashMap<String, Object>(choice);
+        confirmed.put("expectedDueMinor", trial.path("dueMinor").asLong());
+        var first = host.post("/biz/x/food/checks/checkout", confirmed, staff, host.key());
+        assertThat(items(trial)).isEqualTo(items(first));
 
         assertThat(items(first)).as("每一项优惠的种类、单号、金额").isEqualTo(items(counter))
                 .containsExactly("ACTIVITY:" + activity + ":500", "COUPON:" + coupon + ":1100");

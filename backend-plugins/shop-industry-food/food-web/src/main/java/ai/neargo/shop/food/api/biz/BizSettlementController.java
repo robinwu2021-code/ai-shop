@@ -8,12 +8,14 @@ import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.BatchCommands;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.context.annotation.Conditional;
@@ -51,12 +53,13 @@ public class BizSettlementController {
 
     /**
      * 账单号放请求体（新接口不在路径里带编号）。其余可空，不带就按原价结（TDD-行业结账用活动和券 §2.3）；
-     * 金额不收，由零售算好放在返回的 {@code dueMinor}、{@code discounts}。
+     * 金额不收，由零售算好放在返回的 {@code dueMinor}、{@code discounts}。{@code expectedDueMinor} 是店员在试算里确认过的应收，
+     * 只用来核对：不一样回 {@code PRICE_CHANGED}，这桌退回用餐中。
      */
     public record CheckoutBody(@NotBlank @Size(max = 32) String checkNo, @Size(min = 1, max = 32) String memberNo,
             @Pattern(regexp = "AUTO|EXPLICIT|NONE") String activityMode,
             @Size(max = 20) List<@NotBlank @Size(max = 32) String> activityNos,
-            @Size(min = 1, max = 32) String couponNo) {
+            @Size(min = 1, max = 32) String couponNo, @PositiveOrZero Long expectedDueMinor) {
         DiningCheckoutBenefit benefit() {
             return DiningCheckoutBenefit.of(memberNo, activityMode, activityNos, couponNo);
         }
@@ -71,7 +74,25 @@ public class BizSettlementController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
         var context = scope.current(request);
         return service.staffCheckout(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
-                body.checkNo(), key, body.benefit());
+                body.checkNo(), key, body.benefit(), body.expectedDueMinor());
+    }
+
+    /** 试算的入参：同结帐，没有要核对的应收 */
+    public record QuoteBody(@NotBlank @Size(max = 32) String checkNo, @Size(min = 1, max = 32) String memberNo,
+            @Pattern(regexp = "AUTO|EXPLICIT|NONE") String activityMode,
+            @Size(max = 20) List<@NotBlank @Size(max = 32) String> activityNos,
+            @Size(min = 1, max = 32) String couponNo) { }
+
+    /** 结帐前试算（TDD-餐饮结帐折扣抹零与会员券 §3）：只读，不锁桌、不占券；权限同结帐。 */
+    @PostMapping("/biz/x/food/check/quote")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.VERIFY + "')"
+            + " and @perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.PAY_COLLECT + "')")
+    public DiningCheckoutQuoteVO quote(@RequestBody @jakarta.validation.Valid QuoteBody body,
+            HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.staffQuote(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
+                body.checkNo(), DiningCheckoutBenefit.of(body.memberNo(), body.activityMode(), body.activityNos(),
+                        body.couponNo()));
     }
 
     /** 店员后付外带按批次结帐，权限同整桌结帐。 */
@@ -83,6 +104,6 @@ public class BizSettlementController {
         var context = scope.current(request);
         return service.staffBatchCheckout(context.merchantNo(), context.currentStoreNo(),
                 SecurityUtils.currentUserNo(), body.batchNo(), body.version(), key, DiningCheckoutBenefit.of(
-                        body.memberNo(), body.activityMode(), body.activityNos(), body.couponNo()));
+                        body.memberNo(), body.activityMode(), body.activityNos(), body.couponNo()), body.expectedDueMinor());
     }
 }

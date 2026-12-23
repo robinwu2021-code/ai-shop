@@ -1,6 +1,6 @@
 # TDD-餐饮结帐的整单折扣、抹零、会员与券（B5.1、B5.2）
 
-状态：方案，§1 的规则等用户定。已写的只有一条对数测试（§5）
+状态：试算 `check/quote`、应收核对 `expectedDueMinor`、快照单独存服务费已写；人工折扣（`manual`、店长授权）等用户定 §1
 档位：1（结帐请求加字段、加一个试算端点；库表、权限码、错误码不变）
 关联：餐饮任务清单 B5.1、B5.2、C5.2；[TDD-行业结账用活动和券](TDD-行业结账用活动和券.md)；[TDD-零售柜台服务端算价](TDD-零售柜台服务端算价.md)；[TDD-餐饮拆菜移批后的结帐](TDD-餐饮拆菜移批后的结帐.md)
 创建：2026-12-23 · 基线 `8c0febd8f7`
@@ -25,7 +25,7 @@
 | 6 | 要不要抹零（例如 1,234 收 1,230） | 不到一元的自动舍掉，没有更大的抹零 | 不另做；要抹就用「减 4 元」，算作人工折扣，同样要权限、填原因 |
 | 7 | 先付单（先付后吃、先付外带）要不要也能打折、用券 | 都不能用 | 开业后再做；开业时先付单按原价收 |
 
-第 3 条选「不能叠」的话，零售柜台要不要一起改，也要用户定；不改就会同一家店两种规矩。
+第 3 条只问餐饮。零售柜台要不要一起改由零售定，已写进给零售的说明。
 
 ## §2 现状
 
@@ -61,7 +61,7 @@
 
 服务费为什么会被券打折：服务费以「其他费用」一行进门店订单，零售算券时用的是全部行的合计。活动不受影响，没有货号的行不参加活动。
 
-## §3 做法（规则定了再写）
+## §3 做法
 
 ### 各场景怎么走
 
@@ -82,14 +82,22 @@
 
 | 接口 | 变化 |
 |---|---|
-| `POST /biz/x/food/check/quote`（新增） | 结帐前试算：只读，不锁桌、不占券。入参同结帐，返回各项优惠、应收、币种。权限同结帐 |
-| `POST /biz/x/food/checks/checkout`、`/biz/x/food/batch-settlement/create` | 加可空 `manual`、`expectedDueMinor` |
+| `POST /biz/x/food/check/quote`（新增，已写） | 结帐前试算：只读，不锁桌、不占券。入参同结帐（没有 `expectedDueMinor`），权限同结帐。返回 `goodsMinor` 菜钱、`feeMinor` 服务费等费用、`discountMinor` 一共减了多少、`dueMinor` 应收、`discounts` 各项优惠；菜钱 + 费用 − 减的 = 应收。结帐会拒绝的它一样拒绝，这桌已在收款回 `CONFLICT` |
+| `POST /biz/x/food/checks/checkout`、`/biz/x/food/batch-settlement/create` | 加可空 `expectedDueMinor`（已写）、`manual`（等 §1） |
 
 - `manual`：`kind`（`AMOUNT` / `PERCENT`）、`amountMinor` 或 `payableRateBp`，与零售同名同义；`reason` 必填；`grantNo` 可空，店长授权单号。
-- `expectedDueMinor`：店员在试算页看到的应收。对不上回 `PRICE_CHANGED`，不落结帐单、桌台退回用餐中，店员重新确认（B5.2 的「价格变了要重新确认」）。
-- 都不带时行为、请求摘要、快照与现在一样。
+- `expectedDueMinor`：店员在试算页看到的应收。对不上回 `PRICE_CHANGED`，不落结帐单、桌台退回用餐中，店员重新确认（B5.2 的「价格变了要重新确认」），同一个请求键可以再用。这桌已经在收款、或同一请求重送时不核对，直接回原来那张，以它的 `dueMinor` 为准。它不进请求摘要。
+- 都不带时行为、请求摘要与从前一样；没有费用的桌，快照也一样。
+- 试算只有整桌的；后付外带按批次结帐没有试算，但可以带 `expectedDueMinor`。
 
-### 步骤
+### 算价与快照
+
+- 整桌的试算与结帐都走 `DiningPostpayCheckout#priced`，只有这一段；人工折扣以后也加在这里。
+- 结帐单快照的 `dueMinor` 是折后应收，`feeMinor` 是服务费等费用，分开存；没有费用时不带 `feeMinor`，旧快照也没有。用券时费用会一起被打折（§1 第 4 条），`feeMinor` 记的是折前的数。
+- 收款中的整桌帐单读快照的菜钱与费用，应收读门店订单，不重算合计。
+- 付款后退菜本来就按快照的行对应门店订单的行，退实付；日结本来就读结帐时写下的各批应收，按比例分门店订单实收。两处这次都没改。日结不单列服务费，要列时读 `feeMinor`。
+
+### 人工折扣的步骤（规则定了再写）
 
 1. 核权限：操作人有 `biz:order:reprice` 直接过；没有就核销授权单；都没有回 `BIZ_ROLE_FORBIDDEN`。授权单按结帐请求键核销，重送不会失效。
 2. 先按会员、活动、券试算，得到折前应收。没选优惠时就是冻结的应收。
@@ -124,10 +132,12 @@
 | 会员 + 活动 + 券，与零售柜台对同样的菜逐项相同；取消收款券放回，能再用；退一道只退实付、券不退 | `FoodMenuPricePostpayNativeIT#memberActivityAndCouponMatchTheRetailCounterItemByItem` | 已写，真 MySQL 通过 |
 | 折扣金额与比例、取整、至少收 1 元、与券二选一 | `DiningPostpayCheckoutTest` | 规则定了再写 |
 | 没权限拒绝、授权单一次有效、重送同一结果 | 同上 | 同上 |
-| 试算不锁桌不占券；应收变了要重新确认 | 同上 | 同上 |
-| 拆两桌各自打折，合计等于各桌折后应收；一桌退菜不影响另一桌 | 同上 | 同上 |
-| 折扣与零售柜台同一结果 | `FoodMenuPricePostpayNativeIT` | 同上 |
+| 试算与结帐同一个数，不锁桌、不占券、不留东西；应收变了不收，要重新确认（整桌与外带） | `DiningPostpayCheckoutTest`；`FoodMenuPricePostpayNativeIT`（试算后券还没用掉，带着应收结帐） | 已写，通过 |
+| 服务费与折后应收分开存；收款中的帐单读快照 | `DiningPostpayCheckoutTest#theFeeIsFrozenApartFromTheDiscountedDue` | 已写，通过 |
+| 试算的权限与结帐一致 | `FoodRolePermissionTest`、`BizEndpointPermTest` | 已写，通过 |
+| 拆两桌各自打折，合计等于各桌折后应收；一桌退菜不影响另一桌 | `DiningPostpayCheckoutTest` | 规则定了再写 |
+| 折扣与零售柜台同一结果 | `FoodMenuPricePostpayNativeIT` | 规则定了再写 |
 
 对数用的例子：两道菜 80.00，活动减 5.00，剩 75.00；八五折券减 11.25，取整减 11.00；应收 64.00。退一道退 32.00。
 
-没验：Pocket 实机；带服务费的桌用券；真支付服务下取消收款（测试里没有支付服务，这一步由替身顶替）；整单退完退券只有零售自己的测试（`IndustryBenefitOrderScenarioTest`）。
+没验：Pocket 实机；独立部署时试算的内部接口；带服务费的桌用券；真支付服务下取消收款（测试里没有支付服务，这一步由替身顶替）；整单退完退券只有零售自己的测试（`IndustryBenefitOrderScenarioTest`）。
