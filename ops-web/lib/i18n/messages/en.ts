@@ -60,6 +60,7 @@ export const en: Messages = {
     deniedTitle: "No access to this page",
     deniedDesc: "Your role does not include this page. Ask an administrator to grant it under Roles & permissions.",
     lockedDesc: "“{feature}” ships in {phase}; the system is currently on {current}.",
+    pendingDesc: "The service behind this page is not live yet, so it is hidden from the menu. It will return to the menu once it opens.",
     backHome: "Back to dashboard",
   },
   login: {

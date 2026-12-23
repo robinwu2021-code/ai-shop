@@ -53,6 +53,7 @@ export const zhTW: Messages = {
     deniedTitle: "沒有這個頁面的權限",
     deniedDesc: "你的角色沒有開放這一頁。需要的話請聯絡管理員在「角色權限」裡授予。",
     lockedDesc: "「{feature}」將於 {phase} 開放，系統當前處於 {current}。",
+    pendingDesc: "這個頁面的服務還沒有上線，選單裡暫時不顯示。開放後會重新出現在選單裡。",
     backHome: "返回工作臺",
   },
   login: {

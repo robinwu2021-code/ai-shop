@@ -2,7 +2,7 @@
 //
 // 与商家侧的差别只有一条：**跨商家**。字段与脱敏口径完全一样 ——
 // 运营看得到「谁是谁家的会员」，但看不到完整手机号。
-import type { MemberLevelPolicy, OpsEnrollment, OpsMember, OpsPerson, OpsPlatformActivity, OpsPlatformDraft, OpsPromoActivity, OpsPromoCoupon, Page, ReachStat }
+import type { MemberLevelPolicy, OpsCouponIssue, OpsEnrollment, OpsMember, OpsPerson, OpsPlatformActivity, OpsPlatformDraft, OpsPromoActivity, OpsPromoCoupon, Page, ReachStat }
   from "@/lib/types";
 
 export interface MemberApi {
@@ -36,6 +36,9 @@ export interface MemberApi {
 
   /** 全平台券（新模型）：归属、敞口、异常标记 */
   listOpsPromoCoupons(entityNo?: string): Promise<OpsPromoCoupon[]>;
+
+  /** 发券记录（平台发给个人的 + 商家批量发的），新的在前。两个筛选都是完整编号，精确匹配 */
+  listOpsCouponIssues(q?: { entityNo?: string; couponNo?: string; page?: number; size?: number }): Promise<Page<OpsCouponIssue>>;
 
   /** 全平台活动（新模型）：归属、受众、限量 */
   listOpsPromoActivities(entityNo?: string): Promise<OpsPromoActivity[]>;

@@ -3735,6 +3735,45 @@
      "route": "pages/home/index"
     }
    ]
+  },
+  {
+   "slug": "ops-coupon-issues",
+   "file": "ops-coupon-issues.html",
+   "localPreview": "../../../prototypes/ops-coupon-issues.html",
+   "title": "会员营销 · 发放记录与收起的菜单（运营端）",
+   "kind": "pages",
+   "clients": [
+    "ops-web"
+   ],
+   "status": "已落地",
+   "date": "2026-12-23",
+   "summary": "3屏：发放记录含商家批量发放、直接打开已收起页面的说明、发放核销只留退款人工处理。",
+   "docs": [
+    {
+     "label": "TDD",
+     "path": "docs/technical/TDD-会员营销-运营端菜单收起与商户发放记录.md"
+    }
+   ],
+   "screens": [
+    {
+     "id": "s01",
+     "title": "发放记录",
+     "client": "ops-web",
+     "route": "/marketing?tab=issues"
+    },
+    {
+     "id": "s02",
+     "title": "直接打开已收起的页面",
+     "client": "ops-web",
+     "route": "/marketing?tab=member"
+    },
+    {
+     "id": "s03",
+     "title": "发放核销（只留退款）",
+     "client": "ops-web",
+     "route": "/points/transactions"
+    }
+   ]
   }
 ],
  "index": "https://claude.ai/artifact/B9kA5pc3EQvRo4hoK8YQC9"
