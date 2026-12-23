@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import ai.neargo.shop.beauty.booking.BeautyBooking;
@@ -10,6 +11,7 @@ import ai.neargo.shop.beauty.entity.BtyServiceSubmission.Action;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
@@ -44,7 +46,9 @@ class BeautyStoreOrderEventConsumerTest {
     final BeautyMappers.WorkOrderMapper orders = mock(BeautyMappers.WorkOrderMapper.class);
     @SuppressWarnings("unchecked")
     final ObjectProvider<IndustryStoreOrderPort> retail = mock(ObjectProvider.class);
-    final BeautyStoreOrderEventConsumer consumer = new BeautyStoreOrderEventConsumer(checkout(), new ObjectMapper());
+    final BeautyNotices notices = mock(BeautyNotices.class);
+    final BeautyStoreOrderEventConsumer consumer = new BeautyStoreOrderEventConsumer(checkout(), notices,
+            new ObjectMapper());
 
     @SuppressWarnings("unchecked")
     StoreSaleCheckout checkout() {
@@ -127,6 +131,18 @@ class BeautyStoreOrderEventConsumerTest {
                 "STORE_ORDER_REFUNDED");
         assertThat(consumer.supports("STORE_ORDER_PAID")).isTrue();
         assertThat(consumer.supports("SUB_ORDER_PAID")).isFalse();
+    }
+
+    @Test
+    void customerIsToldAboutPaymentAndEachRefundOnlyForBeautySales() {
+        String who = ",\"userNo\":\"U1\",\"currency\":\"TWD\"";
+        consumer.consume(event("STORE_ORDER_PAID", "FOOD", "SO1", ",\"payAmount\":2000" + who));
+        verifyNoInteractions(notices);
+        consumer.consume(event("STORE_ORDER_PAID", "BEAUTY", "SO1", ",\"payAmount\":2000" + who));
+        verify(notices).paid("E", "S", "SO1", "U1", "TWD", 2000);
+        consumer.consume(event("STORE_ORDER_REFUNDED", "BEAUTY", "SO1",
+                ",\"refundNo\":\"R1\",\"refundMinor\":500,\"full\":true" + who));
+        verify(notices).refunded("E", "S", "SO1", "U1", "TWD", 500, "R1");
     }
 
     @Test

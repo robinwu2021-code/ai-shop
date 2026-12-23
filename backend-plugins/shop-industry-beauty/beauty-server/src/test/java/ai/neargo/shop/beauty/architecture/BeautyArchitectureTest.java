@@ -39,6 +39,8 @@ class BeautyArchitectureTest {
             "trade.IndustryOrderRefundPort",
             "product.StoreSalesCatalogPort", "product.ServiceCatalogFactsPort",
             "product.ServiceProductFactsPort", "product.ServiceDefinitionPort",
+            // 通知与单据上的商品名称，只读（TDD-美业通知提醒与单据打印）
+            "product.GoodsCatalogQueryPort",
             // 试算、按试算单建单、记履约（TDD-美业接零售试算与记履约）；后三个是来源端口的值类型
             "trade.PricingCheckoutPort", "trade.IndustryOrderPort", "trade.IndustryFulfillmentPort",
             "trade.PricingSourceFactsPort", "trade.PricingSourceRef", "trade.PricingSourceFacts",

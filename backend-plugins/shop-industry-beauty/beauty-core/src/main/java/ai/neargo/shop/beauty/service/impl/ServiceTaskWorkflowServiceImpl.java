@@ -29,6 +29,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.idem.IdempotencyScope;
+import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
@@ -38,12 +39,14 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * 服务执行（TDD-美业服务执行开工完工 §2.3）：每个动作在行业库一个事务里按「预约 → 工单 → 任务 → 步骤/参与」的锁序写完，
@@ -77,13 +80,16 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private final Clock clock;
     private final TaskReassignment reassignment;
     private final OverrunReader overruns;
+    private final BeautyNotices notices;
+    private final ObjectProvider<PersonnelFactsPort> personnel;
     private final ServiceCompletion completion;
 
     public ServiceTaskWorkflowServiceImpl(AppointmentPersistence db, ServiceExecutionAccess execution,
             AppointmentAccess access, BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
             BeautyMappers.ServiceStepMapper steps, BeautyMappers.ServiceParticipationMapper participations,
             WorkOrderQuery query, TaskTradeAdmission admission,
-            StoreSaleCheckout checkout, TaskReassignment reassignment, OverrunReader overruns, Clock clock) {
+            StoreSaleCheckout checkout, TaskReassignment reassignment, OverrunReader overruns,
+            BeautyNotices notices, ObjectProvider<PersonnelFactsPort> personnel, Clock clock) {
         this.db = db;
         this.execution = execution;
         this.access = access;
@@ -96,6 +102,8 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         this.checkout = checkout;
         this.reassignment = reassignment;
         this.overruns = overruns;
+        this.notices = notices;
+        this.personnel = personnel;
         this.clock = clock;
         this.completion = new ServiceCompletion(db, orders, tasks);
     }
@@ -104,22 +112,56 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     public List<MyTask> myTasks(String entity, String store, String actor) {
         DelegatedIdentityContext.current(actor);
         var current = execution.requireSelf(entity, store);
-        return db.read(() -> tasks.activeTasks(entity, store).stream()
+        String me = current.personnel().personnelNo();
+        var mine = db.read(() -> tasks.activeTasks(entity, store)).stream()
                 .filter(task -> task.getExecutionSnapshot() != null)
-                .filter(task -> assigned(snapshot(task), task, current))
-                .map(task -> project(task, BtyServiceTask.IN_SERVICE.equals(task.getStatus())
-                        ? steps.selectForTask(entity, store, task.getWorkOrderNo(), task.getTaskNo()) : List.of(),
-                        current.personnel().personnelNo()))
-                .toList());
+                .filter(task -> assigned(snapshot(task), task, current)).toList();
+        var received = new HashMap<String, WorkOrderCoordinator.Handover>();
+        for (var task : mine) {
+            var handover = snapshot(task).handover();
+            if (handover != null && me.equals(handover.toPersonnelNo())) received.put(task.getTaskNo(), handover);
+        }
+        var names = names(entity, store, received.values().stream()
+                .map(WorkOrderCoordinator.Handover::fromPersonnelNo).collect(Collectors.toSet()));
+        return mine.stream().map(task -> project(task, BtyServiceTask.IN_SERVICE.equals(task.getStatus())
+                ? db.read(() -> steps.selectForTask(entity, store, task.getWorkOrderNo(), task.getTaskNo())) : List.of(),
+                me, RUNNING.contains(task.getStatus()) ? expectedEnd(task, store) : null, clock.instant(),
+                received.containsKey(task.getTaskNo()) ? handover(received.get(task.getTaskNo()), names) : null))
+                .toList();
     }
 
-    static MyTask project(BtyServiceTask task, List<BtyServiceStep> rows, String personnelNo) {
+    private static TaskHandover handover(WorkOrderCoordinator.Handover handover, Map<String, String> names) {
+        return new TaskHandover(names.get(handover.fromPersonnelNo()), handover.reason(), handover.at());
+    }
+
+    /** 人员的显示名；已离职或没有名字的不在结果里。要问平台，必须在事务外。 */
+    private Map<String, String> names(String entity, String store, Set<String> people) {
+        if (people.isEmpty()) return Map.of();
+        return personnel.getObject().getBatch(new PersonnelFactsPort.Query(BeautyTenant.NO, entity, store, people,
+                clock.instant())).stream().filter(fact -> fact.displayName() != null && !fact.displayName().isBlank())
+                .collect(Collectors.toMap(PersonnelFactsPort.PersonnelFact::personnelNo,
+                        PersonnelFactsPort.PersonnelFact::displayName));
+    }
+
+    /** 正在做的一项预计几点做完；没有预约或没有占用时为空。 */
+    private Instant expectedEnd(BtyServiceTask task, String store) {
+        var order = db.read(() -> orders.selectScoped(task.getEntityNo(), store, task.getWorkOrderNo()));
+        var appointment = order.getAppointmentNo() == null ? null
+                : db.root(task.getEntityNo(), store, order.getAppointmentNo());
+        return appointment == null ? null : db.booking.inUse(AppointmentPersistence.scope(appointment),
+                appointment.getHoldNo()).stream().filter(use -> use.itemNo().equals(task.getAppointmentItemNo()))
+                .map(BeautyBooking.InUse::expectedEndAt).max(Comparator.naturalOrder()).orElse(null);
+    }
+
+    static MyTask project(BtyServiceTask task, List<BtyServiceStep> rows, String personnelNo, Instant expectedEndAt,
+            Instant now, TaskHandover handover) {
         boolean running = BtyServiceTask.IN_SERVICE.equals(task.getStatus());
         String active = running ? rows.stream().filter(row -> BtyServiceStep.IN_PROGRESS.equals(row.getStatus()))
                 .map(BtyServiceStep::getStepNo).findFirst().orElse(null) : null;
         boolean complete = running && rows.stream().allMatch(ServiceTaskWorkflowServiceImpl::finished);
         return new MyTask(task.getWorkOrderNo(), task.getTaskNo(), task.getStatus(), task.getVersion(),
-                active, complete, personnelNo);
+                active, complete, personnelNo, expectedEndAt == null ? null : expectedEndAt.atOffset(ZoneOffset.UTC),
+                expectedEndAt != null && expectedEndAt.isBefore(now), handover);
     }
 
     private static boolean finished(BtyServiceStep step) {
@@ -176,7 +218,9 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         return staffAction(entity, store, actor, workOrder, task, ASSIGN, request.expectedTaskRevision(),
                 String.join("\n", from, request.toPersonnelNo(), request.reason()), requestKey, from, () -> {
                     var to = reassignment.assignee(entity, store, request.toPersonnelNo());
-                    return c -> assign(c, from, to, request.reason());
+                    // 能管预约的人派的才告诉被换下的那位；自己转出去的不用
+                    boolean byself = !access.canManage(entity, store, actor);
+                    return c -> assign(c, from, to, request.reason(), byself);
                 });
     }
 
@@ -513,8 +557,9 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
      * 换技师。服务中的，前一位的参与到此为止，后一位从此刻接上；暂停中的，前一位那段已经结束，补上原因，后一位等继续时才开始；
      * 没开工的没有参与段。
      */
-    private void assign(Locked c, String from, TaskReassignment.Assignee to, String reason) {
+    private void assign(Locked c, String from, TaskReassignment.Assignee to, String reason, boolean byself) {
         reassignment.reassign(c.appointment, c.task, from, to, reason, c.actor, c.now);
+        notices.handedOver(c.appointment, c.task, from, to, reason, byself);
         if (BtyServiceTask.PENDING.equals(c.task.getStatus())) return;
         var done = participations(c).stream().filter(p -> from.equals(p.getPersonnelNo())).toList();
         leave(c, done, reason, true);

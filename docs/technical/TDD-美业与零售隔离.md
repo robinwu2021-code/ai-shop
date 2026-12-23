@@ -22,6 +22,7 @@
 | 门店营业策略、资源、班表、技能、预约、资源占用 | 美业 | 自己的服务，`n_industry` | 符合 |
 | 到店、接待、工单、任务、步骤、参与人员、关单 | 美业 | 同上 | 符合 |
 | 服务项目建档、门店价、上下架、销售目录 | 零售 | `StoreSalesCatalogPort`、`ServiceCatalogFactsPort`、`ServiceProductFactsPort` | 符合 |
+| 商品名称（通知、单据上显示） | 零售 | `GoodsCatalogQueryPort`，只读名称 | 符合，12-23 加（[TDD-美业通知提醒与单据打印](TDD-美业通知提醒与单据打印.md)） |
 | 服务定义的发布与事实 | 零售存，美业编 | `ServiceDefinitionPort` | 符合 |
 | 门店订单：建单、取消、读取 | 零售 | `IndustryStoreOrderPort` | 新路符合；旧路还在（§1.2） |
 | 收款：现金、刷卡、出码、付款链接；退款 | 零售 | 端上直接调门店订单接口；付款链接 `StoreOrderCollectionPort`；`IndustryOrderRefundPort`：查各行实付与已退（[只退一项](TDD-美业只退一项作废对应任务.md)），批准了的服务售后从这里退（[售后与按量退](TDD-美业售后与按量退.md)） | 新路符合；旧路还在 |

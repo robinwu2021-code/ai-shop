@@ -1,3 +1,4 @@
 ai.neargo.shop.beauty.config.BeautyAutoConfiguration
 ai.neargo.shop.beauty.config.BeautyPersistenceAutoConfiguration
 ai.neargo.shop.beauty.config.BeautyBusinessAutoConfiguration
+ai.neargo.shop.beauty.config.BeautyPrintAutoConfiguration

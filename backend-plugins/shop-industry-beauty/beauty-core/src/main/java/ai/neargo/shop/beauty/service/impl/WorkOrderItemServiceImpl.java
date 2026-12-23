@@ -68,12 +68,14 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
     private final BeautyMappers.TradeBindingMapper bindings;
     private final StoreSaleCheckout checkout;
     private final WorkOrderQuery query;
+    private final BeautyNotices notices;
     private final Clock clock;
 
     public WorkOrderItemServiceImpl(AppointmentPersistence db, AppointmentAccess access, AppointmentMatching matching,
             AppointmentCoordinator coordinator, WorkOrderPreparation preparation, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.TradeBindingMapper bindings,
-            StoreSaleCheckout checkout, WorkOrderQuery query, Clock clock) {
+            StoreSaleCheckout checkout, WorkOrderQuery query, BeautyNotices notices,
+            Clock clock) {
         this.db = db;
         this.access = access;
         this.matching = matching;
@@ -84,6 +86,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         this.bindings = bindings;
         this.checkout = checkout;
         this.query = query;
+        this.notices = notices;
         this.clock = clock;
     }
 
@@ -154,9 +157,10 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
 
         AppointmentPersistence.require(orders.advanceScope(entity, store, order.getWorkOrderNo(), order.getVersion(),
                 order.getScopeRevision(), actor, now()) == 1);
-        AppointmentPersistence.require(tasks.insert(WorkOrderCoordinator.pendingTask(db.json, entity,
-                order.getWorkOrderNo(), order.getScopeRevision() + 1, added, ASSIGNED, definition,
-                match.snapshot().assignments())) == 1);
+        var task = WorkOrderCoordinator.pendingTask(db.json, entity, order.getWorkOrderNo(),
+                order.getScopeRevision() + 1, added, ASSIGNED, definition, match.snapshot().assignments());
+        AppointmentPersistence.require(tasks.insert(task) == 1);
+        notices.tasksOpened(store, root.getAppointmentNo(), List.of(task));
     }
 
     @Override

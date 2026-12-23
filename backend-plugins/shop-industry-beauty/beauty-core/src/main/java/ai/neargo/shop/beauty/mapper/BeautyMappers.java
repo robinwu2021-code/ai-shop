@@ -90,6 +90,27 @@ public final class BeautyMappers {
 
     /** 预约单；业务事务先锁预约根，再处理项目及安排历史。 */
     public interface AppointmentMapper extends IndustryTableMapper<BtyAppointment> {
+        /**
+         * 各店快要开始、还没到店的预约，晚开始的在前；这一版安排在 {@code settledBefore} 之后才定的不算，确认通知刚发过。
+         * 没有顾客号的（散客）不算。时刻都是 UTC。
+         */
+        @Select(
+                """
+                SELECT a.* FROM bty_appointment a
+                JOIN bty_appointment_revision r ON r.tenant_no=a.tenant_no AND r.entity_no=a.entity_no
+                  AND r.appointment_no=a.appointment_no AND r.arrangement_revision=a.current_revision AND r.deleted=0
+                  AND r.updated_at<=#{settledBefore}
+                WHERE a.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND a.deleted=0
+                  AND a.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}'
+                  AND a.customer_ref IS NOT NULL AND a.start_at>#{from} AND a.start_at<=#{to}
+                ORDER BY a.start_at DESC, a.id DESC LIMIT #{limit}
+                """)
+        List<BtyAppointment> selectStarting(
+                @Param("from") LocalDateTime from,
+                @Param("to") LocalDateTime to,
+                @Param("settledBefore") LocalDateTime settledBefore,
+                @Param("limit") int limit);
+
         /** 报表（BAPI-119）：窗口内按状态计数；start_at 以 UTC 存。到过店再撤的算到店，不算取消。 */
         @Select(
                 """
@@ -1361,14 +1382,19 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
         /**
          * 收了款没用上的送审行（TDD-美业收退款异常待办 规则 1）：已付，那张门店订单一项服务都没绑上过，并且是柜台送审的、
          * 已挂到工单上的，或预约已取消的。还没到店、刚开单等着补绑的不算；付过又爽约的也不算（店里可能按规则不退）。新的在前。
+         *
+         * @param entityNo       为空表示各店一起查
+         * @param observedBefore 为空表示不看最近一次核对的时刻（UTC）
          */
         @Select(
                 """
+                <script>
                 SELECT s.* FROM bty_service_submission s
                 LEFT JOIN bty_appointment a ON a.tenant_no=s.tenant_no AND a.entity_no=s.entity_no
                   AND a.appointment_no=s.appointment_no AND a.deleted=0
-                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.entity_no=#{entityNo}
-                  AND s.store_no=#{storeNo} AND s.deleted=0
+                WHERE s.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND s.deleted=0
+                  <if test="entityNo != null">AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo}</if>
+                  <if test="observedBefore != null">AND s.trade_observed_at &lt;= #{observedBefore}</if>
                   AND s.action IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@TRADE_SQL})
                   AND s.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
                   AND (s.work_order_no IS NOT NULL
@@ -1378,10 +1404,12 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                     AND b.source_kind='${@ai.neargo.shop.beauty.entity.BtyTradeBinding@SOURCE_STORE_ORDER}'
                     AND b.source_no=s.store_order_no AND b.deleted=0)
                 ORDER BY s.id DESC LIMIT #{limit}
+                </script>
                 """)
         List<BtyServiceSubmission> selectPaidUnused(
                 @Param("entityNo") String entityNo,
                 @Param("storeNo") String storeNo,
+                @Param("observedBefore") LocalDateTime observedBefore,
                 @Param("limit") int limit);
 
         /** 预约线上付送审行里仍有效的那一行（交易进度在 {@code TradeState.ACTIVE}）；一个预约最多一行。 */
