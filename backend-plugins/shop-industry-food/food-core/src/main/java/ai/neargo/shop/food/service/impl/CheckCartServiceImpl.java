@@ -273,7 +273,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         CartInputPolicy.key(number);
         scoped(() -> command("LOCK_CART", entity, store, actor, key, List.of(number, version),
                 OperationResultVO.class, () -> {
-                    if (submitting(entity, store, number, version, actor) != 1) conflict();
+                    if (submitting(entity, store, number, version, actor, key) != 1) conflict();
                     var row = head(entity, store, number, false);
                     return new OperationResultVO(new OperationVO(record(row, actor, key, "LOCK_CART"),
                             "SUCCEEDED", row.getVersion(), number));
@@ -281,19 +281,20 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         // 同键重试拿到的是上次的回执。那次锁车之后如果超时被退回了「开着」，这里再锁一次；
         // 车已经不是这个版本、或者已经关了，就是冲突。
         scoped(() -> {
-            submitting(entity, store, number, version, actor);
+            submitting(entity, store, number, version, actor, key);
             var row = head(entity, store, number, false);
             if (!"SUBMITTING".equals(row.getStatus()) || row.getVersion() != version) conflict();
             return null;
         });
     }
 
-    private int submitting(String entity, String store, String number, long version, String actor) {
+    private int submitting(String entity, String store, String number, long version, String actor,
+            String key) {
         return carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
                 .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
                 .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getVersion, version)
                 .eq(FnbCheckCart::getStatus, "OPEN")
-                .set(FnbCheckCart::getStatus, "SUBMITTING")
+                .set(FnbCheckCart::getStatus, "SUBMITTING").set(FnbCheckCart::getSubmitRequestKey, key)
                 .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now()));
     }
 
@@ -306,6 +307,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
                 .eq(FnbCheckCart::getCartNo, number).in(FnbCheckCart::getStatus, "SUBMITTING", "OPEN")
                 .setSql("version=version+1").set(FnbCheckCart::getStatus, "CLOSED")
+                .set(FnbCheckCart::getSubmitRequestKey, null)
                 .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
     }
 
@@ -317,7 +319,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         return scoped(() -> carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
                 .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
                 .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getStatus, "SUBMITTING")
-                .set(FnbCheckCart::getStatus, "OPEN")
+                .set(FnbCheckCart::getStatus, "OPEN").set(FnbCheckCart::getSubmitRequestKey, null)
                 .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, now())));
     }
 

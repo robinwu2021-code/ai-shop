@@ -182,6 +182,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         for (String ref : List.of("A", "B"))
             version = host.post("/biz/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
                     "version", version, "line", line(ref)), staff, host.key()).path("version").asLong();
+        clearOfQuoteCutoff();
         var quote = host.post("/biz/x/food/stores/" + STORE + "/quotes",
                 Map.of("cartNo", cartNo, "version", version), staff, host.key());
         var body = new HashMap<String, Object>(Map.of("storeNo", STORE, "cartNo", cartNo, "version", version,
@@ -189,6 +190,15 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()));
         body.putAll(place);
         return host.post("/biz/x/food/batch/place", body, staff, host.key());
+    }
+
+    /**
+     * 报价跟着零售的计价凭证到期，凭证按整 5 分钟一格发：快到点时拿的报价只剩几秒，下单会回 10409。
+     * 这里测的是下单整链，不是报价过期，所以剩不到 20 秒就等到下一格再报价。
+     */
+    private static void clearOfQuoteCutoff() throws InterruptedException {
+        long left = 300 - Math.floorMod(Instant.now().getEpochSecond(), 300);
+        if (left < 20) Thread.sleep((left + 1) * 1000);
     }
 
     /** 店员出桌码，顾客扫码开会话 */
@@ -242,6 +252,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         for (String ref : List.of("A", "B"))
             version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
                     "version", version, "line", line(ref)), buyer, null).path("version").asLong();
+        clearOfQuoteCutoff();
         var quote = mp("/mp/x/food/stores/" + STORE + "/quotes", Map.of("cartNo", cartNo, "version", version),
                 buyer, null);
         String digest = quote.path("confirmationDigest").asString();

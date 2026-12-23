@@ -85,7 +85,7 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                     + "request_key VARCHAR(64),request_hash VARCHAR(64),source VARCHAR(32),buyer_no VARCHAR(32),party_no VARCHAR(32),operator_no VARCHAR(32),"
                     + "status VARCHAR(24),frozen_request TEXT,accepted_at DATETIME(3),cart_no VARCHAR(32),cart_version BIGINT,quote_ref VARCHAR(32),"
                     + "quote_hash VARCHAR(64),business_date DATE,policy_no VARCHAR(32),fulfillment VARCHAR(32),pay_mode VARCHAR(16),"
-                    + "scheduled_at DATETIME(3),actor_realm VARCHAR(32),payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3))");
+                    + "scheduled_at DATETIME(3),actor_realm VARCHAR(32),payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3),table_no VARCHAR(32))");
             f.sql().execute("CREATE TABLE fnb_core_order_binding (" + common + "binding_no VARCHAR(32),batch_no VARCHAR(32),payment_root_no VARCHAR(32),"
                     + "store_order_no VARCHAR(32) UNIQUE,status VARCHAR(24))");
             f.sql().execute("CREATE TABLE fnb_settlement (" + common + "settlement_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),currency VARCHAR(3),"
@@ -121,8 +121,11 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                 if (timeout.get()) throw new IllegalStateException("owner response lost"); return actual.get();
             });
             var quotas = mock(SalesQuotaClaimService.class);
+            // 限量与批次不在一个库：受理先提交，再转已用（没转成由恢复作业补）
             when(quotas.consume(any(), any(), any())).thenAnswer(invocation -> {
-                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue(); return List.of();
+                noRpcTransaction();
+                assertThat(f.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("ACCEPTED");
+                return List.of();
             });
             var publisher = mock(OutboxPublisher.class);
             when(publisher.publish(any(), any())).thenAnswer(invocation -> {
@@ -207,7 +210,8 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             verify(c.carts).closePlaced("E", "A", "C", "BUYER");
             // 恢复作业（没有会话凭证）重进也照样能收尾
             c.restart.get().customerFinalize(BUYER, source.settlementNo());
-            verify(c.quotas).consume("E", "A", "B");
+            // 重放会再转一次（给没转成的一次机会），限量那边按批次幂等
+            verify(c.quotas, times(2)).consume("E", "A", "B");
             // 先付堂食结帐单的「结帐变了」：没有预点单，带批次号，按批次分流
             assertThat(settlementEvents(c)).extracting(e -> e.action() + ":" + e.batchNo() + ":" + e.checkNo())
                     .containsExactly("STARTED:B:null", "SETTLED:B:null");
@@ -258,7 +262,20 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             verify(c.carts).closePlaced("E", "A", "C", "STAFF");
             // 重来（事件与轮询都到）：已受理的原样返回
             c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
-            verify(c.quotas, times(1)).consume("E", "A", "B");
+            // 重放会再转一次（给没转成的一次机会），限量那边按批次幂等
+            verify(c.quotas, times(2)).consume("E", "A", "B");
+            verify(c.publisher, times(1)).publish(any(), any());
+        });
+    }
+    @Test void aPaidBatchStaysAcceptedWhenTheQuotaCannotBeConsumedYet() {
+        run(c -> {
+            c.db.sql().update("UPDATE fnb_order_batch SET source='POS',fulfillment='DINE_IN',operator_no='STAFF',"
+                    + "actor_realm='MERCHANT'");
+            doThrow(new IllegalStateException("product database down")).when(c.quotas).consume(any(), any(), any());
+            c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class))
+                    .isEqualTo("ACCEPTED");
+            verify(c.publisher).publish(any(), any());
         });
     }
     @Test void retailPaidAtTheCounterCancelsTheCustomersFrozenSettlementFirst() {
@@ -307,7 +324,9 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             var accepted = c.service.customerFinalize(BUYER, source.settlementNo());
             assertThat(accepted.batchStatus()).isEqualTo("ACCEPTED"); assertThat(accepted.readyToAccept()).isTrue();
             c.restart.get().customerFinalize(BUYER, source.settlementNo());
-            verify(c.quotas).consume("E", "A", "B"); verify(c.publisher).publish(any(), any());
+            // 重放会再转一次（给没转成的一次机会），限量那边按批次幂等
+            verify(c.quotas, times(2)).consume("E", "A", "B");
+            verify(c.publisher).publish(any(), any());
             assertThat(c.db.sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE status='SETTLED'", Integer.class)).isOne();
             // 自提的车在绑定时就关了，受理后不再去关
             verify(c.carts, never()).closePlaced(any(), any(), any(), any());

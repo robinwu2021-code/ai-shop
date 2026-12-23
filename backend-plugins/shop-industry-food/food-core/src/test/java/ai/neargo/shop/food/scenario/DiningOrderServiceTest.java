@@ -618,7 +618,6 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                     postpay || staff ? kitchen : null,
                                                     postpay || staff ? publisher : null,
                                                     null,
-                                                    null,
                                                     sql.getMapper(OperationReceiptMapper.class))
                                                     .withIdentities(() -> identities);
                             test.accept(
@@ -1199,6 +1198,9 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(db.queryForObject("SELECT COUNT(*) FROM core_owner_document_fixture", Long.class)).isEqualTo(2);
             assertThat(db.queryForObject("SELECT COUNT(*) FROM food_acceptance_outbox_fixture", Long.class)).isEqualTo(2);
             assertThat(db.queryForObject("SELECT source_line_ref FROM fnb_order_line WHERE batch_no=?", String.class, second.batchNo())).isEqualTo("SRC2");
+            // 行上记下报价里的钱：单价、应收、币种
+            assertThat(db.queryForMap("SELECT unit_amount,receivable_amount,currency FROM fnb_order_line WHERE batch_no=?",
+                    second.batchNo()).values()).containsExactly(505L, 1010L, "CNY");
             assertThat(db.queryForObject("SELECT frozen_request FROM fnb_order_batch WHERE batch_no=?", String.class, second.batchNo())).isNotEqualTo(firstBatch.get("frozen_request"));
             assertThat(db.queryForList("SELECT status FROM fnb_check_cart ORDER BY cart_no", String.class)).containsExactly("CLOSED", "CLOSED");
             assertThat(c.service.staffGet("E", "A", "STAFF", first.batchNo()).orderNo()).isEqualTo(first.orderNo());
@@ -2222,6 +2224,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             var placed = c.service().staffPlace("E", "A", "STAFF", staffPrepay("T9"), "CHAIN-STAFF-1");
             assertThat(placed.status()).isEqualTo("BOUND");
             assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("SUBMITTING");
+            assertThat(db.queryForObject("SELECT table_no FROM fnb_order_batch", String.class)).isEqualTo("T9");
             // 顾客顺手扫了码、开了结帐单但没付
             db.update("INSERT INTO fnb_settlement(entity_no,settlement_no,store_no,status,core_cashier_ref)"
                     + " VALUES('E','SET1','A','FROZEN','ORDER')");

@@ -25,7 +25,6 @@ import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbOrderLine;
-import ai.neargo.shop.food.entity.FnbOrderModifier;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
 import ai.neargo.shop.food.mapper.DiningChannelMappers.ChannelImportGuardMapper;
 import ai.neargo.shop.food.mapper.DiningChannelMappers.ChannelOrderSourceMapper;
@@ -37,7 +36,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OrderModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.service.DiningChannelOrderService;
 import ai.neargo.shop.food.service.KitchenTaskService;
@@ -126,7 +124,6 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             OrderBatchMapper.class,
                                             OrderLineMapper.class,
                                             OrderComponentMapper.class,
-                                            OrderModifierMapper.class,
                                             CoreOrderBindingMapper.class,
                                             CoreLineAllocationMapper.class,
                                             StorePolicyMapper.class))
@@ -163,7 +160,6 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             FnbOrderBatch.class,
                                             FnbOrderLine.class,
                                             FnbOrderComponent.class,
-                                            FnbOrderModifier.class,
                                             FnbCoreOrderBinding.class,
                                             FnbCoreLineAllocation.class,
                                             FnbStorePolicy.class)) create(f, type);
@@ -265,7 +261,6 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                             store,
                                             sql.getMapper(OrderLineMapper.class),
                                             sql.getMapper(OrderComponentMapper.class),
-                                            sql.getMapper(OrderModifierMapper.class),
                                             sql.getMapper(CoreOrderBindingMapper.class),
                                             sql.getMapper(CoreLineAllocationMapper.class),
                                             publisher);
@@ -467,7 +462,6 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                             List.of(
                                     "fnb_order_line",
                                     "fnb_order_component",
-                                    "fnb_order_modifier",
                                     "fnb_core_line_allocation",
                                     "fnb_core_order_binding"))
                         assertThat(
@@ -521,9 +515,9 @@ class DiningChannelNativeSourceTest extends FoodWriteGuardFixture {
                                     c.fixture()
                                             .sql()
                                             .queryForObject(
-                                                    "SELECT source_no FROM fnb_order_modifier",
+                                                    "SELECT display_snapshot FROM fnb_order_line",
                                                     String.class))
-                            .isEqualTo("NO_SALT");
+                            .contains("NO_SALT");
                     assertThat(
                                     c.fixture()
                                             .sql()
