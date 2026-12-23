@@ -1,7 +1,9 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.NoticeTexts;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
-import ai.neargo.shop.food.spi.FoodCustomerCalled;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort.MarketScope;
 import ai.neargo.shop.realtime.RealtimeBiz;
 import ai.neargo.shop.realtime.RealtimeClients;
 import ai.neargo.shop.realtime.RealtimeNotice;
@@ -31,6 +33,8 @@ import ai.neargo.shop.food.service.FoodNoticeService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -67,6 +71,7 @@ import java.util.regex.Pattern;
  * </ul>
  */
 public class FoodNoticeServiceImpl implements FoodNoticeService {
+    private static final Logger LOG = LoggerFactory.getLogger(FoodNoticeServiceImpl.class);
     static final Duration TTL = Duration.ofMinutes(10);
     static final long LEASE_SECONDS = 30;
     private static final int CLAIM_LIMIT = 10;
@@ -88,10 +93,16 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     private final TransactionTemplate industry;
     private final Clock clock;
     private RealtimeNotifier realtime;
+    private Supplier<CatalogPriceSourcePort> markets = () -> null;
 
     /** 实时通知（TDD-实时通知模块SSE §9 第二步）：生成待播后唤醒该领的设备来领；不设时只靠设备轮询 */
     public void setRealtime(RealtimeNotifier realtime) {
         this.realtime = realtime;
+    }
+
+    /** 自带文案用简体还是繁体，按门店所属主体的市场定；不设时用简体 */
+    public void setMarkets(Supplier<CatalogPriceSourcePort> markets) {
+        this.markets = markets;
     }
 
     public FoodNoticeServiceImpl(NoticeRuleMapper rules, NoticeDeliveryMapper deliveries, FoodKdsMapper devices,
@@ -195,10 +206,16 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         if (matched.isEmpty()) matched = defaultRule(entity, store, event.eventType(), action);
         if (matched.isEmpty()) return 0;
         var fields = fields(entity, payload);
-        if (matched.getFirst().getId() == null && fields.get("tableLabel").isEmpty()) {
-            // 自取、外送没有桌：不用上菜；申请退菜仍要有人处理，文案去掉桌号
-            if ("READY".equals(action)) return 0;
-            matched.forEach(r -> r.setTemplate(r.getTemplate().replace("{tableLabel} 桌", "")));
+        if (matched.getFirst().getId() == null || EXCEPTION.equals(event.eventType())) {
+            boolean traditional = traditional(entity, store);
+            fields.put("kindText", NoticeTexts.exception(fields.get("kind"), traditional));
+            if (matched.getFirst().getId() == null)
+                matched.getFirst().setTemplate(NoticeTexts.byDefault(event.eventType(), action, traditional));
+        }
+        if (fields.get("tableLabel").isEmpty()) {
+            // 自取、外送没有桌：默认的「请上菜」不用播；其余照播，文案（门店自己写的也一样）去掉桌号
+            if (matched.getFirst().getId() == null && "READY".equals(action)) return 0;
+            matched.forEach(r -> r.setTemplate(NoticeTexts.withoutTable(r.getTemplate())));
         }
         // 异常的提醒记异常编号，处理后才找得到；其余记事件编号
         String source = EXCEPTION.equals(event.eventType()) && "OPENED".equals(action)
@@ -247,25 +264,10 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         return EXCEPTION + ":" + text(payload, "exceptionNo");
     }
 
-    /** 订单异常的种类怎么念，给模板的 {@code {kindText}}；前面有没有桌号都要念得通。 */
-    private static final Map<String, String> EXCEPTION_TEXT = Map.of(
-            "KITCHEN_OVERDUE", "有单付款后很久没进厨房",
-            "SHORTAGE_UNREFUNDED", "有缺货的菜没能退款",
-            "REFUNDED_ELSEWHERE", "有单已在订单中心退款");
-
-    /** 没设规则也要有人听见的几件事，键是「事件:动作」；都播给任一台点单屏。 */
-    private static final Map<String, String> DEFAULT_TEXT = Map.of(
-            FoodCustomerCalled.TYPE + ":SERVICE", "{tableLabel} 桌呼叫服务员",
-            FoodCustomerCalled.TYPE + ":URGE", "{tableLabel} 桌催菜",
-            FoodCustomerCalled.TYPE + ":BILL", "{tableLabel} 桌请求结账",
-            "DINING_ORDER_CHANGED:RETURN_REQUEST", "{tableLabel} 桌申请退菜，请处理",
-            "DINING_SERVICE_EVENT:READY", "{tableLabel} 桌有菜做好，请上菜",
-            EXCEPTION + ":OPENED", "{tableLabel} 桌{kindText}，请处理");
-
     /** 门店没为这件事设过规则时的默认提醒；设过又停用的照它的，不提醒。 */
     private List<FnbNoticeRule> defaultRule(String entity, String store, String eventType, String action) {
-        String text = DEFAULT_TEXT.get(eventType + ":" + action);
-        if (text == null || rules.selectCount(Wrappers.<FnbNoticeRule>lambdaQuery()
+        if (NoticeTexts.byDefault(eventType, action, false) == null
+                || rules.selectCount(Wrappers.<FnbNoticeRule>lambdaQuery()
                 .eq(FnbNoticeRule::getEntityNo, entity)
                 .eq(FnbNoticeRule::getStoreNo, store)
                 .eq(FnbNoticeRule::getEventType, eventType)
@@ -273,9 +275,20 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         var rule = new FnbNoticeRule();
         rule.setTargetKind("WAITER");
         rule.setTargetRef("");
-        rule.setTemplate(text);
         rule.setVoice(1);
         return List.of(rule);
+    }
+
+    /** 查不到市场就用简体：提醒宁可字体不对，不能不响。 */
+    private boolean traditional(String entity, String store) {
+        try {
+            var port = markets.get();
+            return port != null
+                    && NoticeTexts.traditional(port.market(new MarketScope(entity, store)).market().market());
+        } catch (RuntimeException unavailable) {
+            LOG.warn("[餐饮] 查不到门店 {} 的市场，提醒用简体：{}", store, unavailable.toString());
+            return false;
+        }
     }
 
     /** 设备来领时只清它那一家店的；没有设备来领的店靠这里收尾。先取编号再改，不长时间锁表。 */
@@ -436,7 +449,6 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         // 先付、还没开单的桌没有预点单，已离桌的预点单没有占用，都按事件里的桌号，事件没带就按批次记的桌
         String label = check == null ? "" : tableLabel(entity, check);
         out.put("tableLabel", label.isEmpty() && table != null ? codes(entity, List.of(table)) : label);
-        out.put("kindText", EXCEPTION_TEXT.getOrDefault(out.getOrDefault("kind", ""), "有订单异常"));
         return out;
     }
 

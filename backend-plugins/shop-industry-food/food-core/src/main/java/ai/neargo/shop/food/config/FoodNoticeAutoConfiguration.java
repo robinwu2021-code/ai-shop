@@ -10,6 +10,7 @@ import ai.neargo.shop.food.service.impl.FoodServiceCallServiceImpl;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.realtime.RealtimeNotifier;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.mapper.FoodKdsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.NoticeDeliveryMapper;
@@ -45,10 +46,11 @@ public class FoodNoticeAutoConfiguration {
     FoodNoticeServiceImpl foodNoticeService(NoticeRuleMapper rules, NoticeDeliveryMapper deliveries,
             FoodKdsMapper devices, TableOccupancyMapper occupancies, TableMapper tables, OrderBatchMapper batches,
             ObjectMapper json, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry,
-            ObjectProvider<RealtimeNotifier> realtime) {
+            ObjectProvider<RealtimeNotifier> realtime, ObjectProvider<CatalogPriceSourcePort> markets) {
         var service = new FoodNoticeServiceImpl(rules, deliveries, devices,
                 new FoodNoticeServiceImpl.Places(occupancies, tables, batches), json, industry, Clock.systemUTC());
         realtime.ifAvailable(service::setRealtime);
+        service.setMarkets(markets::getIfAvailable);
         return service;
     }
 

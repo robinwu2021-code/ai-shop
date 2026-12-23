@@ -1,0 +1,55 @@
+package ai.neargo.shop.food.service.support;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** 门店提醒自带的文案，简体、繁体各一份；繁体给台湾、香港、澳门的店，其余用简体。 */
+public final class NoticeTexts {
+    private static final Set<String> TRADITIONAL_MARKETS = Set.of("TW", "HK", "MO");
+    private static final Pattern TABLE = Pattern.compile("\\{tableLabel}\\s*桌\\s*[，,：:]?\\s*");
+
+    private record Text(String simplified, String traditional) {
+        String in(boolean traditionalChinese) {
+            return traditionalChinese ? traditional : simplified;
+        }
+    }
+
+    /** 没设规则也要有人听见的几件事，键是「事件:动作」。 */
+    private static final Map<String, Text> DEFAULTS = Map.of(
+            "CUSTOMER_CALL:SERVICE", new Text("{tableLabel} 桌呼叫服务员", "{tableLabel} 桌呼叫服務員"),
+            "CUSTOMER_CALL:URGE", new Text("{tableLabel} 桌催菜", "{tableLabel} 桌催菜"),
+            "CUSTOMER_CALL:BILL", new Text("{tableLabel} 桌请求结账", "{tableLabel} 桌請求結帳"),
+            "DINING_ORDER_CHANGED:RETURN_REQUEST",
+                    new Text("{tableLabel} 桌申请退菜，请处理", "{tableLabel} 桌申請退菜，請處理"),
+            "DINING_SERVICE_EVENT:READY", new Text("{tableLabel} 桌有菜做好，请上菜", "{tableLabel} 桌有菜做好，請上菜"),
+            "FOOD_ORDER_EXCEPTION:OPENED", new Text("{tableLabel} 桌{kindText}，请处理", "{tableLabel} 桌{kindText}，請處理"));
+
+    /** 订单异常的种类怎么念；前面有没有桌号都要念得通。 */
+    private static final Map<String, Text> EXCEPTIONS = Map.of(
+            "KITCHEN_OVERDUE", new Text("有单付款后很久没进厨房", "有單付款後很久沒進廚房"),
+            "SHORTAGE_UNREFUNDED", new Text("有缺货的菜没能退款", "有缺貨的菜沒能退款"),
+            "REFUNDED_ELSEWHERE", new Text("有单已在订单中心退款", "有單已在訂單中心退款"));
+    private static final Text OTHER_EXCEPTION = new Text("有订单异常", "有訂單異常");
+
+    private NoticeTexts() {}
+
+    public static boolean traditional(String market) {
+        return market != null && TRADITIONAL_MARKETS.contains(market);
+    }
+
+    /** 这件事的默认文案；不需要默认提醒的回空。 */
+    public static String byDefault(String eventType, String action, boolean traditional) {
+        var text = DEFAULTS.get(eventType + ":" + action);
+        return text == null ? null : text.in(traditional);
+    }
+
+    public static String exception(String kind, boolean traditional) {
+        return EXCEPTIONS.getOrDefault(kind == null ? "" : kind, OTHER_EXCEPTION).in(traditional);
+    }
+
+    /** 这单没有桌：把「{tableLabel} 桌」连同后面的逗号、冒号一起去掉，不留半截的「桌」。 */
+    public static String withoutTable(String template) {
+        return TABLE.matcher(template).replaceAll("");
+    }
+}
