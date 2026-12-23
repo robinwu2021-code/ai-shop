@@ -49,7 +49,7 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
                 +"status VARCHAR(24),source VARCHAR(24),business_date DATE,fulfillment VARCHAR(16),pay_mode VARCHAR(16),"
                 +"quote_ref VARCHAR(64),quote_hash VARCHAR(64),created_at DATETIME(3),accepted_at DATETIME(3),"
                 +"scheduled_at DATETIME(3),version BIGINT DEFAULT 0,frozen_request VARCHAR(10000),buyer_no VARCHAR(32),party_no VARCHAR(32),"
-                +"operator_no VARCHAR(32),actor_realm VARCHAR(16),payer_ref VARCHAR(64))");
+                +"operator_no VARCHAR(32),table_no VARCHAR(32),actor_realm VARCHAR(16),payer_ref VARCHAR(64))");
         f.sql().execute("CREATE TABLE fnb_order_line(tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 + "batch_no VARCHAR(32),food_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check_line_membership(tenant_no VARCHAR(32) DEFAULT 'MAIN',"
@@ -158,6 +158,11 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
             });
             var other=rows.stream().filter(r -> "B2".equals(r.batchNo())).findFirst().orElseThrow();
             assertThat(other.tableNo()).isNull(); assertThat(other.items()).isNull();
+            // 换过桌的回现在的桌，不回下单时的
+            f.sql().update("UPDATE fnb_order_batch SET table_no='T10' WHERE batch_no='B1'");
+            assertThat(c.getBean(DiningBatchQueryService.class).list("E","A","staff",null).records())
+                    .filteredOn(r -> "B1".equals(r.batchNo())).singleElement()
+                    .satisfies(r -> assertThat(r.tableNo()).isEqualTo("T10"));
         });
     }
     @Test void customerSeesOnlyTheirOwnPrepaidOrdersAcrossStoresNewestFirst() {
@@ -179,6 +184,7 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
             var service=new DiningBatchQueryServiceImpl(c.getBean(DiningBatchQueryMapper.class),
                     c.getBean(StoreCardQueryPort.class),c.getBean(PlatformTransactionManager.class))
                     .withOrders(() -> orders);
+            f.sql().update("UPDATE fnb_order_batch SET table_no='T10' WHERE batch_no='M3'");
             var mine=service.listMine("ME",1,2);
             assertThat(mine.total()).isEqualTo(3);
             assertThat(mine.records()).extracting(CustomerBatchVO::batchNo).containsExactly("M1","M3");
@@ -187,7 +193,7 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
             assertThat(paid.coreStatus()).isEqualTo("PAID");
             assertThat(paid.createdAt()).isEqualTo(Instant.parse("2026-10-25T01:00:00Z"));
             var other=mine.records().getLast();
-            assertThat(other.storeName()).isEqualTo("Store A"); assertThat(other.tableNo()).isEqualTo("T9");
+            assertThat(other.storeName()).isEqualTo("Store A"); assertThat(other.tableNo()).isEqualTo("T10");
             assertThat(other.amountMinor()).isEqualTo(12000); assertThat(other.currency()).isEqualTo("TWD");
             assertThat(other.coreStatus()).isNull();
             assertThat(service.listMine("ME",2,2).records()).extracting(CustomerBatchVO::batchNo).containsExactly("M2");

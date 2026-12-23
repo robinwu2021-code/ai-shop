@@ -1099,6 +1099,31 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                 .filter(row -> closeLeftBehind(row, operator)).count());
     }
 
+    @Override
+    public long tableCartLines(String entity, String store, String tableNo, boolean submitting) {
+        return scoped(() -> carts.selectList(tableCarts(entity, store, tableNo)).stream()
+                .filter(row -> !submitting || "SUBMITTING".equals(row.getStatus()))
+                .mapToLong(row -> items.selectCount(Wrappers.<FnbCheckCartItem>lambdaQuery()
+                        .eq(FnbCheckCartItem::getEntityNo, entity)
+                        .eq(FnbCheckCartItem::getCartNo, row.getCartNo()))).sum());
+    }
+
+    @Override
+    public void moveTableCart(String entity, String store, String from, String to, String operator) {
+        scoped(() -> write.execute(status -> {
+            var moving = carts.selectList(tableCarts(entity, store, from).last("FOR UPDATE"));
+            if (moving.isEmpty()) return null;
+            // 一张桌只能有一辆没下单的车；新桌那辆在换桌时查过是空的，扫码的人也已经撤了
+            carts.selectList(tableCarts(entity, store, to)).forEach(row -> closeLeftBehind(row, operator));
+            for (var row : moving) {
+                row.setTableNo(to);
+                row.setUpdatedBy(operator);
+                if (carts.updateById(row) != 1) conflict();
+            }
+            return null;
+        }));
+    }
+
     /** 这家店的先付用餐时长；没有设定、或已在外层事务里（离线回放）时用预设值。 */
     private int diningMinutes(String entity, String store) {
         var service = policies.get();

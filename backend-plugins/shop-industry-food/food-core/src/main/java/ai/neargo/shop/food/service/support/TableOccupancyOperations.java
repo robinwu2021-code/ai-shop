@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.entity.FnbTableOperation;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -67,6 +69,8 @@ public final class TableOccupancyOperations {
     }
 
     private static final String IDLE = "IDLE";
+    /** 先付换桌：操作记录的 check_no、target_check_no 记原桌、新桌两段占用的编号 */
+    static final String PREPAY_TRANSFER = "PREPAY_TRANSFER";
 
     private final TableMapper tables;
     private final TableOccupancyMapper occupancies;
@@ -160,6 +164,7 @@ public final class TableOccupancyOperations {
     public List<FnbTableOperation> stalled(LocalDateTime cutoff, int limit) {
         return operations.selectList(Wrappers.<FnbTableOperation>lambdaQuery()
                 .eq(FnbTableOperation::getStatus, "RECOVERING")
+                .ne(FnbTableOperation::getKind, PREPAY_TRANSFER)
                 .lt(FnbTableOperation::getUpdatedAt, cutoff)
                 .orderByAsc(FnbTableOperation::getUpdatedAt)
                 .last("LIMIT " + Math.max(1, limit)));
@@ -482,20 +487,12 @@ public final class TableOccupancyOperations {
             BooleanSupplier stillDining) {
         inIndustry(() -> {
             var locked = locks.lock(entity, store, List.of(tableNo), null, false);
-            if (!occupancies.activeForTable(entity, tableNo).isEmpty() || !stillDining.getAsBoolean()) {
+            if (prepayMoving(entity, tableNo) || !occupancies.activeForTable(entity, tableNo).isEmpty()
+                    || !stillDining.getAsBoolean()) {
                 return;
             }
-            var row = new FnbTableOccupancy();
-            row.setEntityNo(entity);
-            row.setSourceKind(FnbTableOccupancy.PREPAY);
-            row.setSourceNo(batchNo);
-            row.setOccupancyNo(BizKey.next("FOCC"));
-            row.setTableNo(tableNo);
-            row.setSeats(Math.max(1, locked.getFirst().getCapacity()));
-            row.setStartedAt(startedAt == null ? now() : startedAt);
-            row.setSharingMode("EXCLUSIVE");
-            initialize(row);
-            occupancies.insert(row);
+            occupancies.insert(prepayRow(entity, tableNo, batchNo, Math.max(1, locked.getFirst().getCapacity()),
+                    startedAt == null ? now() : startedAt));
             touch(entity, locked, "SYSTEM", IDLE);
         });
     }
@@ -511,7 +508,8 @@ public final class TableOccupancyOperations {
             var locked = locks.lock(entity, store, List.of(tableNo), null, false);
             var open = occupancies.activeForTable(entity, tableNo).stream()
                     .filter(row -> FnbTableOccupancy.PREPAY.equals(row.getSourceKind())).toList();
-            String reason = open.isEmpty() ? null : verdict.apply(open.getFirst());
+            // 换桌还没做完时批次还挂在原桌，不能把新桌当成没人
+            String reason = open.isEmpty() || prepayMoving(entity, tableNo) ? null : verdict.apply(open.getFirst());
             if (reason == null) {
                 return;
             }
@@ -528,12 +526,20 @@ public final class TableOccupancyOperations {
      * 没有占用，或有预点单占着，回冲突（预点单走结帐、放台）。桌台行由调用方改。
      */
     public void endPrepayEarly(FnbTable locked, String actor) {
+        requireSettled(locked);
         var open = occupancies.activeForTable(locked.getEntityNo(), locked.getTableNo());
         if (open.isEmpty() || open.stream().anyMatch(row -> !FnbTableOccupancy.PREPAY.equals(row.getSourceKind()))) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         endOccupancies(open, "CLEARED");
         afterCommit(() -> vacated.accept(locked.getEntityNo(), locked.getStoreNo(), locked.getTableNo(), actor));
+    }
+
+    /** 清台前调：正在换桌的两张桌都不能清。 */
+    public void requireSettled(FnbTable locked) {
+        if (prepayMoving(locked.getEntityNo(), locked.getTableNo())) {
+            throw BizException.of(ErrorCode.FOOD_TABLE_MOVING);
+        }
     }
 
     /** 这些桌在 {@code since} 之后结束、而且客人确实走了的占用：清台、放台、用餐到时。换桌与没付成不算。 */
@@ -543,6 +549,181 @@ public final class TableOccupancyOperations {
                 .in(FnbTableOccupancy::getTableNo, tableNos)
                 .gt(FnbTableOccupancy::getEndedAt, since)
                 .in(FnbTableOccupancy::getEndReason, "CLEARED", "RELEASED", "EXPIRED"));
+    }
+
+    // ---------- 先付换桌（TDD-餐饮先付换桌与完成 §2） ----------
+
+    /** 一次先付换桌；{@code batchNos} 是要跟着换的批次，动批次之前先记下。 */
+    public record PrepayTransfer(String operationNo, String status, String requestHash, String entityNo,
+            String storeNo, String fromTableNo, String toTableNo, LocalDateTime movedAt, String operatorNo,
+            List<String> batchNos, String fromOccupancyNo, String toOccupancyNo) {
+    }
+
+    /**
+     * 换桌的桌台一步：结束原桌占用、原桌转待清，新桌接着占（开始时间、座位数、开台人照旧），写操作记录（RECOVERING）。
+     * {@code admit} 在锁住两张桌之后跑，查有没有正在付款、正在点餐。
+     */
+    public void transferPrepay(String entity, String store, TableCommands.PrepayTransfer req, String operationNo,
+            String key, String hash, String actor, Runnable admit) {
+        String from = req.fromTableNo();
+        String to = req.toTableNo();
+        inIndustry(() -> {
+            if (recorded(entity, operationNo)) {
+                return;
+            }
+            var versions = Map.of(from, req.fromVersion(), to, req.toVersion());
+            var locked = locks.lock(entity, store, List.of(from, to), versions, false);
+            if (prepayMoving(entity, from) || prepayMoving(entity, to)) {
+                throw BizException.of(ErrorCode.FOOD_TABLE_MOVING);
+            }
+            var open = occupancies.activeForTable(entity, from);
+            if (open.size() != 1 || !FnbTableOccupancy.PREPAY.equals(open.getFirst().getSourceKind())) {
+                throw BizException.of(ErrorCode.FOOD_TABLE_NOT_PREPAID);
+            }
+            var target = locked.stream().filter(row -> row.getTableNo().equals(to)).findFirst().orElseThrow();
+            if (!"ACTIVE".equals(target.getStatus()) || !IDLE.equals(target.getTurnoverState())
+                    || target.getResourceNo() != null || !occupancies.activeForTable(entity, to).isEmpty()
+                    || reservationTables != null && reservationTables.pending(entity, store, to, now()) > 0) {
+                throw BizException.of(ErrorCode.FOOD_TABLE_TARGET_BUSY);
+            }
+            admit.run();
+            var old = open.getFirst();
+            endOccupancies(open, "MOVED");
+            var row = prepayRow(entity, to, old.getSourceNo(), old.getSeats(), old.getStartedAt());
+            row.setCreatedBy(old.getCreatedBy());
+            occupancies.insert(row);
+            // 会话要跟着换，不能当成客人走了撤掉
+            touch(entity, locked, actor, FnbTable.TO_CLEAN, false);
+            var operation = new FnbTableOperation();
+            operation.setEntityNo(entity);
+            operation.setStoreNo(store);
+            operation.setOperationNo(operationNo);
+            operation.setKind(PREPAY_TRANSFER);
+            operation.setCheckNo(old.getOccupancyNo());
+            operation.setTargetCheckNo(row.getOccupancyNo());
+            operation.setRequestKey(FoodCommandFingerprint.hash(entity, PREPAY_TRANSFER, actor, key));
+            operation.setRequestHash(hash);
+            operation.setExpectedVersions(json.writeValueAsString(versions));
+            operation.setTargetScope(json.writeValueAsString(
+                    new TransferScope(from, to, old.getEndedAt(), actor, List.of(), 0)));
+            operation.setStatus("RECOVERING");
+            operation.setReason(req.reason());
+            initialize(operation);
+            operations.insert(operation);
+        });
+    }
+
+    private record TransferScope(String fromTableNo, String toTableNo, LocalDateTime movedAt, String operatorNo,
+            List<String> batchNos, long resultVersion) {
+    }
+
+    public PrepayTransfer findPrepayTransfer(String entity, String store, String operationNo) {
+        var row = findOperation(entity, store, operationNo);
+        return row == null ? null : transfer(row);
+    }
+
+    /** 桌已换、其余几步超过 cutoff 还没做完的换桌，最旧的在前。 */
+    public List<PrepayTransfer> stalledPrepayTransfers(LocalDateTime cutoff, int limit) {
+        return transfers(w -> w.eq(FnbTableOperation::getStatus, "RECOVERING")
+                .lt(FnbTableOperation::getUpdatedAt, cutoff)
+                .orderByAsc(FnbTableOperation::getUpdatedAt).last("LIMIT " + Math.max(1, limit)));
+    }
+
+    /** 这张桌正在换桌、还没做完：这时不能清台、不能再换，也不按批次改占用。 */
+    public boolean prepayMoving(String entity, String tableNo) {
+        return transfers(w -> w.eq(FnbTableOperation::getEntityNo, entity)
+                .eq(FnbTableOperation::getStatus, "RECOVERING")).stream()
+                .anyMatch(t -> tableNo.equals(t.fromTableNo()) || tableNo.equals(t.toTableNo()));
+    }
+
+    /** 这张桌上一段占用是换走的、还没清台：漏在这张桌的单要跟到新桌。不是这样就为空。 */
+    public PrepayTransfer lastTransferFrom(String entity, String store, String tableNo) {
+        var table = tableRows(entity, store, List.of(tableNo));
+        if (table.size() != 1 || !FnbTable.TO_CLEAN.equals(table.getFirst().getTurnoverState())) {
+            return null;
+        }
+        var last = occupancies.selectList(Wrappers.<FnbTableOccupancy>lambdaQuery()
+                .eq(FnbTableOccupancy::getEntityNo, entity).eq(FnbTableOccupancy::getTableNo, tableNo)
+                .orderByDesc(FnbTableOccupancy::getId).last("LIMIT 1"));
+        return last.isEmpty() || !"MOVED".equals(last.getFirst().getEndReason()) ? null
+                : transfersOf(entity, List.of(last.getFirst().getOccupancyNo())).stream()
+                        .filter(t -> t.fromOccupancyNo().equals(last.getFirst().getOccupancyNo()))
+                        .findFirst().orElse(null);
+    }
+
+    /** 这几段占用各自换来、换走的那几次。 */
+    public List<PrepayTransfer> transfersOf(String entity, List<String> occupancyNos) {
+        return occupancyNos.isEmpty() ? List.of() : transfers(w -> w.eq(FnbTableOperation::getEntityNo, entity)
+                .and(x -> x.in(FnbTableOperation::getCheckNo, occupancyNos)
+                        .or().in(FnbTableOperation::getTargetCheckNo, occupancyNos)));
+    }
+
+    /** {@code since}（UTC）之后换过桌的批次；同一批换过几次就有几条。 */
+    public List<PrepayTransfer> transfersSince(String entity, LocalDateTime since) {
+        return transfers(w -> w.eq(FnbTableOperation::getEntityNo, entity)
+                .ge(FnbTableOperation::getCreatedAt, RowTimes.local(since.toInstant(ZoneOffset.UTC))));
+    }
+
+    /** 批次改桌之前先记下是哪几批：判断客人走没走时要知道它们什么时候到新桌的。 */
+    public void recordTransferred(PrepayTransfer transfer, List<String> batchNos) {
+        inIndustry(() -> {
+            var row = findOperation(transfer.entityNo(), transfer.storeNo(), transfer.operationNo());
+            var seen = scope(row);
+            var all = Stream.concat(seen.batchNos().stream(), batchNos.stream()).distinct().toList();
+            row.setTargetScope(json.writeValueAsString(new TransferScope(seen.fromTableNo(), seen.toTableNo(),
+                    seen.movedAt(), seen.operatorNo(), all, 0)));
+            if (operations.updateById(row) != 1) {
+                throw BizException.of(ErrorCode.CONFLICT);
+            }
+        });
+    }
+
+    /** 最后一步：锁住两张桌，再问一次原桌还有没有漏下的单；没有才记为做完。返回做完了没有。 */
+    public boolean landPrepayTransfer(PrepayTransfer transfer, BooleanSupplier nothingLeft) {
+        var landed = new AtomicReference<>(false);
+        inIndustry(() -> {
+            locks.lock(transfer.entityNo(), transfer.storeNo(),
+                    List.of(transfer.fromTableNo(), transfer.toTableNo()), null, false);
+            if (nothingLeft.getAsBoolean()) {
+                mark(transfer.entityNo(), transfer.operationNo(), "APPLIED");
+                landed.set(true);
+            }
+        });
+        return landed.get();
+    }
+
+    private List<PrepayTransfer> transfers(Consumer<LambdaQueryWrapper<FnbTableOperation>> filter) {
+        var query = Wrappers.<FnbTableOperation>lambdaQuery().eq(FnbTableOperation::getKind, PREPAY_TRANSFER);
+        filter.accept(query);
+        return operations.selectList(query).stream().map(this::transfer).toList();
+    }
+
+    private PrepayTransfer transfer(FnbTableOperation row) {
+        var scope = scope(row);
+        return new PrepayTransfer(row.getOperationNo(), row.getStatus(), row.getRequestHash(), row.getEntityNo(),
+                row.getStoreNo(), scope.fromTableNo(), scope.toTableNo(), scope.movedAt(), scope.operatorNo(),
+                scope.batchNos(), row.getCheckNo(), row.getTargetCheckNo());
+    }
+
+    private TransferScope scope(FnbTableOperation row) {
+        var tree = json.readTree(row.getTargetScope());
+        // 有的库把 JSON 列读回成带引号的字符串，再解一层
+        return json.treeToValue(tree.isString() ? json.readTree(tree.asString()) : tree, TransferScope.class);
+    }
+
+    private static FnbTableOccupancy prepayRow(String entity, String tableNo, String sourceNo, int seats,
+            LocalDateTime startedAt) {
+        var row = new FnbTableOccupancy();
+        row.setEntityNo(entity);
+        row.setSourceKind(FnbTableOccupancy.PREPAY);
+        row.setSourceNo(sourceNo);
+        row.setOccupancyNo(BizKey.next("FOCC"));
+        row.setTableNo(tableNo);
+        row.setSeats(seats);
+        row.setStartedAt(startedAt);
+        row.setSharingMode("EXCLUSIVE");
+        initialize(row);
+        return row;
     }
 
     /** 预点单那一步有了结果：把还在 RECOVERING 的操作记录改成 APPLIED 或 FAILED。 */

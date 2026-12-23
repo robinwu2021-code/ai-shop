@@ -49,6 +49,7 @@ import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.food.spi.FoodSessionChanged;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.nio.charset.StandardCharsets;
@@ -461,6 +462,24 @@ public class DiningSessionServiceImpl implements DiningSessionService {
         if(tree.isString()) tree=JSON.readTree(tree.asString());
         for(var node:tree) if(code.equals(node.asString())) return true;
         return false;
+    }
+    @Override public void moveUnseatedSessions(String entity,String store,String from,String to,String actor,
+            String operationNo) {
+        id(from);id(to);
+        DataScopeContext.executeWithoutScope(() -> command("MOVE_PREPAY_SESSIONS",entity,store,actor,operationNo,
+                FoodCommandFingerprint.hash(from,to),() -> {
+                    // 新桌原来扫了码的人不是这一桌的，不能看到换过来的单
+                    sessions.update(null,unseated(entity,store,to,actor).set(FnbGuestSession::getRevokedAt,now()));
+                    sessions.update(null,unseated(entity,store,from,actor).set(FnbGuestSession::getTableNo,to));
+                    publishSession(entity,store,null,to,null,"MOVED");
+                    return new OperationResultVO(new OperationVO(operationNo,"SUCCEEDED",0L,to));
+                }));
+    }
+    private static LambdaUpdateWrapper<FnbGuestSession> unseated(String entity,String store,String table,String actor) {
+        return Wrappers.<FnbGuestSession>lambdaUpdate().eq(FnbGuestSession::getEntityNo,entity)
+                .eq(FnbGuestSession::getStoreNo,store).eq(FnbGuestSession::getTableNo,table)
+                .isNull(FnbGuestSession::getCheckNo).isNull(FnbGuestSession::getRevokedAt)
+                .set(FnbGuestSession::getUpdatedBy,actor).set(FnbGuestSession::getUpdatedAt,LocalDateTime.now());
     }
     @Override public int revokeUnseatedSessions(String entity,String store,String tableNo,String actor) {
         id(entity);id(store);id(tableNo);

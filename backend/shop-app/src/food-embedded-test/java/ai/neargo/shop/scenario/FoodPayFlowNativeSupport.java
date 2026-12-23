@@ -244,6 +244,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
             version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sessionNo", sessionNo,
                     "sourceLineRef", ref, "version", version, "line", line(ref)), buyer, access)
                     .path("version").asLong();
+        clearOfQuoteCutoff();
         var quote = mp("/mp/x/food/stores/" + STORE + "/quotes?sessionNo=" + sessionNo,
                 Map.of("cartNo", cartNo, "version", version), buyer, access);
         var placed = mp("/mp/x/food/batch/place", Map.of("storeNo", STORE, "sessionNo", sessionNo,

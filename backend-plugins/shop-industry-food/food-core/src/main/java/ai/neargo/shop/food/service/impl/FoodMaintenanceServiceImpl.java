@@ -9,6 +9,7 @@ import ai.neargo.shop.food.service.ProductionConsumptionService;
 import ai.neargo.shop.food.service.ScheduledDiningDispatchService;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import java.util.function.Supplier;
+import ai.neargo.shop.food.service.support.PrepayTableTransfer;
 
 /**
  * 原 FOOD 宿主上的后台补偿分派：只把平台任务转给已有的领域服务，自己不读写任何表。
@@ -47,8 +48,15 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
     }
     private Supplier<PrepayTableOccupancy> prepayTables=()->null;
     public FoodMaintenanceServiceImpl withPrepayTables(Supplier<PrepayTableOccupancy> source){prepayTables=source;return this;}
+    private Supplier<PrepayTableTransfer> prepayTransfers = () -> null;
+    public FoodMaintenanceServiceImpl withPrepayTransfers(Supplier<PrepayTableTransfer> source) {
+        prepayTransfers = source;
+        return this;
+    }
     /** 开台到建账单之间正常只有几秒；超过这个时长仍没有账单的占台按补偿结束。 */
     static final java.time.Duration OPENING_GRACE = java.time.Duration.ofMinutes(5);
+    /** 先付换桌几步之间正常不到一秒；做完之前两张桌都动不了，早点接着做。 */
+    static final java.time.Duration TRANSFER_GRACE = java.time.Duration.ofMinutes(1);
     /** 停在结帐中多久算中断：正常发起结帐几秒内就会落下结帐单。 */
     static final java.time.Duration SETTLING_GRACE = java.time.Duration.ofMinutes(10);
     /** 厨房处理退菜正常一两秒内定案；超过这个时长仍没定案按中断收尾。 */
@@ -95,6 +103,8 @@ public class FoodMaintenanceServiceImpl implements FoodMaintenanceService {
                 // 停在结帐中、又没有进行中结帐单的预点单退回开着（发起结帐后中断）。
                 int settling = local.recoverSettling(SETTLING_GRACE, limit);
                 // 先付桌用餐时长到了的结束占用转待清，漏写的占用补上。
+                // 先付换桌没做完的先接着做，再按批次收放占用
+                if (prepayTransfers.get() != null) moves += prepayTransfers.get().recover(TRANSFER_GRACE, limit);
                 var prepaid = prepayTables.get();
                 int dining = prepaid == null ? 0 : prepaid.recover(limit);
                 yield new Report(dining + local.recoverOpenings(OPENING_GRACE, limit) + moves + local.recoverClosings(limit) + arrivals + seatings + settling, 0);

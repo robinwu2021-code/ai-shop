@@ -63,6 +63,16 @@ public interface CheckCartService {
         throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
 
+    /** 这张桌没下单的先付桌车里有几道菜；没有车是 0。{@code submitting} 为真时只看正在下单的车。只读。 */
+    default long tableCartLines(String entity, String store, String tableNo, boolean submitting) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /** 先付换桌：原桌没下单的车改到新桌，新桌留下的车先关掉；原桌没有车就什么都不做。可以重复调。 */
+    default void moveTableCart(String entity, String store, String fromTableNo, String toTableNo, String operator) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
     /** 顾客凭登录身份看自己的订单时，手上的扫码会话还有效就顺带续期；失效的不管。 */
     default void keepSession(CartAccess access) {
     }

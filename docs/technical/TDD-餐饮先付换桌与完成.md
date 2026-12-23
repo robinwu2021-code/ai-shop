@@ -1,6 +1,6 @@
 # TDD-餐饮先付换桌与完成（C2 / T38、C5.1 / T11）
 
-状态：方案待确认，换桌代码未写
+状态：两件都已实现，测试见 §5
 档位：1（加一个接口、加五个错误码；库表、权限码、配置不变）
 关联需求：餐饮任务清单 C2、C5.1；先付占桌见 [TDD-餐饮先付堂食](TDD-餐饮先付堂食.md)
 创建：2026-12-23
@@ -44,7 +44,7 @@
 
 ### 接口
 
-`POST /biz/x/food/table/transfer-prepay`，权限同后付换台（`VERIFY`），请求头 `Idempotency-Key`。
+`POST /biz/x/food/table/transfer`，权限同后付换台（`VERIFY`），请求头 `Idempotency-Key`。
 
 | 请求字段 | 说明 |
 |---|---|
@@ -52,7 +52,7 @@
 | `toTableNo` / `toVersion` | 目标桌与它的版本 |
 | `reason` | 必填，最长 255 |
 
-返回 `operation`：`operationNo`；`status` = `APPLIED` 换好了、`RECOVERING` 桌已换、其余几步后台在补（不用重按，刷新桌台即可）；
+返回 `operation`：`operationNo`；`status` = `SUCCEEDED` 换好了、`RECOVERING` 桌已换、其余几步后台在补（不用重按，刷新桌台即可）；
 `version` 固定 0；`resultRef` = 新桌号。同一个 `Idempotency-Key` 重发返回同一次操作，并当场再补一次没做完的几步。
 
 错误码（三语词条；餐饮独立部署时内部接口另加状态码对照）：
@@ -71,10 +71,11 @@
 用桌台操作记录 `fnb_table_operation`（`kind=PREPAY_TRANSFER`）记状态，一步一个事务、一步只写一个模块的表：
 
 1. 桌台：锁两张桌（按桌号顺序），校验，结束原桌占用（`MOVED`）、原桌转待清，新桌开一段先付占用，写操作记录 `RECOVERING`。
-2. 会话：原桌还有效、没挂预点单的会话改到新桌，发会话变更。
-3. 购物车：关掉新桌的空车，原桌没下单的车改到新桌。
+   新的一段沿用原来的开始时间、座位数、开台人，计时不重算。
+2. 会话：先撤掉新桌上原来扫了码的，再把原桌没挂预点单的会话改到新桌，发会话变更。按操作号只做一次。
+3. 购物车：原桌有没下单的车时，关掉新桌的空车，把它改到新桌。
 4. 下单：这批单的桌号改到新桌，没处理的点单异常一起改，同一事务发 `FOOD_PREPAY_TABLE_MOVED`（换台单、刷新的消费方已有）。
-5. 操作记录改 `APPLIED`。
+5. 锁住两张桌，再查一次原桌还有没有单；有就回第 4 步，没有才把操作记录改成 `APPLIED`。
 
 第 1 步之后就算换成；后几步失败由 `TABLE_RECOVERY` 每轮接着做，每步可以重跑。制作任务不存桌号，都经批次取，不用改。
 
@@ -85,18 +86,30 @@
 - 认桌一律先看批次自己的桌号，不看冻结的下单内容（那里是下单时的桌）。
 - 后付换台的补做扫描按预点单号找单，要跳过 `PREPAY_TRANSFER`。
 
-已知窄缝：第 1 步校验之后、第 2 步之前，顾客刚好提交新单。原桌这时已待清，新的下单会被拒；只有已经过了待清检查、还没落库的那一笔会记在原桌，店员从订单里看得到。
+换桌当口刚好提交的新单（下单时查过原桌还没待清，落库却晚了）：
 
-### 要别的会话配合
+- 换桌做完之前提交的：第 5 步在锁里查得到，同一次换桌里一起搬，另发一条 `FOOD_PREPAY_TABLE_MOVED`。换台单按编号去重，补搬的那条另取编号，后厨才收得到。
+- 换桌做完之后才提交的：这一单受理时、以及 `TABLE_RECOVERY` 每轮，都会看原桌是不是「换走了、还没清台」，是就把单跟到新桌，不把原桌重新占上。
+- 剩下的极端情况：原桌已经清完台，那一单才落库，仍记在原桌。要下单事务停住好几分钟才会遇到。
 
-- 批次详情 `batch/get`、`place` 等返回的 `tableNo` 取自冻结内容（`DiningOrderServiceImpl` 组装返回处 `ordered.tableNo()`），换桌后仍是旧桌号。
-  要改成 `PrepayDiningBatches.tableOf(batch)`。这个文件不归本任务改。
+### 换桌记录从哪里看
+
+`POST /biz/x/food/table/occupancy/list` 每段占用多两个可空字段，原桌、新桌两边是同一个操作号：
+
+| 字段 | 在哪一段 | 内容 |
+|---|---|---|
+| `movedTo` | 原桌那段 | `operationNo`、`tableNo`（新桌）、`movedAt`、`operatorNo` |
+| `movedFrom` | 新桌那段 | `operationNo`、`tableNo`（原桌）、`movedAt`、`operatorNo` |
+
+没有加列：操作记录的 `check_no`、`target_check_no` 记两段占用的编号，`target_scope` 记桌号、时间、操作人、批次。
+`operatorNo` 是员工编号，餐饮服务里没有现成的姓名来源，页面要姓名得用员工列表对。
 
 ### Pocket 要用的
 
 - 换桌按钮只对「先付、使用中」的桌显示；目标桌只列空闲桌。
-- 提交上表五个字段；`APPLIED`、`RECOVERING` 都当成功，刷新桌台图；五个错误码直接显示文案。
-- 换完以后，桌台图、批次列表、异常列表、占用历史（原桌那段结束原因 `MOVED`）都是新桌号。
+- 提交上表五个字段；`SUCCEEDED`、`RECOVERING` 都当成功，刷新桌台图；五个错误码直接显示文案。
+- 换完以后，桌台图、`batch/get`、`batch/list`、顾客订单列表、异常列表的 `tableNo` 都是现在的桌。
+- 「12 → 1、时间、谁换的」取新桌占用历史里的 `movedFrom`；桌号要用 `tableNo` 到桌台列表取桌名。
 
 ## §5 测试
 
@@ -107,15 +120,29 @@
 - 停在 `WAIT_FULFILL` 的几条断言的是现状，零售改好后要翻过来。
 - 外带核销那条是原有测试，这次没有重跑。
 
-第二件：待填。
+第二件（2026-12-23，MySQL 9.7，三库合一的整链环境；中断用数据库触发器让指定的一步报错）：
+
+- `FoodPrepayTableTransferNativeIT`：`found=8 ok=8 failed=0`（7 条换桌，1 条启动检查）。
+- 回归 `FoodPrepayFlowNativeIT`：`found=14 ok=14 failed=0`。
+- 单元与接口形状：`FoodModuleWriteBoundaryTest`、`CheckServiceTest`、`DiningOrderServiceTest`、`DiningSessionTest`、`TableConfigurationTest`、
+  `FoodMaintenanceServiceImplTest`、`FoodPrintServiceTest`、`FoodNoticeServiceTest`、`DiningBatchQueryServiceTest`、`RemoteTableServiceTest`、
+  `TableConfigurationApiTest`、`FoodTableSyncTest`、`FoodPrintStandaloneTest`、`DiningBatchQueryApiTest`、`InternalTableConfigurationApiTest`、
+  `FoodServerProducerOutboxTest`、`BackendI18nParityTest` 通过。
+- 没有验证：三库分开时的整链；餐饮独立部署只验了接口形状与错误码往返，没有起两个进程跑整链；真机上的推送与出纸。
 
 | AC | 测试 |
 |---|---|
 | AC1 | `FoodPrepayCompletionNativeIT`、`FoodPostpayCompletionNativeIT`；外带 `FoodPostpayFlowNativeIT#walkInTakeaway…` |
 | AC2~AC5 | `FoodPrepayTableTransferNativeIT` 整链：下单、付款、换桌、上菜、清台 |
-| AC6 | 同上：四种拒绝；两人同时换只成一次 |
-| AC7 | 同上：在每一步之后中断，后台补做 |
+| AC6 | 同上：五个错误码都有断言；同一桌同时换去两张、两桌同时换到一张，都只成一次 |
+| AC7 | 同上：会话、购物车、记批次、改批次、收尾各中断一次，后台补做；做完前与做完后才提交的新单都跟到新桌 |
 
 ## §6 偏差
 
-待填。
+- 返回状态是 `SUCCEEDED`，不是方案里写的 `APPLIED`：与后付换台、`table-operation/get` 一致。
+- 两人同时换：输的一方收到 10409（桌台版本已变，提示刷新），不是单独的错误码；80119 只在上一次换桌没做完时出现。
+- `DiningOrderServiceImpl` 经同意由本任务改了取桌号的那一处。
+- 顾客订单列表 `mine/list` 也改成现在的桌，方案里没写。
+- `glossary.json` 与接口清单由脚本统一生成，合回 v2 时重出，本分支没有动。
+- 地址由方案的 `table/transfer-prepay` 改成 `table/transfer`：地址检查要求最后一段是动作词。`transfer` 没有同义词，按规则登记进动作词表，
+  后付的 `check/transfer` 随之从欠账名单里去掉。
