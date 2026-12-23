@@ -220,6 +220,10 @@ export const UI_PERM_MAP: Record<string, string | typeof UNIMPLEMENTED> = {
   "pay:restriction:manage": "pay:restriction:manage",
   "pay:dispute:view": "pay:dispute:view",
   "pay:dispute:manage": "pay:dispute:manage",
+  // near-pay 资金结算六页（V785；页面在 near-pay 运营端）
+  "pay:funds:view": "pay:funds:view",
+  "pay:settle-rule:view": "pay:settle-rule:view",
+  "pay:settlement:manage": "pay:settlement:manage",
   // 台湾 P0 O1：主体审核里看门店照片与敏感字段（V742，只授超管）
   "pay:merchant:view-sensitive": "pay:merchant:view-sensitive",
   "sec:key:view": "sec:key:view",
