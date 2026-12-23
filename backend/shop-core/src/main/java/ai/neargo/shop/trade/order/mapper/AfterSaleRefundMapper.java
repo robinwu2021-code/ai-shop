@@ -22,6 +22,14 @@ public interface AfterSaleRefundMapper extends TradeSqlMapper {
     String WAITING_RESOURCES = "PROCESSING";
     String DONE = "SUCCEEDED";
 
+    /**
+     * 这张售后的钱由统一退款单退，每笔都有一行负数收款记录：报表已从收款记录算过，不要再从售后单算一遍。
+     * 按方案行上的售后单号认，与开关现在开没开无关；零元的没有收款行，不算在内。外层直接查 {@code ord_after_sale}，不取别名。
+     */
+    String REFUND_IN_PAYMENTS = "EXISTS (SELECT 1 FROM ord_refund_obligation f WHERE f.tenant_no='MAIN'"
+            + " AND f.store_order_no=ord_after_sale.store_order_no AND f.after_sale_no=ord_after_sale.after_sale_no"
+            + " AND f.kind='" + KIND + "' AND f.amount_minor>0 AND f.deleted=0)";
+
     record Row(long id, String afterSaleNo, String storeOrderNo, String payload, String state, int attempts,
             String errorCode, long nextAttemptAt, Long finishedAt) {
     }

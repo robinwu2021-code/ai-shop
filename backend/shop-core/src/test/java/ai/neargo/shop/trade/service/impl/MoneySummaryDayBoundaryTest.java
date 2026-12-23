@@ -105,8 +105,8 @@ class MoneySummaryDayBoundaryTest {
         order("SO1", "STORE", 1000, local(EARLY));
         order("SO2", "STORE", 1_000_000, local(YESTERDAY));
         order("SO3", "ONLINE", 2000, local(LATE));
-        db.update("INSERT INTO ord_after_sale VALUES('SO3',150,?,0)", EARLY.toEpochMilli());
-        db.update("INSERT INTO ord_after_sale VALUES('SO3',150000,?,0)", YESTERDAY.toEpochMilli());
+        db.update("INSERT INTO ord_after_sale VALUES('AS1','SO3',150,?,0)", EARLY.toEpochMilli());
+        db.update("INSERT INTO ord_after_sale VALUES('AS2','SO3',150000,?,0)", YESTERDAY.toEpochMilli());
 
         var day = LocalDate.of(2026, 12, 4);
         var today = summary(day, day);
@@ -159,8 +159,10 @@ class MoneySummaryDayBoundaryTest {
         db.execute("CREATE TABLE ord_store_order(tenant_no VARCHAR(32),entity_no VARCHAR(32),store_no VARCHAR(32),"
                 + "store_order_no VARCHAR(32),order_channel VARCHAR(16),order_kind VARCHAR(16),currency CHAR(3),"
                 + "pay_amount BIGINT,status VARCHAR(16),checkout_at DATETIME(3),deleted INT)");
-        db.execute("CREATE TABLE ord_after_sale(store_order_no VARCHAR(32),refund_minor BIGINT,refunded_at BIGINT,"
-                + "deleted INT)");
+        db.execute("CREATE TABLE ord_after_sale(after_sale_no VARCHAR(32),store_order_no VARCHAR(32),"
+                + "refund_minor BIGINT,refunded_at BIGINT,deleted INT)");
+        db.execute("CREATE TABLE ord_refund_obligation(tenant_no VARCHAR(32),after_sale_no VARCHAR(32),"
+                + "store_order_no VARCHAR(32),kind VARCHAR(24),amount_minor BIGINT,deleted INT)");
         var config = new Configuration(new Environment("t", new JdbcTransactionFactory(), ds));
         config.setMapUnderscoreToCamelCase(true);
         config.addMapper(MoneySummaryMapper.class);
