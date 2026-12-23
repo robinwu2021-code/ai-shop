@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /** 本店技师简表（TDD-美业核心流程补齐 5.2）；权限在服务层判。 */
-@RestController
+@RestController("beautyBizStaffController")
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
 @RequestMapping("/biz/x/beauty/staff")
