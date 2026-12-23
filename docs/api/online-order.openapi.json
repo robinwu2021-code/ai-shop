@@ -1,0 +1,287 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "商家处理线上订单：当面收款、店内备注、取消",
+    "version": "1.0.0",
+    "description": "真源：docs/technical/TDD-线上单当面收款与备注取消.md。响应统一为 {code, msg, data}：code=0 成功；下面写的是 data 的结构。入参不合规回 10400，单不存在或不属于这家店回 10404。柜台单（门店订单）的收款与取消不在这里。"
+  },
+  "paths": {
+    "/biz/order/offline-pay/confirm": {
+      "post": {
+        "summary": "确认收到当面付款，带收款方式；整笔付款记一行收款，现金进当班班次。状态已不是待当面付款回 20004；服务执行单回 20016；付款跨门店回 80011",
+        "x-permission": "biz:receive",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店；单不属于这家店回 10404"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "subOrderNo",
+                  "method"
+                ],
+                "properties": {
+                  "subOrderNo": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "订单号（子单号，列表与详情里的 orderNo）"
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "CASH",
+                      "BANK_TRANSFER",
+                      "EXTERNAL_POS",
+                      "OTHER"
+                    ],
+                    "description": "CASH 现金；BANK_TRANSFER 银行转账；EXTERNAL_POS 店里自己的刷卡机；OTHER 其他"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "确认后的订单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "商家订单，形状同 GET /biz/order/{subOrderNo}",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/order/remark/update": {
+      "post": {
+        "summary": "改店内备注；顾客看不到，不影响顾客下单时的留言。空或不传表示清掉",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店；单不属于这家店回 10404"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "subOrderNo"
+                ],
+                "properties": {
+                  "subOrderNo": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "订单号（子单号，列表与详情里的 orderNo）"
+                  },
+                  "remark": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "nullable": true,
+                    "description": "店内备注"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "保存后的备注",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "subOrderNo"
+                  ],
+                  "properties": {
+                    "subOrderNo": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "description": "订单号（子单号，列表与详情里的 orderNo）"
+                    },
+                    "remark": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "保存后的备注，去掉首尾空白；清掉了为空"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/order/cancel": {
+      "post": {
+        "summary": "取消还没付款的线上单（待付款、待当面付款），整笔付款一起取消，库存、券、名额都还。状态不对或是柜台单回 20004；正在收款或已收到钱回 20034；这笔付款还含其他门店的订单回 20040",
+        "x-permission": "biz:order:create",
+        "parameters": [
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店；单不属于这家店回 10404"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "subOrderNo",
+                  "reason"
+                ],
+                "properties": {
+                  "subOrderNo": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "description": "订单号（子单号，列表与详情里的 orderNo）"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 50,
+                    "description": "取消原因，顾客在订单时间线上看得到"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "取消后的订单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "商家订单，形状同 GET /biz/order/{subOrderNo}",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/biz/order/{subOrderNo}/full": {
+      "get": {
+        "summary": "完整详情；这里只列本次改动的字段，其余不变。固定路径 GET /biz/order/full?subOrderNo=",
+        "x-permission": "biz:order:view",
+        "parameters": [
+          {
+            "name": "subOrderNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "订单号（子单号，列表与详情里的 orderNo）"
+            }
+          },
+          {
+            "name": "X-Store-No",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "当前门店；单不属于这家店回 10404"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "完整详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "remark": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "顾客下单时的留言"
+                    },
+                    "storeRemark": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "店内备注（新增）"
+                    },
+                    "payments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "ONLINE",
+                              "OFFLINE"
+                            ]
+                          },
+                          "amountMinor": {
+                            "type": "integer",
+                            "format": "int64",
+                            "description": "本单应付，不是整笔付款"
+                          },
+                          "paymentMethod": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "线上单当面收款时为 CASH / BANK_TRANSFER / EXTERNAL_POS / OTHER；旧端点确认的单没记方式，为空"
+                          },
+                          "confirmedBy": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "确认人：员工号；旧端点确认的是商家号"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

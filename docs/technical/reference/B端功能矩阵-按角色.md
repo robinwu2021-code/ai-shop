@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 637 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 640 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -31,10 +31,10 @@
 | `SHIP` | 发货、标记自送送达 | 14 | ✅ | — | — | — | — | — |
 | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
 | `AFTERSALE` | 售后同意/驳回/收货 | 13 | ✅ | — | — | — | — | — |
+| `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 12 | ✅ | — | ✅ | — | — | — |
 | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 12 | ✅ | — | — | — | — | — |
-| `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 10 | ✅ | — | ✅ | — | — | — |
+| `RECEIVE` | 到货登记、分拣单、短少上报 | 8 | ✅ | — | — | ✅ | — | — |
 | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 8 | ✅ | — | — | — | — | — |
-| `RECEIVE` | 到货登记、分拣单、短少上报 | 7 | ✅ | — | — | ✅ | — | — |
 | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
 | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
 | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read, draf | 5 | ✅ | — | — | — | — | — |
@@ -606,6 +606,21 @@
 - `/biz/x/commerce/after-sales/{caseNo}:apply-decision`
 - `/biz/x/commerce/stores/{storeNo}/after-sales`
 
+### `ORDER_CREATE`　（OWNER、CLERK）
+
+- `/biz/member/coupon/list`
+- `/biz/order/cancel`
+- `/biz/order/remark/update`
+- `/biz/register/products`
+- `/biz/sku-identity/lookup`
+- `/biz/store-order/quote/confirm`
+- `/biz/store-order/quote/create`
+- `/biz/store-order/quote/get`
+- `/biz/store-orders`
+- `/biz/store-orders/offline-import`
+- `/biz/store-orders/{storeOrderNo}/cancel`
+- `/biz/x/food/checks/checkout`
+
 ### `PRINT_RESOLVE`　（OWNER）
 
 - `/biz/print/agents/{agentNo}/credential-rotations`
@@ -621,18 +636,16 @@
 - `/biz/print/printers/{printerNo}/uncertainty-resolutions`
 - `/biz/print/requests/{requestNo}/generation-retries`
 
-### `ORDER_CREATE`　（OWNER、CLERK）
+### `RECEIVE`　（OWNER、PICKER）
 
-- `/biz/member/coupon/list`
-- `/biz/register/products`
-- `/biz/sku-identity/lookup`
-- `/biz/store-order/quote/confirm`
-- `/biz/store-order/quote/create`
-- `/biz/store-order/quote/get`
-- `/biz/store-orders`
-- `/biz/store-orders/offline-import`
-- `/biz/store-orders/{storeOrderNo}/cancel`
-- `/biz/x/food/checks/checkout`
+- `/biz/order/offline-pay/confirm`
+- `/biz/order/{subOrderNo}/confirm-offline-pay`
+- `/biz/pickup/arrived`
+- `/biz/pickup/picking`
+- `/biz/pickup/{orderNo}/report`
+- `/biz/realtime/ack`
+- `/biz/realtime/stream`
+- `/biz/stores/{storeNo}/pos/access`
 
 ### `INVOICE_ISSUE`　（OWNER）
 
@@ -644,16 +657,6 @@
 - `/biz/invoices/{invoiceNo}/reissue`
 - `/biz/invoices/{invoiceNo}/retransmissions`
 - `/biz/store-orders/{storeOrderNo}/invoice-data`
-
-### `RECEIVE`　（OWNER、PICKER）
-
-- `/biz/order/{subOrderNo}/confirm-offline-pay`
-- `/biz/pickup/arrived`
-- `/biz/pickup/picking`
-- `/biz/pickup/{orderNo}/report`
-- `/biz/realtime/ack`
-- `/biz/realtime/stream`
-- `/biz/stores/{storeNo}/pos/access`
 
 ### `REVIEW`　（OWNER、CS）
 

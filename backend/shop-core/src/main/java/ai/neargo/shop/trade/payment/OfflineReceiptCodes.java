@@ -10,6 +10,9 @@ import java.util.stream.Collectors;
  */
 public final class OfflineReceiptCodes {
 
+    /** 对外的收款方式，入参校验用：现金、银行转账、店里自己的刷卡机、其他 */
+    public static final String METHODS = "CASH|BANK_TRANSFER|EXTERNAL_POS|OTHER";
+
     private static final Map<String, String> SHOWN_STATUS = Map.of(
             Status.CONFIRMED, OfflineReceipt.RECORDED,
             Status.CANCELLED, OfflineReceipt.VOIDED,
