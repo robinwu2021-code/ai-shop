@@ -917,8 +917,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                 discounts(c);
                 var before = LocalDateTime.now().minusMinutes(1);
                 c.service().checkout("E", "A", "STAFF", "C1", "k1", off(450), null);
-                var log = c.f().sql().queryForMap("SELECT created_at,result_json FROM fnb_operation_receipt");
-                assertThat(((Timestamp) log.get("CREATED_AT")).toLocalDateTime())
+                var log = c.f().sql().queryForMap("SELECT CAST(created_at AS VARCHAR) AS at,result_json"
+                        + " FROM fnb_operation_receipt");
+                assertThat(LocalDateTime.parse(String.valueOf(log.get("AT")).replace(' ', 'T')))
                         .isBetween(before, LocalDateTime.now().plusMinutes(1));
                 assertThat(String.valueOf(log.get("RESULT_JSON"))).contains("\"discountMinor\":450",
                         "\"currency\":\"CNY\"");
