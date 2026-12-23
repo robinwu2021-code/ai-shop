@@ -22,7 +22,7 @@
 | AC7 | 现金记录（`orderNo`）、收款码 / 付款链接（`bizNo`）、刷卡挂订单；**收款加总 = 总额**时订单转已付款并发 `ORDER_PAID` | `StoreOrderSettlementService`：现金记录写入 / 作废 / 更正同一事务内判；收款码按支付单号补单（内嵌）或已验签收款推送（独立形态）挂单（§2「P2 契约」） |
 | AC8 | 付清且 READY 且门店开票时机 `ON_PAID` → 自动开票 | 复用 `InvoiceAutoIssueConsumer`（`ORDER_PAID`）：门店零售单按 `ord_order.invoice_timing` → 门店设定判 |
 | AC9 | 开票只送订单号；不是 READY 回 `26002` 并附 `missing` | `SubOrderInvoiceSourcePortImpl` 读新字段；`BizException` data 带 missing |
-| AC10 | 混合税别的整单优惠按金额比例分摊到税别（最大余数法），分不了才回待补 | `SubOrderInvoiceSourcePortImpl` + `LineShares` 同口径分摊 |
+| AC10 | 混合税别的优惠按行实付归到税别（用户 2026-12-23 改定，见 [TDD-试算与报价统一](TDD-试算与报价统一.md) §6.6）；没有行实付的旧单按金额比例分摊（最大余数法，台币每份是整元），分不了才回待补 | `SubOrderInvoiceSourcePortImpl` + `LineShares` 同口径分摊 |
 | AC11 | 门店设定：默认课税别、常用品项（品名 + 课税别）、开票时机（付清自动开 / 手动 / 稍后） | `GET/PUT /biz/invoice-setup/store-settings`、`/store-items`（`ivc_store_setting` / `ivc_store_item`，`db/invoice` V15） |
 | AC12 | 会员结账自动带会员载具 | 建单 `member.memberNo` → 买受人取会员默认载具（`ivc_buyer_preference`） |
 | AC13 | 下单扣库存 | 复用库存端口（`StockPort` 预留 / 扣减），付款失效回补 |
@@ -219,7 +219,7 @@ prd_sku_pricing_policy / mch_role` 的现行结构（`SHOW CREATE TABLE`，保�
 | AC5 补资料：只补空的、逐项稽核、幂等、冻结、开票后锁死 | `StoreOrderMysqlTest#ac5FillCompletesTheOrderButUnpaidStaysNotPaidAndEveryFieldIsAudited`；锁死见 `#ac10…` | ✅ |
 | AC6 零税率 / 免税要 `biz:invoice:tax-override`（建单与补资料两处） | `StoreOrderMysqlTest#ac6ZeroRatedOrExemptOnACustomLineNeedsTheOverridePermission` | ✅ |
 | AC9 不 READY 时 26002 带 `data.missing`（与准备度同形） | `StoreOrderMysqlTest#ac9NotReadySourceCarriesTheSameMissingListIn26002`；`SubOrderInvoiceSourcePortImplTest#storeOrderWithPendingFieldsReportsWhatIsMissing` | ✅ |
-| AC10 混合税别整单金额最大余数法分摊 | `StoreOrderMysqlTest#ac10PaidMixedTaxOrderSplitsTheDiscountByLargestRemainder`（2500 应税 + 1000 零税率 − 333 → −238 / −95）；`SubOrderInvoiceSourcePortImplTest#mixedTaxWholeOrderAmountsAreSplitByTaxTypeWithLargestRemainder`、`#storeOrderLinesUseFrozenInvoiceNameAndTaxClass` | ✅ |
+| AC10 混合税别整单金额最大余数法分摊 | `StoreOrderMysqlTest#ac10PaidMixedTaxOrderSplitsTheDiscountByLargestRemainder`（2500 应税 + 1000 零税率 − 333 → 当时 −238 / −95；2026-12-23 起按行实付归，−233 / −100）；`SubOrderInvoiceSourcePortImplTest#mixedTaxWholeOrderAmountsAreSplitByTaxTypeWithLargestRemainder`、`#storeOrderLinesUseFrozenInvoiceNameAndTaxClass` | ✅ |
 | AC15 同 `clientOrderNo` 幂等（换键补传返回原单；同键换单号 10409） | `StoreOrderMysqlTest#ac15SameClientOrderNoReturnsTheOriginalEvenWithANewKey` | ✅ |
 | 取消（仅未付款，可重复） | `StoreOrderMysqlTest#cancelOnlyUnpaidAndIsRepeatable` | ✅ |
 | 买受人不合规整单回滚 | `StoreOrderMysqlTest#invalidBuyerRollsBackTheWholeOrder` | ✅ |

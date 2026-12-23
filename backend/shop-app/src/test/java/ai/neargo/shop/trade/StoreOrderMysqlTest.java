@@ -1538,7 +1538,7 @@ class StoreOrderMysqlTest {
         markPaid(view);
         assertEquals("READY", orders.get(CLERK, view.storeOrderNo()).invoiceReadiness().state());
         var source = invoiceSource.load(new InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER", view.storeOrderNo());
-        assertEquals(List.of("Test Tissue|2500|TAXABLE", "外銷品|1000|ZERO", "折扣|-238|TAXABLE", "折扣|-95|ZERO"),
+        assertEquals(List.of("Test Tissue|2500|TAXABLE", "外銷品|1000|ZERO", "折扣|-233|TAXABLE", "折扣|-100|ZERO"),
                 source.lines().stream().map(l -> l.name() + "|" + l.amountMinor() + "|" + l.taxType()).toList());
         assertEquals(3167, source.totalMinor());
         assertEquals(source.totalMinor(), source.lines().stream().mapToLong(Line::amountMinor).sum());
@@ -5470,9 +5470,10 @@ class StoreOrderMysqlTest {
 
         @Bean
         SubOrderInvoiceSourcePortImpl invoiceSource(SubOrderMapper subs, OrderMapper orders, OrderItemMapper items,
-                IndustryOrderSourceMapper bindings, PriceQuoteLineMapper quoteLines, FakeInvoices invoices) {
+                IndustryOrderSourceMapper bindings, PriceQuoteLineMapper quoteLines, FakeInvoices invoices,
+                ai.neargo.shop.common.CashSteps cashSteps) {
             var source = new SubOrderInvoiceSourcePortImpl(subs, orders, items, bindings, quoteLines,
-                    tools.jackson.databind.json.JsonMapper.builder().build());
+                    tools.jackson.databind.json.JsonMapper.builder().build(), cashSteps);
             invoices.source = source;
             return source;
         }
