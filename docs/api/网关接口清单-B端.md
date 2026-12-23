@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1366** 个入口：支付 243、零售 719、餐饮 259、服务业 53、库存 46、平台与通用 46。
+共 **1371** 个入口：支付 243、零售 724、餐饮 259、服务业 53、库存 46、平台与通用 46。
 
 ## 支付（243）
 
@@ -347,9 +347,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（719）
+## 零售（724）
 
-网关判权：能提前判 454、只要求登录 183、留给入口判 82。构建：默认构建 651、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 308。
+网关判权：能提前判 454、只要求登录 183、留给入口判 87。构建：默认构建 656、插件 shop-commerce-integration 68。生产：已入网关 411、未部署 313。
 
 ### activities（6）
 
@@ -934,13 +934,18 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/number/segment/allocate` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizNumberSegmentController |
 
-### order（21）
+### order（26）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/order` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOrderController |
 | POST | `/biz/order/delivery-completions` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizCourierController |
+| POST | `/biz/order/delivery-task/assign` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizDeliveryTaskController |
+| POST | `/biz/order/delivery-task/cancel` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizDeliveryTaskController |
+| GET | `/biz/order/delivery-task/courier/list` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizDeliveryTaskController |
+| POST | `/biz/order/delivery-task/start` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizCourierController |
 | GET | `/biz/order/delivery-tasks` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizCourierController |
+| GET | `/biz/order/store-delivery-task/list` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizDeliveryTaskController |
 | GET | `/biz/order/summary` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizOrderController |
 | GET | `/biz/order/worklist` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOrderController |
 | GET | `/biz/order/{subOrderNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizOrderController |

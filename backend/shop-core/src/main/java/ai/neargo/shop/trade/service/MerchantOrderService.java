@@ -144,6 +144,24 @@ public interface MerchantOrderService {
     OrderVO prepare(String merchantNo, String storeNo, String subOrderNo);
 
     /**
+     * 锁住一张单，并检查它现在能不能派给本店的人去送（TDD-自送配送任务指派 §2.3）。须在事务里调用。
+     *
+     * <p>不是本店的单回 NOT_FOUND；不是商家自送、有行业自己的履约、不在待履约或履约中回 ORDER_STATE_ILLEGAL；
+     * 有没结的售后回 CONFLICT。
+     */
+    void lockForDelivery(String merchantNo, String storeNo, String subOrderNo);
+
+    /**
+     * 商家自送开始配送：WAIT_FULFILL → FULFILLING，出配送交接单，报微信发货，通知顾客。
+     *
+     * <p>与 {@link #ship} 分开，是因为那边硬性要快递公司和运单号，自送两样都没有。
+     * <b>幂等</b>：已在履约中再调是空操作（改派之后接手的人会再点一次），不重复通知。
+     *
+     * @param operatorNo 出发配送的店员号，写进订单流水
+     */
+    void startDelivery(String merchantNo, String storeNo, String subOrderNo, String operatorNo);
+
+    /**
      * 标记送达。FULFILLING → COMPLETED。
      *
      * <p><b>它不是「确认收货」</b>：确认收货是买家的动作（C 端），

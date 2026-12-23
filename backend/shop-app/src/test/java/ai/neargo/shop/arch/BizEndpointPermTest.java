@@ -520,6 +520,11 @@ class BizEndpointPermTest {
                     put("/biz/order/worklist", BizPerms.ORDER_VIEW);
                     put("/biz/order/delivery-tasks", BizPerms.DELIVERY_SELF);
                     put("/biz/order/delivery-completions", BizPerms.DELIVERY_SELF);
+                    put("/biz/order/delivery-task/assign", BizPerms.SHIP);
+                    put("/biz/order/delivery-task/cancel", BizPerms.SHIP);
+                    put("/biz/order/store-delivery-task/list", BizPerms.SHIP);
+                    put("/biz/order/delivery-task/courier/list", BizPerms.SHIP);
+                    put("/biz/order/delivery-task/start", BizPerms.DELIVERY_SELF);
                     put("/biz/review/replies", BizPerms.REVIEW);
                     put("/biz/order/{subOrderNo}/logistics-updates", BizPerms.ORDER_VIEW);
                     put("/biz/dashboard/stats", BizPerms.CUSTOMER);
@@ -1488,7 +1493,7 @@ class BizEndpointPermTest {
         var ledger = Files.readAllLines(directory.resolve("P0-接口迁移与对比.tsv")).stream()
                 .skip(1).map(line -> line.split("\t", -1))
                 .collect(java.util.stream.Collectors.toMap(row -> row[1], row -> row));
-        assertThat(ledger).hasSize(151);
+        assertThat(ledger).hasSize(156);
         assertThat(inventory).hasSize(ledger.size());
         var actual = new ArrayList<String>();
         for (var endpoint : sourceEndpoints()) {

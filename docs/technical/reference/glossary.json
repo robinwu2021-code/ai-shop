@@ -39000,6 +39000,13 @@
       },
       {
         "host": "BizKey",
+        "name": "DELIVERY_TASK",
+        "value": "DLT",
+        "zh": "商家自送的配送任务（ord_fulfillment.fulfillment_no，TDD-自送配送任务指派）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
         "name": "CASH_SHIFT",
         "value": "CSH",
         "zh": "收银班次（ord_cash_shift.shift_no，TDD-班次钱箱日结上服务端）",
@@ -45576,6 +45583,83 @@
         "name": "COLLECT_STANDEE",
         "value": "COLLECT_STANDEE",
         "zh": "顾客扫门店立牌，自己输金额付",
+        "module": "shop-core"
+      },
+      {
+        "host": "DeliveryTaskCodes",
+        "name": "SOURCE_SYSTEM",
+        "value": "SELF",
+        "zh": "source_system：商家自己履约，不是外部平台",
+        "module": "shop-core"
+      },
+      {
+        "host": "DeliveryTaskCodes",
+        "name": "SOURCE_TYPE",
+        "value": "SUB_ORDER",
+        "zh": "source_type：由门店订单触发",
+        "module": "shop-core"
+      },
+      {
+        "host": "DeliveryTaskCodes",
+        "name": "KIND",
+        "value": "SELF_DELIVERY",
+        "zh": "fulfillment_kind：自送。",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "已指派，还没出发",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "DOING",
+        "value": "DOING",
+        "zh": "配送中",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "DELIVERED",
+        "value": "DELIVERED",
+        "zh": "已送达",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "指派被取消，或改派给了别人",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "CLOSED",
+        "value": "CLOSED",
+        "zh": "只在查询结果里出现、不写库：任务没走完，订单已从别的路收尾（直接标送达、退款、改成快递）",
+        "module": "shop-core"
+      },
+      {
+        "host": "Stage",
+        "name": "ASSIGNED",
+        "value": "RIDER_ASSIGNED",
+        "zh": "已派到人",
+        "module": "shop-core"
+      },
+      {
+        "host": "Stage",
+        "name": "PICKED",
+        "value": "PICKED",
+        "zh": "已取货出发",
+        "module": "shop-core"
+      },
+      {
+        "host": "Stage",
+        "name": "DELIVERED",
+        "value": "DELIVERED",
+        "zh": "已送达",
         "module": "shop-core"
       },
       {
@@ -60396,6 +60480,22 @@
       "type": "String",
       "value": "\"QR\", LINK = \"LINK\", STANDEE = \"STANDEE\"",
       "zh": "出码的出示形式（present_as）",
+      "module": "shop-core"
+    },
+    {
+      "host": "DeliveryTaskCodes",
+      "name": "RIDER_PREFIX",
+      "type": "String",
+      "value": "\"MCH_ACTOR:\"",
+      "zh": "rider_ref 的前缀，后面接店员号（mch_account_no）",
+      "module": "shop-core"
+    },
+    {
+      "host": "Status",
+      "name": "PATTERN",
+      "type": "String",
+      "value": "\"PENDING|DOING|DELIVERED|CANCELLED|CLOSED\"",
+      "zh": "查询条件允许的取值，给接口校验用",
       "module": "shop-core"
     },
     {

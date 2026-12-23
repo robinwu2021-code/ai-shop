@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 588 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 593 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -33,9 +33,9 @@
 | `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
 | `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 15 | ✅ | — | — | — | — | — |
+| `biz:ship` | `SHIP` | 发货、标记自送送达 | 14 | ✅ | — | — | — | — | — |
 | `biz:print:config` | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | — | — | — | — | — |
-| `biz:ship` | `SHIP` | 发货、标记自送送达 | 10 | ✅ | — | — | — | — | — |
 | `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 8 | ✅ | — | ✅ | — | — | — |
 | `biz:print:resolve` | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 8 | ✅ | — | — | — | — | — |
 | `biz:invoice:issue` | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 8 | ✅ | — | — | — | — | — |
@@ -54,13 +54,13 @@
 | `biz:print:submit` | `PRINT_SUBMIT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `biz:print:reprint` | `PRINT_REPRINT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `biz:print:export` | `PRINT_EXPORT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
+| `biz:delivery:self` | `DELIVERY_SELF` | 装置软件更新 | 3 | ✅ | — | — | — | ✅ | — |
 | `biz:pricing:config:read` | `PRICING_CONFIG_READ` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:update` | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:read` | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:manage` | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `biz:print:simulate` | `PRINT_SIMULATE` | 外部收款更正与作废，不含退款 | 2 | ✅ | — | — | — | — | — |
-| `biz:delivery:self` | `DELIVERY_SELF` | 装置软件更新 | 2 | ✅ | — | — | — | ✅ | — |
 | `pay:ent:issue` | `ENT_ISSUE` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
 | `pay:ent:template:write` | `ENT_TEMPLATE_WRITE` | 编辑权益草稿，不能发布 | 1 | ✅ | — | — | — | — | — |
 | `biz:print:extra` | `PRINT_EXTRA` | 外部收款更正与作废，不含退款 | 1 | ✅ | — | — | — | — | — |
@@ -596,6 +596,28 @@
 | —（b-app 未接） | — | `/biz/invoice-setup/profile/update` | — | — |
 | —（b-app 未接） | — | `/biz/invoice-setup/store-settings/update` | — | — |
 
+### `biz:ship`　发货、标记自送送达
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| 自送已送达 | POST | `/biz/order/:orderNo/delivered` | `mDelivered` | delivery、order |
+| 叫快递上门取件 | POST | `/biz/order/:orderNo/express` | `mBookExpress` | — |
+| 取件单 | GET | `/biz/order/:orderNo/express` | `mExpressPickup` | order |
+| 取消取件 | POST | `/biz/order/:orderNo/express/cancel` | `mCancelExpress` | order |
+| 快递报价 | GET | `/biz/order/:orderNo/express/quotes` | `mExpressQuotes` | — |
+| 配送方式切换 | POST | `/biz/order/:orderNo/fulfillment-change` | `mChangeFulfillment` | order |
+| 配送方式切换资格 | GET | `/biz/order/:orderNo/fulfillment-options` | `mFulfillmentOptions` | order |
+| 开始备货 | POST | `/biz/order/:orderNo/prepare` | `mPrepare` | order |
+| 快递发货 | POST | `/biz/order/:orderNo/ship` | `mShip` | order |
+| 运单预检 | POST | `/biz/order/:orderNo/ship/precheck` | `mShipPrecheck` | order |
+| 更正运单 | POST | `/biz/order/:orderNo/waybill` | `mCorrectWaybill` | order |
+| —（b-app 未接） | — | `/biz/order/delivery-task/assign` | — | — |
+| —（b-app 未接） | — | `/biz/order/delivery-task/cancel` | — | — |
+| —（b-app 未接） | — | `/biz/order/store-delivery-task/list` | — | — |
+| —（b-app 未接） | — | `/biz/order/delivery-task/courier/list` | — | — |
+
 ### `biz:print:config`　外部收款更正与作废，不含退款
 
 **可用角色**：老板
@@ -635,24 +657,6 @@
 | —（b-app 未接） | — | `/biz/x/commerce/after-sales/{}` | — | — |
 | —（b-app 未接） | — | `/biz/x/commerce/after-sales/{}{}-decision` | — | — |
 | —（b-app 未接） | — | `/biz/stores/{}/channel-after-sale-decisions` | — | — |
-
-### `biz:ship`　发货、标记自送送达
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 自送已送达 | POST | `/biz/order/:orderNo/delivered` | `mDelivered` | delivery、order |
-| 叫快递上门取件 | POST | `/biz/order/:orderNo/express` | `mBookExpress` | — |
-| 取件单 | GET | `/biz/order/:orderNo/express` | `mExpressPickup` | order |
-| 取消取件 | POST | `/biz/order/:orderNo/express/cancel` | `mCancelExpress` | order |
-| 快递报价 | GET | `/biz/order/:orderNo/express/quotes` | `mExpressQuotes` | — |
-| 配送方式切换 | POST | `/biz/order/:orderNo/fulfillment-change` | `mChangeFulfillment` | order |
-| 配送方式切换资格 | GET | `/biz/order/:orderNo/fulfillment-options` | `mFulfillmentOptions` | order |
-| 开始备货 | POST | `/biz/order/:orderNo/prepare` | `mPrepare` | order |
-| 快递发货 | POST | `/biz/order/:orderNo/ship` | `mShip` | order |
-| 运单预检 | POST | `/biz/order/:orderNo/ship/precheck` | `mShipPrecheck` | order |
-| 更正运单 | POST | `/biz/order/:orderNo/waybill` | `mCorrectWaybill` | order |
 
 ### `biz:order:create`　门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单
 
@@ -865,6 +869,16 @@
 | —（b-app 未接） | — | `/biz/print/exports/{}` | — | — |
 | —（b-app 未接） | — | `/biz/print/exports/{}/download-grants` | — | — |
 
+### `biz:delivery:self`　装置软件更新
+
+**可用角色**：老板、配送员
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/order/delivery-tasks` | — | — |
+| —（b-app 未接） | — | `/biz/order/delivery-completions` | — | — |
+| —（b-app 未接） | — | `/biz/order/delivery-task/start` | — | — |
+
 ### `biz:pricing:config:read`　Shared pricing configuration: read, draft edit and publication are independent grants.
 
 **可用角色**：老板
@@ -919,15 +933,6 @@
 |---|---|---|---|---|
 | —（b-app 未接） | — | `/biz/print/simulations` | — | — |
 | —（b-app 未接） | — | `/biz/print/simulations/{}` | — | — |
-
-### `biz:delivery:self`　装置软件更新
-
-**可用角色**：老板、配送员
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/order/delivery-tasks` | — | — |
-| —（b-app 未接） | — | `/biz/order/delivery-completions` | — | — |
 
 ### `pay:ent:issue`　查看主体级权益目录，不授予变更能力
 
@@ -1136,8 +1141,13 @@
 | `/biz/merchant/onboarding` | `biz:finance` | 老板 |
 | `/biz/merchant/pay-service/apply` | `biz:finance` | 老板 |
 | `/biz/order/delivery-completions` | `biz:delivery:self` | 老板、配送员 |
+| `/biz/order/delivery-task/assign` | `biz:ship` | 老板 |
+| `/biz/order/delivery-task/cancel` | `biz:ship` | 老板 |
+| `/biz/order/delivery-task/courier/list` | `biz:ship` | 老板 |
+| `/biz/order/delivery-task/start` | `biz:delivery:self` | 老板、配送员 |
 | `/biz/order/delivery-tasks` | `biz:delivery:self` | 老板、配送员 |
 | `/biz/order/money-summary` | `undefined` | 老板 |
+| `/biz/order/store-delivery-task/list` | `biz:ship` | 老板 |
 | `/biz/order/summary` | `biz:order:view` | 老板、店长 |
 | `/biz/order/{}/full` | `biz:order:view` | 老板、店长 |
 | `/biz/pay/v2/channel-account-claims` | `biz:finance` | 老板 |

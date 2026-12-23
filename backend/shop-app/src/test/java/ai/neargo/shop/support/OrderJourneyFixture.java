@@ -135,6 +135,7 @@ public final class OrderJourneyFixture implements AutoCloseable {
     }
 
     public MockMvc mvc() { return mvc; }
+    public String merchantToken() { return merchant; }
 
     private JsonNode postData(String token, String path, Object body) throws Exception {
         String response = mvc.perform(post(path).header("Authorization", "Bearer " + token)

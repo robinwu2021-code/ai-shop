@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 638 个受控端点**。
+统计：**6 个角色 × 58 个权限点 × 643 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -28,10 +28,10 @@
 | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
 | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 15 | ✅ | — | — | — | — | — |
+| `SHIP` | 发货、标记自送送达 | 14 | ✅ | — | — | — | — | — |
 | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
 | `AFTERSALE` | 售后同意/驳回/收货 | 13 | ✅ | — | — | — | — | — |
 | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 12 | ✅ | — | — | — | — | — |
-| `SHIP` | 发货、标记自送送达 | 10 | ✅ | — | — | — | — | — |
 | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 9 | ✅ | — | — | — | — | — |
 | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 8 | ✅ | — | ✅ | — | — | — |
 | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 8 | ✅ | — | — | — | — | — |
@@ -50,6 +50,7 @@
 | `PRINT_SUBMIT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `PRINT_REPRINT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `PRINT_EXPORT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
+| `DELIVERY_SELF` | 装置软件更新 | 3 | ✅ | — | — | — | ✅ | — |
 | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read, draf | 2 | ✅ | — | — | — | — | — |
 | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
@@ -58,7 +59,6 @@
 | `ENT_TEMPLATE_WRITE` | 编辑权益草稿，不能发布 | 2 | ✅ | — | — | — | — | — |
 | `ENT_TEMPLATE_PUBLISH` | 发布与停发影响全主体，需单独授权 | 2 | ✅ | — | — | — | — | — |
 | `PRINT_SIMULATE` | 外部收款更正与作废，不含退款 | 2 | ✅ | — | — | — | — | — |
-| `DELIVERY_SELF` | 装置软件更新 | 2 | ✅ | — | — | — | ✅ | — |
 | `ENT_ISSUE` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
 | `ENT_ISSUE_MANAGE` | 调整发行容量，不直接发放实例 | 1 | ✅ | — | — | — | — | — |
 | `PRINT_EXTRA` | 外部收款更正与作废，不含退款 | 1 | ✅ | — | — | — | — | — |
@@ -75,7 +75,7 @@
 | `SERVICE_TASK_CLOSE` | Independently assignable service action; | 0 | ✅ | — | — | — | — | — |
 | `SV_REFUND` | 装置软件更新 | 0 | ✅ | — | — | — | — | — |
 
-**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`GOODS`、`CAMPAIGN`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`INVOICE_SETUP`、`PRINT_CONFIG`、`AFTERSALE`、`PRINT_RESOLVE`、`SHIP`、`SV_RECHARGE_CREATE`、`INVOICE_ISSUE`、`SV_ACCOUNT_READ`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`INVOICE_VOID`、`ENT_USE`、`PRINT_SUBMIT`、`PRINT_REPRINT`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`PRINT_SIMULATE`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRINT_EXTRA`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`、`SV_REFUND`
+**只有 OWNER 能碰的 51 项**：`STORE_ADMIN`、`GOODS`、`CAMPAIGN`、`CUSTOMER`、`STORE`、`FINANCE`、`VERIFY`、`INVOICE_READ`、`PRINT_READ`、`INVOICE_SETUP`、`SHIP`、`PRINT_CONFIG`、`AFTERSALE`、`PRINT_RESOLVE`、`SV_RECHARGE_CREATE`、`INVOICE_ISSUE`、`SV_ACCOUNT_READ`、`PRINT_DEVICE`、`PRICING_CONFIG_PUBLISH`、`SV_CONSUME_CREATE`、`PRICING_TAX_UPDATE`、`PRICING_CONFIG_READ`、`ENT_READ`、`INVOICE_VOID`、`ENT_USE`、`PRINT_SUBMIT`、`PRINT_REPRINT`、`PRINT_EXPORT`、`PRICING_CONFIG_UPDATE`、`SV_PLAN_READ`、`SV_PLAN_MANAGE`、`SV_RECHARGE_RECEIVE`、`SV_RECHARGE_READ`、`ENT_TEMPLATE_WRITE`、`ENT_TEMPLATE_PUBLISH`、`PRINT_SIMULATE`、`ENT_ISSUE`、`ENT_ISSUE_MANAGE`、`PRINT_EXTRA`、`PRICING_TAX_READ`、`ORDER_REPRICE`、`REPORT_EXPORT`、`ENT_TEMPLATE_READ`、`BOOKING_VIEW`、`BOOKING_MANAGE`、`SERVICE_TASK_SELF`、`SERVICE_TASK_VIEW`、`SERVICE_TASK_COORDINATE`、`SERVICE_TASK_APPROVE`、`SERVICE_TASK_CLOSE`、`SV_REFUND`
 —— 它们是「能把钱和人改掉」的那几组，连店长都不下放。
 
 ## 二、每个权限点覆盖的端点
@@ -538,6 +538,23 @@
 - `/biz/invoice-setup/store-items/{storeItemNo}`
 - `/biz/invoice-setup/store-settings/update`
 
+### `SHIP`　（OWNER）
+
+- `/biz/order/delivery-task/assign`
+- `/biz/order/delivery-task/cancel`
+- `/biz/order/delivery-task/courier/list`
+- `/biz/order/store-delivery-task/list`
+- `/biz/order/{subOrderNo}/delivered`
+- `/biz/order/{subOrderNo}/express`
+- `/biz/order/{subOrderNo}/express/cancel`
+- `/biz/order/{subOrderNo}/express/quotes`
+- `/biz/order/{subOrderNo}/fulfillment-change`
+- `/biz/order/{subOrderNo}/fulfillment-options`
+- `/biz/order/{subOrderNo}/prepare`
+- `/biz/order/{subOrderNo}/ship`
+- `/biz/order/{subOrderNo}/ship/precheck`
+- `/biz/order/{subOrderNo}/waybill`
+
 ### `PRINT_CONFIG`　（OWNER）
 
 - `/biz/print/routes`
@@ -585,19 +602,6 @@
 - `/biz/print/printers/{printerNo}/credential-rotations`
 - `/biz/print/printers/{printerNo}/uncertainty-resolutions`
 - `/biz/print/requests/{requestNo}/generation-retries`
-
-### `SHIP`　（OWNER）
-
-- `/biz/order/{subOrderNo}/delivered`
-- `/biz/order/{subOrderNo}/express`
-- `/biz/order/{subOrderNo}/express/cancel`
-- `/biz/order/{subOrderNo}/express/quotes`
-- `/biz/order/{subOrderNo}/fulfillment-change`
-- `/biz/order/{subOrderNo}/fulfillment-options`
-- `/biz/order/{subOrderNo}/prepare`
-- `/biz/order/{subOrderNo}/ship`
-- `/biz/order/{subOrderNo}/ship/precheck`
-- `/biz/order/{subOrderNo}/waybill`
 
 ### `SV_RECHARGE_CREATE`　（OWNER）
 
@@ -745,6 +749,12 @@
 - `/biz/print/exports/{exportNo}`
 - `/biz/print/exports/{exportNo}/download-grants`
 
+### `DELIVERY_SELF`　（OWNER、COURIER）
+
+- `/biz/order/delivery-completions`
+- `/biz/order/delivery-task/start`
+- `/biz/order/delivery-tasks`
+
 ### `PRICING_CONFIG_UPDATE`　（OWNER）
 
 - `/biz/pricing-configs/{no}/reset`
@@ -784,11 +794,6 @@
 
 - `/biz/print/simulations`
 - `/biz/print/simulations/{simulationNo}`
-
-### `DELIVERY_SELF`　（OWNER、COURIER）
-
-- `/biz/order/delivery-completions`
-- `/biz/order/delivery-tasks`
 
 ### `ENT_ISSUE`　（OWNER）
 
