@@ -37,7 +37,6 @@ import ai.neargo.shop.beauty.dto.MyArrivalVO;
 import ai.neargo.shop.beauty.dto.MyCheckInReq;
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.OperationVO;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
@@ -231,23 +230,6 @@ class BeautyBm04MachineTransportTest {
                         new BeautyReceptionInternalApi.OpenAppointment(
                                 "A", new OpenAppointmentWorkOrderReq(1L, List.of(), null), "key")),
                 new WireCase(
-                        "openWorkOrder",
-                        "BAPI-054",
-                        "OPEN_WORK_ORDER",
-                        "MERCHANT",
-                        null,
-                        new BeautyReceptionInternalApi.OpenWorkOrder(
-                                new OpenWorkOrderReq(
-                                        null,
-                                        "S",
-                                        List.of(new AppointmentItemReq("SKU", 1)),
-                                        null,
-                                        "G",
-                                        null,
-                                        List.of(),
-                                        null),
-                                "key")),
-                new WireCase(
                         "getWorkOrder",
                         "BAPI-055",
                         "GET_WORK_ORDER",
@@ -412,8 +394,7 @@ class BeautyBm04MachineTransportTest {
                                     "issueArrivalChallenge",
                                     "checkInMyAppointment" ->
                                     "ReceptionService";
-                            case "openWorkOrder",
-                                    "getWorkOrder",
+                            case "getWorkOrder",
                                     "getMyWorkOrder",
                                     "submitServices",
                                     "getBill" ->
@@ -1346,19 +1327,6 @@ class BeautyBm04MachineTransportTest {
                     invocation -> {
                         calls.incrementAndGet();
                         assertThat(SecurityUtils.requireUser().userNo()).isEqualTo("actor");
-                        if (invocation.getMethod().getName().equals("openWorkOrder")) {
-                            return new WorkOrderVO(
-                                    "W",
-                                    null,
-                                    1,
-                                    "OPEN",
-                                    null,
-                                    "UNBOUND",
-                                    "O",
-                                    "SUCCEEDED",
-                                    List.of("T"),
-                                    null);
-                        }
                         return result(invocation.getMethod().getReturnType());
                     };
             return mock(type, answer);

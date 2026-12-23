@@ -124,6 +124,9 @@ class IndustryServiceOrderMysqlTest {
     /** 甲 33.5 × 3 份、乙 200.5 × 1 份，合计 301 元 */
     private static final long TOTAL = 30_100;
 
+    /** 储值付的款退回卡里；这里没有储值付款，只是退款服务要它。 */
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    ai.neargo.shop.spi.marketing.StoredValueReturnPort storedValueReturns;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager tx;
     @Autowired SqlSessionFactory sessions;
@@ -622,7 +625,25 @@ class IndustryServiceOrderMysqlTest {
                 List.of(new LineQty(lines.getFirst().orderItemId(), 1)))).amountMinor());
         assertEquals(List.of("BTSL-1|1", "BTSL-2|0"), port.items("E1", "S1", no).stream()
                 .map(i -> i.sourceBatchNo() + "|" + i.refundedQuantity()).toList());
+        // 每行实付与按份退掉的钱；只按金额退的 100 分不到行上
+        assertEquals(List.of("5000|2500", "2500|0"), port.items("E1", "S1", no).stream()
+                .map(i -> i.paidMinor() + "|" + i.refundedMinor()).toList());
         assertEquals(2_600, store.get("E1", "S1", no).refundedMinor());
+
+        // 按份退又给了金额：对不上就拒绝，一分不退；对得上照退，同一个键重放不多退
+        long second = port.items("E1", "S1", no).get(1).orderItemId();
+        assertEquals(ErrorCode.AFTERSALE_AMOUNT_INVALID, org.junit.jupiter.api.Assertions.assertThrows(BizException.class,
+                () -> port.refund(both(no, second, 2_000L, "RF-SP-3"))).errorCode());
+        assertEquals(2_600, store.get("E1", "S1", no).refundedMinor());
+        assertEquals(2_500, port.refund(both(no, second, 2_500L, "RF-SP-4")).amountMinor());
+        port.refund(both(no, second, 2_500L, "RF-SP-4"));
+        assertEquals(5_100, store.get("E1", "S1", no).refundedMinor());
+    }
+
+    private static ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Command both(String no, long line, Long amount,
+            String key) {
+        return new ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Command("E1", "S1", "U1", no,
+                List.of(new ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Line(line, 1)), amount, "一点没做", key);
     }
 
     /** 正在当面收款或已收了一部分：到点不关；撤掉收款之后才关，发取消事件 */

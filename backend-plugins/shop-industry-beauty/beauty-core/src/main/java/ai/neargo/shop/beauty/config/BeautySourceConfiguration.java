@@ -26,6 +26,7 @@ import ai.neargo.shop.beauty.service.impl.OverrunReader;
 import ai.neargo.shop.beauty.service.impl.DayOverviewServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleBoardServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleExceptionServiceImpl;
+import ai.neargo.shop.beauty.service.impl.ServiceAftersaleServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceHistoryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
@@ -40,6 +41,8 @@ import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.media.MediaStore;
+import ai.neargo.shop.spi.approval.LightApprovalPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
@@ -265,8 +268,9 @@ public class BeautySourceConfiguration {
     @Bean(name = "beautyStoreSaleRecoveryJob")
     @Profile("api")
     @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
-    BeautyStoreSaleRecoveryJob beautyStoreSaleRecoveryJob(StoreSaleCheckout storeSaleCheckout) {
-        return new BeautyStoreSaleRecoveryJob(storeSaleCheckout);
+    BeautyStoreSaleRecoveryJob beautyStoreSaleRecoveryJob(StoreSaleCheckout storeSaleCheckout,
+            ServiceAftersaleServiceImpl serviceAftersaleServiceImpl) {
+        return new BeautyStoreSaleRecoveryJob(storeSaleCheckout, serviceAftersaleServiceImpl);
     }
 
     @Bean(name = "beautyStoreSaleRecoveryDeclaration")
@@ -274,7 +278,7 @@ public class BeautySourceConfiguration {
     @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
     JobDeclaration beautyStoreSaleRecoveryDeclaration() {
         return new JobDeclaration("beauty-store-sale-recovery", "美业门店订单送审恢复",
-                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新、补记没记完的履约、补上漏掉的退款并收尾", "beauty-core",
+                "建单结果不明的同号重调、取消中的再取消、待付单定时向零售刷新、补记没记完的履约、补上漏掉的退款并收尾、查售后退款的结果", "beauty-core",
                 "*/30 * * * * *", true, 120, 120, true, false);
     }
 
@@ -301,6 +305,26 @@ public class BeautySourceConfiguration {
                 clock,
                 storeSaleCheckout,
                 pricedCheckout);
+    }
+
+    /** 做过的服务项目退款或补做（TDD-美业售后与按量退）。轻量审批、素材存储只有嵌入部署有。 */
+    @Bean
+    ServiceAftersaleServiceImpl serviceAftersaleServiceImpl(
+            AppointmentPersistence db,
+            AppointmentAccess access,
+            ServiceExecutionAccess execution,
+            BeautyMappers.WorkOrderMapper orders,
+            BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.TradeBindingMapper bindings,
+            BeautyMappers.ServiceSubmissionMapper submissions,
+            BeautyMappers.ServiceAftersaleMapper aftersales,
+            ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            ObjectProvider<IndustryOrderRefundPort> refunds,
+            ObjectProvider<LightApprovalPort> approvals,
+            ObjectProvider<MediaStore> media,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new ServiceAftersaleServiceImpl(db, access, execution, orders, tasks, bindings, submissions, aftersales,
+                storeOrders, refunds, approvals, media, clock);
     }
 
     /** 收退款异常待办（TDD-美业收退款异常待办）。 */

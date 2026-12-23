@@ -7,6 +7,7 @@ import ai.neargo.shop.beauty.entity.BtyAppointmentItem;
 import ai.neargo.shop.beauty.entity.BtyArrivalChallenge;
 import ai.neargo.shop.beauty.entity.BtyGuestClaimReceipt;
 import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
+import ai.neargo.shop.beauty.entity.BtyServiceAftersale;
 import ai.neargo.shop.beauty.entity.BtyServiceParticipation;
 import ai.neargo.shop.beauty.entity.BtyServiceStep;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission;
@@ -964,6 +965,22 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("updatedAt") LocalDateTime updatedAt);
     }
 
+    public interface ServiceAftersaleMapper extends IndustryTableMapper<BtyServiceAftersale> {
+        /** 从 {@code from} 推进到行上现在的进度，进度相关的列一起写；版本或原进度对不上返回 0。 */
+        @Update(
+                """
+                UPDATE bty_service_aftersale SET status=#{row.status}, refund_amount=#{row.refundAmount},
+                refunded_amount=#{row.refundedAmount}, refund_basis=#{row.refundBasis},
+                refund_attempt=#{row.refundAttempt}, refund_no=#{row.refundNo}, failure_code=#{row.failureCode},
+                checked_at=#{row.checkedAt}, redone_at=#{row.redoneAt}, redone_by=#{row.redoneBy},
+                version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{row.entityNo}
+                AND aftersale_no=#{row.aftersaleNo} AND deleted=0 AND version=#{row.version} AND status=#{from}
+                """)
+        int advance(@Param("row") BtyServiceAftersale row, @Param("from") String from,
+                @Param("actorNo") String actorNo, @Param("updatedAt") LocalDateTime updatedAt);
+    }
+
     /** 实际服务人员参与段；调用者在本域短事务按根→任务→子行锁序操作。 */
     /** 服务参与在行业共用的指派表 {@code ind_assignment}，只碰对象类型 {@code TASK} 的行（B-4）。 */
     public interface ServiceParticipationMapper extends IndustryTableMapper<BtyServiceParticipation> {
@@ -1573,7 +1590,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("actorNo") String actorNo);
 
         /**
-         * 要补记履约的送审行（全部主体）：已付、按试算建的单，任务已完工的份数多于已记的；或者已记过、零售订单还没完成的，
+         * 要补记履约的送审行（全部主体）：已付、按试算建的单，已了结的份数（做过一部分的按整份）多于已记的；或者已记过、零售订单还没完成的，
          * 隔得更久看一次——部分退款的通知可能丢了。最早观察的先来。
          */
         @Select(
@@ -1585,7 +1602,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 AND s.pay_group_no IS NOT NULL AND s.fulfilled_at IS NULL
                 AND s.trade_observed_at <= #{observedBefore}
                 AND ((s.fulfilled_qty > 0 AND s.trade_observed_at <= #{recheckBefore})
-                  OR COALESCE(s.fulfilled_qty,0) < (SELECT COALESCE(SUM(t.done_qty),0)
+                  OR COALESCE(s.fulfilled_qty,0) < (SELECT COALESCE(SUM(CASE WHEN t.done_qty>0 THEN t.qty ELSE 0 END),0)
                   FROM bty_trade_binding b JOIN bty_service_task t ON t.tenant_no=b.tenant_no AND t.entity_no=b.entity_no
                     AND t.task_no=b.task_no AND t.binding_revision=b.binding_revision AND t.deleted=0
                   WHERE b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.submission_no=s.submission_no

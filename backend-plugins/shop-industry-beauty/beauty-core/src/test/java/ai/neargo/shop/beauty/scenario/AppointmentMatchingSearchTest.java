@@ -57,7 +57,7 @@ class AppointmentMatchingSearchTest {
         assertThat(ResourcePlanContract.decode(result.plan()).demands()).hasSize(2);
         // Candidate, personnel, schedule and capacity are read once, independent of search nodes.
         assertThat(reads.get()).isEqualTo(4);
-        var search = new AppointmentAvailabilityServiceImpl(matching, null).queryPublicAvailability(
+        var search = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
                 new PublicAvailabilityQuery("S", items, at, at.plusMinutes(5)));
         assertThat(search.complete()).isTrue();
         assertThat(search.candidates()).hasSize(1);
@@ -79,7 +79,7 @@ class AppointmentMatchingSearchTest {
     void exhaustiveSmallImpossibleSearchReturnsCompleteEmptyAvailability() {
         var matching = fixture(List.of(staff("R1", "P1")), List.of(rule("A", "STAFF", 2, 60)), List.of(60));
         assertError(matching, List.of(), ErrorCode.CONFLICT);
-        var result = new AppointmentAvailabilityServiceImpl(matching, null).queryPublicAvailability(
+        var result = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
                 new PublicAvailabilityQuery("S", items, at, at.plusMinutes(5)));
         assertThat(result.candidates()).isEmpty();
         assertThat(result.complete()).isTrue();
@@ -91,7 +91,7 @@ class AppointmentMatchingSearchTest {
         var matching = fixture(resources, List.of(rule("A", "STAFF", 10, 60)),
                 IntStream.range(0, 9).mapToObj(i -> 60).toList());
         assertError(matching, List.of(), ErrorCode.BEAUTY_SEARCH_INCOMPLETE);
-        var result = new AppointmentAvailabilityServiceImpl(matching, null).queryPublicAvailability(
+        var result = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
                 new PublicAvailabilityQuery("S", items, at, at.plusMinutes(5)));
         assertThat(result.complete()).isFalse();
         assertThat(result.candidates()).isEmpty();
@@ -110,7 +110,7 @@ class AppointmentMatchingSearchTest {
                 rule("B", "ROOM", 100, 60), rule("C", "ROOM", 100, 60)),
                 IntStream.range(0, 49).mapToObj(i -> 60).toList());
         assertError(matching, List.of(), ErrorCode.BEAUTY_SEARCH_INCOMPLETE);
-        var result = new AppointmentAvailabilityServiceImpl(matching, null).queryPublicAvailability(
+        var result = new AppointmentAvailabilityServiceImpl(null, matching, null, null).queryPublicAvailability(
                 new PublicAvailabilityQuery("S", items, at, at.plusMinutes(5)));
         assertThat(result.complete()).isFalse();
         assertThat(result.candidates()).isEmpty();

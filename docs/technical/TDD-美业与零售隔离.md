@@ -24,7 +24,7 @@
 | 服务项目建档、门店价、上下架、销售目录 | 零售 | `StoreSalesCatalogPort`、`ServiceCatalogFactsPort`、`ServiceProductFactsPort` | 符合 |
 | 服务定义的发布与事实 | 零售存，美业编 | `ServiceDefinitionPort` | 符合 |
 | 门店订单：建单、取消、读取 | 零售 | `IndustryStoreOrderPort` | 新路符合；旧路还在（§1.2） |
-| 收款：现金、刷卡、出码、付款链接；退款 | 零售 | 端上直接调门店订单接口；付款链接 `StoreOrderCollectionPort`；各行已退几份只读 `IndustryOrderRefundPort#items`（[只退一项](TDD-美业只退一项作废对应任务.md)） | 新路符合；旧路还在 |
+| 收款：现金、刷卡、出码、付款链接；退款 | 零售 | 端上直接调门店订单接口；付款链接 `StoreOrderCollectionPort`；`IndustryOrderRefundPort`：查各行实付与已退（[只退一项](TDD-美业只退一项作废对应任务.md)），批准了的服务售后从这里退（[售后与按量退](TDD-美业售后与按量退.md)） | 新路符合；旧路还在 |
 | 试算、会员价、券、改价、免单 | 零售 | `PricingCheckoutPort` 试算、`IndustryOrderPort` 按试算单建单；美业登记 `PricingSourceFactsPort`（带 `PricingSourceRef`、`PricingSourceFacts`、`IndustrySourceDeclaration`） | 美业侧已接（[TDD](TDD-美业接零售试算与记履约.md)）；零售侧收款、退款放开在 E1；会员价零售还没有 |
 | 记履约（服务已完成） | 零售 | `IndustryFulfillmentPort` | 美业侧已接，只对走试算建的单记 |
 | 库存、耗料 | 零售 / 进销存 | 与餐饮共用 `InventoryReservationPort` | 旧接口 `ExecutionStockRetentionPort` 随旧路停用；新接法待用户定 |

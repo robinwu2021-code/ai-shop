@@ -281,7 +281,8 @@ public final class PricedCheckout {
     record Progress(BigDecimal recorded, Long version, boolean closed) {}
 
     /**
-     * 把已完工的任务报给零售：先问零售进度，落后的逐行报累计数。一次只报一行——某行因退款等被拒，不连累其他行。没有行报成、
+     * 把已了结的任务报给零售。提前结束、只做了一部分的也报整份：履约到此为止，没做的那部分靠退款解决（TDD-美业售后与按量退
+     * 规则 14），报小数的话零售的订单永远到不了完成。先问零售进度，落后的逐行报累计数。一次只报一行——某行因退款等被拒，不连累其他行。没有行报成、
      * 零售的子单版本又和上次报完时不同（部分退款，或上次的答复丢了），就按原数再报一行，让零售重新判断订单能不能完成。
      */
     Progress fulfill(BtyServiceSubmission row, List<BtyServiceTask> done) {
@@ -294,9 +295,9 @@ public final class PricedCheckout {
             // 别人刚报过一行、子单版本变了，会冲突一次：重新问过再报
             for (int attempt = 0; attempt < 2 && !closed(receipt); attempt++) {
                 var line = line(receipt, task);
-                if (line.fulfilledQty().compareTo(task.getDoneQty()) >= 0) break;
+                if (line.fulfilledQty().compareTo(task.getQty()) >= 0) break;
                 try {
-                    receipt = report(port, reference, row, receipt, task, line, task.getDoneQty());
+                    receipt = report(port, reference, row, receipt, task, line, task.getQty());
                     version = receipt.subOrderVersion();
                     break;
                 } catch (BizException refused) {
@@ -346,7 +347,7 @@ public final class PricedCheckout {
     }
 
     private static BigDecimal recorded(IndustryFulfillmentPort.Receipt receipt, List<BtyServiceTask> done) {
-        return done.stream().map(task -> line(receipt, task).fulfilledQty().min(task.getDoneQty()))
+        return done.stream().map(task -> line(receipt, task).fulfilledQty().min(task.getQty()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 

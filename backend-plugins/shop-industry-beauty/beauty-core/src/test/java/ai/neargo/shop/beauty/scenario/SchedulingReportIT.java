@@ -61,6 +61,7 @@ class SchedulingReportIT {
     @AfterEach
     void logout() {
         SecurityContextHolder.clearContext();
+        database.dropDatabases();
     }
 
     /** 只注册本测试用到的映射器：持久化配置会拒绝停在 V9 的库，这里不需要它的就绪检查 */
