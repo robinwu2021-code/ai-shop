@@ -110,6 +110,9 @@ it("keeps generated ACTION ownership independent of settings display order", () 
     ACT__IAM_TEMPLATE_EDIT: "OPS_IAM", ACT__IAM_TEMPLATE_PUBLISH: "OPS_IAM",
     // 刷卡终端登记（V747）
     ACT__PAY_TERMINAL_REGISTER: "OPS_FINANCE",
+    // near-pay 收款限制、争议案件（V784）
+    ACT__PAY_RESTRICTION_VIEW: "OPS_FINANCE", ACT__PAY_RESTRICTION_MANAGE: "OPS_FINANCE",
+    ACT__PAY_DISPUTE_VIEW: "OPS_FINANCE", ACT__PAY_DISPUTE_MANAGE: "OPS_FINANCE",
     // 台湾发票 P1 S14：代录开票厂商凭据（V745，只授超管）
     ACT__FINANCE_INVOICE_CREDENTIAL: "OPS_FINANCE" });
 });

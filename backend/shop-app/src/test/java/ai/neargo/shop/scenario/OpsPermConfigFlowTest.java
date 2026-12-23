@@ -93,8 +93,14 @@ class OpsPermConfigFlowTest {
                   ('OPS_PRICING_TEMPLATE_READ', 'OPS_PRICING_TEMPLATE_UPDATE', 'OPS_PRICING_TEMPLATE_PUBLISH',
                    'OPS_PRICING_TAX_READ', 'OPS_PRICING_TAX_UPDATE')
                 """, String.class)).as("API-only 权限点不得自动扩大任何既有角色授权").isEmpty();
+        // V784：near-pay 收款限制、争议案件只登记不授权，由运营在角色页勾选
+        Set<String> unassignedPayRisk = Set.of("ACT__PAY_RESTRICTION_VIEW", "ACT__PAY_RESTRICTION_MANAGE",
+                "ACT__PAY_DISPUTE_VIEW", "ACT__PAY_DISPUTE_MANAGE",
+                "OPS_FINANCE__PAYCENTER_RESTRICTIONS", "OPS_FINANCE__PAYCENTER_DISPUTES");
+        assertThat(all).containsAll(unassignedPayRisk);
         Set<String> expected = new HashSet<>(all);
         expected.removeAll(unassignedPricing);
+        expected.removeAll(unassignedPayRisk);
         String body = mvc().perform(get("/ops/perm/role/points").param("roleCode", "SUPER_ADMIN")
                         .header("Authorization", "Bearer " + admin))
                 .andReturn().getResponse().getContentAsString();

@@ -421,3 +421,52 @@ X-Auth-Namespace: pay:                  （只回这个前缀的权限码，控�
 
 - **数据范围草稿未启用**：near-pay 启用数据范围前要求一张「本对象已批准且未执行」的审批单（`APPROVAL_REQUIRED`，`DATA_SCOPE_ENABLE`），批准人须持 `pay:approval:review` 且不是申请人。能批的只有 UME 的两个复核账号；由我提交再用它们批准等于伪造多人审批，没有做。处理办法二选一：用户本人在支付中心「审批」页签批准后启用；或用户决定调整 `DATA_SCOPE_ENABLE` 的审批流（`pay:approval-flow`，属于放宽管控的政策决定）。
 - **BD 支付只读码未加**：给预置角色 `BD` 加 `pay:merchant:view` 后，权限种子按码把支付中心财务分区下同码的「商户变更」页签也授给 BD，与「BD 不看结算/财务分区」的菜单规则冲突（`OpsPermConfigFlowTest.menuIsPerPerson`、`platform-nav.test.ts`）。改动已撤回。要先定支付中心在 BD 菜单里的位置（例如商户分区下只放支付商户页签），再改码与种子。
+
+## §11 收款限制、争议案件登记，停用撤下的页面（2026-12-23）
+
+near-pay 新上收款限制、争议案件两页，同时撤下没有后端的演示页。以 near-pay 分支 `claude/ops-cleanup-10f4db` 为准。
+
+| AC | 落点 | 测试 |
+|---|---|---|
+| 运营能在角色页勾选两页的查看与管理权限，默认不授给任何角色 | `V784` 4 个操作功能点、2 个菜单功能点；`Perms.java`、`perm-map.ts` 各加 4 个码 | `PayOpsPermissionCodesTest.restrictionAndDisputeAreGrantableButNotGranted` |
+| 撤下的页面不能再勾选，原有授权记录不丢 | `V784` 停用，不删功能点，不动 `sys_role_point` | `PayOpsPermissionCodesTest.retiredPagesAreDisabledWithoutLosingGrants` |
+| 权限码副本与 near-pay 一致 | 两份契约文件原样同步 | `PayOpsPermissionCodesTest` 其余用例 |
+
+### 11.1 撤下的页面怎么处理
+
+| near-pay 撤下的页面 | ai-shop 功能点 | 处理 |
+|---|---|---|
+| 储值账户、储值交易 | `PAYCENTER_SV_ACCOUNTS`、`PAYCENTER_SV_TRANSACTIONS` | 停用，连同 `pay:stored-value:view` |
+| 收款接入 | `PAYCENTER_ACCESS`、`ACT__PAY_COLLECTION_ENTRY_MANAGE` | 停用，连同 `pay:collection-entry:*` |
+| 审批流程 | `PAYCENTER_APPROVAL_FLOWS` | 停用，连同 `pay:approval-flow:view` |
+| 接入申请 | `PAYCENTER_APP_APPLICATIONS` | 只停菜单；`pay:app:view` 由「接入应用」保留 |
+| 商户变更 | `PAYCENTER_MERCHANT_CHANGES` | **不停**。V743 起是「主体审核」，本仓库唯一的主体资料审核入口 |
+| 调用模拟 | 没有登记过 | 不用处理 |
+
+停用 = `backend_status='NOT_IMPLEMENTED'` 且 `perm_code` 置空。角色页灰显、不能勾；已授权的角色保留记录，但不再得到这个码。
+只持有「接入申请」、没有「接入应用」的角色会失去 `pay:app:view`，上线前用脚本第 0 步核对。
+V739 用的 `UNIMPLEMENTED` 端上不认，只在菜单里看不到，角色页仍能勾；本次只改正上表五个菜单，其余 16 个未动。
+
+### 11.2 两个新菜单在本仓库里看不到
+
+页面在 near-pay 运营端，菜单由它自己按 `pay:restriction:view`、`pay:dispute:view` 显示。本仓库支付中心没有这两个页签，
+所以这两个菜单功能点只用来授权。
+
+### 11.3 与 near-pay 对不上、本次没改的
+
+- 目录里有、接口没有，本仓库也没登记：`pay:alert-event:escalate`、`pay:settlement:manage`。没有接口就不登记，等接口上线再补。
+- 接口在用、near-pay 自己的目录漏了：`pay:outbox:view`、`pay:outbox:retry`、`pay:refund-review:view`、`pay:refund-review:approve`、`pay:refund-rule:view`、`pay:refund-rule:manage`、`pay:terminal:register`。本仓库已登记，要 near-pay 补目录。
+- 审批人码副本这次一起同步，near-pay 已不再用 `pay:credential:approve`、`pay:fee-plan:approve`、`pay:withdrawal:review` 派待办，也没有接口在判。功能点还在、角色仍能勾，待定是否停用。`pay:refund:review` 本仓库自己的接口在用，保留。
+- 目录里有、当前接口没用到，本仓库已登记且仍能勾的还有告警、接入应用、凭据、费率、资金、结算、出款、提现、渠道调用这几组，near-pay 接口上线前勾了不生效。
+
+### 11.4 上线
+
+.61 `n_base` 执行 `deploy/ume/v2-166-release/66-ops-pay-restriction-dispute-perms.sql`（须用户批准），再在角色页按岗位勾选。
+
+### 11.5 测试结果（2026-12-23）
+
+- 本机独立 MySQL 9.7：V784 与 66 号脚本各执行两遍，第二遍无变化；功能点 453 → 459，角色授权 690 条不变。
+- 后端相关 59 项，2 项失败，干净 v2（`f47f00506b`）上同样失败：
+  - `everyRegisteredPointHasAnEndpointOrNativePaymentPage`：没有接口的码 113 → 112，停用去掉 4 个，同步审批人码副本后多出 11.3 说的 3 个。
+  - `superAdminHasEveryPoint`：前后都只缺 `ACT__IAM_TEMPLATE_EDIT`、`ACT__IAM_TEMPLATE_PUBLISH`、`OPS_IAM__TAB_TEMPLATES`。
+- ops-web 相关 123 项全部通过，类型检查通过。
