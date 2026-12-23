@@ -13,6 +13,8 @@ import ai.neargo.shop.invbridge.StockSyncSweepJob;
 import ai.neargo.shop.invbridge.InventoryOverviewQuery;
 import ai.neargo.shop.portal.biz.BizOrderInventoryTraceController;
 import ai.neargo.shop.invbridge.InventoryHealthService;
+import ai.neargo.shop.invbridge.InventoryLedgerRepairJob;
+import ai.neargo.shop.invbridge.InventoryLedgers;
 import ai.neargo.shop.invbridge.MerchantStockDigestService;
 import ai.neargo.shop.invbridge.impl.RemoteInventoryHealthService;
 import ai.neargo.shop.invbridge.impl.RemoteMerchantStockDigestService;
@@ -56,6 +58,7 @@ import ai.neargo.shop.inventory.service.ReservationDispositionService;
 import ai.neargo.shop.product.port.StockPortImpl;
 import ai.neargo.shop.spi.inventory.InventoryAvailabilityPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
+import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.StockPort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -120,9 +123,12 @@ class InventoryRemoteAssemblyTest {
     void stockSyncWritebackAssembles() {
         for (Class<?> c : List.of(BizStockSyncController.class, StockSyncAppService.class, StockAlignmentService.class,
                 InventoryOverviewQuery.class, StockReconcileService.class, InventoryWritebackService.class,
-                StockFacts.class, OnlineQuotaPort.class, StockSyncSweepJob.class)) {
+                StockFacts.class, OnlineQuotaPort.class, StockSyncSweepJob.class,
+                InventoryLedgers.class, InventoryLedgerRepairJob.class)) {
             assertThat(ctx.getBeanNamesForType(c)).as(c.getSimpleName()).hasSize(1);
         }
+        assertThat(ctx.getBean(InventoryProductPort.class).entitiesWithGoods()).doesNotContainNull()
+                .doesNotHaveDuplicates();
         assertThat(ctx.getBeanNamesForType(InventoryFeedPullJob.class)).isEmpty();
         assertThat(ctx.getBean(StockFacts.class).writebackAllowed("MUME-ANY")).isFalse();
     }

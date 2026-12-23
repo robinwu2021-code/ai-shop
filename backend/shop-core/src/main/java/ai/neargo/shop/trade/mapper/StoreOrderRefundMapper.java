@@ -50,8 +50,8 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
     /** 以前付出的钱刚好够这次要退的份数，不用再付：留一行金额 0 的记录，退哪几行照样挂在它上面 */
     @Insert("""
             INSERT INTO ord_refund_obligation(tenant_no,execution_no,store_order_no,kind,source_no,currency,amount_minor,
-                state,input_hash,created_by,finished_at)
-            VALUES('MAIN',#{executionNo},#{storeOrderNo},#{kind},#{sourceNo},#{currency},0,'"""
+                payload_json,state,input_hash,created_by,finished_at)
+            VALUES('MAIN',#{executionNo},#{storeOrderNo},#{kind},#{sourceNo},#{currency},0,'','"""
             + RefundObligationMapper.SKIPPED + """
             ',#{inputHash},#{operator},#{now})
             """)
@@ -217,6 +217,17 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
             + " AND o.state<>'SUCCEEDED' AND p.request_key=CASE WHEN o.kind='CARD' THEN t.refund_no"
             + " ELSE o.authority_proof END ")
     int closeRecorded(String storeOrderNo, long now);
+
+    /** 退款流水属于哪一次退款；没有计划（直接在终端上退）、退款号还没记到计划上的回 null */
+    @Select("""
+            SELECT o.execution_no FROM ord_refund_obligation o
+            LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN'
+                AND t.refund_attempt_no=o.authority_proof
+            WHERE o.tenant_no='MAIN' AND o.store_order_no=#{storeOrderNo} AND o.execution_no LIKE 'SRX%' AND o.deleted=0
+                AND CASE WHEN o.kind='CARD' THEN t.refund_no ELSE o.authority_proof END=#{refundNo}
+            LIMIT 1
+            """)
+    String executionOf(@Param("storeOrderNo") String storeOrderNo, @Param("refundNo") String refundNo);
 
     record DueLeg(long id, String executionNo, String storeOrderNo, String entityNo, String storeNo, String operatorNo) { }
 

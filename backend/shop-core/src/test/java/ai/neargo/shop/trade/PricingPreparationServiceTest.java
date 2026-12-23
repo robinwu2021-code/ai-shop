@@ -68,9 +68,12 @@ class PricingPreparationServiceTest {
     }
     private RuntimeConfig config(String digest) throws Exception { return config("FOOD", digest); }
     private RuntimeConfig config(String industry, String digest) throws Exception {
+        return config(industry, digest, NOW.plusSeconds(180));
+    }
+    private RuntimeConfig config(String industry, String digest, Instant expiresAt) throws Exception {
         var rows = PricingRuntimeFixture.rows();
         var evidence = new PricingConfigEvidencePort.Evidence(new PricingConfigEvidencePort.Scope("MAIN", "E", "A",
-                "CONF", false), PricingRuntimeFixture.CAPS, "CAP", NOW.plusSeconds(180), Set.of(), List.of(source));
+                "CONF", false), PricingRuntimeFixture.CAPS, "CAP", expiresAt, Set.of(), List.of(source));
         var compiled = PricingRuntimeConfigPolicy.verify(rows.revision(), rows.template(),
                 evidence.capabilities());
         return new RuntimeConfig(scope, industry, "CONF", "R", 1, "TR", "PRICING_RULE_SPEC_V5",
@@ -89,6 +92,13 @@ class PricingPreparationServiceTest {
         assertThat(service.staff(scope, source).preparationHash()).isEqualTo(prepared.preparationHash());
         verify(sources, times(4)).staff(scope, source);
         verify(rules, times(4)).resolve(scope, "FOOD");
+    }
+    /** 餐饮验收 X8：凭证到期时间往后推不算内容变了，报过的价还能下单 */
+    @Test void laterEvidenceExpiryDoesNotInvalidateAQuoteWithUnchangedContent() throws Exception {
+        ready(); var quoted = service.staff(scope, source);
+        when(rules.resolve(scope, "FOOD")).thenReturn(config("FOOD", "b".repeat(64), NOW.plusSeconds(300)));
+        var confirmed = service.confirmStaff(scope, source, quoted.preparationHash());
+        assertThat(confirmed.expiresAt()).isEqualTo(NOW.plusSeconds(300));
     }
     @Test void sourceOrRuleChangeDuringPreparationConflicts() throws Exception {
         ready(); when(sources.staff(scope, source)).thenReturn(source(null, 100), source(null, 101));
