@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.Fulfillments;
@@ -25,9 +26,13 @@ import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
+import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.PosHoldMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
@@ -38,6 +43,7 @@ import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.statemachine.Fired;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import ai.neargo.shop.trade.payment.OfflineReceipt;
 import ai.neargo.shop.trade.service.CounterQuoteService;
 import ai.neargo.shop.trade.service.CounterQuoteService.HoldCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.LineCmd;
@@ -45,6 +51,7 @@ import ai.neargo.shop.trade.service.CounterQuoteService.ManualCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.OrderCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.OrderLine;
 import ai.neargo.shop.trade.service.CounterQuoteService.QuoteCmd;
+import ai.neargo.shop.trade.service.PosActivityEffectService;
 import ai.neargo.shop.trade.service.PosHoldStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
@@ -52,7 +59,10 @@ import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.Source;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -295,15 +305,152 @@ class StoreOrderOneQuoteTest {
         assertThat(money(place(sale))).isEqualTo(sale.before);
     }
 
-    /** 现状：一张单两张报价头，订单指向的是建单时补的那张 */
+    /** 只有收银员确认的那一张，订单指向它；行与分摊写在它下面，三层对得上 */
     @ParameterizedTest
     @EnumSource
-    void twoQuotesAndTheOrderPointsAtTheSecond(Sale sale) {
+    void theOrderKeepsTheQuoteTheCashierConfirmed(Sale sale) {
         var placed = place(sale);
-        assertThat(count("SELECT COUNT(*) FROM ord_price_quote")).isEqualTo(2);
-        assertThat(text("SELECT quote_no FROM ord_store_order")).isNotEqualTo(placed.quoteNo());
-        assertThat(count("SELECT COUNT(*) FROM ord_price_quote_line WHERE quote_no=?", placed.quoteNo())).isZero();
-        assertThat(text("SELECT CONCAT(source_type,'|',engine_spec_version) FROM ord_price_quote q JOIN ord_store_order s"
-                + " ON s.quote_no=q.quote_no")).isEqualTo("SUB_ORDER|POS_SALE_FACTS");
+        assertThat(count("SELECT COUNT(*) FROM ord_price_quote")).isEqualTo(1);
+        assertThat(text("SELECT quote_no FROM ord_store_order")).isEqualTo(placed.quoteNo());
+        assertThat(text("SELECT CONCAT_WS('|',source_type,status,retained_ref) FROM ord_price_quote"))
+                .isEqualTo("COUNTER|CONSUMED|" + placed.orderNo());
+        assertThat(db.sql.queryForList("SELECT CONCAT_WS(':',l.goods_minor,l.receivable_minor) FROM ord_item i"
+                + " JOIN ord_price_quote_line l ON l.quote_no=? AND l.source_line_no=i.line_no ORDER BY i.id", String.class,
+                placed.quoteNo())).as("每个订单行都找得到自己的报价行").isEqualTo(db.sql.queryForList(
+                "SELECT CONCAT_WS(':',amount,paid_share_minor) FROM ord_item ORDER BY id", String.class));
+        String head = text("SELECT CONCAT_WS('|',goods_minor,activity_discount_minor,coupon_discount_minor,"
+                + "manual_discount_minor,receivable_minor) FROM ord_price_quote");
+        assertThat(text("SELECT CONCAT_WS('|',SUM(goods_minor),SUM(activity_discount_minor),SUM(coupon_discount_minor),"
+                + "SUM(manual_discount_minor),SUM(receivable_minor)) FROM ord_price_quote_line")).isEqualTo(head);
+        assertThat(count("SELECT COUNT(*) FROM ord_price_quote_line l WHERE goods_minor<>activity_discount_minor"
+                + "+coupon_discount_minor+manual_discount_minor+receivable_minor")).isZero();
+        for (String kind : List.of("ACTIVITY", "COUPON", "MANUAL")) {
+            assertThat(db.sql.queryForList("SELECT COALESCE((SELECT SUM(a.amount_minor) FROM ord_price_quote_allocation a"
+                    + " WHERE a.quote_line_no=l.quote_line_no AND a.allocation_kind=?),0) FROM ord_price_quote_line l"
+                    + " ORDER BY l.sort_order", Long.class, kind)).as(kind).isEqualTo(db.sql.queryForList("SELECT "
+                    + kind.toLowerCase(java.util.Locale.ROOT) + "_discount_minor FROM ord_price_quote_line ORDER BY sort_order",
+                    Long.class));
+        }
+    }
+
+    @Test
+    void allocationsSayWhatWasUsedInWhichOrder() {
+        place(Sale.EVERYTHING);
+        assertThat(db.sql.queryForList("SELECT DISTINCT CONCAT_WS('|',step_order,allocation_kind,COALESCE(benefit_ref,'-'),"
+                + "COALESCE(application_ref,'-'),COALESCE(status,'-')) k FROM ord_price_quote_allocation ORDER BY k",
+                String.class)).containsExactly("0|ACTIVITY|ITEM-10|USE-ITEM-10|APPLIED",
+                "1|ACTIVITY|ORDER-13|USE-ORDER-13|APPLIED", "2|COUPON|CP-1|CP-1|APPLIED", "3|MANUAL|-|-|-");
+    }
+
+    /** 付清时记会员身份、核销占用；活动效果照样数得到这一单 */
+    @Test
+    void payingRecordsMembershipAndTheActivityEffectCountsIt() {
+        when(members.active("MAIN", "E1", "S1", "M1")).thenReturn(true);
+        var placed = place(Sale.HOLD_CLAIMED);
+        pay(placed.orderNo());
+        assertThat(text("SELECT facts_snapshot FROM ord_price_quote")).contains("\"memberAtPayment\":1");
+        assertThat(count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE status<>'COMMITTED'")).isZero();
+        assertEffect(1, 1);
+    }
+
+    /** 合成一套之前建的单：两张报价都记着这个订单号，订单指向补写的那张。换包时还没付的，之后付清照样认得 */
+    @Test
+    void ordersWithTwoQuotesFromBeforeStillPayAndCount() {
+        when(members.active("MAIN", "E1", "S1", "M1")).thenReturn(true);
+        var placed = twoQuotes();
+        pay(placed.orderNo());
+        assertThat(text("SELECT facts_snapshot FROM ord_price_quote WHERE quote_no=(SELECT quote_no FROM ord_store_order)"))
+                .contains("\"memberAtPayment\":1");
+        assertThat(text("SELECT facts_snapshot FROM ord_price_quote WHERE quote_no=?", placed.quoteNo())).isNull();
+        assertEffect(1, 1);
+
+        // 新旧两种单一起数，各算一次
+        activities.running.clear();
+        db.sql.update("UPDATE ord_store_order SET operation_no='OLD',client_order_no='C-OLD'");
+        db.sql.update("UPDATE ord_price_quote SET source_no='C-OLD'");
+        pay(place(Sale.HOLD_CLAIMED).orderNo());
+        assertEffect(2, 2);
+    }
+
+    /** 照原来的写法落一张单：报价标成已用之后另补一套，订单指向补的那套 */
+    private Placed twoQuotes() {
+        var placed = place(Sale.HOLD_CLAIMED);
+        db.sql.update("DELETE FROM ord_price_quote_line");
+        db.sql.update("DELETE FROM ord_price_quote_allocation");
+        db.sql.update("UPDATE ord_price_quote SET facts_snapshot=NULL");
+        db.sql.update("UPDATE ord_store_order SET quote_no=NULL");
+        db.sql.update("UPDATE ord_item SET line_no=NULL");
+        var order = db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
+        var lines = db.items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id"));
+        PosSaleQuote.record(db.facts, order, "M1", 1, lines, List.of(
+                new PosSaleQuote.Share(0, 0, "USE-ORDER-13", "ORDER-13", "V-1", 7500, 1087),
+                new PosSaleQuote.Share(1, 0, "USE-ORDER-13", "ORDER-13", "V-1", 1700, 246)), new long[] {1087, 246}, 0, null);
+        assertThat(count("SELECT COUNT(*) FROM ord_price_quote WHERE retained_ref=?", placed.orderNo())).isEqualTo(2);
+        return placed;
+    }
+
+    /** 收足现金，走真的付清 */
+    private void pay(String orderNo) {
+        var offline = mock(OfflinePaymentMapper.class);
+        var settlement = new StoreOrderSettlementServiceImpl(mock(OrderMapper.class), db.orders, offline,
+                mock(EventPublisher.class), none(), none(), db.tx);
+        settlement.setStatusWriter(statusWriter);
+        settlement.setDeliveries(mock(OrderLineDelivery.class));
+        ReflectionTestUtils.setField(settlement, "posMembers", members);
+        ReflectionTestUtils.setField(settlement, "posFacts", db.facts);
+        ReflectionTestUtils.setField(settlement, "stock", mock(StockPort.class));
+        when(statusWriter.order(any(), eq(OrderEvent.PAID), any(), any(), any(), any())).thenReturn(
+                new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.COMPLETED, OrderEvent.PAID, Actor.SYSTEM, List.of()));
+        long due = count("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", orderNo);
+        when(offline.sumRecordedOfOrder("MAIN", "E1", "S1", orderNo, "TWD")).thenReturn(due);
+        var receipt = new OfflineReceipt();
+        receipt.setEntityNo("E1");
+        receipt.setStoreNo("S1");
+        receipt.setOrderNo(orderNo);
+        receipt.setCurrency("TWD");
+        receipt.setAmountMinor(due);
+        settlement.afterOfflineRecorded(receipt, null, Instant.now());
+        assertThat(count("SELECT COUNT(*) FROM ord_store_order WHERE store_order_no=? AND paid_at IS NOT NULL", orderNo))
+                .isEqualTo(1);
+    }
+
+    /** 每张都是 HOLD_CLAIMED：实付 7867、活动减 1333 */
+    private void assertEffect(long sales, long memberSales) {
+        var merchants = mock(MerchantScopeFactsPort.class);
+        when(merchants.storesOwned(any(), any(), any())).thenReturn(true);
+        var today = LocalDate.now();
+        var total = new PosActivityEffectServiceImpl(db.facts, merchants).effect(new PosActivityEffectService.Scope("MAIN",
+                "E1", null), "S1", "ORDER-13", today, today, ZoneId.systemDefault()).currencies().getFirst().total();
+        assertThat(List.of(total.orders(), total.netPaidMinor(), total.discountMinor()))
+                .containsExactly(sales, sales * 7867, sales * 1333);
+        assertThat(total.memberPercent()).isEqualByComparingTo(java.math.BigDecimal.valueOf(100 * memberSales / sales));
+    }
+
+    @Test
+    void cancellingGivesBackTheActivityAndTheCoupon() {
+        var placed = place(Sale.EVERYTHING);
+        when(statusWriter.order(any(), eq(OrderEvent.CANCEL), any(), any(), any(), any())).thenReturn(
+                new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.CANCELLED, OrderEvent.CANCEL, Actor.MERCHANT, List.of()));
+        orders.cancel(MANAGER, placed.orderNo(), "不買了");
+        assertThat(activities.cancelled).containsExactly(placed.orderNo());
+        verify(coupons).release(placed.orderNo());
+        assertThat(db.sql.queryForList("SELECT DISTINCT CONCAT_WS('|',allocation_kind,COALESCE(status,'-')) k"
+                + " FROM ord_price_quote_allocation ORDER BY k", String.class))
+                .containsExactly("ACTIVITY|CANCELLED", "COUPON|CANCELLED", "MANUAL|-");
+    }
+
+    /** 没带报价号、却带活动的旧建单：没有确认过的报价可用，照旧自己补一张 */
+    @Test
+    void theOldEntryWithoutAQuoteStillWritesItsOwn() {
+        var view = orders.create(MANAGER, new CreateCmd("K-1", "C-1", "POS", "TWD",
+                List.of(new StoreOrderService.LineCmd(OrdItem.LINE_SKU, "SKU-A", 2, 2500, null, null, null)),
+                List.of(new AdjustmentCmd(StoreOrderService.ADJUSTMENT_ACTIVITY, null, -1333, "ORDER-13"),
+                        new AdjustmentCmd(StoreOrderService.ADJUSTMENT_DISCOUNT, "抹零", -67)), null, null, 1, "M1"));
+        assertThat(view.totalMinor()).isEqualTo(3600);
+        assertThat(text("SELECT CONCAT_WS('|',q.source_type,q.source_no,q.engine_spec_version,q.activity_discount_minor,"
+                + "q.manual_discount_minor,q.receivable_minor) FROM ord_price_quote q JOIN ord_store_order s"
+                + " ON s.quote_no=q.quote_no")).isEqualTo("SUB_ORDER|" + view.storeOrderNo() + "|POS_SALE_FACTS|1333|67|3600");
+        assertThat(db.facts.canonicalFacts("MAIN", view.storeOrderNo(), view.storeOrderNo()))
+                .isEqualTo(new PosActivitySaleMapper.Facts(1, "M1"));
     }
 }
