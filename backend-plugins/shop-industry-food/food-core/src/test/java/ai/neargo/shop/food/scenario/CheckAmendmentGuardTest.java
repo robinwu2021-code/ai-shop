@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.service.impl.CheckBusinessGuardServiceImpl;
 
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -96,6 +97,16 @@ public class CheckAmendmentGuardTest {
         guard.invalidateBatchShares("E", "S", "B", "A", "RETURN_REQUEST");
         assertThat(db.queryForObject("SELECT status FROM fnb_business_share_plan", String.class))
                 .isEqualTo("CANCELLED_BUSINESS_ONLY");
+    }
+
+    /** 一批拆到两桌：一桌已经关了，只挡退那桌的菜 */
+    @Test
+    void aClosedTableBlocksOnlyItsOwnDishes() {
+        db.update("INSERT INTO fnb_order_line VALUES('MAIN','E','B','L2',0)");
+        assertThatThrownBy(() -> guard.lockBatchChecks("E", "S", "B")).isInstanceOf(BizException.class);
+        assertThatCode(() -> guard.lockDishChecks("E", "S", "B", List.of("L"))).doesNotThrowAnyException();
+        assertThatThrownBy(() -> guard.lockDishChecks("E", "S", "B", List.of("L", "L2")))
+                .isInstanceOf(BizException.class);
     }
 
     @Test

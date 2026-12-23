@@ -4,8 +4,10 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
@@ -21,7 +23,9 @@ import ai.neargo.shop.food.service.support.PaidReturnApproval;
 import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords;
 import ai.neargo.shop.food.port.FoodAmendmentSourcePortImpl;
+import ai.neargo.shop.food.port.IndustryBatchCollectionPortImpl;
 import ai.neargo.shop.spi.trade.IndustryAmendmentSourcePort;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 
@@ -47,6 +51,13 @@ public class FoodBusinessAmendmentConfiguration {
             FoodReturnAmendmentMapper intents,
             ObjectMapper json) {
         return new FoodAmendmentSourcePortImpl(returns, items, batches, bindings, intents, json);
+    }
+
+    @Bean
+    IndustryBatchCollectionPort foodBatchCollections(OrderBatchMapper batches, OrderLineMapper lines,
+            CheckMapper checks, OperationReceiptMapper actions, SettlementMapper settlements,
+            SettlementItemMapper settlementItems, ObjectMapper json) {
+        return new IndustryBatchCollectionPortImpl(batches, lines, checks, actions, settlements, settlementItems, json);
     }
 
     @Bean

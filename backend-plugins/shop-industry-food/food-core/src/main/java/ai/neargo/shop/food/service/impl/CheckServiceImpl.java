@@ -506,10 +506,13 @@ public class CheckServiceImpl implements CheckService {
         String state = query == null ? null : query.status();
         if (state != null
                 && !Set.of("LIVE", "OPEN", "SETTLING", "CLOSED", "MERGED", "VOIDED").contains(state)) bad();
+        String service = query == null ? null : query.serviceState();
+        if (service != null && !Set.of("OPEN", "RELEASED").contains(service)) bad();
         var filter =
                 Wrappers.<FnbCheck>lambdaQuery()
                         .eq(FnbCheck::getEntityNo, entity)
                         .eq(FnbCheck::getStoreNo, store)
+                        .eq(service != null, FnbCheck::getServiceState, service)
                         // LIVE：客人还在桌上的（开着或结帐中）。
                         .in("LIVE".equals(state), FnbCheck::getStatus, "OPEN", "SETTLING")
                         .eq(state != null && !"LIVE".equals(state), FnbCheck::getStatus, state)
@@ -1638,7 +1641,8 @@ public class CheckServiceImpl implements CheckService {
                 check.getPayMode(),
                 check.getPartySize(),
                 tableNos(active),
-                check.getVersion());
+                check.getVersion(),
+                check.getServiceState());
     }
 
     private static List<String> tableNos(List<FnbTableOccupancy> active) {

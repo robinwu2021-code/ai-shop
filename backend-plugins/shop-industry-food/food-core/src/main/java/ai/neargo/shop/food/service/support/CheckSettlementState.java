@@ -123,7 +123,7 @@ public final class CheckSettlementState {
         long version = Objects.requireNonNullElse(row.getVersion(), 0L);
         events.publish(new CheckChanged(entity, store, checkNo, action, version, operation, null,
                 new CheckVO(checkNo, store, row.getBusinessDate(), row.getStatus(), row.getPayMode(),
-                        Objects.requireNonNullElse(row.getPartySize(), 0), null, version),
+                        Objects.requireNonNullElse(row.getPartySize(), 0), null, version, row.getServiceState()),
                 reason, List.of(), List.of()), new PublishOptions("FOOD_CHECK:" + checkNo, 1));
     }
 

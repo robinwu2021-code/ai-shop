@@ -9,6 +9,7 @@ import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.Objects;
 
 /**
@@ -34,6 +35,12 @@ public class CheckBusinessGuardServiceImpl implements CheckBusinessGuardService 
         for (var owner : owners)
             if (owner.text("check_no") != null)
                 assertMutable(e, store, (String) owner.text("check_no"));
+    }
+
+    @Override
+    public void lockDishChecks(String e, String store, String batch, Collection<String> foodLineNos) {
+        for (var check : mapper.checkBusinessGuardDishChecks(e, store, batch, foodLineNos))
+            assertMutable(e, store, check);
     }
 
     @Override

@@ -17,11 +17,13 @@ import ai.neargo.shop.food.entity.FnbBusinessDay;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
 import ai.neargo.shop.food.mapper.FoodMappers.BusinessDayMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.service.DiningReportFactsService;
 import ai.neargo.shop.spi.report.ReportContracts.Attribution;
@@ -50,17 +52,21 @@ public final class DiningReportFactsPortAdapter implements DiningReportFactsServ
     private final OrderBatchMapper batches;
     private final CoreOrderBindingMapper bindings;
     private final OrderLineMapper lines;
+    private final SettlementItemMapper settlementItems;
     private final StoreCardQueryPort stores;
     private final TransactionTemplate read;
     public DiningReportFactsPortAdapter(BusinessDayMapper days,StorePolicyMapper policies,OrderBatchMapper batches,
-            CoreOrderBindingMapper bindings,OrderLineMapper lines,StoreCardQueryPort stores,PlatformTransactionManager manager) {
-        this.days=days; this.policies=policies; this.batches=batches; this.bindings=bindings; this.lines=lines; this.stores=stores;
+            CoreOrderBindingMapper bindings,OrderLineMapper lines,SettlementItemMapper settlementItems,StoreCardQueryPort stores,
+            PlatformTransactionManager manager) {
+        this.days=days; this.policies=policies; this.batches=batches; this.bindings=bindings; this.lines=lines;
+        this.settlementItems=settlementItems; this.stores=stores;
         read=new TransactionTemplate(manager); read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
     @Override public List<AffectedDay> affectedDays(Change change) {
         if (!"MAIN".equals(change.tenantNo())) throw new IllegalArgumentException("REPORT_STORE_NOT_OWNED");
+        var billed=billedBatches(change);
         var original=Objects.requireNonNull(read.execute(tx->DataScopeContext.executeWithoutScope(()-> {
             var query=Wrappers.<FnbCoreOrderBinding>lambdaQuery().eq(FnbCoreOrderBinding::getTenantNo,change.tenantNo())
                     .eq(FnbCoreOrderBinding::getDeleted,0).eq(FnbCoreOrderBinding::getStatus,"BOUND");
@@ -69,7 +75,7 @@ public final class DiningReportFactsPortAdapter implements DiningReportFactsServ
             var links=bindings.selectList(query.last("LIMIT 101"));
             if(links.size()>100) throw new IllegalStateException("REPORT_CHANGE_SCOPE_LIMIT");
             var result=new java.util.LinkedHashSet<AffectedDay>();
-            for(var link:links) {
+            for(var link:links.isEmpty()?billed:links) {
                 var found=batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
                         .eq(FnbOrderBatch::getTenantNo,change.tenantNo()).eq(FnbOrderBatch::getEntityNo,link.getEntityNo())
                         .eq(FnbOrderBatch::getBatchNo,link.getBatchNo()).eq(FnbOrderBatch::getDeleted,0).last("LIMIT 2"));
@@ -99,6 +105,19 @@ public final class DiningReportFactsPortAdapter implements DiningReportFactsServ
             if(!located) throw new IllegalStateException("REPORT_CHANGE_DAY_UNRESOLVED");
         }
         return List.copyOf(result);
+    }
+    /** 整桌结帐的门店订单付清、退款：没有批次对应它，按结帐明细找它收的那几批，成交算在各批原来的营业日。 */
+    private List<FnbCoreOrderBinding> billedBatches(Change change) {
+        if(change.subOrderNo()==null) return List.of();
+        var scopes=DataScopeContext.executeWithoutScope(()->settlementItems.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()
+                .eq(FnbSettlementItem::getTenantNo,change.tenantNo()).eq(FnbSettlementItem::getStoreOrderNo,change.subOrderNo())
+                .likeRight(FnbSettlementItem::getScopeKey,"CHECK:").eq(FnbSettlementItem::getDeleted,0).last("LIMIT 101")));
+        if(scopes.size()>100) throw new IllegalStateException("REPORT_CHANGE_SCOPE_LIMIT");
+        return scopes.stream().map(scope-> {
+            var link=new FnbCoreOrderBinding();link.setEntityNo(scope.getEntityNo());
+            link.setBatchNo(scope.getScopeKey().substring(scope.getScopeKey().lastIndexOf(':')+1));
+            return link;
+        }).toList();
     }
     @Override public SourceKey source() { return new SourceKey(Owner.FOOD,"ORDER"); }
     @Override public OperatingDay current(Scope scope) {

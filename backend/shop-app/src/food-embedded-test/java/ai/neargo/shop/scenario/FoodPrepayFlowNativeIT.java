@@ -195,7 +195,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         String event = event(call.path("callNo").asString(), "CUSTOMER_CALL");
         host.deliver(event, "food-notice-v1");
         assertThat(sql.queryForObject("SELECT text FROM " + ind("fnb_notice_delivery") + " WHERE source_event_no=?",
-                String.class, "CUSTOMER_CALL:" + event)).endsWith("桌呼叫服务员");
+                String.class, "CUSTOMER_CALL:" + event)).endsWith("桌呼叫服務員");
     }
 
     /** 自己退菜的退款不算异常；在订单中心直接退的记异常、提醒店员，结束后提醒撤下 */
@@ -229,7 +229,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         host.deliver(event(number, "FOOD_ORDER_EXCEPTION"), "food-notice-v1");
         String notice = " FROM " + ind("fnb_notice_delivery") + " WHERE source_event_no=?";
         String source = "FOOD_ORDER_EXCEPTION:" + number;
-        assertThat(sql.queryForObject("SELECT text" + notice, String.class, source)).contains("已在订单中心退款");
+        assertThat(sql.queryForObject("SELECT text" + notice, String.class, source)).contains("已在訂單中心退款");
 
         host.post("/biz/x/food/order-exception/resolve", Map.of("exceptionNo", number, "version",
                 row.path("version").asLong(), "action", "CLOSE", "reason", "native close"), staff, host.key());

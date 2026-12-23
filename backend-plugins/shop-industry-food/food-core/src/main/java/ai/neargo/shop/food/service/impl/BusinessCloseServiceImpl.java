@@ -43,7 +43,9 @@ import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ReturnItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
@@ -51,6 +53,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.BusinessCloseService;
+import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
@@ -104,6 +107,23 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
     @Autowired
     public void checkoutOrderProvider(ObjectProvider<IndustryStoreOrderPort> providers) {
         checkoutOrders = providers;
+    }
+
+    /** 没有零售订单的后付批次，应收从批次行与已批的退菜算。 */
+    private UnbilledBatchReceivable unbilled;
+
+    @Autowired
+    public void unbilledReceivables(OrderComponentMapper components, ReturnItemMapper returnItems) {
+        unbilled = new UnbilledBatchReceivable(lines, components, returns, returnItems, json);
+    }
+
+    /** 冻结的试算读不出来就算不清该收多少：按没收齐报出来，不让一批挡住整份日结。 */
+    private long unbilledDue(FnbOrderBatch batch) {
+        try {
+            return unbilled.read(batch).effectiveMinor();
+        } catch (BizException unreadable) {
+            return Long.MAX_VALUE;
+        }
     }
 
     private FoodBusinessOperationsMapper operationSources;
@@ -1101,19 +1121,18 @@ public class BusinessCloseServiceImpl implements BusinessCloseService {
                         && batchBindings.stream()
                                 .anyMatch(binding -> "BOUND".equals(binding.getStatus())))
                     conflict();
-                boolean collectedAtCheckout =
-                        unbilledItems.stream().anyMatch(item -> paidCheckouts.contains(item.getSettlementNo()))
-                                || batchBindings.stream()
-                                .filter(binding -> "BOUND".equals(binding.getStatus()))
-                                .anyMatch(
-                                        binding ->
-                                                itemRows.stream()
-                                                        .anyMatch(
-                                                                item ->
-                                                                        binding.getPaymentRootNo()
-                                                                                        .equals(item.getPaymentRootNo())
-                                                                                && paidCheckouts.contains(
-                                                                                        item.getSettlementNo())));
+                // 一批菜可以拆到两桌各自结帐：付清的几张加起来够这批的应收（已扣退菜）才算收齐
+                var roots = batchBindings.stream().filter(binding -> "BOUND".equals(binding.getStatus()))
+                        .map(FnbCoreOrderBinding::getPaymentRootNo).toList();
+                var paidItems = (batchBindings.isEmpty() ? unbilledItems : itemRows.stream()
+                                .filter(item -> roots.contains(item.getPaymentRootNo())).toList()).stream()
+                        .filter(item -> paidCheckouts.contains(item.getSettlementNo())).toList();
+                boolean unbound = actual == null && batchBindings.isEmpty() && unbilled != null
+                        && "POSTPAY".equals(batch.getPayMode()) && batch.getFrozenRequest() != null;
+                boolean collectedAtCheckout = actual == null && !unbound ? !paidItems.isEmpty()
+                        : paidItems.stream().mapToLong(item -> Objects.requireNonNullElse(item.getDueAmount(), 0L))
+                                .reduce(0, Math::addExact)
+                                >= (unbound ? unbilledDue(batch) : actual.effectiveMinor());
                 if (!collectedAtCheckout && (actual == null || actual.effectiveMinor() > 0))
                     issues.add(new Issue("AR", batch.getBatchNo()));
             }
