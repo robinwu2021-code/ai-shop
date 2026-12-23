@@ -127,7 +127,7 @@ class TradingHttpAcceptanceTest {
             when(owner.linkReplacement("E","A","staff","R1",link,"link-key"))
                     .thenReturn(new BusinessReturnApprovalContracts.ApprovalVO("AP1","R1",5,"CONFIRMED",
                             false,true,amendmentReceipt(),"NEW-B1","NEW-O1",null));
-            mvc(c).perform(command(c,"/biz/x/food/business-returns/R1:approve","{\"version\":3,\"reason\":\"replace\",\"replacementCartNo\":\"RC1\"}","approve-key"))
+            mvc(c).perform(command(c,"/biz/x/food/return/approve","{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"replace\",\"replacementCartNo\":\"RC1\"}","approve-key"))
                     .andExpect(jsonPath("$.data.status").value("WAIT_KITCHEN")).andExpect(jsonPath("$.data.originalPayableChanged").value(false));
             mvc(c).perform(command(c,"/biz/x/food/business-returns/R1:link-replacement","{\"version\":4,\"replacementBatchNo\":\"NEW-B1\",\"reason\":\"original replacement\"}","link-key"))
                     .andExpect(jsonPath("$.data.replacementBatchNo").value("NEW-B1")).andExpect(jsonPath("$.data.replacementOrderNo").value("NEW-O1"));
@@ -137,11 +137,29 @@ class TradingHttpAcceptanceTest {
 
     @Test void businessReturnApprovalRejectsMissingKeyWrongRoleAndForeignStoreBeforeOwner() {
         runner.run(c -> {
-            String path="/biz/x/food/business-returns/R1:approve", body="{\"version\":3,\"reason\":\"replace\"}";
+            String path="/biz/x/food/return/approve", body="{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"replace\"}";
             mvc(c).perform(post(path).header("Authorization",token(c,"staff")).contentType("application/json").content(body)).andExpect(jsonPath("$.code").value(10400));
             mvc(c).perform(command(c,path,body,"key").header("X-Store-No","B")).andExpect(jsonPath("$.code").value(10403));
             mvc(c).perform(post(path).header("Authorization",token(c,"cashier")).header("Idempotency-Key","key").contentType("application/json").content(body)).andExpect(jsonPath("$.code").value(70006));
+            mvc(c).perform(command(c,path,"{\"version\":3,\"reason\":\"replace\"}","key")).andExpect(jsonPath("$.code").value(10400));
             verifyNoInteractions(c.getBean(BusinessReturnApprovalService.class));
+        });
+    }
+
+    @Test void returnCancelUsesAFixedPathAndKeepsRoleStoreScopeAndIdempotencyKey() {
+        runner.run(c -> {
+            var owner=c.getBean(BusinessReturnService.class);
+            String path="/biz/x/food/return/cancel", body="{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"mistake\"}";
+            mvc(c).perform(command(c,path,body,"cancel-key")).andExpect(jsonPath("$.code").value(0));
+            verify(owner).cancel("E","A","staff","R1",new BusinessReturnContracts.CancelReq(3L,"mistake"),"cancel-key");
+            for (String bad : List.of("{\"version\":3,\"reason\":\"mistake\"}","{\"returnNo\":\"R1\",\"version\":3}",
+                    "{\"returnNo\":\"R1\",\"version\":3,\"reason\":\"mistake\",\"extra\":1}"))
+                mvc(c).perform(command(c,path,bad,"key")).andExpect(jsonPath("$.code").value(10400));
+            mvc(c).perform(post(path).header("Authorization",token(c,"staff")).contentType("application/json").content(body)).andExpect(jsonPath("$.code").value(10400));
+            mvc(c).perform(command(c,path,body,"key").header("X-Store-No","B")).andExpect(jsonPath("$.code").value(10403));
+            mvc(c).perform(post(path).header("Authorization",token(c,"cashier")).header("Idempotency-Key","key").contentType("application/json").content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            verify(owner,times(1)).cancel(any(),any(),any(),any(),any(),any());
         });
     }
 

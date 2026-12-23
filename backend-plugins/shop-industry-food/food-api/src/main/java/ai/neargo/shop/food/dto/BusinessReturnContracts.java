@@ -68,6 +68,21 @@ public final class BusinessReturnContracts {
         }
     }
 
+    /** 撤回的对外请求：编号放请求体，其余同 {@link CancelReq}。 */
+    public record WithdrawReq(
+            @NotBlank @Size(max = 32) String returnNo,
+            @JsonDeserialize(using = CatalogRevisionDeserializer.class) @NotNull Long version,
+            @NotBlank @Size(max = 255) String reason) {
+        @JsonAnySetter
+        public void unknown(String name, Object value) {
+            throw new IllegalArgumentException(name);
+        }
+
+        public CancelReq command() {
+            return new CancelReq(version, reason);
+        }
+    }
+
     /** 退菜列表的条件：不传状态就是还没定案的（待审、批准后等厨房或等订单确认）。 */
     public record ListReq(
             @Size(max = 32) String checkNo,

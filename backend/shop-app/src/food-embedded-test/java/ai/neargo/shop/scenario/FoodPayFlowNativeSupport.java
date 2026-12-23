@@ -431,9 +431,9 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "batchVersion", batchVersion(batch), "lines", List.of(Map.of("foodLineNo", line, "qty", 1)),
                 "reason", "native return"), staff, host.key());
         String number = applied.path("returnNo").asString();
-        var approval = Map.of("version", applied.path("version").asLong(), "reason", "native approve");
+        var approval = Map.of("returnNo", number, "version", applied.path("version").asLong(), "reason", "native approve");
         String key = host.key();
-        String approve = "/biz/x/food/business-returns/" + number + ":approve";
+        String approve = "/biz/x/food/return/approve";
         var result = host.post(approve, approval, staff, key);
         if (result.path("pending").asBoolean()) {
             var kitchen = host.ok("GET", "/biz/x/food/return/kitchen?returnNo=" + number, null, staff);
@@ -445,7 +445,9 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                     staff, host.key());
             result = host.post(approve, approval, staff, key);
         }
-        assertThat(host.post(approve, approval, staff, key)).as("重放不再退一次").isEqualTo(result);
+        // 还没换地址的 Pocket 用旧地址重放，也要认得出是同一次
+        for (String path : List.of(approve, "/biz/x/food/business-return/approve"))
+            assertThat(host.post(path, approval, staff, key)).as("重放不再退一次").isEqualTo(result);
         return result;
     }
 
@@ -478,8 +480,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     /** 批准退菜；要厨房先停做的，停了再批一次 */
     JsonNode approve(JsonNode applied) throws Exception {
         String number = applied.path("returnNo").asString();
-        var approval = Map.of("version", applied.path("version").asLong(), "reason", "native approve");
-        String path = "/biz/x/food/business-returns/" + number + ":approve";
+        var approval = Map.of("returnNo", number, "version", applied.path("version").asLong(), "reason", "native approve");
+        String path = "/biz/x/food/return/approve";
         String key = host.key();
         var result = host.post(path, approval, staff, key);
         if (!result.path("pending").asBoolean()) return result;

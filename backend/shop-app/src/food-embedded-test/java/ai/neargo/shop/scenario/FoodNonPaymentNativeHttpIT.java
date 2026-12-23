@@ -1412,7 +1412,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         assertThat(returned.path("refundRequested").asBoolean()).isFalse();
         assertThat(returned.path("originalPayableChanged").asBoolean()).isFalse();
         String number = returned.path("returnNo").asString();
-        String approvalPath = "/biz/x/food/business-returns/" + number + ":approve";
+        String approvalPath = "/biz/x/food/return/approve";
         String originalCheck =
                 sql.queryForObject(
                         "SELECT check_no FROM " + ind("fnb_order_batch") + " WHERE batch_no=?",
@@ -1421,6 +1421,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         var replacementCart = cart(token, originalCheck);
         var approvalBody =
                 Map.of(
+                        "returnNo",
+                        number,
                         "version",
                         returned.path("version").asLong(),
                         "reason",
@@ -2298,11 +2300,13 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             String returnNo = returned.path("returnNo").asString();
             var approval =
                     Map.of(
+                            "returnNo",
+                            returnNo,
                             "version",
                             returned.path("version").asLong(),
                             "reason",
                             "multi approval");
-            String approvalPath = "/biz/x/food/business-returns/" + returnNo + ":approve",
+            String approvalPath = "/biz/x/food/return/approve",
                     approvalKey = key();
             assertThat(post(approvalPath, approval, token, approvalKey).path("pending").asBoolean())
                     .isTrue();
