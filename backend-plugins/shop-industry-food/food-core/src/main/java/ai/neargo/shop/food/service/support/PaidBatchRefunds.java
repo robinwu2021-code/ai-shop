@@ -79,10 +79,16 @@ public final class PaidBatchRefunds {
 
     /**
      * 要退的这几道菜收钱的那张单。钱还没收、或正在收的回空：那时还能直接改应收。会调一次交易服务，不能在事务里。
+     * 店员后付外带正在收款时拒绝：应收已经定下来，先取消这次结帐。
      * 一批菜可以拆到两桌各自结帐：按菜现在归哪桌找，几道菜不在同一张单上（或一道付了一道没付）就拒绝，要分开退。
      */
     public Paid find(FnbOrderBatch batch, Collection<String> foodLineNos) {
         if ("PREPAY".equals(batch.getPayMode())) return prepaid(batch);
+        if (PickupReceipts.matches(batch)) {
+            var bill = takeaway(batch, "FROZEN", "COLLECTING", "SETTLED");
+            if (bill != null && !"SETTLED".equals(bill.getStatus())) throw BizException.of(ErrorCode.CONFLICT);
+            return bill == null ? null : settled(batch, bill);
+        }
         if (!"POSTPAY".equals(batch.getPayMode()) || batch.getCheckNo() == null) return null;
         var bills = bills(batch, foodLineNos);
         if (bills.size() > 1) throw BizException.of(ErrorCode.FOOD_RETURN_DIFFERENT_BILLS);
@@ -142,8 +148,23 @@ public final class PaidBatchRefunds {
         return same.size() == 1 ? same.getFirst().getFoodLineNo() : null;
     }
 
-    /** 这几道菜里有已经结完帐的：锁里复核用，只读本地的表 */
+    /** 后付外带按批次结的那张 */
+    private FnbSettlement takeaway(FnbOrderBatch batch, String... statuses) {
+        return sql(() -> settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, batch.getEntityNo())
+                .eq(FnbSettlement::getStoreNo, batch.getStoreNo())
+                .eq(FnbSettlement::getQuoteRef, DiningPostpayCheckout.BATCH_PREFIX + batch.getBatchNo())
+                .in(FnbSettlement::getStatus, List.of(statuses))
+                .orderByDesc(FnbSettlement::getId).last("LIMIT 1")));
+    }
+
+    /**
+     * 这几道菜里有已经结完帐的：锁里复核用，只读本地的表。后付外带没有预点单挡着，正在收款的也算：
+     * 应收已经定下来，要退先取消这次结帐
+     */
     public boolean settledNow(FnbOrderBatch batch, Collection<String> foodLineNos) {
+        if (PickupReceipts.matches(batch)) return takeaway(batch, "FROZEN", "COLLECTING", "SETTLED") != null;
         return batch.getCheckNo() != null && bills(batch, foodLineNos).stream().anyMatch(Objects::nonNull);
     }
 

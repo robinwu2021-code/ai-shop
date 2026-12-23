@@ -745,6 +745,61 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 店员后付外带按批次结清的帐，本批一道菜 2 份共 2000 */
+    private void takeaway(Consumer<Context> test) {
+        settled(true, c -> {
+            c.db().update("UPDATE fnb_order_batch SET check_no=NULL,fulfillment='PICKUP'");
+            c.db().update("UPDATE fnb_settlement SET quote_ref='BATCH:B'");
+            c.db().update("UPDATE fnb_settlement_item SET check_no=NULL,scope_key='BATCH:B'");
+            test.accept(c);
+        });
+    }
+
+    @Test
+    void collectedTakeawayRefundsOnePortionThenTheRest() {
+        takeaway(c -> {
+            c.db().update("UPDATE fnb_settlement SET status='COLLECTING'");
+            assertThat(code(() -> c.request("k0", "1"))).as("正在收款先不能退").isEqualTo(ErrorCode.CONFLICT);
+            c.db().update("UPDATE fnb_settlement SET status='SETTLED'");
+            var asked = c.request("k1", "1");
+            assertThat(asked.refund().storeOrderNo()).isEqualTo("SO1");
+            assertThat(c.approve(asked, "a1").refund().amountMinor()).isEqualTo(1000);
+            assertThat(c.approve(c.request("k2", "1"), "a2").refund().amountMinor()).isEqualTo(1000);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("2");
+        });
+        takeaway(c -> assertThat(c.approve(c.request("k1", "2"), "a1").refund().amountMinor())
+                .as("一次全退").isEqualTo(2000));
+    }
+
+    @Test
+    void shortageOnACollectedTakeawayAsksForTheRefund() {
+        takeaway(c -> {
+            c.db().update("UPDATE fnb_kitchen_task SET void_qty=1");
+            c.returns().shortage(SHORT);
+            c.returns().shortage(SHORT);
+            var made = c.returns().list("E", "S", new ListReq(null, null, null, null)).records();
+            assertThat(made).singleElement().satisfies(row -> assertThat(row.origin()).isEqualTo("SHORTAGE"));
+            var row = c.returns().get("E", "S", made.getFirst().returnNo());
+            assertThat(c.approve(row, "a1").refund().amountMinor()).isEqualTo(1000);
+            assertThat(c.open()).isEmpty();
+        });
+    }
+
+    /** 在订单中心直接退外带收款单上的钱：要认得是哪一批；餐饮自己退的不算 */
+    @Test
+    void refundMadeElsewhereOnACollectedTakeawayIsTiedToItsBatch() {
+        takeaway(c -> {
+            c.approve(c.request("k1", "1"), "a1");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1000, 1000, "CNY");
+            assertThat(c.open()).isEmpty();
+            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 300, 1300, "CNY");
+            assertThat(c.open()).singleElement().satisfies(row -> {
+                assertThat(row.batchNo()).isEqualTo("B");
+                assertThat(row.refundMinor()).isEqualTo(300);
+            });
+        });
+    }
+
     @Test
     void settledTableWithARetailOrderReleasesItsStock() {
         settled(true, c -> {

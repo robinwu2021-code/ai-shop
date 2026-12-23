@@ -32,6 +32,11 @@ public interface DiningCheckoutService {
      */
     DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key,
             DiningCheckoutBenefit benefit);
+    /**
+     * 店员后付外带按批次结帐（TDD-餐饮店员代下外带先付后付 §2.1），返回同整桌结帐，{@code batchNo} 有值、{@code checkNo} 为空。
+     */
+    DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo, long version,
+            String key, DiningCheckoutBenefit benefit);
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningSettlementVO recoverOriginal(String entity, String store, String number);
 

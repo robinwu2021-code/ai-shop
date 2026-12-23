@@ -72,8 +72,7 @@ public class BizCheckController {
     /** 旧路径的状态口径：结帐中显示为开着（新格式的接口返回真实状态）。 */
     private static CheckVO legacy(CheckVO check) {
         return check==null||!"SETTLING".equals(check.status())?check
-                :new CheckVO(check.checkNo(),check.storeNo(),check.businessDate(),"OPEN",check.payMode(),
-                        check.partySize(),check.tableNos(),check.version(),check.serviceState());
+                :check.withStatus("OPEN");
     }
     /** 帐单菜品行（G-1）：当前归属的每一行，带菜名与出品状态。 */
     @GetMapping("/biz/x/food/checks/{checkNo}/lines")

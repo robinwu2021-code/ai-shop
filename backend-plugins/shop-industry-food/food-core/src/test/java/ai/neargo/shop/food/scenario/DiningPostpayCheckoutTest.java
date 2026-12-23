@@ -13,6 +13,15 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
+import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
+import ai.neargo.shop.food.service.impl.DiningPickupVerificationServiceImpl;
+import ai.neargo.shop.food.service.KitchenTaskService;
+import ai.neargo.shop.food.dto.KitchenContracts.EventVO;
+import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
+import ai.neargo.shop.food.dto.DiningPickupContracts.VerifyPickupReq;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -1043,6 +1052,341 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(port.collections("E", "A", List.of("B1", "NONE"))).isEmpty();
             assertThat(port.collections("E", "OTHER", List.of("B2"))).isEmpty();
             assertThat(code(() -> port.collections("E", "A", List.of("B2", "B2")))).isEqualTo(ErrorCode.BAD_REQUEST);
+        });
+    }
+
+    /** B1 改成店员后付外带：没有预点单，零售订单 O1，两道菜 3000 */
+    private record Takeaway(Context c, PickupReceipts receipts, UnpaidPickupServiceImpl unpaid) {
+        DiningPostpayCheckout service() { return c.service(); }
+
+        FnbOrderBatch batch() { return receipts.takeaway("E", "A", "B1"); }
+
+        /** 门店订单收清 */
+        void pay(String storeOrder) {
+            c.orderStatus().put(storeOrder, "PAID");
+        }
+    }
+
+    private void takeaway(Consumer<Takeaway> test) {
+        run(c -> {
+            var sql = c.sql();
+            for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class, OrderComponentMapper.class,
+                    OperationReceiptMapper.class))
+                if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+            for (var type : List.of(FnbReturn.class, FnbReturnItem.class, FnbOrderComponent.class,
+                    FnbOperationReceipt.class)) create(c.f(), type);
+            c.f().sql().execute("CREATE UNIQUE INDEX ux_receipt ON fnb_operation_receipt(entity_no,store_no,"
+                    + "object_type,object_no,action,request_no)");
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no=NULL,fulfillment='PICKUP',cart_no='CART',"
+                    + "cart_version=1,accepted_at=NOW(),frozen_request='{\"partyName\":\"王小姐\"}' WHERE batch_no='B1'");
+            var receipts = new PickupReceipts(sql.getMapper(OrderBatchMapper.class),
+                    sql.getMapper(OperationReceiptMapper.class), new ObjectMapper(), Clock.systemUTC(),
+                    new org.springframework.jdbc.support.JdbcTransactionManager(c.f().sql().getDataSource()));
+            c.service().withReturns(sql.getMapper(OrderComponentMapper.class), sql.getMapper(ReturnMapper.class),
+                    sql.getMapper(ReturnItemMapper.class)).withPickups(receipts);
+            test.accept(new Takeaway(c, receipts, new UnpaidPickupServiceImpl(sql.getMapper(OrderBatchMapper.class),
+                    receipts, c.service())));
+        });
+    }
+
+    @Test void aPostpayTakeawayIsCheckedOutByItsBatchOnlyOnce() {
+        takeaway(t -> {
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 9, "k0", null)))
+                    .as("页面过期").isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B2", 0, "k0", null)))
+                    .as("堂食批次不能按批次结").isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> t.service().checkoutBatch("E", "OTHER", "STAFF", "B1", 0, "k0", null)))
+                    .isEqualTo(ErrorCode.NOT_FOUND);
+
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+
+            assertThat(view.status()).isEqualTo("COLLECTING");
+            assertThat(view.batchNo()).isEqualTo("B1");
+            assertThat(view.checkNo()).isNull();
+            assertThat(view.dueMinor()).isEqualTo(3000);
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(t.c().storeOrders()).create(command.capture());
+            assertThat(command.getValue().fulfillment()).isEqualTo("STORE_PICKUP");
+            assertThat(command.getValue().lines()).extracting(l -> l.sourceBatchNo() + ":" + l.skuNo() + ":" + l.amountMinor())
+                    .containsExactly("B1:SKU1:2000", "B1:SKU2:1000");
+            var db = t.c().f().sql();
+            assertThat(db.queryForMap("SELECT quote_ref,scope_key,check_no FROM fnb_settlement s JOIN "
+                    + "fnb_settlement_item i ON i.settlement_no=s.settlement_no"))
+                    .containsEntry("QUOTE_REF", "BATCH:B1").containsEntry("SCOPE_KEY", "BATCH:B1")
+                    .containsEntry("CHECK_NO", null);
+
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null).settlementNo())
+                    .isEqualTo(view.settlementNo());
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null).settlementNo())
+                    .as("换一台机器接着收同一张").isEqualTo(view.settlementNo());
+            t.pay(view.storeOrderNo());
+            assertThat(t.service().recover(row(t.c(), view.settlementNo())).status()).isEqualTo("SETTLED");
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k3", null)))
+                    .as("收清了不能再收一次").isEqualTo(ErrorCode.CONFLICT);
+            verify(t.c().storeOrders(), times(1)).create(any());
+            assertThat(checkStatus(t.c())).as("不动桌上的帐单").isEqualTo("OPEN");
+        });
+    }
+
+    @Test void twoTillsCheckingOutTheSameTakeawayMakeOneBill() throws Exception {
+        takeaway(t -> {
+            try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var both = List.of("k1", "k2").stream().map(key -> pool.submit(() -> {
+                    try {
+                        return t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, key, null).settlementNo();
+                    } catch (RuntimeException busy) {
+                        return null;
+                    }
+                })).toList();
+                for (var one : both) one.get();
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isEqualTo(1);
+        });
+    }
+
+    @Test void anUndecidedReturnBlocksTakeawayCheckoutAndWriteOff() {
+        takeaway(t -> {
+            t.c().f().sql().update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','B1','BUSINESS_REQUESTED')");
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+                    .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1")))
+                    .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+        });
+    }
+
+    @Test void unpaidTakeawaysStayListedUntilCollected() {
+        takeaway(t -> {
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records()).singleElement().satisfies(row -> {
+                assertThat(row.batchNo()).isEqualTo("B1");
+                assertThat(row.partyName()).isEqualTo("王小姐");
+                assertThat(row.orderNo()).isEqualTo("O1");
+                assertThat(row.subOrderNo()).isEqualTo("S1");
+                assertThat(row.dueMinor()).isEqualTo(3000);
+                assertThat(row.settlementNo()).isNull();
+                assertThat(row.release()).isNull();
+            });
+            assertThat(t.unpaid().list("E", "OTHER", "STAFF", 1, 20).records()).isEmpty();
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records()).singleElement()
+                    .satisfies(row -> assertThat(row.settlementNo()).isEqualTo(view.settlementNo()));
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1")))
+                    .as("正在收款不能作废").isEqualTo(ErrorCode.CONFLICT);
+
+            doThrow(new IllegalStateException("零售读不到")).when(t.c().roots()).getForStore(any(), anyString(), anyString());
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records()).singleElement()
+                    .satisfies(row -> assertThat(row.dueMinor()).as("读不到不能当成没有欠款").isNull());
+
+            t.pay(view.storeOrderNo());
+            t.service().recover(row(t.c(), view.settlementNo()));
+            t.service().recover(row(t.c(), view.settlementNo()));
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).total()).isZero();
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE action='COLLECTED'",
+                    Integer.class)).isEqualTo(1);
+        });
+    }
+
+    /** 台币收不了角分：待收清单显示的，要和结帐时收的一样 */
+    @Test void whatIsOwedIsRoundedTheSameWayAsTheBill() {
+        takeaway(t -> {
+            t.service().withCashStep(currency -> 700);
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records().getFirst().dueMinor()).isEqualTo(2800);
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null).dueMinor()).isEqualTo(2800);
+        });
+    }
+
+    @Test void writingOffRecordsWhoWhenWhyAndHowMuch() {
+        takeaway(t -> {
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, " ", "c1")))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            var done = t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1");
+            assertThat(done.unpaidMinor()).isEqualTo(3000);
+            assertThat(done.currency()).isEqualTo("CNY");
+            assertThat(t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1").operationNo())
+                    .isEqualTo(done.operationNo());
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "换个原因", "c1")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c2")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(t.c().f().sql().queryForMap("SELECT operator_no,reason,created_at FROM fnb_operation_receipt"))
+                    .containsEntry("OPERATOR_NO", "BOSS").containsEntry("REASON", "客人没来")
+                    .doesNotContainEntry("CREATED_AT", null);
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).total()).isZero();
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+                    .as("作废了不能再收").isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
+    private static DiningPickupVerificationServiceImpl counter(Takeaway t, IndustryFulfillmentPort owner) {
+        var sql = t.c().sql();
+        var kitchen = mock(KitchenTaskService.class);
+        var tasks = new ArrayList<TaskVO>();
+        for (String line : List.of("FL1", "FL2")) {
+            tasks.add(new TaskVO("T" + line, "K", "B1", line, null, "ST", "MAKE", 1, BigDecimal.ONE, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, "SERVED", null, null, 0, "MAKE", null, null, null,
+                    null, null));
+            when(kitchen.events("E", "A", "T" + line))
+                    .thenReturn(List.of(new EventVO("EV", "T" + line, "HANDOVER", BigDecimal.ONE, null, null)));
+        }
+        when(kitchen.queue("E", "A", null, "B1")).thenReturn(tasks);
+        when(owner.verifyPickup(any(), anyString())).thenAnswer(call -> {
+            IndustryFulfillmentPort.VerifyPickup command = call.getArgument(0);
+            return new IndustryFulfillmentPort.Receipt("F", command.reference(), "VERIFIED", "COMPLETED", false, false,
+                    "RESERVATION", "ISSUED_UNPAID", 3, 1);
+        });
+        return new DiningPickupVerificationServiceImpl(sql.getMapper(OrderBatchMapper.class),
+                sql.getMapper(CoreOrderBindingMapper.class), kitchen, () -> owner, sql.getMapper(OrderLineMapper.class),
+                sql.getMapper(OrderComponentMapper.class)).withUnpaid(t.unpaid());
+    }
+
+    @Test void unpaidFoodIsHandedOverOnlyWithAftersaleRightAndAReason() {
+        takeaway(t -> {
+            var owner = mock(IndustryFulfillmentPort.class);
+            var counter = counter(t, owner);
+            var plain = new VerifyPickupReq(0L, "123456");
+            var release = new VerifyPickupReq(0L, "123456", null, true, "熟客，晚点付");
+            assertThatThrownBy(() -> counter.verify("E", "A", "STAFF", "B1", plain, "p1", true))
+                    .isInstanceOfSatisfying(BizDetailedException.class, refused -> {
+                        assertThat(refused.errorCode()).isEqualTo(ErrorCode.FOOD_PICKUP_UNPAID);
+                        assertThat(refused.details()).isEqualTo(Map.of("dueMinor", 3000L, "currency", "CNY"));
+                    });
+            assertThat(code(() -> counter.verify("E", "A", "STAFF", "B1", release, "p1", false)))
+                    .as("服务员不能放行").isEqualTo(ErrorCode.FORBIDDEN);
+            assertThat(code(() -> counter.verify("E", "A", "BOSS", "B1",
+                    new VerifyPickupReq(0L, "123456", null, true, " "), "p1", true))).isEqualTo(ErrorCode.BAD_REQUEST);
+            verify(owner, never()).verifyPickup(any(), anyString());
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isZero();
+
+            counter.verify("E", "A", "BOSS", "B1", release, "p1", true);
+            counter.verify("E", "A", "BOSS", "B1", release, "p1", true);
+
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class))
+                    .as("重送不多记一次").isEqualTo(1);
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records()).singleElement().satisfies(row -> {
+                assertThat(row.dueMinor()).as("放行后仍算没收").isEqualTo(3000);
+                assertThat(row.release().operatorNo()).isEqualTo("BOSS");
+                assertThat(row.release().reason()).isEqualTo("熟客，晚点付");
+                assertThat(row.release().unpaidMinor()).isEqualTo(3000);
+                assertThat(row.release().at()).isBetween(Instant.now().minusSeconds(60), Instant.now().plusSeconds(1));
+            });
+        });
+    }
+
+    /** 读完应收、还没落库的那一刻，另一台机器做完了 {@code other} */
+    private static void meanwhile(Takeaway t, Runnable other) {
+        var done = new AtomicBoolean();
+        var roots = t.c().roots();
+        var actual = roots.getForStore(null, "", "O1");
+        when(roots.getForStore(any(), anyString(), eq("O1"))).thenAnswer(call -> {
+            if (done.compareAndSet(false, true)) other.run();
+            return actual;
+        });
+    }
+
+    private static long live(Takeaway t, String action) {
+        return t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE deleted=0 AND action=?",
+                Long.class, action);
+    }
+
+    private static final PickupReceipts.Request LATER = new PickupReceipts.Request("BOSS", "熟客，晚点付", "p1");
+
+    @Test void collectingAndReleasingAtTheSameTimeOnlyOneWins() {
+        takeaway(t -> {
+            meanwhile(t, () -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null));
+            assertThat(code(() -> t.service().release(t.batch(), LATER))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isZero();
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isEqualTo(1);
+        });
+        takeaway(t -> {
+            meanwhile(t, () -> t.service().release(t.batch(), LATER));
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null)))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isOne();
+            assertThat(t.c().f().sql().queryForObject("SELECT COUNT(*) FROM fnb_settlement", Integer.class)).isZero();
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k2", null).dueMinor())
+                    .as("放行之后照样能收").isEqualTo(3000);
+        });
+    }
+
+    @Test void writingOffAndReleasingAtTheSameTimeOnlyOneWins() {
+        takeaway(t -> {
+            meanwhile(t, () -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1"));
+            assertThat(code(() -> t.service().release(t.batch(), LATER))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isZero();
+            assertThat(live(t, "CANCEL_UNPAID")).isOne();
+        });
+        takeaway(t -> {
+            meanwhile(t, () -> t.service().release(t.batch(), LATER));
+            assertThat(code(() -> t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1")))
+                    .isEqualTo(ErrorCode.CONFLICT);
+            assertThat(live(t, "RELEASE_UNPAID")).isOne();
+            assertThat(live(t, "CANCEL_UNPAID")).isZero();
+        });
+    }
+
+    /** 取餐码不对，餐没交出去：放行记录要撤掉，改对了同一个请求还能再来 */
+    @Test void aRefusedHandoverLeavesNoReleaseBehind() {
+        takeaway(t -> {
+            var owner = mock(IndustryFulfillmentPort.class);
+            var counter = counter(t, owner);
+            var release = new VerifyPickupReq(0L, "123456", null, true, "熟客，晚点付");
+            doThrow(BizException.of(ErrorCode.BAD_REQUEST)).when(owner).verifyPickup(any(), anyString());
+            when(owner.query(any(), anyString(), anyString())).thenReturn(new IndustryFulfillmentPort.Receipt(null, null,
+                    "NOT_STARTED", "WAIT_FULFILL", true, true, null, null, 3, 1));
+            for (int i = 0; i < 2; i++) {
+                assertThat(code(() -> counter.verify("E", "A", "BOSS", "B1", release, "p1", true)))
+                        .isEqualTo(ErrorCode.BAD_REQUEST);
+                assertThat(live(t, "RELEASE_UNPAID")).isZero();
+            }
+            assertThat(t.unpaid().list("E", "A", "STAFF", 1, 20).records().getFirst().release()).isNull();
+            // 问不到交了没有：宁可留着记录
+            when(owner.query(any(), anyString(), anyString())).thenThrow(new IllegalStateException("down"));
+            assertThat(code(() -> counter.verify("E", "A", "BOSS", "B1", release, "p1", true)))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            assertThat(live(t, "RELEASE_UNPAID")).isOne();
+        });
+    }
+
+    /** 日结用的批量判断：没收的不论放行没有都算，作废、收清后不算；堂食不在里面 */
+    @Test void oneJudgementTellsTheDayCloseWhichTakeawaysAreUnpaid() {
+        takeaway(t -> {
+            var rows = t.c().sql().getMapper(OrderBatchMapper.class).selectList(null);
+            var orders = Map.of("B1", t.c().roots().getForStore(null, "", "O1"));
+            java.util.function.Supplier<DiningPostpayCheckout.PickupDue> now =
+                    () -> t.service().pickupDues("E", "A", rows, orders).get("B1");
+            assertThat(t.service().pickupDues("E", "A", rows, orders)).containsOnlyKeys("B1");
+            assertThat(code(() -> t.service().pickupDues("E", "A", rows, Map.of()))).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(now.get().unpaid()).isTrue();
+            t.service().release(t.batch(), LATER);
+            assertThat(now.get().unpaid()).as("放行后仍没收").isTrue();
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            assertThat(now.get().unpaid()).as("正在收也还没收到").isTrue();
+            t.pay(view.storeOrderNo());
+            t.service().recover(row(t.c(), view.settlementNo()));
+            assertThat(now.get().unpaid()).isFalse();
+            assertThat(now.get().collected()).isTrue();
+            assertThat(now.get().storeOrderNo()).as("钱收在这张单上").isEqualTo(view.storeOrderNo());
+        });
+        takeaway(t -> {
+            var orders = Map.of("B1", t.c().roots().getForStore(null, "", "O1"));
+            t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1");
+            assertThat(t.service().pickupDues("E", "A", List.of(t.batch()), orders).get("B1").unpaid()).isFalse();
+        });
+    }
+
+    @Test void aJustPaidTakeawayIsHandedOverWithoutWaitingForThePaymentNotice() {
+        takeaway(t -> {
+            var owner = mock(IndustryFulfillmentPort.class);
+            var counter = counter(t, owner);
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null);
+            var plain = new VerifyPickupReq(0L, "123456");
+            assertThat(code(() -> counter.verify("E", "A", "STAFF", "B1", plain, "p1")))
+                    .isEqualTo(ErrorCode.FOOD_PICKUP_UNPAID);
+            t.pay(view.storeOrderNo());
+            assertThat(counter.verify("E", "A", "STAFF", "B1", plain, "p1").batchNo()).isEqualTo("B1");
+            assertThat(row(t.c(), view.settlementNo()).getStatus()).isEqualTo("SETTLED");
         });
     }
 }

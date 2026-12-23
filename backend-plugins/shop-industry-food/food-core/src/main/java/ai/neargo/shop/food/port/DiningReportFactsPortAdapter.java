@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.port;
 
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import java.time.Instant;
 import ai.neargo.shop.food.service.impl.BusinessCloseServiceImpl;
 import java.time.LocalDate;
@@ -112,7 +113,8 @@ public final class DiningReportFactsPortAdapter implements DiningReportFactsServ
         if(change.subOrderNo()==null) return List.of();
         var scopes=DataScopeContext.executeWithoutScope(()->settlementItems.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()
                 .eq(FnbSettlementItem::getTenantNo,change.tenantNo()).eq(FnbSettlementItem::getStoreOrderNo,change.subOrderNo())
-                .likeRight(FnbSettlementItem::getScopeKey,"CHECK:").eq(FnbSettlementItem::getDeleted,0).last("LIMIT 101")));
+                .and(w->w.likeRight(FnbSettlementItem::getScopeKey,DiningPostpayCheckout.QUOTE_PREFIX)
+                        .or().likeRight(FnbSettlementItem::getScopeKey,DiningPostpayCheckout.BATCH_PREFIX)).eq(FnbSettlementItem::getDeleted,0).last("LIMIT 101")));
         if(scopes.size()>100) throw new IllegalStateException("REPORT_CHANGE_SCOPE_LIMIT");
         return scopes.stream().map(scope-> {
             var link=new FnbCoreOrderBinding();link.setEntityNo(scope.getEntityNo());

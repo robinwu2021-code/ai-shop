@@ -1,12 +1,12 @@
 GET /biz/x/food/batches/{batchNo}
   path String
-  -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long,tableNo:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal,foodLineNo:String,goodsNo:String,skuNo:String,options:[String],kitchenStatus:String,sourceLineRef:String}],settlementNo:String,confirmationDigest:String,payExpiresAt:Instant,returnNos:[String],partyName:String}
+  -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long,tableNo:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal,foodLineNo:String,goodsNo:String,skuNo:String,options:[String],kitchenStatus:String,sourceLineRef:String}],settlementNo:String,confirmationDigest:String,payExpiresAt:Instant,returnNos:[String],partyName:String,pickupPayment:Payment{collected:boolean,dueMinor:long,currency:String,pickedUp:boolean,writtenOff:boolean,settlementNo:String}}
 GET /biz/x/food/batches/{batchNo}/custody-receipts
   path String
   -> [CustodyReceiptVO{operationNo:String,entityNo:String,storeNo:String,batchNo:String,orderNo:String,storeOrderNo:String,bindingNo:String,bindingVersion:Long,batchVersion:Long,frozenRequestHash:String,action:String,kind:String,lines:[HandoverLine{foodLineNo:String,qty:BigDecimal}],sources:[CustodySourceLine{foodLineNo:String,sourceLineRef:String,originalLines:[CoreLineScope{allocationNo:String,orderItemId:Long,sourceComponentRef:String,originalQty:BigDecimal,unit:String,coreSnapshotHash:String,version:Long}],tasks:[KitchenTaskScope{taskNo:String,componentNo:String,stationNo:String,taskRole:String,routeVersion:long,version:long}]}],recipientNo:String,recipientRef:String,actorNo:String,recordedAt:String,complete:boolean,coreDeliveryPending:boolean}]
 GET /biz/x/food/checks/{checkNo}
   path String
-  -> CheckDetailVO{check:CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String},seats:[SeatReq{seatNo:String,label:String,guestRef:String}],occupancies:[OccupancyVO{occupancyNo:String,tableNo:String,checkNo:String,seats:int,startedAt:Instant}]}
+  -> CheckDetailVO{check:CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String,releasedTableNos:[String],releasedAt:Instant,releaseReason:String,owedMinor:Long,owedCurrency:String},seats:[SeatReq{seatNo:String,label:String,guestRef:String}],occupancies:[OccupancyVO{occupancyNo:String,tableNo:String,checkNo:String,seats:int,startedAt:Instant}]}
 GET /biz/x/food/checks/{checkNo}/lines
   path String
   -> CheckLinesVO{checkNo:String,checkVersion:long,lines:[CheckLineVO{foodLineNo:String,batchNo:String,batchStatus:String,goodsNo:String,skuNo:String,name:String,qty:BigDecimal,unit:String,seatNo:String,courseNo:String,kitchenStatus:String,orderedAt:Instant,tasks:[KitchenTaskVO{taskNo:String,stationNo:String,taskRole:String,status:String,version:long}],options:[String],note:String,orderNote:String}]}
@@ -24,7 +24,7 @@ GET /biz/x/food/stores/{storeNo}/catalog
 GET /biz/x/food/stores/{storeNo}/checks
   path String
   query ListChecksQuery{page:Integer,size:Integer,status:String,businessDate:LocalDate,serviceState:String}
-  -> PageData{records:[CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String}],total:long,page:long,size:long}
+  -> PageData{records:[CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String,releasedTableNos:[String],releasedAt:Instant,releaseReason:String,owedMinor:Long,owedCurrency:String}],total:long,page:long,size:long}
 GET /biz/x/food/stores/{storeNo}/kitchen/tasks
   path String
   query :String
@@ -117,7 +117,7 @@ POST /biz/x/food/stores/{storeNo}/batches
   path String
   body CreateStaffDiningOrderReq{buyerNo:String,cartNo:String,version:long,quoteNo:String,confirmationDigest:String,payMode:String,partyNo:String,tableNo:String,note:String,partyName:String}
   header Idempotency-Key:String
-  -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long,tableNo:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal,foodLineNo:String,goodsNo:String,skuNo:String,options:[String],kitchenStatus:String,sourceLineRef:String}],settlementNo:String,confirmationDigest:String,payExpiresAt:Instant,returnNos:[String],partyName:String}
+  -> DiningOrderBatchVO{batchNo:String,storeNo:String,checkNo:String,cartNo:String,cartVersion:long,quoteNo:String,status:String,payMode:String,businessDate:LocalDate,orderNo:String,subOrderNo:String,coreStatus:String,currency:String,amountMinor:Long,version:long,tableNo:String,items:[DiningBatchItemVO{title:String,quantity:BigDecimal,foodLineNo:String,goodsNo:String,skuNo:String,options:[String],kitchenStatus:String,sourceLineRef:String}],settlementNo:String,confirmationDigest:String,payExpiresAt:Instant,returnNos:[String],partyName:String,pickupPayment:Payment{collected:boolean,dueMinor:long,currency:String,pickedUp:boolean,writtenOff:boolean,settlementNo:String}}
 POST /biz/x/food/stores/{storeNo}/carts
   path String
   body CreateCartReq{checkNo:String,sessionNo:String,buyerNo:String,orderSource:String,fulfillment:String,scheduledAt:Instant}
@@ -127,7 +127,7 @@ POST /biz/x/food/stores/{storeNo}/checks
   path String
   body OpenCheckReq{tableNos:[String],partySize:Integer,payMode:String,reservationNo:String,tableVersions:[TableVersionReq{tableNo:String,version:Long}],sharingMode:String,seats:[SeatReq{seatNo:String,label:String,guestRef:String}],serviceEmployeeNo:String}
   header Idempotency-Key:String
-  -> CheckResultVO{check:CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String}}
+  -> CheckResultVO{check:CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String,releasedTableNos:[String],releasedAt:Instant,releaseReason:String,owedMinor:Long,owedCurrency:String}}
 POST /biz/x/food/stores/{storeNo}/quotes
   path String
   body DiningQuoteReq{cartNo:String,version:long,selection:Selection{couponNos:[String],storedValueAccountNo:String,pointsToUse:Long}}
@@ -203,4 +203,4 @@ PUT /biz/x/food/checks/{checkNo}/seats
   path String
   body SaveCheckSeatsReq{version:Long,partySize:Integer,seats:[SeatReq{seatNo:String,label:String,guestRef:String}],reason:String}
   header Idempotency-Key:String
-  -> CheckResultVO{check:CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String}}
+  -> CheckResultVO{check:CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String,releasedTableNos:[String],releasedAt:Instant,releaseReason:String,owedMinor:Long,owedCurrency:String}}

@@ -199,6 +199,8 @@ public class CheckServiceImpl implements CheckService {
     private final OutboxPublisher publisher;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
+    /** 查帐单用的只读事务；读完就结束，之后才问零售。 */
+    private final TransactionTemplate reading;
     private final ReservationTableMapper reservationTables;
 
     public CheckServiceImpl(
@@ -265,6 +267,8 @@ public class CheckServiceImpl implements CheckService {
         this.json = json;
         this.tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.reading = new TransactionTemplate(industryManager);
+        reading.setReadOnly(true);
         this.tableOps =
                 new TableOccupancyOperations(
                         areas,
@@ -510,7 +514,6 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly = true)
     public PageData<CheckVO> listChecks(String entity, String store, ListChecksQuery query) {
         scope(entity, store);
         int page = page(query == null ? null : query.page());
@@ -534,17 +537,96 @@ public class CheckServiceImpl implements CheckService {
                                 query == null ? null : query.businessDate())
                         .orderByDesc(FnbCheck::getOpenedAt)
                         .orderByDesc(FnbCheck::getCheckNo);
-        var result = checks.selectPage(new Page<FnbCheck>(page, size), filter);
+        var found =
+                reading.execute(
+                        status -> {
+                            var result = checks.selectPage(new Page<FnbCheck>(page, size), filter);
+                            return PageData.of(
+                                    result.getRecords().stream().map(this::view).toList(),
+                                    result.getTotal(),
+                                    page,
+                                    size);
+                        });
         return PageData.of(
-                result.getRecords().stream().map(this::view).toList(),
-                result.getTotal(),
-                page,
-                size);
+                withReleases(entity, store, found.records()), found.total(), page, size);
     }
 
     @Override
-    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly = true)
     public CheckDetailVO getCheck(String entity, String store, String number) {
+        var found = reading.execute(status -> detail(entity, store, number));
+        return new CheckDetailVO(
+                withReleases(entity, store, List.of(found.check())).getFirst(),
+                found.seats(),
+                found.occupancies());
+    }
+
+    /**
+     * 已放台、没结的帐单补上放台前的桌、时间、原因和欠款，几张一起查，别的原样。
+     * 欠款要问零售，在别人的事务里调时不带。
+     */
+    private List<CheckVO> withReleases(String entity, String store, List<CheckVO> rows) {
+        var numbers =
+                rows.stream()
+                        .filter(
+                                c ->
+                                        "RELEASED".equals(c.serviceState())
+                                                && CheckSettlementState.live(c.status()))
+                        .map(CheckVO::checkNo)
+                        .toList();
+        if (numbers.isEmpty()) return rows;
+        // 放过两次的取第一次：客人是那时走的
+        var releases =
+                actions
+                        .selectList(
+                                Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                        .eq(FnbOperationReceipt::getEntityNo, entity)
+                                        .eq(FnbOperationReceipt::getStoreNo, store)
+                                        .eq(FnbOperationReceipt::getObjectType, "CHECK")
+                                        .in(FnbOperationReceipt::getObjectNo, numbers)
+                                        .eq(FnbOperationReceipt::getAction, "CHECK_SERVICE_RELEASE")
+                                        .orderByAsc(FnbOperationReceipt::getId))
+                        .stream()
+                        .collect(
+                                Collectors.toMap(
+                                        FnbOperationReceipt::getObjectNo, r -> r, (first, later) -> first));
+        var tables =
+                tableOps.histories(entity, numbers).stream()
+                        .collect(Collectors.groupingBy(FnbTableOccupancy::getCheckNo));
+        var service = postpay.get();
+        var owed =
+                service == null || TransactionSynchronizationManager.isActualTransactionActive()
+                        ? Map.<String, DiningPostpayCheckout.Outstanding>of()
+                        : service.outstandings(entity, store, "SYSTEM", numbers);
+        return rows.stream()
+                .map(
+                        c -> {
+                            if (!numbers.contains(c.checkNo())) return c;
+                            var release = releases.get(c.checkNo());
+                            var at = release == null ? null : RowTimes.instant(release.getCreatedAt());
+                            var due = owed.get(c.checkNo());
+                            return c.withRelease(
+                                    tables.getOrDefault(c.checkNo(), List.of()).stream()
+                                            .filter(o -> seatedAtRelease(o, at))
+                                            .map(FnbTableOccupancy::getTableNo)
+                                            .distinct()
+                                            .toList(),
+                                    at,
+                                    release == null ? null : release.getReason(),
+                                    due == null ? null : due.owedMinor(),
+                                    due == null ? null : due.currency());
+                        })
+                .toList();
+    }
+
+    /** 放台时还占着的桌。放台后中断、由补做扫描收尾的记成 CLEARED，看结束时间。 */
+    private static boolean seatedAtRelease(FnbTableOccupancy row, Instant released) {
+        if (row.getEndedAt() == null || "RELEASED".equals(row.getEndReason())) return true;
+        return released != null
+                && "CLEARED".equals(row.getEndReason())
+                && !row.getEndedAt().toInstant(ZoneOffset.UTC).isBefore(released);
+    }
+
+    private CheckDetailVO detail(String entity, String store, String number) {
         scope(entity, store);
         id(number);
         var check = find(entity, store, number, false);

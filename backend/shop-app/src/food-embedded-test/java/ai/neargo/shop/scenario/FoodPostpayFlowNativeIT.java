@@ -117,6 +117,11 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         host.post("/biz/x/food/business-operations/checkCollaboration/releaseService", Map.of("check", seated.check(),
                 "version", checkVersion(seated.check()), "reason", "native left"), staff, host.key());
         assertThat(endReason(seated.check())).isEqualTo("RELEASED");
+        var left = host.post("/biz/x/food/check/get", Map.of("checkNo", seated.check()), staff, host.key()).path("check");
+        assertThat(left.path("releasedTableNos").size()).isEqualTo(1);
+        assertThat(left.path("releasedAt").isMissingNode()).isFalse();
+        assertThat(left.path("releaseReason").asString()).isEqualTo("native left");
+        assertThat(left.path("owedMinor").asLong()).isEqualTo(dishPrice());
 
         refused("/biz/x/food/check/cancel", cancelBody(seated.check(), false));
         assertThat(checkStatus(seated.check())).as("没写明坏帐就不能作废").isEqualTo("OPEN");
@@ -485,19 +490,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         collect(storeOrder, placed.path("amountMinor").asLong());
         acceptPaid(batch, storeOrder);
 
-        var dishes = foodLines(batch);
-        for (String dish : dishes) cook(dish, batch);
-        for (String task : sql.queryForList("SELECT t.task_no FROM " + ind("fnb_kitchen_task") + " t JOIN "
-                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no WHERE k.batch_no=? AND k.kind='MAKE'"
-                + " AND t.task_role='PACK'", String.class, batch))
-            for (String step : List.of("start", "ready"))
-                host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task), "qty", 1,
-                        "reason", "native pack"), staff, host.key());
-        var lines = dishes.stream().map(dish -> Map.of("foodLineNo", dish, "qty", 1)).toList();
-        host.post("/biz/x/food/batch/confirm-packing", Map.of("batchNo", batch, "lines", lines, "reason", "native pack"),
-                staff, host.key());
-        host.post("/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "PICKUP", "lines", lines,
-                "reason", "native pickup"), staff, host.key());
+        packAndHandOver(batch);
 
         // 临时：零售当面收款还不发取餐码，这里手工补一个，只为验后半段；零售补上后删掉这一行
         sql.update("UPDATE ord_store_order SET verify_code='731904' WHERE store_order_no=? AND verify_code IS NULL",
@@ -510,6 +503,18 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 "verifyCode", code), staff, host.key());
         assertThat(picked.path("batchNo").asString()).isEqualTo(batch);
         assertThat(storeOrderStatus(storeOrder)).isEqualTo("COMPLETED");
+    }
+
+    /** 后付外带的开关默认关：没有零售能收的款之前，店员下不了这种单 */
+    @Test
+    void postpayTakeawayStaysClosedByDefault() throws Exception {
+        allowWalkInOrders();
+        String cart = staffCart(Map.of("fulfillment", "PICKUP"));
+        var refused = host.request("POST", "/biz/x/food/batch/place",
+                quoted(cart, Map.of("partyName", "王小姐")), staff, host.key());
+        assertThat(refused.path("code").asInt()).isNotZero();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_order_batch") + " WHERE cart_no=?", Long.class,
+                cart)).isZero();
     }
 
     /** 分道上菜：排了道次的菜下单后等叫，叫起才能做；没排的照常做 */

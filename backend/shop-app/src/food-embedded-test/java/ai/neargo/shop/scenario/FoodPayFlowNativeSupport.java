@@ -408,6 +408,23 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 .isEqualByComparingTo(before.subtract(BigDecimal.ONE));
     }
 
+    /** 外带：两道都做好、打包核对、交到柜台 */
+    void packAndHandOver(String batch) throws Exception {
+        var dishes = foodLines(batch);
+        for (String dish : dishes) cook(dish, batch);
+        for (String task : sql.queryForList("SELECT t.task_no FROM " + ind("fnb_kitchen_task") + " t JOIN "
+                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no WHERE k.batch_no=? AND k.kind='MAKE'"
+                + " AND t.task_role='PACK'", String.class, batch))
+            for (String step : List.of("start", "ready"))
+                host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task), "qty", 1,
+                        "reason", "native pack"), staff, host.key());
+        var lines = dishes.stream().map(dish -> Map.of("foodLineNo", dish, "qty", 1)).toList();
+        host.post("/biz/x/food/batch/confirm-packing", Map.of("batchNo", batch, "lines", lines, "reason", "native pack"),
+                staff, host.key());
+        host.post("/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "PICKUP", "lines", lines,
+                "reason", "native pickup"), staff, host.key());
+    }
+
     /** 退菜要厨房处理时厨房怎么选：KEEP 照做，CANCEL 停做 */
     String kitchenDecision() { return "KEEP"; }
 

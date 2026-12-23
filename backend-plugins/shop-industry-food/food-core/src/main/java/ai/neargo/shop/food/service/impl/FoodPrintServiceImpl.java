@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
@@ -459,7 +460,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
             printed.add(item);
         }
         var fields = new TreeMap<String, Object>();
-        fields.put("tableLabel", tableLabel(settlement.getEntityNo(), checkNo, Fulfillments.DINE_IN));
+        fields.put("tableLabel", tableLabel(settlement.getEntityNo(), checkNo,
+                checkNo == null ? Fulfillments.STORE_PICKUP : Fulfillments.DINE_IN));
         fields.put("receivableAmount", money(settlement.getDueAmount(), currency));
         var rest = new TreeMap<String, Object>();
         rest.put("currency", currency);
@@ -721,8 +723,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     }
 
     private static boolean postpay(FnbSettlement settlement) {
-        return settlement.getQuoteRef() != null && settlement.getQuoteRef().startsWith(CHECK_PREFIX)
-                && settlement.getRequestSnapshot() != null;
+        return DiningPostpayCheckout.owns(settlement) && settlement.getRequestSnapshot() != null;
     }
 
     private static Map<String, Object> money(Long minor, String currency) {

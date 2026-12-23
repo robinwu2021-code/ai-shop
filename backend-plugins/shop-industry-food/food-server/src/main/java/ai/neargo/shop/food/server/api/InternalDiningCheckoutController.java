@@ -28,6 +28,11 @@ public class InternalDiningCheckoutController {
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/cancel") public DiningSettlementVO cancel(@RequestBody DiningCheckoutInternalApi.Cancel r) { return service.customerCancel(r.access(), r.settlementNo(), r.request()); }
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/staff/get") public DiningSettlementVO staffGet(@RequestBody DiningCheckoutInternalApi.StaffGet r) { return service.staffGet(r.entity(), r.store(), r.actor(), r.settlementNo()); }
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/staff/checkout") public DiningSettlementVO staffCheckout(@RequestBody DiningCheckoutInternalApi.StaffCheckout r) { return service.staffCheckout(r.entity(), r.store(), r.actor(), r.checkNo(), r.key(), r.benefit()); }
+    @PostMapping(DiningCheckoutInternalApi.ROOT + "/staff/batch-checkout")
+    public DiningSettlementVO staffBatchCheckout(@RequestBody DiningCheckoutInternalApi.StaffBatchCheckout r) {
+        return service.staffBatchCheckout(r.entity(), r.store(), r.actor(), r.batchNo(), r.version(), r.key(),
+                r.benefit());
+    }
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/recover-original")
     public DiningSettlementVO recoverOriginal(@RequestBody DiningCheckoutInternalApi.Original request) {
         return service.recoverOriginal(request.entity(), request.store(), request.number());

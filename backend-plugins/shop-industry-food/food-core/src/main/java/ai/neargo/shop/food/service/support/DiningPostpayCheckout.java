@@ -57,8 +57,10 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -88,7 +90,11 @@ import java.util.stream.Collectors;
  * <p>任何一步中断，轮询（{@code DiningTransactionRecoveryServiceImpl}）按结帐单接着做，不会建第二张门店订单。
  */
 public class DiningPostpayCheckout {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(DiningPostpayCheckout.class);
+
     public static final String QUOTE_PREFIX = "CHECK:";
+    /** 店员后付外带按批次结帐：没有预点单，{@code quote_ref} 与 {@code scope_key} 都是「前缀 + 批次号」 */
+    public static final String BATCH_PREFIX = "BATCH:";
     /** 还在下单、受理中的批次：结帐前要等它落定，否则这桌的帐不全 */
     private static final Set<String> BATCH_PENDING =
             Set.of("PREPARED", "PLACING", "UNKNOWN", "BOUND", "CANCEL_PENDING");
@@ -125,6 +131,15 @@ public class DiningPostpayCheckout {
         }
     }
 
+    /** 按批次结的那一批；整桌结帐为空 */
+    private static String batchOf(Postpay frozen) {
+        return frozen.checkNo() != null ? null : frozen.seenBatchNos().getFirst();
+    }
+
+    private static String refOf(Postpay frozen) {
+        return frozen.checkNo() != null ? QUOTE_PREFIX + frozen.checkNo() : BATCH_PREFIX + batchOf(frozen);
+    }
+
     /** 门店订单的一行，和它是哪道菜 */
     private record Dish(String foodLineNo, IndustryStoreOrderPort.Line line) { }
 
@@ -150,6 +165,14 @@ public class DiningPostpayCheckout {
     private UnbilledBatchReceivable unbilled;
     private ReturnMapper returns;
     private ReturnItemMapper returnItems;
+    private PickupReceipts pickups;
+
+    /** 装上后，店员后付外带可以按批次结帐。 */
+    public DiningPostpayCheckout withPickups(PickupReceipts pickups) {
+        this.pickups = pickups;
+        return this;
+    }
+
     /** 币种 → 收得到的最小一笔（台币一元）；没装配时不限 */
     private ToLongFunction<String> cashStep = currency -> 1;
 
@@ -192,9 +215,10 @@ public class DiningPostpayCheckout {
         this.checkWrite = write;
     }
 
-    /** 结帐单是不是后付一桌结帐（原有的先付结帐单 quote_ref 是核心报价号） */
+    /** 结帐单是不是后付的：一桌的，或一批外带的（先付结帐单 quote_ref 是核心报价号） */
     public static boolean owns(FnbSettlement source) {
-        return source.getQuoteRef() != null && source.getQuoteRef().startsWith(QUOTE_PREFIX);
+        return source.getQuoteRef() != null && (source.getQuoteRef().startsWith(QUOTE_PREFIX)
+                || source.getQuoteRef().startsWith(BATCH_PREFIX));
     }
 
     public DiningSettlementVO checkout(String entity, String store, String actor, String checkNo, String key) {
@@ -221,19 +245,230 @@ public class DiningPostpayCheckout {
             return complete(replay, false);
         }
         // 这桌已经在结帐（换了一台机器、App 重开后再按结帐）：回同一张接着收；那张门店订单刚取消、还没收尾的先收尾再重新结
-        var active = sql(() -> activeCheckout(entity, store, checkNo));
-        if (active != null) {
-            var current = recover(active);
-            if ("COLLECTING".equals(current.status())) {
-                // 正在收的那张是按当时选的优惠算的：要换就先取消它，不能当成换好了
-                var promotion = postpay(active).promotion();
-                if (chosen != null && (promotion == null || !chosen.equals(promotion.chosen()))) throw conflict();
-                return current;
-            }
-        }
+        var current = resume(sql(() -> activeCheckout(entity, store, QUOTE_PREFIX + checkNo)), chosen);
+        if (current != null) return current;
         return settling(entity, store, actor, checkNo,
                 () -> complete(save(entity, store, actor, requestKey, requestHash,
                         promoted(entity, store, freeze(entity, store, actor, checkNo), chosen)), true));
+    }
+
+    /** 已经在收款的那张接着用；它刚付清、刚取消的先收尾，回空。 */
+    private DiningSettlementVO resume(FnbSettlement active, DiningCheckoutBenefit chosen) {
+        if (active == null) return null;
+        var current = recover(active);
+        if (!"COLLECTING".equals(current.status())) return null;
+        // 正在收的那张是按当时选的优惠算的：要换就先取消它，不能当成换好了
+        var promotion = postpay(active).promotion();
+        if (chosen != null && (promotion == null || !chosen.equals(promotion.chosen()))) throw conflict();
+        return current;
+    }
+
+    /**
+     * 店员后付外带按批次结帐（TDD-餐饮店员代下外带先付后付 §2.1）：应收、优惠、建门店订单与整桌结帐同一段。
+     * 没有预点单可占，落结帐单时锁批次行：同时只有一张，也和申请退菜、作废排队。
+     *
+     * @param version 店员看到的批次版本；已经在收款的不比，直接回那一张
+     */
+    public DiningSettlementVO checkoutBatch(String entity, String store, String actor, String batchNo, long version,
+            String key, DiningCheckoutBenefit chosen) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(actor);
+        CartInputPolicy.key(batchNo);
+        CartInputPolicy.replayKey(key);
+        if (pickups == null || returns == null) throw unsupported();
+        String requestKey = PricingSnapshotHash.of(List.of("FOOD_CHECKOUT_KEY_V1", actor, key));
+        String requestHash = PricingSnapshotHash.of(chosen == null
+                ? List.of("FOOD_BATCH_CHECKOUT_REQUEST_V1", entity, store, batchNo)
+                : List.of("FOOD_BATCH_CHECKOUT_REQUEST_V1", entity, store, batchNo, chosen));
+        var replay = sql(() -> byKey(entity, store, requestKey));
+        if (replay != null) {
+            if (!requestHash.equals(replay.getRequestHash())) throw conflict();
+            return complete(replay, false);
+        }
+        var batch = sql(() -> pickups.takeaway(entity, store, batchNo));
+        var current = resume(sql(() -> activeCheckout(entity, store, BATCH_PREFIX + batchNo)), chosen);
+        if (current != null) return current;
+        if (batch.getVersion() != version) throw conflict();
+        String facts = sql(() -> settleable(batch));
+        var sum = receivables(entity, store, actor, List.of(new Root(batch, sql(() -> binding(batch)), null)), true);
+        if (sum.parts().isEmpty() || sum.dishes().isEmpty() || sum.dueMinor() == 0) throw conflict();
+        var frozen = promoted(entity, store, new Postpay(2, "POSTPAY", null, actor, sum.currency(), sum.dueMinor(),
+                List.of(batchNo), sum.parts(), sum.dishes().stream().map(Dish::line).toList(), sum.discountMinor(),
+                sum.dishes().stream().map(Dish::foodLineNo).toList(), null), chosen);
+        return complete(sql(() -> pickups.locked(batch, locked -> transaction(() -> {
+            var existing = byKey(entity, store, requestKey);
+            if (existing != null) {
+                if (!requestHash.equals(existing.getRequestHash())) throw conflict();
+                return existing;
+            }
+            if (!facts.equals(settleable(locked))) throw conflict();
+            return insert(entity, store, actor, requestKey, requestHash, frozen);
+        }))), true);
+    }
+
+    /** 这批外带现在能不能结帐、能不能作废；能就回状态摘要，锁住批次后再比一次。只读餐饮自己的表。 */
+    private String settleable(FnbOrderBatch batch) {
+        if (pickups.writtenOff(batch) || checkoutOf(batch) != null) throw conflict();
+        var all = returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                .eq(FnbReturn::getTenantNo, "MAIN")
+                .eq(FnbReturn::getEntityNo, batch.getEntityNo())
+                .eq(FnbReturn::getBatchNo, batch.getBatchNo()));
+        if (all.stream().anyMatch(r -> FnbReturn.UNSETTLED.contains(r.getStatus())))
+            throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
+        var facts = new ArrayList<String>();
+        facts.add("B:" + batch.getVersion());
+        all.forEach(r -> facts.add("R:" + r.getReturnNo() + ":" + r.getStatus()));
+        pickups.releases(batch.getEntityNo(), batch.getStoreNo(), List.of(batch.getBatchNo()))
+                .forEach(r -> facts.add("P:" + r.operationNo()));
+        return PricingSnapshotHash.of(facts.stream().sorted().toList());
+    }
+
+    /** 这批外带没取消的结帐单，没有为空 */
+    private FnbSettlement checkoutOf(FnbOrderBatch batch) {
+        return settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, batch.getEntityNo())
+                .eq(FnbSettlement::getStoreNo, batch.getStoreNo())
+                .eq(FnbSettlement::getQuoteRef, BATCH_PREFIX + batch.getBatchNo())
+                .ne(FnbSettlement::getStatus, "CANCELLED")
+                .orderByDesc(FnbSettlement::getId)
+                .last("LIMIT 1"));
+    }
+
+    private FnbCoreOrderBinding binding(FnbOrderBatch batch) {
+        var row = bindings.selectOne(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
+                .eq(FnbCoreOrderBinding::getEntityNo, batch.getEntityNo())
+                .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())
+                .eq(FnbCoreOrderBinding::getStatus, "BOUND"));
+        if (row == null) throw conflict();
+        return row;
+    }
+
+    /**
+     * 一批后付外带收款的现状。
+     *
+     * @param dueMinor     没收的钱；收清、作废后为 0，正在收款时是那张结帐单的应收（已扣优惠）
+     * @param settlementNo 正在收款的结帐单
+     * @param storeOrderNo 按批次结帐收钱的那张门店订单；没结过帐为空
+     */
+    public record PickupDue(boolean collected, boolean writtenOff, long dueMinor, String currency, boolean pickedUp,
+            String orderNo, String subOrderNo, String settlementNo, String storeOrderNo) {
+        /** 还有钱没收：不论餐取走没有、放行没有 */
+        public boolean unpaid() {
+            return dueMinor > 0;
+        }
+    }
+
+    /** 要读零售的应收，只能在事务外调。只读，不替正在收款的收尾。 */
+    public PickupDue pickupDue(FnbOrderBatch batch, String actor) {
+        return pickupDue(batch, pickupOrder(batch, actor));
+    }
+
+    /** 这批外带的零售订单。 */
+    public IndustryOrderPort.Result pickupOrder(FnbOrderBatch batch, String actor) {
+        outside();
+        var binding = sql(() -> binding(batch));
+        return roots().getForStore(new Scope("MAIN", batch.getEntityNo(), batch.getStoreNo()), actor,
+                binding.getPaymentRootNo());
+    }
+
+    /** @param actual 这批的零售订单，刚读到的 */
+    public PickupDue pickupDue(FnbOrderBatch batch, IndustryOrderPort.Result actual) {
+        if (actual == null) throw conflict();
+        return pickupDues(batch.getEntityNo(), batch.getStoreNo(), List.of(batch),
+                Map.of(batch.getBatchNo(), actual)).get(batch.getBatchNo());
+    }
+
+    /**
+     * 几批后付外带收款的现状，「没收」只在这里判断：待收清单、交餐、日结都用它。只读餐饮自己的表，批量查，不调零售。
+     *
+     * @param rows   只算其中的后付外带（{@link PickupReceipts#matches}），别的不在结果里
+     * @param orders 批次号 → 刚读到的零售订单；缺了就拒绝，不能当成没有欠款
+     */
+    public Map<String, PickupDue> pickupDues(String entity, String store, Collection<FnbOrderBatch> rows,
+            Map<String, IndustryOrderPort.Result> orders) {
+        var mine = rows.stream().filter(PickupReceipts::matches).toList();
+        if (mine.isEmpty()) return Map.of();
+        if (pickups == null) throw unsupported();
+        var numbers = mine.stream().map(FnbOrderBatch::getBatchNo).toList();
+        var bills = sql(() -> settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, entity)
+                .eq(FnbSettlement::getStoreNo, store)
+                .in(FnbSettlement::getQuoteRef, numbers.stream().map(BATCH_PREFIX::concat).toList())
+                .ne(FnbSettlement::getStatus, "CANCELLED"))).stream()
+                .collect(Collectors.toMap(FnbSettlement::getQuoteRef, Function.identity()));
+        var writtenOff = sql(() -> pickups.writtenOff(entity, store, numbers));
+        var out = new HashMap<String, PickupDue>();
+        for (String number : numbers) {
+            var actual = orders.get(number);
+            if (actual == null) throw conflict();
+            var bill = bills.get(BATCH_PREFIX + number);
+            boolean collected = bill != null && "SETTLED".equals(bill.getStatus()) || "PAID".equals(actual.status());
+            long due = collected || writtenOff.contains(number) || "CANCELLED".equals(actual.status()) ? 0
+                    : bill != null ? bill.getDueAmount() : collectable(receivable(actual), actual.currency());
+            out.put(number, new PickupDue(collected, writtenOff.contains(number), due, actual.currency(),
+                    "COMPLETED".equals(actual.fulfillmentStatus()), actual.orderNo(), actual.subOrderNo(),
+                    bill == null || collected ? null : bill.getSettlementNo(),
+                    bill == null ? null : bill.getCoreCashierRef()));
+        }
+        return out;
+    }
+
+    /** 交餐、作废前先把正在收款的收尾：钱可能刚付清，通知还没到。 */
+    public void reconcilePickup(FnbOrderBatch batch) {
+        var active = sql(() -> activeCheckout(batch.getEntityNo(), batch.getStoreNo(),
+                BATCH_PREFIX + batch.getBatchNo()));
+        if (active != null) recover(active);
+    }
+
+    /**
+     * 作废一批没收到钱的外带，写操作记录。
+     *
+     * @return 没收的金额；同一请求重送回第一次的结果
+     */
+    public PickupReceipts.Entry writeOff(FnbOrderBatch batch, long version, PickupReceipts.Request request) {
+        outside();
+        var prior = sql(() -> pickups.replay(batch, PickupReceipts.CANCEL, request));
+        if (prior != null) return prior;
+        reconcilePickup(batch);
+        if (batch.getVersion() != version) throw conflict();
+        return unpaidRecord(batch, PickupReceipts.CANCEL, request);
+    }
+
+    /**
+     * 没收款先交餐，交餐前写操作记录。正在收款的先取消那次结帐。
+     *
+     * @return 新写的记录；同一请求已经记过回空
+     */
+    public PickupReceipts.Entry release(FnbOrderBatch batch, PickupReceipts.Request request) {
+        outside();
+        if (sql(() -> pickups.replay(batch, PickupReceipts.RELEASE, request)) != null) return null;
+        return unpaidRecord(batch, PickupReceipts.RELEASE, request);
+    }
+
+    /** 零售没让交餐，撤掉刚写的放行记录 */
+    public void withdrawRelease(FnbOrderBatch batch, PickupReceipts.Entry entry) {
+        sql(() -> pickups.locked(batch, locked -> {
+            pickups.withdraw(entry);
+            return entry;
+        }));
+    }
+
+    /** 和收款、退菜排队：锁住批次行再核对一次，收款、作废、放行、退菜有哪一样变了就拒绝 */
+    private PickupReceipts.Entry unpaidRecord(FnbOrderBatch batch, String action, PickupReceipts.Request request) {
+        String facts = sql(() -> settleable(batch));
+        var due = pickupDue(batch, request.actor());
+        if (!due.unpaid()) throw conflict();
+        return sql(() -> pickups.locked(batch, locked -> {
+            var same = pickups.replay(locked, action, request);
+            if (same != null) return same;
+            if (!facts.equals(settleable(locked))) throw conflict();
+            return pickups.record(locked, action, request, due.dueMinor(), due.currency());
+        }));
     }
 
     /**
@@ -260,7 +495,7 @@ public class DiningPostpayCheckout {
     public Optional<DiningSettlementVO> checkoutPaid(String entity, String store, String actor, String checkNo,
             String key, String currency, long paidMinor) {
         outside();
-        var active = sql(() -> activeCheckout(entity, store, checkNo));
+        var active = sql(() -> activeCheckout(entity, store, QUOTE_PREFIX + checkNo));
         if (active != null) {
             var current = recover(active);
             if ("COLLECTING".equals(current.status())) {
@@ -297,24 +532,29 @@ public class DiningPostpayCheckout {
             if (settlements.activeCheckoutCount(entity, checkNo) != 0) throw conflict();
             // 冻结后到写入前又受理了新批次：这次的帐不全，重来
             if (!sameRoots(frozen, accepted(entity, store, checkNo))) throw conflict();
-            var settlement = new FnbSettlement();
-            stamp(settlement, actor);
-            settlement.setSettlementNo(BizKey.next("FSET"));
-            settlement.setEntityNo(entity);
-            settlement.setStoreNo(store);
-            settlement.setCurrency(frozen.currency());
-            settlement.setDueAmount(frozen.dueMinor());
-            settlement.setStatus("FROZEN");
-            settlement.setScopeHash(PricingSnapshotHash.of(frozen));
-            settlement.setQuoteRef(QUOTE_PREFIX + checkNo);
-            // 后付结帐不过期（门店订单自己管收款期限）；列为必填，记一天后，不据此做任何事
-            settlement.setExpiresAt(now().plusDays(1));
-            settlement.setRequestKey(requestKey);
-            settlement.setRequestHash(requestHash);
-            settlement.setRequestSnapshot(json.writeValueAsString(frozen));
-            settlements.insert(settlement);
-            return settlement;
+            return insert(entity, store, actor, requestKey, requestHash, frozen);
         });
+    }
+
+    private FnbSettlement insert(String entity, String store, String actor, String requestKey, String requestHash,
+            Postpay frozen) {
+        var settlement = new FnbSettlement();
+        stamp(settlement, actor);
+        settlement.setSettlementNo(BizKey.next("FSET"));
+        settlement.setEntityNo(entity);
+        settlement.setStoreNo(store);
+        settlement.setCurrency(frozen.currency());
+        settlement.setDueAmount(frozen.dueMinor());
+        settlement.setStatus("FROZEN");
+        settlement.setScopeHash(PricingSnapshotHash.of(frozen));
+        settlement.setQuoteRef(refOf(frozen));
+        // 后付结帐不过期（门店订单自己管收款期限）；列为必填，记一天后，不据此做任何事
+        settlement.setExpiresAt(now().plusDays(1));
+        settlement.setRequestKey(requestKey);
+        settlement.setRequestHash(requestHash);
+        settlement.setRequestSnapshot(json.writeValueAsString(frozen));
+        settlements.insert(settlement);
+        return settlement;
     }
 
     public DiningSettlementVO get(FnbSettlement source) {
@@ -344,7 +584,7 @@ public class DiningPostpayCheckout {
             if ("COLLECTING".equals(locked.getStatus())) {
                 locked.setStatus(paid ? "SETTLED" : "CANCELLED");
                 update(locked);
-                settlementChanged(locked, frozen.checkNo(), locked.getStatus());
+                settlementChanged(locked, frozen, locked.getStatus());
             }
             return locked;
         });
@@ -352,7 +592,7 @@ public class DiningPostpayCheckout {
         // 取消的由结帐中超时补做退回。
         String actor = Objects.requireNonNullElse(frozen.actor(), "SYSTEM");
         if (paid && "SETTLED".equals(done.getStatus())) close(done, frozen);
-        else if ("CANCELLED".equals(done.getStatus()))
+        else if ("CANCELLED".equals(done.getStatus()) && frozen.checkNo() != null)
             sql(() -> checks.reopen(done.getEntityNo(), done.getStoreNo(), frozen.checkNo(), actor));
         return view(done, frozen);
     }
@@ -374,22 +614,67 @@ public class DiningPostpayCheckout {
      */
     public Outstanding outstanding(String entity, String store, String actor, String checkNo) {
         outside();
-        var source = sql(() -> source(entity, store, checkNo));
-        if (sql(() -> source.returns().stream().anyMatch(r -> !RETURN_DONE.contains(String.valueOf(r.getStatus()))
-                && touches(r, source.owned())))) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
-        if (sql(() -> settled(entity, checkNo))) throw conflict();
-        var live = source.batches().stream()
-                .filter(b -> !Set.of("CANCELLED", "FAILED").contains(String.valueOf(b.getStatus()))).toList();
+        return owed(entity, store, actor, checkNo, sql(() -> bills(entity, store, List.of(checkNo))));
+    }
+
+    /**
+     * 几张没结的帐单各欠多少，给列表看：没在结帐的和 {@link #outstanding} 同一段；正在收款的是那张门店订单还没收的
+     * （优惠已经算好）。餐饮自己的表一次查好；有零售订单的批次零售没有批量读，仍逐批问。
+     *
+     * @return 说不清的不在里面，不能当成不欠
+     */
+    public Map<String, Outstanding> outstandings(String entity, String store, String actor,
+            Collection<String> checkNos) {
+        outside();
+        if (checkNos.isEmpty()) return Map.of();
+        var loaded = sql(() -> bills(entity, store, checkNos));
+        var collecting = sql(() -> settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, entity)
+                .eq(FnbSettlement::getStoreNo, store)
+                .in(FnbSettlement::getQuoteRef, checkNos.stream().map(QUOTE_PREFIX::concat).toList())
+                .in(FnbSettlement::getStatus, "FROZEN", "COLLECTING"))).stream()
+                .collect(Collectors.toMap(FnbSettlement::getQuoteRef, Function.identity(), (x, y) -> x));
+        var out = new HashMap<String, Outstanding>();
+        for (String checkNo : checkNos) {
+            try {
+                var bill = collecting.get(QUOTE_PREFIX + checkNo);
+                out.put(checkNo, bill == null ? owed(entity, store, actor, checkNo, loaded)
+                        : new Outstanding(loaded.sources().get(checkNo).facts(), uncollected(bill),
+                                postpay(bill).currency()));
+            } catch (BizException unclear) {
+                // 退菜没批完、批次没落定之类：说不出欠多少，不放进结果
+            } catch (RuntimeException down) {
+                // 零售问不到，后面几张也一样，不逐张等超时
+                LOG.warn("[food] 帐单欠款读不到：{}", checkNo, down);
+                break;
+            }
+        }
+        return out;
+    }
+
+    /** 这张结帐单还没收到的钱。 */
+    private long uncollected(FnbSettlement bill) {
+        if (bill.getCoreCashierRef() == null) return bill.getDueAmount();
+        var order = storeOrders().get(bill.getEntityNo(), bill.getStoreNo(), bill.getCoreCashierRef());
+        return Math.max(0, order.totalMinor() - order.paidMinor() + order.refundedMinor());
+    }
+
+    private Outstanding owed(String entity, String store, String actor, String checkNo, Bills loaded) {
+        var source = loaded.sources().get(checkNo);
+        if (source.returnsPending()) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
+        if (loaded.settled().contains(checkNo)) throw conflict();
+        var live = live(source);
         if (live.stream().anyMatch(b -> !"ACCEPTED".equals(b.getStatus()) || !"POSTPAY".equals(b.getPayMode())))
             throw conflict();
         long owed = 0;
         String currency = null;
-        for (var root : sql(() -> bound(entity, live, source.owned()))) {
+        for (var root : bound(live, source.owned(), loaded.dishes(), loaded.bindings())) {
             long amount;
             String unit;
             if (root.binding() == null) {
-                if (unbilled == null) throw conflict();
-                var own = sql(() -> unbilled.read(root.batch()));
+                if (loaded.unbilled() == null) throw conflict();
+                var own = loaded.unbilled().read(root.batch());
                 if (root.whole() && own.returnsPending()) throw BizException.of(ErrorCode.FOOD_RETURN_PENDING);
                 amount = own.lines().stream().filter(l -> root.owns(l.foodLineNo()))
                         .mapToLong(UnbilledBatchReceivable.Line::effectiveMinor).reduce(0, Math::addExact);
@@ -414,13 +699,43 @@ public class DiningPostpayCheckout {
         return new Outstanding(source.facts(), collectable(owed, currency), currency);
     }
 
-    /** 现在的批次、退菜状态摘要；只读餐饮自己的表，可以在锁住帐单的事务里调。 */
-    public String facts(String entity, String store, String checkNo) {
-        return sql(() -> source(entity, store, checkNo)).facts();
+    private static List<FnbOrderBatch> live(Source source) {
+        return source.batches().stream()
+                .filter(b -> !Set.of("CANCELLED", "FAILED").contains(String.valueOf(b.getStatus()))).toList();
     }
 
-    /** @param owned 每批里归这张帐单的菜 */
-    private record Source(List<FnbOrderBatch> batches, List<FnbReturn> returns, Map<String, Set<String>> owned) {
+    /** 现在的批次、退菜状态摘要；只读餐饮自己的表，可以在锁住帐单的事务里调。 */
+    public String facts(String entity, String store, String checkNo) {
+        return sql(() -> sources(entity, store, List.of(checkNo))).get(checkNo).facts();
+    }
+
+    /**
+     * 算几张帐单欠多少要用的行。
+     *
+     * @param settled  有没取消的结帐单（进行中的、已经付清的）的帐单
+     * @param dishes   这些批次的所有菜，包括归别桌的
+     * @param bindings 这些批次与零售订单的对应，不论状态
+     */
+    private record Bills(Map<String, Source> sources, Set<String> settled, List<FnbOrderLine> dishes,
+            List<FnbCoreOrderBinding> bindings, UnbilledBatchReceivable.Loaded unbilled) { }
+
+    private Bills bills(String entity, String store, Collection<String> checkNos) {
+        var sources = sources(entity, store, checkNos);
+        var live = sources.values().stream().flatMap(s -> live(s).stream())
+                .collect(Collectors.toMap(FnbOrderBatch::getBatchNo, Function.identity(), (x, y) -> x)).values();
+        var bound = live.isEmpty() ? List.<FnbCoreOrderBinding>of() : bindings(entity, live);
+        var known = bound.stream().map(FnbCoreOrderBinding::getBatchNo).collect(Collectors.toSet());
+        return new Bills(sources, settled(entity, checkNos), live.isEmpty() ? List.of() : dishes(entity, live), bound,
+                unbilled == null ? null
+                        : unbilled.load(live.stream().filter(b -> !known.contains(b.getBatchNo())).toList()));
+    }
+
+    /**
+     * @param owned          每批里归这张帐单的菜
+     * @param returnsPending 归这张帐单的菜有退菜还没定案
+     */
+    private record Source(List<FnbOrderBatch> batches, List<FnbReturn> returns, Map<String, Set<String>> owned,
+            boolean returnsPending) {
         String facts() {
             var all = new ArrayList<String>();
             batches.forEach(b -> all.add("B:" + b.getBatchNo() + ":" + b.getStatus()));
@@ -430,19 +745,42 @@ public class DiningPostpayCheckout {
         }
     }
 
-    private Source source(String entity, String store, String checkNo) {
+    private Map<String, Source> sources(String entity, String store, Collection<String> checkNos) {
         if (returns == null) throw conflict();
-        var owned = owned(entity, store, checkNo);
-        if (owned.isEmpty()) return new Source(List.of(), List.of(), owned);
-        var found = batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
-                .eq(FnbOrderBatch::getTenantNo, "MAIN")
-                .eq(FnbOrderBatch::getEntityNo, entity)
-                .eq(FnbOrderBatch::getStoreNo, store)
-                .in(FnbOrderBatch::getBatchNo, owned.keySet()));
-        return new Source(found, returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
-                .eq(FnbReturn::getTenantNo, "MAIN")
-                .eq(FnbReturn::getEntityNo, entity)
-                .in(FnbReturn::getBatchNo, owned.keySet())), owned);
+        var owned = new HashMap<String, Map<String, Set<String>>>();
+        for (var row : checkRows.ownedByChecks(entity, store, checkNos)) {
+            var dishes = owned.computeIfAbsent(row.checkNo(), ignored -> new LinkedHashMap<>())
+                    .computeIfAbsent(row.batchNo(), ignored -> new LinkedHashSet<>());
+            if (row.foodLineNo() != null) dishes.add(row.foodLineNo());
+        }
+        var numbers = owned.values().stream().flatMap(m -> m.keySet().stream()).distinct().toList();
+        var found = numbers.isEmpty() ? List.<FnbOrderBatch>of()
+                : batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
+                        .eq(FnbOrderBatch::getTenantNo, "MAIN")
+                        .eq(FnbOrderBatch::getEntityNo, entity)
+                        .eq(FnbOrderBatch::getStoreNo, store)
+                        .in(FnbOrderBatch::getBatchNo, numbers));
+        var heads = numbers.isEmpty() ? List.<FnbReturn>of()
+                : returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                        .eq(FnbReturn::getTenantNo, "MAIN")
+                        .eq(FnbReturn::getEntityNo, entity)
+                        .in(FnbReturn::getBatchNo, numbers));
+        var open = heads.stream().filter(r -> !RETURN_DONE.contains(String.valueOf(r.getStatus()))).toList();
+        var asked = open.isEmpty() ? Map.<String, List<FnbReturnItem>>of()
+                : returnItems.selectList(Wrappers.<FnbReturnItem>lambdaQuery()
+                        .eq(FnbReturnItem::getEntityNo, entity)
+                        .in(FnbReturnItem::getReturnNo, open.stream().map(FnbReturn::getReturnNo).toList())).stream()
+                        .collect(Collectors.groupingBy(FnbReturnItem::getReturnNo));
+        var result = new HashMap<String, Source>();
+        for (String checkNo : checkNos) {
+            var mine = owned.getOrDefault(checkNo, Map.of());
+            result.put(checkNo, new Source(
+                    found.stream().filter(b -> mine.containsKey(b.getBatchNo())).toList(),
+                    heads.stream().filter(r -> mine.containsKey(r.getBatchNo())).toList(), mine,
+                    open.stream().filter(r -> mine.containsKey(r.getBatchNo()))
+                            .anyMatch(r -> touches(r, mine, asked.getOrDefault(r.getReturnNo(), List.of())))));
+        }
+        return result;
     }
 
     /** 这张帐单现在有哪些批次、每批里的哪些菜；批次还没有菜时是空集合。 */
@@ -455,28 +793,38 @@ public class DiningPostpayCheckout {
         return result;
     }
 
-    /** 这张退菜单退的是不是归这张帐单的菜；没有明细的说不清，算是。 */
     private boolean touches(FnbReturn row, Map<String, Set<String>> owned) {
-        var items = returnItems.selectList(Wrappers.<FnbReturnItem>lambdaQuery()
+        return touches(row, owned, returnItems.selectList(Wrappers.<FnbReturnItem>lambdaQuery()
                 .eq(FnbReturnItem::getEntityNo, row.getEntityNo())
-                .eq(FnbReturnItem::getReturnNo, row.getReturnNo()));
+                .eq(FnbReturnItem::getReturnNo, row.getReturnNo())));
+    }
+
+    /** 这张退菜单退的是不是归这张帐单的菜；没有明细的说不清，算是。 */
+    private static boolean touches(FnbReturn row, Map<String, Set<String>> owned, List<FnbReturnItem> items) {
         var mine = owned.getOrDefault(row.getBatchNo(), Set.of());
         return items.isEmpty() || items.stream().anyMatch(i -> mine.contains(i.getFoodLineNo()));
     }
 
-    /** 这张帐单有没有没取消的结帐单（进行中的、已经付清的）。 */
-    private boolean settled(String entity, String checkNo) {
+    /** 这几张帐单里有没取消的结帐单（进行中的、已经付清的）的。 */
+    private Set<String> settled(String entity, Collection<String> checkNos) {
         var numbers = items.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()
                 .eq(FnbSettlementItem::getTenantNo, "MAIN")
                 .eq(FnbSettlementItem::getEntityNo, entity)
-                .eq(FnbSettlementItem::getCheckNo, checkNo)).stream()
-                .map(FnbSettlementItem::getSettlementNo).distinct().toList();
-        return settlements.selectCount(Wrappers.<FnbSettlement>lambdaQuery()
+                .in(FnbSettlementItem::getCheckNo, checkNos)).stream()
+                .collect(Collectors.groupingBy(FnbSettlementItem::getSettlementNo,
+                        Collectors.mapping(FnbSettlementItem::getCheckNo, Collectors.toSet())));
+        var quotes = checkNos.stream().collect(Collectors.toMap(QUOTE_PREFIX::concat, Function.identity(), (x, y) -> x));
+        var result = new HashSet<String>();
+        for (var row : settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
                 .eq(FnbSettlement::getTenantNo, "MAIN")
                 .eq(FnbSettlement::getEntityNo, entity)
                 .ne(FnbSettlement::getStatus, "CANCELLED")
-                .and(w -> w.eq(FnbSettlement::getQuoteRef, QUOTE_PREFIX + checkNo)
-                        .or(!numbers.isEmpty(), o -> o.in(FnbSettlement::getSettlementNo, numbers)))) > 0;
+                .and(w -> w.in(FnbSettlement::getQuoteRef, quotes.keySet())
+                        .or(!numbers.isEmpty(), o -> o.in(FnbSettlement::getSettlementNo, numbers.keySet()))))) {
+            if (quotes.containsKey(row.getQuoteRef())) result.add(quotes.get(row.getQuoteRef()));
+            result.addAll(numbers.getOrDefault(row.getSettlementNo(), Set.of()));
+        }
+        return result;
     }
 
     /** 零售订单的应收：退过菜取退后的。 */
@@ -830,7 +1178,8 @@ public class DiningPostpayCheckout {
 
     private static IndustryStoreOrderPort.CreateCommand command(String entity, String store, String number,
             Postpay frozen, String memberNo, Benefit benefit) {
-        return new IndustryStoreOrderPort.CreateCommand(entity, store, frozen.actor(), "FOOD", Fulfillments.DINE_IN,
+        return new IndustryStoreOrderPort.CreateCommand(entity, store, frozen.actor(), "FOOD",
+                frozen.checkNo() == null ? Fulfillments.STORE_PICKUP : Fulfillments.DINE_IN,
                 number, number, frozen.currency(), frozen.lines(), frozen.discountMinor(), memberNo, null, benefit);
     }
 
@@ -864,7 +1213,7 @@ public class DiningPostpayCheckout {
                     promotion == null ? null : promotion.benefit(frozen.dueMinor())));
         } catch (BizException refused) {
             if (promotion != null && IndustryStoreOrderPort.REFUSALS.contains(refused.errorCode())
-                    && cancelRefused(source) && !settling)
+                    && cancelRefused(source) && !settling && frozen.checkNo() != null)
                 sql(() -> checks.reopen(source.getEntityNo(), source.getStoreNo(), frozen.checkNo(),
                         Objects.requireNonNullElse(frozen.actor(), "SYSTEM")));
             throw promotion == null ? refused : named(refused, source.getEntityNo(), source.getStoreNo(), frozen,
@@ -878,7 +1227,7 @@ public class DiningPostpayCheckout {
             locked.setCoreCashierRef(created.storeOrderNo());
             locked.setStatus("COLLECTING");
             update(locked);
-            settlementChanged(locked, frozen.checkNo(), "STARTED");
+            settlementChanged(locked, frozen, "STARTED");
             for (var part : frozen.parts()) {
                 var item = new FnbSettlementItem();
                 stamp(item, frozen.actor());
@@ -892,7 +1241,8 @@ public class DiningPostpayCheckout {
                 item.setAllocationRef(part.subOrderNo());
                 item.setDueAmount(part.dueMinor());
                 item.setCoreVersion(String.valueOf(part.sourceVersion()));
-                item.setScopeKey(QUOTE_PREFIX + frozen.checkNo() + ":" + part.batchNo());
+                item.setScopeKey(frozen.checkNo() == null ? refOf(frozen)
+                        : QUOTE_PREFIX + frozen.checkNo() + ":" + part.batchNo());
                 items.insert(item);
             }
             return locked;
@@ -907,6 +1257,11 @@ public class DiningPostpayCheckout {
     private void close(FnbSettlement settlement, Postpay frozen) {
         String entity = settlement.getEntityNo(), store = settlement.getStoreNo(), checkNo = frozen.checkNo();
         String actor = Objects.requireNonNullElse(frozen.actor(), "SYSTEM");
+        if (checkNo == null) {
+            // 外带没有桌要关，记一笔已收清，待收清单不再读它；漏记了也只是多读一次
+            if (pickups != null) sql(() -> pickups.collected(settlement, batchOf(frozen), actor));
+            return;
+        }
         if (!sql(() -> sameRoots(frozen, accepted(entity, store, checkNo)))) {
             sql(() -> checks.reopen(entity, store, checkNo, actor));
             return;
@@ -937,11 +1292,12 @@ public class DiningPostpayCheckout {
     }
 
     /** 在调用方的事务里发「结帐变了」。 */
-    private void settlementChanged(FnbSettlement row, String checkNo, String action) {
+    private void settlementChanged(FnbSettlement row, Postpay frozen, String action) {
         if (events == null) return;
+        String checkNo = frozen.checkNo(), batchNo = batchOf(frozen);
         events.publish(new DiningSettlementChanged(row.getEntityNo(), row.getStoreNo(), checkNo,
-                row.getSettlementNo(), row.getCoreCashierRef(), action),
-                new PublishOptions("FOOD_CHECK:" + checkNo, 1));
+                row.getSettlementNo(), row.getCoreCashierRef(), action, batchNo),
+                new PublishOptions(checkNo == null ? "FOOD:BATCH:" + batchNo : "FOOD_CHECK:" + checkNo, 1));
     }
 
     /** @param owned 这批里归这桌的菜；整批都归这桌时为空 */
@@ -973,39 +1329,41 @@ public class DiningPostpayCheckout {
     /** 每批对上它的零售订单；从来没有过零售订单的留空，对不清楚的拒绝。 */
     private List<Root> bound(String entity, List<FnbOrderBatch> accepted, Map<String, Set<String>> owned) {
         if (accepted.isEmpty()) return List.of();
-        var elsewhere = lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
-                .eq(FnbOrderLine::getTenantNo, "MAIN")
-                .eq(FnbOrderLine::getEntityNo, entity)
-                .in(FnbOrderLine::getBatchNo, accepted.stream().map(FnbOrderBatch::getBatchNo).toList())).stream()
-                .filter(l -> !owned.get(l.getBatchNo()).contains(l.getFoodLineNo()))
-                .map(FnbOrderLine::getBatchNo).collect(Collectors.toSet());
-        var bound = bindings.selectList(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
-                .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
-                .eq(FnbCoreOrderBinding::getEntityNo, entity)
-                .in(FnbCoreOrderBinding::getBatchNo, accepted.stream().map(FnbOrderBatch::getBatchNo).toList())
-                .eq(FnbCoreOrderBinding::getStatus, "BOUND"));
+        return bound(accepted, owned, dishes(entity, accepted), bindings(entity, accepted));
+    }
+
+    private static List<Root> bound(List<FnbOrderBatch> accepted, Map<String, Set<String>> owned,
+            List<FnbOrderLine> dishes, List<FnbCoreOrderBinding> known) {
         var result = new ArrayList<Root>();
         for (var batch : accepted) {
-            var part = elsewhere.contains(batch.getBatchNo()) ? owned.get(batch.getBatchNo()) : null;
-            var matches = bound.stream().filter(b -> batch.getBatchNo().equals(b.getBatchNo())).toList();
-            if (matches.isEmpty() && unbilled(batch)) {
+            var mine = owned.get(batch.getBatchNo());
+            var part = dishes.stream().anyMatch(l -> batch.getBatchNo().equals(l.getBatchNo())
+                    && !mine.contains(l.getFoodLineNo())) ? mine : null;
+            var all = known.stream().filter(b -> batch.getBatchNo().equals(b.getBatchNo())).toList();
+            // 先吃后付、堂食，而且从来没有过零售订单的对应关系（StoreTradingOptions）
+            if (all.isEmpty() && "DINE_IN".equals(batch.getFulfillment()) && batch.getCheckNo() != null) {
                 result.add(new Root(batch, null, part));
                 continue;
             }
+            var matches = all.stream().filter(b -> "BOUND".equals(b.getStatus())).toList();
             if (matches.size() != 1) throw conflict();
             result.add(new Root(batch, matches.getFirst(), part));
         }
         return result;
     }
 
-    /** 这桌已受理的后付批次与冻结时读到的一样（没有冻结后才受理的新批次） */
-    /** 先吃后付、堂食，而且从来没有过零售订单的对应关系（StoreTradingOptions）。 */
-    private boolean unbilled(FnbOrderBatch batch) {
-        return "DINE_IN".equals(batch.getFulfillment()) && batch.getCheckNo() != null
-                && bindings.selectCount(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
-                        .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
-                        .eq(FnbCoreOrderBinding::getEntityNo, batch.getEntityNo())
-                        .eq(FnbCoreOrderBinding::getBatchNo, batch.getBatchNo())) == 0;
+    private List<FnbOrderLine> dishes(String entity, Collection<FnbOrderBatch> rows) {
+        return lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                .eq(FnbOrderLine::getTenantNo, "MAIN")
+                .eq(FnbOrderLine::getEntityNo, entity)
+                .in(FnbOrderLine::getBatchNo, rows.stream().map(FnbOrderBatch::getBatchNo).toList()));
+    }
+
+    private List<FnbCoreOrderBinding> bindings(String entity, Collection<FnbOrderBatch> rows) {
+        return bindings.selectList(Wrappers.<FnbCoreOrderBinding>lambdaQuery()
+                .eq(FnbCoreOrderBinding::getTenantNo, "MAIN")
+                .eq(FnbCoreOrderBinding::getEntityNo, entity)
+                .in(FnbCoreOrderBinding::getBatchNo, rows.stream().map(FnbOrderBatch::getBatchNo).toList()));
     }
 
     private record Unbilled(String currency, List<Dish> lines) { }
@@ -1038,25 +1396,27 @@ public class DiningPostpayCheckout {
         if (source.getRequestSnapshot() == null || !owns(source)) throw conflict();
         var frozen = json.readValue(source.getRequestSnapshot(), Postpay.class);
         if (frozen.schema() != 2 || !"POSTPAY".equals(frozen.kind())
-                || !source.getQuoteRef().equals(QUOTE_PREFIX + frozen.checkNo())
+                || !source.getQuoteRef().equals(refOf(frozen))
                 || !Objects.equals(source.getScopeHash(), PricingSnapshotHash.of(frozen))) throw conflict();
         return frozen;
     }
 
     private DiningSettlementVO view(FnbSettlement source, Postpay frozen) {
         String order = source.getCoreCashierRef();
-        return new DiningSettlementVO(source.getSettlementNo(), source.getStoreNo(), null, frozen.checkNo(), order,
+        return new DiningSettlementVO(source.getSettlementNo(), source.getStoreNo(), batchOf(frozen),
+                frozen.checkNo(), order,
                 order, source.getStatus(), source.getCurrency(), source.getDueAmount(), source.getScopeHash(),
                 source.getScopeHash(), source.getVersion(), null, null, null, false, order, null,
                 frozen.promotion() == null ? null : frozen.promotion().discounts());
     }
 
-    private FnbSettlement activeCheckout(String entity, String store, String checkNo) {
+    /** @param ref 前缀加帐单号或批次号 */
+    private FnbSettlement activeCheckout(String entity, String store, String ref) {
         return settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
                 .eq(FnbSettlement::getTenantNo, "MAIN")
                 .eq(FnbSettlement::getEntityNo, entity)
                 .eq(FnbSettlement::getStoreNo, store)
-                .eq(FnbSettlement::getQuoteRef, QUOTE_PREFIX + checkNo)
+                .eq(FnbSettlement::getQuoteRef, ref)
                 .in(FnbSettlement::getStatus, "FROZEN", "COLLECTING"));
     }
 

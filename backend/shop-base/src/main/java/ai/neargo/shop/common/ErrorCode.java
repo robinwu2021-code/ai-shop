@@ -1653,6 +1653,8 @@ public enum ErrorCode {
     FOOD_ORDER_NOT_PLACED(80134, "err.food.order_not_placed"),
     /** 送厨没成：报价过期，没有下单。重新报价就能再送 */
     FOOD_QUOTE_EXPIRED(80135, "err.food.quote_expired"),
+    /** 后付外带没收清不能交餐。不复用 CONFLICT：下一步是去收款，或由有售后权限的人放行 */
+    FOOD_PICKUP_UNPAID(80136, "err.food.pickup_unpaid"),
 
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**

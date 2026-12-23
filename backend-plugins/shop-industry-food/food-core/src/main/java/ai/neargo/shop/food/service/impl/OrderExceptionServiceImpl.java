@@ -13,6 +13,7 @@ import static ai.neargo.shop.food.dto.OrderExceptionContracts.RETURN;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.SEND_KITCHEN;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.SHORTAGE_UNREFUNDED;
 
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -107,7 +108,7 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         return recorded;
     }
 
-    /** 一张门店订单的菜在哪里：先付的是一个批次，后付的是整张预点单。 */
+    /** 一张门店订单的菜在哪里：先付的、按批次结帐的外带是一个批次，后付的是整张预点单。 */
     private record Place(FnbOrderBatch batch, String checkNo, List<String> batchNos) { }
 
     /** 不是餐饮记得的单、或没成的单，回空。 */
@@ -126,6 +127,12 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         if (items.isEmpty()) {
             LOG.warn("FOOD refund belongs to no known order: {}", storeOrderNo);
             return null;
+        }
+        // 店员后付外带按批次结的帐：没有预点单，当成那一批
+        if (items.getFirst().getCheckNo() == null) {
+            var batch = batch(entity, store, items.getFirst().getScopeKey()
+                    .substring(DiningPostpayCheckout.BATCH_PREFIX.length()));
+            return batch == null ? null : new Place(batch, null, List.of(batch.getBatchNo()));
         }
         // 拆菜、移批进来的批次，退菜记的是它原来的预点单，所以批次也要找
         return new Place(null, items.getFirst().getCheckNo(), items.stream().map(FnbSettlementItem::getScopeKey)
@@ -273,7 +280,8 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         return settlementItems.selectList(Wrappers.<FnbSettlementItem>lambdaQuery()
                         .eq(FnbSettlementItem::getEntityNo, entity)
                         .eq(FnbSettlementItem::getSettlementNo, settlement.getSettlementNo())).stream()
-                .filter(item -> item.getCheckNo() != null).toList();
+                .filter(item -> item.getCheckNo() != null || item.getScopeKey() != null
+                        && item.getScopeKey().startsWith(DiningPostpayCheckout.BATCH_PREFIX)).toList();
     }
 
     @Override
