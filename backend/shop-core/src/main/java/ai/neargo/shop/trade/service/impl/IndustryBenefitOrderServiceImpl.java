@@ -147,7 +147,8 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
             if (line.skuNo() != null && (sku != null || policy.storePrice())
                     && !StoreOrderServiceImpl.sellsHere(scope, sku)) throw BizException.of(ErrorCode.NOT_FOUND);
             cart.add(new OrderBenefitPort.Line(sku == null ? "" : sku.goodsNo(), sku == null ? null : sku.categoryNo(),
-                    line.quantity(), line.amountMinor(), policy.storePrice() && atListPrice(line, sku)));
+                    line.quantity(), line.amountMinor(), policy.storePrice() && atListPrice(line, sku), false,
+                    StoreOrderIndustryPolicy.fee(order.source().caller(), line.kind())));
         }
         String userNo = order.memberNo() == null ? order.source().buyerUserNo()
                 : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), order.memberNo());
@@ -198,12 +199,17 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
         };
     }
 
-    /** 店员改价，或行业自己的整单优惠（餐饮批次优惠、退菜差额）：排在活动和券之后，超过剩余金额就拒绝，不替它截断 */
+    /**
+     * 店员改价，或行业自己的整单优惠（餐饮批次优惠、退菜差额）：排在活动和券之后，超过剩余金额就拒绝，不替它截断。
+     * 店员改价只减商品，不减费用；行业自己的那一笔已经算好，可能含整桌的零头，只要不超过整单就收。
+     */
     private static List<DiscountView> manual(List<AdjustmentCmd> adjustments, Manual manual, long base, long step) {
         if (manual != null) {
             if (!adjustments.isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
-            return List.of(StoreOrderBenefitPricing.reprice(manual.kind(), manual.amountMinor(),
-                    manual.payableRateBp(), manual.reason(), base, step));
+            var off = StoreOrderBenefitPricing.reprice(manual.kind(), manual.amountMinor(), manual.payableRateBp(),
+                    manual.reason(), base, step);
+            if (off.amountMinor() > base) throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
+            return List.of(off);
         }
         return adjustments.stream().map(a -> new DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, a.name(),
                 Math.negateExact(a.amountMinor()))).toList();

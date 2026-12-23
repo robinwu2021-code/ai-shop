@@ -4,6 +4,7 @@ import ai.neargo.shop.common.ProportionalShares;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,26 @@ public final class LineShares {
     /** 见 {@link ProportionalShares#allocate(long, long[], long)} */
     public static long[] allocate(long total, long[] amounts, long step) {
         return ProportionalShares.allocate(total, amounts, step);
+    }
+
+    /**
+     * 费用行不打折：先收足，剩下的才摊给别的行。整单收的比费用还少时，全在费用行上。
+     *
+     * @param fees 哪几行是费用
+     */
+    public static long[] allocate(long total, long[] amounts, boolean[] fees, long step) {
+        long[] fee = new long[amounts.length];
+        long[] goods = amounts.clone();
+        for (int i = 0; i < fees.length; i++) {
+            if (!fees[i]) continue;
+            fee[i] = amounts[i];
+            goods[i] = 0;
+        }
+        long kept = Math.min(total, Arrays.stream(fee).sum());
+        long[] out = allocate(kept, fee, step);
+        long[] rest = allocate(total - kept, goods, step);
+        for (int i = 0; i < out.length; i++) out[i] += rest[i];
+        return out;
     }
 
     /** 子单商品实付（实付 − 运费），不小于 0 */

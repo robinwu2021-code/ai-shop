@@ -1,6 +1,6 @@
 # TDD-餐饮结帐的整单折扣、抹零、会员与券（B5.1、B5.2）
 
-状态：规则已定（2026-12-23，用户「全部照建議」），后端已写。未做：券不减服务费（等零售 X20）、先付单用优惠（开业后，C5.2）、Pocket 页面
+状态：规则已定（2026-12-23，用户「全部照建議」），后端已写。零售的「服务费不打折」（X20）2026-12-24 已写。未做：先付单用优惠（开业后，C5.2）、Pocket 页面
 档位：1（结帐请求加字段、加一个试算端点；库表、权限码、错误码不变）
 关联：餐饮任务清单 B5.1、B5.2、C5.2；[TDD-行业结账用活动和券](TDD-行业结账用活动和券.md)；[TDD-零售柜台服务端算价](TDD-零售柜台服务端算价.md)；[TDD-餐饮拆菜移批后的结帐](TDD-餐饮拆菜移批后的结帐.md)
 创建：2026-12-23 · 基线 `8c0febd8f7`
@@ -94,7 +94,7 @@
 ### 算价与快照
 
 - 整桌的试算与结帐都走 `DiningPostpayCheckout#priced`，只有这一段；后付外带的试算与结帐都走 `#pricedBatch`。会员、活动、券与人工折扣两边同一段（`#promoted`）。
-- 结帐单快照的 `dueMinor` 是折后应收，`feeMinor` 是服务费等费用，分开存；没有费用时不带 `feeMinor`，旧快照也没有。用券时费用会一起被打折（§1 第 4 条），`feeMinor` 记的是折前的数。
+- 结帐单快照的 `dueMinor` 是折后应收，`feeMinor` 是服务费等费用，分开存；没有费用时不带 `feeMinor`，旧快照也没有。费用不打折（§1 第 4 条），`feeMinor` 就是实收的数。
 - 收款中的整桌帐单读快照的菜钱与费用，应收读门店订单，不重算合计。
 - 付款后退菜本来就按快照的行对应门店订单的行，退实付；日结本来就读结帐时写下的各批应收，按比例分门店订单实收。两处这次都没改。日结不单列服务费，要列时读 `feeMinor`。
 
@@ -125,7 +125,7 @@
 
 - 交易库、`shop-core`、`../inventory` 不改；「后付不建零售订单」开关不动。
 - 零售报表把人工折扣、批次优惠、取整零头都记成「整单优惠」，分不出人工打了多少。餐饮自己的快照与动作日志分得出。
-- 零售把整单优惠按比例摊到每一行，服务费那行也摊到一份。总额对，但收服务费的桌打过折再退菜会多退。实测：两道菜各 40 元、服务费 30 元，打八折收 94 元，退一道退了 34 元，应该退 32 元。只用活动时没有这个问题。要零售让服务费行不参加摊分（X20，同券那一件）。
+- 单列的服务费行不参加券和整单优惠的摊分（零售 X20，2026-12-24 已写）：两道菜各 40 元、服务费 30 元，打八折收 94 元，退一道退 32 元。
 - 放台后的帐单（`serviceState=RELEASED`，`status` 仍是 `OPEN`）照样用这几个接口，活动按收款当时算。帐单列表的 `owedMinor` 与日结的未收金额是优惠前的，会比试算的 `dueMinor` 大。
 - 试算不回活动没用上的原因和还差多少：`IndustryStoreOrderPort.Quote` 只有用上的优惠；零售内部也只记「与别的活动不同用」，门槛没到的直接跳过、不留原因。
 - 现在的附加费（`shop.food.fees.enabled`，缺省关，没有环境打开）由零售摊进每道菜的金额，餐饮分不出来：折扣会连服务费一起打，退菜也会退掉一份服务费。改成整桌结帐时算、单列一行（C 方案 §3.5，等零售只读接口）就没有了，在那之前不要打开这个开关。
@@ -145,7 +145,7 @@
 | 服务费与折后应收分开存；收款中的帐单读快照 | `DiningPostpayCheckoutTest#theFeeIsFrozenApartFromTheDiscountedDue` | 已写，通过 |
 | 试算的权限与结帐一致 | `FoodRolePermissionTest`、`BizEndpointPermTest` | 已写，通过 |
 | 拆两桌各自打折，互不影响 | `DiningPostpayCheckoutTest#aDiscountStaysOnTheTableThatGotIt` | 已写，通过 |
-| 单列服务费的桌，活动、人工折扣后收款再退一道：退款、服务费、快照。人工折扣那条记的是零售现在多退的数，X20 改好后要跟着改 | `FoodMenuPricePostpayNativeIT#anActivityLeavesTheTableFeeWholeWhenADishIsReturned`、`#aManualDiscountRefundsSlightlyTooMuchUntilRetailKeepsTheFeeOut` | 已写，真 MySQL 通过；服务费是测试直接加到应收上的 |
+| 单列服务费的桌，活动、人工折扣后收款再退一道：退款、服务费、快照。| `FoodMenuPricePostpayNativeIT#anActivityLeavesTheTableFeeWholeWhenADishIsReturned`、`#aManualDiscountLeavesTheTableFeeWholeWhenADishIsReturned` | 已写，真 MySQL 通过；服务费是测试直接加到应收上的 |
 | 放台、关帐之后才补收：自动带出收款当时的活动，照放台前的数收会被拒；日结补收与零售实收都是活动后的数 | `FoodMenuPricePostpayNativeIT#aReleasedTablePaysWithTheActivityRunningWhenItPays` | 已写，真 MySQL 通过 |
 | 旧附加费混在菜钱里（已知的错） | `FoodMenuPricePostpayNativeIT#theOldPerBatchFeeIsHiddenInsideTheDishes` | 已写，C 方案 §3.5 做完后要改 |
 | 店长用 PIN 真签授权单；过期、别家门店、用过的都拒绝，拒绝后桌还开着、不留结帐单 | `FoodMenuPricePostpayNativeIT#onlyAFreshGrantFromThisStoreCanDiscount` | 已写，真 MySQL 通过 |

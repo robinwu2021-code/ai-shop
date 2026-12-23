@@ -24,6 +24,13 @@ record BenefitCart(List<OrderBenefitPort.Line> items) {
         return items.stream().mapToLong(OrderBenefitPort.Line::amountMinor).toArray();
     }
 
+    /** 券减在哪些行上：费用行不打折，记 0 */
+    long[] couponable(long[] left) {
+        long[] out = left.clone();
+        for (int i = 0; i < out.length; i++) if (items.get(i).fee()) out[i] = 0;
+        return out;
+    }
+
     /** 给活动看的行；{@code taken} 里已经减过的行整行让出（件数 0） */
     List<OrderActivityService.Line> lines(long[] taken) {
         return only(i -> taken[i] <= 0);

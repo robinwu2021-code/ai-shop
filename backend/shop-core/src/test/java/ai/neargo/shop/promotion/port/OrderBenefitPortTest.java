@@ -69,6 +69,24 @@ class OrderBenefitPortTest {
         doAnswer(a -> trace.add("占券" + a.getArgument(1))).when(coupons).markUsed(any(), any(), any(), any());
     }
 
+    @Test
+    @DisplayName("费用行不进券的基数，也不摊券；试算与占用每行相同")
+    void theFeeTakesNoPartInTheCoupon() {
+        when(coupons.allocate(any(), eq("CP"), anyList())).thenAnswer(a -> {
+            long base = a.<List<CouponPort.MerchantAmount>>getArgument(2).getFirst().goodsAmount();
+            return new CouponPort.Allocation(base / 10, true,
+                    List.of(new CouponPort.MerchantDiscount("E1", base / 10, "S1")), "九折");
+        });
+        var cart = new Cart("MAIN", "E1", "S1", "USER-1", "TWD", List.of(new Line("G1", "C1", 1, 4000),
+                new Line("G2", "C1", 1, 4000), new Line("", null, 1, 3000, false, false, true)));
+
+        var coupon = port.evaluate(cart, new Choice(ActivityMode.NONE, null, "CP")).applied().getFirst();
+        assertThat(coupon.amountMinor()).isEqualTo(800);
+        assertThat(coupon.lineMinor()).containsExactly(400L, 400L, 0L);
+        assertThat(port.occupy("OS-1", cart, List.of(Pick.coupon("CP", 800))).getFirst().lineMinor())
+                .isEqualTo(coupon.lineMinor());
+    }
+
     /** Z-ITEM 只认 G1；其余按各行金额 */
     private static long[] weights(String no, List<OrderActivityService.Line> lines) {
         return lines.stream().mapToLong(l -> "Z-ITEM".equals(no) && !"G1".equals(l.goodsNo()) ? 0
