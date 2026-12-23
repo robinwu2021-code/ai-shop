@@ -611,7 +611,7 @@ class ServiceAftersaleIT extends StoreSaleFixture {
     }
 
     /** 与 {@code LightApprovalPortImpl} 同规则：同一对象幂等，只批待批的，不能自己批。 */
-    private static final class Approvals implements LightApprovalPort {
+    static final class Approvals implements LightApprovalPort {
         private final Map<String, Approval> rows = new LinkedHashMap<>();
 
         @Override

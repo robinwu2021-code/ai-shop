@@ -55,7 +55,7 @@ class WorkOrderBillServiceImplTest {
         return new WorkOrderBillServiceImpl(
                 new AppointmentPersistence(null, null, null, null, JsonMapper.builder().build(), null, null),
                 null, null, null, null, submissionWrites, bindingWrites,
-                mock(PlatformTransactionManager.class), Clock.systemUTC(), provider, guardWrites, null);
+                mock(PlatformTransactionManager.class), Clock.systemUTC(), provider, guardWrites, null, null);
     }
 
     private static BtyServiceSubmission sale(String action, String storeOrderNo, String tradeState) {

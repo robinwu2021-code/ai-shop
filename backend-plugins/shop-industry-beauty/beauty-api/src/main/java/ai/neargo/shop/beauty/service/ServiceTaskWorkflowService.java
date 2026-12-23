@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.service;
 import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
 import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.OffsetDateTime;
 import java.util.List;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
@@ -29,7 +30,8 @@ public interface ServiceTaskWorkflowService {
     record MyTask(String workOrderNo, String taskNo, String status, long taskRevision,
             String activeStepNo, boolean canComplete, String personnelNo, OffsetDateTime expectedEndAt,
             boolean overrun, TaskHandover handover, String serviceName, OffsetDateTime plannedStartAt,
-            OffsetDateTime plannedEndAt, String customerName) {}
+            OffsetDateTime plannedEndAt, String customerName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String aftersaleNo) {}
 
     /** @param fromName 谁转的；已不在本店任职时为空 */
     record TaskHandover(String fromName, String reason, OffsetDateTime at) {}

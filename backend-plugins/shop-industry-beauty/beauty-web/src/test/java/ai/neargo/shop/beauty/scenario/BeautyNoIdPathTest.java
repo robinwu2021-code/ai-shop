@@ -1,8 +1,12 @@
 package ai.neargo.shop.beauty.scenario;
 
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
+import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
+import ai.neargo.shop.beauty.dto.ResolveReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.StaffBriefVO;
+import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
+import ai.neargo.shop.beauty.api.biz.BizReceptionController;
 import ai.neargo.shop.beauty.api.biz.BizStaffController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -110,6 +114,7 @@ class BeautyNoIdPathTest {
     private final StaffDirectoryService staffDirectory = mock(StaffDirectoryService.class);
     private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
+    private final ReceptionService receptions = mock(ReceptionService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -133,6 +138,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("dayOverviews", dayOverviews);
         beans.registerSingleton("histories", histories);
         beans.registerSingleton("staffDirectory", staffDirectory);
+        beans.registerSingleton("receptions", receptions);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -147,6 +153,7 @@ class BeautyNoIdPathTest {
                                 stores),
                         new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class),
                                 beans.getBeanProvider(DayOverviewService.class), stores),
+                        new BizReceptionController(beans.getBeanProvider(ReceptionService.class), stores),
                         new BizStaffController(beans.getBeanProvider(StaffDirectoryService.class), stores),
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
@@ -385,16 +392,62 @@ class BeautyNoIdPathTest {
 
     /** 技师简表：只看当前门店；没有电话之类的字段。 */
     @Test void staff_list_is_scoped_to_the_current_store() throws Exception {
-        when(staffDirectory.list("E", "S", "U")).thenReturn(List.of(new StaffBriefVO("P1", "Amy",
+        when(staffDirectory.list("E", "S", "U", false)).thenReturn(List.of(new StaffBriefVO("P1", "Amy",
                 List.of(new StaffBriefVO.Skill("G1", null)), true)));
         perform(get("/biz/x/beauty/staff/list")).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].personnelNo").value("P1")).andExpect(jsonPath("$[0].name").value("Amy"))
                 .andExpect(jsonPath("$[0].services[0].goodsNo").value("G1"))
-                .andExpect(jsonPath("$[0].onDuty").value(true)).andExpect(jsonPath("$[0].length()").value(4));
+                .andExpect(jsonPath("$[0].onDuty").value(true)).andExpect(jsonPath("$[0].schedulable").value(true)).andExpect(jsonPath("$[0].length()").value(5));
+        perform(get("/biz/x/beauty/staff/list").param("includeUnschedulable", "true")).andExpect(status().isOk());
         perform(get("/biz/x/beauty/staff/list").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
-        verify(staffDirectory).list("E", "S", "U");
+        verify(staffDirectory).list("E", "S", "U", false);
+        verify(staffDirectory).list("E", "S", "U", true);
         verifyNoMoreInteractions(staffDirectory);
+    }
+
+    /** 接待异常：默认只列没了结的；了结选「其他」要写备注。 */
+    @Test void reception_exceptions_are_listed_and_resolved() throws Exception {
+        perform(get("/biz/x/beauty/reception-exception/list")).andExpect(status().isOk());
+        verify(receptions).listReceptionExceptions("E", "S", "U", true, null);
+        perform(get("/biz/x/beauty/reception-exception/list").param("open", "false").param("appointmentNo", "BA1"))
+                .andExpect(status().isOk());
+        verify(receptions).listReceptionExceptions("E", "S", "U", false, "BA1");
+        perform(json("/biz/x/beauty/reception-exception/resolve", "{\"requestNo\":\"R1\",\"resolution\":\"KEPT\"}"))
+                .andExpect(status().isOk());
+        verify(receptions).resolveReceptionException("E", "S", "U",
+                new ResolveReceptionExceptionReq("R1", "KEPT", null));
+        for (String body : List.of("{\"requestNo\":\"R1\",\"resolution\":\"OTHER\"}",
+                "{\"requestNo\":\"R1\",\"resolution\":\"DONE\"}", "{\"resolution\":\"KEPT\"}")) {
+            perform(json("/biz/x/beauty/reception-exception/resolve", body))
+                    .andExpect(jsonPath("$.code").value(10400));
+        }
+        verifyNoMoreInteractions(receptions);
+    }
+
+    /** 换机器接着结账：按服务单查，按送审号续。 */
+    @Test void active_checkouts_are_listed_and_resumed() throws Exception {
+        perform(get("/biz/x/beauty/service-submission/list").param("workOrderNo", "WO1")).andExpect(status().isOk());
+        verify(submissions).listActive("E", "S", "U", "WO1");
+        perform(json("/biz/x/beauty/service-submission/resume", "{\"submissionNo\":\"SUB\"}"))
+                .andExpect(status().isOk());
+        verify(submissions).resume("E", "S", "U", "SUB");
+        perform(get("/biz/x/beauty/service-submission/list")).andExpect(jsonPath("$.code").value(10400));
+        perform(json("/biz/x/beauty/service-submission/resume", "{}")).andExpect(jsonPath("$.code").value(10400));
+        verifyNoMoreInteractions(submissions);
+    }
+
+    /** 补登记顾客：会员号与散客登记号恰好给一个。 */
+    @Test void appointment_customer_takes_exactly_one_reference() throws Exception {
+        perform(json("/biz/x/beauty/appointment/customer/update",
+                "{\"appointmentNo\":\"BA1\",\"expectedRevision\":2,\"memberNo\":\"M1\"}")).andExpect(status().isOk());
+        verify(appointments).registerCustomer("E", "S", "U", new RegisterAppointmentCustomerReq("BA1", 2L, "M1", null));
+        for (String who : List.of("", ",\"memberNo\":\"M1\",\"guestNo\":\"G1\"")) {
+            perform(json("/biz/x/beauty/appointment/customer/update",
+                    "{\"appointmentNo\":\"BA1\",\"expectedRevision\":2" + who + "}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        }
+        verifyNoMoreInteractions(appointments);
     }
 
     /** 预约清单：不给排序照旧，给了才正序，写错的 400。 */

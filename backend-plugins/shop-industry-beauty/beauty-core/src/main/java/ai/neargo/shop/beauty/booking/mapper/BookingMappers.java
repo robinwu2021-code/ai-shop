@@ -68,6 +68,18 @@ public final class BookingMappers {
         List<RsvResource> selectAllOfStore(@Param("tenant") String tenant, @Param("entity") String entity,
                 @Param("store") String store);
 
+        /** 从 {@code from} 起在本店占过时段的技师的人员号，含现在停用的；放掉的占用也算，单据上还看得到。 */
+        @Select("""
+                SELECT DISTINCT r.personnel_no FROM rsv_resource r
+                JOIN rsv_booking_unit u ON u.tenant_no=r.tenant_no AND u.entity_no=r.entity_no
+                  AND u.resource_no=r.resource_no AND u.deleted=0
+                WHERE r.tenant_no=#{tenant} AND r.entity_no=#{entity} AND r.deleted=0
+                  AND r.resource_type='${@ai.neargo.shop.beauty.booking.BeautyBooking$Type@STAFF}'
+                  AND u.store_no=#{store} AND u.start_at>=#{from}
+                """)
+        List<String> selectBookedPersonnel(@Param("tenant") String tenant, @Param("entity") String entity,
+                @Param("store") String store, @Param("from") java.time.LocalDateTime from);
+
         /** 资源根锁：调用方按编号排序逐个调用；在用与否由引擎判断（新占用要 ACTIVE 且无未结束占用）。 */
         @Select("""
                 SELECT * FROM rsv_resource
