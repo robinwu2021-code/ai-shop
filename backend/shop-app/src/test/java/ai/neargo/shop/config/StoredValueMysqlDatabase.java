@@ -15,22 +15,33 @@ import ai.neargo.shop.storedvalue.mapper.StoredValueMappers.RechargeMapper;
 import ai.neargo.shop.storedvalue.mapper.StoredValueMappers.UsageMapper;
 import ai.neargo.shop.storedvalue.mapper.StoredValueMappers.UseIntentMapper;
 import ai.neargo.shop.storedvalue.mapper.StoredValueMappers.VoucherMapper;
+import ai.neargo.shop.storedvalue.service.StoredValueCurrency;
 import ai.neargo.shop.storedvalue.service.StoredValueCustomers;
 import ai.neargo.shop.storedvalue.service.StoredValueLedger;
+import ai.neargo.shop.storedvalue.service.StoredValuePaymentService;
 import ai.neargo.shop.storedvalue.service.StoredValuePlanService;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.CreateCmd;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.ReceiveCmd;
 import ai.neargo.shop.storedvalue.service.StoredValueSettings;
+import ai.neargo.shop.storedvalue.service.impl.StoredValuePaymentServiceImpl;
 import ai.neargo.shop.storedvalue.service.impl.StoredValueRechargeServiceImpl;
 import ai.neargo.shop.spi.trade.StoredValueTenderPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.spi.user.PersonPort;
+import ai.neargo.shop.spi.user.PersonPort.PersonView;
+import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.mapper.StoredValueTenderMapper;
+import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.port.StoredValueTenderPortImpl;
+import ai.neargo.shop.trade.service.CollectionAttempts;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreOrderSplitService;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -83,6 +94,8 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
                 mapper(VoucherMapper.class), mapper(EntryMapper.class));
         tender = new StoredValueTenderPortImpl(session(tradeDs, StoredValueTenderMapper.class)
                 .getMapper(StoredValueTenderMapper.class), mock(StoreOwnershipWritePort.class),
+                mock(TerminalPaymentMapper.class), mock(SubOrderMapper.class), mock(StoreOrderSettlementService.class),
+                mock(CollectionAttempts.class), mock(StoreOrderSplitService.class),
                 new DataSourceTransactionManager(tradeDs));
     }
 
@@ -103,6 +116,18 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
         return new StoredValueRechargeServiceImpl(mapper(RechargeMapper.class), mapper(LotMapper.class), plans,
                 customers, ledger, port, mock(MerchantQueryPort.class), new StoredValueSettings(true, true, 5, ""),
                 memberTx);
+    }
+
+    /** 门店订单那一侧由 {@code port} 决定；登录用户号就是人档号 */
+    public StoredValuePaymentService payments(StoredValueTenderPort port) {
+        var people = mock(PersonPort.class);
+        Mockito.when(people.findByUser(any())).thenAnswer(a -> Optional.of(new PersonView(a.getArgument(0), "8000",
+                a.getArgument(0), "138****8000")));
+        var currencies = mock(StoredValueCurrency.class);
+        Mockito.when(currencies.of(any())).thenReturn(new StoredValueCurrency.Money("TWD", 2));
+        return new StoredValuePaymentServiceImpl(mapper(UseIntentMapper.class), mapper(HoldAllocationMapper.class),
+                mapper(UsageMapper.class), mapper(AccountMapper.class), ledger, customers, currencies, port, people,
+                mock(MerchantQueryPort.class), new StoredValueSettings(true, true, 5, ""), memberTx);
     }
 
     /** 给这个人建一张待收款的充值单 */

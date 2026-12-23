@@ -18,7 +18,7 @@ import lombok.Setter;
 @TableName("ord_terminal_payment")
 public class OrdTerminalPayment extends BaseEntity {
 
-    /** 收款尝试号（终端 TPA…；收款码、付款链接 SOC…，ADR-071）；即发给 near-pay 的 outOrderNo */
+    /** 收款尝试号（终端 TPA…；收款码、付款链接 SOC…，ADR-071；储值付款 SVT…）；除储值付款外即发给 near-pay 的 outOrderNo */
     private String attemptNo;
 
     /** 商家主体编号 */
@@ -36,7 +36,7 @@ public class OrdTerminalPayment extends BaseEntity {
     /** near-pay 终端号（宽度同 acq_pay_order.terminal_no）；收款码、付款链接为空（ADR-071） */
     private String terminalNo;
 
-    /** 收款入口：TERMINAL_READER 刷卡或店员扫码 / TERMINAL_WALLET_QR 终端钱包码 / COLLECT_QR 收款码 / COLLECT_LINK 付款链接 / COLLECT_STANDEE 立牌（ADR-071） */
+    /** 收款入口：TERMINAL_READER 刷卡或店员扫码 / TERMINAL_WALLET_QR 终端钱包码 / COLLECT_QR 收款码 / COLLECT_LINK 付款链接 / COLLECT_STANDEE 立牌（ADR-071）/ STORED_VALUE 储值余额（等顾客本人确认） */
     private String entry;
 
     /** 出示形式：QR 收款码 / LINK 付款链接 / STANDEE 立牌；终端读取型为空（ADR-071） */

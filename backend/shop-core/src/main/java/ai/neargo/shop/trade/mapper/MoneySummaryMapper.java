@@ -27,7 +27,8 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
      * 收款码、刷卡旧行没写 {@code received_at}，用建行时间。储值充值单独一种方式 {@code SV_RECHARGE}：是预收，不属于订单。
      */
     @Select("<script>SELECT o.order_channel, o.order_kind, CASE WHEN p.biz_type='SV_RECHARGE' THEN 'SV_RECHARGE'"
-            + " ELSE COALESCE(p.method, CASE p.source WHEN 'ONLINE' THEN 'ONLINE' ELSE 'OTHER' END) END AS method, p.currency, SUM(CASE WHEN p.amount_minor &gt; 0 THEN 1 ELSE 0 END) AS collected_count,"
+            + " ELSE COALESCE(p.method, CASE p.source WHEN 'ONLINE' THEN 'ONLINE' ELSE 'OTHER' END) END AS method,"
+            + " p.currency, SUM(CASE WHEN p.amount_minor &gt; 0 THEN 1 ELSE 0 END) AS collected_count,"
             + " SUM(CASE WHEN p.amount_minor &gt; 0 THEN p.amount_minor ELSE 0 END) AS collected_minor,"
             + " SUM(CASE WHEN p.amount_minor &lt; 0 AND NOT (p.purpose='REFUND' AND COALESCE(p.note,'')='RETURN')"
             + " THEN -p.amount_minor ELSE 0 END) AS refunded_minor,"

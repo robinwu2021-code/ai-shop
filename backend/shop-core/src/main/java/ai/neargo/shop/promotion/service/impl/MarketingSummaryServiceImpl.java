@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.promotion.dto.PeriodVOs.PeriodVO;
+import ai.neargo.shop.promotion.entity.EntTemplate;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
@@ -62,6 +63,9 @@ public class MarketingSummaryServiceImpl implements MarketingSummaryService {
                         .select(EntUsage::getAmountMinor, EntUsage::getSourceOrderNo)
                         .eq(EntUsage::getTenantNo, "MAIN")
                         .eq(EntUsage::getEntityNo, entityNo)
+                        // 用余额付款也记使用记录，但不是优惠
+                        .and(q -> q.isNull(EntUsage::getAssetKind).or()
+                                .ne(EntUsage::getAssetKind, EntTemplate.STORED_VALUE))
                         .eq(EntUsage::getUsageType, EntUsage.USE)
                         .eq(EntUsage::getStatus, EntUsage.COMMITTED)
                         .ge(EntUsage::getOccurredAt, LocalDateTime.ofInstant(Instant.ofEpochMilli(monthStart), ZoneOffset.UTC))));

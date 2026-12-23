@@ -6,6 +6,7 @@ import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponUsageVO;
 import ai.neargo.shop.promotion.entity.EntInstance;
+import ai.neargo.shop.promotion.entity.EntTemplate;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.mapper.EntInstanceMapper;
 import ai.neargo.shop.promotion.mapper.EntUsageMapper;
@@ -52,6 +53,9 @@ public class CouponUsageServiceImpl implements CouponUsageService {
             Page<EntUsage> found = usages.selectPage(Page.of(page, size), Wrappers.<EntUsage>lambdaQuery()
                     .eq(EntUsage::getTenantNo, TENANT)
                     .eq(EntUsage::getEntityNo, entityNo)
+                    // 用余额付款也记使用记录，但不是优惠
+                    .and(q -> q.isNull(EntUsage::getAssetKind).or()
+                            .ne(EntUsage::getAssetKind, EntTemplate.STORED_VALUE))
                     // 退回另记的那一行不单列：原行上有退回时刻
                     .eq(EntUsage::getUsageType, EntUsage.USE)
                     .eq(EntUsage::getPromoType, EntUsage.ENTITLEMENT)

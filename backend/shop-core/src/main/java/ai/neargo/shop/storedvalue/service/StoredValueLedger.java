@@ -166,6 +166,13 @@ public class StoredValueLedger {
                 .eq(SvVoucher::getTenantNo, TENANT).eq(SvVoucher::getBizType, bizType).eq(SvVoucher::getBizNo, bizNo)));
     }
 
+    /** 冲掉 {@code originVoucherNo} 的那一张 */
+    public Optional<SvVoucher> reversalOf(String bizType, String originVoucherNo) {
+        return Optional.ofNullable(vouchers.selectOne(Wrappers.<SvVoucher>lambdaQuery()
+                .eq(SvVoucher::getTenantNo, TENANT).eq(SvVoucher::getBizType, bizType)
+                .eq(SvVoucher::getOriginVoucherNo, originVoucherNo)));
+    }
+
     public List<SvEntry> entries(String voucherNo) {
         return entries.selectList(Wrappers.<SvEntry>lambdaQuery().eq(SvEntry::getTenantNo, TENANT)
                 .eq(SvEntry::getVoucherNo, voucherNo).orderByAsc(SvEntry::getId));

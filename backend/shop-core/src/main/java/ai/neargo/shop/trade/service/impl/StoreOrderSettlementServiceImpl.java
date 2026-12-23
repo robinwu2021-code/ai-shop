@@ -14,6 +14,7 @@ import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOfflineRecord;
@@ -246,7 +247,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             row.setCurrency(c.currency());
             row.setPaidMinor(c.paidMinor());
             row.setPayChannel(c.payChannel());
-            row.setMethod(ai.neargo.shop.spi.pay.PaymentMethods.known(c.paymentMethod()) ? c.paymentMethod() : null);
+            row.setMethod(PaymentMethods.known(c.paymentMethod()) ? c.paymentMethod() : null);
             row.setPayEntry(c.payEntry());
             String recordNo = BizKey.next(BizKey.OFFLINE_RECORD);
             try {
@@ -759,6 +760,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             return ((r.getCardBrand() == null ? "CARD" : r.getCardBrand()) + " "
                     + (r.getCardMasked() == null ? "" : r.getCardMasked())).trim();
         }
+        if (PaymentMethods.STORED_VALUE.equals(r.getPayChannel())) return "储值余额";
         return r.getPayChannel() == null ? "收款码" : r.getPayChannel();
     }
 
