@@ -91,6 +91,13 @@ class StoreSalePlacementTest {
 
     /** 合并 G30 第 2 步后建单与报价都要问步长；用例都是台币 */
     private static final CashSteps STEPS = CashStepsFixture.taiwan();
+
+    /*
+     * 下面钉住的值是 G29 第 1 步收口之前在旧代码上取的。合并 G30 第 2 步（台币分摊落到整元）之后，
+     * 三种带优惠的单各行实付变了、合计与订单金额都没变，期望值跟着改成整元：
+     *   柜台带活动与券 6320+2780 → 6300+2800；离线补传 4929+1971 → 4900+2000；餐饮带活动与券 5844+2756 → 5800+2800。
+     * 其余六种单的值仍是收口之前取的原值。
+     */
     private static final Scope CASHIER = new Scope("E1", "S1", "U1", true, false);
     private static final String HOLD = "H1", TOKEN = "0123456789abcdef";
     private static final Instant SOLD_AT = Instant.now().minusSeconds(86_400);
@@ -101,7 +108,7 @@ class StoreSalePlacementTest {
                 + "#1|SKU|SKU-A|品名 SKU-A|3|2500|7500|7500|-|-/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|3300|-|-;"
                 + "绑号 限量#1[SKU-A*3拦, SKU-B*1拦] 库存#1[SKU-A*3@S1, SKU-B*1@S1]"),
         COUNTER_ACTIVITY_COUPON("#1|-|C-1|STORE_SALE|RETAIL|NORMAL|-|USER-1|U1|-|WAIT_PAY|10800|1700|9100|備註|有报价;"
-                + "#1|SKU|SKU-A|品名 SKU-A|3|2500|7500|6320|-|-/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|2780|-|-;"
+                + "#1|SKU|SKU-A|品名 SKU-A|3|2500|7500|6300|-|-/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|2800|-|-;"
                 + "活动#1ORDER-10/1000 券#1CP-1/USER-1 绑号 限量#1[SKU-A*3拦, SKU-B*1拦] 库存#1[SKU-A*3@S1, SKU-B*1@S1]"),
         HOLD_CLAIMED("#1|-|C-1|STORE_SALE|RETAIL|NORMAL|-|USER-1|U1|-|WAIT_PAY|9200|0|9200|備註|有报价;"
                 + "#1|SKU|SKU-A|品名 SKU-A|3|2500|7500|7500|-|-/#1|SKU|SKU-C|品名 SKU-C|1|1700|1700|1700|-|-;"
@@ -110,7 +117,7 @@ class StoreSalePlacementTest {
                 + "#1|SKU|SKU-A|品名 SKU-A|3|2500|7500|7500|-|-/#1|SKU|SKU-C|品名 SKU-C|1|1700|1700|1700|-|-;"
                 + "锁挂单 绑号 限量#1[SKU-A*3拦, SKU-C*1拦] 库存#1[SKU-A*3@S1, SKU-C*1@S1] 挂单已收款#1"),
         OFFLINE("#1|-|C-1|STORE_SALE|RETAIL|NORMAL|-|USER-1|STAFF-2|POS_OFFLINE|WAIT_PAY|7000|100|6900|離線單 L-7（機台 POS-9）|无报价;"
-                + "#1|SKU|SKU-A|品名 SKU-A|2|2500|5000|4929|-|-/#1|CUSTOM||手輸|1|2000|2000|1971|STANDARD|-/#1|SKU|SKU-B|品名 SKU-B|1|0|0|0|-|-;"
+                + "#1|SKU|SKU-A|品名 SKU-A|2|2500|5000|4900|-|-/#1|CUSTOM||手輸|1|2000|2000|2000|STANDARD|-/#1|SKU|SKU-B|品名 SKU-B|1|0|0|0|-|-;"
                 + "绑号 限量#1[SKU-A*2计, *1计, SKU-B*1计]"),
         QUICK_PAY("#1|-|C-1|STORE_SALE|RETAIL|QUICK_PAY|-|-|U1|-|WAIT_PAY|5000|0|5000|-|无报价;"
                 + "#1|CUSTOM||現場收款|1|5000|5000|5000|STANDARD|-;"
@@ -119,7 +126,7 @@ class StoreSalePlacementTest {
                 + "#1|SKU|SKU-A|品名 SKU-A|3|2333|7000|7000|-|B1/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|3300|-|B1;"
                 + "绑号"),
         FOOD_BENEFIT("#1|-|C-1|STORE_SALE|FOOD|NORMAL|DINE_IN|USER-1|U1|-|WAIT_PAY|10300|1700|8600|-|有报价;"
-                + "#1|SKU|SKU-A|品名 SKU-A|3|2333|7000|5844|-|B1/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|2756|-|B1;"
+                + "#1|SKU|SKU-A|品名 SKU-A|3|2333|7000|5800|-|B1/#1|SKU|SKU-B|品名 SKU-B|1|3300|3300|2800|-|B1;"
                 + "活动#1ORDER-10/1000 券#1CP-1/USER-1 绑号"),
         BEAUTY_WITH_GOODS("#1|-|C-1|STORE_SALE|BEAUTY|NORMAL|STORE_VERIFY|BUYER-9|U1|-|WAIT_PAY|14600|0|14600|-|无报价;"
                 + "#1|SKU|SKU-CUT|品名 SKU-CUT|1|8000|8000|8000|-|B1/#1|SKU|SKU-B|品名 SKU-B|2|3300|6600|6600|-|B1;"
