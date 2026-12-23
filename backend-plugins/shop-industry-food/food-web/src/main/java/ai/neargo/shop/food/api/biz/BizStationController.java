@@ -13,7 +13,9 @@ import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.StationContracts.CreateStationReq;
 import ai.neargo.shop.food.dto.StationContracts.GetStationVO;
+import ai.neargo.shop.food.dto.StationContracts.ListSkuRoutesReq;
 import ai.neargo.shop.food.dto.StationContracts.ReplaceStationRoutesReq;
+import ai.neargo.shop.food.dto.StationContracts.SkuRouteVO;
 import ai.neargo.shop.food.dto.StationContracts.StationMutationVO;
 import ai.neargo.shop.food.dto.StationContracts.StationRoutesVO;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
@@ -100,6 +102,16 @@ public class BizStationController {
             @PathVariable("skuNo") @NotBlank @Size(max=32) String sku,HttpServletRequest request) {
         queryFields(request,Set.of()); var c=requireStore(storeNo,request);
         return service.getRoutes(c.merchantNo(),storeNo,sku);
+    }
+
+    /** 本店各 SKU 的分单，一次一页；可只列还没分工位的。 */
+    @PostMapping("/biz/x/food/sku-route/list")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    public PageData<SkuRouteVO> listSkuRoutes(@Valid @RequestBody ListSkuRoutesReq req, HttpServletRequest request) {
+        queryFields(request, Set.of());
+        var store = BizContext.current().currentStoreNo();
+        if (store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return service.listSkuRoutes(requireStore(store, request).merchantNo(), store, req);
     }
 
     private static void queryFields(HttpServletRequest request, Set<String> allowed) {
