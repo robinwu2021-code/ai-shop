@@ -3,9 +3,9 @@
 <desc id="d">50 个场景按发生的阶段分八列，绿色能走完，黄色只通一部分，灰色没做。</desc>
 <rect width="1158" height="522" fill="#ffffff"/>
 <text x="16" y="28" font-size="17" font-weight="600" fill="#1f2933">美业场景：按发生的先后分八段</text>
-<rect x="16" y="40" width="14" height="14" rx="3" fill="#d8efe0" stroke="#2e7d4f"/><text x="36" y="52" font-size="12" fill="#3e4c59">能走完 14</text>
+<rect x="16" y="40" width="14" height="14" rx="3" fill="#d8efe0" stroke="#2e7d4f"/><text x="36" y="52" font-size="12" fill="#3e4c59">能走完 15</text>
 <rect x="136" y="40" width="14" height="14" rx="3" fill="#fdf0cf" stroke="#a87400"/><text x="156" y="52" font-size="12" fill="#3e4c59">只通一部分 17</text>
-<rect x="256" y="40" width="14" height="14" rx="3" fill="#eceef1" stroke="#7a828c"/><text x="276" y="52" font-size="12" fill="#3e4c59">没做 19</text>
+<rect x="256" y="40" width="14" height="14" rx="3" fill="#eceef1" stroke="#7a828c"/><text x="276" y="52" font-size="12" fill="#3e4c59">没做 18</text>
 <text x="82.0" y="82" font-size="14" font-weight="600" text-anchor="middle" fill="#1f2933">准备</text>
 <rect x="16" y="92" width="132" height="38" rx="6" fill="#fdf0cf" stroke="#a87400"/><text x="25" y="107" font-size="10.5" fill="#a87400">S01 ◐</text><text x="25" y="122" font-size="12.5" fill="#1f2933">定预约规则</text>
 <rect x="16" y="138" width="132" height="38" rx="6" fill="#fdf0cf" stroke="#a87400"/><text x="25" y="153" font-size="10.5" fill="#a87400">S02 ◐</text><text x="25" y="168" font-size="12.5" fill="#1f2933">上架项目</text>
@@ -35,7 +35,7 @@
 <rect x="442" y="138" width="132" height="38" rx="6" fill="#fdf0cf" stroke="#a87400"/><text x="451" y="153" font-size="10.5" fill="#a87400">S15 ◐</text><text x="451" y="168" font-size="12.5" fill="#1f2933">中途加项</text>
 <rect x="442" y="184" width="132" height="38" rx="6" fill="#eceef1" stroke="#7a828c"/><text x="451" y="199" font-size="10.5" fill="#7a828c">S42 ○</text><text x="451" y="214" font-size="12.5" fill="#1f2933">升级补差</text>
 <rect x="442" y="230" width="132" height="38" rx="6" fill="#fdf0cf" stroke="#a87400"/><text x="451" y="245" font-size="10.5" fill="#a87400">S16 ◐</text><text x="451" y="260" font-size="12.5" fill="#1f2933">打折改价</text>
-<rect x="442" y="276" width="132" height="38" rx="6" fill="#eceef1" stroke="#7a828c"/><text x="451" y="291" font-size="10.5" fill="#7a828c">S17 ○</text><text x="451" y="306" font-size="12.5" fill="#1f2933">顺带买商品</text>
+<rect x="442" y="276" width="132" height="38" rx="6" fill="#d8efe0" stroke="#2e7d4f"/><text x="451" y="291" font-size="10.5" fill="#2e7d4f">S17 ●</text><text x="451" y="306" font-size="12.5" fill="#1f2933">顺带买商品</text>
 <rect x="442" y="322" width="132" height="38" rx="6" fill="#eceef1" stroke="#7a828c"/><text x="451" y="337" font-size="10.5" fill="#7a828c">S18 ○</text><text x="451" y="352" font-size="12.5" fill="#1f2933">储值次卡付</text>
 <rect x="442" y="368" width="132" height="38" rx="6" fill="#eceef1" stroke="#7a828c"/><text x="451" y="383" font-size="10.5" fill="#7a828c">S45 ○</text><text x="451" y="398" font-size="12.5" fill="#1f2933">合单混付代付</text>
 <rect x="442" y="414" width="132" height="38" rx="6" fill="#eceef1" stroke="#7a828c"/><text x="451" y="429" font-size="10.5" fill="#7a828c">S19 ○</text><text x="451" y="444" font-size="12.5" fill="#1f2933">先做后付</text>

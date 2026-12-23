@@ -64,7 +64,7 @@ public interface StoreOrderRefundService {
     record PlanLeg(String kind, Route route, String paymentMethod, String payOrderNo, long amountMinor) { }
 
     /** 一行还能退几份 */
-    record RefundableLine(Long orderItemId, String title, String spec, int qty, int refundableQty) { }
+    record RefundableLine(Long orderItemId, String title, String spec, int qty, int refundableQty, String goodsType) { }
 
     /**
      * {@code refundableMinor} 还能退多少（实收 − 已退 − 在途）；{@code legs} 是按所问金额或所问的行会怎么退；

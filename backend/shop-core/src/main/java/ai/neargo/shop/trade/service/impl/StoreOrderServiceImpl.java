@@ -682,9 +682,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             timesCards.hold(subNo.value());
         }
         registerSale(scope, cmd, subNo.value(), plan.lines());
-        // 最后一步才锁：前面任何一步失败都不用放锁。行业单不锁：菜的库存在加菜时已由行业的库存生命周期处理
+        // 最后一步才锁：前面任何一步失败都不用放锁。哪些行归核心管看策略表：菜的库存在加菜时已由行业的库存生命周期处理
         // 离线单也不锁：货已经拿走，收银机另报线下卖出扣库存
-        if (!industry(cmd) && offline == null && lockStock(subNo.value(), scope.storeNo(), plan.lines())) locked.set(subNo.value());
+        if (offline == null && lockStock(subNo.value(), scope.storeNo(), plan.lines().stream()
+                .filter(l -> StoreOrderIndustryPolicy.coreStock(cmd.source().caller(), l)).toList())) locked.set(subNo.value());
         return subNo.value();
     }
 
@@ -702,15 +703,13 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     }
 
     /**
-     * 锁本单 SKU 行（同一 SKU 合并成一行），全有或全无；自订行不碰库存。缺货回 {@code 20005}，参数为缺货货号。
+     * 锁这几行（同一 SKU 合并成一行），全有或全无。缺货回 {@code 20005}，参数为缺货货号。
      *
-     * @return 真的锁了（有 SKU 行）
+     * @return 真的锁了（有要锁的行）
      */
     private boolean lockStock(String subOrderNo, String storeNo, List<OrdItem> lines) {
         var qty = new java.util.LinkedHashMap<String, Integer>();
-        for (var line : lines) {
-            if (OrdItem.LINE_SKU.equals(line.getLineKind())) qty.merge(line.getSkuNo(), line.getQty(), Integer::sum);
-        }
+        for (var line : lines) qty.merge(line.getSkuNo(), line.getQty(), Integer::sum);
         if (qty.isEmpty()) return false;
         var needs = qty.entrySet().stream().map(e -> new StockPort.SkuQty(e.getKey(), e.getValue(), storeNo)).toList();
         List<String> failed;

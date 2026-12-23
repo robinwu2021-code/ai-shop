@@ -52,6 +52,8 @@ import java.util.stream.Collectors;
  */
 public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflowService {
     private static final String START = "START";
+    /** 10409 明细：随单买的商品还没付，不能关单。 */
+    public static final String GOODS_UNPAID = "GOODS_UNPAID";
     private static final String PAUSE = "PAUSE";
     private static final String STEP = "STEP";
     private static final String COMPLETE = "COMPLETE";
@@ -232,6 +234,10 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 var locked = requireFound(orders.selectScopedForUpdate(entity, store, workOrder));
                 if (replayed(locked.getActionKeyHash(), locked.getActionHash(), keyHash, requestHash)) return null;
                 require(locked.getVersion() == request.expectedRevision());
+                // 商品付清就是交付了，不用等；没付的要先收款或撤掉
+                if (query.goods(locked).stream().anyMatch(goods -> goods.view().owed())) {
+                    throw BizException.of(ErrorCode.CONFLICT, GOODS_UNPAID);
+                }
                 var now = now();
                 require(orders.closeFrozenScope(entity, store, workOrder, locked.getVersion(),
                         locked.getScopeRevision(), now, actor, now) == 1);

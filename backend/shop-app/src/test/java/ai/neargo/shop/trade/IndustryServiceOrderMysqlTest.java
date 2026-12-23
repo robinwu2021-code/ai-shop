@@ -640,6 +640,52 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(5_100, store.get("E1", "S1", no).refundedMinor());
     }
 
+    /** 服务单里随单卖的实物（TDD-美业随单买商品）：建单锁、付清扣、按行退才还；服务行从不碰库存；取消放回、缺货不建 */
+    @Test
+    void goodsSoldWithServicesLockDeductAndRestoreStock() {
+        var goodsPort = context.getBean(ai.neargo.shop.spi.product.GoodsQueryPort.class);
+        when(goodsPort.bookingSnapshot("E1", "S1", "SKU-CREAM")).thenReturn(new GoodsQueryPort.SkuSnapshot("SKU-CREAM",
+                "G-CREAM", "E1", "修護霜", null, null, ai.neargo.shop.spi.product.GoodsTypes.NORMAL, null, 3_000, 10, true,
+                List.of(), null, null, null, null, null, "S1"));
+        when(goodsPort.bookingSnapshot("E1", "S1", "SKU-S1")).thenReturn(sku("SKU-S1", "G-S1", 5_000));
+        String no = serviceWithGoods("BTSU-GOODS").storeOrderNo();
+        assertEquals(1, stock.callsOf(no).size());
+        assertTrue(stock.callsOf(no).getFirst().endsWith(":SKU-CREAM*2@S1"), stock.callsOf(no)::toString);
+        cash.record(new OfflineRecordService.Scope("E1", "S1", "U1"), new OfflineRecordService.RecordCmd(
+                "CASH-" + UUID.randomUUID(), 11_000, "TWD", "CASH", no, null, null, null));
+        assertTrue(stock.callsOf(no).getLast().startsWith("confirm:"), stock.callsOf(no)::toString);
+
+        var lines = refunds.preview(REFUND, no, null, List.of()).lines();
+        assertEquals(List.of("SERVICE", "NORMAL"),
+                lines.stream().map(StoreOrderRefundService.RefundableLine::goodsType).toList());
+        int before = stock.calls.size();
+        refunds.refund(REFUND, new RefundCmd(no, null, "只退服务", "RF-G-1",
+                List.of(new LineQty(lines.getFirst().orderItemId(), 1))));
+        assertEquals(before, stock.calls.size(), "退服务行不动库存");
+        refunds.refund(REFUND, new RefundCmd(no, null, "退一瓶", "RF-G-2",
+                List.of(new LineQty(lines.getLast().orderItemId(), 1))));
+        assertEquals(List.of("SKU-CREAM*1@S1"), stock.calls.subList(before, stock.calls.size()).stream()
+                .filter(call -> call.startsWith("restore:")).map(call -> call.substring(call.lastIndexOf(':') + 1)).toList());
+
+        String dropped = serviceWithGoods("BTSU-GOODS-2").storeOrderNo();
+        store.cancel("E1", "S1", "U1", dropped, "改項目");
+        assertTrue(stock.callsOf(dropped).getLast().startsWith("release:"), stock.callsOf(dropped)::toString);
+
+        stock.shortSkus.add("SKU-CREAM");
+        try {
+            assertCode(ErrorCode.STOCK_SHORT_ITEMS, () -> serviceWithGoods("BTSU-GOODS-3"));
+        } finally {
+            stock.shortSkus.remove("SKU-CREAM");
+        }
+    }
+
+    private ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View serviceWithGoods(String clientNo) {
+        return store.create(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand("E1", "S1", "U1",
+                "BEAUTY", Fulfillments.STORE_VERIFY, clientNo, "K-" + clientNo, "TWD",
+                List.of(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTSL-G", "SKU-S1", null, 1, 5_000),
+                        new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("BTGL-G", "SKU-CREAM", null, 2, 6_000)), 0));
+    }
+
     private static ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Command both(String no, long line, Long amount,
             String key) {
         return new ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Command("E1", "S1", "U1", no,

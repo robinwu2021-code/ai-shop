@@ -551,7 +551,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 full ? "（已退完，子单 REFUNDED；发票作废 / 折让待处理）" : "（发票折让待处理）");
     }
 
-    /** 谁扣的谁还：行业单、离线补传的单建单时都没扣核心库存，退款不替它们还（TDD-退款后归还补全 §2.4） */
+    /** 谁扣的谁还：建单时没扣核心库存的（库存全归行业的单、离线补传的单），退款不替它们还（TDD-退款后归还补全 §2.4） */
     private boolean restoresStock(OrdSubOrder sub) {
         return itemLines != null && StoreOrderGate.restoresCoreStock(sub) && !offline(sub);
     }
@@ -561,7 +561,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (!restoresStock(sub)) return;
         try {
             var skus = new java.util.HashMap<Long, String>();
-            for (var line : skuLines(sub)) skus.put(line.getId(), line.getSkuNo());
+            for (var line : stockLines(sub)) skus.put(line.getId(), line.getSkuNo());
             var qty = new java.util.LinkedHashMap<String, Integer>();
             for (var line : applied.lines()) {
                 String skuNo = skus.get(line.orderItemId());
@@ -574,10 +574,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         }
     }
 
-    private List<OrdItem> skuLines(OrdSubOrder sub) {
+    /** 库存归核心的行，与建单时锁的是同一批 */
+    private List<OrdItem> stockLines(OrdSubOrder sub) {
         return unscoped(() -> itemLines.selectList(new QueryWrapper<OrdItem>()
                 .eq("tenant_no", "MAIN").eq("store_order_no", sub.getStoreOrderNo()))).stream()
-                .filter(line -> OrdItem.LINE_SKU.equals(line.getLineKind())).toList();
+                .filter(line -> StoreOrderIndustryPolicy.coreStock(sub.getCaller(), line)).toList();
     }
 
     private void restoreSale(OrdSubOrder sub, String restoreNo, java.util.Map<String, Integer> qty) {
@@ -601,7 +602,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
             var returned = StoreOrderGate.lineRefundable(sub) ? unscoped(() -> serviceRefunds.appliedQty(sub))
                     : java.util.Map.<Long, Integer>of();
             var qty = new java.util.LinkedHashMap<String, Integer>();
-            for (var line : skuLines(sub)) {
+            for (var line : stockLines(sub)) {
                 int left = line.getQty() - returned.getOrDefault(line.getId(), 0);
                 if (left > 0) qty.merge(line.getSkuNo(), left, Integer::sum);
             }
