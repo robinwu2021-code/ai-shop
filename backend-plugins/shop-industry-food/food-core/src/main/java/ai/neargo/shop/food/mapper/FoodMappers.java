@@ -505,6 +505,16 @@ public final class FoodMappers {
                 + "AND i.component_no IS NULL AND i.kitchen_disposition='CANCEL' "
                 + "AND r.kitchen_status='HANDLED' AND i.deleted=0 AND r.deleted=0")
         BigDecimal cancelledMainQty(@Param("entity") String entity,@Param("line") String line);
+
+        /** 同上，一次问多行；没有取消过的行不在结果里。 */
+        @Select("<script>SELECT i.food_line_no,SUM(i.qty) AS qty FROM fnb_return_item i JOIN fnb_return r "
+                + "ON r.entity_no=i.entity_no AND r.return_no=i.return_no AND r.tenant_no=i.tenant_no "
+                + "WHERE i.tenant_no='MAIN' AND i.entity_no=#{entity} AND i.food_line_no IN "
+                + "<foreach collection='lines' item='line' open='(' separator=',' close=')'>#{line}</foreach> "
+                + "AND i.component_no IS NULL AND i.kitchen_disposition='CANCEL' "
+                + "AND r.kitchen_status='HANDLED' AND i.deleted=0 AND r.deleted=0 GROUP BY i.food_line_no</script>")
+        List<Cancelled> cancelledMainQtys(@Param("entity") String entity, @Param("lines") Collection<String> lines);
+        record Cancelled(String foodLineNo, BigDecimal qty) { }
     }
 
     public interface CourseMapper extends IndustryTableMapper<FnbCourse> { }

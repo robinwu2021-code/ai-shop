@@ -634,10 +634,12 @@ public class FoodBusinessOperationsMapper {
             String value9,
             String actor2,
             String actor3) {
+        // 与公共填充写的其他操作记录同一口径（本机时区），读的一侧才换算得对
+        var now = LocalDateTime.now();
         return db.update(
                 "INSERT INTO fnb_operation_receipt"
                     + " (entity_no,store_no,operation_no,object_type,object_no,action,operator_no,reason,request_no,result_hash,created_at,updated_at,created_by,updated_by)"
-                    + " VALUES (?,?,?,'CHECK',?,?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),?,?)",
+                    + " VALUES (?,?,?,'CHECK',?,?,?,?,?,?,?,?,?,?)",
                 e,
                 s,
                 value3,
@@ -647,6 +649,8 @@ public class FoodBusinessOperationsMapper {
                 reason,
                 value8,
                 value9,
+                now,
+                now,
                 actor2,
                 actor3);
     }

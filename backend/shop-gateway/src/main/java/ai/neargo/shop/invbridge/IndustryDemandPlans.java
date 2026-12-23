@@ -19,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnInventoryService
 public class IndustryDemandPlans {
+    private static final String TENANT = "MAIN";
     private static final int PREPAY_LIFECYCLE = 2;
 
     private final IndustryOrderSourceMapper sources;
@@ -65,6 +66,8 @@ public class IndustryDemandPlans {
     private Found find(String orderNo) {
         var row = DataScopeContext.executeWithoutScope(() -> sources.selectOne(
                 Wrappers.<OrdIndustryOrderSource>lambdaQuery()
+                        // 零售每笔付清、关单也会来问一次，带上主体才用得到唯一键
+                        .eq(OrdIndustryOrderSource::getTenantNo, TENANT)
                         .eq(OrdIndustryOrderSource::getOrderNo, orderNo)
                         .eq(OrdIndustryOrderSource::getOrderMode, "PREPAY")
                         .isNotNull(OrdIndustryOrderSource::getDemandPlanSnapshot)));

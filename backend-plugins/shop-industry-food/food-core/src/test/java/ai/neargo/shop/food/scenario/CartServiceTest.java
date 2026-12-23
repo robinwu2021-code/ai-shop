@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.mapper.FoodMappers.TableTokenMapper;
 import ai.neargo.shop.food.service.DiningSessionService;
 import ai.neargo.shop.food.service.impl.DiningSessionServiceImpl;
@@ -84,7 +86,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.service.CatalogService;
 import ai.neargo.shop.food.service.impl.CheckCartServiceImpl;
-import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort.StoreCard;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -483,10 +484,10 @@ class CartServiceTest extends FoodWriteGuardFixture {
             tableCarts(t);
             String old=tableCart(t,"G1","old");
             t.f.sql().update("UPDATE fnb_check_cart SET updated_at=?",
-                    LocalDateTime.ofInstant(NOW,ZoneOffset.UTC).minusMinutes(89));
+                    RowTimes.local(NOW).minusMinutes(89));
             assertThat(tableCart(t,"G2","still")).isEqualTo(old);
             t.f.sql().update("UPDATE fnb_check_cart SET updated_at=?",
-                    LocalDateTime.ofInstant(NOW,ZoneOffset.UTC).minusMinutes(90));
+                    RowTimes.local(NOW).minusMinutes(90));
             assertThat(tableCart(t,"G2","after")).isNotEqualTo(old);
             assertThat(cartStatus(t,old)).isEqualTo("CLOSED");
         });

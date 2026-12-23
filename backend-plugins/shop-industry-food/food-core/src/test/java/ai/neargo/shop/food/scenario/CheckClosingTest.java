@@ -36,7 +36,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.impl.CheckServiceImpl;
-import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;

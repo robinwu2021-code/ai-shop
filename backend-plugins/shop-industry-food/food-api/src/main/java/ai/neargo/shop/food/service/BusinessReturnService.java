@@ -41,6 +41,16 @@ public interface BusinessReturnService {
             String reason) {
         throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
     }
+    /** 这条异常转来的退菜，撤回、驳回的不算；没有回空。只读，可以在批次锁里调。 */
+    default String uncookedReturn(String entity,String store,String exceptionNo) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
+    /** @param rejected 驳回的，否则是撤回 */
+    record Withdrawal(String returnNo,boolean rejected,String actorNo,java.time.Instant at,String reason) {}
+    /** 这些退菜里已经撤回、驳回的。 */
+    default List<Withdrawal> withdrawals(List<String> returnNos) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
     /**
      * 餐饮退菜在这张门店订单上发起的每一笔退款，按零售的最新结果；没退成的、要去终端退还没去的不在里面。
      *

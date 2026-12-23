@@ -346,7 +346,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                             created.setReason(req.reason());
                             created.setCreatedBy(actor);
                             created.setUpdatedBy(actor);
-                            created.setCreatedAt(LocalDateTime.now());
+                            created.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
                             created.setUpdatedAt(created.getCreatedAt());
                             created.setVersion(0L);
                             events.insert(created);

@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.service.support.ReservationPreorderLifecycle;
 import ai.neargo.shop.common.BizException;
@@ -408,7 +409,7 @@ public class ReservationServiceImpl implements ReservationService {
      * 按订位号游标逐页扫，返回处理的订位数。
      */
     public int recoverArrivals(Duration grace, int limit) {
-        var cutoff = now().minus(grace);
+        var cutoff = RowTimes.local(Instant.now().minus(grace));
         var page =
                 reservations.selectList(
                         Wrappers.<FnbReservation>lambdaQuery()
@@ -464,7 +465,7 @@ public class ReservationServiceImpl implements ReservationService {
      * 只看一天内变动、超过 {@code grace} 的；按订位号游标逐页扫，单条失败留到下一轮。返回补做的订位数。
      */
     public int recoverTransitions(Duration grace, int limit) {
-        var cutoff = now().minus(grace);
+        var cutoff = RowTimes.local(Instant.now().minus(grace));
         var page =
                 reservations.selectList(
                         Wrappers.<FnbReservation>lambdaQuery()
