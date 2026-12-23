@@ -31589,6 +31589,12 @@
           "ar": null
         },
         {
+          "key": "actionKit.lookupFailed",
+          "zh-CN": "查询失败：{msg}",
+          "en": "Lookup failed: {msg}",
+          "ar": null
+        },
+        {
           "key": "actionKit.myDrafts",
           "zh-CN": "我的草稿",
           "en": "My drafts",
@@ -31610,6 +31616,36 @@
           "key": "actionKit.newRecord",
           "zh-CN": "新建",
           "en": "New",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeAbsent",
+          "zh-CN": "没有查到这笔已生效。可以用原来的内容原样重试。",
+          "en": "The original record has not taken effect. You can retry the exact same request.",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeDone",
+          "zh-CN": "原记录已生效",
+          "en": "The original request took effect",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeLookup",
+          "zh-CN": "查询原记录",
+          "en": "Look up original record",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeRetry",
+          "zh-CN": "原样重试",
+          "en": "Retry same request",
+          "ar": null
+        },
+        {
+          "key": "actionKit.outcomeUnknown",
+          "zh-CN": "结果还没确认，表单已锁定。请先查询原记录。",
+          "en": "The outcome is unknown, so this form is locked. Look up the original record first.",
           "ar": null
         },
         {
