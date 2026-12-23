@@ -14,6 +14,7 @@ import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.StoredValueTenderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
+import ai.neargo.shop.trade.order.DirectRefundGuard;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.order.printing.BusinessPrintFactService;
@@ -56,13 +57,14 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     private final CollectionAttempts collections;
     private final StoreOrderSplitService splits;
     private final StoreOrderRefundService refunds;
+    private final DirectRefundGuard refundGuard;
     private final BusinessPrintFactService prints;
     private final TransactionTemplate writes;
 
     public StoredValueTenderPortImpl(StoredValueTenderMapper rows, StoreOwnershipWritePort ownership,
             TerminalPaymentMapper attempts, SubOrderMapper orders, StoreOrderSettlementService settlements,
             CollectionAttempts collections, StoreOrderSplitService splits,
-            StoreOrderRefundService refunds, BusinessPrintFactService prints,
+            StoreOrderRefundService refunds, DirectRefundGuard refundGuard, BusinessPrintFactService prints,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.rows = rows;
         this.ownership = ownership;
@@ -72,6 +74,7 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         this.collections = collections;
         this.splits = splits;
         this.refunds = refunds;
+        this.refundGuard = refundGuard;
         this.prints = prints;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -238,6 +241,7 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
     public void refund(String paymentNo, String operatorNo, String reason) {
         OrdTerminalPayment row = unscoped(() -> attempt(paymentNo, false));
         if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        refundGuard.check(row.getEntityNo(), row.getStoreNo(), row.getStoreOrderNo());
         refunds.refund(new StoreOrderRefundService.Scope(row.getEntityNo(), row.getStoreNo(), operatorNo, false,
                 false, true), new StoreOrderRefundService.RefundCmd(row.getStoreOrderNo(), null, reason,
                 "SVR:" + paymentNo));

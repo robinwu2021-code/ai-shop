@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.api.biz;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -20,6 +21,8 @@ import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.GlobalExceptionHandler;
+import ai.neargo.shop.trade.order.DirectRefundGuard;
+import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService.RefundView;
@@ -51,6 +54,7 @@ class BizStoreOrderTerminalRefundControllerTest {
             "{\"payOrderNo\":\"PO1\",\"amountMinor\":400,\"kind\":\"AUTO\",\"reason\":\"退货\",\"grantNo\":\"MGA1\"}";
 
     private final StoreTerminalRefundService service = mock(StoreTerminalRefundService.class);
+    private final DirectRefundGuard guard = mock(DirectRefundGuard.class);
     private MockMvc mvc;
 
     /** 店员 U2（员工会话）在 S1 只有给定的权限码；员工号 MA-CLK */
@@ -65,11 +69,30 @@ class BizStoreOrderTerminalRefundControllerTest {
     void setUp() {
         var proxy = new ProxyFactory(new BizStoreOrderTerminalRefundController(service,
                 (merchantNo, principal, staffSession) -> "E1".equals(merchantNo) && "U2".equals(principal) && staffSession
-                        ? "MA-CLK" : null));
+                        ? "MA-CLK" : null, guard));
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new MethodValidationInterceptor());
         mvc = MockMvcBuilders.standaloneSetup(proxy.getProxy())
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
+    }
+
+    /** 交接清单 X2：行业不让退的单，两个直接退款入口都不受理 */
+    @Test
+    void refundsTheIndustryRefusesNeverStart() throws Exception {
+        as(BizPerms.PAY_REFUND);
+        doThrow(BizException.of(ErrorCode.CONFLICT)).when(guard).check("E1", "S1", "OS1");
+        mvc.perform(post(URL).header("Idempotency-Key", "K-GUARD").contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY))
+                .andExpect(jsonPath("$.code").value(ErrorCode.CONFLICT.code()));
+        verifyNoInteractions(service);
+
+        var refunds = mock(StoreOrderRefundService.class);
+        MockMvcBuilders.standaloneSetup(new BizStoreOrderRefundController(refunds, (m, p, s) -> "MA-CLK", guard))
+                .setControllerAdvice(new GlobalExceptionHandler()).build()
+                .perform(post("/biz/store-orders/refunds").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"storeOrderNo\":\"OS1\",\"requestKey\":\"K-GUARD-1\"}"))
+                .andExpect(jsonPath("$.code").value(ErrorCode.CONFLICT.code()));
+        verifyNoInteractions(refunds);
     }
 
     @AfterEach

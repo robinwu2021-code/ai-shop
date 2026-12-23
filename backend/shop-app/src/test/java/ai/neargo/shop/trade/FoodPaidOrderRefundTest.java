@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -12,6 +13,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
@@ -21,12 +24,15 @@ import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Line;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Release;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.View;
+import ai.neargo.shop.spi.trade.IndustryRefundGuardPort;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.order.DirectRefundGuard;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -53,6 +59,19 @@ class FoodPaidOrderRefundTest {
     @MockitoBean private CollectionRefundPort collections;
     /** 活动事实查询用 MySQL 的 JSON_VALUE，H2 跑不了；这里没有活动，替身回 null */
     @MockitoBean private PosActivitySaleMapper posFacts;
+    @MockitoBean private IndustryRefundGuardPort guard;
+    @Autowired private DirectRefundGuard direct;
+
+    @Test
+    @DisplayName("订单中心直接退餐饮单先问餐饮；餐饮自己退菜不问")
+    void onlyDirectRefundsAskTheIndustry() {
+        var o = paid("CNY", new long[] {600, 400}, new int[] {1, 1}, "CASH");
+        when(guard.caller()).thenReturn("FOOD");
+        when(guard.refusal(E, S, o.so())).thenReturn(Optional.of(ErrorCode.CONFLICT));
+        assertThatThrownBy(() -> direct.check(E, S, o.so())).isInstanceOf(BizException.class);
+        assertThat(refunds.refund(byLine(o, "K1", new Line(o.items().getFirst(), 1))).status()).isEqualTo("SUCCEEDED");
+        verify(guard, times(1)).refusal(any(), any(), any());
+    }
 
     @Test
     @DisplayName("订单行带出来源批次：后付结帐单靠它认出是哪一批的菜")
