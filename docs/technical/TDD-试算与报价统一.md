@@ -812,13 +812,14 @@ interface OrderBenefitPort {
 |---|---|---|
 | 旧算法 7.14 先在没改的代码上钉住，改后不带算法名的仍是它；新算法三个例子；旧报价的 JSON 与指纹不变 | `MerchantTaxEngineTest` | 过 |
 | 报价税额等于发票税额：§3.5 的例子，加随机两千张含免税与服务费的单 | `QuoteTaxMatchesInvoiceTest` | 过 |
-| 台湾只收含税 5% 或 0 | `PricingTaxSettingServiceTest`、`PricingMarketPolicyTest` | 过 |
+| 台湾只收含税 5% 或 0 | `PricingTaxSettingMarketTest`、`PricingMarketPolicyTest` | 过 |
 | 各种费用取整、摊到行、旧零头留在一份上 | `PricingFeeEngineTest`、`PricingFeeScopePersistenceTest` | 过 |
 | 台币改价减额与摊行 | `PricingManualPlanCompilerTest`、`PricingManualAuthorityTest` | 过 |
 | 带服务费的单开得出票；标价带角分的随机三千张单 | `SubOrderInvoiceSourcePortImplTest` | 过 |
 | 限额判定；柜台现状 | `ManualPriceLimitTest`、`CounterQuoteServiceTest` | 过 |
 | 柜台与行业门店单的金额没变 | `StoreOrderOneQuoteTest`、`StoreSalePlacementTest`、`IndustryBenefitOrderServiceTest` | 过，预期没有改 |
 | 步长只在一处定义，把行业试算的类也算进去；开票桥接不直接读交易域的表 | `CashStepGuardTest`、`ArchitectureTest` | 过 |
+| 税设置的保存与版本、报价落库（要一次性数据库，没有环境变量 `PRICING_TEST_DISPOSABLE` 时自动跳过） | `PricingTaxSettingServiceTest` 18 条、`PricingQuotePersistenceTest` 31 条 | **没跑**，都被跳过 |
 | 同样的单在 MySQL 上；全量场景测试 | `StoreOrderMysqlTest`、`IndustryServiceOrderMysqlTest`、`QuoteToPlacementTest` 等 | **没跑**，只确认能编译 |
 | 真的上传到开票平台 | 无 | **没有验证** |
 

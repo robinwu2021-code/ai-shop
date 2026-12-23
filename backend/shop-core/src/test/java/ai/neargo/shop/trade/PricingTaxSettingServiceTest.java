@@ -151,22 +151,6 @@ class PricingTaxSettingServiceTest {
         assertThat(service.requireEffective(merchant("M1", "S1"))).isEqualTo(custom.effective());
     }
 
-    /** 台湾的门店保存时就挡住未税与别的税率（TDD-试算与报价统一 §3.5），不等到试算才报 */
-    @Test
-    void taiwanMerchantsMayOnlySaveInclusiveFivePercentOrZero() {
-        var taiwan = build(settings, mock(AuditLogPort.class), "TW", "TWD");
-        assertThatThrownBy(() -> taiwan.saveMerchant(merchant("M1", "S1"),
-                new SaveReq(0, 500, PriceTaxMode.EXCLUSIVE), "T1")).isInstanceOfSatisfying(BizException.class,
-                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
-        assertThatThrownBy(() -> taiwan.saveMerchant(merchant("M1", "S1"),
-                new SaveReq(0, 600, PriceTaxMode.INCLUSIVE), "T2")).isInstanceOf(BizException.class);
-        assertThat(count("sys_setting")).isZero();
-        assertDoesNotThrow(() -> taiwan.saveMerchant(merchant("M1", "S1"),
-                new SaveReq(0, 500, PriceTaxMode.INCLUSIVE), "T3"));
-        assertDoesNotThrow(() -> taiwan.saveMerchant(merchant("M1", "S1"),
-                new SaveReq(1, 0, PriceTaxMode.INCLUSIVE), "T4"));
-    }
-
     @Test
     void resetPersistsAnIncreasingVersionAndUsesTheCurrentDefault() {
         defaults(0, 500, PriceTaxMode.EXCLUSIVE, "D1");
@@ -451,12 +435,8 @@ class PricingTaxSettingServiceTest {
     }
 
     private static PricingTaxSettingService build(SettingPort port, AuditLogPort audit) {
-        return build(port, audit, "CN", "CNY");
-    }
-
-    private static PricingTaxSettingService build(SettingPort port, AuditLogPort audit, String market, String currency) {
         return new PricingTaxSettingServiceImpl(port, audit, idempotency, manager, JSON,
-                IndustrySourceFixture.market(market, currency));
+                IndustrySourceFixture.market("CN", "CNY"));
     }
 
     private SettingVO defaults(long version, int rate, PriceTaxMode mode, String key) {
