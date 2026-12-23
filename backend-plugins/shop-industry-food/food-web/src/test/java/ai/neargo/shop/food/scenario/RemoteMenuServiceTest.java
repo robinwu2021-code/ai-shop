@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.MenuCompositionVO;
 import ai.neargo.shop.food.dto.MenuCompositionResultVO;
 import ai.neargo.shop.food.dto.MenuCategoryInput;
@@ -151,5 +152,21 @@ class RemoteMenuServiceTest {
         var api = mock(MenuInternalApi.class); var s = new RemoteMenuService(api);
         String incomplete = json.writeValueAsString(view("A", "早餐", 0)).replace("\"configVersion\":0", "\"other\":0");
         assertThatThrownBy(() -> json.readValue(incomplete, MenuVO.class)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test void enableRequiresDraftReceiptOfTheSameMenu() {
+        var api = mock(MenuInternalApi.class); var service = new RemoteMenuService(api);
+        var request = new SetConfigStatusReq("M1", 1L, "DRAFT", "恢复售卖");
+        for (String status : List.of("DRAFT", "DISABLED")) {
+            when(api.setStatusMenu(new MenuInternalApi.StatusCommand("E", "A", "actor", "key", request)))
+                    .thenReturn(new MenuResultVO(new MenuVO("M1", "A", "早餐", "TIME", "Asia/Shanghai", 10, null,
+                            status, 2L, 2L)));
+            if ("DRAFT".equals(status)) {
+                assertThat(service.setStatusMenu("E", "A", "actor", request, "key").menu().version()).isEqualTo(2);
+            } else {
+                assertThatThrownBy(() -> service.setStatusMenu("E", "A", "actor", request, "key"))
+                        .isInstanceOf(IllegalStateException.class);
+            }
+        }
     }
 }

@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
 import ai.neargo.shop.food.entity.FnbRecipe;
 import ai.neargo.shop.food.policy.ConfigStatusPolicy;
@@ -84,6 +86,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
     private final TransactionTemplate write;
     private final TransactionTemplate read;
     private RecipeMapper recipes;
+    private ConfigRevisionMapper revisions;
 
     public MenuServiceImpl(StoreMenuPort port, StorePolicyMapper policies, ActionLogMapper actions,
             RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
@@ -124,7 +127,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
                 timezone(entity, store, req.timezone());
                 var row = new MenuDrafts.Menu(entity, store, BizKey.next("FMNU"), req.name(), req.menuType(),
                         req.timezone(), null, null, req.priority(), req.exclusiveGroup(), StoreMenuPort.DRAFT, 0,
-                        List.of(), Map.of(), 0);
+                        List.of(), Map.of(), null, 0);
                 menus.insert(row);
                 record(entity, store, actor, key, "CREATE_MENU", null, row.view());
                 return new CreateMenuResultVO(row.menuNo(), 0L, "DRAFT");
@@ -233,6 +236,12 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
         this.recipes = recipes;
     }
 
+    /** 只在重新启用时查已有的发布序号。 */
+    @Autowired(required = false)
+    public void setRevisions(ConfigRevisionMapper revisions) {
+        this.revisions = revisions;
+    }
+
     /** 停用的配方不能再被新的编排引用。 */
     private void rejectDisabledRecipes(String entity, String store, MenuCompositionVO definition) {
         var numbers = definition.categories().stream().flatMap(c -> c.items().stream())
@@ -320,6 +329,35 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
                 var before = row.view();
                 var after = save(row.edited().withStatus(StoreMenuPort.DISABLED), actor).view();
                 record(entity, store, actor, key, "DISABLE_MENU", before, after, null, null, req.reason());
+                return new MenuResultVO(after);
+            }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    /** 重新启用：停用 → 草稿。发布过的旧版本记为不再生效，顾客要等下一次发布才看得到。 */
+    @Override
+    public MenuResultVO setStatusMenu(String entity, String store, String actor, SetConfigStatusReq req,
+            String key) {
+        context(entity, store, actor, key);
+        ConfigStatusPolicy.require(req, StoreMenuPort.DRAFT);
+        String scope = FoodCommandFingerprint.scope("ENABLE_MENU", entity, store);
+        String hash = FoodCommandFingerprint.hash("enable-menu:v1", json.writeValueAsString(req));
+        var replay = read.execute(tx -> idem.findCompleted(key, scope, actor, hash, MenuResultVO.class));
+        if (replay.isPresent()) return replay.get();
+        try {
+            return write.execute(tx -> idem.execute(key, scope, actor, hash, MenuResultVO.class, () -> {
+                var row = head(entity, store, req.configNo(), true);
+                if (row.version() != req.version() || !row.disabled() || row.configVersion() == Long.MAX_VALUE) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                var before = row.view();
+                // 停用期间发布不了，锁住草稿行后读到的就是最大序号
+                Long floor = revisions.menuTimeline(entity, List.of(row.menuNo())).stream()
+                        .map(FnbConfigRevision::getRevision).max(Long::compare).orElse(row.revisionFloor());
+                var after = save(row.edited().withRevisionFloor(floor), actor).view();
+                record(entity, store, actor, key, "ENABLE_MENU", before, after, null, null, req.reason());
                 return new MenuResultVO(after);
             }));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {

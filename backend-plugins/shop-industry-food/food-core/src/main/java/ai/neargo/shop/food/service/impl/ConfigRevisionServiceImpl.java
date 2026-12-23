@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
+import ai.neargo.shop.food.policy.MenuDrafts;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.food.dto.PublicationMarketContext;
@@ -27,6 +28,9 @@ import ai.neargo.shop.food.policy.MenuPublicationDocuments;
 import ai.neargo.shop.food.policy.StationPublicationDocuments;
 import ai.neargo.shop.food.spi.MenuChannelAuthorityPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.GoodsFact;
+import java.util.function.Predicate;
+import java.util.Optional;
+import java.util.HashMap;
 import java.util.function.Supplier;
 import java.util.TreeMap;
 import ai.neargo.shop.food.dto.BundleConfigVO;
@@ -124,9 +128,11 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     private final MenuChannelBindingMapper channelBindings;
     /** 门店上架的菜单（交易库）；排他菜单冲突检查先取菜单号再查行业库的发布修订。 */
     private StoreMenuPort storeMenus;
+    private MenuDrafts menuDrafts;
 
     public ConfigRevisionServiceImpl withStoreMenus(StoreMenuPort storeMenus) {
         this.storeMenus = storeMenus;
+        this.menuDrafts = new MenuDrafts(storeMenus, json);
         return this;
     }
 
@@ -499,7 +505,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         if (candidate.definition().config().exclusiveGroup() == null) return;
         var menus = storeMenus.activeMenuNos(entity, store);
         var timeline = menus.isEmpty() ? List.<FnbConfigRevision>of()
-                : revisions.menuTimeline(entity, menus).stream().filter(r -> inStore(r, store)).toList();
+                : revisions.menuTimeline(entity, menus).stream().filter(r -> inStore(r, store))
+                        .filter(notSuperseded(entity, store)).toList();
         if (timeline.size() > 10000) throw BizException.of(ErrorCode.CONFLICT);
         var start = effective.toLocalDateTime();
         var end = timeline.stream().filter(r -> number.equals(r.getConfigNo()) && r.getEffectiveAt().isAfter(start))
@@ -931,11 +938,22 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     }
 
     private FnbConfigRevision selected(String entity, String store, String kind, String number, OffsetDateTime at) {
+        Predicate<FnbConfigRevision> usable = "MENU".equals(kind) ? notSuperseded(entity, store) : r -> true;
         return revisions.findObject(entity, kind, number).stream().filter(r -> !"CANCELLED".equals(r.getStatus())
+                        && usable.test(r)
                         && inStore(r, store)
                         && !r.getEffectiveAt().isAfter(at.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime()))
                 .max(Comparator.comparing(FnbConfigRevision::getEffectiveAt).thenComparing(FnbConfigRevision::getRevision))
                 .orElse(null);
+    }
+
+    /** 餐牌停用后重新启用，要再发布才生效：启用前的版本一律不认。每份餐牌只读一次草稿行。 */
+    private Predicate<FnbConfigRevision> notSuperseded(String entity, String store) {
+        if (menuDrafts == null) return r -> true;
+        var heads = new HashMap<String, Optional<MenuDrafts.Menu>>();
+        return r -> heads.computeIfAbsent(r.getConfigNo(),
+                number -> Optional.ofNullable(menuDrafts.find(entity, store, number, false)))
+                .map(head -> !head.superseded(r.getRevision())).orElse(true);
     }
 
     private boolean inStore(FnbConfigRevision row, String store) {
