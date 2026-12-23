@@ -163,17 +163,18 @@
 
 | 验什么 | 测试 | 结果 |
 |---|---|---|
-| 每种拦截与带回的清单、当天未收要确认而更早的不用、一个人预览加签核、补收只算一次（含坐过切日的桌、不按顺序签）、重复提交、多币种、各种金额 | `BusinessCloseEvidenceTest`（29 条，MySQL 9.7） | 通过 |
+| 每种拦截与带回的清单、当天未收要确认而更早的不用、一个人预览加签核、补收只算一次（含坐过切日的桌、不按顺序签）、重复提交、多币种、各种金额 | `BusinessCloseEvidenceTest`（30 条，H2 与 MySQL 9.7 各一遍） | 通过 |
 | 先付从开台走到关账，含线上付、部分退款，收退与零售汇总相等 | `FoodPrepayFlowNativeIT#prepaidDayClosesAndAgreesWithRetail` | 单库通过；**三库分开是红的**，见下 |
 | 先吃后付从开台走到关账，含坏账作废，收退与零售汇总相等 | `FoodPostpayFlowNativeIT#postpaidDayClosesAndAgreesWithRetail`，单库与三库分开各一遍 | 通过 |
 | 没收的桌：不确认被拒、确认后关账、隔天收到另列补收，补收与零售当天实收相等 | `FoodPostpayFlowNativeIT#unpaidTableIsConfirmedAtCloseAndCollectedOnALaterDay`，单库与三库分开各一遍 | 通过 |
+| 后付外带没收：零售拒收、结账单停在没建成订单时，列未收，确认后能关 | `FoodTakeawayPostpayNativeIT#checkoutWaitsForRetailToAcceptPickupOrders` | 通过 |
 | 结转两个人、没到切日签不了 | `FoodOperationalCloseNativeHttpIT`、`FoodNonPaymentNativeHttpIT#futureBusinessDayPreviewCannotBecomeAnEarlySignedClose` | 通过 |
 | 权限、门店准入、错误码不重号、三种语言齐全 | `OperationsHttpAcceptanceTest`、`BizEndpointPermTest`、`StoreScopedDailyRoutesFlowTest#foodPluginRoutesPassAdmission`、`ErrorCodeUniqueTest`、`BackendI18nParityTest` | 通过 |
 | 建表稿 10：建、重复执行会停、回退、重建 | 本机临时 MySQL 9.7 | 通过 |
 
 三库分开时先付那条卡在顾客线上付款确认不了，是零售待改（[换行业库 TDD](TDD-餐饮点餐表换行业库.md) §9 第 1 件），还没走到日结；这一轮没有重跑它。
 
-没验证：没在 166 与 .61 上执行建表稿、没部署；餐饮独立部署时四个错误码的传递没有测试；外卖平台代收的单、关账后才收的外带没走过整链。
+没验证：没在 166 与 .61 上执行建表稿、没部署；餐饮独立部署时四个错误码的传递没有测试；外卖平台代收的单没走过整链；后付外带收清后的日结只有单元测试，零售现在不收餐饮的自取单，整链走不到。
 
 ## 8 会不会有事项在功能没开时冒出来拦住关账
 

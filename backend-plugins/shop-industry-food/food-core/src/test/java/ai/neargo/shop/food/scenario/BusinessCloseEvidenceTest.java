@@ -426,8 +426,8 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
 
             c.pickup("B2");
             c.sql.update("INSERT INTO fnb_operation_receipt(entity_no,store_no,operation_no,object_type,object_no,action,"
-                    + "request_no,result_json) VALUES('E','S','OP2','ORDER_BATCH','B2','CANCEL_UNPAID','K2',"
-                    + "'{\"unpaidMinor\":1200,\"currency\":\"CNY\"}')");
+                    + "request_no,result_json,created_at) VALUES('E','S','OP2','ORDER_BATCH','B2','CANCEL_UNPAID','K2',"
+                    + "'{\"unpaidMinor\":1200,\"currency\":\"CNY\"}',CURRENT_TIMESTAMP)");
             assertThat(c.report().uncollected()).isEmpty();
             assertThat(c.report().money()).isEqualTo(new Money(1100, 300, 800, 0, 1200, 0));
 
