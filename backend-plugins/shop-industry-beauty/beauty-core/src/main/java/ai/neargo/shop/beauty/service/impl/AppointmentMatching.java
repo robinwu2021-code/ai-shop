@@ -78,18 +78,64 @@ public final class AppointmentMatching {
         try { return matchComplete(scope, publicOnly, requested, specified, requestedPerson, startAt, replacement); }
         catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
     }
+    /** 同一批服务连着试多个开始时间（可约查询）：门店规则与服务资料只读一次，占用逐个时段算。 */
+    public Search search(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested, String requestedPerson,
+            BeautyBooking.Target replacement) {
+        return new Search(scope, publicOnly, loadInputs(scope, requested), requestedPerson, replacement,
+                catalog.getPublicStore(scope.storeNo()));
+    }
+
+    /** 见 {@link #search}。 */
+    public final class Search {
+        private final Scope scope;
+        private final boolean publicOnly;
+        private final List<MatchItem> inputs;
+        private final String requestedPerson;
+        private final BeautyBooking.Target replacement;
+        private final PublicStoreVO store;
+
+        private Search(Scope scope, boolean publicOnly, List<MatchItem> inputs, String requestedPerson,
+                BeautyBooking.Target replacement, PublicStoreVO store) {
+            this.scope = scope;
+            this.publicOnly = publicOnly;
+            this.inputs = inputs;
+            this.requestedPerson = requestedPerson;
+            this.replacement = replacement;
+            this.store = store;
+        }
+
+        /** 还没过、没超出门店可预约天数；没对齐五分钟格的拒绝。 */
+        public boolean open(OffsetDateTime startAt) {
+            if (!onGrid(startAt)) { bad(); }
+            return startAt.toInstant().isAfter(Instant.now()) && !tooFar(startAt, store);
+        }
+
+        /** 排不出来抛 {@code CONFLICT}，没能查全抛 {@code BEAUTY_SEARCH_INCOMPLETE}，与 {@link #match} 相同。 */
+        public Matched match(OffsetDateTime startAt) {
+            try {
+                return allocatePlan(scope, publicOnly, inputs, List.of(), requestedPerson, startAt, replacement,
+                        store.policyVersionNo(), store.policy().cancelRule(), false, false);
+            } catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+        }
+    }
+
+    private static boolean onGrid(OffsetDateTime startAt) {
+        return startAt.getNano() == 0 && Math.floorMod(startAt.toEpochSecond(), 300) == 0;
+    }
+
+    private static boolean tooFar(OffsetDateTime startAt, PublicStoreVO store) {
+        return startAt.toInstant().isAfter(Instant.now().plus(store.policy().bookingAheadDays(), ChronoUnit.DAYS));
+    }
+
     private Matched matchComplete(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
             BeautyBooking.Target replacement) {
         if (requested == null || requested.isEmpty() || requested.size() > 10 || startAt == null
-                || !startAt.toInstant().isAfter(Instant.now()) || startAt.getNano() != 0
-                || Math.floorMod(startAt.toEpochSecond(), 300) != 0) { bad(); }
+                || !startAt.toInstant().isAfter(Instant.now()) || !onGrid(startAt)) { bad(); }
         specified = specified == null ? List.of() : List.copyOf(specified);
         if (specified.size() > 30 || new HashSet<>(specified).size() != specified.size()) { bad(); }
         var store = catalog.getPublicStore(scope.storeNo());
-        if (startAt.toInstant().isAfter(Instant.now().plus(store.policy().bookingAheadDays(), ChronoUnit.DAYS))) {
-            bad();
-        }
+        if (tooFar(startAt, store)) { bad(); }
         var inputs = loadInputs(scope, requested);
         return allocatePlan(scope, publicOnly, inputs, specified, requestedPerson, startAt, replacement,
                 store.policyVersionNo(), store.policy().cancelRule(), false, false);
