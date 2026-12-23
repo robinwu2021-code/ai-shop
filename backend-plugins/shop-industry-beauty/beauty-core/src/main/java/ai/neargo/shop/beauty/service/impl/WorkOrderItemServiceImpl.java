@@ -142,11 +142,12 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         var added = match.snapshot().items().getFirst();
         var merged = new AppointmentMatching.Snapshot(join(before.items(), match.snapshot().items()),
                 join(before.assignments(), match.snapshot().assignments()),
-                Math.addExact(before.priceMinor(), match.snapshot().priceMinor()), before.cancelRule());
+                Math.addExact(before.priceMinor(), match.snapshot().priceMinor()), before.cancelRule(),
+                before.requestedPersonnelNo());
         db.advance(root, current, BtyAppointmentArrangement.ADD_ITEM, access.actor(), merged,
                 mergePlans(current.getFrozenPlan(), match.plan()), latest(root.getEndAt(), utc(match.endAt())),
                 keyHash, requestHash);
-        coordinator.insertItem(root, added, before.items().size());
+        coordinator.insertItem(root, added, before.items().size(), null); // 店里选的人不是顾客指定的
 
         AppointmentPersistence.require(orders.advanceScope(entity, store, order.getWorkOrderNo(), order.getVersion(),
                 order.getScopeRevision(), actor, now()) == 1);

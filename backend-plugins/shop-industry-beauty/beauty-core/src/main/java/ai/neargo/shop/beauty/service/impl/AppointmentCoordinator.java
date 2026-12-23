@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.beauty.dto.AppointmentPlanItemVO;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
@@ -12,7 +13,10 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.idem.IdempotencyScope;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -78,13 +82,14 @@ public final class AppointmentCoordinator {
             db.arrangements.supersedeBefore(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(),
                     revision.getArrangementRevision(), actorNo, now);
             root.setCurrentRevision(revision.getArrangementRevision());
+            var replaced = release ? List.<BtyAppointmentItem>of() : confirmedItems(root);
             db.items.cancelConfirmed(root.getEntityNo(), root.getAppointmentNo());
             if (release) {
                 root.setStatus("NO_SHOW".equals(action) ? BtyAppointment.NO_SHOW : BtyAppointment.CANCELLED);
             } else {
                 root.setStatus("RECEPTION_CHANGE".equals(action) ? BtyAppointment.ARRIVED : BtyAppointment.CONFIRMED);
                 root.setHoldNo(holdNo);
-                arrange(root, revision);
+                arrange(root, revision, replaced);
             }
             AppointmentPersistence.require(db.roots.updateById(root) == 1);
         }
@@ -118,12 +123,16 @@ public final class AppointmentCoordinator {
         return new BeautyBooking.Target(hold.holdNo(), hold.version());
     }
 
-    /** 这一版生效：明细按这一版的快照重写，预约单的时间与适用规则跟着这一版。 */
-    private void arrange(BtyAppointment root, BtyAppointmentArrangement revision) {
+    /** 这一版生效：明细按这一版的快照重写，预约单的时间与适用规则跟着这一版。{@code replaced} 是被它取代的明细。 */
+    private void arrange(BtyAppointment root, BtyAppointmentArrangement revision, List<BtyAppointmentItem> replaced) {
         var snapshot = db.json.readValue(revision.getSnapshot(), AppointmentMatching.Snapshot.class);
+        // 顾客自己约、自己改，按这一次说的算；店里改约、换技师只是安排，同一项目沿用顾客原来的指定
+        boolean byCustomer = Realm.CONSUMER.name().equals(revision.getActorRealm());
+        var earlier = new ArrayList<>(replaced);
         int index = 0;
         for (var item : snapshot.items()) {
-            insertItem(root, item, index++);
+            insertItem(root, item, index++, byCustomer ? snapshot.requestedPersonnelNo()
+                    : takeRequested(earlier, item.skuNo()));
         }
         // 人员安排就在这一版的快照里（snapshot.assignments），不另存安排行
         root.setStartAt(revision.getStartAt());
@@ -131,8 +140,29 @@ public final class AppointmentCoordinator {
         root.setPolicyVersionNo(revision.getPolicyVersionNo());
     }
 
-    /** 预约的一项；{@code sequence} 是服务先后。 */
-    void insertItem(BtyAppointment root, AppointmentPlanItemVO item, int sequence) {
+    private List<BtyAppointmentItem> confirmedItems(BtyAppointment root) {
+        return db.items.selectList(Wrappers.<BtyAppointmentItem>lambdaQuery()
+                .eq(BtyAppointmentItem::getTenantNo, root.getTenantNo())
+                .eq(BtyAppointmentItem::getEntityNo, root.getEntityNo())
+                .eq(BtyAppointmentItem::getAppointmentNo, root.getAppointmentNo())
+                .eq(BtyAppointmentItem::getStatus, BtyAppointmentItem.CONFIRMED)
+                .orderByAsc(BtyAppointmentItem::getSequenceNo));
+    }
+
+    /** 取走旧明细里第一个同项目的，回它的顾客指定；同一项目约了几份时按先后一一对应，新添的项目没有指定。 */
+    private static String takeRequested(List<BtyAppointmentItem> earlier, String skuNo) {
+        for (var each = earlier.iterator(); each.hasNext();) {
+            var item = each.next();
+            if (skuNo.equals(item.getSkuNo())) {
+                each.remove();
+                return item.getRequestedPersonnelNo();
+            }
+        }
+        return null;
+    }
+
+    /** 预约的一项；{@code sequence} 是服务先后，{@code requestedPersonnelNo} 是顾客指定的技师，没指定为空。 */
+    void insertItem(BtyAppointment root, AppointmentPlanItemVO item, int sequence, String requestedPersonnelNo) {
         var row = new BtyAppointmentItem();
         row.setEntityNo(root.getEntityNo());
         row.setAppointmentNo(root.getAppointmentNo());
@@ -142,6 +172,7 @@ public final class AppointmentCoordinator {
         row.setQty(BigDecimal.valueOf(item.qty()));
         row.setUom("COUNT");
         row.setSequenceNo(sequence);
+        row.setRequestedPersonnelNo(requestedPersonnelNo);
         row.setExecutionSnapshot(db.json.writeValueAsString(item));
         db.items.insert(row);
     }

@@ -44,6 +44,9 @@ class WorkOrderItemIT extends StoreSaleFixture {
             assertThat(reserved()).isGreaterThan(before);
             assertThat(holdStatus()).isEqualTo("CONFIRMED");
             assertThat(unitStatuses(taskAt(2))).containsExactly("CONFIRMED");
+            // 原来那项是顾客指定的；加的这项由店里选人，不当成顾客指定
+            assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item ORDER BY sequence_no",
+                    String.class)).containsExactly("P1", null);
             assertThat(count("SELECT COUNT(*) FROM bty_appointment_revision WHERE status='CONFIRMED'")).isOne();
             assertThat(count("SELECT COUNT(*) FROM bty_appointment a JOIN bty_appointment_revision r"
                     + " ON r.appointment_no=a.appointment_no AND r.arrangement_revision=a.current_revision"
