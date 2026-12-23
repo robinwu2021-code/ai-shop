@@ -78,6 +78,12 @@ public final class BizPerms {
     public static final String MANUAL_CONFIRM = "trade:manual-service:confirm";
     /** 改库存（含门店库存）。高频日常动作，且<b>不出钱</b> —— 与改价是两件事 */
     public static final String STOCK = "biz:stock";
+    /**
+     * 盘点后按库存重算全店线上可售量：预览差异、确认写回（TDD-店长门店可售量对齐）。店长预置有。
+     * 不并进 {@link #STOCK}：理货员也有那个码，会变成理货员能一次改掉全店的线上可售量。
+     * 同步开关、可售规则、单品对账仍是 {@link #STORE_ADMIN}。
+     */
+    public static final String STOCK_ALIGN = "biz:stock:align";
     public static final String REPORT_EXPORT = "biz:report:export";
     /** 建/改商品、上下架、规格模板、识图。<b>含价格</b> */
     public static final String GOODS = "biz:goods";
@@ -237,7 +243,7 @@ public final class BizPerms {
      */
     private static final Map<String, List<String>> ROLE_PERMS = Map.of(
             OWNER, List.of("*"),
-            MANAGER, List.of(ORDER_VIEW, POS_SHIFT_OTHERS),
+            MANAGER, List.of(ORDER_VIEW, POS_SHIFT_OTHERS, STOCK_ALIGN),
             ORDER_TAKER, List.of(ORDER_CREATE),
             CLERK, List.of(ORDER_CREATE, CASH_RECEIVE, POS_SHIFT_OWN),
             PICKER, List.of(RECEIVE, STOCK),
@@ -295,6 +301,7 @@ public final class BizPerms {
             Map.entry(CHECKOUT_PREPARE, "准备服务购买报价"),
             Map.entry(MANUAL_CONFIRM, "人工确认服务收款"),
             Map.entry(STOCK, "看商品、改库存"),
+            Map.entry(STOCK_ALIGN, "盘点后对齐全店可售量"),
             Map.entry(REPORT_EXPORT, "导出经营报表"),
             Map.entry(GOODS, "建商品、改价、上下架"),
             Map.entry(CAMPAIGN, "营销活动与报价"),

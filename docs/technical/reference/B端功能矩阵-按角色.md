@@ -7,7 +7,7 @@
 > 端点→权限取自 `BizEndpointPermTest.REQUIRED` —— 最后那份是唯一**被守卫强制对过账**的
 > 清单（每个 `/biz` 端点都必须在里面有个说法，漏登记就红），所以比任何手写文档都可信。
 
-统计：**6 个角色 × 58 个权限点 × 637 个受控端点**。
+统计：**6 个角色 × 59 个权限点 × 637 个受控端点**。
 
 ## 一、角色 × 权限
 
@@ -16,7 +16,7 @@
 
 | 权限点 | 含义 | 端点数 | OWNER | MANAGER | CLERK | PICKER | COURIER | CS |
 |---|---|---|---|---|---|---|---|---|
-| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 124 | ✅ | — | — | — | — | — |
+| `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 121 | ✅ | — | — | — | — | — |
 | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
 | `GOODS` | 建/改商品、上下架、规格模板、识图 | 51 | ✅ | — | — | — | — | — |
 | `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
@@ -43,6 +43,7 @@
 | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 4 | ✅ | — | — | — | — | — |
 | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | — | — | — | — | — |
 | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 3 | ✅ | — | ✅ | — | — | — |
+| `STOCK_ALIGN` | 盘点后按库存重算全店线上可售量：预览差异、确认写回（TDD-店长门店可售量对齐） | 3 | ✅ | ✅ | — | — | — | — |
 | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `PRINT_SUBMIT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `PRINT_REPRINT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
@@ -59,7 +60,7 @@
 | `SV_REFUND` | 装置软件更新 | 1 | ✅ | — | — | — | — | — |
 | `PRICING_TAX_READ` | 查看当前授权商家的有效税配置 | 0 | ✅ | — | — | — | — | — |
 | `ORDER_REPRICE` | 建门店零售单时按不同于商品价的成交价卖（改价） | 0 | ✅ | — | — | — | — | — |
-| `REPORT_EXPORT` | 改库存（含门店库存） | 0 | ✅ | — | — | — | — | — |
+| `REPORT_EXPORT` | 盘点后按库存重算全店线上可售量：预览差异、确认写回（TDD-店长门店可售量对齐） | 0 | ✅ | — | — | — | — | — |
 | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 0 | ✅ | — | — | — | — | — |
 | `ENT_ISSUE` | 查看主体级权益目录，不授予变更能力 | 0 | ✅ | — | — | — | — | — |
 | `ENT_READ` | 查看主体级权益目录，不授予变更能力 | 0 | ✅ | — | — | — | — | — |
@@ -142,9 +143,6 @@
 - `/biz/store/status`
 - `/biz/store/{storeNo}/entity`
 - `/biz/store/{storeNo}/entity/relink-check`
-- `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm`
-- `/biz/store/{storeNo}/stock-alignment/confirm`
-- `/biz/store/{storeNo}/stock-alignment/preview`
 - `/biz/store/{storeNo}/stock-reconcile`
 - `/biz/stores/{storeNo}/channel-order-policies`
 - `/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}`
@@ -714,6 +712,12 @@
 - `/biz/register/hold-claims`
 - `/biz/register/hold-payments`
 - `/biz/register/hold-releases`
+
+### `STOCK_ALIGN`　（OWNER、MANAGER）
+
+- `/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm`
+- `/biz/store/{storeNo}/stock-alignment/confirm`
+- `/biz/store/{storeNo}/stock-alignment/preview`
 
 ### `SV_CONSUME_CREATE`　（OWNER）
 

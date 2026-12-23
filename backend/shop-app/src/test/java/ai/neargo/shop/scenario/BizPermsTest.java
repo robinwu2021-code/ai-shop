@@ -218,7 +218,7 @@ class BizPermsTest {
         assertThat(BizPerms.of(Set.of("ORDER_TAKER"))).containsExactly(BizPerms.ORDER_CREATE);
         assertThat(BizPerms.of(Set.of("TECHNICIAN"))).containsExactly(BizPerms.SERVICE_TASK_SELF);
         assertThat(BizPerms.of(Set.of("MANAGER"))).containsExactlyInAnyOrder(
-                BizPerms.ORDER_VIEW, BizPerms.POS_SHIFT_OTHERS);
+                BizPerms.ORDER_VIEW, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK_ALIGN);
         assertThat(BizPerms.of(Set.of("COURIER"))).containsExactly("biz:delivery:self");
         assertThat(BizPerms.of(Set.of("CS"))).containsExactly(BizPerms.REVIEW);
         assertThat(BizPerms.of(Set.of("PICKER"))).containsExactlyInAnyOrder(BizPerms.STOCK, BizPerms.RECEIVE);

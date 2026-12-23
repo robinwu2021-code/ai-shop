@@ -419,15 +419,15 @@ class BizEndpointPermTest {
                     put("/biz/inventory/category-setting/{categoryNo}", BizPerms.GOODS);
                     put("/biz/goods/inv-mode", BizPerms.STOCK);
                     put("/biz/goods/{goodsNo}/inv-mode", BizPerms.GOODS);
-                    // 门店库存同步（第二期）：看用库存的码，开同步 / 期初对齐 / 定线上放多少货是店主级
+                    // 门店库存同步（第二期）：看用库存的码，对齐用专用码（店长有），开同步 / 定线上放多少货是店主级
                     put("/biz/store/{storeNo}/stock-sync", BizPerms.STOCK);
                     put("/biz/store/{storeNo}/stock-alignment", BizPerms.STOCK);
-                    put("/biz/store/{storeNo}/stock-alignment/confirm", BizPerms.STORE_ADMIN);
-                    put("/biz/store/{storeNo}/stock-alignment/preview", BizPerms.STORE_ADMIN);
+                    put("/biz/store/{storeNo}/stock-alignment/confirm", BizPerms.STOCK_ALIGN);
+                    put("/biz/store/{storeNo}/stock-alignment/preview", BizPerms.STOCK_ALIGN);
                     put("/biz/store/{storeNo}/stock-alignment/batch/{batchNo}", BizPerms.STOCK);
                     put(
                             "/biz/store/{storeNo}/stock-alignment/batch/{batchNo}/confirm",
-                            BizPerms.STORE_ADMIN);
+                            BizPerms.STOCK_ALIGN);
                     put("/biz/store/{storeNo}/stock-overview", BizPerms.STOCK);
                     put("/biz/store/{storeNo}/stock-overview/batch", BizPerms.STOCK);
                     put("/biz/store/{storeNo}/stock-reconcile", BizPerms.STORE_ADMIN);
