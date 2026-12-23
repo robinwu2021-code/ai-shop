@@ -179,8 +179,9 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
 
     private Plan plan(Command command, String orderNo, String subOrderNo, boolean trackedOnly) {
         var payload = authorize(command).payload();
-        // 先付单只有配方菜才需要按原料占；全是成品时照旧按成品件数预留
-        if (command.mode() == Mode.PREPAY && !anyRecipe(payload)) return null;
+        // 先付单只有配方菜、套餐与加料才需要清单；全是单点的成品时照旧按成品件数预留
+        if (command.mode() == Mode.PREPAY && !anyRecipe(payload)
+                && payload.units().stream().allMatch(unit -> "MAIN".equals(unit.kind()))) return null;
         if (command.mode() != Mode.PREPAY && command.mode() != Mode.POSTPAY) return null;
         return plan(command, payload, orderNo, subOrderNo, trackedOnly);
     }

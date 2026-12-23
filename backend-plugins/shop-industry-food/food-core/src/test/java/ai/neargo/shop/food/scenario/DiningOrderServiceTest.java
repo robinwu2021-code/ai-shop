@@ -73,6 +73,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.DiningPriceSourcePolicy;
@@ -115,6 +116,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -631,7 +633,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                             PlatformTransactionManager.class),
                                                     postpay || staff ? kitchen : null,
                                                     postpay || staff ? publisher : null,
-                                                    null,
+                                                    mock(OrderComponentMapper.class),
                                                     sql.getMapper(OperationReceiptMapper.class))
                                                     .withIdentities(() -> identities);
                             test.accept(
@@ -1698,6 +1700,30 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(placed.checkNo()).isNull();
             assertThat(placed.partyName()).isEqualTo("王小姐");
         });
+    }
+
+    /** 开关关着时先付单带加料在这里就拒；打开后往下走，由后面的步骤核对资料（整链见 FoodPrepayCompositionNativeIT）。 */
+    @Test
+    void prepaidOrderWithAnAddonIsStoppedHereUntilTheSwitchIsOn() {
+        run(false, true, c -> {
+            var plain = c.facts.staff("E", "A", "C", 0).payload();
+            var units = new ArrayList<>(plain.units());
+            units.add(new DiningPriceFacts.Unit("SRC", "b".repeat(64), "ADDON", "G", "SKU", null, BigDecimal.ONE, 0L, 0L));
+            var payload = new DiningPriceFacts.Payload(plain.entityNo(), null, plain.cart(), plain.menus(),
+                    plain.identities(), plain.offers(), plain.restrictions(), units, plain.composition(),
+                    plain.currency(), plain.amountMinor());
+            when(c.facts.staff("E", "A", "C", 0))
+                    .thenReturn(new DiningPriceFacts(1, payload, PricingSnapshotHash.of(payload)));
+            assertThatThrownBy(() -> placeAddon(c)).isInstanceOfSatisfying(BizException.class,
+                    refused -> assertThat(refused.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+            ((DiningOrderServiceImpl) c.service).withPrepayComposition(true);
+            assertThatThrownBy(() -> placeAddon(c)).as("这份假资料没有对应的加料选项").hasMessage("Invalid restaurant source evidence");
+            assertThat(c.coreCalls).hasValue(0);
+        });
+    }
+
+    private static void placeAddon(Context c) {
+        c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "PREPAID-ADDON");
     }
 
     private static CreateStaffDiningOrderReq named(String buyer) {

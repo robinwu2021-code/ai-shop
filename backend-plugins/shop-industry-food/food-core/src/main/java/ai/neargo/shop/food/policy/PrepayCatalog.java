@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 先付店的菜单只留能付得了的：先付订单还不支持加料与套餐，所以不给点。
+ * 先付单不收加料与套餐时（开关 {@code shop.food.prepay-composition-enabled} 关着），菜单只留能付得了的。
  * 依赖的版本与哈希不动，报价核对照旧；配置里的加料条目仍在，只是没有选项指向它。
  */
 public final class PrepayCatalog {

@@ -176,6 +176,14 @@ public class CatalogServiceImpl implements CatalogService {
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
+    private boolean prepayComposition;
+
+    /** 先付单收不收套餐与收费加料；不收时餐牌上不出现。 */
+    public CatalogServiceImpl withPrepayComposition(boolean open) {
+        prepayComposition = open;
+        return this;
+    }
+
     /**
      * Embedded callers can use their existing full directory without a duplicate implementation.
      */
@@ -408,8 +416,9 @@ public class CatalogServiceImpl implements CatalogService {
         }
         // 套餐里可选的菜不一定在这份菜单上单卖，名称与规格另外取
         var bundleGoods = new HashMap<String, GoodsFact>(current);
-        // 外带不管门店付法都先付
-        final boolean prepay = "PREPAY".equals(policy.payPolicy()) || "PICKUP".equals(query.fulfillment());
+        // 外带不管门店付法都先付；先付单还不收套餐与加料时，餐牌上不给点
+        final boolean plainOnly = !prepayComposition
+                && ("PREPAY".equals(policy.payPolicy()) || "PICKUP".equals(query.fulfillment()));
         var menuViews = new ArrayList<CatalogMenuVO>();
         var items = new ArrayList<CatalogItemVO>();
         for (var s : selected) {
@@ -437,7 +446,7 @@ public class CatalogServiceImpl implements CatalogService {
                             header.name(),
                             header.priority(),
                             header.exclusiveGroup(),
-                            prepay ? deps.stream().map(PrepayCatalog::withoutModifiers).toList() : deps));
+                            plainOnly ? deps.stream().map(PrepayCatalog::withoutModifiers).toList() : deps));
             for (var category : definition.composition().categories())
                 for (var item : category.items()) {
                     if (!Boolean.TRUE.equals(item.enabled())) continue;
@@ -451,14 +460,14 @@ public class CatalogServiceImpl implements CatalogService {
                                     .filter(d -> item.goodsNo().equals(d.goodsNo()))
                                     .findFirst()
                                     .orElseThrow();
-                    if (prepay && "BUNDLE".equals(dish.dishKind())) continue;
+                    if (plainOnly && "BUNDLE".equals(dish.dishKind())) continue;
                     var configured =
                             frozen.itemOptions().stream()
                                     .filter(o -> item.menuItemNo().equals(o.menuItemNo()))
                                     .findFirst()
                                     .orElseThrow()
                                     .optionGroupNos();
-                    var optionNos = prepay ? PrepayCatalog.groups(configured, deps) : configured;
+                    var optionNos = plainOnly ? PrepayCatalog.groups(configured, deps) : configured;
                     if (optionNos == null) continue;
                     var live = current.get(item.goodsNo());
                     boolean onSale =

@@ -198,6 +198,18 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         return this;
     }
 
+    private boolean prepayComposition;
+
+    /**
+     * 先付单带套餐与收费加料。
+     *
+     * @param open 能不能下新单；默认关，零售的先付建单放行之后才开。已有的单不受它影响
+     */
+    public DiningOrderServiceImpl withPrepayComposition(boolean open) {
+        prepayComposition = open;
+        return this;
+    }
+
     @Autowired(required = false)
     public void setCheckoutGuard(ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper checkouts) {
         this.checkouts = checkouts;
@@ -857,7 +869,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         .anyMatch(
                                 u ->
                                         (!"MAIN".equals(u.kind())
-                                                        && (!"POSTPAY".equals(mode)
+                                                        && (!"POSTPAY".equals(mode) && !prepayComposition
                                                                 || components == null))
                                                 || u.componentRef() == null
                                                 || !u.componentRef().matches("[0-9a-f]{64}")

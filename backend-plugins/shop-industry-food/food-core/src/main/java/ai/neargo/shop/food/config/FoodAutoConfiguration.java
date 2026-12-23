@@ -299,12 +299,13 @@ public class FoodAutoConfiguration {
             GuestSessionMapper sessions, ConfigRevisionService revisions, StoreOperationService operation,
             SalesRestrictionService restrictions, ObjectProvider<StoreCardQueryPort> stores,
             ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<DishOfferQueryPort> offers, ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager) {
+            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Value("${shop.food.prepay-composition-enabled:false}") boolean prepayComposition) {
         GoodsCatalogQueryPort catalog = new LazyGoodsMetadataQueryPortImpl(goods);
         return new CatalogServiceImpl(ports.menus(), calendars, sessions, revisions, operation, restrictions,
                 numbers -> stores.getObject().cards(numbers), catalog,
                 (entity, store, numbers) -> offers.getObject().getOffers(entity, store, numbers),
-                json, manager, Clock.systemUTC());
+                json, manager, Clock.systemUTC()).withPrepayComposition(prepayComposition);
     }
 
     @Bean
@@ -670,13 +671,14 @@ public class FoodAutoConfiguration {
             ObjectProvider<DiningCheckoutService> checkout, ObjectProvider<DiningIdentityService> identities,
             ObjectProvider<TableOccupancyOperations> tableOps, ObjectProvider<PrepayTableOccupancy> prepayTables,
             ObjectProvider<BusinessReturnService> returns, DiningPostpayCheckout postpay,
-            @Value("${shop.food.takeaway-postpay-enabled:false}") boolean takeawayPostpay) {
+            @Value("${shop.food.takeaway-postpay-enabled:false}") boolean takeawayPostpay,
+            @Value("${shop.food.prepay-composition-enabled:false}") boolean prepayComposition) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
                 bindings, lines, allocations, orders::getIfUnique, pricing::getIfUnique, json, Clock.systemUTC(), manager,
                 kitchen, publisher, components, actions).withSettlements(checkout::getIfAvailable)
                 .withIdentities(identities::getIfAvailable).withTables(tableOps::getIfAvailable)
                 .withPrepayTables(prepayTables::getIfAvailable).withReturns(returns::getIfAvailable)
-                .withTakeawayPostpay(postpay, takeawayPostpay);
+                .withTakeawayPostpay(postpay, takeawayPostpay).withPrepayComposition(prepayComposition);
     }
 
     @Bean
