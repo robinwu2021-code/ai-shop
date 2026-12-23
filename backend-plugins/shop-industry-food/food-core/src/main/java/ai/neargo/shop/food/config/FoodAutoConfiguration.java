@@ -609,11 +609,13 @@ public class FoodAutoConfiguration {
     FoodTableViewService foodTableViewService(CheckCartService carts, CheckMapper checks, TableMapper tables,
             GuestSessionMapper sessions, CheckCartMapper cartRows, OrderBatchMapper batches, OrderLineMapper lines,
             SettlementMapper settlements, ObjectProvider<StoreOperationService> policies,
-            ObjectProvider<TableOccupancyOperations> tableOps) {
+            ObjectProvider<TableOccupancyOperations> tableOps, ObjectProvider<DiningPostpayCheckout> postpay,
+            ObjectProvider<ai.neargo.shop.spi.product.GoodsCatalogQueryPort> goods) {
         if (!(carts instanceof CheckCartServiceImpl local))
             throw new IllegalStateException("Table view requires the local cart service");
         return new FoodTableViewServiceImpl(local, checks, tables, sessions, cartRows, batches, lines, settlements,
-                Clock.systemUTC()).withPolicies(policies.getIfAvailable()).withOccupancies(tableOps::getIfAvailable);
+                Clock.systemUTC()).withPolicies(policies.getIfAvailable()).withOccupancies(tableOps::getIfAvailable)
+                .withBill(postpay::getIfAvailable, goods::getIfAvailable);
     }
 
     @Bean

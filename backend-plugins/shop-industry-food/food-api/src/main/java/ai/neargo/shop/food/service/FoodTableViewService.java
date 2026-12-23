@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service;
 
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.dto.TableContracts.TableAccessVO;
 import ai.neargo.shop.food.dto.TableContracts.TableViewVO;
 
@@ -15,6 +16,9 @@ public interface FoodTableViewService {
     TableAccessVO customerAccess(CartAccess access);
 
     TableViewVO customerView(CartAccess access);
+
+    /** 先吃后付的整桌帐单（TDD-餐饮整桌帐单）；只读，会话没挂预点单（没开台、先付桌）、失效或已清台都回未找到。 */
+    TableBillVO customerBill(CartAccess access);
 
     /** 批次所属的预点单；批次不存在或不属于预点单（自取、外送）时为空。 */
     String checkOfBatch(String entity, String batchNo);

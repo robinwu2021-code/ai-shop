@@ -28,6 +28,8 @@ import ai.neargo.shop.common.BizException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -80,6 +82,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.service.CatalogService;
 import ai.neargo.shop.food.service.impl.CheckCartServiceImpl;
+import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort.StoreCard;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -666,6 +669,18 @@ class CartServiceTest extends FoodWriteGuardFixture {
                     .satisfies(b -> assertThat(b.batchNo() + b.status() + b.lineCount()).isEqualTo("B1ACCEPTED2"));
             assertThat(seated.settlement().settlementNo()).isEqualTo("S1");
             assertThat(views.customerAccess(guest("G1")).checkNo()).isEqualTo("CHECK");
+            // 整桌帐单：按会话自己的预点单去算；没入桌、凭证不对的一律未找到，不去算
+            var checkout = mock(DiningPostpayCheckout.class);
+            views.withBill(() -> checkout, () -> null);
+            views.customerBill(guest("G1"));
+            verify(checkout).bill(eq("E"), eq("A"), eq("CHECK"), any());
+            assertThatThrownBy(() -> views.customerBill(guest("G3"))).isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> views.customerBill(new CartAccess("G1", "wrong", null)))
+                    .isInstanceOf(BizException.class);
+            t.f.sql().update("UPDATE fnb_check SET status='CLOSED' WHERE check_no='CHECK'");
+            assertThatThrownBy(() -> views.customerBill(guest("G1"))).isInstanceOf(BizException.class);
+            t.f.sql().update("UPDATE fnb_check SET status='OPEN' WHERE check_no='CHECK'");
+            verifyNoMoreInteractions(checkout);
             // 还没入桌的会话：看不到桌上的共用车，也没有批次与结帐单；同桌没挂单的只有它自己
             var waiting = views.customerView(guest("G3"));
             assertThat(waiting.checkNo()).isNull();
