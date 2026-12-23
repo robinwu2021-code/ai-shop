@@ -24,6 +24,8 @@ public class OpenOrderPortImpl implements OpenOrderPort {
     /** 终态：钱与货都已了结，注销不影响任何人 */
     private static final List<String> SETTLED =
             List.of(OrdSubOrder.COMPLETED, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED);
+    /** 先吃后付的点菜单不会走到终态，看它收清没有；没付的仍算在途 */
+    private static final String NOT_CONCLUDED_BATCH = "NOT (order_kind = 'DINE_BATCH' AND pay_state <> 'UNPAID')";
 
     private final StoreOrderMapper subOrderMapper;
     private final ai.neargo.shop.trade.order.mapper.AfterSaleMapper afterSales;
@@ -58,7 +60,8 @@ public class OpenOrderPortImpl implements OpenOrderPort {
         }
         Long n = subOrderMapper.selectCount(Wrappers.<OrdSubOrder>lambdaQuery()
                 .eq(OrdSubOrder::getUserNo, userNo)
-                .notIn(OrdSubOrder::getStatus, SETTLED));
+                .notIn(OrdSubOrder::getStatus, SETTLED)
+                .apply(NOT_CONCLUDED_BATCH));
         return n != null && n > 0;
     }
 
@@ -71,7 +74,8 @@ public class OpenOrderPortImpl implements OpenOrderPort {
         Long n = ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectCount(Wrappers.<OrdSubOrder>lambdaQuery()
                         .eq(OrdSubOrder::getStoreNo, storeNo)
-                        .notIn(OrdSubOrder::getStatus, SETTLED)));
+                        .notIn(OrdSubOrder::getStatus, SETTLED)
+                        .apply(NOT_CONCLUDED_BATCH)));
         return n == null ? 0 : n;
     }
 }
