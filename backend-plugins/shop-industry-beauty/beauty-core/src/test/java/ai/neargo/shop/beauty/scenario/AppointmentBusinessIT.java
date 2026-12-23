@@ -487,6 +487,24 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
         });
     }
 
+    /** 按项标明的只记到那一项；没标的不算。改约请求不收这一栏。 */
+    @Test
+    void storeRecordsWhomTheCustomerAskedForPerItem() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var items = List.of(new AppointmentItemReq("SKU", 1), new AppointmentItemReq("SKU", 1, "P2"));
+            var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null, items,
+                    List.of(new AppointmentAssignmentReq(0, "REQ", null, "P1")), start));
+            assertThat(preview.assignments()).extracting(a -> a.personnelNo()).containsExactly("P1", "P2");
+            var root = service.createAppointment("E", "S", "M1",
+                    new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), "PER-ITEM");
+            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly(null, "P2");
+            assertThatThrownBy(() -> new PreviewAppointmentChangeReq(root.revision(), items, start, List.of()))
+                    .isInstanceOf(BizException.class);
+        });
+    }
+
     @Test
     void storeChangeKeepsWhatTheStoreRecorded() {
         business().run(context -> {

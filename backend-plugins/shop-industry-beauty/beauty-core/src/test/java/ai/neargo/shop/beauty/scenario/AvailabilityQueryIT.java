@@ -92,6 +92,25 @@ class AvailabilityQueryIT extends StoreSaleFixture {
         });
     }
 
+    /** 每一项各指定技师（第三批 AC2）：第一项 P1、第二项 P2 都有空才列出来；整单指定做不到这样。 */
+    @Test
+    void eachItemMayNameItsOwnTechnician() {
+        business().run(context -> {
+            bookWith(context, "P1", start, "BOOK");
+            off(context, "P2", "10:00", "12:00");
+            var first = new AppointmentItemReq("SKU", 1, "P1");
+            var second = new AppointmentItemReq("SKU", 1, "P2");
+
+            // 17:30 起：P1 做到 17:50，P2 接着做，P1 18:00 的预约碍不着
+            var each = query(context, day, null, null, first, second);
+            assertThat(times(each)).contains(at("09:00", "12:00", "17:00", "17:30"))
+                    .doesNotContain(at("09:30", "10:00", "11:00", "18:00"));
+            assertThat(each.candidates()).allSatisfy(c -> assertThat(c.assignments())
+                    .extracting(a -> a.personnelNo()).containsExactly("P1", "P2"));
+            assertThat(times(query(context, day, "P1", null, SKU, SKU))).doesNotContain(at("17:30"));
+        });
+    }
+
     /** AC3：改约时自己原来占的不算，别人的照算。 */
     @Test
     void ownBookingIsNotInTheWay() {

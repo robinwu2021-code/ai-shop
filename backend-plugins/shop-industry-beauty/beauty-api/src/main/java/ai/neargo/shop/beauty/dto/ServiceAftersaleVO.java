@@ -19,6 +19,7 @@ import java.util.List;
  * @param images        列表里只有素材键，详情才带临时可看的地址
  * @param redoAppointmentNo 补做排的预约；没排过，或那笔没做成、可以重排的为空
  * @param refundLegs    退款各笔怎么退，只有详情有
+ * @param refundNo      统一退款号：拿它查门店订单的退款，找得到要到终端退的那一笔；没退过为空
  */
 public record ServiceAftersaleVO(
         String aftersaleNo,
@@ -45,7 +46,8 @@ public record ServiceAftersaleVO(
         Approval approval,
         List<RefundLeg> refundLegs,
         Instant redoneAt,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String redoAppointmentNo) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String redoAppointmentNo,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String refundNo) {
     /** 处理方式：退款。 */
     public static final String REFUND = "REFUND";
     /** 处理方式：补做。 */

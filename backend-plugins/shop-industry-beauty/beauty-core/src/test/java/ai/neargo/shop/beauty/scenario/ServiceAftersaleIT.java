@@ -98,6 +98,8 @@ class ServiceAftersaleIT extends StoreSaleFixture {
             assertThat(done.refundedMinor()).isEqualTo(500);
             assertThat(done.approval().status()).isEqualTo("APPROVED");
             assertThat(done.refundLegs()).singleElement().satisfies(leg -> assertThat(leg.amountMinor()).isEqualTo(500));
+            assertThat(applied.refundNo()).isNull();
+            assertThat(done.refundNo()).isEqualTo("RF1");
             assertThat(refunds.calls).singleElement().satisfies(call -> {
                 assertThat(call.lines()).isNull();
                 assertThat(call.amountMinor()).isEqualTo(500);

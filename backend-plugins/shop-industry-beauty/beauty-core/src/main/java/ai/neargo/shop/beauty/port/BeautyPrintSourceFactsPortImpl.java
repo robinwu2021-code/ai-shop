@@ -28,6 +28,7 @@ import ai.neargo.shop.spi.printing.PrintSourceFactsPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -53,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * 美业的三种单据交给打印中心（TDD-美业通知提醒与单据打印 AC13、AC14）：服務單（一张工单一张）、任務單（一项一张）、
- * 消費憑條（做完才有）。都按工单号找，由店员按下才打。
+ * 消費憑條（做完才有）。都按工单号找，任務單也能按任务号找，由店员按下才打。
  *
  * <p>单据不留底，每次从工单现算；单据号 = 类别 + 工单行号 + 内容摘要。内容没变就是同一张，再打走补打；
  * 换了技师、撤了项目就是新的一张。打过的那份由打印中心冻结，补打用的是它。
@@ -67,6 +68,8 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
 
     /** 工单号前缀：打印中心拿单号问每个来源，不是工单的直接跳过，不查库。 */
     private static final String WORK_ORDER_PREFIX = "BTWO";
+    /** 任务号前缀：拿任务号来问的只回这一项的任务单。 */
+    private static final String TASK_PREFIX = "BTST";
     /** 工单上的顾客引用：会员是 {@code USER:用户号}，其余是访客。 */
     private static final String USER_REF = "USER:";
     private static final String REVISION = "1";
@@ -101,7 +104,8 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         }
     }
 
-    private record Document(Kind kind, PrintFactRef ref, Instant occurredAt, FrozenJson payload) {
+    /** @param taskNo 任务单是哪一项的；另两种为空 */
+    private record Document(Kind kind, String taskNo, PrintFactRef ref, Instant occurredAt, FrozenJson payload) {
     }
 
     /** 写单据要用的名字，一张工单只查一次。 */
@@ -204,12 +208,22 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         return order.getWorkOrderNo();
     }
 
-    private List<Document> documents(PrintScope scope, String workOrderNo) {
-        if (!BeautyTenant.NO.equals(scope.tenantNo()) || workOrderNo == null
-                || !workOrderNo.startsWith(WORK_ORDER_PREFIX)) return List.of();
+    /** @param sourceNo 工单号，或任务号 */
+    private List<Document> documents(PrintScope scope, String sourceNo) {
+        if (!BeautyTenant.NO.equals(scope.tenantNo()) || sourceNo == null) return List.of();
+        boolean one = sourceNo.startsWith(TASK_PREFIX);
+        if (!one && !sourceNo.startsWith(WORK_ORDER_PREFIX)) return List.of();
         var outside = new TransactionTemplate(printing.get());
         outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
-        return outside.execute(status -> load(scope, workOrderNo));
+        return outside.execute(status -> one ? ofTask(scope, sourceNo) : load(scope, sourceNo));
+    }
+
+    private List<Document> ofTask(PrintScope scope, String taskNo) {
+        var task = tasks.selectOne(Wrappers.<BtyServiceTask>lambdaQuery()
+                .eq(BtyServiceTask::getTenantNo, BeautyTenant.NO).eq(BtyServiceTask::getEntityNo, scope.entityNo())
+                .eq(BtyServiceTask::getTaskNo, taskNo));
+        if (task == null) return List.of();
+        return load(scope, task.getWorkOrderNo()).stream().filter(d -> taskNo.equals(d.taskNo)).toList();
     }
 
     private List<Document> load(PrintScope scope, String workOrderNo) {
@@ -235,7 +249,7 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         var whole = fields(names, planned);
         whole.put("appointmentAt", utc(root.getStartAt()).toString());
         whole.put("safetyNotice", notes(snapshots.values()));
-        documents.add(document(Kind.ORDER, order, root, names, utc(order.getCreatedAt()), whole,
+        documents.add(document(Kind.ORDER, null, order, root, names, utc(order.getCreatedAt()), whole,
                 lines(live, snapshots, names, BtyServiceTask::getQty)));
         for (var task : live) {
             var snapshot = snapshots.get(task.getTaskNo());
@@ -243,18 +257,18 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
             fields.put("serviceTaskNo", task.getTaskNo());
             fields.put("plannedStartAt", snapshot.plannedStartAt().toInstant().toString());
             fields.put("safetyNotice", notes(List.of(snapshot)));
-            documents.add(document(Kind.TASK, order, root, names, utc(task.getCreatedAt()), fields,
+            documents.add(document(Kind.TASK, task.getTaskNo(), order, root, names, utc(task.getCreatedAt()), fields,
                     lines(List.of(task), snapshots, names, BtyServiceTask::getQty)));
         }
         if (!done.isEmpty()) {
-            documents.add(document(Kind.COMPLETION, order, root, names, utc(order.getFinishedAt()),
+            documents.add(document(Kind.COMPLETION, null, order, root, names, utc(order.getFinishedAt()),
                     fields(names, actual), lines(done, snapshots, names, BtyServiceTask::getDoneQty)));
         }
         return documents;
     }
 
-    private Document document(Kind kind, BtyWorkOrder order, BtyAppointment root, Names names, Instant occurredAt,
-            Map<String, Object> fields, List<Map<String, Object>> lines) {
+    private Document document(Kind kind, String taskNo, BtyWorkOrder order, BtyAppointment root, Names names,
+            Instant occurredAt, Map<String, Object> fields, List<Map<String, Object>> lines) {
         var source = new TreeMap<String, Object>();
         source.put("type", kind.sourceType);
         source.put("no", order.getWorkOrderNo());
@@ -277,7 +291,7 @@ public class BeautyPrintSourceFactsPortImpl implements PrintSourceFactsPort {
         source.put("factNo", factNo);
         String text = json.writeValueAsString(content);
         var payload = new FrozenJson(text, PrintHashes.sha256(text));
-        return new Document(kind, new PrintFactRef(BeautyTenant.NO, order.getEntityNo(), order.getStoreNo(),
+        return new Document(kind, taskNo, new PrintFactRef(BeautyTenant.NO, order.getEntityNo(), order.getStoreNo(),
                 kind.sourceType, factNo, REVISION, kind.scene, payload.sha256()), occurredAt, payload);
     }
 
