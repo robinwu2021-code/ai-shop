@@ -627,6 +627,27 @@ public enum ErrorCode {
      * 两个运营同时点通过，后到的那个在这里被拒，而不是事后发现预算超了
      */
     ENROLLMENT_OVER_BUDGET(40032, "err.marketing.enrollment_over_budget"),
+    /** 平台活动报名还没开放：平台出的那份优惠接进结算单之前，商家报了名就要白垫钱 */
+    ENROLLMENT_NOT_OPEN(40036, "err.marketing.enrollment_not_open"),
+
+    /** 要退的次卡已经用过。不能自动折算，由商家按金额退 */
+    TIMES_CARD_USED(40037, "err.marketing.times_card_used"),
+    /** 这张次卡不能用在这个项目上，或限了不止一个项目而没说用在哪个上 */
+    TIMES_CARD_GOODS_MISMATCH(40038, "err.marketing.times_card_goods_mismatch"),
+    /** 次卡已停售或已过售卖期 */
+    TIMES_CARD_NOT_ON_SALE(40039, "err.marketing.times_card_not_on_sale"),
+    /** 次卡要发给具体的人：柜台卖次卡必须先选会员 */
+    TIMES_CARD_BUYER_REQUIRED(40043, "err.marketing.times_card_buyer_required"),
+    /** 券或次卡限定了门店，不含这一家 */
+    COUPON_STORE_MISMATCH(40044, "err.marketing.coupon_store_mismatch"),
+    /** 这个规格已经在卖另一种次卡 */
+    TIMES_CARD_SKU_TAKEN(40045, "err.marketing.times_card_sku_taken"),
+    /** 要卖的规格不存在、不是自己的，或所属商品不是次卡类型 */
+    TIMES_CARD_SKU_INVALID(40046, "err.marketing.times_card_sku_invalid"),
+    /** 次卡到了总量上限。没付款的单也占名额，取消后放开 */
+    TIMES_CARD_SOLD_OUT(40047, "err.marketing.times_card_sold_out"),
+    /** 这个人买的张数会超过每人限购 */
+    TIMES_CARD_USER_LIMIT(40048, "err.marketing.times_card_user_limit"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
@@ -1498,6 +1519,9 @@ public enum ErrorCode {
      */
     GOODS_TITLE_BANNED_WORD_REASON(80023, "err.goods.title_banned_word_reason"),
 
+    /** 保存商品时填的条码，本店另一件商品正在用（参数：条码）。不复用 CONFLICT：那句「请刷新后重试」刷新多少次都没用 */
+    GOODS_BARCODE_TAKEN(80025, "err.goods.barcode_taken"),
+
     /** 草稿基于的线上版本已被别人改过（多端编辑/运营强改）。拒并引导先看差异，不静默覆盖 */
     GOODS_DRAFT_STALE(80018, "err.goods.draft_stale"),
 
@@ -1580,7 +1604,46 @@ public enum ErrorCode {
     /** 订单剩下能退的钱不够退这几道菜（在订单上直接退过一部分），或订单现在退不了 */
     FOOD_RETURN_REFUND_EXCEEDS(80112, "err.food.return_refund_exceeds"),
     /** 桌上贴的是旧桌码，或这张桌已停用：重扫同一张也没用，要请店员换码。不复用 NOT_FOUND：那是「不是我们的码」 */
-    FOOD_TABLE_CODE_INVALID(80113, "err.food.table_code_invalid");
+    FOOD_TABLE_CODE_INVALID(80113, "err.food.table_code_invalid"),
+
+    // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
+    /**
+     * 开班被拒：这位收银员在这家店还有没交的班，或这台收银机上有别人没交的班。
+     * <b>不复用 CONFLICT</b>：收银员的下一步是去交班（或找店长代交），不是重试。
+     */
+    SHIFT_ALREADY_OPEN(80201, "err.shift.already_open"),
+    /** 开班被拒：这个营业日已经日结。<b>不复用 CONFLICT</b>：下一步是等下一个营业日，不是去交班。 */
+    SHIFT_DAY_CLOSED(80202, "err.shift.day_closed"),
+    /** 日结被拒：这个营业日还有没交的班。<b>不复用 CONFLICT</b>：下一步是先把班交了。 */
+    DAY_CLOSE_SHIFT_OPEN(80203, "err.day_close.shift_open"),
+
+    // ---- 803xx 会员储值（TDD-会员储值账本迁入会员营销库） ----
+    /** 储值办理或储值付款还没有开放。<b>不复用 BAD_REQUEST</b>：请求没错，是商家还不能用，端上要隐藏入口。 */
+    SV_DISABLED(80301, "err.stored_value.disabled"),
+    /** 方案已停用。<b>不复用 CONFLICT</b>：下一步是换一个方案，不是重试。 */
+    SV_PLAN_UNAVAILABLE(80302, "err.stored_value.plan_unavailable"),
+    /** 顾客没有绑手机号，余额没有人可记。<b>不复用 NOT_FOUND</b>：顾客找到了，下一步是请他绑手机号。 */
+    SV_CUSTOMER_UNBOUND(80303, "err.stored_value.customer_unbound"),
+    /** 余额不够付。<b>不复用 CONFLICT</b>：要改金额或换别的方式付。 */
+    SV_BALANCE_INSUFFICIENT(80304, "err.stored_value.balance_insufficient"),
+    /** 充值单现在的状态不能这样操作。<b>不复用 CONFLICT</b>：重试没有用，要先刷新看单子到了哪一步。 */
+    SV_RECHARGE_STATE(80305, "err.stored_value.recharge_state"),
+    /** 这笔充值已经用过或正在付款，不能撤销。<b>不复用 SV_RECHARGE_STATE</b>：刷新也撤不了，这一步没有出路。 */
+    SV_LOT_USED(80306, "err.stored_value.lot_used"),
+    /** 这笔储值付款已经失效（过期、撤回或订单变了）。<b>不复用 CONFLICT</b>：要由收银员重新发起。 */
+    SV_PAYMENT_EXPIRED(80307, "err.stored_value.payment_expired"),
+    /** 顾客看到的金额与要扣的不一致。<b>不复用 BAD_REQUEST</b>：端上要重新取一次再让顾客确认。 */
+    SV_PAYMENT_AMOUNT_CHANGED(80308, "err.stored_value.payment_amount_changed"),
+    /** 台币只能收付整元。<b>不复用 BAD_REQUEST</b>：收银员要知道改金额，不是请求坏了。 */
+    SV_WHOLE_UNIT_REQUIRED(80309, "err.stored_value.whole_unit_required"),
+    /** 储值付的那部分只能整笔退。<b>不复用 PAY_REFUND_EXCEEDS</b>：不是退多了，是不能只退一部分。 */
+    SV_PARTIAL_REFUND(80310, "err.stored_value.partial_refund"),
+    /** 储值账户已停用。<b>不复用 SV_BALANCE_INSUFFICIENT</b>：钱还在，要找店长处理。 */
+    SV_ACCOUNT_DISABLED(80311, "err.stored_value.account_disabled"),
+    /** 这是储值充值的收款，不能在收款记录里改、作废、退款或开票。<b>不复用 CONFLICT</b>：要到充值单上撤销。 */
+    SV_RECORD_LOCKED(80312, "err.stored_value.record_locked"),
+    /** 这张订单现在不能用储值付（已付清、已取消、正在分账，或不是门店订单）。<b>不复用 CONFLICT</b>：要换别的方式付。 */
+    SV_ORDER_UNAVAILABLE(80313, "err.stored_value.order_unavailable");
 
     // ---- 9xxxx 保留给电子元器件，**本仓库不要再用** ----
     // 2026-09-30 元器件独立成项目 ai-hxkey，9xxxx 整段搬到 ai-hxkey 的 ElecErrorCode（码值不变，端上按码分流）。

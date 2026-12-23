@@ -19,6 +19,12 @@ import lombok.Setter;
 public class BtyServiceParticipation extends BaseEntity {
     public static final String TARGET_TYPE = "TASK";
     public static final String KIND = "ACTUAL";
+    /** 参与段状态：进行中、已结束。 */
+    public static final String ACTIVE = "ACTIVE";
+    public static final String ENDED = "ENDED";
+    /** 参与段结束的原因：完工、暂停；换人与提前结束记店里填的原因。 */
+    public static final String TASK_DONE = "TASK_DONE";
+    public static final String TASK_PAUSED = "TASK_PAUSED";
     /** 手写查询用：指派表列 → 本实体属性。表别名固定为 {@code p}。 */
     public static final String COLUMNS = "p.id, p.tenant_no, p.entity_no, p.store_no, p.assignment_no AS participation_no,"
             + " p.target_no AS task_no, p.personnel_no, p.employment_assignment_no AS assignment_no,"
@@ -73,6 +79,6 @@ public class BtyServiceParticipation extends BaseEntity {
     /** 开工资格与规则版本。 */
     @TableField("skill_snapshot")
     private String qualificationSnapshot;
-    /** ACTIVE 进行中、ENDED 已结束。 */
-    private String status = "ACTIVE";
+    /** {@link #ACTIVE} 或 {@link #ENDED}。 */
+    private String status = ACTIVE;
 }

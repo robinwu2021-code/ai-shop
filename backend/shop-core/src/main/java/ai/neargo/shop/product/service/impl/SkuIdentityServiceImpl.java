@@ -9,8 +9,11 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdSkuBarcode;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
+import ai.neargo.shop.product.mapper.SkuBarcodeSqlMapper.Holder;
+import ai.neargo.shop.product.policy.SkuBarcodes;
 import ai.neargo.shop.product.service.SkuIdentityService;
 import ai.neargo.shop.spi.product.ProductEvents;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -24,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 身份三列的批量导入导出。口径与失败模式见 {@link SkuIdentityService} 的接口注释。
@@ -50,9 +54,12 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
     private final GoodsMapper goodsMapper;
     private final OutboxEventBus events;
     private final ai.neargo.shop.product.service.InvManagedService invManaged;
+    private final SkuBarcodeBook barcodes;
 
     public SkuIdentityServiceImpl(SkuMapper skuMapper, GoodsMapper goodsMapper,
-                                  OutboxEventBus events, ai.neargo.shop.product.service.InvManagedService invManaged) {
+                                  OutboxEventBus events, ai.neargo.shop.product.service.InvManagedService invManaged,
+                                  SkuBarcodeBook barcodes) {
+        this.barcodes = barcodes;
         this.invManaged = invManaged;
         this.skuMapper = skuMapper;
         this.goodsMapper = goodsMapper;
@@ -64,7 +71,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
     @Override
     public String exportCsv(String merchantNo) {
         List<PrdSku> skus = skusOf(merchantNo);
-        Map<String, String> titles = titlesOf(skus);
+        Map<String, PrdGoods> goods = goodsOf(skus);
 
         StringBuilder sb = new StringBuilder();
         /*
@@ -78,7 +85,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
         for (PrdSku s : skus) {
             sb.append(String.join(",",
                     q(s.getSkuNo()),
-                    q(titles.getOrDefault(s.getGoodsNo(), "")),
+                    q(titleOf(goods, s.getGoodsNo())),
                     q(s.getOptionValues()),
                     q(s.getBarcode()),
                     q(s.getMerchantSkuCode()),
@@ -135,7 +142,9 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
                 byCode.put(s.getMerchantSkuCode().trim(), s);
             }
         }
-        Map<String, String> titles = titlesOf(skus);
+        Map<String, PrdGoods> goods = goodsOf(skus);
+        Map<String, List<Holder>> barcodeHolders = holdersOf(merchantNo, rows, col);
+        Map<String, Integer> barcodeTakenAt = new HashMap<>();
 
         // 这一份文件内部的货号占用：同一次导入里把两行写成同一个货号，也是冲突
         Map<String, Integer> codeTakenAt = new HashMap<>();
@@ -203,6 +212,24 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
                 codeTakenAt.put(newCode, line);
             }
 
+            // 条码一家店里只对一件货，和绑定同一条规矩；没改的不查，存量重复不挡别的列
+            if (barcode != null && !eq(barcode, sku.getBarcode())) {
+                PrdGoods owner = goods.get(sku.getGoodsNo());
+                String store = owner == null ? null : owner.getStoreNo();
+                String self = sku.getSkuNo();
+                String key = barcode.toUpperCase(Locale.ROOT);
+                if (barcodeHolders.getOrDefault(key, List.of()).stream().anyMatch(h -> !self.equals(h.skuNo())
+                        && SkuBarcodeBook.sameStore(store, h.storeNo()))) {
+                    problems.add(new Problem(line, "条码 " + barcode + " 已经被本店另一个规格行占着"));
+                    continue;
+                }
+                Integer dupLine = barcodeTakenAt.putIfAbsent(store + "|" + key, line);
+                if (dupLine != null) {
+                    problems.add(new Problem(line, "条码 " + barcode + " 与第 " + dupLine + " 行重复"));
+                    continue;
+                }
+            }
+
             boolean same = eq(barcode, sku.getBarcode())
                     && eq(newCode, sku.getMerchantSkuCode())
                     && eq(unit, sku.getSaleUnit());
@@ -213,7 +240,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
 
             if (samples.size() < SAMPLE_LIMIT) {
                 samples.add(new Change(sku.getSkuNo(),
-                        titles.getOrDefault(sku.getGoodsNo(), ""), sku.getOptionValues(),
+                        titleOf(goods, sku.getGoodsNo()), sku.getOptionValues(),
                         sku.getBarcode(), barcode,
                         sku.getMerchantSkuCode(), newCode,
                         sku.getSaleUnit(), unit));
@@ -234,6 +261,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
                 int updated = DataScopeContext.executeWithoutScope(() -> skuMapper.updateById(row));
                 if (updated != 1) throw BizException.of(ErrorCode.CONFLICT);
             }
+            barcodes.follow(changed);
             /*
              * **写完要发投影事件**。这一步 2026-09-02 之前是缺的：
              * 三列写进了 prd_sku，而进销存那边的 inv_item_ref / base_uom 一个字没变 ——
@@ -249,38 +277,83 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
         return new ImportReport(total, willSet, noChange, problems, samples);
     }
 
-    // ------------------------------------------------------------------ 单件绑码
+    // ------------------------------------------------------------------ 单件的条码
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public void bindBarcode(String merchantNo, String skuNo, String barcode) {
-        if (skuNo == null || skuNo.isBlank() || barcode == null || barcode.isBlank()) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        String code = barcode.trim();
-        List<PrdSku> mine = skusOf(merchantNo);
-
-        PrdSku target = mine.stream().filter(x -> skuNo.equals(x.getSkuNo())).findFirst()
-                .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
-
-        // 已经是这个码：**成功，不是冲突**。弱网重试是常态，
-        // 第二次报错的话商家会以为没绑上而再选一遍
-        if (code.equals(target.getBarcode())) {
-            return;
-        }
+    public void bindBarcode(String merchantNo, BarcodeBinding binding) {
+        String code = binding.barcode().trim();
+        PrdSku sku = homeSku(merchantNo, binding.skuNo());
+        PrdGoods owner = goodsOf(List.of(sku)).get(sku.getGoodsNo());
+        String store = owner == null ? null : owner.getStoreNo();
         // 本店另一件货占着这个码 —— 一个码指向两件货的话，扫出来该给哪一件没有答案
-        boolean taken = mine.stream()
-                .anyMatch(x -> !skuNo.equals(x.getSkuNo()) && code.equals(x.getBarcode()));
+        boolean taken = barcodes.holders(merchantNo, List.of(code)).stream()
+                .anyMatch(h -> !sku.getSkuNo().equals(h.skuNo()) && SkuBarcodeBook.sameStore(store, h.storeNo()));
         if (taken) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
+        boolean primary = binding.asPrimary();
+        barcodes.put(sku, code, binding.barcodeType(), binding.level(), binding.quantity(), primary);
+        if (primary) {
+            changeMain(merchantNo, sku, code);
+        } else if (SkuBarcodeBook.sameCode(code, sku.getBarcode())) {
+            changeMain(merchantNo, sku, null);      // 原来是主码，这次改成了箱码或副码
+        }
+    }
 
-        PrdSku row = identityRow(target, code, target.getMerchantSkuCode(), target.getSaleUnit());
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
+    public void unbindBarcode(String merchantNo, String skuNo, String barcode) {
+        PrdSku sku = homeSku(merchantNo, skuNo);
+        PrdSkuBarcode row = activeCode(skuNo, barcode);
+        if (row == null) {
+            return;     // 已经不在用：重试算成功，与绑定同一口径
+        }
+        boolean main = SkuBarcodeBook.on(row.getIsPrimary());
+        barcodes.disable(row);
+        if (main) {
+            changeMain(merchantNo, sku, null);
+        }
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
+    public void setPrimaryBarcode(String merchantNo, String skuNo, String barcode) {
+        PrdSku sku = homeSku(merchantNo, skuNo);
+        PrdSkuBarcode row = activeCode(skuNo, barcode);
+        if (row == null) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        if (!SkuBarcodes.UNIT.equals(row.getPackLevel())) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);   // 库存投影与价签都按一件算，箱码当不了主码
+        }
+        barcodes.put(sku, row.getBarcode(), row.getBarcodeType(), row.getPackLevel(), row.getPackQty(), true);
+        changeMain(merchantNo, sku, row.getBarcode());
+    }
+
+    @Override
+    public List<BarcodeVO> barcodes(String merchantNo, String skuNo) {
+        homeSku(merchantNo, skuNo);
+        return barcodes.active(skuNo).stream().map(b -> new BarcodeVO(b.getBarcode(), b.getBarcodeType(),
+                b.getPackLevel(), b.getPackQty(), SkuBarcodeBook.on(b.getIsPrimary()))).toList();
+    }
+
+    /** 条码簿已经写好，把 SKU 上的主条码跟上，并告诉进销存 */
+    private void changeMain(String merchantNo, PrdSku sku, String code) {
+        if (eq(code, sku.getBarcode())) {
+            return;
+        }
+        PrdSku row = identityRow(sku, code, sku.getMerchantSkuCode(), sku.getSaleUnit());
         int updated = DataScopeContext.executeWithoutScope(() -> skuMapper.updateById(row));
         if (updated != 1) throw BizException.of(ErrorCode.CONFLICT);
+        barcodes.mirror(sku, code);
+        publishUpserted(merchantNo, List.of(withIdentity(sku, code, sku.getMerchantSkuCode(), sku.getSaleUnit())));
+    }
 
-        target.setBarcode(code);
-        publishUpserted(merchantNo, List.of(target));
+    private PrdSkuBarcode activeCode(String skuNo, String barcode) {
+        String code = barcode.trim();
+        return barcodes.active(skuNo).stream().filter(b -> SkuBarcodeBook.sameCode(code, b.getBarcode()))
+                .findFirst().orElse(null);
     }
 
     /**
@@ -292,7 +365,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
      * 这条承诺不成立。
      */
     private void publishUpserted(String merchantNo, List<PrdSku> rows) {
-        Map<String, String> titles = titlesOf(rows);
+        Map<String, PrdGoods> goods = goodsOf(rows);
         Set<String> managed = invManaged.managedSkus(rows.stream().map(PrdSku::getSkuNo).toList());
         for (PrdSku row : rows) {
             if (row.getSkuNo() == null) {
@@ -300,7 +373,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
             }
             events.publish(new ProductEvents.SkuUpserted(
                     row.getSkuNo(), merchantNo, row.getGoodsNo(),
-                    titles.getOrDefault(row.getGoodsNo(), ""),
+                    titleOf(goods, row.getGoodsNo()),
                     row.getSpec(), row.getBarcode(), row.getMerchantSkuCode(), row.getSaleUnit(),
                     managed.contains(row.getSkuNo())));
         }
@@ -337,6 +410,21 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
         return copy;
     }
 
+    /** 自己的一个 SKU（本市场那一行）；不是自己的按不存在回 */
+    private PrdSku homeSku(String merchantNo, String skuNo) {
+        return DataScopeContext.executeWithoutScope(() -> skuMapper.selectList(Wrappers.<PrdSku>lambdaQuery()
+                        .eq(PrdSku::getEntityNo, merchantNo).eq(PrdSku::getMarket, homeMarket).eq(PrdSku::getSkuNo, skuNo)))
+                .stream().findFirst().orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+    }
+
+    /** 文件里出现的条码（转大写）各被谁用着，整份只查一次 */
+    private Map<String, List<Holder>> holdersOf(String merchantNo, List<String[]> rows, Map<String, Integer> col) {
+        List<String> codes = rows.stream().skip(1).map(r -> cell(r, col, COL_BARCODE))
+                .filter(c -> c != null && !c.isBlank() && !CLEAR.equals(c.trim())).map(String::trim).distinct().toList();
+        return barcodes.holders(merchantNo, codes).stream()
+                .collect(Collectors.groupingBy(h -> h.barcode().toUpperCase(Locale.ROOT)));
+    }
+
     private List<PrdSku> skusOf(String merchantNo) {
         if (merchantNo == null || merchantNo.isBlank()) {
             return List.of();
@@ -350,24 +438,19 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
                         .orderByAsc(PrdSku::getId)));
     }
 
-    private Map<String, String> titlesOf(List<PrdSku> skus) {
-        Set<String> goodsNos = new HashSet<>();
-        for (PrdSku s : skus) {
-            if (s.getGoodsNo() != null) {
-                goodsNos.add(s.getGoodsNo());
-            }
-        }
+    private Map<String, PrdGoods> goodsOf(List<PrdSku> skus) {
+        List<String> goodsNos = skus.stream().map(PrdSku::getGoodsNo).filter(java.util.Objects::nonNull).distinct().toList();
         if (goodsNos.isEmpty()) {
             return Map.of();
         }
-        List<PrdGoods> gs = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectList(Wrappers.<PrdGoods>lambdaQuery()
-                        .in(PrdGoods::getGoodsNo, goodsNos)));
-        Map<String, String> out = new LinkedHashMap<>();
-        for (PrdGoods g : gs) {
-            out.put(g.getGoodsNo(), g.getTitle() == null ? "" : g.getTitle());
-        }
-        return out;
+        return DataScopeContext.executeWithoutScope(() -> goodsMapper.selectList(Wrappers.<PrdGoods>lambdaQuery()
+                        .in(PrdGoods::getGoodsNo, goodsNos)))
+                .stream().collect(Collectors.toMap(PrdGoods::getGoodsNo, g -> g, (x, y) -> x));
+    }
+
+    private static String titleOf(Map<String, PrdGoods> goods, String goodsNo) {
+        PrdGoods g = goods.get(goodsNo);
+        return g == null || g.getTitle() == null ? "" : g.getTitle();
     }
 
     // ------------------------------------------------------------------ CSV

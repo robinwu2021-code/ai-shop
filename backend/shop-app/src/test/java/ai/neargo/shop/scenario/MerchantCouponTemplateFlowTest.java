@@ -22,9 +22,10 @@ import ai.neargo.shop.promotion.dto.CouponVOs.HeldCoupon;
 import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.promotion.service.CouponGrantService.DirectTarget;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
-import ai.neargo.shop.marketing.coupon.OpsCouponService;
+import ai.neargo.shop.promotion.service.OpsCouponService;
 import ai.neargo.shop.promotion.service.OpsPromotionService;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
+import ai.neargo.shop.promotion.service.CouponRedeemService.RedeemCommand;
 import ai.neargo.shop.promotion.service.CouponUseService;
 import ai.neargo.shop.promotion.service.CouponWalletService;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
@@ -34,7 +35,6 @@ import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.member.MemberQueryPort.Audience;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceResolution;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -49,7 +49,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -147,20 +146,18 @@ class MerchantCouponTemplateFlowTest {
             main.execute("DROP TABLE IF EXISTS " + moved);
         }
         rights = new JdbcTemplate(memberData);
-        String schema = MYSQL
-                ? Files.readString(Path.of("../../docs/technical/design/schema/ddl/07-n_member.sql"))
-                        + Files.readString(Path.of("../../docs/technical/design/schema/ddl/07-n_member-待迁出.sql"))
-                : new String(new ClassPathResource("schema-test.sql").getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         for (String table : TABLES) {
             rights.execute("DROP TABLE IF EXISTS " + table);
-            int from = schema.indexOf(MYSQL ? "CREATE TABLE `" + table + "` (" : "CREATE TABLE IF NOT EXISTS " + table + "\n");
-            rights.execute(schema.substring(from, schema.indexOf("\n)", from) + 2));
         }
         if (MYSQL) {
-            // .61 还留着这一过渡列（见设计 DDL 的表注释），活动代码也在写它
-            rights.execute("ALTER TABLE pmt_activity_scope ADD COLUMN rule_snapshot TEXT NULL");
-            // .61 上已有、设计 DDL 里没有的列
-            rights.execute("ALTER TABLE ent_issue_batch ADD COLUMN audience_snapshot JSON NULL");
+            String schema = Files.readString(Path.of("../../docs/technical/design/schema/ddl/07-n_member.sql"))
+                    + Files.readString(Path.of("../../docs/technical/design/schema/ddl/07-n_member-待迁出.sql"));
+            for (String table : TABLES) {
+                int from = schema.indexOf("CREATE TABLE `" + table + "` (");
+                rights.execute(schema.substring(from, schema.indexOf("\n)", from) + 2));
+            }
+        } else {
+            MemberMarketingTestTables.create(rights, TABLES);
         }
         entity = "M" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         main.update("INSERT INTO mch_entity(entity_no,name,status,tenant_no,created_at,updated_at) "
@@ -466,8 +463,7 @@ class MerchantCouponTemplateFlowTest {
             fails(ErrorCode.COUPON_NOT_APPLICABLE, () -> uses.use("U1", held, "O2", off));
         });
         assertThat(wallet.held("U1", held).status()).isEqualTo("USED");
-        assertThat(uses.usedTitle("O1")).isEqualTo("减十元");
-        assertThat(uses.boundTo("O1")).isTrue();
+        assertThat(uses.used("O1").title()).isEqualTo("减十元");
         assertThat(controller.coupon(no).usedTimes()).isEqualTo(1);
         assertThat(controller.coupon(no).spentMinor()).isEqualTo(1_000L);
 
@@ -476,7 +472,7 @@ class MerchantCouponTemplateFlowTest {
         HeldCoupon back = wallet.held("U1", held);
         assertThat(back.status()).isEqualTo("UNUSED");
         assertThat(back.usedAt()).isNull();
-        assertThat(uses.usedTitle("O1")).isNull();
+        assertThat(uses.used("O1")).isNull();
         assertThat(uses.returnedTitle("O1")).isEqualTo("减十元");
         assertThat(controller.coupon(no).usedTimes()).isZero();
         assertThat(rights.queryForObject("SELECT remaining_units FROM ent_instance WHERE instance_no=?", Integer.class, held))
@@ -531,15 +527,15 @@ class MerchantCouponTemplateFlowTest {
         var redeem = (CouponRedeemService) uses;
         assertThat(redeem.peek(entity, mine.redeemCode().toLowerCase()).redeemable()).isTrue();
         fails(ErrorCode.COUPON_CODE_NOT_FOUND, () -> redeem.peek("OTHER", mine.redeemCode()));
-        assertThat(redeem.redeem(entity, mine.redeemCode(), store, "STAFF").remaining()).isEqualTo(1);
-        var again = redeem.redeem(entity, mine.redeemCode(), store, "STAFF");
+        assertThat(redeem.redeem(new RedeemCommand(entity, store, "STAFF", mine.redeemCode(), 1, null, null)).remaining()).isEqualTo(1);
+        var again = redeem.redeem(new RedeemCommand(entity, store, "STAFF", mine.redeemCode(), 1, null, null));
         assertThat(again.duplicated()).isTrue();
         assertThat(again.remaining()).isEqualTo(1);
         rights.update("UPDATE ent_instance SET used_at='2020-01-01 00:00:00'");
-        assertThat(redeem.redeem(entity, mine.redeemCode(), store, "STAFF").usedUp()).isTrue();
+        assertThat(redeem.redeem(new RedeemCommand(entity, store, "STAFF", mine.redeemCode(), 1, null, null)).usedUp()).isTrue();
         rights.update("UPDATE ent_instance SET used_at='2020-01-01 00:00:00'");
         assertThat(redeem.peek(entity, mine.redeemCode()).reason()).isEqualTo("USED_UP");
-        fails(ErrorCode.COUPON_NOT_APPLICABLE, () -> redeem.redeem(entity, mine.redeemCode(), store, "STAFF"));
+        fails(ErrorCode.COUPON_NOT_APPLICABLE, () -> redeem.redeem(new RedeemCommand(entity, store, "STAFF", mine.redeemCode(), 1, null, null)));
         assertThat(rights.queryForList("SELECT store_no, operator_no, amount_minor FROM ent_usage")).hasSize(2)
                 .allSatisfy(u -> assertThat(u).containsEntry("store_no", store).containsEntry("operator_no", "STAFF")
                         .containsEntry("amount_minor", 0L));
@@ -566,7 +562,7 @@ class MerchantCouponTemplateFlowTest {
         });
         assertThat(count("ent_grant")).isEqualTo(1);
         assertThat(grants.issues(CouponFixture.PLATFORM, no)).isEmpty();
-        fails(ErrorCode.COUPON_SOLD_OUT, () -> grants.reward("U1", no, 1, "ACT1"));
+        fails(ErrorCode.COUPON_SOLD_OUT, () -> grants.reward("U1", no, 1, "ACT1", "K1"));
 
         var held = wallet.held("U1");
         assertThat(held).hasSize(2);
@@ -582,7 +578,7 @@ class MerchantCouponTemplateFlowTest {
         assertThat(before.issuedAmount()).isEqualTo(2_000L);
         assertThat(before.merchantNo()).isNull();
         assertThat(ops.setArchived(no, true)).isPositive();
-        var edited = ops.save(new ai.neargo.shop.marketing.coupon.dto.CouponSaveCmd(no, "改了名", "FULL_CUT", 500L, null,
+        var edited = ops.save(new ai.neargo.shop.promotion.dto.CouponSaveCmd(no, "改了名", "FULL_CUT", 500L, null,
                 null, 0L, 9, 2, null, START, END), "OP");
         assertThat(edited.name()).isEqualTo("改了名");
         assertThat(edited.archivedAt()).isNotNull();
@@ -607,7 +603,7 @@ class MerchantCouponTemplateFlowTest {
             assertThat(c.merchantNo()).isEqualTo(entity);
             assertThat(c.funder()).isEqualTo("MERCHANT");
         });
-        fails(ErrorCode.NOT_FOUND, () -> ops.save(new ai.neargo.shop.marketing.coupon.dto.CouponSaveCmd(no, "x", "FULL_CUT",
+        fails(ErrorCode.NOT_FOUND, () -> ops.save(new ai.neargo.shop.promotion.dto.CouponSaveCmd(no, "x", "FULL_CUT",
                 500L, null, null, 0L, 9, 2, null, START, END), "OP"));
         ops.setStatus(no, "ENDED", "违规");
         templates.syncCampaign(entity, cmd(no, 800, "ALL", null, 10, null), true);

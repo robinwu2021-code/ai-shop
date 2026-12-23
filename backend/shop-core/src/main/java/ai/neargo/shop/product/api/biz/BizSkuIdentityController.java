@@ -2,7 +2,18 @@ package ai.neargo.shop.product.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.product.policy.SkuBarcodes;
 import ai.neargo.shop.product.service.SkuIdentityService;
+import ai.neargo.shop.product.service.SkuIdentityService.BarcodeBinding;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -86,12 +97,33 @@ public class BizSkuIdentityController {
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
     @PostMapping("/biz/sku-identity/barcode")
-    public void bindBarcode(@RequestBody BarcodeReq req) {
-        service.bindBarcode(BizContext.requireMerchantNo(), req.skuNo(), req.barcode());
+    public void bindBarcode(@Valid @RequestBody BarcodeReq req) {
+        service.bindBarcode(BizContext.requireMerchantNo(), req.toBinding());
     }
 
     public record CsvReq(String csv) {}
 
-    /** @param barcode 扫出来的原始码。**服务端 trim 后落库**，不做别的清洗 —— 码就是码 */
-    public record BarcodeReq(String skuNo, String barcode) {}
+    /**
+     * 只传前两个 = 加一个单品码并设为主码。其余字段的含义与默认值见 {@link BarcodeBinding}。
+     *
+     * @param barcode 扫出来的原始码。**服务端 trim 后落库**，不做别的清洗 —— 码就是码
+     */
+    public record BarcodeReq(@NotBlank String skuNo,
+                             @NotBlank @Size(max = 32) String barcode,
+                             @Pattern(regexp = SkuBarcodes.TYPES) String barcodeType,
+                             @Pattern(regexp = SkuBarcodes.PACK_LEVELS) String packLevel,
+                             @Positive @Digits(integer = 9, fraction = 3) BigDecimal packQty,
+                             Boolean primary) {
+
+        @JsonIgnore
+        @AssertTrue(message = "UNIT code counts as 1; INNER and CASE need packQty and cannot be primary")
+        public boolean isPackConsistent() {
+            BarcodeBinding b = toBinding();
+            return b.unit() ? b.quantity().compareTo(BigDecimal.ONE) == 0 : packQty != null && !b.asPrimary();
+        }
+
+        BarcodeBinding toBinding() {
+            return new BarcodeBinding(skuNo, barcode, barcodeType, packLevel, packQty, primary);
+        }
+    }
 }

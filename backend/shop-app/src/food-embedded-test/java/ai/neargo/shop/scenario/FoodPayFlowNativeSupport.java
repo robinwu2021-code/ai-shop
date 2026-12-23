@@ -133,7 +133,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         var scope = Map.of("entityNo", "M0001", "storeNo", STORE);
         var before = host.post("/ops/x/food/store-capability/get", scope, ops, host.key());
         assertThat(before.path("prepayDineIn").asBoolean()).isFalse();
-        var opened = host.post("/ops/x/food/store-capability/save", Map.of("entityNo", "M0001", "storeNo", STORE,
+        var opened = host.post("/ops/x/food/store-capability/update", Map.of("entityNo", "M0001", "storeNo", STORE,
                 "prepayDineIn", true, "prepayDiningMinutes", 90, "postpayDeferRetailOrder", false,
                 "version", before.path("version").asLong()), ops, host.key());
         assertThat(opened.path("prepayDineIn").asBoolean()).isTrue();

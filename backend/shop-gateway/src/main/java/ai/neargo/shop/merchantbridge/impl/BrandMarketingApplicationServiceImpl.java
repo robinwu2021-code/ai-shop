@@ -2,6 +2,7 @@ package ai.neargo.shop.merchantbridge.impl;
 
 import ai.neargo.shop.merchantbridge.BrandMarketingApplicationService;
 
+import ai.neargo.shop.promotion.BrandMarketingAction;
 import ai.neargo.shop.promotion.BrandMarketingCommandInputs;
 import ai.neargo.shop.promotion.BrandCouponApplicationService;
 import ai.neargo.shop.promotion.BrandOrderMarketingService;
@@ -19,11 +20,13 @@ import ai.neargo.shop.promotion.cost.BrandPromotionCostService;
 import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.ActivityPresetService;
+import ai.neargo.shop.promotion.service.impl.MarketingCurrency;
 import ai.neargo.shop.spi.entitlement.ContractChecks;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -31,8 +34,6 @@ import tools.jackson.databind.ObjectMapper;
 /** Account entry for ordinary chain marketing; stored-value finance is a separate application boundary. */
 @Service("brandMarketingApplicationService")
 public class BrandMarketingApplicationServiceImpl implements BrandMarketingApplicationService {
-    private static final Set<String> COUPON_ACTIONS = Set.of("saveCoupon", "publishCoupon", "pauseCoupon",
-            "previewAudience", "issueCoupon");
     private final BrandPromotionAuthority authority;
     private final ManagementScopeService scopes;
     private final ManagementRepository db;
@@ -42,47 +43,50 @@ public class BrandMarketingApplicationServiceImpl implements BrandMarketingAppli
     private final BrandPromotionCostService costs;
     private final BrandCouponApplicationService coupons;
     private final ObjectMapper json;
+    private final MarketingCurrency currencies;
     public BrandMarketingApplicationServiceImpl(BrandPromotionAuthority authority, ManagementScopeService scopes,
             ManagementRepository db, BrandPromotionScopePort organization, ActivityPresetService presets,
             BrandOrderMarketingService orders, BrandPromotionCostService costs, BrandCouponApplicationService coupons,
-            ObjectMapper json) {
+            ObjectMapper json, MarketingCurrency currencies) {
         this.authority = authority; this.scopes = scopes; this.db = db; this.organization = organization;
         this.presets = presets; this.orders = orders; this.costs = costs; this.coupons = coupons; this.json = json;
+        this.currencies = currencies;
     }
 
     @Override public Map<String,Object> context(Actor a, String m, String b) {
         var actor = authority.context(a, m, b);
         var facts = organization.find(a.tenantNo(), m, b, actor.entityNo());
-        var actions = new ArrayList<String>();
+        var actions = Arrays.stream(BrandMarketingAction.values())
+                .filter(action -> !action.statement() && authority.can(a, m, b, action.permission()))
+                .map(BrandMarketingAction::code).collect(Collectors.toCollection(ArrayList::new));
         var readable = new ArrayList<String>();
         if (authority.can(a, m, b, "promotion.activity.read")) readable.add("activities");
         if (authority.can(a, m, b, "promotion.coupon.read")) { readable.add("coupons"); readable.add("coupon-issues"); }
-        if (authority.can(a, m, b, "promotion.cost.rule.manage")) {
-            readable.add("cost-rules"); actions.add("saveRule"); actions.add("publishRule");
-        } else if (authority.can(a, m, b, "promotion.activity.publish")
+        if (authority.can(a, m, b, "promotion.cost.rule.manage") || authority.can(a, m, b, "promotion.activity.publish")
                 || authority.can(a, m, b, "promotion.coupon.manage")) readable.add("cost-rules");
-        if (authority.can(a, m, b, "promotion.activity.manage")) { actions.add("saveActivity"); actions.add("pauseActivity"); }
-        if (authority.can(a, m, b, "promotion.activity.publish")) actions.add("publishActivity");
-        if (authority.can(a, m, b, "promotion.coupon.manage")) {
-            actions.add("saveCoupon"); actions.add("publishCoupon"); actions.add("pauseCoupon");
-        }
-        if (authority.can(a, m, b, "promotion.coupon.issue")) { actions.add("previewAudience"); actions.add("issueCoupon"); }
         var entities = costEntities(a, m, b, actor);
         if (!entities.isEmpty()) readable.add("cost-statements");
-        if (entities.stream().anyMatch(e -> Boolean.TRUE.equals(e.get("canGenerate")))) actions.add("generateStatement");
+        if (entities.stream().anyMatch(e -> Boolean.TRUE.equals(e.get("canGenerate")))) {
+            actions.add(BrandMarketingAction.GENERATE_STATEMENT.code());
+        }
         if (entities.stream().anyMatch(e -> Boolean.TRUE.equals(e.get("canConfirm")))) {
-            actions.add("confirmStatement"); actions.add("voidStatement");
+            actions.add(BrandMarketingAction.CONFIRM_STATEMENT.code());
+            actions.add(BrandMarketingAction.VOID_STATEMENT.code());
         }
         var executable = presets.list(actor, "ACTIVITY", "ORDER", null, null, 1, 100).records().stream()
                 .anyMatch(p -> p.templateCode().equals("AP009") && p.available());
+        String currency = currencies.of(actor.entityNo());
         var result = new LinkedHashMap<String,Object>();
         result.put("managementNo", m); result.put("brandNo", b); result.put("legalEntityNo", actor.entityNo());
-        result.put("revision", Long.toString(facts.authorityRevision())); result.put("currency", "CNY");
-        result.put("currencyScale", 2); result.put("marketZone", "Asia/Shanghai"); result.put("actions", actions); result.put("readable", readable);
+        result.put("revision", Long.toString(facts.authorityRevision())); result.put("currency", currency);
+        result.put("currencyScale", Currency.getInstance(currency).getDefaultFractionDigits());
+        result.put("marketZone", "Asia/Shanghai"); result.put("actions", actions); result.put("readable", readable);
         var capabilities = new ArrayList<String>();
-        if (readable.contains("activities") || readable.contains("coupons") || actions.contains("saveActivity")
-                || actions.contains("saveCoupon")) capabilities.add("marketing");
-        if (actions.contains("issueCoupon") || readable.contains("coupon-issues")) capabilities.add("issue");
+        if (readable.contains("activities") || readable.contains("coupons")
+                || actions.contains(BrandMarketingAction.SAVE_ACTIVITY.code())
+                || actions.contains(BrandMarketingAction.SAVE_COUPON.code())) capabilities.add("marketing");
+        if (actions.contains(BrandMarketingAction.ISSUE_COUPON.code())
+                || readable.contains("coupon-issues")) capabilities.add("issue");
         if (readable.contains("cost-rules") || readable.contains("cost-statements")) capabilities.add("finance");
         result.put("capabilities", capabilities);
         result.put("supportedActivityTypes", executable ? List.of("reduction") : List.of());
@@ -91,7 +95,8 @@ public class BrandMarketingApplicationServiceImpl implements BrandMarketingAppli
         result.put("costEntities", entities);
         result.put("stores", facts.stores().stream().map(s -> Map.of("id", s.storeNo(), "entityNo", s.entityNo(),
                 "entityName", entityName(a.tenantNo(), s.entityNo()), "name", storeName(a.tenantNo(), s.storeNo()),
-                "status", "active", "canParticipate", "CN".equals(s.market()) && authority.canParticipate(a, m, s.storeNo(), s.entityNo()))).toList());
+                "status", "active", "canParticipate", authority.sameCurrency(actor.entityNo(), s.entityNo())
+                        && authority.canParticipate(a, m, s.storeNo(), s.entityNo()))).toList());
         return result;
     }
 
@@ -122,28 +127,29 @@ public class BrandMarketingApplicationServiceImpl implements BrandMarketingAppli
         };
     }
 
-    @Override public Map<String,Object> execute(Actor a, String m, String b, String action, Object payload,
-            String expectedRevision, String key) {
+    @Override public Map<String,Object> execute(Actor a, String m, String b, BrandMarketingAction action,
+            Object payload, String expectedRevision, String key) {
         Map<String,Object> p = json.convertValue(payload, new TypeReference<>() { });
         ContractChecks.id(key);
         var actor = authorize(a, m, b, action, p);
-        if (COUPON_ACTIONS.contains(action)) {
+        if (action.coupon()) {
             boolean original = false;
             try { coupons.commandAction(actor, key); original = true; }
             catch (BizException missing) { if (missing.errorCode() != ErrorCode.NOT_FOUND) throw missing; }
             if (!original && !Long.toString(ManagementRepository.num(scopes.space(a, m), "auth_revision"))
                     .equals(expectedRevision)) throw BizException.of(ErrorCode.CONFLICT);
             if (original && "COMPLETED".equals(coupons.getResult(actor, key).get("state"))) {
-                return coupons.execute(actor, action, p, key);
+                return coupons.execute(actor, action.code(), p, key);
             }
             publication(a, m, b, actor, action, p);
-            return coupons.execute(actor, action, p, key);
+            return coupons.execute(actor, action.code(), p, key);
         }
         return db.write(() -> {
             scopes.lock(a, m);
             actorCheck(a, m, b, action, p);
             String id = receiptId(a, m, b, key);
-            String hash = ManagementRepository.hash(db.encode(List.of(action, new TreeMap<>(p), expectedRevision)));
+            String hash = ManagementRepository.hash(
+                    db.encode(List.of(action.code(), new TreeMap<>(p), expectedRevision)));
             var saved = receipt(a, m, b, id);
             if (saved != null) {
                 if (!hash.equals(str(saved, "request_hash"))) throw BizException.of(ErrorCode.CONFLICT);
@@ -154,14 +160,14 @@ public class BrandMarketingApplicationServiceImpl implements BrandMarketingAppli
                 throw BizException.of(ErrorCode.CONFLICT);
             }
             Map<String,Object> response;
-            String ownerKey = ActivityCommandDeduplicator.hash(id + "|" + action);
-            if (Set.of("saveActivity", "publishActivity", "pauseActivity").contains(action)) {
+            String ownerKey = ActivityCommandDeduplicator.hash(id + "|" + action.code());
+            if (action.activity()) {
                 publication(a, m, b, actor, action, p);
                 response = orders.execute(actor, action, payload, ownerKey);
             } else response = costCommand(a, m, b, actor, action, payload, ownerKey);
             db.update("INSERT INTO pmt_brand_marketing_command(tenant_no,command_id,management_no,brand_no,entity_no,"
                     + "actor_no,action,request_hash,response_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    a.tenantNo(), id, m, b, actor.entityNo(), a.actorKey(), action, hash, db.encode(response),
+                    a.tenantNo(), id, m, b, actor.entityNo(), a.actorKey(), action.code(), hash, db.encode(response),
                     Timestamp.from(Instant.now()));
             return response;
         });
@@ -171,70 +177,62 @@ public class BrandMarketingApplicationServiceImpl implements BrandMarketingAppli
         ContractChecks.id(key); scopes.resolve(a, m);
         var row = receipt(a, m, b, receiptId(a, m, b, key));
         if (row != null) {
-            String action = str(row, "action");
+            var action = BrandMarketingAction.of(str(row, "action"));
             var response = db.decode(row.get("response_json"));
-            if (Set.of("generateStatement", "confirmStatement", "voidStatement").contains(action)) {
+            if (action.statement()) {
                 authority.financial(a, m, b, text(response, "entityNo"), "promotion.cost.read");
-            } else authority.resolve(a, m, b, permission(action));
+            } else authority.resolve(a, m, b, action.permission());
             return response;
         }
         // This is a read of the original accepted intent. No RPC or command re-execution occurs here.
         var actor = authority.context(a, m, b);
-        String action = coupons.commandAction(actor, key);
-        return coupons.getResult(authority.resolve(a, m, b, permission(action)), key);
+        var action = BrandMarketingAction.of(coupons.commandAction(actor, key));
+        return coupons.getResult(authority.resolve(a, m, b, action.permission()), key);
     }
 
-    private void actorCheck(Actor a, String m, String b, String action, Map<String,Object> p) { authorize(a, m, b, action, p); }
-    private ActivityActor authorize(Actor a, String m, String b, String action, Map<String,Object> p) {
-        if (Set.of("generateStatement", "confirmStatement", "voidStatement").contains(action)) {
-            return authority.financial(a, m, b, text(p, "entityNo"),
-                    action.equals("generateStatement") ? "promotion.cost.authorize" : "promotion.cost.confirm");
+    private void actorCheck(Actor a, String m, String b, BrandMarketingAction action, Map<String,Object> p) {
+        authorize(a, m, b, action, p);
+    }
+    private ActivityActor authorize(Actor a, String m, String b, BrandMarketingAction action, Map<String,Object> p) {
+        if (action.statement()) {
+            return authority.financial(a, m, b, text(p, "entityNo"), action.permission());
         }
-        return authority.resolve(a, m, b, permission(action));
+        return authority.resolve(a, m, b, action.permission());
     }
-    private static String permission(String action) {
-        return switch (action) {
-            case "saveActivity", "pauseActivity" -> "promotion.activity.manage";
-            case "publishActivity" -> "promotion.activity.publish";
-            case "saveCoupon", "publishCoupon", "pauseCoupon" -> "promotion.coupon.manage";
-            case "previewAudience", "issueCoupon" -> "promotion.coupon.issue";
-            case "saveRule", "publishRule" -> "promotion.cost.rule.manage";
-            default -> throw BizException.of(ErrorCode.BAD_REQUEST);
-        };
-    }
-    private void publication(Actor a, String m, String b, ActivityActor actor, String action, Map<String,Object> p) {
-        if (action.equals("publishActivity")) {
+    private void publication(Actor a, String m, String b, ActivityActor actor, BrandMarketingAction action,
+            Map<String,Object> p) {
+        if (action == BrandMarketingAction.PUBLISH_ACTIVITY) {
             var v = orders.get(actor, text(p, "activityId"));
             authority.authorizePublication(a, m, b, v.definition().storeParticipationScope().refs(), text(p, "costRuleVersionNo"));
-        } else if (action.equals("publishCoupon")) {
+        } else if (action == BrandMarketingAction.PUBLISH_COUPON) {
             var v = coupons.detail(actor, text(p, "id"));
             authority.authorizePublication(a, m, b, strings(v, "storeIds"), text(p, "costRuleVersionNo"));
         }
     }
-    private Map<String,Object> costCommand(Actor a, String m, String b, ActivityActor actor, String action,
-            Object payload, String key) {
+    private Map<String,Object> costCommand(Actor a, String m, String b, ActivityActor actor,
+            BrandMarketingAction action, Object payload, String key) {
         return switch (action) {
-            case "saveRule" -> {
+            case SAVE_RULE -> {
                 var input = (BrandMarketingCommandInputs.SaveRule) payload;
-                yield success(ruleView(costs.saveRule(actor, new SaveRule(input.name(), input.currency(),
+                yield success(ruleView(costs.saveRule(actor, new SaveRule(input.name(),
                         input.headquartersBasisPoints(), input.storeBasisPoints()), key)));
             }
-            case "publishRule" -> {
+            case PUBLISH_RULE -> {
                 var input = (BrandMarketingCommandInputs.PublishRule) payload;
                 authority.requireEntity(a, m, actor.entityNo(), "promotion.cost.authorize");
                 yield success(ruleView(costs.publishRule(actor, input.ruleId(), input.ruleRevision(), key)));
             }
-            case "generateStatement" -> {
+            case GENERATE_STATEMENT -> {
                 var input = (BrandMarketingCommandInputs.GenerateStatement) payload;
                 yield success(statementView(a, m, costs.generate(actor, input.entityNo(),
                         new GenerateStatement(input.currency(), input.throughAt()), key)));
             }
-            case "confirmStatement" -> {
+            case CONFIRM_STATEMENT -> {
                 var input = (BrandMarketingCommandInputs.StatementRevision) payload;
                 yield success(statementView(a, m, costs.confirm(actor, input.entityNo(), input.statementId(),
                         new RevisionCommand(input.statementRevision()), key)));
             }
-            case "voidStatement" -> {
+            case VOID_STATEMENT -> {
                 var input = (BrandMarketingCommandInputs.StatementRevision) payload;
                 yield success(statementView(a, m, costs.voidStatement(actor, input.entityNo(), input.statementId(),
                         new RevisionCommand(input.statementRevision()), key)));

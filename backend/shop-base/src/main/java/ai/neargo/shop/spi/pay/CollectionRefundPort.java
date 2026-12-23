@@ -23,4 +23,10 @@ public interface CollectionRefundPort {
                                 String reason) {
         throw new UnsupportedOperationException("online payment refund unavailable");
     }
+
+    /** 关单后才到账的线上款原路退：支付单在 {@code bizType}（入账时记下的 near-pay 业务类型）名下；幂等与结果同 {@link #refund} */
+    default Result refundLateOnline(String bizType, String payOrderNo, long amountMinor, String outRefundNo,
+                                    String operatorNo, String reason) {
+        throw new UnsupportedOperationException("online payment refund unavailable");
+    }
 }

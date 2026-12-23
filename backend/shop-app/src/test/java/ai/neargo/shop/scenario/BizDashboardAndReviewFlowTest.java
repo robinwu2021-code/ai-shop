@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.support.TestStoreCategory;
@@ -43,7 +44,7 @@ class BizDashboardAndReviewFlowTest {
     private ObjectMapper json;
 
     @Autowired
-    private ai.neargo.shop.marketing.visit.mapper.VisitMappers.StoreVisitMapper visitMapper;
+    private ai.neargo.shop.promotion.mapper.VisitMappers.StoreVisitMapper visitMapper;
 
 
     private MockMvc mvc() {
@@ -261,59 +262,6 @@ class BizDashboardAndReviewFlowTest {
     // ---------------------------------------------------------------- 营销活动（D10）
 
     @Test
-    @DisplayName("★ 结束早于开始的活动被拒 —— 它会「永远不生效」而状态看着正常")
-    void campaignTimeWindowMustBeValid() throws Exception {
-        String token = merchant("18600143001", "营销测试·时段");
-        long now = System.currentTimeMillis();
-
-        mvc().perform(post("/biz/campaign").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"FULL_CUT\",\"name\":\"倒着来\",\"startAt\":" + now
-                                + ",\"endAt\":" + (now - 1000) + ",\"goodsNos\":[]}"))
-                .andExpect(jsonPath("$.code").value(10400));
-    }
-
-    @Test
-    @DisplayName("★ 活动类型创建后不可改 —— 改类型等于换一套优惠语义，应当新建")
-    void campaignTypeIsImmutable() throws Exception {
-        String token = merchant("18600143002", "营销测试·改类型");
-        String no = createCampaign(token, "FULL_CUT", "满 50 减 5");
-
-        mvc().perform(post("/biz/campaign").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"campaignNo\":\"" + no + "\",\"type\":\"FLASH\",\"name\":\"改成秒杀\","
-                                + "\"startAt\":1,\"endAt\":99999999999,\"goodsNos\":[]}"))
-                .andExpect(jsonPath("$.code").value(10409));
-    }
-
-    @Test
-    @DisplayName("新建是 DRAFT，启停在 RUNNING ↔ PAUSED 之间")
-    void campaignToggleFlow() throws Exception {
-        String token = merchant("18600143003", "营销测试·启停");
-        String no = createCampaign(token, "COUPON", "新客券");
-
-        assertThat(campaignStatus(token, no)).isEqualTo("DRAFT");
-        mvc().perform(post("/biz/campaign/" + no + "/toggle").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"running\":true}"))
-                .andExpect(jsonPath("$.data.status").value("RUNNING"));
-        mvc().perform(post("/biz/campaign/" + no + "/toggle").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"running\":false}"))
-                .andExpect(jsonPath("$.data.status").value("PAUSED"));
-    }
-
-    @Test
-    @DisplayName("★ 动不了别家的活动（不区分「不存在」与「不是你的」）")
-    void cannotTouchAnotherMerchantsCampaign() throws Exception {
-        String mine = merchant("18600143004", "营销测试·本店");
-        String no = createCampaign(mine, "FULL_CUT", "本店活动");
-        String other = merchant("18600143005", "营销测试·别家");
-
-        mvc().perform(post("/biz/campaign/" + no + "/toggle").header("Authorization", "Bearer " + other)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"running\":true}"))
-                .andExpect(jsonPath("$.code").value(10404));
-    }
-
-    @Test
     @DisplayName("活动 / 券启停：status 缺失或不在取值内按入参拒（10400）")
     void activityAndCouponStatusMustBeKnown() throws Exception {
         String token = merchant("18600143006", "营销测试·启停入参");
@@ -475,30 +423,6 @@ class BizDashboardAndReviewFlowTest {
         mvc().perform(get("/biz/groups").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.length()").value(0));
-    }
-
-    private String createCampaign(String token, String type, String name) throws Exception {
-        long now = System.currentTimeMillis();
-        String body = mvc().perform(post("/biz/campaign").header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"type\":\"" + type + "\",\"name\":\"" + name + "\",\"startAt\":" + now
-                                + ",\"endAt\":" + (now + 86400000L) + ",\"goodsNos\":[]"
-                                // 店铺券会同时建一张券，面额与发行量必填
-                                + ("COUPON".equals(type) ? ",\"discountMinor\":500,\"totalCount\":10" : "") + "}"))
-                .andExpect(jsonPath("$.code").value(0))
-                .andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("data").get("campaignNo").asString();
-    }
-
-    private String campaignStatus(String token, String campaignNo) throws Exception {
-        String body = mvc().perform(get("/biz/campaign").header("Authorization", "Bearer " + token))
-                .andReturn().getResponse().getContentAsString();
-        for (JsonNode c : json.readTree(body).get("data")) {
-            if (campaignNo.equals(c.get("campaignNo").asString())) {
-                return c.get("status").asString();
-            }
-        }
-        throw new AssertionError("活动不在列表里：" + campaignNo);
     }
 
     // ---------------------------------------------------------------- 顾客与门店配置（D12）
@@ -922,11 +846,11 @@ class BizDashboardAndReviewFlowTest {
 
     /** 直接落一行到访（mkt_store_visit 是带域表，插入要绕域，与 service.record 同一个口径） */
     private void insertVisit(String entityNo, String deviceId, long at) {
-        var row = new ai.neargo.shop.marketing.visit.entity.MktStoreVisit();
+        var row = new ai.neargo.shop.promotion.entity.MktStoreVisit();
         row.setVisitNo("VISIT-" + java.util.UUID.randomUUID().toString().substring(0, 8));
         row.setEntityNo(entityNo);
         row.setDeviceId(deviceId);
-        row.setAt(at);
+        row.setVisitedAt(UtcTime.of(at));
         row.setCreatedAt(java.time.LocalDateTime.now());   // NOT NULL 无默认，auto-fill 在直插时不一定触发
         ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> visitMapper.insert(row));
     }

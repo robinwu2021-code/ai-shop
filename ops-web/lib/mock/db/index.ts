@@ -11,7 +11,7 @@ export { kpi, trend, funnel, merchantRanking } from "./dashboard";
 export { addresses, communities, communityApplies, pickups, regions } from "./community";
 export { batches, sorting, redeemStats, overdueRule } from "./fulfillment";
 export { storeAudits, storeQrcodes, storeAcquisition, storeTemplates, stores, foodStoreCapabilities } from "./store";
-export { coupons, couponIssues, merchantCampaigns, platformSlots, contentSlots, memberCards } from "./marketing";
+export { coupons, couponIssues, platformSlots, contentSlots, memberCards } from "./marketing";
 export { reviews, reviewAppeals, scoreConfig } from "./review";
 export { afterSales, fastRefundRule } from "./aftersale";
 export { groupCampaigns, demandOrders, quotes } from "./group";

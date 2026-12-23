@@ -33,7 +33,7 @@ Mapper：<集合>.<对象>Mapper  extends  TradeTableMapper<实体> | ProductTab
 | `prd_goods_revision` | `PrdGoodsRevision` | `GoodsMappers.GoodsRevisionMapper` | product | 14 | uk_goods_revision | 替换为生成版 |
 | `prd_service_definition` | `PrdServiceDefinition` | `GoodsMappers.ServiceDefinitionMapper` | product | 16 | uk_prd_service_definition_version 等 2 个 | 替换为生成版 |
 | `prd_sku` | `PrdSku` | `GoodsMappers.SkuMapper` | product | 26 | uk_entity_sku_market 等 2 个 | 替换为生成版 |
-| `prd_sku_barcode` | `PrdSkuBarcode` | `GoodsMappers.SkuBarcodeMapper` | product | 10 | uk_prd_sku_barcode_entity_no_barcode | 已完成 |
+| `prd_sku_barcode` | `PrdSkuBarcode` | `GoodsMappers.SkuBarcodeMapper` | product | 10 | uk_prd_sku_barcode_sku_no_barcode | 已完成 |
 | `prd_standard_goods` | `PrdStandardGoods` | `GoodsMappers.StandardGoodsMapper` | product | 13 | uk_spu_std_barcode 等 2 个 | 已完成 |
 
 ### 门店目录与可售（9）

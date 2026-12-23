@@ -1,0 +1,203 @@
+package ai.neargo.shop.beauty.scenario;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
+import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
+import ai.neargo.shop.beauty.dto.RecordNoShowReq;
+import ai.neargo.shop.beauty.dto.TradeExceptionVO;
+import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.TradeExceptionService;
+import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationContext;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+
+/** 收退款异常待办（TDD-美业收退款异常待办 AC1、AC2、AC6–AC8）：由现有状态查出来，处理好了自己消失。 */
+class TradeExceptionIT extends StoreSaleFixture {
+    /** AC1、AC7：付了却一项都没绑上；全额退掉就消失。 */
+    @Test
+    void paidOrderBoundToNothingIsListedUntilRefunded() {
+        business().run(context -> {
+            var root = paidButUnowned(context);
+            assertThat(list(context)).singleElement().satisfies(item -> {
+                assertThat(item.kind()).isEqualTo(TradeExceptionVO.PAID_UNUSED);
+                assertThat(item.storeOrderNo()).isEqualTo("SO1");
+                assertThat(item.workOrderNo()).isEqualTo(root);
+                assertThat(item.currency()).isEqualTo("TWD");
+                assertThat(item.paidMinor()).isEqualTo(1000);
+                assertThat(item.refundedMinor()).isZero();
+                assertThat(item.slotStartAt()).isNull();
+                assertThat(item.observedAt()).isNotNull();
+            });
+            refundedInFull(context, "SO1", 1000);
+            assertThat(list(context)).isEmpty();
+        });
+    }
+
+    /** 退过一部分的算门店处理过；零售查不到时照样列出，只是没有金额。 */
+    @Test
+    void partlyRefundedIsNotListedAndUnreachableRetailStillLists() {
+        business().run(context -> {
+            paidButUnowned(context);
+            onRetailRead = () -> { throw new IllegalStateException("retail down"); };
+            assertThat(list(context)).singleElement().satisfies(item -> {
+                assertThat(item.storeOrderNo()).isEqualTo("SO1");
+                assertThat(item.currency()).isNull();
+                assertThat(item.paidMinor()).isNull();
+            });
+            onRetailRead = () -> {};
+            retail.replaceAll((client, v) -> new View(v.storeOrderNo(), client, View.PAID, v.currency(),
+                    v.totalMinor(), 1000, 300));
+            assertThat(list(context)).isEmpty();
+        });
+    }
+
+    /** 正常的不列：绑好的、还没到店的、到店绑上的。 */
+    @Test
+    void ordersInNormalUseAreNotListed() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            assertThat(list(context)).isEmpty();
+            paid(context, order, 2000);
+            assertThat(list(context)).isEmpty();
+            arrive(context, booked.appointmentNo());
+            assertThat(list(context)).isEmpty();
+            retailRefundsPieceOf(order, taskAt(2));
+            partRefundNotice(context, order, 2000);
+            assertThat(taskStatus(taskAt(2))).isEqualTo("VOIDED");
+            assertThat(list(context)).isEmpty();
+        });
+    }
+
+    /** AC2：线上付过、门店取消了预约，款还没退。 */
+    @Test
+    void paidAppointmentCancelledByTheStoreIsListed() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, "SO1", 1000);
+            login(LoginUser.merchant("A", "operator"));
+            context.getBean(AppointmentService.class).cancelAppointment("E", "S", "A", booked.appointmentNo(),
+                    new CancelAppointmentReq(appointmentRevision(booked.appointmentNo()), "store closed"), "CANCEL");
+            assertThat(list(context)).singleElement().satisfies(item -> {
+                assertThat(item.kind()).isEqualTo(TradeExceptionVO.PAID_UNUSED);
+                assertThat(item.appointmentNo()).isEqualTo(booked.appointmentNo());
+                assertThat(item.workOrderNo()).isNull();
+            });
+            refundedInFull(context, "SO1", 1000);
+            assertThat(list(context)).isEmpty();
+        });
+    }
+
+    /** 付过又爽约的不列：店里可能按规则不退。 */
+    @Test
+    void paidNoShowIsNotListed() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, "SO1", 1000);
+            sql.update("UPDATE bty_appointment SET start_at=? WHERE appointment_no=?",
+                    LocalDateTime.now(ZoneOffset.UTC).minusHours(2), booked.appointmentNo());
+            login(LoginUser.merchant("A", "operator"));
+            context.getBean(AppointmentService.class).recordNoShow("E", "S", "A", booked.appointmentNo(),
+                    new RecordNoShowReq(appointmentRevision(booked.appointmentNo()), "not arrived", "EVIDENCE"),
+                    "NO_SHOW");
+            assertThat(list(context)).isEmpty();
+        });
+    }
+
+    /** AC6、AC7：退了一项、时段没放出来，列出还占着的那一段；补上之后消失。 */
+    @Test
+    void refundedLineStillHoldingItsSlotIsListedUntilSettled() {
+        withTechnician().run(context -> {
+            var booked = book(context, 2, CreateMyAppointmentReq.ONLINE, "BOOK");
+            String order = booked.payment().storeOrderNo();
+            paid(context, order, 2000);
+            var opened = arrive(context, booked.appointmentNo());
+            breakSlots();
+            retailRefundsPieceOf(order, taskAt(2));
+            partRefundNotice(context, order, 2000);
+
+            var second = sql.queryForMap("SELECT MIN(u.start_at) s, MAX(u.end_at) e FROM rsv_booking_unit u"
+                    + " JOIN bty_service_task t ON u.source_line_ref LIKE CONCAT(t.appointment_item_no, ':%')"
+                    + " WHERE t.task_no=?", taskAt(2));
+            assertThat(list(context)).singleElement().satisfies(item -> {
+                assertThat(item.kind()).isEqualTo(TradeExceptionVO.REFUND_UNSETTLED);
+                assertThat(item.appointmentNo()).isEqualTo(booked.appointmentNo());
+                assertThat(item.workOrderNo()).isEqualTo(opened.workOrderNo());
+                assertThat(item.slotStartAt()).isEqualTo(((LocalDateTime) second.get("s")).toInstant(ZoneOffset.UTC));
+                assertThat(item.slotEndAt()).isEqualTo(((LocalDateTime) second.get("e")).toInstant(ZoneOffset.UTC));
+            });
+
+            repairSlots();
+            observedAgo(creates.getFirst().clientOrderNo(), Duration.ofMinutes(6));
+            runRecoveryJob(context);
+            assertThat(list(context)).isEmpty();
+        });
+    }
+
+    /** AC6：还没到店就全额退、预约没取消掉。 */
+    @Test
+    void refundedAppointmentStillStandingIsListed() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, "SO1", 1000);
+            breakSlots();
+            refundedInFull(context, "SO1", 1000);
+            assertThat(list(context)).singleElement().satisfies(item -> {
+                assertThat(item.kind()).isEqualTo(TradeExceptionVO.REFUND_UNSETTLED);
+                assertThat(item.appointmentNo()).isEqualTo(booked.appointmentNo());
+                assertThat(item.slotStartAt()).isNotNull();
+            });
+            repairSlots();
+            observedAgo(creates.getFirst().clientOrderNo(), Duration.ofMinutes(6));
+            runRecoveryJob(context);
+            assertThat(list(context)).isEmpty();
+        });
+    }
+
+    /** AC8：没有查看订单权限的看不到；别的门店的不在里面。 */
+    @Test
+    void onlyThisStoreAndOnlyWithOrderPermission() {
+        business().run(context -> {
+            paidButUnowned(context);
+            sql.update("UPDATE bty_service_submission SET store_no='OTHER'");
+            assertThat(list(context)).isEmpty();
+            sql.update("UPDATE bty_service_submission SET store_no='S'");
+            assertThat(list(context)).hasSize(1);
+            sourceAllowed = false;
+            assertThatThrownBy(() -> list(context)).isInstanceOfSatisfying(BizException.class,
+                    failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+        });
+    }
+
+    // ------------------------------------------------------------------ 共用
+
+    private List<TradeExceptionVO> list(ApplicationContext context) {
+        login(LoginUser.merchant("A", "operator"));
+        return context.getBean(TradeExceptionService.class).list("E", "S", "A");
+    }
+
+    /** 建单结果不明期间任务没了，那张单又被付掉：返回工单号。 */
+    private String paidButUnowned(ApplicationContext context) {
+        var root = open(context, 1, "OPEN");
+        loseResponse = true;
+        var pending = submit(context, root, "SALE", root.taskNos().getFirst());
+        loseResponse = false;
+        sql.update("UPDATE bty_service_task SET voided_qty=qty, status='VOIDED'");
+        refuseCancel = true;
+        retailMoves("SO1", View.PAID, 1000);
+        context.getBean(StoreSaleCheckout.class).recover("E", pending.submissionNo());
+        return root.workOrderNo();
+    }
+}

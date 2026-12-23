@@ -23,6 +23,9 @@ public final class PaymentMethods {
     public static final String WECHAT_PAY = "WECHAT_PAY";
     public static final String ALIPAY = "ALIPAY";
 
+    /** 用本店储值余额付；不经 near-pay，所以不在 {@link #ALL} 里 */
+    public static final String STORED_VALUE = "STORED_VALUE";
+
     public static final Set<String> ALL = Set.of(CARD, CARD_WEB, APPLE_PAY, GOOGLE_PAY, SAMSUNG_PAY, LINE_PAY, TWQR,
             JKO_WALLET, ICASH_PAY, PI_WALLET, PAYBY, WECHAT_PAY, ALIPAY);
 
@@ -30,6 +33,6 @@ public final class PaymentMethods {
     }
 
     public static boolean known(String method) {
-        return method != null && ALL.contains(method);
+        return method != null && (ALL.contains(method) || STORED_VALUE.equals(method));
     }
 }

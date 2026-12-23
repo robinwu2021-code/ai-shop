@@ -11,7 +11,6 @@ import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.trade.dto.ServiceOrderSnapshot;
 import ai.neargo.shop.trade.dto.ServiceOrderSnapshot.PreviewBinding;
 import ai.neargo.shop.trade.entitlement.entity.OrdEntServiceOrder;
-import ai.neargo.shop.spi.entitlement.EntitlementUsePort.OrderBenefitReverse;
 import java.time.Instant;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -44,13 +43,12 @@ public final class EntitlementServiceSnapshotPolicy {
                 || !source.source().equals(reference(row.getServiceOrderNo()))) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        var preview=row.getPreviewSnapshot()==null?null:json.readValue(row.getPreviewSnapshot(),PreviewBinding.class);
         var fact = new UseSourceFact(source.tenantNo(), source.source(), source.userNo(), source.entityNo(),
                 source.storeNo(), source.currency(), source.items(), row.getSourceHash(), source.storeName(),
                 source.staffName(), null, 0, source.categories(), source.performedAt(),
                 row.getCommandSnapshot() != null &&
                         Set.of("PENDING", OrdEntServiceOrder.COMMIT_DECIDED, "COMMITTED").contains(row.getStatus())
-                        ? row.getOperationNo() : null,preview==null||preview.moneyQuote()==null?null:preview.moneyQuote().walletProof());
+                        ? row.getOperationNo() : null);
         return new ServiceOrderSnapshot(row.getServiceOrderNo(), row.getOperationNo(), row.getStatus(), fact,
                 json.readValue(row.getContextSnapshot(), EntitlementContext.class),
                 row.getPreviewSnapshot() == null ? null
@@ -59,9 +57,7 @@ public final class EntitlementServiceSnapshotPolicy {
                         : json.readValue(row.getCommandSnapshot(), UseCommand.class),
                 row.getDecisionSnapshot() == null ? null
                         : json.readValue(row.getDecisionSnapshot(), DecisionRef.class),
-                row.getDeadline().toInstant(ZoneOffset.UTC), row.getCancellationReason(), row.getRefundStatus(), row.getRefundActorNo(),
-                row.getRefundCommandSnapshot() == null ? null
-                        : json.readValue(row.getRefundCommandSnapshot(), OrderBenefitReverse.class));
+                row.getDeadline().toInstant(ZoneOffset.UTC), row.getCancellationReason(), row.getRefundStatus());
     }
     public static String sourceHash(String snapshot, ObjectMapper json) {
         return hash(json.writeValueAsString(normalize(json.readTree(snapshot))));
@@ -78,10 +74,6 @@ public final class EntitlementServiceSnapshotPolicy {
             return values;
         }
         return node;
-    }
-    public static String orderNo(EntitlementContext ctx, String entity, String key, ObjectMapper json) {
-        String digest = hash(json.writeValueAsString(List.of(ctx.tenantNo(), entity, ctx.actorNo(), key)));
-        return "ES" + digest.substring(0, 60);
     }
     public static String operationNo(String no) { return "SU" + hash(no).substring(0, 60); }
     public static SourceRef reference(String no) { return new SourceRef("CORE", "SERVICE_USE", no, null, null, null, 0);

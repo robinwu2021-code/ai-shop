@@ -30,21 +30,22 @@ public class PmtActivityBudget extends BaseEntity {
     private Integer perUserLimit;
 
     public static PmtActivityBudget forActivity(String activityNo) {
-        var row = new PmtActivityBudget();
-        row.setQuotaNo(UUID.randomUUID().toString());
-        row.setTargetType("ACTIVITY");
-        row.setTargetNo(activityNo);
+        var row = total("ACTIVITY", activityNo);
         row.setActivityNo(activityNo);
-        row.setQuotaDimension("TOTAL");
         return row;
     }
 
     /** 券模板的发行量、每人限领与预算；没有活动号 */
     public static PmtActivityBudget forTemplate(String templateNo) {
+        return total(TEMPLATE, templateNo);
+    }
+
+    /** 总量行。表上这些列没有默认值，用户号与各计数都要写明，留空就锁不到这一行 */
+    private static PmtActivityBudget total(String targetType, String targetNo) {
         var row = new PmtActivityBudget();
         row.setQuotaNo(UUID.randomUUID().toString().replace("-", ""));
-        row.setTargetType(TEMPLATE);
-        row.setTargetNo(templateNo);
+        row.setTargetType(targetType);
+        row.setTargetNo(targetNo);
         row.setQuotaDimension("TOTAL");
         row.setUserNo("");
         row.setQuotaHeld(0L);

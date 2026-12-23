@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.entity;
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -17,6 +18,10 @@ public class BtyWorkOrder extends BaseEntity {
     public static final String SERVICE_FINISHED = "FINISHED";
     public static final String CLOSED = "CLOSED";
     public static final String VOIDED = "VOIDED";
+    /** 还能加项、开工、改任务的工单状态。 */
+    public static final List<String> WORKING = List.of(OPEN, IN_SERVICE);
+    /** 同上，供注解 SQL 用：{@code status IN (${@...BtyWorkOrder@WORKING_SQL})}。 */
+    public static final String WORKING_SQL = "'" + OPEN + "','" + IN_SERVICE + "'";
     /** 可信经营主体数据域。 */
     private String entityNo;
     /** 工单号。 */

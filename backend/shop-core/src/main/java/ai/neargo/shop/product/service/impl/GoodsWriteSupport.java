@@ -38,13 +38,23 @@ public class GoodsWriteSupport {
     }
 
     /** 平台侧按编号取（不核主体、不走数据域）；没有按 404 */
-    public PrdGoods byNo(String goodsNo) {
+    private PrdGoods byNo(String goodsNo) {
         PrdGoods g = DataScopeContext.executeWithoutScope(() -> goods.selectOne(Wrappers.<PrdGoods>lambdaQuery()
                 .eq(PrdGoods::getGoodsNo, goodsNo).last("limit 1")));
         if (g == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         return g;
+    }
+
+    /**
+     * 平台侧要写商品时用：先按编号定出主体，再锁归属、锁商品行，与商家侧同一顺序。
+     * 平台处置先写门店行再写商品，不先锁商品会与商家上下架互相等待。
+     */
+    public PrdGoods lockByNo(String goodsNo) {
+        PrdGoods found = byNo(goodsNo);
+        lockOwnership(found.getEntityNo(), found.getStoreNo());
+        return mine(found.getEntityNo(), goodsNo, true);
     }
 
     /** 锁住主体（与门店）的归属关系直到事务结束：写的过程中门店不能被转走 */

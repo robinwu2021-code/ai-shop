@@ -1,6 +1,8 @@
 package ai.neargo.shop.trade.port;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.Fulfillments;
+import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.statemachine.Actor;
@@ -168,7 +170,7 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
          */
         /*
          * 核销方（商家 / 自提点 / 邻里团长）在状态机里都记 MERCHANT —— 它们都是「履约方」，
-         * 归属已由调用方判过（PickupServiceImpl / GroupServiceImpl）。
+         * 归属已由调用方判过（PickupServiceImpl / GroupPickupServiceImpl）。
          */
         boolean degraded = sub.getRequireBuyerConfirm() != null && sub.getRequireBuyerConfirm() == 1;
         if (degraded) {
@@ -204,7 +206,16 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
                 s.getPickupNo(), s.getEntityNo(), s.getEntityName(),
                 buyer.map(UserQueryPort.UserBrief::nickname).orElse("邻居"),
                 buyer.map(UserQueryPort.UserBrief::phoneTail).orElse(""),
-                s.getGroupNo(), items);
+                s.getGroupNo(), serviceStoreNo(s), items);
+    }
+
+    /**
+     * 零售到店核销单的消费门店。行业单（餐饮、美业）由行业自己的履约回执完成，{@link #complete} 会拒绝它们，
+     * 所以不给门店号：核销台把它当成「没有这个码」，而不是查到之后抛错、连累同一批的其他单。
+     */
+    private static String serviceStoreNo(OrdSubOrder s) {
+        boolean retail = s.getCaller() == null || Caller.RETAIL.equals(s.getCaller());
+        return retail && Fulfillments.STORE_VERIFY.equals(s.getFulfillment()) ? s.getStoreNo() : null;
     }
 
     @Override

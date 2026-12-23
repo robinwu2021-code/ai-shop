@@ -72,7 +72,7 @@ public final class ReceptionCoordinator {
     /** 接待操作的唯一写入口（TDD §2.2.1）。 */
     private final ReceptionSteps steps;
     /** 散客接待还在进行中的阶段。 */
-    private static final java.util.Set<String> ACTIVE = java.util.Set.of("RECEIVED",
+    private static final java.util.Set<String> ACTIVE = java.util.Set.of(BtyReceptionOperation.RECEIVED,
             BtyReceptionOperation.RESOURCE_PENDING, BtyReceptionOperation.ARRIVAL_PENDING,
             BtyReceptionOperation.OPEN_PENDING);
     /** A verified identity and stable operation are durable before any resource command is accepted. */
@@ -101,7 +101,7 @@ public final class ReceptionCoordinator {
     private WalkInVO resumeWalkIn(String entity, String store, String actor, BtyReceptionOperation observed) {
         var op = observed;
         try {
-            if (succeeded(op) || "REJECTED".equals(op.getPhase())) { return walkInView(op); }
+            if (succeeded(op) || BtyReceptionOperation.REJECTED.equals(op.getPhase())) { return walkInView(op); }
             var payload = walkInPayload(op);
             if (payload.matched() == null) {
                 var scope = matching.scope(store);
@@ -117,7 +117,7 @@ public final class ReceptionCoordinator {
                 return rejectWalkIn(op);
             }
             if (!future(payload)) { return walkInFailure(op, "ARRIVAL_REQUIRES_RESCHEDULE"); }
-            if ("RECEIVED".equals(op.getPhase())) {
+            if (BtyReceptionOperation.RECEIVED.equals(op.getPhase())) {
                 try { appointmentPreparation.prepareReception(entity, store, actor, op.getOperationNo()); }
                 catch (AppointmentPreparation.ReceptionPlanExpired expired) {
                     return walkInFailure(op, "ARRIVAL_REQUIRES_RESCHEDULE");
@@ -131,7 +131,7 @@ public final class ReceptionCoordinator {
                 op = steps.advance(active, java.util.Set.of(BtyReceptionOperation.RESOURCE_PENDING), () -> {
                     var root = db.lock(scoped(entity, store, active.getAppointmentNo()));
                     var original = appointmentPreparation.linkedReception(active);
-                    AppointmentPersistence.require(original.succeeded() && "CONFIRMED".equals(root.getStatus())
+                    AppointmentPersistence.require(original.succeeded() && BtyAppointment.CONFIRMED.equals(root.getStatus())
                             && root.getHoldNo() != null && root.getHoldNo().equals(original.holdNo()));
                     return root.getVersion();
                 }, (locked, rootVersion) -> {
@@ -164,14 +164,14 @@ public final class ReceptionCoordinator {
         long arrival = payload.arrivalRevision();
         AppointmentPersistence.require(payload.arriveAt() != null);
         var arriveAt = payload.arriveAt();
-        boolean pending = "CONFIRMED".equals(original.getStatus());
+        boolean pending = BtyAppointment.CONFIRMED.equals(original.getStatus());
         var evidence = pending ? appointments.currentHold(original) : null;
         return steps.advance(observed, java.util.Set.of(BtyReceptionOperation.ARRIVAL_PENDING), () -> {
             var root = db.lock(original);
             // 上次已标到店、提交后断了：只补接待操作
             if (arrived(root, arrival, arriveAt)) { return null; }
             AppointmentPersistence.require(evidence != null
-                    && root.getVersion().equals(arrival) && "CONFIRMED".equals(root.getStatus())
+                    && root.getVersion().equals(arrival) && BtyAppointment.CONFIRMED.equals(root.getStatus())
                     && root.getCheckedInAt() == null
                     && Objects.equals(root.getCurrentRevision(), evidence.arrangementRevision())
                     && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0
@@ -179,8 +179,8 @@ public final class ReceptionCoordinator {
             appointmentPreparation.linkedReception(observed);
             verifyArrangement(root, evidence);
             AppointmentPersistence.require(db.roots.markArrived(root.getEntityNo(), root.getStoreNo(),
-                    root.getAppointmentNo(), root.getVersion(), "CONFIRMED", arriveAt, actor, now()) == 1);
-            publish(root, observed, root.getVersion() + 1, "ARRIVED");
+                    root.getAppointmentNo(), root.getVersion(), BtyAppointment.CONFIRMED, arriveAt, actor, now()) == 1);
+            publish(root, observed, root.getVersion() + 1, BtyAppointment.ARRIVED);
             return null;
         }, (op, ignored) -> {
             AppointmentPersistence.require(sameWalkIn(observed, op));
@@ -194,7 +194,7 @@ public final class ReceptionCoordinator {
      * 不再靠操作日志认）。别的接待先标了到店的话，到店时刻对不上，这次不会冒领。
      */
     private boolean arrived(BtyAppointment root, long revision, LocalDateTime arriveAt) {
-        return "ARRIVED".equals(root.getStatus()) && root.getVersion() == revision + 1
+        return BtyAppointment.ARRIVED.equals(root.getStatus()) && root.getVersion() == revision + 1
                 && arriveAt != null && arriveAt.equals(root.getCheckedInAt());
     }
     private WalkInVO rejectWalkIn(BtyReceptionOperation observed) {
@@ -205,7 +205,7 @@ public final class ReceptionCoordinator {
             return null;
         }, (op, ignored) -> {
             AppointmentPersistence.require(sameWalkIn(observed, op));
-            op.setPhase("REJECTED"); op.setFailureCode("RESOURCE_REJECTED");
+            op.setPhase(BtyReceptionOperation.REJECTED); op.setFailureCode("RESOURCE_REJECTED");
             op.setResult(db.json.writeValueAsString(walkInView(op)));
             steps.save(op); steps.clearRetry(op);
             return walkInView(op);
@@ -218,7 +218,7 @@ public final class ReceptionCoordinator {
     private WalkInVO walkInFailure(BtyReceptionOperation observed, String code) {
         return steps.update(observed, op -> {
             AppointmentPersistence.require(sameWalkIn(observed, op));
-            if (succeeded(op) || "REJECTED".equals(op.getPhase())) { return walkInView(op); }
+            if (succeeded(op) || BtyReceptionOperation.REJECTED.equals(op.getPhase())) { return walkInView(op); }
             op.setFailureCode(code); steps.save(op); steps.clearRetry(op);
             return walkInView(op);
         });
@@ -246,11 +246,11 @@ public final class ReceptionCoordinator {
     }
     private WalkInVO walkInView(BtyReceptionOperation op) {
         if (succeeded(op)) { return db.json.readValue(op.getResult(), WalkInVO.class); }
-        String recovery = "REJECTED".equals(op.getPhase()) ? null
+        String recovery = BtyReceptionOperation.REJECTED.equals(op.getPhase()) ? null
                 : "RESOURCE_RELEASE_REQUIRED".equals(op.getFailureCode()) ? "AUTHENTICATED_CANCEL"
                 : "ARRIVAL_REQUIRES_RESCHEDULE".equals(op.getFailureCode()) ? "REQUEST_RESCHEDULE"
                 : "AUTHENTICATED_OPERATION_RECOVERY";
-        return new WalkInVO(op.getOperationNo(), "REJECTED".equals(op.getPhase()) ? "REJECTED" : "PENDING",
+        return new WalkInVO(op.getOperationNo(), BtyReceptionOperation.REJECTED.equals(op.getPhase()) ? BtyReceptionOperation.REJECTED : "PENDING",
                 op.getAppointmentNo(), null, walkInPayload(op).selectedStartAt(), recovery);
     }
     public ArrivalVO checkIn(String entity, String store, String actor, CheckInReq req, String key) {
@@ -301,11 +301,11 @@ public final class ReceptionCoordinator {
     }
     private ArrivalVO arrive(BtyAppointment observed, String actor, long revision, String endpoint, String key,
             String hash, VerifiedIdentity identity, String challenge) {
-        // 接待操作在行业库、预约在交易库：先受理，再在交易事务里标到店，最后落结果（ReceptionSteps.once）
+        // 先受理，再单开一个事务标到店，最后落结果（ReceptionSteps.once）
         var prior = preparations.find(observed.getEntityNo(), observed.getStoreNo(), actor, endpoint, key, hash);
         if (succeeded(prior)) { return arrival(prior); }
-        AppointmentPersistence.require(prior != null || "CONFIRMED".equals(observed.getStatus()));
-        var evidence = "CONFIRMED".equals(observed.getStatus())
+        AppointmentPersistence.require(prior != null || BtyAppointment.CONFIRMED.equals(observed.getStatus()));
+        var evidence = BtyAppointment.CONFIRMED.equals(observed.getStatus())
                 ? appointments.currentHold(observed) : null;
         var op = preparations.begin(observed.getEntityNo(), observed.getStoreNo(), actor, endpoint, key, hash, identity,
                 new ReceptionPreparation.ArrivalPayload(1, observed.getAppointmentNo(), revision, now()));
@@ -316,7 +316,7 @@ public final class ReceptionCoordinator {
             var root = db.lock(observed);
             // 上次已标到店、提交后断了：按预约上的到店时刻补结果
             if (arrived(root, revision, at)) { return arrivalResult(root, revision, root.getCheckedInAt(), op); }
-            AppointmentPersistence.require(evidence != null && root.getVersion() == revision && "CONFIRMED".equals(root.getStatus())
+            AppointmentPersistence.require(evidence != null && root.getVersion() == revision && BtyAppointment.CONFIRMED.equals(root.getStatus())
                     && root.getCheckedInAt() == null
                     && Objects.equals(root.getCurrentRevision(), evidence.arrangementRevision())
                     && Objects.equals(observed.getHoldNo(), root.getHoldNo())
@@ -329,16 +329,16 @@ public final class ReceptionCoordinator {
             if (!at.isBefore(root.getEndAt())) { throw BizException.of(ErrorCode.BEAUTY_ARRIVAL_REQUIRES_RESCHEDULE); }
             if (challenge != null) { challenge(root, challenge, at); }
             AppointmentPersistence.require(db.roots.markArrived(root.getEntityNo(), root.getStoreNo(),
-                    root.getAppointmentNo(), revision, "CONFIRMED", at, actor, at) == 1);
-            publish(root, op, revision + 1, "ARRIVED");
+                    root.getAppointmentNo(), revision, BtyAppointment.CONFIRMED, at, actor, at) == 1);
+            publish(root, op, revision + 1, BtyAppointment.ARRIVED);
             return arrivalResult(root, revision, at, op);
         }, (row, result) -> { complete(row, result); return result; }, this::arrivalOrConflict);
     }
     private ArrivalVO arrivalResult(BtyAppointment root, long revision, LocalDateTime at, BtyReceptionOperation op) {
         String timing = at.isBefore(root.getStartAt()) ? "EARLY" : at.equals(root.getStartAt()) ? "ON_TIME" : "LATE";
-        return new ArrivalVO(root.getAppointmentNo(), revision + 1, "ARRIVED", at.atOffset(ZoneOffset.UTC),
+        return new ArrivalVO(root.getAppointmentNo(), revision + 1, BtyAppointment.ARRIVED, at.atOffset(ZoneOffset.UTC),
                 timing, root.getStartAt().atOffset(ZoneOffset.UTC), root.getEndAt().atOffset(ZoneOffset.UTC),
-                op.getOperationNo(), "SUCCEEDED");
+                op.getOperationNo(), BtyReceptionOperation.SUCCEEDED);
     }
     private ArrivalVO arrivalOrConflict(BtyReceptionOperation op) {
         if (succeeded(op)) { return arrival(op); }
@@ -352,11 +352,11 @@ public final class ReceptionCoordinator {
         String hash = fingerprint("BAPI-053", entity, store, req);
         var existing = preparations.find(entity, store, actor, "BAPI-053", key, hash);
         if (succeeded(existing)) { return db.json.readValue(existing.getResult(), ReceptionExceptionVO.class); }
-        // 先受理（行业库），再在交易事务里记异常日志，最后落结果（ReceptionSteps.once）
+        // 先受理，再单开一个事务记异常日志，最后落结果（ReceptionSteps.once）
         var op = preparations.begin(entity, store, actor, "BAPI-053", key, hash, null,
                 new ReceptionPreparation.ExceptionPayload(1, observed.getAppointmentNo(), req.kind(), req.proposal(),
                         req.expectedRevision(), req.reason()));
-        // 受影响的任务在行业库：在交易事务外读
+        // 受影响的任务在锁预约的事务之外读
         var affected = workOrders.affectedTaskNos(entity, store, observed.getAppointmentNo());
         return steps.once(op, () -> {
             var root = db.lock(observed);
@@ -404,14 +404,14 @@ public final class ReceptionCoordinator {
         return IdempotencyScope.requestHash("BEAUTY_RECEPTION_V1", endpoint, user.tenantNo(), entity, store,
                 user.realm().name(), user.subjectKind().name(), user.userNo(), db.json.writeValueAsString(req));
     }
-    private boolean succeeded(BtyReceptionOperation op) { return op != null && "SUCCEEDED".equals(op.getPhase()); }
+    private boolean succeeded(BtyReceptionOperation op) { return op != null && BtyReceptionOperation.SUCCEEDED.equals(op.getPhase()); }
     private ArrivalVO arrival(BtyReceptionOperation op) { return db.json.readValue(op.getResult(), ArrivalVO.class); }
     private LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
     /** 只在 ReceptionSteps 的回调里调用（接待操作已锁住）。 */
     private void complete(BtyReceptionOperation op, Object result) {
-        op.setPhase("SUCCEEDED"); op.setResult(db.json.writeValueAsString(result));
+        op.setPhase(BtyReceptionOperation.SUCCEEDED); op.setResult(db.json.writeValueAsString(result));
         steps.save(op);
     }
     private void publish(BtyAppointment root, BtyReceptionOperation op, long revision, String state) {

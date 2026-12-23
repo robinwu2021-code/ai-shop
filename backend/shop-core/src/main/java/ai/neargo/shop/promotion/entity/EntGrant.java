@@ -12,9 +12,12 @@ import lombok.Setter;
 @TableName("ent_grant")
 public class EntGrant extends BaseEntity {
     public static final String ISSUE = "ISSUE";
+    public static final String PAID_CARD = "PAID_CARD";
     public static final String CLAIM = "CLAIM";
     public static final String BATCH = "BATCH";
     public static final String ACTIVITY = "ACTIVITY";
+    /** 卖出去的卡：来源是订单 */
+    public static final String ORDER = "ORDER";
     public static final String COMMITTED = "COMMITTED";
 
     private String grantNo;
@@ -26,6 +29,7 @@ public class EntGrant extends BaseEntity {
     private String activityNo;
     private String userNo;
     private String entityNo;
+    private String storeNo;
     private Integer quantity;
     private String currency;
     private String operatorNo;

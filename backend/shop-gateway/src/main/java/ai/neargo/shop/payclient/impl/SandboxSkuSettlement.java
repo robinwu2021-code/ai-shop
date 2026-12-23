@@ -129,7 +129,7 @@ final class SandboxSkuSettlement {
     }
 
     private void completeRefund(Link link, String refund) {
-        if (stock.restoreOriginal(refund, link.order(), items(link.sub())) != StockPort.RestoreResult.COMPLETED) {
+        if (stock.restoreOriginal(refund, link.order(), link.sub(), items(link.sub())) != StockPort.RestoreResult.COMPLETED) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         if (db.update("""
@@ -145,10 +145,9 @@ final class SandboxSkuSettlement {
                 JOIN ord_store_order s ON s.store_order_no=l.sub_order_no AND COALESCE(s.pay_group_no, s.store_order_no)=l.order_no AND s.store_no=l.store_no
                 JOIN prd_stock_lock k ON k.lock_no=l.order_no AND k.fulfillment_ref=l.sub_order_no
                     AND k.store_no=l.store_no AND k.sku_no=l.sku_no
-                JOIN prd_stock_restore r ON r.original_lock_id=k.id AND r.purpose_no=l.pay_refund_no
                 WHERE l.store_no=? AND l.sku_no=? AND l.order_no=? AND l.sub_order_no=? AND l.pay_order_no=?
                     AND l.pay_refund_no=? AND l.phase='REFUNDED' AND s.tenant_no='MAIN' AND s.status='REFUNDED'
-                    AND s.refunded_minor=? AND k.status='CONFIRMED' AND k.qty=1 AND r.qty=1
+                    AND s.refunded_minor=? AND k.status='CONFIRMED' AND k.qty=1
                 """, Long.class, store, sku, event.orderNo(), event.subOrderNo(), event.payOrderNo(), event.payRefundNo(), AMOUNT) == 1;
     }
 

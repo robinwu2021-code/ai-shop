@@ -3,14 +3,18 @@ package ai.neargo.shop.portal.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
+import ai.neargo.shop.promotion.dto.CouponVOs.CouponUsageVO;
 import ai.neargo.shop.promotion.dto.CouponVOs.CouponVO;
 import ai.neargo.shop.promotion.service.CouponGrantService;
 import ai.neargo.shop.promotion.service.CouponRedeemService;
+import ai.neargo.shop.promotion.service.CouponRedeemService.RedeemCommand;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
+import ai.neargo.shop.promotion.service.CouponUsageService;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,8 +26,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestHeader;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -44,12 +51,14 @@ public class BizCouponController {
     private final CouponGrantService grants;
     /** 到店核销：仍是旧券链，P3 迁走 */
     private final CouponRedeemService redeemService;
+    private final CouponUsageService usages;
 
     public BizCouponController(CouponTemplateService templates, CouponGrantService grants,
-                               CouponRedeemService redeemService) {
+                               CouponRedeemService redeemService, CouponUsageService usages) {
         this.templates = templates;
         this.grants = grants;
         this.redeemService = redeemService;
+        this.usages = usages;
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
@@ -105,6 +114,19 @@ public class BizCouponController {
         return grants.issues(BizContext.requireMerchantNo(), couponNo);
     }
 
+    /** 核销记录：每一笔用券，下单抵扣和到店核销都在。券详情页上只有合计 */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.CAMPAIGN + "')")
+    @GetMapping("/biz/coupon/usage/list")
+    public PageData<CouponUsageVO> usages(@RequestParam(required = false) String couponNo,
+                                          @RequestParam(required = false) String storeNo,
+                                          @RequestParam(required = false) Long from,
+                                          @RequestParam(required = false) Long to,
+                                          @RequestParam(defaultValue = "1") @Min(1) long page,
+                                          @RequestParam(defaultValue = "20") @Min(1) @Max(100) long size) {
+        return usages.list(BizContext.requireMerchantNo(), couponNo,
+                storeNo == null ? null : BizContext.requireStoreAccess(storeNo), from, to, page, size);
+    }
+
     // ------------------------------------------------------------------ 到店核销（P6）
 
     /**
@@ -115,27 +137,34 @@ public class BizCouponController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
     @GetMapping("/biz/coupon-redeem/{code}")
     public CouponRedeemService.RedeemView peek(@PathVariable String code) {
-        return redeemService.peek(BizContext.requireMerchantNo(), code);
+        return redeemService.peek(BizContext.requireMerchantNo(), code, BizContext.current().currentStoreNo());
     }
 
     /**
-     * 核销一次。<b>不可撤销</b> —— 东西已经给出去了，端上那个按钮上要写这句话。
+     * 核销或扣次。<b>不可撤销</b> —— 东西已经给出去了，端上那个按钮上要写这句话。
      *
      * <p>3 秒内重复提交会返回上一次的结果（{@code duplicated=true}）而不是报错：
      * 报错会让店员以为刚才那下没成功，于是再按一次。
      */
     @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
     @PostMapping("/biz/coupon-redeem")
-    public CouponRedeemService.RedeemResult redeem(@RequestBody RedeemReq req) {
+    public CouponRedeemService.RedeemResult redeem(@RequestBody @Valid RedeemReq req) {
         /*
          * 门店取的是 requireStoreNo（取不到就 403），**不回落默认店**：
          * 核销记录上的门店是对账依据，落错一家的表现是「数字都对，只是不是那家店的」。
          */
-        return redeemService.redeem(BizContext.requireMerchantNo(), req.code(),
-                BizContext.requireStoreNo(), SecurityUtils.currentUserNo());
+        return redeemService.redeem(new RedeemCommand(BizContext.requireMerchantNo(),
+                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), req.code(),
+                req.units() == null ? 1 : req.units(), req.goodsNo(), req.requestKey()));
     }
 
-    public record RedeemReq(String code) {
+    /**
+     * @param units      一次扣几次，不传为 1
+     * @param goodsNo    次卡用在哪个商品；次卡限了不止一种商品时必填
+     * @param requestKey 同一个键只扣一次；不传时 3 秒内重复点击算同一次
+     */
+    public record RedeemReq(@NotBlank String code, @Min(1) @Max(99) Integer units, @Size(max = 32) String goodsNo,
+                            @Pattern(regexp = "\\S(?:.{0,62}\\S)?") String requestKey) {
     }
 
     public record StatusReq(@NotBlank @Pattern(regexp = "ACTIVE|PAUSED|ENDED") String status) {

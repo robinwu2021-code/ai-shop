@@ -4,8 +4,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-import static ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING;
 import static ai.neargo.shop.common.config.ModuleDataSources.PRODUCT;
+import static ai.neargo.shop.common.config.ModuleDataSources.TRADE;
 import static ai.neargo.shop.media.MediaRefColumn.inModule;
 import static ai.neargo.shop.media.MediaRefColumn.of;
 
@@ -44,8 +44,7 @@ public class CoreMediaRefs implements MediaRefSource {
                  * 回收扫描不把它算作引用，运营给主题换了封面之后，旧图会被判成孤儿收走 ——
                  * 而主题页上那张图就此变成裂图，没有任何报错。
                  */
-                // 专题在会员营销库（第 3 批）
-                inModule(MEMBER_MARKETING, "prd_topic", "cover", "主题 · 封面图", "topic_no"),
+                inModule(PRODUCT, "prd_topic", "cover", "主题 · 封面图", "topic_no"),
                 // 标准品：门店交易库的 prd_standard_goods（原 prd_spu_std，第 3 步批次 1）
                 inModule(PRODUCT, "prd_standard_goods", "cover", "标准品 · 主图", "std_no"),
                 inModule(PRODUCT, "prd_standard_goods", "images", "标准品 · 图集", "std_no"),
@@ -70,7 +69,7 @@ public class CoreMediaRefs implements MediaRefSource {
 
                 // —— 营销 ——
                 of("pmt_group", "cover", "拼团 · 封面", "group_no"),
-                of("mkt_request", "images", "求购 · 图", "request_no"),
+                inModule(TRADE, "rfq_request", "images", "求购 · 图", "request_no"),
 
                 /*
                  * —— 内容中心 ——

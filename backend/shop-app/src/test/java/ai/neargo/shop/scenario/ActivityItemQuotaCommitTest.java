@@ -63,7 +63,7 @@ class ActivityItemQuotaCommitTest {
 
         assertThat(pricing.commitItemUsage("U-IQ", "O-IQ-3-" + seq, act, e, 1, 0)).as("抢不到最后一份").isFalse();
         assertThat(quotaUsed(act)).as("不超扣").isEqualTo(2);
-        assertThat(jdbc.queryForObject("select redeem_mode from pmt_apply where order_no=? and promo_no=?",
+        assertThat(jdbc.queryForObject("select redeem_mode from ent_usage where source_order_no=? and activity_no=?",
                 String.class, "O-IQ-3-" + seq, act)).isEqualTo("QUOTA_OVERRUN");
 
         pricing.release("O-IQ-1-" + seq);

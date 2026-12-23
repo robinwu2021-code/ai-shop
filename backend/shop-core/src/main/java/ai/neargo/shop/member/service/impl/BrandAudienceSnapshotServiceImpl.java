@@ -13,6 +13,7 @@ import ai.neargo.shop.spi.member.BrandAudienceSnapshotPort.Snapshot;
 import ai.neargo.shop.member.service.MemberScopeRepository;
 import ai.neargo.shop.spi.entitlement.EntitlementIssueAudiencePort.Recipient;
 import ai.neargo.shop.spi.marketing.BrandPromotionScopePort;
+import ai.neargo.shop.spi.org.ScopeCodes;
 import ai.neargo.shop.spi.user.MemberIdentityFactsPort;
 import ai.neargo.shop.spi.user.UserScopeFactsPort;
 import java.sql.Timestamp;
@@ -62,9 +63,9 @@ public class BrandAudienceSnapshotServiceImpl implements BrandAudienceSnapshotSe
     public Snapshot freeze(Context context, String resourceNo, String resourceVersion) {
         return db.write(() -> {
             brands.find(context.tenantNo(), context.managementNo(), context.brandNo(), context.legalEntityNo());
-            var facts = db.rows("SELECT scope_member_no,customer_no,version,status FROM mbr_scope_member "
-                    + "WHERE tenant_no=? AND scope_type='BRAND' AND scope_no=? AND deleted=0 "
-                    + "ORDER BY scope_member_no", context.tenantNo(), context.brandNo()).stream()
+            var facts = db.rows("SELECT member_no,person_no,version,status FROM mbr_member "
+                    + "WHERE tenant_no=? AND scope_type=? AND scope_no=? AND deleted=0 "
+                    + "ORDER BY member_no", context.tenantNo(), ScopeCodes.BRAND, context.brandNo()).stream()
                     .map(row -> capture(context, row)).toList();
             var recipients = new ArrayList<Recipient>();
             var skips = new LinkedHashMap<String, Integer>();
@@ -114,9 +115,9 @@ public class BrandAudienceSnapshotServiceImpl implements BrandAudienceSnapshotSe
             List<MemberFact> facts = json.readValue(s(row, "member_facts_json"), new TypeReference<>() { });
             // Lock and verify only captured memberships: newcomers never expand or replace an accepted preview.
             for (MemberFact fact : facts) {
-                var current = db.one("SELECT scope_member_no,customer_no,version,status FROM mbr_scope_member "
-                        + "WHERE tenant_no=? AND scope_type='BRAND' AND scope_no=? AND scope_member_no=? "
-                        + "AND deleted=0 FOR UPDATE", context.tenantNo(), context.brandNo(), fact.memberNo());
+                var current = db.one("SELECT member_no,person_no,version,status FROM mbr_member "
+                        + "WHERE tenant_no=? AND scope_type=? AND scope_no=? AND member_no=? "
+                        + "AND deleted=0 FOR UPDATE", context.tenantNo(), ScopeCodes.BRAND, context.brandNo(), fact.memberNo());
                 if (current == null || !fact.equals(capture(context, current))) {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
@@ -130,14 +131,14 @@ public class BrandAudienceSnapshotServiceImpl implements BrandAudienceSnapshotSe
     }
 
     private MemberFact capture(Context context, Map<String, Object> member) {
-        String customer = s(member, "customer_no");
+        String customer = s(member, "person_no");
         var identity = identities.find(context.tenantNo(), customer);
         String user = identity.map(MemberIdentityFactsPort.Identity::userNo).orElse(null);
         boolean consistent = identity.filter(value -> customer.equals(value.customerNo()) && value.consistent())
                 .isPresent();
         boolean accountActive = user != null && users.findActive(context.tenantNo(), user)
                 .filter(value -> user.equals(value.userNo())).isPresent();
-        return new MemberFact(s(member, "scope_member_no"), customer, n(member, "version"), s(member, "status"),
+        return new MemberFact(s(member, "member_no"), customer, n(member, "version"), s(member, "status"),
                 identity.isPresent(), identity.map(MemberIdentityFactsPort.Identity::customerNo).orElse(null),
                 user, consistent, accountActive);
     }

@@ -188,7 +188,6 @@ const zh = {
   colStatus: "状态",
   colActions: "操作",
   entityCoupon: "券模板",
-  entityCampaign: "活动",
   entitySlot: "内容位",
   btnActivate: "启用",
   btnIssue: "发券",
@@ -208,11 +207,11 @@ const zh = {
   btnPause: "暂停",
   pauseCouponTitle: "暂停这张券？",
   resumeCouponTitle: "恢复这张券？",
-  pauseCampaignTitle: "停用这个商家活动？",
-  resumeCampaignTitle: "恢复这个商家活动？",
-  toastCampaignToggled: "已更新活动状态",
-  colRange: "起止时间",
-  colSkuCount: "商品数",
+  colRange: "时间",
+  colScope: "适用商品",
+  scopeAllGoods: "全部商品",
+  scopeGoodsCount: "{n} 件商品",
+  scopeCategoryCount: "{n} 个类目",
 
   colSlotNo: "位号",
   colTitle: "标题",
@@ -252,15 +251,13 @@ const zh = {
   readOnlyNote: "不能新建、改预算、启停或归档",
   couponNotice:
     "预算是唯一挡住「发着发着超支」的地方：超预算的发放会被直接拒绝，改预算也不能改到低于已发放金额。客服的补偿券走同一套校验（矩阵 §2.3）。",
-  // 这里列的「不是平台场次」：后端 /ops/campaigns 返回的是店铺级活动（商家自己建的），
-  // 而这一页的位置/场次重叠那套对应的后端对象还没有。不说清楚的话，
-  // 运营会把商家的活动当成自己投放的 —— 而「误以为是自己建的」比看不到更危险。
-  // 见 docs/technical/运营端营销列表契约错配.md
+  // 这一页读的是结算时实际算价的那套活动（pmt_activity）。旧表 mkt_campaign 的管理接口已下线
+  // （TDD-旧活动接口下线）。「不能恢复」必须写在这儿：运营按旧习惯会以为停了还能再开。
   campaignNotice:
-    "这里是「商家自建的店铺活动」：平台看得见、能停，但不能建也不能改内容 —— 那是商家自己的经营决定。平台投放的营销场次（位置、秒杀场次重叠校验）是另一件事，后端尚未实现。",
+    "这里是商家自己建的活动，也就是顾客结算时实际生效的那些。平台看得见、能强制停止，但不能建也不能改内容 —— 那是商家自己的经营决定。强制停止要写原因（商家看得见），停了不能恢复。平台自己发起的活动在「平台活动」。",
   searchCoupons: "搜索券编号 / 名称",
   searchIssues: "搜索发放单号 / 券名 / 操作人",
-  searchCampaigns: "搜索活动编号 / 名称 / 位置",
+  searchCampaigns: "搜索活动编号 / 名称 / 商家",
   searchSlots: "搜索位号 / 标题",
   filterCouponType: "按券类型筛选",
   filterCouponTypeAll: "全部券类型",
@@ -272,7 +269,7 @@ const zh = {
   filterKindAll: "全部位置",
   emptyCoupons: "没有符合条件的券模板。C 端领券中心的券都来自这里，没有券它就是空的。",
   emptyIssues: "还没有发放记录。每次发券都会在这里留痕（含客服的补偿券）。",
-  emptyCampaigns: "没有符合条件的活动。清空筛选，或换个时间段看看。",
+  emptyCampaigns: "没有符合条件的活动。清空筛选再看看；商家还没建过活动时这里也是空的。",
   emptySlots: "没有符合条件的内容位。C 端首页的楼层与 Banner 都由这里下发。",
 
   /** `{name}` 是券名 */
@@ -506,7 +503,6 @@ const en: typeof zh = {
   colStatus: "Status",
   colActions: "Actions",
   entityCoupon: "coupon template",
-  entityCampaign: "campaign",
   entitySlot: "content slot",
   btnActivate: "Activate",
   btnIssue: "Issue",
@@ -526,11 +522,11 @@ const en: typeof zh = {
   btnPause: "Pause",
   pauseCouponTitle: "Pause this coupon?",
   resumeCouponTitle: "Resume this coupon?",
-  pauseCampaignTitle: "Pause this merchant campaign?",
-  resumeCampaignTitle: "Resume this merchant campaign?",
-  toastCampaignToggled: "Campaign status updated",
   colRange: "Runs",
-  colSkuCount: "Products",
+  colScope: "Applies to",
+  scopeAllGoods: "All products",
+  scopeGoodsCount: "Products: {n}",
+  scopeCategoryCount: "Categories: {n}",
 
   colSlotNo: "Slot no.",
   colTitle: "Title",
@@ -570,10 +566,10 @@ const en: typeof zh = {
   couponNotice:
     "The budget is the only thing standing between you and quietly overspending: an issue that exceeds it is rejected outright, and the budget itself cannot be lowered below what has already been issued. Support's goodwill coupons go through the same checks (matrix §2.3).",
   campaignNotice:
-    "These are 「merchant-owned store campaigns」: the platform can see them and stop them, but cannot create or edit them \u2014 that is the merchant's own call. Platform-placed marketing slots (placements, overlap checks) are a separate thing, not implemented on the backend yet.",
+    "These are campaigns merchants set up themselves \u2014 the ones that actually apply at checkout. The platform can see them and force-stop them, but cannot create or edit them: that is the merchant's own call. A force stop needs a reason (the merchant sees it) and cannot be undone. Campaigns the platform runs are under Platform campaigns.",
   searchCoupons: "Search coupon no. / name",
   searchIssues: "Search issue no. / coupon name / operator",
-  searchCampaigns: "Search campaign no. / name / placement",
+  searchCampaigns: "Search campaign no. / name / merchant",
   searchSlots: "Search slot no. / title",
   filterCouponType: "Filter by coupon type",
   filterCouponTypeAll: "All coupon types",
@@ -585,7 +581,7 @@ const en: typeof zh = {
   filterKindAll: "All placements",
   emptyCoupons: "No coupon templates match these filters. Everything in the C-end coupon centre comes from here — with none, it is empty.",
   emptyIssues: "No issue records yet. Every issue is recorded here, including support's goodwill coupons.",
-  emptyCampaigns: "No campaigns match these filters. Clear them, or try another period.",
+  emptyCampaigns: "No campaigns match these filters. Clear them and look again; this is also empty until a merchant creates one.",
   emptySlots: "No content slots match these filters. The C-end home floors and banners are all published from here.",
 
   issueTitle: "Issue “{name}”",

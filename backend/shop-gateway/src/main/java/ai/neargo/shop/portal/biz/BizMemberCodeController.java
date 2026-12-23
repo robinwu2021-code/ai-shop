@@ -7,7 +7,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.member.dto.MemberCodeScope;
-import ai.neargo.shop.member.dto.MemberCodeViews.CustomerReference;
+import ai.neargo.shop.member.dto.MemberCodeViews.ResolvedMemberCode;
 import ai.neargo.shop.member.dto.MemberResolveCommand;
 import ai.neargo.shop.member.service.MemberCodeResolveService;
 import jakarta.validation.Valid;
@@ -31,7 +31,7 @@ public class BizMemberCodeController {
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.CUSTOMER + "')")
     @PostMapping("/biz/member-code/resolve")
-    public CustomerReference resolve(@Valid @RequestBody MemberResolveCommand request) {
+    public ResolvedMemberCode resolve(@Valid @RequestBody MemberResolveCommand request) {
         var user = SecurityUtils.requireUser();
         if (user.realm() != Realm.MERCHANT) {
             throw BizException.of(ErrorCode.FORBIDDEN);

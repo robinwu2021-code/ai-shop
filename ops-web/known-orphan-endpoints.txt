@@ -101,3 +101,7 @@ GET /ops/payments/refunds
 POST /ops/payments/refunds/{payRefundNo}/review
 GET /ops/payments/request-logs
 GET /ops/payments/request-logs/{id}
+
+# 2026-12-22：平台补贴明细的查询与按单核对（TDD-平台补贴随结算单补给商家）。页面随会员营销功能-23 做。
+GET /ops/promotion/platform-subsidy/list
+POST /ops/promotion/platform-subsidy/reconcile

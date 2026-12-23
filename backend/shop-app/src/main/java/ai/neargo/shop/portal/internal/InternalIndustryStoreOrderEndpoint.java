@@ -26,7 +26,13 @@ public class InternalIndustryStoreOrderEndpoint {
     @PostMapping(IndustryStoreOrderInternalApi.ROOT)
     public ResponseEntity<?> create(@RequestBody IndustryStoreOrderPort.CreateCommand command,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> orders.create(command));
+        return InternalServiceResponses.invokeCoded(token, given, () -> orders.create(command));
+    }
+
+    @PostMapping(IndustryStoreOrderInternalApi.ROOT + "/quote")
+    public ResponseEntity<?> quote(@RequestBody IndustryStoreOrderPort.CreateCommand command,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invokeCoded(token, given, () -> orders.quote(command));
     }
 
     @PostMapping(IndustryStoreOrderInternalApi.ROOT + "/get")

@@ -44,6 +44,11 @@ public class MbrMember extends BaseEntity {
     public static final String LEVEL_SLEEPING = "SLEEPING";
 
     private String memberNo;
+
+    /** 范围：ENTITY 主体 / BRAND 品牌 / STORE 独立门店；取值从 {@code ScopeCodes} 来 */
+    private String scopeType;
+    private String scopeNo;
+
     private String entityNo;
     private String personNo;
     private String status;
@@ -70,6 +75,8 @@ public class MbrMember extends BaseEntity {
     private Integer reachOptOut;
 
     private String remark;
+    /** 生日，只有月日 {@code MM-DD}，本人自愿填。不存年份：用途只有生日送券 */
+    private String birthday;
     private Long joinedAt;
     private Long claimedAt;
 

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "会员营销后端已实现、Pocket 待做：等级规则对应会员营销任务清单 功能-14；券核销记录对应零售任务 T3.10（营销纪录，等 T1.5）与会员营销 接口-06。",
+  "plan": "docs/technical/会员营销-任务清单.md",
+  "contract": "docs/api/member-marketing.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/零售-任务清单.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/member-grade/get",
+      "task": "会员营销 功能-14"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/member-grade/publish",
+      "task": "会员营销 功能-14"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/member-grade/stop",
+      "task": "会员营销 功能-14"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/coupon/usage/list",
+      "task": "T3.10"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/member/order/list",
+      "task": "会员营销 接口-06"
+    },
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/member/coupon/list",
+      "task": "会员营销 功能-03"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/member-tag/idle-rule/update",
+      "task": "会员营销 功能-15"
+    }
+  ]
+}

@@ -35,7 +35,7 @@ class CreateOrderHandlerTest {
         public void confirm(String lockNo) {
         }
 
-        public void restore(String restoreNo, List<SkuQty> items) {
+        public void restoreSale(String restoreNo, String originalLockNo, List<SkuQty> items) {
         }
 
         public void setOnHand(String skuNo, String storeNo, int onHand, String reason) {

@@ -15,8 +15,10 @@ import ai.neargo.job.engine.JobWorkerProperties;
 import ai.neargo.job.store.JobDefinitionDao;
 import ai.neargo.job.store.JobLogDao;
 import ai.neargo.job.store.JobRunDao;
+import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.job.JobHandlerRegistry;
-import ai.neargo.shop.spi.pay.CallSources;
+import ai.neargo.shop.job.LockedJobs;
+import net.javacrumbs.shedlock.core.LockingTaskExecutor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationRunner;
@@ -83,11 +85,13 @@ public class InProcessJobConfig {
      * 找不到 handler 记 FAILED（代码里删了但表里还留着），
      * 抛异常记 FAILED（业务真的炸了），业务返回什么就是什么。
      * <b>这里不会有 UNREACHABLE / TIMEOUT</b> —— 进程内调用没有那两种失败。
+     * 上一轮还没跑完时记 SKIPPED，与 HTTP 那条路用同一把锁（{@link LockedJobs}）。
      */
     @Bean
-    JobInvoker localJobInvoker(JobHandlerRegistry handlers) {
+    JobInvoker localJobInvoker(JobHandlerRegistry handlers, LockingTaskExecutor locks) {
+        LockedJobs jobs = new LockedJobs(handlers, locks);
         return (target, handlerName, invocation, timeoutSec) -> handlers.find(handlerName)
-                .map(h -> invoke(h, invocation))
+                .map(h -> invoke(jobs, h, invocation))
                 .orElseGet(() -> {
                     log.error("任务 {} 在代码里不存在，但表里还留着 —— 它会一直「跑」却什么也不做",
                             handlerName);
@@ -96,10 +100,9 @@ public class InProcessJobConfig {
                 });
     }
 
-    private static InvokeOutcome invoke(JobHandler handler, JobInvocation invocation) {
+    private static InvokeOutcome invoke(LockedJobs jobs, JobHandler handler, JobInvocation invocation) {
         try {
-            // 任务里调支付，来源记成这个任务（CallSources.JOB，开发计划 M2.1）
-            JobResult r = CallSources.asJob(handler.name(), invocation.runId(), () -> handler.run(invocation));
+            JobResult r = jobs.run(handler, invocation);
             return InvokeOutcome.of(r.status(), r.detail(), r.error(), null);
         } catch (RuntimeException e) {
             // 抛异常与「返回 FAILED」在排查时是两件事，所以 error 里放异常类名。
@@ -132,14 +135,15 @@ public class InProcessJobConfig {
     @Bean
     JobRunner inProcessJobRunner(JobInvoker localJobInvoker, JobRunDao runs, JobLogDao logs,
                                  JobWorkerProperties props) {
-        return new JobRunner(localJobInvoker, runs, logs, props);
+        return new JobRunner(localJobInvoker, runs, logs, props, BusinessCalendar.current().zone());
     }
 
     @Bean
     JobRegistry inProcessJobRegistry(ThreadPoolTaskScheduler inProcessJobScheduler,
                                      JobDefinitionDao definitions, JobRunDao runs,
                                      JobRunner inProcessJobRunner, JobWorkerProperties props) {
-        return new JobRegistry(inProcessJobScheduler, definitions, runs, inProcessJobRunner, props);
+        return new JobRegistry(inProcessJobScheduler, definitions, runs, inProcessJobRunner, props,
+                BusinessCalendar.current().zone());
     }
 
     @Bean

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -48,14 +49,20 @@ public final class OrderJourneyFixture implements AutoCloseable {
     }
 
     public Purchase purchase() throws Exception {
+        return purchase(1, sku -> { });
+    }
+
+    /** @param beforeOrder 商品上架后、下单前按 SKU 号调整库存（设预售额度、改库存落点） */
+    public Purchase purchase(int qty, Consumer<String> beforeOrder) throws Exception {
         JsonNode goods = createExpressGoods();
+        beforeOrder.accept(goods.path("skus").get(0).path("skuNo").asString());
         JsonNode addresses = postData(buyer, "/mp/user/address", Map.of("name", "流程买家", "phone", "13600180013",
                 "province", "浙江省", "city", "杭州市", "district", "西湖区", "detail", "文三路 1 号",
                 "isDefault", true, "tag", "家"));
         String address = addresses.get(0).path("addressId").asString();
         JsonNode created = postData(buyer, "/mp/order", Map.of("fulfillment", "EXPRESS", "addressId", address,
                 "usePoints", 0, "items", List.of(Map.of("goodsNo", goods.path("goodsNo").asString(),
-                        "skuNo", goods.path("skus").get(0).path("skuNo").asString(), "qty", 1))));
+                        "skuNo", goods.path("skus").get(0).path("skuNo").asString(), "qty", qty))));
         String payNo = created.path("payOrderNo").asString();
         postData(buyer, "/mp/order/" + payNo + "/pay", Map.of());
         assertThat(nearPay.markPaid(payNo)).isNotNull();
@@ -116,7 +123,19 @@ public final class OrderJourneyFixture implements AutoCloseable {
         return postData(merchant, "/biz/after-sale/" + afterSale + "/approve", Map.of("remark", "全额现金退款"));
     }
 
+    /** 签收后退货退款：买家申请 → 商家同意 → 买家寄回 → 商家收货并同意重新上架，返回售后单号 */
+    public String returnGoods(Purchase p) throws Exception {
+        String afterSale = postData(buyer, "/mp/order/" + p.subNo() + "/after-sale",
+                Map.of("type", "RETURN_REFUND", "reason", "尺码不合适", "reasonCode", "NOT_WANTED"))
+                .path("afterSaleNo").asString();
+        approveRefund(afterSale);
+        postData(buyer, "/mp/after-sale/" + afterSale + "/ship", Map.of("expressCompany", "SF", "expressNo", "SF123"));
+        postData(merchant, "/biz/after-sale/" + afterSale + "/receive", Map.of("restockApproved", true));
+        return afterSale;
+    }
+
     public MockMvc mvc() { return mvc; }
+    public String merchantToken() { return merchant; }
 
     private JsonNode postData(String token, String path, Object body) throws Exception {
         String response = mvc.perform(post(path).header("Authorization", "Bearer " + token)

@@ -23,6 +23,13 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/register/products"),
             HostRoute.of("GET,POST", "/biz/register/holds"),
             HostRoute.of("POST", "/biz/register/hold-(?:claims|releases|payments)"),
+            // 班次、钱箱、日结（TDD-班次钱箱日结上服务端 §2.6）
+            HostRoute.of("POST", "/biz/cash-shift/(?:open|close)"),
+            HostRoute.of("GET", "/biz/cash-shift/(?:current|get|list)"),
+            HostRoute.of("POST", "/biz/(?:cash-entry|cash-count|day-close)/create"),
+            HostRoute.of("GET", "/biz/(?:cash-entry/list|day-close/get|day-close/list)"),
+            // 门店端实时通知建连与回执（TDD-实时通知模块SSE §2.10）：门店取 X-Store-No，权限码 biz:receive 由控制器判
+            HostRoute.of("POST", "/biz/realtime/(?:stream|ack)"),
             // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
             HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
             HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),
@@ -66,6 +73,9 @@ final class ShopStoreMemberRoutes {
             // 员工号、角色码在请求体（09-API设计 §0.6）；带编号的旧路径留给 pocket，切换后删除（10-pocket接口对照表）
             HostRoute.of("GET,POST", "/biz/staff(?:/logs|/status|/store|/[A-Za-z0-9_-]{1,64}/(?:status|store))?"),
             HostRoute.of("POST", "/biz/staff/(?:password-target|temp-password)"),
+            // 加员工的建议编号、补手机号 / Email、改登录方式（19 号方案 A9 / A13、09 §6）。staff/login 是「改员工的登录方式」，
+            // 不是登录前接口；仅主体属主等限制由控制器与接口动作表判
+            HostRoute.of("POST", "/biz/staff/(?:next-employee-code|contact|login)"),
             HostRoute.of("GET,POST", "/biz/(?:roles|role-perms)"),
             HostRoute.of("GET", "/biz/(?:role-templates|role-template/diff)"),
             HostRoute.of("POST", "/biz/role-template/(?:adopt|apply)"),
@@ -127,6 +137,12 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/store-orders/" + ID),
             HostRoute.of("PUT", "/biz/store-orders/" + ID + "/invoice-data"),
             HostRoute.of("POST", "/biz/store-orders/" + ID + "/cancel"),
+            // 收银机断网单补录（TDD-手持收银机离线同步）：与建单同一权限码 biz:order:create，由控制器判
+            HostRoute.of("POST", "/biz/store-orders/offline-import"),
+            // 柜台服务端算价（TDD-零售柜台服务端算价）：试算、看报价、带报价号建单；权限码 biz:order:create 由控制器判
+            HostRoute.of("POST", "/biz/store-order/quote/create"),
+            HostRoute.of("GET", "/biz/store-order/quote/get"),
+            HostRoute.of("POST", "/biz/store-order/quote/confirm"),
             // 门店订单出码 / 付款链接（订单改造 C4）：权限码 mch:pay:collect 由控制器判，本店的单由服务层核
             HostRoute.of("POST", "/biz/payment/terminal-profile"),
             HostRoute.of("POST", "/biz/store-orders/collections"),
@@ -187,11 +203,29 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/appointment-slots/[A-Za-z0-9_-]{1,64}/close"),
             // 会员、标签、分群、设置、触达
             HostRoute.of("GET,POST,PUT", "/biz/(?:members|member-tags|member-segments|member-reach)(?:/.*)?"),
+            HostRoute.of("GET", "/biz/member/(?:order|coupon)/list"),
+            HostRoute.of("POST", "/biz/member-tag/idle-rule/update"),
+            HostRoute.of("POST", "/biz/member/birthday/update"),
             HostRoute.of("GET,PUT", "/biz/member-settings"),
+            HostRoute.of("GET", "/biz/member-grade/get"),
+            HostRoute.of("POST", "/biz/member-grade/(?:publish|stop)"),
+            // 会员储值（TDD-会员储值账本迁入会员营销库 §2.9），权限在各接口上判
+            HostRoute.of("GET", "/biz/stored-value/plan/(?:list|get)"),
+            HostRoute.of("POST", "/biz/stored-value/plan/(?:create|status/update)"),
+            HostRoute.of("GET", "/biz/stored-value/recharge/get"),
+            HostRoute.of("POST", "/biz/stored-value/recharge/(?:create|receive|cancel|reverse)"),
+            HostRoute.of("GET", "/biz/stored-value/payment/get"),
+            HostRoute.of("POST", "/biz/stored-value/payment/(?:create|cancel|refund)"),
+            HostRoute.of("GET", "/biz/stored-value/(?:account|record)/(?:list|get)"),
             // 优惠券与核销、门店积分
             HostRoute.of("GET,POST,PUT", "/biz/coupons(?:/.*)?"),
             HostRoute.of("GET", "/biz/coupon-issues"),
+            HostRoute.of("GET", "/biz/coupon/usage/list"),
             HostRoute.of("GET,POST", "/biz/coupon-redeem(?:/.*)?"),
+            HostRoute.of("GET", "/biz/auto-coupon/list"),
+            HostRoute.of("POST", "/biz/auto-coupon/update"),
+            HostRoute.of("GET", "/biz/times-card/(?:list|get)"),
+            HostRoute.of("POST", "/biz/times-card/(?:create|update|status/update)"),
             HostRoute.of("GET,POST", "/biz/points/store-[a-z-]+(?:/[a-z-]+)?"),
             // 团购 / 接龙 / 报价、账期
             HostRoute.of("GET,POST", "/biz/(?:groups|group|group-request|quote|period)(?:/.*)?"),
@@ -200,6 +234,7 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET,POST", "/biz/(?:activity-presets|activity-conflicts|marketing-summary|marketing/summary)"),
             // —— App 第三批（2026-11-19 清点：准入表里关着、而商户 App 在调用的入口，docs/api/B端门店准入-补登记建议.md 第一组）——
             // 结算、发票、保证金与欠款（「我的 › 结算」；权限码 biz:finance 由控制器判）
+            HostRoute.of("GET", "/biz/platform-subsidy/list"),
             HostRoute.of("GET", "/biz/settle/(?:batch|bills|daily-flow|income|invoice-pending|invoice-title|invoices|rate-card|statement)"),
             HostRoute.of("POST", "/biz/settle/invoices"),
             HostRoute.of("GET", "/biz/(?:deposit|deposit/txns|merchant/debt)"),
@@ -220,45 +255,7 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/(?:notify/wecom/test|message/subscribe)"),
             // 设默认门店：/biz/store 不按族登记（pay-setting 要业务端权益），这一条单列；门店号在请求体（09-API设计 §0.6）
             HostRoute.of("POST", "/biz/store/default"),
-            // —— 储值（门店侧）：2026-11-19 用户确认对新模型门店开放（docs/api/B端门店准入-补登记建议.md 第二组）——
-            // 方案、充值、消费、账户查询。逐条登记，不按族放开：以后新增的储值入口仍然默认关闭，要用时在这里加。
-            // 权限码 pay:sv:* 由控制器判；/biz/stores/{门店}/… 下的，路径里的门店须等于所选门店
-            HostRoute.of("GET", "/biz/stored-value/account-directory"),
-            HostRoute.of("GET", "/biz/stored-value/accounts/" + ID),
-            HostRoute.of("GET", "/biz/stored-value/brand-capability"),
-            HostRoute.of("POST", "/biz/stored-value/consumptions"),
-            HostRoute.of("GET", "/biz/stored-value/consumptions/orders/" + ID),
-            HostRoute.of("POST", "/biz/stored-value/consumptions/orders/" + ID + "/cancel"),
-            HostRoute.of("POST", "/biz/stored-value/consumptions/order/" + ID + "/refund"),
-            HostRoute.of("POST", "/biz/stored-value/consumptions/preview"),
-            HostRoute.of("POST", "/biz/stored-value/consumptions/resolve"),
-            HostRoute.of("GET", "/biz/stored-value/context"),
-            HostRoute.of("GET", "/biz/stored-value/customer-candidates"),
-            HostRoute.of("POST", "/biz/stored-value/customer-selections"),
-            HostRoute.of("GET", "/biz/stored-value/governance-capability"),
-            HostRoute.of("POST", "/biz/stored-value/plan-recharges"),
-            HostRoute.of("GET", "/biz/stored-value/plan-recharges/" + ID),
-            HostRoute.of("POST", "/biz/stored-value/plan-recharges/" + ID + "/cancel"),
-            HostRoute.of("POST", "/biz/stored-value/plan-recharges/" + ID + "/receive"),
-            HostRoute.of("POST", "/biz/stored-value/plan-recharges/" + ID + "/submit"),
-            HostRoute.of("GET,POST", "/biz/stored-value/plans"),
-            HostRoute.of("GET", "/biz/stored-value/plans/" + ID),
-            HostRoute.of("PUT", "/biz/stored-value/plans/" + ID + "/status"),
             HostRoute.of("POST", "/biz/stores/" + ID + "/members"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/customer-candidates"),
-            HostRoute.of("POST", "/biz/stores/" + ID + "/stored-value/customer-selections"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/customer-selections/" + ID + "/accounts"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/customer-selections/" + ID + "/records"),
-            HostRoute.of("POST", "/biz/stores/" + ID + "/stored-value/issuer-recharges/cancel-create"),
-            HostRoute.of("POST", "/biz/stores/" + ID + "/stored-value/issuer-recharges/confirm-offline"),
-            HostRoute.of("POST", "/biz/stores/" + ID + "/stored-value/issuer-recharges/resolve"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/issuer-recharges/" + ID),
-            HostRoute.of("POST", "/biz/stores/" + ID + "/stored-value/issuer-recharges/" + ID + "/cancel"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/issuer-records"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/issuer-records/" + ID),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/issuers"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/recharge-options"),
-            HostRoute.of("GET", "/biz/stores/" + ID + "/stored-value/store-summary"),
             // —— 方法合规（TDD-零售接口方法合规 §2）：原来 PUT 的 POST 写法、POST 查询的 GET 写法、活动新模型的独立地址。
             // 与各自的旧写法同一判法（RetailMethodPairsTest 逐对核对）；落在上面按族登记里的（/biz/payment、/biz/inventory、
             // /biz/invoices）不重复登记。/biz/store/ 下的两条第二段是资源名不是门店号，用 storeless
@@ -267,9 +264,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/member-settings/update"),
             HostRoute.of("POST", "/biz/notify/(?:setting|sms-phones|email|wecom)/update"),
             HostRoute.of("GET", "/biz/store-orders/(?:refund|split-plan)"),
-            HostRoute.of("GET,POST", "/biz/unified-activities"),
-            HostRoute.of("GET", "/biz/unified-activity"),
-            HostRoute.of("POST", "/biz/unified-activity/status/update"));
+            HostRoute.of("GET", "/biz/unified-activity/(?:list|get)"),
+            HostRoute.of("POST", "/biz/unified-activity/(?:update|status/update|publish)"));
 
     private ShopStoreMemberRoutes() {
     }

@@ -12,6 +12,7 @@ import org.springframework.scheduling.support.CronTrigger;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,8 @@ public class JobRegistry {
     private final JobRunDao runs;
     private final JobRunner runner;
     private final JobWorkerProperties props;
+    /** cron 按哪个时区算。由宿主显式给业务时区，不用进程的系统时区 —— 服务器多为 UTC，会差 8 小时 */
+    private final ZoneId zone;
 
     /** 已排上的任务：job_name → (当前用的 cron, future)。cron 一起存，才知道要不要重排。 */
     private final Map<String, Scheduled> scheduled = new ConcurrentHashMap<>();
@@ -50,12 +53,13 @@ public class JobRegistry {
     }
 
     public JobRegistry(TaskScheduler scheduler, JobDefinitionDao definitions, JobRunDao runs,
-                       JobRunner runner, JobWorkerProperties props) {
+                       JobRunner runner, JobWorkerProperties props, ZoneId zone) {
         this.scheduler = scheduler;
         this.definitions = definitions;
         this.runs = runs;
         this.runner = runner;
         this.props = props;
+        this.zone = zone;
     }
 
     /**
@@ -102,7 +106,7 @@ public class JobRegistry {
     }
 
     private void schedule(JobDefinitionRow def) {
-        CronTrigger trigger = new CronTrigger(def.cron());
+        CronTrigger trigger = new CronTrigger(def.cron(), zone);
         ScheduledFuture<?> future = scheduler.schedule(
                 () -> runOne(def.jobName(), TriggerType.CRON), trigger);
         scheduled.put(def.jobName(), new Scheduled(def.cron(), future));
@@ -131,13 +135,13 @@ public class JobRegistry {
         }
     }
 
-    /** 运营端页面直接显示，省得人肉解 cron。 */
+    /** 运营端页面直接显示，省得人肉解 cron。按业务时区算，存的仍是进程本地时间，与 last_run_at 同一口径 */
     private java.util.Optional<LocalDateTime> nextRunAt(JobDefinitionRow def) {
         if (def == null || !CronExpression.isValidExpression(def.cron())) {
             return java.util.Optional.empty();
         }
-        return java.util.Optional.ofNullable(
-                CronExpression.parse(def.cron()).next(LocalDateTime.now(ZoneId.systemDefault())));
+        return java.util.Optional.ofNullable(CronExpression.parse(def.cron()).next(ZonedDateTime.now(zone)))
+                .map(at -> at.withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime());
     }
 
     /** 立即跑一次（运营点了「立即执行」）。**仍走业务侧的锁**，正在跑时会被拒。 */

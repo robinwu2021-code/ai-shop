@@ -1,5 +1,6 @@
 package ai.neargo.shop.spi.user;
 
+import java.util.Collection;
 import java.util.Optional;
 
 /**
@@ -29,6 +30,9 @@ public interface PersonPort {
     Optional<PersonView> findByUser(String userNo);
 
     Optional<PersonView> find(String personNo);
+
+    /** 这些账号里有多少个有人档，也就是绑过手机号 */
+    int countLinked(Collection<String> userNos);
 
     /** Match only explicitly authorized person IDs; never return raw numbers. Batch size <=200. */
     java.util.List<PersonView> matchPhones(java.util.List<String> personNos,String query);

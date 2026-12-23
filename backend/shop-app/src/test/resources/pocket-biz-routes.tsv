@@ -5,9 +5,15 @@ GET	/biz/auth/pos-pin	/biz/auth/pos-pin
 GET	/biz/business-types	/biz/business-types
 GET	/biz/business-types/{typeCode}/feature-matrix	/biz/business-type/feature-matrix
 GET	/biz/business-types/{typeCode}/plans	/biz/business-type/plans
+GET	/biz/cash-entry/list	/biz/cash-entry/list
+GET	/biz/cash-shift/current	/biz/cash-shift/current
+GET	/biz/cash-shift/get	/biz/cash-shift/get
+GET	/biz/cash-shift/list	/biz/cash-shift/list
 GET	/biz/category/tree	/biz/category/tree
 GET	/biz/context	/biz/context
 GET	/biz/coupons	/biz/coupons
+GET	/biz/day-close/get	/biz/day-close/get
+GET	/biz/day-close/list	/biz/day-close/list
 GET	/biz/entities	/biz/entities
 GET	/biz/entity/command	/biz/entity/command
 GET	/biz/entity/create-result	/biz/entity/create-result
@@ -98,6 +104,7 @@ GET	/biz/spu-std	/biz/spu-std
 GET	/biz/staff	/biz/staff
 GET	/biz/staff/logs	/biz/staff/logs
 GET	/biz/store	/biz/store
+GET	/biz/store-order/quote/get	/biz/store-order/quote/get
 GET	/biz/store-orders/{storeOrderNo}	/biz/store-order
 GET	/biz/store-orders/{storeOrderNo}	/biz/store-order/get
 GET	/biz/store-orders/{storeOrderNo}/terminal-payments	/biz/store-order/terminal-payment/list
@@ -130,6 +137,7 @@ GET	/biz/x/commerce/stores/{storeNo}/resource-mappings	/biz/x/commerce/store/res
 GET	/biz/x/food/batches/{batchNo}	/biz/x/food/batch
 GET	/biz/x/food/batches/{batchNo}/custody-receipts	/biz/x/food/batch/custody-receipts
 GET	/biz/x/food/business-returns/{returnNo}	/biz/x/food/business-return
+GET	/biz/x/food/business-returns/{returnNo}/approval	/biz/x/food/business-return/approval
 GET	/biz/x/food/checks/{checkNo}/lines	/biz/x/food/check/lines
 GET	/biz/x/food/queue-tickets/{ticketNo}	/biz/x/food/queue-ticket
 GET	/biz/x/food/reservations/{reservationNo}	/biz/x/food/reservation
@@ -159,8 +167,13 @@ POST	/biz/auth/password/reset	/biz/auth/password/reset
 POST	/biz/auth/password/reset/otp	/biz/auth/password/reset/otp
 POST	/biz/auth/pos-pin/recovery/challenges/{challengeId}/verify	/biz/auth/pos-pin/recovery/challenge/verify
 POST	/biz/auth/staff-login	/biz/auth/staff-login
+POST	/biz/cash-count/create	/biz/cash-count/create
+POST	/biz/cash-entry/create	/biz/cash-entry/create
+POST	/biz/cash-shift/close	/biz/cash-shift/close
+POST	/biz/cash-shift/open	/biz/cash-shift/open
 POST	/biz/coupons	/biz/coupons
 POST	/biz/coupons/{couponNo}/issue	/biz/coupon/issue
+POST	/biz/day-close/create	/biz/day-close/create
 POST	/biz/devices/current/store	/biz/devices/current/store
 POST	/biz/entities	/biz/entities
 POST	/biz/entity/files	/biz/entity/files
@@ -207,6 +220,7 @@ POST	/biz/invoices/{invoiceNo}/reissue	/biz/invoice/reissue
 POST	/biz/invoices/{invoiceNo}/retransmissions	/biz/invoice/retransmissions
 POST	/biz/invoices/{invoiceNo}/revocation	/biz/invoice/revocation
 POST	/biz/invoices/{invoiceNo}/void	/biz/invoice/void
+POST	/biz/member-code/resolve	/biz/member-code/resolve
 POST	/biz/member-reach/plan	/biz/member-reach/plan
 POST	/biz/member-reach/send	/biz/member-reach/send
 POST	/biz/member-segments	/biz/member-segments
@@ -268,6 +282,8 @@ POST	/biz/staff/status	/biz/staff/status
 POST	/biz/staff/store	/biz/staff/store
 POST	/biz/staff/temp-password	/biz/staff/temp-password
 POST	/biz/store	/biz/store
+POST	/biz/store-order/quote/confirm	/biz/store-order/quote/confirm
+POST	/biz/store-order/quote/create	/biz/store-order/quote/create
 POST	/biz/store-orders	/biz/store-orders
 POST	/biz/store-orders/collections	/biz/store-orders/collections
 POST	/biz/store-orders/offline-import	/biz/store-orders/offline-import

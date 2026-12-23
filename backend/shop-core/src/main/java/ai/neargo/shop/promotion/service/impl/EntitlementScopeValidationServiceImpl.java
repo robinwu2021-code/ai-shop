@@ -6,7 +6,6 @@ import ai.neargo.shop.promotion.service.EntitlementScopeValidationService;
 import ai.neargo.shop.promotion.service.BrandCouponService;
 import ai.neargo.shop.spi.entitlement.BrandCouponSourcePort;
 import ai.neargo.shop.spi.entitlement.ContractChecks;
-import ai.neargo.shop.spi.entitlement.EntitlementDefinition;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
 import ai.neargo.shop.spi.product.ProductScopeFactsPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
@@ -27,28 +26,6 @@ public class EntitlementScopeValidationServiceImpl implements EntitlementScopeVa
         this.merchant = merchant;
         this.brandSources = brandSources;
         this.brandCoupons = brandCoupons;
-    }
-
-    @Override
-    public void validateDefinition(String tenantNo, String entityNo, EntitlementDefinition definition) {
-        if (definition == null) {
-            throw BizException.of(ErrorCode.BAD_REQUEST);
-        }
-        if (definition.redemptionScope() != null && "BRAND_STORES".equals(definition.redemptionScope().mode())) {
-            brandSources.validateTemplate(tenantNo, entityNo, definition);
-            return;
-        }
-        validate(tenantNo, entityNo, definition.redemptionScope());
-        if ("GIFT".equals(definition.benefitMode())) {
-            try {
-                ContractChecks.id(definition.benefitRef());
-            } catch (IllegalArgumentException invalidRef) {
-                throw BizException.of(ErrorCode.BAD_REQUEST);
-            }
-            if (!product.goodsOwned(tenantNo, entityNo, Set.of(definition.benefitRef()))) {
-                throw BizException.of(ErrorCode.NOT_FOUND);
-            }
-        }
     }
 
     @Override

@@ -22,11 +22,11 @@ package ai.neargo.shop.archive;
 public interface ArchiveService {
 
     /**
-     * 可归档的实体。<b>取值即 ops-web 的路径段</b>（{@code /ops/coupons/{no}/archive}），
+     * 可归档的实体。<b>取值即 ops-web 的路径段</b>（{@code /ops/pickups/{no}/archive}），
      * 这样端点与实现之间不需要再维护一张映射表。
      */
     enum Kind {
-        COUPON, PICKUP, CAMPAIGN, COMMUNITY, CONTENT_SLOT
+        PICKUP, COMMUNITY
     }
 
     /**

@@ -50,13 +50,13 @@ public interface CounterCampaignFenceMapper {
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     List<Map<String, Object>> table();
 
-    /** Exactly ten effective owner columns prove equality; table/database defaults cannot prove column overrides. */
+    /** Exactly nine effective owner columns prove equality; table/database defaults cannot prove column overrides. */
     @Select("""
             SELECT TABLE_NAME AS owner_table, COLUMN_NAME AS owner_column,
                 CHARACTER_SET_NAME AS charset, COLLATION_NAME AS collation
             FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND (
                 (COLUMN_NAME = 'tenant_no' AND TABLE_NAME IN ('mkt_campaign', 'pmt_activity', 'pmt_activity_version',
-                    'pmt_activity_goods', 'pmt_activity_rule', 'pmt_enrollment', 'pmt_enrollment_goods'))
+                    'pmt_activity_goods', 'pmt_activity_rule', 'pmt_enrollment'))
                 OR (COLUMN_NAME = 'entity_no' AND TABLE_NAME IN ('mkt_campaign', 'pmt_activity', 'pmt_enrollment')))
             ORDER BY TABLE_NAME, COLUMN_NAME
             """)
@@ -101,13 +101,16 @@ public interface CounterCampaignFenceMapper {
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     List<String> checkEnforcement();
 
-    /** Every event on the seven predicate tables is inspected; no prefix scan or guessed owner is used. */
+    /**
+     * Every event on the six predicate tables is inspected; no prefix scan or guessed owner is used.
+     * 报名商品表已退役、等人工删（scripts/retire-legacy-coupon-tables.sql），它的三个触发器不再核对：删表前后都能通过。
+     */
     @Select("""
             SELECT TRIGGER_NAME AS name, EVENT_MANIPULATION AS event, ACTION_TIMING AS timing,
                 EVENT_OBJECT_TABLE AS owner_table, ACTION_STATEMENT AS body
             FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE()
                 AND EVENT_OBJECT_TABLE IN ('mkt_campaign', 'pmt_activity', 'pmt_activity_version',
-                    'pmt_activity_goods', 'pmt_activity_rule', 'pmt_enrollment', 'pmt_enrollment_goods')
+                    'pmt_activity_goods', 'pmt_activity_rule', 'pmt_enrollment')
             """)
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     List<Map<String, Object>> triggers();

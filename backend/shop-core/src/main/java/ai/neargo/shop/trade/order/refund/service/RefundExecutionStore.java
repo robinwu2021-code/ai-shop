@@ -137,15 +137,30 @@ public class RefundExecutionStore {
 
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.REQUIRES_NEW, isolation = Isolation.READ_COMMITTED)
     public void resources(String no, String status, String error) {
+        writeResources(no, status, error);
+    }
+
+    /**
+     * 与归还库存同一个事务里记结果（TDD-退款后归还补全 §2.8）：返回 false 表示这张退款已经收尾过或不能再动，
+     * 调用方要撤回刚做的归还 —— 同一张退款只还一次靠的就是这里。
+     */
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
+    public boolean settleResources(String no, String status, String error) {
+        return writeResources(no, status, error);
+    }
+
+    /** 已收尾的不再改回去：晚到的失败不能让恢复任务再还一次 */
+    private boolean writeResources(String no, String status, String error) {
         var row = lockSource(no);
-        if (row == null || "REFUND_EXECUTION_CONFLICT".equals(row.getErrorCode())) {
-            return;
+        if (row == null || "REFUND_EXECUTION_CONFLICT".equals(row.getErrorCode())
+                || !OrdRefundExecution.SUCCEEDED.equals(row.getStatus())
+                || OrdRefundExecution.DONE.equals(row.getResourceStatus())) {
+            return false;
         }
-        if (OrdRefundExecution.SUCCEEDED.equals(row.getStatus())) {
-            row.setResourceStatus(status);
-            row.setResourceErrorCode(error);
-            row.setNextAttemptAt(System.currentTimeMillis() + 120_000L);
-            save(row);
-        }
+        row.setResourceStatus(status);
+        row.setResourceErrorCode(error);
+        row.setNextAttemptAt(System.currentTimeMillis() + 120_000L);
+        save(row);
+        return true;
     }
 }

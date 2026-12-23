@@ -10,6 +10,9 @@ import lombok.Setter;
 @Setter
 @TableName("rsv_resource")
 public class RsvResource extends BaseEntity {
+    /** 资源状态：在用、停用。 */
+    public static final String ACTIVE = "ACTIVE";
+    public static final String SUSPENDED = "SUSPENDED";
     private String entityNo;
     private String resourceNo;
     private String storeNo;

@@ -7,7 +7,9 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.member.service.MemberReachService;
 import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
+import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
+import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.spi.member.MemberQueryPort.AudienceItem;
 import ai.neargo.shop.user.service.PersonService;
 import java.nio.charset.StandardCharsets;
@@ -52,7 +54,7 @@ class MemberMarketingMysqlDualDatabaseTest {
     private static final String USER = env("SHOP_TEST_MYSQL_USER", "root");
     private static final String PASSWORD = env("SHOP_TEST_MYSQL_PASSWORD", "shoptest");
     private static final String RIGHTS_DB = "shopt_mm_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-    private static final String[] TABLES = {"pmt_quota", "pmt_reservation", "mbr_member", "mbr_member_source",
+    private static final String[] TABLES = {"pmt_quota", "pmt_reservation", "ent_usage", "pmt_activity", "pmt_enrollment", "mbr_member", "mbr_member_source",
             "mbr_store_profile", "mbr_tag", "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule",
             "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log"};
     private static int seq = 9000;
@@ -118,11 +120,12 @@ class MemberMarketingMysqlDualDatabaseTest {
 
     private String status(Request r) {
         return rights.queryForObject("SELECT status FROM pmt_reservation WHERE reservation_type=? AND source_key=?",
-                String.class, ActivityOrderQuota.TYPE, ActivityOrderQuota.sourceKey(r));
+                String.class, ActivityOrderQuota.TYPE, r.sourceKey());
     }
 
     private Request request(String activity, String user, String order) {
-        return new Request(TENANT, activity, "V1", user, order, "S" + order, "E1", "ST1", "CNY", 100);
+        return new Request(Counter.PUBLISHED, TENANT, activity, "V1", "满减", null, user, order, "S" + order, "E1", "ST1", "CNY",
+                1, 100L, 0L, 100L, PmtCoupon.REDEEM_ORDER, null, true);
     }
 
     @Test void capacityIsInASeparateTransactionFromTheOrder() {

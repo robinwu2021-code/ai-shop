@@ -1,5 +1,7 @@
 package ai.neargo.shop.product.service.impl;
 
+import static ai.neargo.shop.product.policy.CategoryStates.ACTIVE;
+
 import ai.neargo.shop.product.dto.CategoryVO;
 import ai.neargo.shop.product.service.CategoryTreeService;
 import ai.neargo.shop.store.entity.PrdCategory;
@@ -22,7 +24,6 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class CategoryTreeServiceImpl implements CategoryTreeService {
 
-    private static final String ACTIVE = "ACTIVE";
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {
     };
 

@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.stats.impl;
 
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.product.policy.SpecUsages;
 import ai.neargo.shop.product.stats.ProductStatsService;
 
@@ -78,9 +79,9 @@ public class ProductStatsServiceImpl implements ProductStatsService {
                     .eq("value_no", SpecUsages.DIM_LEVEL)));
 
             Map<String, Object> auditRow = one(goods.selectMaps(Wrappers.<PrdGoods>query()
-                    .select("SUM(CASE WHEN audit_status = 'APPROVED' THEN 1 ELSE 0 END) AS approved",
-                            "SUM(CASE WHEN audit_status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected",
-                            "SUM(CASE WHEN audit_status = 'AUDITING' THEN 1 ELSE 0 END) AS pending")
+                    .select("SUM(CASE WHEN audit_status = '" + GoodsKinds.APPROVED + "' THEN 1 ELSE 0 END) AS approved",
+                            "SUM(CASE WHEN audit_status = '" + GoodsKinds.REJECTED + "' THEN 1 ELSE 0 END) AS rejected",
+                            "SUM(CASE WHEN audit_status = '" + GoodsKinds.AUDITING + "' THEN 1 ELSE 0 END) AS pending")
                     .eq("deleted", 0)));
 
             /*

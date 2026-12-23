@@ -44,6 +44,7 @@ import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.dto.AfterSaleVO;
 import ai.neargo.shop.trade.dto.OpsAfterSaleVO;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
+import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
@@ -236,6 +237,22 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         this.refundQuery = refundQuery;
     }
 
+    private TimesCardSalePort timesCards;
+
+    /** 切片测试里没有它，售后其余行为不变 */
+    @Autowired(required = false)
+    public void setTimesCards(TimesCardSalePort timesCards) {
+        this.timesCards = timesCards;
+    }
+
+    /** 申请之后卡又被用掉的，放款前再挡一次 */
+    private void requireCardsUnused(OrdAfterSale as) {
+        if (timesCards != null) {
+            timesCards.requireRefundable(as.getStoreOrderNo(), returnItems(as).stream().collect(Collectors.toMap(
+                    i -> String.valueOf(i.itemId()), AfterSaleVO.ReturnItem::requestedQty, Integer::sum)));
+        }
+    }
+
     @Override
     public List<String> reasons() {
         return OrdAfterSale.REASONS;
@@ -390,6 +407,10 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 cmd.items() == null ? null : cmd.items().stream()
                         .map(i -> new RefundLine(i.itemId(), i.qty(), 0L)).toList(),
                 cmd.refundMinor(), cmd.ruleReason(), System.currentTimeMillis());
+        if (timesCards != null) {
+            timesCards.requireRefundable(subOrderNo, plan.lines().stream()
+                    .collect(Collectors.toMap(l -> String.valueOf(l.itemId()), RefundLine::qty, Integer::sum)));
+        }
         long refund = plan.totalMinor();
         if (refund != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0)) {
             boolean frozenCoupon = BasicRefundPolicy.hasOriginalCoupon(sub, originalItems);
@@ -733,6 +754,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             return detailOf(as);
         }
 
+        requireCardsUnused(as);
+
         // 说明可空；给了就留下来 —— C 端订单页那句「商家回复」读的就是它
         if (remark != null && !remark.isBlank()) {
             as.setMerchantRemark(remark.trim());
@@ -899,6 +922,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         }
         String label = needsException ? "商家核实货物后例外确认退款：" + reason.trim() : "商家确认退款";
         if (needsException) as.setMerchantRemark(reason.trim());
+        if (!OrdAfterSale.REFUNDING.equals(as.getStatus()) && !OrdAfterSale.REFUNDED.equals(as.getStatus())) {
+            requireCardsUnused(as);
+        }
         doRefund(as, label, AfterSaleEvent.CONFIRM_REFUND, Actor.MERCHANT, merchantNo);
         return detailOf(as);
     }
@@ -1009,7 +1035,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (printReceiptFacts != null && sub != null && sub.getStoreNo()!=null && !sub.getStoreNo().isBlank())
             printReceiptFacts.recordPointsRefund(as,sub,receiptPlan,pointsRefundSource.inspect(as.getAfterSaleNo()));
         eventBus.publish(new OrderEvents.AfterSaleRefunded(as.getAfterSaleNo(), as.getStoreOrderNo(),
-                as.getUserNo(), cashMinor));
+                as.getUserNo(), cashMinor, sub == null ? null : sub.getEntityNo(), sub == null ? null : sub.getStoreNo(),
+                fullyRefunded, sub == null ? null : sub.getCurrency(),
+                sub == null ? null : sub.getPayAmount(), sub == null ? null : sub.getPaidAt()));
     }
 
     /** Coupons return only after all children are refunded or cancelled; points use per-refund confirmation. */
@@ -1067,9 +1095,21 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             lines.add(new StockPort.SkuQty(it.getSkuNo(), l.qty(), sub.getStoreNo()));
         }
         if (lines.isEmpty()) return StockPort.RestoreResult.PENDING;
-        var restored = stockPort.restore(as.getAfterSaleNo(), as.getPayGroupNo(), lines);
+        var restored = stockPort.restoreOriginal(as.getAfterSaleNo(), as.getPayGroupNo(), as.getStoreOrderNo(), lines);
         if (restored == StockPort.RestoreResult.COMPLETED) as.setStockRestored(1);
         return restored;
+    }
+
+    /**
+     * 退款收尾时的退货入库：还不回去不影响退款（钱已经退了），售后单上 {@code stock_restored} 保持 0，记错误日志待人工，
+     * 修好后用 {@link #reconcileReturnedStock} 补。只接业务上还不回去；数据库出错照旧抛出，整笔收尾回滚后重跑。
+     */
+    private void restockOrFlag(OrdAfterSale as, ai.neargo.shop.trade.order.refund.model.RefundPlan plan) {
+        try {
+            restoreStockIfReturned(as, plan);
+        } catch (BizException e) {
+            LOG.error("[after-sale] {} 退款已完成，退货入库失败，待人工：{}", as.getAfterSaleNo(), e.toString());
+        }
     }
 
     /** Original stock work only: never prepares, confirms, commits or retries a financial effect. */
@@ -1811,7 +1851,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 refundObligations.prepare("PRF-"+no);
                 pointsResources.prepare(as,plan);
             } else {
-                restoreStockIfReturned(as,plan);
+                restockOrFlag(as,plan);
                 settleRefundTerminal(as,cash==0?"积分退款已确认":"退款到账已核验",cash,result.progress()==RefundProgress.FULL,plan);
                 pointsRefundSource.commit(no);
                 pointsClosure.finalizeSubOrder(plan.subOrderNo());

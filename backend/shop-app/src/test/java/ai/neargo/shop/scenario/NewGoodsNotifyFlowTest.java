@@ -1,9 +1,9 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.notify.port.StubWxSubscribeGateway;
 import ai.neargo.shop.spi.product.ProductEvents;
-import ai.neargo.shop.user.entity.UsrStoreFavorite;
 import ai.neargo.shop.user.mapper.UserMappers.StoreFavoriteMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.junit.jupiter.api.AfterEach;
@@ -76,8 +76,9 @@ class NewGoodsNotifyFlowTest {
     @AfterEach
     void restoreSeed() {
         if (createdFavoriteUserNo != null) {
-            favoriteMapper.delete(Wrappers.<UsrStoreFavorite>lambdaQuery()
-                    .eq(UsrStoreFavorite::getUserNo, createdFavoriteUserNo));
+            String userNo = createdFavoriteUserNo;
+            // mbr_favorite 登记了数据域，测试线程没有登录人，清理要显式解域
+            DataScopeContext.executeWithoutScope(() -> favoriteMapper.delete(StoreFavoriteMapper.storesOf(userNo)));
             createdFavoriteUserNo = null;
         }
     }

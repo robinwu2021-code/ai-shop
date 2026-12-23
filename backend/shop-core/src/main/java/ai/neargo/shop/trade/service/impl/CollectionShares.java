@@ -34,6 +34,8 @@ final class CollectionShares {
 
     /** 这笔尝试是不是收这一份的；{@code shareNo} 为 null = 是不是没按份收 */
     static boolean matches(OrdTerminalPayment row, String shareNo) {
+        // 储值付款不按份收
+        if (CollectionEntry.STORED_VALUE.equals(row.getEntry())) return shareNo == null;
         String digest = row.getRequestSha256();
         if (CollectionEntry.COLLECT.contains(row.getEntry())) {
             return collectDigest(row.getEntry(), row.getAmountMinor(), row.getCurrency(), shareNo).equals(digest);

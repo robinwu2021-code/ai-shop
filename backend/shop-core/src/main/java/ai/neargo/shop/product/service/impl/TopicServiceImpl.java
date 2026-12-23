@@ -5,15 +5,20 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.dto.GoodsVO;
-import ai.neargo.shop.store.entity.PrdGoods;
-import ai.neargo.shop.product.topic.entity.PrdTopic;
-import ai.neargo.shop.product.topic.entity.PrdTopicGoods;
-import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
-import ai.neargo.shop.product.topic.mapper.TopicMappers.TopicGoodsMapper;
-import ai.neargo.shop.product.topic.mapper.TopicMappers.TopicMapper;
+import ai.neargo.shop.product.mapper.TopicGoodsSqlMapper;
+import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.policy.TopicTypes;
 import ai.neargo.shop.product.service.GoodsService;
 import ai.neargo.shop.product.service.TopicService;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdTopic;
+import ai.neargo.shop.store.entity.PrdTopicGoods;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
+import ai.neargo.shop.store.mapper.TopicMappers.TopicGoodsMapper;
+import ai.neargo.shop.store.mapper.TopicMappers.TopicMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,19 +38,17 @@ import java.util.stream.Collectors;
 @Service
 public class TopicServiceImpl implements TopicService {
 
-    private static final String ACTIVE = "ACTIVE";
-    private static final String ARCHIVED = "ARCHIVED";
-    private static final String APPROVED = "APPROVED";
-
     private final TopicMapper topicMapper;
     private final TopicGoodsMapper topicGoodsMapper;
+    private final TopicGoodsSqlMapper topicGoodsSqlMapper;
     private final GoodsMapper goodsMapper;
     private final GoodsService goodsService;
 
     public TopicServiceImpl(TopicMapper topicMapper, TopicGoodsMapper topicGoodsMapper,
-                            GoodsMapper goodsMapper, GoodsService goodsService) {
+                            TopicGoodsSqlMapper topicGoodsSqlMapper, GoodsMapper goodsMapper, GoodsService goodsService) {
         this.topicMapper = topicMapper;
         this.topicGoodsMapper = topicGoodsMapper;
+        this.topicGoodsSqlMapper = topicGoodsSqlMapper;
         this.goodsMapper = goodsMapper;
         this.goodsService = goodsService;
     }
@@ -57,15 +60,15 @@ public class TopicServiceImpl implements TopicService {
          * 不豁免的话 C 端（SELF 维度）拿到的是空列表，而首页那几个入口会静默消失。
          */
         List<PrdTopic> rows = DataScopeContext.executeWithoutScope(() ->
-                topicMapper.selectList(TopicMapper.topics()
-                        .eq(!includeArchived, PrdTopic::getStatus, ACTIVE)
+                topicMapper.selectList(topics()
+                        .eq(!includeArchived, PrdTopic::getStatus, TopicTypes.ACTIVE)
                         .orderByAsc(PrdTopic::getSort)));
         Map<String, Integer> counts = countsOf(rows.stream().map(PrdTopic::getTopicNo).toList());
         return rows.stream().map(t -> toVO(t, counts.getOrDefault(t.getTopicNo(), 0))).toList();
     }
 
     @Override
-    @Transactional(transactionManager = ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public TopicVO save(SaveCommand cmd) {
         if (cmd.title() == null || cmd.title().isBlank()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -99,10 +102,10 @@ public class TopicServiceImpl implements TopicService {
     }
 
     @Override
-    @Transactional(transactionManager = ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public TopicVO setArchived(String topicNo, boolean archived) {
         PrdTopic t = require(topicNo);
-        t.setStatus(archived ? ARCHIVED : ACTIVE);
+        t.setStatus(archived ? TopicTypes.ARCHIVED : TopicTypes.ACTIVE);
         DataScopeContext.executeWithoutScope(() -> topicMapper.updateById(t));
         return toVO(t, countsOf(List.of(topicNo)).getOrDefault(topicNo, 0));
     }
@@ -130,7 +133,7 @@ public class TopicServiceImpl implements TopicService {
     }
 
     @Override
-    @Transactional(transactionManager = ai.neargo.shop.common.config.ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public void setGoods(String topicNo, List<String> goodsNos) {
         require(topicNo);
         List<String> want = goodsNos == null ? List.of() : new ArrayList<>(new LinkedHashSet<>(goodsNos));
@@ -146,7 +149,7 @@ public class TopicServiceImpl implements TopicService {
                         Wrappers.<PrdGoods>lambdaQuery()
                                 .in(PrdGoods::getGoodsNo, want)
                                 .eq(PrdGoods::getOnSale, 1)
-                                .eq(PrdGoods::getAuditStatus, APPROVED)))
+                                .eq(PrdGoods::getAuditStatus, GoodsKinds.APPROVED)))
                 .stream().collect(Collectors.toMap(PrdGoods::getGoodsNo, Function.identity(), (a, b) -> a));
         for (String no : want) {
             if (!live.containsKey(no)) {
@@ -158,7 +161,7 @@ public class TopicServiceImpl implements TopicService {
         Set<String> keep = new LinkedHashSet<>(want);
         for (PrdTopicGoods row : existing) {
             if (!keep.contains(row.getGoodsNo())) {
-                DataScopeContext.executeWithoutScope(() -> topicGoodsMapper.purge(row.getId()));
+                DataScopeContext.executeWithoutScope(() -> topicGoodsSqlMapper.purge(row.getId()));
             }
         }
         Map<String, PrdTopicGoods> byGoods = existing.stream()
@@ -171,6 +174,8 @@ public class TopicServiceImpl implements TopicService {
                 row = new PrdTopicGoods();
                 row.setTopicNo(topicNo);
                 row.setGoodsNo(no);
+                // 按商品挑选时为空串：唯一键里 NULL 互不相等，存 NULL 挡不住重复
+                row.setSkuNo("");
                 row.setEntityNo(live.get(no).getEntityNo());
             }
             row.setSort(i++);
@@ -182,10 +187,17 @@ public class TopicServiceImpl implements TopicService {
 
     // ---------------------------------------------------------------- helpers
 
+    /** 同一张表还放榜单、楼层、轮播、频道，专题代码一律从这里起手，只碰 TOPIC 那一类 */
+    private static LambdaQueryWrapper<PrdTopic> topics() {
+        return Wrappers.<PrdTopic>lambdaQuery().eq(PrdTopic::getTopicType, TopicTypes.TOPIC);
+    }
+
     private PrdTopic newTopic() {
         PrdTopic t = new PrdTopic();
         t.setTopicNo(BizKey.next(BizKey.TOPIC));
-        t.setStatus(ACTIVE);
+        t.setTopicType(TopicTypes.TOPIC);
+        t.setEnabled(1);
+        t.setStatus(TopicTypes.ACTIVE);
         t.setSort(0);
         return t;
     }
@@ -193,7 +205,7 @@ public class TopicServiceImpl implements TopicService {
     private PrdTopic require(String topicNo) {
         PrdTopic t = topicNo == null || topicNo.isBlank() ? null
                 : DataScopeContext.executeWithoutScope(() -> topicMapper.selectOne(
-                        TopicMapper.topics()
+                        topics()
                                 .eq(PrdTopic::getTopicNo, topicNo).last("limit 1")));
         if (t == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);

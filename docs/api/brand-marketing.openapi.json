@@ -1,0 +1,666 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "品牌营销：活动、券、优惠分摊",
+    "version": "2026-12-22",
+    "description": "取代 /biz/management/brands/{brandNo}/marketing/*。权限判在具体的品牌或费用主体上。见 docs/technical/TDD-会员营销通用能力-品牌与到期提醒.md。"
+  },
+  "paths": {
+    "/biz/brand-marketing/context": {
+      "get": {
+        "summary": "品牌营销页的上下文：能做的动作、能读的列表、币种、门店、费用主体",
+        "x-permission": "brand.read",
+        "parameters": [
+          {
+            "name": "managementNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brandNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/activity/list": {
+      "get": {
+        "summary": "品牌活动列表",
+        "x-permission": "promotion.activity.read",
+        "parameters": [
+          {
+            "name": "managementNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brandNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/coupon/list": {
+      "get": {
+        "summary": "品牌券列表",
+        "x-permission": "promotion.coupon.read",
+        "parameters": [
+          {
+            "name": "managementNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brandNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/coupon-issue/list": {
+      "get": {
+        "summary": "发券记录",
+        "x-permission": "promotion.coupon.read",
+        "parameters": [
+          {
+            "name": "managementNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brandNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/cost-rule/list": {
+      "get": {
+        "summary": "分摊规则；没有规则管理权限的只看已发布的",
+        "x-permission": "promotion.cost.rule.manage | promotion.activity.publish | promotion.coupon.manage",
+        "parameters": [
+          {
+            "name": "managementNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brandNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/cost-statement/list": {
+      "get": {
+        "summary": "对账单，只列有权读的费用主体",
+        "x-permission": "promotion.cost.read（逐主体）",
+        "parameters": [
+          {
+            "name": "managementNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brandNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/command/get": {
+      "get": {
+        "summary": "按原防重键查命令结果，不会重新执行",
+        "x-permission": "原命令的权限",
+        "parameters": [
+          {
+            "name": "managementNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "brandNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "operationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/activity/update": {
+      "post": {
+        "summary": "保存品牌活动草稿",
+        "x-permission": "promotion.activity.manage",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：BrandOrderActivityInput{name,storeIds[],amountMinor,thresholdMinor,startsAt,endsAt,budgetMinor?,quotaLimit?,perPerson?,activityId?,activityRevision?}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/activity/publish": {
+      "post": {
+        "summary": "发布品牌活动",
+        "x-permission": "promotion.activity.publish + 出资授权",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：PublishActivity{activityId,activityRevision,costRuleVersionNo}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/activity/pause": {
+      "post": {
+        "summary": "停止品牌活动",
+        "x-permission": "promotion.activity.manage",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：PauseActivity{activityId,activityRevision}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/coupon/create": {
+      "post": {
+        "summary": "建品牌券",
+        "x-permission": "promotion.coupon.manage",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：SaveCoupon{name,storeIds[],faceValueMinor,thresholdMinor,validDays,limit,perPerson}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/coupon/publish": {
+      "post": {
+        "summary": "发布品牌券",
+        "x-permission": "promotion.coupon.manage + 出资授权",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：PublishCoupon{id,expectedRevision,costRuleVersionNo}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/coupon/pause": {
+      "post": {
+        "summary": "停发品牌券",
+        "x-permission": "promotion.coupon.manage",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：PauseCoupon{id,expectedRevision}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/coupon-issue/preview": {
+      "post": {
+        "summary": "发券前预览人数",
+        "x-permission": "promotion.coupon.issue",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：PreviewAudience{id,audience=ALL}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/coupon-issue/create": {
+      "post": {
+        "summary": "按预览名单发券",
+        "x-permission": "promotion.coupon.issue",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：IssueCoupon{id,audience=ALL,audienceSnapshotNo}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/cost-rule/create": {
+      "post": {
+        "summary": "保存分摊规则草稿",
+        "x-permission": "promotion.cost.rule.manage",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：SaveRule{name,headquartersBasisPoints,storeBasisPoints}，两项合计 10000",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/cost-rule/publish": {
+      "post": {
+        "summary": "发布分摊规则",
+        "x-permission": "promotion.cost.rule.manage + promotion.cost.authorize",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：PublishRule{ruleId,ruleRevision}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/cost-statement/generate": {
+      "post": {
+        "summary": "生成对账单",
+        "x-permission": "promotion.cost.authorize（该主体）",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：GenerateStatement{entityNo,throughAt,currency?}，currency 不传按主体市场",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/cost-statement/confirm": {
+      "post": {
+        "summary": "确认对账单",
+        "x-permission": "promotion.cost.confirm（该主体）",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：StatementRevision{entityNo,statementId,statementRevision}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    },
+    "/biz/brand-marketing/cost-statement/cancel": {
+      "post": {
+        "summary": "作废对账单",
+        "x-permission": "promotion.cost.confirm（该主体）",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "payload：StatementRevision{entityNo,statementId,statementRevision}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功；同键重放返回原结果"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BrandCommand": {
+        "type": "object",
+        "required": [
+          "managementNo",
+          "brandNo",
+          "expectedRevision",
+          "payload"
+        ],
+        "properties": {
+          "managementNo": {
+            "type": "string"
+          },
+          "brandNo": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "string",
+            "pattern": "^[0-9]{1,18}$",
+            "description": "管理空间的授权版本号，取自 context.revision"
+          },
+          "payload": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

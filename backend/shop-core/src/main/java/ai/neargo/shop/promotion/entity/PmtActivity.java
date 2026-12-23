@@ -47,7 +47,7 @@ public class PmtActivity extends BaseEntity {
      *（起订量是商家的保护线，见 {@link #minQty}）。
      *
      * <p>优惠只能是 {@link #BENEFIT_PRICE}（集单价）。实例是「一期」：
-     * {@code pmt_period}，一个截单日一行（ADR-024）。
+     * {@code cmt_period}，一个截单日一行（ADR-024）。
      */
     public static final String TRIGGER_CUTOFF = "CUTOFF";
     /**

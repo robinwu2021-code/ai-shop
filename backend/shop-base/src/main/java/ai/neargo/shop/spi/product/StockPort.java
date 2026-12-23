@@ -16,6 +16,24 @@ public interface StockPort {
     default RestoreResult restoreOriginal(String purposeNo, String originalLockNo, List<SkuQty> items) {
         throw new UnsupportedOperationException("original stock restore unavailable");
     }
+
+    /**
+     * 线上单退款、退货归还：把这张商家订单付款时扣的那几件，还到原来扣的地方（TDD-退款后归还补全 §2.8）。
+     *
+     * <p>一次合并付款里可能有几家店的订单、同一个 SKU，锁行都挂在同一个锁定单号下，所以要带上商家订单号，
+     * 不能还到别家那一行。库存在进销存服务上时服务自己按原单认行，不用它。
+     *
+     * <p>还不回去就抛错，只撤回这一次归还，不影响外层事务。<b>重复调用由调用方避免</b>：
+     * 归还与「已归还」的标记放在同一个事务里提交。
+     *
+     * @param originalLockNo 下单时 {@link #lock} 用的锁定单号（合并付款单号）
+     * @param fulfillmentRef 商家订单号
+     */
+    default RestoreResult restoreOriginal(String purposeNo, String originalLockNo, String fulfillmentRef,
+                                          List<SkuQty> items) {
+        return restoreOriginal(purposeNo, originalLockNo, items);
+    }
+
     /** Complete frozen-original returns are checked by the physical owner in the same mutation transaction. */
     default RestoreResult restoreOriginal(String purposeNo, StockDispositionPort.Original original,
             String confirmationOperationNo, List<SkuQty> items) {
@@ -81,25 +99,14 @@ public interface StockPort {
     }
 
     /**
-     * 退货入库：把货加回来。
+     * 柜台门店订单退款（按行退成的几件，或整单退完时剩下的）：把建单时锁、付清时扣的那几件还到原来扣的地方。
      *
-     * <p><b>触发判据是售后类型，不是「退款成功」</b> —— 这条判断留在调用方（trade），
-     * 因为只有它认得 {@code ord_after_sale.type}：
-     * {@code REFUND_ONLY} 不回补（货根本没回来）、{@code RETURN_REFUND} 回补、
-     * {@code EXCHANGE} 一出一入（平台侧没有流水，净变动为零，这一期不动）。
+     * <p>与 {@link #restoreOriginal(String, String, String, List)} 同一条规则：按原单的锁行归还，还不回去就抛错，
+     * 由调用方转人工；重复调用由调用方避免。不同的只有一点：没扣过库存的门店单（没有锁行）不归还，也不算失败。
      *
-     * <p><b>为什么这条以前不存在</b>：{@code doRefund} 的注释写着「发事件，下游据此回补库存」，
-     * 事件也确实发了 —— 但商品域一个消费者都没有。表现是**退货退款之后库存从不回补**：
-     * 货回到店里了，而库里当它卖掉了，于是这一件会被再卖一次，
-     * 且要等到发货那天才发现。
-     *
-     * <p>幂等由调用方保证（{@code ord_after_sale.stock_restored} 一次性置位）——
-     * 这里不做第二道，因为平台侧还没有库存流水；等真相源切到进销存之后，
-     * 幂等由流水的唯一键 {@code (doc_no, line_no)} 天然兜住。
-     *
-     * @param restoreNo 售后单号，仅用于日志与将来的流水单号
+     * @param originalLockNo 建单时 {@link #lock} 用的锁定单号（门店订单号）
      */
-    void restore(String restoreNo, List<SkuQty> items);
+    void restoreSale(String restoreNo, String originalLockNo, List<SkuQty> items);
 
     /** Persisted original order prevents a tracked return from bypassing its owner's permanent claims. */
     default RestoreResult restore(String restoreNo, String originalOrderNo, List<SkuQty> items) {

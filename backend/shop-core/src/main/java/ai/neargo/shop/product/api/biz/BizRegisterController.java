@@ -3,6 +3,7 @@ package ai.neargo.shop.product.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
+import ai.neargo.shop.product.policy.GoodsViewStatuses;
 import ai.neargo.shop.product.service.MerchantGoodsListService;
 import java.util.List;
 import org.springframework.context.annotation.Profile;
@@ -39,7 +40,7 @@ public class BizRegisterController {
     @GetMapping("/biz/register/products")
     public PageData<RegisterProduct> registerProducts(@RequestHeader("X-Store-No") String store,
             @RequestParam(defaultValue = "1") long page, @RequestParam(defaultValue = "50") long size) {
-        var result = goodsList.list(BizContext.requireMerchantNo(), null, null, "ON_SALE",
+        var result = goodsList.list(BizContext.requireMerchantNo(), null, null, GoodsViewStatuses.ON_SALE,
                 store, Math.max(1, page), Math.max(1, Math.min(size, 50)));
         return PageData.of(result.records().stream().map(RegisterProduct::from).toList(),
                 result.total(), result.page(), result.size());

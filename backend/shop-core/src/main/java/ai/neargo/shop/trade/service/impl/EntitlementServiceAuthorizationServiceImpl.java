@@ -51,7 +51,7 @@ public class EntitlementServiceAuthorizationServiceImpl implements EntitlementSe
         enabled(); var row = orders.lock(tenant, no);
         if (row == null) notFound(); var order = snapshot(row, json);
         if (!List.of("PREVIEWED", "PENDING").contains(row.getStatus()) || order.preview() == null
-                || !source.equals(order.fact().source()) || amount != order.preview().amountMinor()
+                || !source.equals(order.fact().source()) || amount != 0
                 || !currency.equals(order.fact().currency())
                 || !previewRef.equals(order.preview().ref())
                 || !selection.equals(order.preview().digest())
@@ -107,7 +107,7 @@ public class EntitlementServiceAuthorizationServiceImpl implements EntitlementSe
                 .eq(OrdEntAuthorization::getQuoteRef, c.quoteRef()).last("FOR UPDATE"));
         if (auth == null || !"PENDING".equals(auth.getStatus()) || !user.equals(auth.getUserNo())
                 || !row.getEntityNo().equals(auth.getEntityNo()) || !row.getStoreNo().equals(auth.getStoreNo())
-                || !Objects.equals(auth.getAmountMinor(), order.preview().amountMinor()) || !order.fact().currency().equals(auth.getCurrency())
+                || !Objects.equals(auth.getAmountMinor(), 0L) || !order.fact().currency().equals(auth.getCurrency())
                 || !order.fact().source().equals(json.readValue(auth.getSourceSnapshot(), SourceRef.class))
                 || !row.getSourceHash().equals(auth.getOrderSnapshotHash())
                 || !utcNow().isBefore(auth.getExpiresAt())) conflict();

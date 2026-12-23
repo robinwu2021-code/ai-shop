@@ -26,7 +26,9 @@ public interface StoreSnapshotSqlMapper extends ProductTableMapper<PrdGoods> {
             SELECT x.* FROM (
               SELECT s.sku_no, g.goods_no, g.title, COALESCE(ss.price, s.price) AS price_minor, s.barcode,
                      ss.sellable_qty AS stock, g.duration_min, g.category_no, c.name AS category_name,
-                     CASE WHEN g.deleted=0 AND s.deleted=0 AND g.on_sale=1 AND g.audit_status='APPROVED' AND s.status='ACTIVE'
+                     CASE WHEN g.deleted=0 AND s.deleted=0 AND g.on_sale=1
+                           AND g.audit_status='${@ai.neargo.shop.product.policy.GoodsKinds@APPROVED}'
+                           AND s.status='${@ai.neargo.shop.product.policy.GoodsKinds@SKU_ACTIVE}'
                            AND (ss.on_sale IS NULL OR ss.on_sale=1) THEN 0 ELSE 1 END AS gone,
                      GREATEST(g.updated_at, s.updated_at, COALESCE(ss.updated_at, s.updated_at)) AS changed_at
                 FROM prd_sku s

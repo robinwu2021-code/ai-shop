@@ -7,6 +7,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.MoneyMinor;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
@@ -254,7 +255,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
         for (var head : heads) {
             if (!q.entityNo().equals(head.getEntityNo())
                     || !Integer.valueOf(1).equals(head.getOnSale())
-                    || !"APPROVED".equals(head.getAuditStatus())
+                    || !GoodsKinds.APPROVED.equals(head.getAuditStatus())
                     || head.getStoreNo() != null
                             && !head.getStoreNo().isBlank()
                             && !q.storeNo().equals(head.getStoreNo())) throw notFound();

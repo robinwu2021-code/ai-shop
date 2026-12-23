@@ -313,7 +313,7 @@ public final class IndustryChannelOrderCommitter {
                     log.setAggregateNo(row.getSubOrderNo());
                     log.setEvent("CHANNEL_ORDER_ACCEPTED");
                     log.setStatus(sub.getStatus());
-                    log.setLabel("渠道接单，待履约");
+                    log.setLabel("渠道已接单，待处理");
                     log.setOperatorType(OrdStatusLog.BY_SYSTEM);
                     log.setOperatorNo("SYSTEM");
                     log.setAt(store.clock.millis());

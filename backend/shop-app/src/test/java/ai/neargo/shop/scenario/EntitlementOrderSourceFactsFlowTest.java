@@ -7,6 +7,10 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.entitlement.EntitlementUseSourcePort;
 import ai.neargo.shop.spi.entitlement.SourceRef;
+import ai.neargo.shop.promotion.service.CouponGrantService;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
+import ai.neargo.shop.spi.marketing.CouponPort;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +24,9 @@ import org.springframework.test.context.ActiveProfiles;
         "spring.datasource.url=jdbc:h2:mem:ent-order-facts;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"})
 @ActiveProfiles("test")
 class EntitlementOrderSourceFactsFlowTest {
+    @Autowired private CouponTemplateService coupons;
+    @Autowired private CouponGrantService grants;
+    @Autowired private CouponPort port;
     @Autowired private EntitlementUseSourcePort sources;
     @Autowired private JdbcTemplate jdbc;
     private String order;
@@ -31,7 +38,7 @@ class EntitlementOrderSourceFactsFlowTest {
 
     @BeforeEach
     void setup() {
-        String id = UUID.randomUUID().toString();
+        String id = UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         order = "OF-O" + id;
         sub = "OF-SO" + id;
         user = "OF-U" + id;
@@ -79,11 +86,14 @@ class EntitlementOrderSourceFactsFlowTest {
     }
 
     @Test
-    void missingCouponTitleCannotHideAnActiveLegacyBinding() {
-        jdbc.update("INSERT INTO mkt_user_coupon(user_coupon_no,coupon_no,user_no,status,order_no,tenant_no,"
-                + "created_at,updated_at,received_at) VALUES (?,'DELETED-TEMPLATE',?,'USED',?,'MAIN',"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,1)", "UC" + UUID.randomUUID(), user, order);
+    void anOrderAlreadyUsingACouponCannotRedeemAnEntitlement() {
+        String coupon = new CouponFixture(coupons).cash(entity, "减一元", 100L, 0L, 10, 1);
+        String held = grants.claim(user, coupon, "K" + UUID.randomUUID());
+        port.markUsed(user, held, order, port.allocate(user, held,
+                List.of(new CouponPort.MerchantAmount(entity, 1_000L, store))));
         assertThatThrownBy(() -> sources.resolve(context, source())).isInstanceOf(BizException.class);
+        port.release(order);
+        assertThat(sources.resolve(context, source()).userNo()).isEqualTo(user);
     }
 
     @Test

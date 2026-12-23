@@ -270,7 +270,7 @@ class StoreOrderServiceImplIndustryCallerTest {
         when(writer.order(eq(sub), eq(OrderEvent.PAID), eq(Actor.SYSTEM), any(), any(), context.capture()))
                 .thenReturn(new Fired<>(OrderStatus.WAIT_PAY, OrderStatus.COMPLETED, OrderEvent.PAID, Actor.SYSTEM, List.of()));
 
-        var record = new ai.neargo.shop.trade.entity.OrdOfflineRecord();
+        var record = new ai.neargo.shop.trade.payment.OfflineReceipt();
         record.setEntityNo("E1");
         record.setStoreNo("S1");
         record.setOrderNo("OS9");

@@ -9,18 +9,13 @@ import ai.neargo.shop.spi.entitlement.EntitlementUseFactsPort;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.CancelUse;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.HoldView;
-import ai.neargo.shop.spi.entitlement.EntitlementUsePort.QuoteCommand;
-import ai.neargo.shop.spi.entitlement.EntitlementUsePort.QuoteView;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.State;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseCommand;
 import ai.neargo.shop.spi.entitlement.EntitlementUsePort.UseDecision;
 import ai.neargo.shop.spi.entitlement.EntitlementUseSourcePort;
 import ai.neargo.shop.spi.entitlement.PaymentAttemptFactsPort;
-import ai.neargo.shop.spi.entitlement.SourceRef;
 import ai.neargo.shop.trade.dto.OrderEntitlementUseView;
-import ai.neargo.shop.trade.service.EntitlementAuthorizationService;
 import ai.neargo.shop.trade.service.EntitlementOrderUseService;
-import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,25 +28,13 @@ public class EntitlementOrderCoordinatorImpl implements EntitlementOrderCoordina
     private final EntitlementUsePort pay;
     private final EntitlementUseFactsPort facts;
     private final PaymentAttemptFactsPort attempts;
-    private final EntitlementAuthorizationService authorizations;
     private final EntitlementOrderUseService orders;
     private final EntitlementServiceUseCoordinator serviceUses;
     public EntitlementOrderCoordinatorImpl(EntitlementUseSourcePort sources, EntitlementUsePort pay,
             EntitlementUseFactsPort facts, PaymentAttemptFactsPort attempts,
-            EntitlementAuthorizationService authorizations, EntitlementOrderUseService orders,
-            EntitlementServiceUseCoordinator serviceUses) {
+            EntitlementOrderUseService orders, EntitlementServiceUseCoordinator serviceUses) {
         this.sources = sources; this.pay = pay; this.facts = facts; this.attempts = attempts;
-        this.authorizations = authorizations; this.orders = orders; this.serviceUses = serviceUses;
-    }
-    @Override public QuoteView quote(EntitlementContext ctx, String orderNo, SourceRef source, List<String> instances) {
-        var fact = sources.resolve(ctx, source);
-        long goods = 0;
-        for (var line : fact.items()) goods = Math.addExact(goods, line.amountMinor());
-        var result = pay.quote(ctx, new QuoteCommand(source, fact.userNo(), fact.entityNo(), fact.storeNo(),
-                fact.currency(), goods, fact.freightMinor(), fact.items(), instances, fact.orderSnapshotHash()));
-        authorizations.stageTrustedIntent(ctx.tenantNo(), orderNo, source, result.quoteRef(), result.selectionDigest(),
-                result.discountMinor(), fact.currency(), result.expiresAt());
-        return result;
+        this.orders = orders; this.serviceUses = serviceUses;
     }
     @Override public OrderEntitlementUseView stage(EntitlementContext ctx, UseCommand command) {
         var prior = orders.find(ctx.tenantNo(), command.entityNo(), command.operationNo());

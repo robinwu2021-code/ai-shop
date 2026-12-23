@@ -1,9 +1,7 @@
 /**
- * 券 · 活动 · 团购 · 求团报价 · 归因 · 素材。
+ * 营销旧包，只剩旧营销活动（{@code mkt_campaign}）的读取与它的结构核对，等旧活动连同表一起下线后删。新代码不要放这里。
  *
- * <p><b>模块边界</b>（TDD-backend §4.2）：本模块不得依赖任何其它 {@code shop-svc-*}。
- * 需要别的域的数据时，走 {@code shop-spi} 的 Port（同步）或 Event（异步），由 ArchUnit 强制。
- *
- * <p>分层：{@code entity/ mapper/ service/ dto/}；Controller 一律放 {@code shop-app/portal/**}。
+ * <p>其余已搬走：归因、邀请、拼团、到店访问、运营发券在 {@code promotion}，求团报价在 {@code trade.rfq}，
+ * 首页推荐位在 {@code product}。
  */
 package ai.neargo.shop.marketing;

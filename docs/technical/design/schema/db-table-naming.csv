@@ -115,6 +115,8 @@ database_cn,database,group,table,name_during_cleanup,source_table,name_cn
 门店交易库,n_trade,门店目录与可售,prd_catalog_item_sku,prd_catalog_item_sku,fnb_menu_item_sku,目录条目的 SKU
 门店交易库,n_trade,门店目录与可售,prd_sales_quota,prd_sales_quota,fnb_sales_restriction,限量与估清
 门店交易库,n_trade,门店目录与可售,prd_sellable_rule,prd_sellable_rule,prd_sell_rule,可售量规则
+门店交易库,n_trade,门店目录与可售,prd_topic,prd_topic,prd_topic,专题与运营位
+门店交易库,n_trade,门店目录与可售,prd_topic_goods,prd_topic_goods,prd_topic_goods,专题下的商品
 门店交易库,n_trade,购物车,ord_cart,trd_cart,fnb_check_cart,购物车
 门店交易库,n_trade,购物车,ord_cart_item,trd_cart_item,trd_cart_item,购物车行
 门店交易库,n_trade,订单,ord_order,ord_order,ord_order,支付单
@@ -160,6 +162,7 @@ database_cn,database,group,table,name_during_cleanup,source_table,name_cn
 门店交易库,n_trade,询价求购,rfq_request,mkt_request,mkt_request,求购
 门店交易库,n_trade,询价求购,rfq_request_interest,mkt_request_interest,mkt_request_interest,求购的关注
 门店交易库,n_trade,询价求购,rfq_quote,mkt_quote,mkt_quote,报价回复
+门店交易库,n_trade,询价求购,rfq_quote_revision,mkt_quote_revision,mkt_quote_revision,报价修订
 门店交易库,n_trade,资源预约,rsv_resource,mch_resource,mch_resource,资源
 门店交易库,n_trade,资源预约,rsv_schedule_rule,mch_schedule_rule,mch_schedule_rule,班表
 门店交易库,n_trade,资源预约,rsv_personnel_skill,mch_personnel_skill,mch_personnel_skill,服务资格
@@ -202,8 +205,6 @@ database_cn,database,group,table,name_during_cleanup,source_table,name_cn
 会员营销库,n_member,活动,pmt_group,pmt_group,mkt_group_buy,团
 会员营销库,n_member,活动,pmt_group_member,pmt_group_member,mkt_group_member,团成员
 会员营销库,n_member,活动,pmt_preset_template,pmt_preset_template,pmt_preset_template,活动预设模板
-会员营销库,n_member,活动,pmt_topic,prd_topic,prd_topic,专题与运营位
-会员营销库,n_member,活动,pmt_topic_goods,prd_topic_goods,prd_topic_goods,专题商品
 会员营销库,n_member,额度与预留,pmt_quota,pmt_quota,pmt_activity_budget,额度
 会员营销库,n_member,额度与预留,pmt_reservation,pmt_reservation,pmt_activity_reservation,预留
 会员营销库,n_member,卡券,ent_template,ent_template,ent_template,卡券模板
@@ -221,6 +222,7 @@ database_cn,database,group,table,name_during_cleanup,source_table,name_cn
 会员营销库,n_member,触达,mbr_reach_task,mbr_reach_task,mbr_reach_task,触达任务
 会员营销库,n_member,归因,mkt_attribution,mkt_attribution,mkt_attribution,归因关系
 会员营销库,n_member,归因,mkt_attribution_rule,mkt_attribution_rule,mkt_attribution_rule,归因规则
+会员营销库,n_member,归因,mkt_store_visit,mkt_store_visit,mkt_store_visit,到店访问
 会员营销库,n_member,评价与内容,rvw_review,rvw_review,rvw_review,评价
 会员营销库,n_member,评价与内容,rvw_review_like,rvw_review_like,rvw_review_like,评价点赞
 会员营销库,n_member,评价与内容,rvw_appeal,rvw_appeal,rvw_appeal,评价申诉

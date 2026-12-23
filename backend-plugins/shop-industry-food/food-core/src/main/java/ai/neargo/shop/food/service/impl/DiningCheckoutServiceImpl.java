@@ -10,6 +10,7 @@ import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
+import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO.PayMethod;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
@@ -103,9 +104,9 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
 
     @Override
     public DiningSettlementVO staffCheckout(
-            String entity, String store, String actor, String checkNo, String key) {
+            String entity, String store, String actor, String checkNo, String key, DiningCheckoutBenefit benefit) {
         if (postpay == null) throw unsupported();
-        return postpay.checkout(entity, store, actor, checkNo, key);
+        return postpay.checkout(entity, store, actor, checkNo, key, benefit);
     }
 
     private ReturnOrigins returnOrigins = ReturnOrigins.of(List.of());
@@ -876,7 +877,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                 actual == null ? null : actual.payment(),
                 accepted && "ACCEPTED".equals(batch.getStatus()),
                 null,
-                actual == null ? null : payMethods(actual));
+                actual == null ? null : payMethods(actual), null);
     }
 
     /** 交易核心已按这家店、这张单的币种与已选的通道判过能不能付，这里只取能付的。 */
@@ -901,7 +902,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         return new DiningSettlementVO(base.settlementNo(), base.storeNo(), base.batchNo(), base.checkNo(),
                 base.orderNo(), base.subOrderNo(), base.status(), base.currency(), base.dueMinor(), base.scopeHash(),
                 base.confirmationDigest(), base.version(), base.batchStatus(), base.coreOrderStatus(), base.payment(),
-                base.readyToAccept(), base.storeOrderNo(), methods);
+                base.readyToAccept(), base.storeOrderNo(), methods, base.discounts());
     }
 
     private DiningSettlementVO pending(

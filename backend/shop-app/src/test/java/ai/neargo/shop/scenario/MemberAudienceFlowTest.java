@@ -15,14 +15,10 @@ import ai.neargo.shop.member.service.MemberTagService;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityVO;
 import ai.neargo.shop.promotion.dto.ActivityVOs.AudienceItem;
-import ai.neargo.shop.promotion.dto.CouponVOs.CouponIssueVO;
-import ai.neargo.shop.promotion.dto.CouponVOs.CouponSaveCmd;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
-import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.service.ActivityPricingService;
 import ai.neargo.shop.promotion.service.ActivityService;
-import ai.neargo.shop.promotion.service.CouponService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.user.service.PersonService;
@@ -59,8 +55,6 @@ class MemberAudienceFlowTest {
     private ActivityService activityService;
     @Autowired
     private ActivityPricingService pricing;
-    @Autowired
-    private CouponService couponService;
     @Autowired
     private PersonService personService;
     @Autowired
@@ -110,6 +104,15 @@ class MemberAudienceFlowTest {
     private long discount(String e, String userNo) {
         return pricing.autoDiscount(userNo,
                 List.of(new CampaignPort.MerchantAmount(e, 9_000, 1, null))).total();
+    }
+
+    @Test
+    @DisplayName("活动不接受点名某个会员：存下去就是一场谁也享受不到的活动")
+    void activityRejectsNamedMember() {
+        String e = entity();
+        Buyer b = buyer(e);
+        assertThatThrownBy(() -> cut(e, List.of(new AudienceItem(MemberQueryPort.AudienceItem.MEMBER, b.memberNo()))))
+                .isInstanceOf(BizException.class).hasMessage(ErrorCode.BAD_REQUEST.name());
     }
 
     // ------------------------------------------------------------------ 打标签

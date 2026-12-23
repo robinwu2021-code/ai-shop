@@ -27,20 +27,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 权益与旧券切到中间件（ADR-067 第 4 步）。规则“一个消费者收的类型要么全进名单要么全不进”
- * 顺着储值、营销效果、权益通知三个订阅外推，名单是 13 个类型；每个消费者都整套收到。
+ * 权益切到中间件（ADR-067 第 4 步）。规则“一个消费者收的类型要么全进名单要么全不进”
+ * 名单是 4 个类型；每个消费者都整套收到。
  */
-@DisplayName("权益与旧券经中间件投递")
+@DisplayName("权益经中间件投递")
 class EntitlementDomainBrokerTest {
 
     static final Set<String> TYPES = Set.of(
-            "ENTITLEMENT_ORDER_USE_PREPARED", "ENTITLEMENT_ORDER_USE_DECIDED", "LEGACY_COUPON_CHECKOUT_DECIDED",
-            "LEGACY_COUPON_HISTORY_RETURN_DECIDED", "ACTIVITY_BENEFIT_DECIDED", "STORED_VALUE_RECHARGE_PREPARED",
-            "STORED_VALUE_RECHARGE_RECEIVED", "STORED_VALUE_RECHARGE_CANCELLED", "STORED_VALUE_CREDITED",
-            "ENTITLEMENT_GRANTED", "ENTITLEMENT_USED", "ENTITLEMENT_USE_REVERSED", "LEGACY_COUPON_USAGE_CHANGED");
+            "ENTITLEMENT_ORDER_USE_PREPARED", "ENTITLEMENT_ORDER_USE_DECIDED",
+            "ENTITLEMENT_GRANTED", "ENTITLEMENT_USED");
 
     @Test
-    @DisplayName("默认名单包含这 13 个类型")
+    @DisplayName("默认名单包含这 4 个类型")
     void defaultRelayListContainsEntitlementEvents() throws Exception {
         var sources = new YamlPropertySourceLoader().load("app", new ClassPathResource("application.yml"));
         String raw = String.valueOf(sources.getFirst().getProperty("shop.events.outbox-event-types"));
@@ -58,8 +56,6 @@ class EntitlementDomainBrokerTest {
             @Override public void subscribe(BrokerSubscription s, Consumer<BrokerMessage> h) { subs.put(s, h); }
         };
         OutboxConsumer[] consumers = {
-                mock(StoredValueRechargeEventConsumer.class, CALLS_REAL_METHODS),
-                mock(EntitlementMarketingEffectSubscriber.class, CALLS_REAL_METHODS),
                 mock(EntitlementNotificationSubscriber.class, CALLS_REAL_METHODS),
                 mock(EntitlementOrderUseDecisionConsumer.class, CALLS_REAL_METHODS)};
         var props = new BrokerProperties();
@@ -71,14 +67,7 @@ class EntitlementDomainBrokerTest {
         new BrokerSubscriptions(brokers, provider, props, new MockEnvironment()).start();
 
         assertThat(subs.keySet()).containsExactly(
-                new BrokerSubscription("stored-value-recharge-recovery", Set.of("STORED_VALUE_RECHARGE_PREPARED",
-                        "STORED_VALUE_RECHARGE_RECEIVED", "STORED_VALUE_RECHARGE_CANCELLED", "STORED_VALUE_CREDITED"), true, false,
-                        BrokerSubscription.Lane.DURABLE),
-                new BrokerSubscription("entitlement-marketing-effect", Set.of("STORED_VALUE_RECHARGE_RECEIVED",
-                        "STORED_VALUE_CREDITED", "ENTITLEMENT_GRANTED", "ENTITLEMENT_USED", "ENTITLEMENT_USE_REVERSED"), true, false,
-                        BrokerSubscription.Lane.DURABLE),
-                new BrokerSubscription("entitlement-notification", Set.of("ENTITLEMENT_GRANTED", "ENTITLEMENT_USED",
-                        "STORED_VALUE_CREDITED", "LEGACY_COUPON_USAGE_CHANGED"), true, false, BrokerSubscription.Lane.DURABLE),
+                new BrokerSubscription("entitlement-notification", Set.of("ENTITLEMENT_GRANTED", "ENTITLEMENT_USED"), true, false, BrokerSubscription.Lane.DURABLE),
                 new BrokerSubscription("entitlement-order-use-decision",
                         Set.of("ENTITLEMENT_ORDER_USE_PREPARED", "ENTITLEMENT_ORDER_USE_DECIDED"), true, false,
                         BrokerSubscription.Lane.DURABLE));

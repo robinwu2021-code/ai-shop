@@ -18,9 +18,12 @@ public final class OrderEvents {
     /**
      * 门店订单付清（订单状态机 P1；订单改造 K2）。带 {@code caller}，行业（餐饮、美业）按它认领自己的单（K5）。
      * 与 {@link SubOrderPaid} 并存，旧消费方不动。
+     *
+     * @param userNo 买家的顾客号，散客为空。柜台单的 {@link OrderPaid} 仍为空：那条会给买家发「凭取货码自提」
      */
     public record StoreOrderPaid(String storeOrderNo, String payGroupNo, String caller, String entityNo,
-                                 String storeNo, long payAmount, String payChannel) implements DomainEvent {
+                                 String storeNo, long payAmount, String payChannel, String userNo,
+                                 String currency, Long paidAt) implements DomainEvent {
         @Override public String aggregateType() { return AGG_STORE_ORDER; }
         @Override public String aggregateId() { return storeOrderNo; }
         @Override public String eventType() { return "STORE_ORDER_PAID"; }
@@ -34,10 +37,14 @@ public final class OrderEvents {
         @Override public String eventType() { return "STORE_ORDER_CANCELLED"; }
     }
 
-    /** 门店订单退款落帐（每个退款单号一次）。{@code full}：累计已退完，门店订单已转 REFUNDED（O10） */
+    /**
+     * 门店订单退款落帐（每个退款单号一次）。{@code full}：累计已退完，门店订单已转 REFUNDED（O10）。
+     * 带着付清时的金额与时间：退款先于付清事件被处理时，消费方不必等另一条。后加的字段都用包装类型：升级前排队的事件没有它们。
+     */
     public record StoreOrderRefunded(String storeOrderNo, String payGroupNo, String caller, String entityNo,
                                      String storeNo, String refundNo, long refundMinor, long refundedMinorTotal,
-                                     boolean full) implements DomainEvent {
+                                     boolean full, String userNo, String currency, Long payAmount,
+                                     Long paidAt) implements DomainEvent {
         @Override public String aggregateType() { return AGG_STORE_ORDER; }
         @Override public String aggregateId() { return storeOrderNo; }
         @Override public String eventType() { return "STORE_ORDER_REFUNDED"; }
@@ -367,8 +374,10 @@ public final class OrderEvents {
         }
     }
 
+    /** 售后退款到账。{@code full}：这张门店订单已全部退完；付清金额与时间的用处同 {@link StoreOrderRefunded} */
     public record AfterSaleRefunded(
-            String afterSaleNo, String subOrderNo, String userNo, long refundMinor)
+            String afterSaleNo, String subOrderNo, String userNo, long refundMinor, String entityNo,
+            String storeNo, Boolean full, String currency, Long payAmount, Long paidAt)
             implements DomainEvent {
 
         @Override

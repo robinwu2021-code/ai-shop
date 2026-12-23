@@ -17,6 +17,7 @@ import ai.neargo.shop.promotion.entity.PmtActivityGoods;
 import ai.neargo.shop.promotion.entity.RecurringRule;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.service.ActivityService;
+import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.common.data.scope.DataScopeContext;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.stereotype.Service;
@@ -522,6 +523,10 @@ public class ActivityServiceImpl implements ActivityService {
         for (AudienceItem it : items) {
             if (it == null || blank(it.type()) || blank(it.value()) || !seen.add(it.type() + "=" + it.value())) {
                 continue;
+            }
+            if (MemberQueryPort.AudienceItem.MEMBER.equals(it.type())) {
+                // 下单时按条件判人，不认名单：存下去就是一场谁也享受不到的活动
+                throw BizException.of(ErrorCode.BAD_REQUEST);
             }
             PmtActivityAudience row = new PmtActivityAudience();
             row.setActivityNo(activityNo);

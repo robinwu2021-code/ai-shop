@@ -22,6 +22,8 @@
 | `52-trade-dine-batch-pay-state.sql` | `n_trade_full` | 堂食后付点菜单没收钱也记成已付款的，改回未付款（只改数据；TDD-订单改造V2V3-餐饮结帐与先付） | 是 | **未执行，要用户批准**；新包起来、旧包停掉之后 |
 | `61-member-coupon-grant-precheck.sql` | `n_member` | 券迁移上线前核对六张 `ent_*` 表与额度表索引（只读） | 是 | 12-17 已在 .61 跑过，62 之后四段都没有输出 |
 | `62-member-coupon-grant-expand.sql` | `n_member` | `ent_use_intent` 补七列、两个索引，`pmt_quota` 加一个索引（TDD-券迁移 P2～P4） | 否（列已存在会报错） | **.61 已执行，不要重跑**（12-17 09:08Z，见执行记录）；先于含 `ad7333993` 的包 |
+| `64-member-scope-expand.sql` | `n_member` | `mbr_member` 现有行标成主体范围（`scope_type=ENTITY`、`scope_no=entity_no`），`scope_type` 改成非空默认 `ENTITY`（TDD-会员模型合并-范围会员并入 第一期） | 是 | **.61 已执行（2026-12-22 12:30Z，备份 .61 `~/backup/member-usage-ledger-20261222/before-64-65.sql`）**。要在发第一期代码之前执行，含改表语句，需 root；先发代码会员名单会变空 |
+| `65-member-usage-ledger.sql` | `n_member` | `ent_usage` 加唯一键和订单索引，20 张表的 `tenant_no` 默认 `MAIN`（TDD-会员营销通用能力-第三批） | 否（键已存在会报错） | **.61 已执行（2026-12-22 12:30Z，备份同上），不要重跑** |
 
 ## 为什么要这些（本机演练，2026-11-29）
 
@@ -964,3 +966,41 @@ Pocket 订单页完整方案（Pocket 仓 `docs/订单页完整方案-2026-12-14
 - **已知问题**：补开票资料会报缺表 `ord_invoice_data_fill`；立牌状态端点、立牌网址设定、补开票资料改记审计已随热补丁去掉。`conf/ops-entity.properties` 里的 `shop.standee.base-url` 还在，新包不读。
 - **去留**：换包后原会话转来「先不换包」，与现场不一致；用户 2026-12-22 在部署会话定「保留 v2 包」，不回退。
 - **回退**：`B=/data0/app/ai-shop-v2-beauty; sudo cp -p $B/release-ref.before-76886f7ab-20261222T000344Z $B/release-ref && sudo $B/run.sh restart`。库改动只加可空列、放宽约束，不用回退。
+
+## 执行记录：班次钱箱日结两份库脚本（2026-12-22 12:35Z，.61，用户批准）
+
+- **依据**：用户在美业会话「备份后执行」。只动 .61，没有换包，没有重启 .81。原批准含会员范围脚本 64；它在 12:30Z 已由会员营销会话先备份再执行，这里没有重跑，只核对过：5 个会员的范围都已补齐。
+- **执行前（只读）**：四张表都不在；11 个接口的资源与规则一条都没有；没有 5 秒以上事务。
+- **演练**：现场表结构导到本机 MySQL，两份都通过，V778 重跑不产生重复行。
+- **备份**：`.61:~/backup/cash-shift-20261222T123456Z/`，`n_trade_full` 86 张表、`n_base` 147 张表，全库含数据；有数据的表与现场一致，压缩包校验通过，带 `SHA256SUMS`。同目录有脚本、执行前行数、执行前后每张表的校验值。不带 GTID 语句，没有做过恢复演练。
+- **执行**：root，`lock_wait_timeout=10`，不加 `--force`，都没有报错。
+
+| 序 | 脚本 | 库 | sha256 前缀 | 结果 |
+|---|---|---|---|---|
+| 1 | `db/n_trade/V8__cash_shift.sql` | `n_trade_full` | `8c4d5d2f` | `ord_cash_shift`、`ord_cash_entry`、`ord_cash_count`、`ord_day_close` 四张空表，结构与演练一致 |
+| 2 | 主库 `V778__cash_shift_actions.sql`（包在一个事务里） | `n_base` | `0b5222ff` | 11 个接口资源、11 条权限规则，功能点都有效；两个功能点原来就在，自动跳过 |
+
+- **执行后**：按每张表的校验值比，交易库只多四张空表，基础库只有 `sys_api_resource`、`sys_api_action_rule` 变化。.81 健康检查 200，日志没有错误。
+- **V8、V778 从此算已执行，不能再改。** 仍是手工执行，没有 `ord_flyway_history`；`ord_pos_hold`（V7）早已在库里。以后打开 `shop.trade.flyway.enabled` 之前，基线要记到 8（取代前面的 6）。
+- **没验证**：现包没有班次接口，要换包后才能实测。
+- **回退**：四张表确认为空后可删；规则按 `created_by='SYS:V778'` 删，再删对应的 11 行接口资源。
+
+## 换包准备：.81 换 `bfa3dd746-beauty`（2026-12-22，**还没换**，待用户批准）
+
+- **包**：v2 `bfa3dd746`（本地 v2，比远端多的提交未推送），干净工作树，`mvn -o -pl shop-app -am clean package -DskipTests -P beauty-embedded,commerce-embedded,retail-commerce-embedded,food-embedded`，与现包同一组 profile。sha256 `4d5e155be7e2ae2c197a7c1afb260d51f7b9d8a313213760902d19e42710e773`。之后 v2 只多了文档和一份测试数据。
+- **与现包 `76886f7ab` 比**：依赖清单相同；库存、密钥、公共框架等外部依赖内容逐个文件一致，差异都在本仓库的模块。库脚本多 V777–V779、`n_base` V8，.81 不自动跑主库迁移。
+- **库**：缺的脚本已补齐（见上一条执行记录和会员范围 64）。
+- **本机试启动**：独立的临时 MySQL 装上 .61 六个库的结构（不含数据），用现场的开关、假密钥启动，10.7 秒起好，健康检查 UP，美业库表校验通过。零售与美业公开读正常；班次 11 个接口、会员、美业预约未登录都是 401；餐饮 404。启动告警比现包只多三张物流表缺失的提示（`lgs_update_log`、`lgs_precheck_cache`、`lgs_push_event`），代码遇到缺表会跳过写入。**没有带数据、没有登录测过。**
+- **现场**（12:52Z 只读）：没有发布锁，现标签 `76886f7ab-beauty`，磁盘剩 91G，内存可用 4.3G。
+- **删掉的接口 27 个**：旧美业收款链、旧活动 `/biz/campaign`、`/ops/campaigns`、H5 旧结账 `/mp/checkout/*`。Pocket 现代码都不再调，.81 近三天日志里没有人调。
+- **要用户定**：166 上两套运营端网页（`ai-shop-ops-v2` 12-17 版、`ai-shop-ops-81` 12-06 版）都还在调 `/ops/campaigns`。先换后端，「活动」页会 404，直到运营端网页也发新版；其他页面不受这件事影响。旧接口建的活动本来就不生效。
+
+**步骤**（脚本 [beauty81/swap.sh](beauty81/swap.sh)）：
+
+1. 上传包到 .81 的 `~/shop-app-v2-bfa3dd746-beauty.jar`。
+2. 执行 `bash swap.sh bfa3dd746-beauty <sha256> 76886f7ab-beauty`：查标签与锁、核校验值、备份旧包与 `run.sh`、`release-ref`、`conf`；在现场 `run.sh` 上加 `--shop.modules.logistics.datasource=service61`；换标签、重启。服务中断约一分钟；120 秒没起来会自动退回旧包。
+3. 在 .61 把 `64-member-scope-expand.sql` 第 2 步的两条 `UPDATE` 再跑一次。
+4. 冒烟：健康、零售与美业公开读、班次接口 401、日志里没有 `Unknown column`、`doesn't exist`；库里 11 个班次接口 `stale=0`。
+5. 登录后的流程走任务清单 1.9 真机回归。
+
+**手工退回**：把备份目录里的 `run.sh`、`release-ref` 拷回去，再 `run.sh restart`。库改动只加表、加默认值、加规则，不用退。

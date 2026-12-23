@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service;
 
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
+import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
 import ai.neargo.shop.food.dto.PayDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
@@ -21,7 +22,16 @@ public interface DiningCheckoutService {
      * （{@code caller=FOOD}、{@code fulfillment=DINE_IN}），之后按 {@code storeOrderNo} 走通用收款；付清后结帐单 SETTLED、
      * 这桌 CLOSED，门店订单取消后结帐单 CANCELLED、这桌照常用餐。同一 {@code key} 重放回同一张结帐单。
      */
-    DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key);
+    default DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key) {
+        return staffCheckout(entity, store, actor, checkNo, key, null);
+    }
+
+    /**
+     * 同上，另带会员、活动、券（TDD-行业结账用活动和券 §2.3；空 = 都不用）。应收由零售算好冻结进结帐单，建门店订单时占用；
+     * 用不上就整笔拒绝，这桌退回用餐中。这桌已在收款、这次选的又不一样，回 {@code CONFLICT}。
+     */
+    DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key,
+            DiningCheckoutBenefit benefit);
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningSettlementVO recoverOriginal(String entity, String store, String number);
 

@@ -6,9 +6,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
+import java.util.TimeZone;
+import org.springframework.scheduling.support.SimpleTriggerContext;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -28,7 +33,8 @@ class JobRegistrySyncTest {
         biz = new WorkerTestFixture.FakeBusiness()
                 .returning(InvokeOutcome.of(JobStatus.SUCCESS, "好", null, 200));
         registry = new JobRegistry(scheduler, f.definitions, f.runs,
-                new JobRunner(biz, f.runs, f.logs, f.props), f.props);
+                new JobRunner(biz, f.runs, f.logs, f.props, WorkerTestFixture.ZONE), f.props,
+                WorkerTestFixture.ZONE);
         sync = new JobSyncService(biz, f.definitions, registry, f.props);
     }
 
@@ -45,6 +51,24 @@ class JobRegistrySyncTest {
         assertEquals("中文名-a", f.definitions.findByName("a").displayName(),
                 "运营页面要显示中文名，不是 handler 名");
         assertNotNull(f.runs.findByName("a"), "排上就该写 next_run_at，省得运营人肉解 cron");
+    }
+
+    @Test
+    @DisplayName("★★ 进程时区是 UTC 时，10:00 的任务仍在台湾时间 10:00 触发；next_run_at 按进程本地时间存")
+    void cronFollowsTheBusinessZoneNotTheProcessZone() {
+        TimeZone original = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        try {
+            biz.declarations = List.of(WorkerTestFixture.decl("a", "0 0 10 * * *"));
+            sync.syncOnce();
+
+            Instant next = scheduler.lastTrigger.nextExecution(new SimpleTriggerContext());
+            assertEquals(LocalTime.of(10, 0), next.atZone(WorkerTestFixture.ZONE).toLocalTime());
+            assertEquals(LocalTime.of(2, 0), next.atZone(ZoneId.of("UTC")).toLocalTime());
+            assertEquals(LocalTime.of(2, 0), f.runs.findByName("a").nextRunAt().toLocalTime());
+        } finally {
+            TimeZone.setDefault(original);
+        }
     }
 
     @Test

@@ -33,7 +33,10 @@ import org.springframework.stereotype.Component;
  * 那个开关管的是整个任务引擎（独立调度器的 {@code /internal/job} 入口、进程内调度器都靠它），而 .81 没开它，
  * 补偿就一次都不会跑。所以这里自带单线程定时器（同 {@code StoreSyncPublisher}：ai-shop 的 {@code @Scheduled} 只在
  * worker profile 生效），每轮进分布式锁 {@value #NAME}。任务引擎开着时，独立调度器经 {@link JobHandler} 打进来的那一路
- * 也以 handler 名 = 同一把锁执行（{@code JobTargetEndpoint}），两路不会并跑。
+ * 也以 handler 名 = 同一把锁执行（{@code LockedJobs}），两路不会并跑。
+ *
+ * <p>任务系统上线并启用本任务后，把 {@code shop.store-terminal-payment.reconcile.local-worker} 设为 false，
+ * 就只剩任务系统这一条触发路。
  */
 @Component
 @ConditionalOnProperty(name = "shop.store-terminal-payment.reconcile.enabled", havingValue = "true",
@@ -46,22 +49,25 @@ public class StoreTerminalPaymentReconcileJob implements JobHandler {
     private final LockingTaskExecutor locks;
     private final int limit;
     private final long intervalSeconds;
+    private final boolean localWorker;
     private ScheduledExecutorService timer;
 
     @Autowired
     public StoreTerminalPaymentReconcileJob(StoreTerminalPaymentResultPort payments,
             ObjectProvider<LockingTaskExecutor> locks,
             @Value("${shop.store-terminal-payment.reconcile.limit:200}") int limit,
-            @Value("${shop.store-terminal-payment.reconcile.interval-seconds:30}") long intervalSeconds) {
-        this(payments, locks.getIfAvailable(), limit, intervalSeconds);
+            @Value("${shop.store-terminal-payment.reconcile.interval-seconds:30}") long intervalSeconds,
+            @Value("${shop.store-terminal-payment.reconcile.local-worker:true}") boolean localWorker) {
+        this(payments, locks.getIfAvailable(), limit, intervalSeconds, localWorker);
     }
 
     StoreTerminalPaymentReconcileJob(StoreTerminalPaymentResultPort payments, LockingTaskExecutor locks, int limit,
-            long intervalSeconds) {
+            long intervalSeconds, boolean localWorker) {
         this.payments = payments;
         this.locks = locks;
         this.limit = Math.max(1, limit);
         this.intervalSeconds = Math.max(10, intervalSeconds);
+        this.localWorker = localWorker;
     }
 
     @Override
@@ -76,11 +82,13 @@ public class StoreTerminalPaymentReconcileJob implements JobHandler {
                 "扫建单中 / 待刷卡 / 结果不明 / 撤回中超过 60 秒的尝试，逐笔按尝试号向 near-pay 回查："
                         + "已付入账，已关或过期释放子单",
                 "shop-app", "30 * * * * *", true,
-                50, 60, true, true);
+                // 与自带线程同样最多占 5 分钟：一轮最多 200 笔远程回查，60 秒锁会在没跑完时放掉
+                240, 300, true, true);
     }
 
     @EventListener(ApplicationReadyEvent.class)
     void start() {
+        if (!localWorker) return;
         timer = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, NAME);
             t.setDaemon(true);
@@ -122,7 +130,7 @@ public class StoreTerminalPaymentReconcileJob implements JobHandler {
 
     @Override
     public JobResult run(JobInvocation invocation) {
-        // JobTargetEndpoint 已以 NAME 持锁，这里不再加锁（ShedLock 不可重入）
+        // LockedJobs 已以 NAME 持锁，这里不再加锁（ShedLock 不可重入）
         return JobResult.ok("本次收尾 %d 笔".formatted(payments.reconcile(limit)));
     }
 }
