@@ -1983,6 +1983,19 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 店长当场授权的撤销：当场的回应和赠菜纪录都带那位店长 */
+    @Test void aRevokedGiftShowsWhoApprovedIt() {
+        gifting(g -> {
+            var gift = g.give("g1", "FL1", "1").gifts().getFirst().giftNo();
+            var undone = g.gifts().revoke("E", "A", "CLERK",
+                    new RevokeReq("C1", 1L, List.of(gift), "点错了", "G1"), "N1", "r1");
+            assertThat(undone.gifts().getFirst().revokeApproverNo()).isEqualTo("BOSS");
+            var listed = g.gifts().list("E", "A", "BOSS", new CheckGiftContracts.ListReq("C1", null, null, null, null));
+            assertThat(listed.records()).singleElement()
+                    .satisfies(r -> assertThat(r.revokeApproverNo()).isEqualTo("BOSS"));
+        });
+    }
+
     /** 核销了授权单但没赠成（桌已经变了）：同一请求重送还认，换一批菜就不认 */
     @Test void aGrantOnlyCoversTheRequestItWasUsedFor() {
         gifting(g -> {

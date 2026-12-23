@@ -50,11 +50,13 @@ class CheckGiftApiTest {
     /** 查询带姓名：老板没填的显示「店主」由 FoodStaffNames 管；没有批准人的不带，查不到的不带 */
     @Test void recordsCarryStaffNames() {
         var row = new GiftVO("G", "C1", "B1", "L1", "P1", "烧鹅", BigDecimal.ONE, 1000, "HKD", "熟客", "S1", "S2",
-                Instant.EPOCH, "REVOKED", "S3", Instant.EPOCH, "点错了", null, null, List.of("T1"), null, null, null);
+                Instant.EPOCH, "REVOKED", "S3", Instant.EPOCH, "点错了", null, null, List.of("T1"), null, null, null, "S2",
+                null);
         var named = row.withNames(Map.of("S1", "阿明", "S2", "店主"));
         assertThat(named.operatorName()).isEqualTo("阿明");
         assertThat(named.approverName()).isEqualTo("店主");
         assertThat(named.revokedByName()).isNull();
+        assertThat(named.revokeApproverName()).isEqualTo("店主");
         assertThat(named.tableNos()).containsExactly("T1");
     }
 

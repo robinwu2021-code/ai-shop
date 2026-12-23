@@ -151,7 +151,8 @@
 GiftResultVO  { operationNo, checkNo, checkVersion, gifts: [GiftVO] }
 GiftVO        { giftNo, checkNo, batchNo, foodLineNo, portionNo, name, qty, amountMinor, currency, reason,
                 operatorNo, approverNo?, giftedAt, status, revokedBy?, revokedAt?, revokeReason?,
-                costMinor?, costCurrency?, tableNos?, operatorName?, approverName?, revokedByName? }
+                costMinor?, costCurrency?, tableNos?, operatorName?, approverName?, revokedByName?,
+                revokeApproverNo?, revokeApproverName? }
 CheckMergeVO  { operationNo, sourceCheckNo, targetCheckNo, targetVersion, partySize, status }
 LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, targetVersion,
                 portions: [{ foodLineNo, portionNo, checkNo, qty, amountMinor }] }
@@ -159,7 +160,8 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 
 `costMinor` 是库存已经实扣的成本；还没做、还没扣、门店没接库存时没有这一栏，不拿估算顶替。
 
-`tableNos` 与三个姓名只有 `gift/list` 带。`tableNos` 是赠的那一刻坐的桌台编号，之后换桌不改；
+`tableNos` 与四个姓名只有 `gift/list` 带。`tableNos` 是赠的那一刻坐的桌台编号，之后换桌不改；
+`revokeApproverNo` 是撤销时当场授权的店长，操作人自己有权限时没有；
 姓名照 `FoodStaffNames`：老板没填姓名显示「店主」，员工没填的不带。记录里老板可能存的是登录号，也可能是员工号，两种都认。
 
 改到的现有响应（都是加字段，旧客户端不受影响）：

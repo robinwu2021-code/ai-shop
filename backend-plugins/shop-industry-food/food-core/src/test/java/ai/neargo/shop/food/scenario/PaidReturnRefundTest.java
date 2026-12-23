@@ -22,6 +22,7 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerApplyReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerLine;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.Line;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ListReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.PortionReturn;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.RejectReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
@@ -1715,6 +1716,9 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             c.request("k5", "1");
             assertThat(c.db().queryForObject("SELECT request_snapshot FROM fnb_return ORDER BY id DESC LIMIT 1",
                     String.class)).contains("\"portionNo\":\"P2\"");
+            assertThat(c.returns().list("E", "S", new ListReq(null, null, null, null)).records())
+                    .as("还在审核中就看得出退的是哪一份").singleElement()
+                    .satisfies(r -> assertThat(r.portions()).extracting(PortionReturn::portionNo).containsExactly("P2"));
         });
     }
 

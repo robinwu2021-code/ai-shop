@@ -838,13 +838,14 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
                         .eq(FnbOrderLine::getEntityNo, row.getEntityNo())
                         .eq(FnbOrderLine::getBatchNo, row.getBatchNo())).stream()
                 .collect(Collectors.toMap(FnbOrderLine::getFoodLineNo, FnbOrderLine::getSkuNo));
+        var frozen = BusinessReturnDocuments.read(row, json);
         return new ReturnSummaryVO(row.getReturnNo(), row.getCheckNo(), row.getBatchNo(), row.getVersion(),
                 row.getStatus(), row.getKitchenStatus(),
                 origin(row.getRequestKey()),
                 row.getReason(), row.getCreatedBy(), row.getCreatedAt().toInstant(ZoneOffset.UTC),
                 detail.stream().map(item -> new SummaryLine(item.getFoodLineNo(), item.getComponentNo(),
                         skus.get(item.getFoodLineNo()), item.getQty())).toList(),
-                refund(row, BusinessReturnDocuments.read(row, json)));
+                refund(row, frozen), frozen.portions());
     }
 
     private static String origin(String requestKey) {
