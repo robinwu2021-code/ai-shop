@@ -166,6 +166,6 @@
 - 清单每一项的技师由单个改成 `staff[]`：有的项目要两位技师一起做。
 - `ReceptionBusinessIT` 原来守着「有顾客的预约仍须带凭证」，5.11 改了这条规则，断言随之去掉。
 - `TradeExceptionIT` 原来守着「退过一部分就不列」，5.27 改了口径，改成退掉那一项才不列。
-- 预置角色「前台接待」只有看和管理预约，没有「顾客资料」。5.11 之后能签到，但开单会回 403。用户 12-23 定：加上，迁移 `db/n_base/V9__receptionist_customer_perm.sql`（主库 `n_base`，由 root 执行）。模板在正式库仍是未发布的草稿，没有门店在用；迁移只改草稿，不发布。结账另要「看订单与金额」`biz:order:view` 和「准备服务购买报价」`trade:checkout:prepare`，收款另要收款权限，这几项没有加，待用户定。
+- 预置角色「前台接待」只有看和管理预约，没有「顾客资料」。5.11 之后能签到，但开单会回 403。用户 12-23 定：加上，并能结账和收款。迁移 `db/n_base/V9__receptionist_front_desk_perms.sql`（主库 `n_base`，由 root 执行）补 `biz:customer`、`biz:order:view`、`trade:checkout:prepare`、`mch:pay:collect`、`pay:cash:receive`、`pos:shift:own`；不给退款和改价。模板在正式库仍是未发布的草稿，没有门店在用；迁移只改草稿，不发布。
 - 会员号只加在预约上，现场直接开单（`walk-in/create`）没有加。
 - 只按金额退、没分到行上的，仍列为没处理；要让它消失得在零售按行退。
