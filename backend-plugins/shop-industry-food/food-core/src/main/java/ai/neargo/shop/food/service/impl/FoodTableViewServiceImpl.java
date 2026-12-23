@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.dto.TableContracts.BatchRef;
 import ai.neargo.shop.food.dto.TableContracts.CartRef;
 import ai.neargo.shop.food.dto.TableContracts.SettlementRef;
@@ -28,13 +29,16 @@ import ai.neargo.shop.food.service.StoreOperationService;
 
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -83,6 +87,37 @@ public class FoodTableViewServiceImpl implements FoodTableViewService {
         // 只在顾客自己来看桌面时续；推送连接定时核对会话走 customerAccess，不能靠它一直续下去
         carts.renew(guest);
         return DataScopeContext.executeWithoutScope(() -> view(guest));
+    }
+
+    private Supplier<DiningPostpayCheckout> postpay = () -> null;
+    private Supplier<GoodsCatalogQueryPort> goods = () -> null;
+
+    /** 装上后顾客能看整桌帐单；菜名取商品现在的名字，没有商品端口时不带。 */
+    public FoodTableViewServiceImpl withBill(Supplier<DiningPostpayCheckout> postpay,
+            Supplier<GoodsCatalogQueryPort> goods) {
+        this.postpay = postpay;
+        this.goods = goods;
+        return this;
+    }
+
+    @Override
+    public TableBillVO customerBill(CartAccess access) {
+        var guest = carts.authenticatedSession(access);
+        // 没挂预点单：还没开台，或者是先付桌
+        if (guest.getCheckNo() == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        var checkout = postpay.get();
+        if (checkout == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        return checkout.bill(guest.getEntityNo(), guest.getStoreNo(), guest.getCheckNo(),
+                numbers -> titles(guest, numbers));
+    }
+
+    private Map<String, String> titles(FnbGuestSession guest, List<String> goodsNos) {
+        var catalog = goods.get();
+        if (catalog == null || goodsNos.isEmpty()) return Map.of();
+        var result = new HashMap<String, String>();
+        for (var item : catalog.getGoodsBatch(guest.getEntityNo(), guest.getStoreNo(), goodsNos))
+            result.put(item.goodsNo(), item.title());
+        return result;
     }
 
     @Override

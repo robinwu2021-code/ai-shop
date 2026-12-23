@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.spi;
 
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.dto.TableContracts.TableAccessVO;
 import ai.neargo.shop.food.dto.TableContracts.TableViewVO;
 
@@ -21,6 +22,9 @@ public interface FoodTableViewInternalApi {
 
     @PostExchange(ROOT + "/view")
     TableViewVO view(@RequestBody CartAccess access);
+
+    @PostExchange(ROOT + "/bill")
+    TableBillVO bill(@RequestBody CartAccess access);
 
     @PostExchange(ROOT + "/check-of-batch")
     CheckOfBatch checkOfBatch(@RequestBody Batch request);

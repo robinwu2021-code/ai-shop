@@ -7,6 +7,7 @@ import ai.neargo.shop.food.api.stream.FoodTableStreamTransport;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.dto.TableContracts.SessionReq;
 import ai.neargo.shop.food.dto.TableContracts.TableViewVO;
 import ai.neargo.shop.food.service.FoodTableViewService;
@@ -48,6 +49,15 @@ public class MpTableController {
             HttpServletRequest request) {
         parameters(request);
         return views.customerView(access(req.sessionNo(), token));
+    }
+
+    /** 先吃后付的整桌帐单（TDD-餐饮整桌帐单）：金额与店员结帐一致，收款前是预估。 */
+    @PostMapping("/mp/x/food/table/bill/get")
+    public TableBillVO bill(@Valid @RequestBody SessionReq req,
+            @RequestHeader(value = "X-Food-Session", required = false) @Size(max = 128) String token,
+            HttpServletRequest request) {
+        parameters(request);
+        return views.customerBill(access(req.sessionNo(), token));
     }
 
     @PostMapping(value = "/mp/x/food/table/stream", produces = "text/event-stream")

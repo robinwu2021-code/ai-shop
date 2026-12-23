@@ -44,6 +44,13 @@ public class InternalFoodTableViewController {
         return InternalServiceResponses.invoke(token, given, () -> service.customerView(access));
     }
 
+    @PostMapping(FoodTableViewInternalApi.ROOT + "/bill")
+    public ResponseEntity<?> bill(
+            @RequestBody CartAccess access,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> service.customerBill(access));
+    }
+
     @PostMapping(FoodTableViewInternalApi.ROOT + "/check-of-batch")
     public ResponseEntity<?> checkOfBatch(
             @RequestBody FoodTableViewInternalApi.Batch c,

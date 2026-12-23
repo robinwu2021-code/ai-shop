@@ -3,6 +3,7 @@ package ai.neargo.shop.food.foodclient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.dto.TableContracts.TableAccessVO;
 import ai.neargo.shop.food.dto.TableContracts.TableViewVO;
 import ai.neargo.shop.food.service.FoodTableViewService;
@@ -34,6 +35,13 @@ public class RemoteFoodTableViewService implements FoodTableViewService {
     public TableViewVO customerView(CartAccess access) {
         var result = call(() -> api.view(access));
         if (result == null) bad();
+        return result;
+    }
+
+    @Override
+    public TableBillVO customerBill(CartAccess access) {
+        var result = call(() -> api.bill(access));
+        if (result == null || result.status() == null) bad();
         return result;
     }
 
