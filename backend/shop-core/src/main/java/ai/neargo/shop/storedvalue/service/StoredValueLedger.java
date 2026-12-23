@@ -127,12 +127,6 @@ public class StoredValueLedger {
         return v;
     }
 
-    /** 批次整批换账户时用：批次自己没变，只改两边账户的合计，所以没有分录 */
-    public SvVoucher postTransfer(SvAccount a, String bizNo, String originVoucherNo, long principal, long bonus) {
-        requireTransaction();
-        return voucher(a, new Posting(SvVoucher.TRANSFER, bizNo, null, originVoucherNo, null, null), principal, bonus);
-    }
-
     private SvVoucher voucher(SvAccount a, Posting p, long principal, long bonus) {
         require(accounts.move(a.getId(), principal, bonus), a);
         a.setPrincipalAmount(a.getPrincipalAmount() + principal);

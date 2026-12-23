@@ -14,8 +14,6 @@ public class SvVoucher extends BaseEntity {
     public static final String RECHARGE = "RECHARGE";
     public static final String CONSUME = "CONSUME";
     public static final String REFUND = "REFUND";
-    /** 人档合并，余额转到另一个账户 */
-    public static final String TRANSFER = "TRANSFER";
 
     private String voucherNo;
     private String accountNo;

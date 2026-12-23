@@ -81,8 +81,6 @@ public final class BizKey {
     public static final String STORED_VALUE_VOUCHER = "SVV";
     /** 储值付款号，也是收款尝试号（{@code ord_terminal_payment.attempt_no}） */
     public static final String STORED_VALUE_PAYMENT = "SVT";
-    /** 人档合并时的余额转移 */
-    public static final String STORED_VALUE_TRANSFER = "SVX";
     /** 轻量审批单（{@code sys_approval}）：店内、商户侧的快速审批 */
     public static final String LIGHT_APPROVAL = "LAP";
     /** 品牌、门店范围会员的旧号，不再发（新号用 {@link #MEMBER}）；存量重发完再删 */
