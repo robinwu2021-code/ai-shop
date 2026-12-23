@@ -22,6 +22,7 @@ import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Discount;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Manual;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
@@ -136,6 +137,40 @@ class IndustryBenefitOrderServiceTest {
         assertCode(ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> service.create(SCOPE, table(2501), BOTH));
         verify(quotes, never()).insert(any(OrdPriceQuote.class));
         verify(orders, never()).create(any(), any());
+    }
+
+    /** 店员改价排在活动和券之后，按比例算在剩下的金额上，原因就是这笔优惠的名字 */
+    @Test
+    void repriceComesLastAndKeepsItsReason() {
+        var percent = new Benefit(null, List.of("A1"), "CP-1", null, new Manual("PERCENT", null, 9000, "熟客"));
+        var quote = service.quote(SCOPE, table(0), percent);
+        // 2500 打九折减 250，台币取整元减 200
+        assertThat(quote.discounts().getLast()).isEqualTo(new Discount("MANUAL", null, "熟客", 200));
+        assertThat(quote.totalMinor()).isEqualTo(2300);
+        var amount = service.quote(SCOPE, table(0), new Benefit("NONE", null, null, 2500L,
+                new Manual("AMOUNT", 500L, null, "补偿")));
+        assertThat(amount.totalMinor()).isEqualTo(2500);
+        assertCode(ErrorCode.BAD_REQUEST, () -> service.quote(SCOPE, table(100), percent));
+    }
+
+    /** 门店订单没有 0 元结清的入口：改价、券减到 0 都拒绝；行业自己退光的（没用优惠）照旧 */
+    @Test
+    void benefitsMayNotBringTheTotalToZero() {
+        assertCode(ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> service.create(SCOPE, table(0),
+                new Benefit("NONE", null, null, 0L, new Manual("AMOUNT", 3000L, null, "招待"))));
+        when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
+                3000, true, List.of(new CouponPort.MerchantDiscount("E1", 3000, "S1")), "全额券"));
+        assertCode(ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> service.quote(SCOPE, table(0),
+                new Benefit(null, null, "CP-1", null)));
+        assertThat(service.quote(SCOPE, table(3000), new Benefit("NONE", null, null, null)).totalMinor()).isZero();
+        verify(orders, never()).create(any(), any());
+    }
+
+    @Test
+    void repriceNeedsAReasonAndOneWayOfCounting() {
+        assertCode(ErrorCode.BAD_REQUEST, () -> new Manual("AMOUNT", 100L, null, " "));
+        assertCode(ErrorCode.BAD_REQUEST, () -> new Manual("AMOUNT", 100L, 9000, "熟客"));
+        assertCode(ErrorCode.BAD_REQUEST, () -> new Manual("PERCENT", null, 10_000, "熟客"));
     }
 
     /** 再送同一单号：券已经被这一单占着，重新算一定用不上，所以直接回原单 */

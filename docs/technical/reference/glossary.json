@@ -41023,6 +41023,20 @@
         "module": "shop-base"
       },
       {
+        "host": "Manual",
+        "name": "AMOUNT",
+        "value": "AMOUNT",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Manual",
+        "name": "PERCENT",
+        "value": "PERCENT",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "host": "Discount",
         "name": "ACTIVITY",
         "value": "ACTIVITY",

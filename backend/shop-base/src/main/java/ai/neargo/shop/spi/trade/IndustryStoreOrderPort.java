@@ -68,12 +68,41 @@ public interface IndustryStoreOrderPort {
      *                           {@link #NONE} 不用；空 = 有 {@code activityNos} 按点名，没有就不用
      * @param couponNo           顾客持有的那张券的号；要有买家（会员号或 userNo）
      * @param expectedTotalMinor 行业冻结的应收（可空）：算出来不一样就回 {@code PRICE_CHANGED}，不建单
+     * @param manual             店员改价（可空），排在活动和券之后；与 {@code discountMinor} 至多给一个
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Benefit(String activityMode, List<String> activityNos, String couponNo, Long expectedTotalMinor) {
+    record Benefit(String activityMode, List<String> activityNos, String couponNo, Long expectedTotalMinor,
+            Manual manual) {
         public static final String AUTO = "AUTO";
         public static final String EXPLICIT = "EXPLICIT";
         public static final String NONE = "NONE";
+
+        /** 不改价 */
+        public Benefit(String activityMode, List<String> activityNos, String couponNo, Long expectedTotalMinor) {
+            this(activityMode, activityNos, couponNo, expectedTotalMinor, null);
+        }
+    }
+
+    /**
+     * 店员改价：整单减一笔，减多少由零售按柜台同一算法换算。有没有权限由行业先查（{@code biz:order:reprice}）。
+     *
+     * @param kind          {@link #AMOUNT} 减 {@code amountMinor} / {@link #PERCENT} 按 {@code payableRateBp} 实付（万分比，九折 9000）
+     * @param reason        原因，必填；作为这笔优惠的名字记在订单和报价上
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Manual(String kind, Long amountMinor, Integer payableRateBp, String reason) {
+        public static final String AMOUNT = "AMOUNT";
+        public static final String PERCENT = "PERCENT";
+        private static final int REASON_MAX = 64;
+
+        public Manual {
+            boolean shaped = AMOUNT.equals(kind)
+                    ? amountMinor != null && amountMinor > 0 && payableRateBp == null
+                    : PERCENT.equals(kind) && amountMinor == null && payableRateBp != null && payableRateBp > 0
+                            && payableRateBp < 10_000;
+            if (!shaped || reason == null || reason.isBlank() || reason.length() > REASON_MAX)
+                throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
     }
 
     /** 试算结果：{@code totalMinor = goodsMinor − discounts 合计} */
@@ -86,8 +115,8 @@ public interface IndustryStoreOrderPort {
     /**
      * 一项优惠。
      *
-     * @param kind  {@link #ACTIVITY} / {@link #COUPON} / {@link #MANUAL}（{@code discountMinor} 那一笔）
-     * @param refNo 活动号 / 券号；整单优惠为空
+     * @param kind  {@link #ACTIVITY} / {@link #COUPON} / {@link #MANUAL}（店员改价，或 {@code discountMinor} 那一笔）
+     * @param refNo 活动号 / 券号；改价与整单优惠为空，{@code name} 是改价原因
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Discount(String kind, String refNo, String name, long amountMinor) {

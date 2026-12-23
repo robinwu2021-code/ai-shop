@@ -150,17 +150,12 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                 cmd.hold().token(), cmd.currency());
     }
 
-    /**
-     * 整单人工优惠：在活动与券之后的金额上算。按比例时算的是减额，零头不减（台币再取到整元）；
-     * 有角分的币种仍是应付四舍五入到分。
-     */
+    /** 整单人工优惠：在活动与券之后的金额上算。 */
     private static List<DiscountView> manual(Scope scope, ManualCmd manual, long base, long step) {
         if (manual == null) return List.of();
         if (!scope.mayReprice()) throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
-        long off = !MANUAL_PERCENT.equals(manual.kind()) ? manual.amountMinor()
-                : step == 1 ? base - (Math.multiplyExact(base, (long) manual.payableRateBp()) + 5_000) / 10_000
-                : Math.multiplyExact(base, 10_000L - manual.payableRateBp()) / 10_000;
-        return List.of(new DiscountView(DISCOUNT_MANUAL, null, manual.reason(), off));
+        return List.of(StoreOrderBenefitPricing.reprice(manual.kind(), manual.amountMinor(), manual.payableRateBp(),
+                manual.reason(), base, step));
     }
 
     // ------------------------------------------------------------------ 看报价

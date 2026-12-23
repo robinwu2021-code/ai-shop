@@ -14,6 +14,7 @@ import java.util.List;
  * @param status 零售对外状态（AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED）
  * @param paidMinor 零售已收，退款不减
  * @param tradeState 送审行记的交易进度（美业的观察值，可能落后于 {@code status}）
+ * @param discountMinor 这张单减了多少（活动、券、改价），{@code dueMinor} 已扣掉它；没有优惠为空
  * @param unusedLines 已付但没绑到任务的行（「已付未用」），没有则为空表
  */
 public record SourceBillVO(
@@ -37,7 +38,8 @@ public record SourceBillVO(
         @JsonInclude(JsonInclude.Include.NON_NULL) String status,
         @JsonInclude(JsonInclude.Include.NON_NULL) Long paidMinor,
         String tradeState,
-        List<UnusedLineVO> unusedLines) {
+        List<UnusedLineVO> unusedLines,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Long discountMinor) {
     /** 来源类型：零售门店订单（柜台送审、H5 预约线上付建的门店销售单）。 */
     public static final String KIND_STORE_SALE = "STORE_SALE";
 
@@ -45,5 +47,16 @@ public record SourceBillVO(
         tasks = List.copyOf(tasks);
         blockingReasons = List.copyOf(blockingReasons);
         unusedLines = List.copyOf(unusedLines);
+    }
+
+    /** 没有优惠 */
+    public SourceBillVO(String checkoutOperationNo, String orderNo, String sourceNo, String currency, Long dueMinor,
+            Long receivedMinor, Long refundedMinor, Long netReceivedMinor, Long outstandingMinor, String amountScope,
+            List<SubmissionTaskVO> tasks, boolean complete, List<String> blockingReasons, String admissionKind,
+            String financialVerification, String kind, String storeOrderNo, String status, Long paidMinor,
+            String tradeState, List<UnusedLineVO> unusedLines) {
+        this(checkoutOperationNo, orderNo, sourceNo, currency, dueMinor, receivedMinor, refundedMinor,
+                netReceivedMinor, outstandingMinor, amountScope, tasks, complete, blockingReasons, admissionKind,
+                financialVerification, kind, storeOrderNo, status, paidMinor, tradeState, unusedLines, null);
     }
 }

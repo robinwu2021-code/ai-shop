@@ -2,6 +2,7 @@ package ai.neargo.shop.beauty.dto;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -18,14 +19,30 @@ public record PublishStorePolicyVersionReq(Long expectedRevision, OffsetDateTime
         validFrom = validFrom.withOffsetSameInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 
-    /** Only the approved prepaid single-service mode is accepted in this first slice. */
-    public record Policy(Integer bookingAheadDays, CancellationRule cancelRule, Set<String> allowedModes) {
+    /**
+     * Only the approved prepaid single-service mode is accepted in this first slice.
+     *
+     * @param capabilities 门店开的能力（{@link #CHECKOUT_BENEFIT}）；发布时不带 = 不改，读取时总有值
+     */
+    public record Policy(Integer bookingAheadDays, CancellationRule cancelRule, Set<String> allowedModes,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Set<String> capabilities) {
+        /** 结账能用活动、券和改价（TDD-美业优惠券与改价 §2.6） */
+        public static final String CHECKOUT_BENEFIT = "CHECKOUT_BENEFIT";
+
+        public Policy(Integer bookingAheadDays, CancellationRule cancelRule, Set<String> allowedModes) {
+            this(bookingAheadDays, cancelRule, allowedModes, null);
+        }
+
         public Policy {
             if (bookingAheadDays == null || bookingAheadDays < 0 || cancelRule == null || allowedModes == null
                     || !allowedModes.equals(Set.of("PREPAID_SINGLE"))) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
             allowedModes = Collections.unmodifiableSet(new TreeSet<>(allowedModes));
+            if (capabilities != null) {
+                if (!Set.of(CHECKOUT_BENEFIT).containsAll(capabilities)) throw BizException.of(ErrorCode.BAD_REQUEST);
+                capabilities = Collections.unmodifiableSet(new TreeSet<>(capabilities));
+            }
         }
     }
 

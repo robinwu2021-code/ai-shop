@@ -70,7 +70,8 @@ public class StorePolicyServiceImpl implements StorePolicyService {
             return new StorePolicyVO(head.getPolicyNo(), currentStoreNo, head.getVersion(),
                     version.getPolicyVersionNo(),
                     version.getRevisionIndex(), version.getEffectiveAt().atOffset(ZoneOffset.UTC),
-                    new PublishStorePolicyVersionReq.Policy(version.getBookingAheadDays(), rule, Set.of(modes)));
+                    new PublishStorePolicyVersionReq.Policy(version.getBookingAheadDays(), rule, Set.of(modes),
+                            head.capabilitySet(json)));
         });
     }
 
@@ -87,7 +88,11 @@ public class StorePolicyServiceImpl implements StorePolicyService {
                 policy.cancelRule().allowCustomerCancel().toString(), String.join(",", policy.allowedModes()));
         String keyHash = IdempotencyScope.requestHash(endpoint, key);
         // 发布人进请求摘要：别人拿同一个键只得到冲突，看不到原结果
-        String requestHash = IdempotencyScope.requestHash(actorNo, req.expectedRevision().toString(), snapshot);
+        var capabilities = policy.capabilities();
+        String requestHash = capabilities == null
+                ? IdempotencyScope.requestHash(actorNo, req.expectedRevision().toString(), snapshot)
+                : IdempotencyScope.requestHash(actorNo, req.expectedRevision().toString(), snapshot,
+                        String.join(",", capabilities));
         try {
             // Caller has verified auth/resource facts; every SQL below still includes trusted entity/store or parent.
             return DataScopeContext.executeWithoutScope(() -> {
@@ -115,6 +120,8 @@ public class StorePolicyServiceImpl implements StorePolicyService {
                 .eq(BtyStorePolicy::getTenantNo, BeautyTenant.NO).eq(BtyStorePolicy::getEntityNo, entity)
                 .eq(BtyStorePolicy::getStoreNo, store));
         String versionNo = BizKey.next("BTPV");
+        String capabilities = req.policy().capabilities() == null ? null
+                : json.writeValueAsString(req.policy().capabilities());
         long revision;
         if (head == null) {
             if (req.expectedRevision() != 0) { throw BizException.of(ErrorCode.CONFLICT); }
@@ -125,6 +132,7 @@ public class StorePolicyServiceImpl implements StorePolicyService {
             head.setCurrentPolicyVersionNo(versionNo);
             head.setStatus(BtyStorePolicy.ACTIVE);
             head.setVersion(1L);
+            head.setCapabilities(capabilities);
             policies.insert(head); // Stable store unique key arbitrates first creation; no empty locking query.
             revision = 1;
         } else {
@@ -153,6 +161,9 @@ public class StorePolicyServiceImpl implements StorePolicyService {
         if (req.expectedRevision() > 0 && policies.switchCurrentVersion(entity, store, head.getPolicyNo(),
                 req.expectedRevision(), versionNo, actor, LocalDateTime.now(ZoneOffset.UTC)) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
+        }
+        if (req.expectedRevision() > 0 && capabilities != null) {
+            policies.updateCapabilities(entity, store, head.getPolicyNo(), capabilities);
         }
         return new PolicyVersionVO(head.getPolicyNo(), versionNo, revision, req.validFrom(), snapshot);
     }
