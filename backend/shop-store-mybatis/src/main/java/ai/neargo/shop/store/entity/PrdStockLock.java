@@ -2,6 +2,7 @@ package ai.neargo.shop.store.entity;
 
 import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
@@ -69,4 +70,7 @@ public class PrdStockLock extends BaseEntity {
 
     /** 餐饮限量领用编号（并入） */
     private String claimNo;
+
+    /** 限量占用的小数数量（称重菜）；空表示数量就是 qty */
+    private BigDecimal claimQty;
 }

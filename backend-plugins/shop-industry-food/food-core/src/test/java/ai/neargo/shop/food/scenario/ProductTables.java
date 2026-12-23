@@ -130,11 +130,6 @@ public final class ProductTables {
                 entity, restriction, store, sku, quantity);
     }
 
-    /** 待批准的加列（deploy/ume/food-tables/06）；只有称重菜的小数占用要它。 */
-    public static void fractionalClaims(JdbcTemplate sql) {
-        sql.execute("ALTER TABLE prd_stock_lock ADD COLUMN claim_qty DECIMAL(18,6) NULL");
-    }
-
     public static SalesQuotaPort quotas(SqlSessionTemplate template) {
         return new SalesQuotaPortImpl(mapper(template, SalesQuotaMapper.class),
                 mapper(template, StockLockMapper.class), mapper(template, SalesQuotaSqlMapper.class));

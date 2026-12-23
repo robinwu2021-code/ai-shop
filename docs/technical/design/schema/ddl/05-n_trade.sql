@@ -555,6 +555,7 @@ CREATE TABLE `prd_stock_lock` (
   `lifecycle_version` int NOT NULL DEFAULT 0 COMMENT '生命周期版本',
   `confirmation_operation_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '确认操作号',
   `claim_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '餐饮限量领用编号（并入）',
+  `claim_qty` decimal(18,6) DEFAULT NULL COMMENT '限量占用的小数数量（称重菜）；空表示数量就是 qty',
   `version` bigint NOT NULL DEFAULT 0 COMMENT '乐观锁版本号，每次修改加 1',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `created_by` varchar(64) DEFAULT NULL COMMENT '创建人',

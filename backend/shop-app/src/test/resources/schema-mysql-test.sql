@@ -1457,6 +1457,7 @@ CREATE TABLE IF NOT EXISTS prd_stock_lock (
   lifecycle_version int NOT NULL DEFAULT 0,
   confirmation_operation_no varchar(64) DEFAULT NULL,
   claim_no varchar(32) DEFAULT NULL,
+  claim_qty decimal(18,6) DEFAULT NULL,
   version bigint NOT NULL DEFAULT 0,
   created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   created_by varchar(64) DEFAULT NULL,

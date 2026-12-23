@@ -47,7 +47,6 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
             Fixture f = prepare(context);
             StorePolicyPublicationTest.createPolicyTables(f);
             ProductTables.create(f.sql());
-            ProductTables.fractionalClaims(f.sql());
             f.sql().update("INSERT INTO ind_store_policy(tenant_no,industry_code,entity_no,policy_no,store_no,timezone,cutover_minute) VALUES('MAIN','FNB','E','P','A','UTC',240)");
             SqlSessionTemplate template = context.getBean(SqlSessionTemplate.class);
             for (Class<?> type : List.of(StorePolicyMapper.class, OrderBatchMapper.class)) {
@@ -77,7 +76,10 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
 
     @Test void decimalSourceDedupClaimsEveryOverlapAndConsumeCannotBeReleasedAsRefund() {
         run(c -> {
-            quota(c, "R1", "5"); quota(c, "R2", "6");
+            // 同一范围只能有一条生效规则；两条都命中的是「只限店内」与「不分来源」
+            quota(c, "R1", "5");
+            c.fixture.sql().update("UPDATE prd_sales_quota SET order_source='POS' WHERE restriction_no='R1'");
+            quota(c, "R2", "6");
             List<SalesQuotaClaimSource> facts = List.of(source("LINE1", "2.500"), source("LINE1", "2.5"),
                     source("LINE2", "1.25"));
             var first = c.fixture.tx().execute(tx -> c.service.reserve("E", "A", "B", "POS", "DINE_IN", facts));
@@ -191,11 +193,14 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
 
     @Test void respectsSourceFulfillmentAndCutoverDateAndRejectsUnsupportedModesOrAmbiguousSources() {
         run(c -> {
-            quota(c, "DAILY", "2"); quota(c, "OTHER_DAY", "0.1"); quota(c, "H5_ONLY", "0.1");
-            c.fixture.sql().update("UPDATE ind_store_policy SET cutover_minute=840");
-            c.fixture.sql().update("UPDATE prd_sales_quota SET business_date='2026-10-20' WHERE restriction_no='DAILY'");
-            c.fixture.sql().update("UPDATE prd_sales_quota SET business_date='2026-10-21' WHERE restriction_no='OTHER_DAY'");
-            c.fixture.sql().update("UPDATE prd_sales_quota SET order_source='H5' WHERE restriction_no='H5_ONLY'");
+            var db = c.fixture.sql();
+            db.update("UPDATE ind_store_policy SET cutover_minute=840");
+            quota(c, "DAILY", "2");
+            db.update("UPDATE prd_sales_quota SET business_date='2026-10-20' WHERE restriction_no='DAILY'");
+            quota(c, "OTHER_DAY", "0.1");
+            db.update("UPDATE prd_sales_quota SET business_date='2026-10-21' WHERE restriction_no='OTHER_DAY'");
+            quota(c, "H5_ONLY", "0.1");
+            db.update("UPDATE prd_sales_quota SET order_source='H5' WHERE restriction_no='H5_ONLY'");
             assertThat(reserve(c, "B", "1.5")).extracting(SalesQuotaClaimVO::restrictionNo).containsExactly("DAILY");
             assertThatThrownBy(() -> c.fixture.tx().execute(tx -> c.service.reserve("E", "A", "DUP", "POS", "DINE_IN",
                     List.of(source("SAME", "1"), source("SAME", "2")))))
@@ -245,20 +250,6 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
                 assertThat(port.count(read, new BigDecimal("3"), BigDecimal.ZERO, at, "T")).as("旧版本").isFalse();
             });
             assertThat(counter(c, "R", "reserved_qty")).isEqualByComparingTo("2");
-        });
-    }
-
-    @Test void withoutTheExtraColumnOnlyFractionsAreRejected() {
-        run(c -> {
-            c.fixture.sql().execute("ALTER TABLE prd_stock_lock DROP COLUMN claim_qty");
-            quota(c, "R", "5");
-            assertThatThrownBy(() -> reserve(c, "WEIGHED", "0.5")).isInstanceOfSatisfying(BizException.class,
-                    failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
-            assertThat(counter(c, "R", "reserved_qty")).isEqualByComparingTo("0");
-            assertThat(reserve(c, "WHOLE", "2")).extracting(SalesQuotaClaimVO::quantity)
-                    .allSatisfy(quantity -> assertThat(quantity).isEqualByComparingTo("2"));
-            c.fixture.tx().execute(tx -> c.service.consume("E", "A", "WHOLE"));
-            assertThat(counter(c, "R", "consumed_qty")).isEqualByComparingTo("2");
         });
     }
 
