@@ -13,7 +13,7 @@ App 帐单页现在只能显示「几道菜」：店员端没有一个端点能�
 | AC-1 | 帐单下了两批菜 · 店员 `GET /biz/x/food/checks/{checkNo}/lines` · 按下单先后返回每一行：行号、批次与批次状态、商品与 SKU、菜名、数量、单位、座位、上菜轮次、出品状态 | `BizCheckController.listLines` → `CheckService.listLines` → `CheckMapper.currentLines`（交易库）+ `FoodIndustryOperationsMapper.kitchenStatuses`（行业库）+ `GoodsCatalogQueryPort.getGoodsBatch`（商品域） |
 | AC-2 | 菜品行已转到别的帐单（行归属 `fnb_check_line_membership`）或整批转入本帐单（`fnb_check_batch_membership`）· 查询 · 按**当前归属**算，不按原批次的帐单号 | `CheckMapper.currentLines` 用与 `DiningBatchQueryMapper` 相同的 `COALESCE(lm.check_no,bm.check_no,b.check_no)` |
 | AC-3 | 批次已取消或下单失败（`CANCELLED`、`FAILED`）· 查询 · 不出现 | 同上，SQL 过滤 |
-| AC-4 | 出品状态按该行全部制作任务汇总：没有任务 `NOT_SENT`；全部作废 `VOIDED`；未作废的全部已上 `SERVED`；全部已出或已上 `READY`；有在做或已出 `MAKING`；有排队 `QUEUED`；其余 `HELD` | `CheckServiceImpl.kitchenStatus` |
+| AC-4 | 出品状态按该行全部制作任务汇总：没有任务 `NOT_SENT`；没有任务、但整行已退且厨房定为不做（`CANCEL`）的 `VOIDED`；全部作废 `VOIDED`；未作废的全部已上 `SERVED`；全部已出或已上 `READY`；有在做或已出 `MAKING`；有排队 `QUEUED`；其余 `HELD` | `CheckServiceImpl.kitchenStatus`、`UncookedReturns` |
 | AC-5 | 帐单不在本门店或不存在 · 查询 · `NOT_FOUND` | 复用 `find` |
 | AC-6（G-1b） | 菜品行已送厨、拆成多个制作任务 · 查询 · 每行带 `tasks[]`：该行**全部**制作任务（含已作废）的 `taskNo`、`stationNo`、`taskRole`、`status`、`version`，按 `taskNo` 排序；未送厨为空数组；`kitchenStatus` 汇总规则不变 | `FoodIndustryOperationsMapper.kitchenTasks`（原 `kitchenStatuses`，多取四列）→ `CheckServiceImpl.listLines` 组装 |
 

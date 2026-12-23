@@ -17,7 +17,6 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
-import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -164,18 +163,12 @@ public class SalesQuotaPortImpl implements SalesQuotaPort {
         row.setRestrictionNo(claim.restrictionNo());
         row.setBatchNo(claim.batchNo());
         row.setQty(whole ? exact.intValueExact() : 0);
+        row.setClaimQty(whole ? null : claim.quantity());
         row.setPresale(0);
         row.setStatus(LOCKED);
         row.setLockedAt(claim.claimedAt());
         row.setLifecycleVersion(0);
         locks.insert(row);
-        if (!whole) {
-            try {
-                sql.writeFraction(claim.claimNo(), claim.quantity());
-            } catch (BadSqlGrammarException missingColumn) {
-                throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
-            }
-        }
     }
 
     @Override
@@ -221,7 +214,7 @@ public class SalesQuotaPortImpl implements SalesQuotaPort {
     }
 
     private Claim claim(PrdStockLock row) {
-        var quantity = row.getQty() > 0 ? BigDecimal.valueOf(row.getQty()) : sql.readFraction(row.getClaimNo());
+        var quantity = row.getClaimQty() == null ? BigDecimal.valueOf(row.getQty()) : row.getClaimQty();
         return new Claim(row.getEntityNo(), row.getStoreNo(), row.getClaimNo(), row.getRestrictionNo(),
                 row.getBatchNo(), quantity, exposed(row.getStatus()), row.getLockedAt());
     }

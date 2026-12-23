@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
@@ -163,7 +164,7 @@ public final class MenuWithdrawalSourceServiceImpl implements MenuWithdrawalSour
                                     publication.getContentHash(),
                                     action.getActionNo(),
                                     after,
-                                    action.getCreatedAt().toInstant(ZoneOffset.UTC));
+                                    RowTimes.instant(action.getCreatedAt()));
                     var now = clock.instant();
                     require(!data.withdrawnAt().isAfter(now));
                     return new MenuWithdrawalSourceContracts.Proof(

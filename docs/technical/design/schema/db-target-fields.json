@@ -32312,6 +32312,12 @@
 "原有"
 ],
 [
+"claim_qty",
+"decimal(18,6)",
+"限量占用的小数数量（称重菜）；空表示数量就是 qty",
+"设计 DDL"
+],
+[
 "presale",
 "tinyint",
 "是否占用预售额度：1 是，释放时回退已售",
@@ -32347,7 +32353,7 @@
 "门店 + SKU + 状态 建索引",
 "限量规则 + 状态 建索引"
 ],
-"remark": "去掉了 source_manifest_hash、lifecycle_version、confirmation_operation_no（幂等与乐观锁类技术件）。限量额度原为 decimal(18,6)，这里 qty 仍是 int，称重或份量小数的限量若要锁需改成 decimal。"
+"remark": "去掉了 source_manifest_hash、lifecycle_version、confirmation_operation_no（幂等与乐观锁类技术件）。限量额度原为 decimal(18,6)，这里 qty 仍是 int，称重或份量小数的数量记在 claim_qty。"
 },
 "prd_store_catalog": {
 "fields": [

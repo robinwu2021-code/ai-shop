@@ -7,6 +7,7 @@ import ai.neargo.shop.food.service.FoodStuckOrderService;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.food.service.impl.FoodStuckOrderServiceImpl;
 import ai.neargo.shop.food.service.impl.OrderExceptionServiceImpl;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.DirectRefundEventConsumer;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
@@ -84,7 +85,6 @@ import ai.neargo.shop.food.service.DiningCheckoutService;
 import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.food.service.impl.DiningTransactionRecoveryServiceImpl;
 import ai.neargo.shop.food.service.impl.DiningCheckoutServiceImpl;
-import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.DiningTenderService;
 import ai.neargo.shop.food.service.impl.DiningTenderServiceImpl;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
@@ -484,9 +484,11 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     OrderExceptionRecords orderExceptionRecords(OrderExceptionMapper exceptions, OrderBatchMapper batches,
+            TableOccupancyMapper occupancies,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
-        return new OrderExceptionRecords(exceptions, batches, publisher, json, Clock.systemUTC(), manager);
+        return new OrderExceptionRecords(exceptions, batches, publisher, json, Clock.systemUTC(), manager)
+                .withOccupancies(occupancies);
     }
 
     @Bean

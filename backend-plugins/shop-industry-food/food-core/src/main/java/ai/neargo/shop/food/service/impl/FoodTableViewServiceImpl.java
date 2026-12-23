@@ -28,6 +28,7 @@ import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.StoreOperationService;
 
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
