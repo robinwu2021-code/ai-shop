@@ -42,7 +42,8 @@ class UnifiedOrderActivityAccountingTest {
             budgets,people,quota,orders,mock(MemberQueryPort.class),flags,json);
     private final CampaignPort.AppliedActivity selected=new CampaignPort.AppliedActivity("A1","M1",100L,1,0L,null,"优惠").atStore("S1");
 
-    private void fixture() {
+    private void fixture() { fixture(100L); }
+    private void fixture(long cut) {
         flags.getActivity().setEnabled(true);
         var head=new PmtActivity(); head.setTenantNo("MAIN"); head.setActivityNo("A1"); head.setScene("ORDER");
         head.setDraftSnapshot("draft"); head.setCurrentVersionNo("V1"); head.setStatus("RUNNING"); head.setEntityNo("M1");
@@ -52,7 +53,7 @@ class UnifiedOrderActivityAccountingTest {
         var d=new UnifiedActivityDefinition("优惠","ORDER","AP002",1,new RedemptionScope("ALL",List.of()),null,
                 new UnifiedActivityDefinition.Schedule("ONE_OFF",Instant.now().minusSeconds(60),Instant.now().plusSeconds(3600),"UTC",List.of(),null,null),
                 new UnifiedActivityDefinition.Rule(1,new UnifiedActivityDefinition.Trigger("AMOUNT",1000L,null),
-                        List.of(new UnifiedActivityDefinition.Benefit("CUT",100L,null,null,null)),List.of()),10L,1000L,1,"CNY");
+                        List.of(new UnifiedActivityDefinition.Benefit("CUT",cut,null,null,null)),List.of()),10L,1000L,1,"CNY");
         when(json.readValue("snapshot",ActivityVersionServiceImpl.PublishedSnapshot.class))
                 .thenReturn(new ActivityVersionServiceImpl.PublishedSnapshot(d,null));
         when(orders.find("MAIN","O1","M1","S1")).thenReturn(new ActivityOrderFactsPort.Fact("SUB1","U1","WAIT_PAY",1000L,1));
@@ -87,5 +88,15 @@ class UnifiedOrderActivityAccountingTest {
                 .thenReturn(new ActivityOrderFactsPort.Fact("SUB1","OTHER","WAIT_PAY",1000L,1));
         assertThrows(BizException.class,()->service.commit("U1","O1",selected));
         verify(quota,never()).reserve(any());
+    }
+    /** 线上换到统一入口后：减额取到币种的步长；活动的币种标签照旧不核对，核对的是减额与买家 */
+    @Test void onlineOrdersTakeTheDiscountAtTheCashStep() {
+        fixture(150L);
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"cashSteps",ai.neargo.shop.CashStepsFixture.taiwan());
+        assertEquals("USE1",service.commitOnline("U1","O1",selected,"TWD"));
+        var taken=ArgumentCaptor.forClass(ActivityOrderQuota.Request.class); verify(quota).reserve(taken.capture());
+        assertEquals(100L,taken.getValue().amountMinor()); assertTrue(taken.getValue().mustHold());
+        assertThrows(BizException.class,()->service.commitOnline("U1","O1",selected,"CNY"));
+        assertThrows(BizException.class,()->service.commitOnline("OTHER","O1",selected,"TWD"));
     }
 }

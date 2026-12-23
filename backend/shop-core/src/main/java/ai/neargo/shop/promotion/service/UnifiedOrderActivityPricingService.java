@@ -11,6 +11,8 @@ public interface UnifiedOrderActivityPricingService {
     boolean commit(String userNo, String orderNo, CampaignPort.AppliedActivity selected);
     /** @return 使用记录号；不是新模型活动为空 */
     String commitPos(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String currency);
+    /** 线上按报价口径占用：不核对币种标签，减额取到下单币种的步长；其余同 {@link #commit} */
+    String commitOnline(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String currency);
     /** 柜台试算：这一组此刻能减多少，只读；不可用为 0。判据与 {@link #commitPos} 相同，只是不读订单、不占额度 */
     long quotePos(String userNo, String activityNo, CampaignPort.MerchantAmount group, String currency);
     /** 新模型活动只在订单取消或整单退完后才退名额，别的状态报错；旧模型活动不管 */

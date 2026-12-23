@@ -45,4 +45,15 @@ public class PosActivityPortImpl implements PosActivityPort {
     public List<String> limitedPrices(String tenant, String entity, String store) {
         return pricing.limitedPrices(tenant, entity, store);
     }
+
+    @Override
+    public List<OnlineOffer> onlineOffers(Shopper shopper, List<Line> lines) {
+        return pricing.onlineOffers(shopper, lines);
+    }
+
+    @Override
+    public Use applyOnline(Shopper shopper, String payGroupNo, String storeOrderNo, String activityNo, long expectedMinor,
+            List<Line> lines) {
+        return pricing.applyOnline(shopper, payGroupNo, storeOrderNo, activityNo, expectedMinor, lines);
+    }
 }
