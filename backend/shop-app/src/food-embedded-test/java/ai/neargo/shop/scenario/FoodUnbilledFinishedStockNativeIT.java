@@ -76,30 +76,40 @@ class FoodUnbilledFinishedStockNativeIT extends FoodUnbilledStockNativeSupport {
     /** 不记库存的菜：一件库存都没有也能送、能做、能上，库存不动 */
     @Test
     void untrackedDishIsSoldAndServedWithoutAnyStock() throws Exception {
-        String goods = sql.queryForObject("SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
-                String.class, menu.skuNo());
-        String mode = sql.queryForObject("SELECT inv_mode FROM prd_goods WHERE goods_no=?", String.class, goods);
-        stock().update("UPDATE inv_stock_balance SET on_hand=reserved");
-        sql.update("UPDATE prd_goods SET inv_mode='OFF' WHERE goods_no=?", goods);
-        try {
-            var table = seat();
-            String batch = staffPlace(Map.of("checkNo", table.check()), Map.of("buyerNo", table.buyer().userNo()))
-                    .path("batchNo").asString();
-            assertThat(column(batch, "status")).isEqualTo("ACCEPTED");
-            assertThat(column(batch, "stock_status")).isNull();
-            toKitchen(batch);
-            var before = onHand();
+        withUntrackedDishAndNoStock(() -> {
+            String batch = placeUntracked(seat());
             for (String line : foodLines(batch)) {
                 finish(batch, line);
                 serve(batch, line);
             }
-            assertThat(onHand()).isEqualByComparingTo(before);
-            assertThat(stock().queryForObject("SELECT COUNT(*) FROM inv_demand_plan WHERE external_ref=?",
-                    Long.class, batch)).isZero();
-        } finally {
-            sql.update("UPDATE prd_goods SET inv_mode=? WHERE goods_no=?", mode, goods);
-            restock();
-        }
+        });
+    }
+
+    /** 建零售单的走法：同样卖得出去，上菜回报零售，付清后还能退 */
+    @Test
+    void untrackedDishWithARetailOrderIsServedPaidAndReturned() throws Exception {
+        deferRetailOrder(false);
+        withUntrackedDishAndNoStock(() -> {
+            var table = seat();
+            String batch = placeUntracked(table);
+            cookAndServeUntracked(batch);
+            var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", table.check()), staff,
+                    host.key());
+            collect(settlement.path("storeOrderNo").asString(), 2 * dishPrice());
+            assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", table.check()))
+                    .isEqualTo("CLOSED");
+            var refund = stopAndReturn(batch, foodLines(batch).getLast()).path("refund");
+            assertThat(refund.path("status").asString()).as(refund.toString()).isEqualTo("SUCCEEDED");
+        });
+    }
+
+    private String placeUntracked(Seated table) throws Exception {
+        String batch = staffPlace(Map.of("checkNo", table.check()), Map.of("buyerNo", table.buyer().userNo()))
+                .path("batchNo").asString();
+        assertThat(column(batch, "status")).isEqualTo("ACCEPTED");
+        assertThat(column(batch, "stock_status")).isNull();
+        toKitchen(batch);
+        return batch;
     }
 
     /** 说得出菜名，不露内部物料号 */

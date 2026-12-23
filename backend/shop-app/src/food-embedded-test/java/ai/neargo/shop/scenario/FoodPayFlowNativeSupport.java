@@ -467,6 +467,39 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         return result;
     }
 
+    interface Scene { void play() throws Exception; }
+
+    /** 菜设成「不记库存」，而且一件库存都没有；演完库存一件不动，再改回来 */
+    void withUntrackedDishAndNoStock(Scene scene) throws Exception {
+        var stock = FoodInventoryService.get().sql();
+        String goods = sql.queryForObject("SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
+                String.class, menu.skuNo());
+        String mode = sql.queryForObject("SELECT inv_mode FROM prd_goods WHERE goods_no=?", String.class, goods);
+        stock.update("UPDATE inv_stock_balance SET on_hand=reserved");
+        sql.update("UPDATE prd_goods SET inv_mode='OFF' WHERE goods_no=?", goods);
+        String state = "SELECT CONCAT(COALESCE(SUM(on_hand),0),'/',COALESCE(SUM(reserved),0),'/',"
+                + "(SELECT COUNT(*) FROM inv_demand_plan)) FROM inv_stock_balance";
+        String before = stock.queryForObject(state, String.class);
+        try {
+            scene.play();
+            assertThat(stock.queryForObject(state, String.class)).as("库存、占用都没动").isEqualTo(before);
+        } finally {
+            sql.update("UPDATE prd_goods SET inv_mode=? WHERE goods_no=?", mode, goods);
+            stock.update("UPDATE inv_stock_balance SET on_hand=reserved+30");
+        }
+    }
+
+    /** 两道都做好、上桌，开工不扣料 */
+    void cookAndServeUntracked(String batch) throws Exception {
+        for (String dish : foodLines(batch)) {
+            String task = sql.queryForObject("SELECT MIN(task_no) FROM " + ind("fnb_kitchen_task")
+                    + " WHERE food_line_no=? AND task_role='MAKE'", String.class, dish);
+            act(task, "start");
+            act(task, "ready");
+            serve(batch, new String[] {dish});
+        }
+    }
+
     void act(String task, String step) throws Exception {
         host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task), "qty", 1,
                 "reason", "native " + step), staff, host.key());

@@ -38,7 +38,6 @@ import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.policy.ProductionDemandPolicy;
 import ai.neargo.shop.food.policy.PublicationDocuments;
 import ai.neargo.shop.food.policy.RecipePublicationDocuments;
-import ai.neargo.shop.food.policy.UnbilledBatchPolicy;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
 import ai.neargo.shop.food.service.ProductionConsumptionService;
 import ai.neargo.shop.food.service.support.ProductionMarks;
@@ -623,8 +622,8 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
             throw conflict();
         var planNode = frozen.get("inventoryPlan");
         if (planNode == null || planNode.isNull())
-            // 不建零售单的批次没有清单，说明点的菜都不记库存
-            return UnbilledBatchPolicy.matches(batch, json) ? untracked(batch, ticket, event)
+            // 下单时有配方的菜一定有清单；没有，说明点的菜都不用扣原料
+            return SELF_PLANNED.contains(String.valueOf(batch.getPayMode())) ? untracked(batch, ticket, event)
                     : deriveLegacy(entity, store, eventNo, first);
         var plan = json.treeToValue(planNode, InventoryDemandPlanPort.Plan.class);
         try {
@@ -653,7 +652,8 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
                                                 && sourceComponent.equals(b.sourceComponentRef())
                                                 && store.equals(b.storeNo()))
                         .toList();
-        if (branches.isEmpty() && sourceComponent != null && UnbilledBatchPolicy.matches(batch, json))
+        if (branches.isEmpty() && sourceComponent != null
+                && SELF_PLANNED.contains(String.valueOf(batch.getPayMode())))
             return untracked(batch, ticket, event);
         if (branches.size() != 1) throw conflict();
         var branch = branches.getFirst();
@@ -763,7 +763,10 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         return planned.multiply(servings).divide(planServings, 6, RoundingMode.UP);
     }
 
-    /** 不记库存的菜：不在用料清单里，开工不扣料 */
+    /** 用料清单由餐饮自己算的单，里面不含不记库存的菜；外卖平台的清单要齐全，少一道就是错 */
+    private static final Set<String> SELF_PLANNED = Set.of("PREPAY", "POSTPAY");
+
+    /** 不用原料的菜：不在用料清单里，开工不扣料 */
     private static ProductionUse untracked(FnbOrderBatch batch, FnbKitchenTicket ticket, FnbKitchenEvent event) {
         String purpose = !"START".equals(event.getAction()) ? event.getAction()
                 : "REMAKE".equals(ticket.getKind()) ? "REMAKE" : "PRODUCTION";
