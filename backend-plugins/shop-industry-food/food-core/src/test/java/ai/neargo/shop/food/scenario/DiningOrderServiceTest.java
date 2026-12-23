@@ -2130,11 +2130,24 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 零售答「不支持」也是拒绝：当场作废，桌子不会被一张没结果的单占住。 */
+    @Test
+    void unsupportedByRetailFailsTheOrderAtOnce() {
+        run(false, true, c -> {
+            refuse(c, ErrorCode.PRICING_OWNER_UNSUPPORTED);
+            doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core).queryForStore(any(), anyString());
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "UNSUPPORTED"))
+                    .isInstanceOfSatisfying(BizException.class, refused -> assertThat(refused.errorCode())
+                            .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+            assertFailedAndReleased(c);
+        });
+    }
+
     /** 依赖不可用不等于拒绝；零售那边留了意向的也不算，都等补查。 */
     @Test
     void unavailableOrHalfDoneRetailNeverFailsTheOrder() {
         run(false, true, c -> {
-            refuse(c, ErrorCode.PRICING_OWNER_UNSUPPORTED);
+            refuse(c, ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
             doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core).queryForStore(any(), anyString());
             assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "DOWN"))
                     .isInstanceOf(BizException.class);

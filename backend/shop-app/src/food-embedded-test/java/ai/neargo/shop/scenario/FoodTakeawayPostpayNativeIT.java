@@ -61,7 +61,7 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(owed(batch)).isNull();
     }
 
-    /** 零售现在不收餐饮的自取单：结帐停在建门店订单那一步，钱仍记着没收。零售放行后改成收清 */
+    /** 零售现在不收餐饮的自取单：结帐单当场取消，钱仍记着没收，再收一次、作废都不受影响。零售放行后改成收清 */
     @Test
     void checkoutWaitsForRetailToAcceptPickupOrders() throws Exception {
         dropLegacyPartyChecks();
@@ -80,7 +80,7 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
                 owed(batch).path("version").asLong()), staff, host.key());
         assertThat(refused.path("code").asInt()).as(refused.toString()).isNotZero();
         assertThat(sql.queryForObject("SELECT status FROM fnb_settlement WHERE quote_ref=?", String.class,
-                "BATCH:" + batch)).isEqualTo("FROZEN");
+                "BATCH:" + batch)).isEqualTo("CANCELLED");
         long due = owed(batch).path("dueMinor").asLong();
         assertThat(due).isPositive();
 
