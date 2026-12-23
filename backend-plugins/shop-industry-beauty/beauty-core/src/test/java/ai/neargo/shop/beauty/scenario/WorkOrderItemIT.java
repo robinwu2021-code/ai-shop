@@ -9,6 +9,7 @@ import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.SchedulingReportQuery;
+import ai.neargo.shop.beauty.dto.UpdateServiceTaskExtensionReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
@@ -27,6 +28,7 @@ import org.springframework.context.ApplicationContext;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** 到店后加项、撤单撤项（TDD-美业加项撤单与排班维护 AC1–AC8；真实 MySQL，零售是受控假端口）。 */
 class WorkOrderItemIT extends StoreSaleFixture {
@@ -124,6 +126,38 @@ class WorkOrderItemIT extends StoreSaleFixture {
             assertThat(creates.getLast().lines()).singleElement()
                     .satisfies(line -> assertThat(line.amountMinor()).isEqualTo(2000));
         });
+    }
+
+    /** 延长过的那一项还没做完，新加的从它现在的预计结束往后排（TDD-美业全店排程与超时 AC9）；没延长的看预约的结束。 */
+    @Test
+    void itemFollowsTheExtendedOne() {
+        assertThat(addedWhileRunning(true)).isEqualTo(60);
+    }
+
+    @Test
+    void itemFollowsTheRunningOne() {
+        assertThat(addedWhileRunning(false)).isEqualTo(25);
+    }
+
+    /** 第一项做着时加一项：新项目从第几分占起。 */
+    private int addedWhileRunning(boolean extended) {
+        var from = new AtomicInteger();
+        withTechnician().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            paid(context, booked.payment().storeOrderNo(), 1000);
+            var opened = arrive(context, booked.appointmentNo());
+            String task = taskAt(1);
+            startAt(context, opened.workOrderNo(), task, 1);
+            if (extended) {
+                context.getBean(ServiceTaskWorkflowService.class).updateExtension("E", "S", "A",
+                        opened.workOrderNo(), task, new UpdateServiceTaskExtensionReq(
+                                taskRevision(task).expectedTaskRevision(), start.plusMinutes(60), false), "EXTEND");
+            }
+            add(context, opened, null, null, "ADD");
+            from.set(sql.queryForObject("SELECT TIMESTAMPDIFF(MINUTE,?,MIN(start_at)) FROM rsv_booking_unit"
+                    + " WHERE status='CONFIRMED'", Integer.class, start.toLocalDateTime()));
+        });
+        return from.get();
     }
 
     /** AC3：零售正在收款时不能加，什么都不改。 */

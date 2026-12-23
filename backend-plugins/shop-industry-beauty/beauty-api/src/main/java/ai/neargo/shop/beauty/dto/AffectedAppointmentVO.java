@@ -11,6 +11,8 @@ import java.time.Instant;
  */
 public record AffectedAppointmentVO(String appointmentNo, String workOrderNo, String status, Instant startAt,
         Instant endAt, String personnelNo, String cause) {
+    /** 前一位还没做完，已经压到这一笔；做完或挪开就不列了。 */
+    public static final String OVERRUN = "OVERRUN";
     /** 技师请假。 */
     public static final String STAFF_LEAVE = "STAFF_LEAVE";
     /** 门店停约。 */

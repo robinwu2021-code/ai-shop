@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -105,7 +106,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
 
         var at = clock.instant();
         var match = matching.matchAddition(matching.scope(store), request.skuNo(), request.personnelNo(),
-                request.startAt(), busyUntil(existing, at), at);
+                request.startAt(), busyUntil(order, existing, at), at);
         var definition = preparation.taskSnapshot(match.scope(), match.snapshot().items().getFirst());
         checkout.reverseWorkOrder(entity, store, workOrder, null, ITEM_ADDED);
         try {
@@ -216,17 +217,26 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
     // ---------------------------------------------------------------- 共用
 
     /**
-     * 顾客现在能接着做下一项的时刻：现在，或还没做完的项目里最晚的占用结束；进到下一个五分钟格，
-     * 前一项占着的那一格不能再约。
+     * 顾客现在能接着做下一项的时刻：现在，或还没做完的项目里最晚的占用结束（正在做的看占用现在的预计结束，延长过就更晚；
+     * 没开工的看安排）；进到下一个五分钟格，前一项占着的那一格不能再约。
      */
-    private Instant busyUntil(List<BtyServiceTask> all, Instant at) {
+    private Instant busyUntil(BtyWorkOrder order, List<BtyServiceTask> all, Instant at) {
+        var root = db.root(order.getEntityNo(), order.getStoreNo(), order.getAppointmentNo());
+        var using = db.booking.inUse(AppointmentPersistence.scope(root), root.getHoldNo()).stream()
+                .collect(Collectors.groupingBy(BeautyBooking.InUse::itemNo));
         var latest = all.stream().filter(task -> UNSETTLED.contains(task.getStatus()))
-                .map(task -> db.json.readValue(task.getExecutionSnapshot(),
-                        WorkOrderCoordinator.TaskExecutionSnapshot.class).assignments())
-                .filter(Objects::nonNull).flatMap(List::stream).map(AppointmentAssignmentVO::endAt)
-                .filter(Objects::nonNull).map(OffsetDateTime::toInstant)
+                .flatMap(task -> using.containsKey(task.getAppointmentItemNo())
+                        ? using.get(task.getAppointmentItemNo()).stream().map(BeautyBooking.InUse::expectedEndAt)
+                        : arrangedEnds(task))
                 .reduce(at, (left, right) -> right.isAfter(left) ? right : left);
         return Instant.ofEpochSecond(Math.ceilDiv(latest.getEpochSecond(), 300L) * 300);
+    }
+
+    private Stream<Instant> arrangedEnds(BtyServiceTask task) {
+        var assignments = db.json.readValue(task.getExecutionSnapshot(),
+                WorkOrderCoordinator.TaskExecutionSnapshot.class).assignments();
+        return assignments == null ? Stream.of() : assignments.stream().map(AppointmentAssignmentVO::endAt)
+                .filter(Objects::nonNull).map(OffsetDateTime::toInstant);
     }
 
     private static String mergePlans(String current, String added) {

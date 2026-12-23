@@ -1,7 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyTenant;
-import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.entity.RsvScheduleRule;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
@@ -52,8 +51,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     /** 「今后一直」的上界，还在数据库日期时间的范围内。 */
     private static final Instant FOREVER = Instant.parse("9999-01-01T00:00:00Z");
     /** 同一笔有几个原因时取排在后面的。 */
-    private static final List<String> CAUSES = List.of(AffectedAppointmentVO.STAFF_LEAVE,
-            AffectedAppointmentVO.STORE_CLOSED, AffectedAppointmentVO.STAFF_LEFT);
+    private static final List<String> CAUSES = List.of(AffectedAppointmentVO.OVERRUN,
+            AffectedAppointmentVO.STAFF_LEAVE, AffectedAppointmentVO.STORE_CLOSED, AffectedAppointmentVO.STAFF_LEFT);
     /** 同一笔预约碰到几段时留哪一条：先比原因，再要有技师的那一条。 */
     private static final Comparator<AffectedAppointmentVO> WEIGHT = Comparator
             .comparingInt((AffectedAppointmentVO value) -> value.cause() == null ? -1 : CAUSES.indexOf(value.cause()))
@@ -65,20 +64,22 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     private final BookingMappers.ScheduleRuleMapper rules;
     private final BookingMappers.ResourceMapper resources;
     private final BookingMappers.UnitMapper units;
+    private final OverrunReader overruns;
     private final RsvPlatformJoin platform;
     private final StorePrices market;
     private final Clock clock;
 
     public ScheduleExceptionServiceImpl(AppointmentPersistence db, AppointmentAccess access,
             StoreResourceService schedules, BookingMappers.ScheduleRuleMapper rules,
-            BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units, RsvPlatformJoin platform,
-            StorePrices market, Clock clock) {
+            BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units,
+            OverrunReader overruns, RsvPlatformJoin platform, StorePrices market, Clock clock) {
         this.db = db;
         this.access = access;
         this.schedules = schedules;
         this.rules = rules;
         this.resources = resources;
         this.units = units;
+        this.overruns = overruns;
         this.platform = platform;
         this.market = market;
         this.clock = clock;
@@ -142,7 +143,10 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         access.merchant(entity, store, actor, false);
         Instant now = clock.instant();
         if (query.startDate() == null && query.personnelNo() == null) {
-            return touched(entity, store, now, pending(entity, store, now));
+            var found = touched(entity, store, now, pending(entity, store, now));
+            overruns.overlapped(entity, store, now).forEach(row -> found.merge(row.appointmentNo(),
+                    view(row, AffectedAppointmentVO.OVERRUN), BinaryOperator.maxBy(WEIGHT)));
+            return sorted(found);
         }
         String resourceNo = null;
         if (query.personnelNo() != null) {
@@ -151,10 +155,10 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
             if (staff.isEmpty()) return List.of(); // 没排过班，也就没有预约
             resourceNo = staff.get().getResourceNo();
         }
-        return touched(entity, store, now, query.startDate() == null
+        return sorted(touched(entity, store, now, query.startDate() == null
                 ? List.of(new Block(resourceNo, now, FOREVER, null))
                 : blocks(rule(market.timeZone(entity), resourceNo, query.startDate(), query.endDate(), query.start(),
-                        query.end()), now, null));
+                        query.end()), now, null)));
     }
 
     /** 现在就不可约的各段：请假、停约，以及技师已停用或不在本店任职的时候。 */
@@ -184,7 +188,7 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     }
 
     /** 还没用掉的占用碰到任何一段的预约。停约要看全店，其余只看那几位技师，分两次查。 */
-    private List<AffectedAppointmentVO> touched(String entity, String store, Instant now, List<Block> blocks) {
+    private Map<String, AffectedAppointmentVO> touched(String entity, String store, Instant now, List<Block> blocks) {
         var found = new HashMap<String, AffectedAppointmentVO>();
         blocks.stream().collect(Collectors.partitioningBy(block -> block.resourceNo() == null)).forEach(
                 (whole, group) -> {
@@ -195,6 +199,10 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
                                         BinaryOperator.maxBy(WEIGHT)));
                     }
                 });
+        return found;
+    }
+
+    private static List<AffectedAppointmentVO> sorted(Map<String, AffectedAppointmentVO> found) {
         return found.values().stream().sorted(Comparator.comparing(AffectedAppointmentVO::startAt)
                 .thenComparing(AffectedAppointmentVO::appointmentNo)).limit(LIMIT).toList();
     }
@@ -237,12 +245,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
                 .in(RsvScheduleRule::getRuleType, RsvScheduleRule.LEAVE, RsvScheduleRule.CLOSED)));
     }
 
-    /** 本店约得到的资源：主体的技师，加上本店的房间、座位、设备；停用的也算，它们身上可能还有预约。 */
     private List<RsvResource> resources(String entity, String store) {
-        return db.read(() -> resources.selectList(Wrappers.<RsvResource>lambdaQuery()
-                .eq(RsvResource::getTenantNo, BeautyTenant.NO).eq(RsvResource::getEntityNo, entity)
-                .and(any -> any.eq(RsvResource::getStoreNo, store).or()
-                        .eq(RsvResource::getResourceType, BeautyBooking.Type.STAFF.name()))));
+        return db.read(() -> resources.selectAllOfStore(BeautyTenant.NO, entity, store));
     }
 
     /** 请假的资源号 → 人员号。 */

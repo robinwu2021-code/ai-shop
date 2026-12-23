@@ -6,7 +6,9 @@ import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import java.util.List;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
+import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
+import ai.neargo.shop.beauty.dto.UpdateServiceTaskExtensionReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 
 /**
@@ -43,6 +45,16 @@ public interface ServiceTaskWorkflowService {
     /** 提前结束服务中或暂停的任务：记做了多少，其余作废。技师本人，或能管预约的人。 */
     WorkOrderDetailVO stopTask(String entity, String store, String actor, String workOrder, String task,
             StopServiceTaskReq request, String requestKey);
+
+    /** 延长之前看：预计几点做完、下一位几点。任务须在服务中或暂停。权限同 {@link #updateExtension}。 */
+    ServiceTaskExtensionVO getExtension(String entity, String store, String actor, String workOrder, String task);
+
+    /**
+     * 改服务中或暂停的任务的预计结束，延长的时段别人约不到。压到别人约好的，没带 {@code allowOverlap} 就 409
+     * {@code NEXT_BOOKING_OVERLAP}，带了也不改别人的预约。技师本人，或能管预约的人。
+     */
+    WorkOrderDetailVO updateExtension(String entity, String store, String actor, String workOrder, String task,
+            UpdateServiceTaskExtensionReq request, String requestKey);
 
     WorkOrderDetailVO closeWorkOrder(String entity, String store, String actor, String workOrder,
             CloseWorkOrderReq request, String requestKey);

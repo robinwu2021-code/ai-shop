@@ -894,8 +894,8 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
             String first = taskAt(1);
             String second = taskAt(2);
 
-            // 两段之间的空档：不在任何一段里，整笔回滚
-            conflict(() -> startAt(context, opened.workOrderNo(), first, 24), "ACTUAL_OUTSIDE_BOOKING");
+            // 早于预约开始：整笔回滚
+            conflict(() -> startAt(context, opened.workOrderNo(), first, -10), "ACTUAL_OUTSIDE_BOOKING");
             assertThat(taskStatus(first)).isEqualTo("PENDING");
             assertThat(holdStatus()).isEqualTo("CONFIRMED");
 
