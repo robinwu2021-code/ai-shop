@@ -361,6 +361,25 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         assertThat(result.path("refund").path("storeOrderNo").asString()).isEqualTo(storeOrder);
     }
 
+    /** 取过的再拿同一个码来，不能再取一次 */
+    void takenOnlyOnce(String batch, String storeOrder, String code) throws Exception {
+        var again = host.request("POST", "/biz/x/food/batch/verify-pickup", Map.of("batchNo", batch,
+                "expectedVersion", sql.queryForObject("SELECT version FROM ord_store_order WHERE store_order_no=?",
+                        Long.class, storeOrder), "verifyCode", code), staff, host.key());
+        assertThat(again.path("code").asInt()).as(again.toString()).isNotZero();
+        assertThat(storeOrderStatus(storeOrder)).isEqualTo("COMPLETED");
+    }
+
+    /** 这张单只入过一笔收款；同一笔再送来不会重复入帐 */
+    void collectedOnce(String storeOrder, long amount) {
+        String rows = "SELECT pay_order_no FROM ord_payment WHERE store_order_no=? AND purpose='PAY' AND deleted=0";
+        var paid = sql.queryForList(rows + " AND amount_minor=?", String.class, storeOrder, amount);
+        assertThat(paid).hasSize(1);
+        assertThat(settlements.attachCollection(new PaidCollection(
+                paid.getFirst(), STORE, storeOrder, "TWD", amount, "LINEPAY"))).as("同一笔不再入帐").isFalse();
+        assertThat(sql.queryForList(rows, String.class, storeOrder)).isEqualTo(paid);
+    }
+
     /** 店员当面收了一笔 */
     void collect(String storeOrder, long amount) {
         String payment = "PO" + host.key().replace("-", "").substring(0, 16);

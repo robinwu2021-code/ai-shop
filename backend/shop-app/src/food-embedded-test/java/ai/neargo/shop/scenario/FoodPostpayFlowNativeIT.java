@@ -605,6 +605,8 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 "verifyCode", code), staff, host.key());
         assertThat(picked.path("batchNo").asString()).isEqualTo(batch);
         assertThat(storeOrderStatus(storeOrder)).isEqualTo("COMPLETED");
+        takenOnlyOnce(batch, storeOrder, code);
+        collectedOnce(storeOrder, placed.path("amountMinor").asLong());
     }
 
     /** 后付外带的开关默认关：没有零售能收的款之前，店员下不了这种单 */

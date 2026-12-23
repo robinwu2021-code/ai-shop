@@ -102,6 +102,14 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
                 .path("pickupPayment");
         assertThat(payment.path("collected").asBoolean()).as(payment.toString()).isTrue();
         assertThat(payment.path("pickedUp").asBoolean()).isTrue();
+        takenOnlyOnce(batch, storeOrder, String.valueOf(pickup(batch, storeOrder).get("verifyCode")));
+        collectedOnce(bill, due);
+        var again = host.request("POST", "/biz/x/food/batch/settlement/create", Map.of("batchNo", batch, "version",
+                batchVersion(batch)), staff, host.key());
+        assertThat(again.path("data").path("storeOrderNo").asString("")).as("收过的不再建第二张收款单" + again)
+                .isIn("", bill);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE quote_ref=?", Long.class,
+                "BATCH:" + batch)).isOne();
     }
 
     /** 没收款的作废：不能再收，也不再列为待收 */
