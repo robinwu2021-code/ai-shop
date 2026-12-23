@@ -10,6 +10,7 @@ import org.apache.ibatis.annotations.Update;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /** 先吃后付的点菜单（{@code order_kind = DINE_BATCH}）与收它的结帐单。批次号是建点菜单时的幂等键。 */
 @Mapper
@@ -85,6 +86,22 @@ public interface DineBatchMapper extends TradeSqlMapper {
             </script>
             """)
     List<Bill> paidBillsOf(@Param("orderNos") Collection<String> batchOrderNos);
+
+    /**
+     * 这些点菜单的支付单里，已经由这几张结帐单收的（一批只收了一部分也算）
+     *
+     * @param currentRead 锁定读，理由见 {@code PurchaseLimitGuard#requireForCreate}
+     */
+    @Select("""
+            <script>
+            SELECT DISTINCT c.pay_no FROM ord_create_intent c JOIN ord_item i ON i.source_batch_no = c.idem_key
+             WHERE c.pay_no IN <foreach collection="payGroupNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+               AND i.store_order_no IN <foreach collection="billNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+            <if test="currentRead">FOR UPDATE</if>
+            </script>
+            """)
+    Set<String> billedGroups(@Param("payGroupNos") Collection<String> payGroupNos,
+            @Param("billNos") Collection<String> billNos, @Param("currentRead") boolean currentRead);
 
     /** 只改还记着未付的，所以重复处理时只有第一次算数 */
     @Update("UPDATE ord_store_order SET pay_state = #{state}"

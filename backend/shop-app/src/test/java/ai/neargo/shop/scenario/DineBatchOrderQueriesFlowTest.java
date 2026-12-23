@@ -138,6 +138,26 @@ class DineBatchOrderQueriesFlowTest {
     }
 
     @Test
+    @DisplayName("★★★ 限购：同一道菜在点菜单和结帐单上只算一次，三条查询结果一致；没记着买家的算点菜单")
+    void purchaseLimitCountsEachDishOnce() throws Exception {
+        var me = buyer("13107230003");
+        String billed = batch(me.no(), "PAID", 2);
+        bill(me.no(), "PAID", billed);
+        assertBought(me.no(), 2);
+
+        bill(null, "PAID", batch(me.no(), "PAID", 3));
+        assertBought(me.no(), 5);
+
+        batch(me.no(), "UNPAID", 1);
+        order(me.no(), "WAIT_FULFILL", "EXPRESS");
+        assertBought(me.no(), 7);
+
+        String refunded = bill(me.no(), "REFUNDED", batch(me.no(), "PAID", 4));
+        jdbc.update("UPDATE ord_store_order SET status='REFUNDED' WHERE store_order_no=?", refunded);
+        assertBought(me.no(), 7);
+    }
+
+    @Test
     @DisplayName("★★★ 在途：没付的点菜单挡注销，付清、作废的不挡；普通单照挡")
     void onlyUnconcludedBatchesAreOpen() {
         String user = "U" + run;
