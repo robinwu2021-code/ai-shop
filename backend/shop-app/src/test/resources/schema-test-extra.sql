@@ -405,6 +405,49 @@ CREATE TABLE IF NOT EXISTS ord_terminal_refund
     CONSTRAINT uk_otr_idem UNIQUE (tenant_no,store_no,idem_key),
     CONSTRAINT uk_otr_refund UNIQUE (tenant_no,refund_no)
 );
+CREATE TABLE IF NOT EXISTS ord_fulfillment
+(
+    id bigint NOT NULL AUTO_INCREMENT,
+    tenant_no varchar(32) DEFAULT NULL,
+    fulfillment_no varchar(32) DEFAULT NULL,
+    entity_no varchar(32) DEFAULT NULL,
+    store_no varchar(32) DEFAULT NULL,
+    pay_group_no varchar(32) DEFAULT NULL,
+    store_order_no varchar(32) DEFAULT NULL,
+    source_system varchar(32) DEFAULT NULL,
+    source_type varchar(32) DEFAULT NULL,
+    source_no varchar(32) DEFAULT NULL,
+    source_version bigint DEFAULT NULL,
+    actor_no varchar(64) DEFAULT NULL,
+    verify_code_hash char(64) DEFAULT NULL,
+    status varchar(10) DEFAULT NULL,
+    inventory_receipt_json longtext NULL,
+    error_code varchar(32) DEFAULT NULL,
+    fulfillment_kind varchar(32) DEFAULT NULL,
+    command_snapshot TEXT NULL,
+    external_fulfillment_ref varchar(128) DEFAULT NULL,
+    stage varchar(24) DEFAULT NULL,
+    rider_ref varchar(256) DEFAULT NULL,
+    express_company varchar(32) DEFAULT NULL,
+    express_no varchar(32) DEFAULT NULL,
+    pickup_no varchar(32) DEFAULT NULL,
+    pickup_name varchar(128) DEFAULT NULL,
+    pickup_address varchar(255) DEFAULT NULL,
+    pickup_time_slot varchar(32) DEFAULT NULL,
+    arrived_at datetime(3) DEFAULT NULL,
+    verify_type varchar(16) DEFAULT NULL,
+    verified_by varchar(32) DEFAULT NULL,
+    delivered_at datetime(3) DEFAULT NULL,
+    deleted tinyint NOT NULL DEFAULT 0,
+    evidence_json TEXT NULL,
+    version bigint NOT NULL DEFAULT 0,
+    created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    created_by varchar(64) DEFAULT NULL,
+    updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_by varchar(64) DEFAULT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ord_fulfillment_industry_fulfillment_no UNIQUE (fulfillment_no)
+);
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS visit_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS payable_sealed_at bigint DEFAULT NULL;
 ALTER TABLE ord_pay_group ADD COLUMN IF NOT EXISTS replaces_pay_group_no varchar(32) DEFAULT NULL;

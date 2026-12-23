@@ -417,10 +417,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         LegacyOrderStateCompatibility.assertMerchantSubOrderTransit(sub.getStatus(), OrdSubOrder.FULFILLING);
         String old = sub.getExpressNo();
         if (!shipped) {
-            statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo,
-                    "商家发货：" + no, OrderContext.authorizedOnly());
-            if (orderPrintFacts != null && OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment()))
-                orderPrintFacts.recordDeliveryHandover(sub.getPayGroupNo(), sub.getStoreOrderNo(), no);
+            handOver(sub, no, "商家发货：" + no, operatorNo);
         }
         sub.setExpressNo(no);
         sub.setExpressCompany(expressCompany);
@@ -431,6 +428,51 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         notifyShipping(sub);
         publishShipped(sub, no, expressCompany);
         return toVO(sub);
+    }
+
+    /** 货离店：订单转履约中；自送的同时出配送交接单（{@code deliveryNo} 为空时单上印订单号）。 */
+    private void handOver(OrdSubOrder sub, String deliveryNo, String label, String operatorNo) {
+        statusWriter.order(sub, OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, operatorNo, label,
+                OrderContext.authorizedOnly());
+        if (orderPrintFacts != null && OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment())) {
+            orderPrintFacts.recordDeliveryHandover(sub.getPayGroupNo(), sub.getStoreOrderNo(), deliveryNo);
+        }
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED,
+            propagation = Propagation.MANDATORY)
+    public void lockForDelivery(String merchantNo, String storeNo, String subOrderNo) {
+        lockDeliverable(merchantNo, storeNo, subOrderNo);
+    }
+
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, isolation = Isolation.READ_COMMITTED)
+    public void startDelivery(String merchantNo, String storeNo, String subOrderNo, String operatorNo) {
+        OrdSubOrder sub = lockDeliverable(merchantNo, storeNo, subOrderNo);
+        if (OrdSubOrder.FULFILLING.equals(sub.getStatus())) {
+            return;
+        }
+        handOver(sub, null, "商家开始配送", operatorNo);
+        notifyShipping(sub);
+        publishShipped(sub, null, null);
+    }
+
+    private OrdSubOrder lockDeliverable(String merchantNo, String storeNo, String subOrderNo) {
+        OrdSubOrder sub = DataScopeContext.executeWithoutScope(() -> shippingLocks.lockOrder(subOrderNo));
+        if (sub == null || !new OrderActor(merchantNo, storeNo).owns(sub)) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        boolean waiting = OrdSubOrder.WAIT_FULFILL.equals(sub.getStatus())
+                || OrdSubOrder.FULFILLING.equals(sub.getStatus());
+        if (!waiting || !OrdSubOrder.MERCHANT_DELIVERY.equals(sub.getFulfillment())) {
+            throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+        }
+        requireGenericFulfillment(sub);
+        if (hasOpenAfterSale(subOrderNo)) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        return sub;
     }
 
     @Override
