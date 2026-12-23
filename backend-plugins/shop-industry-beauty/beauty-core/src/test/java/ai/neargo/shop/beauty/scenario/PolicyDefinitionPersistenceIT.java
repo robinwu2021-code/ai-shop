@@ -40,6 +40,7 @@ class PolicyDefinitionPersistenceIT {
     @AfterEach
     void clearScope() {
         DataScopeContext.clear();
+        fixture.dropDatabases();
     }
 
     private Class<?> required(String name) {
