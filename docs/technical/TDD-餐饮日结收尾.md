@@ -1,6 +1,6 @@
 # TDD-餐饮日结收尾（D1 / T18）
 
-状态：§2 已做完（见 §7）；§3 的规则与契约待答复，还没写 · 创建：2026-12-23
+状态：**规则与契约已定（2026-12-23），已写完**，验证见 §7 · 创建：2026-12-23
 档位：1（新接口地址、返回字段、错误码、行业库建表）· 依据：餐饮任务清单 D1、功能清单 J7
 没有动交易库结构，没有改零售代码。
 
@@ -26,54 +26,78 @@
 
 营业日起止按门店策略的时区与切日时间算，存 UTC，不看 JVM，这条现在是对的；补一条换 JVM 时区的测试。
 
-## 2 不等答复先做的
+## 2 已做的基础部分
 
 - **表归行业库**：`fnb_business_day`、`fnb_close_run`、`fnb_close_balance`、`fnb_close_exception`、`fnb_close_adjustment` 改走行业库。
-  依据是「行业逻辑放行业库」；表清单 12-22 写的「放哪边另外定」由此定下，有异议请说。
+  依据是「行业逻辑放行业库」，已同意（12-23）。
   新的行业库、交易库都没有建过这 5 张；旧的部署稿（`v2-166-release/03`、`industry-release/02`）按旧结构建过副本，那是另外的库，不沿用。
 - **什么算没处理**（会拦住）：没结的桌、正在收款没结果、没付也没取消的先付单、没定案的退菜、退款没退成或没结果、
   点单异常 `OPEN` 与 `CHECKING`、没落定的送单。退菜与点单异常按它所属的单的营业日算，早于这天的也拦，不会漏到没人管。
 - **关闭**：这天出现过的币种都签完就写 `CLOSED`。关闭后再预览、再签，都回原来那份，不产生新版本。
 - **重复提交**：同一份再签、换一把防重键再签，回的内容逐字相同（以前签核时间第一次带微秒、之后只到毫秒，不一样）。
-- **未收先挡着**：规则 1 没答复前，有未收的单就不让签。没有静默放行，也没有自行定规则。
 - **金额**：只认门店订单。每张单收了多少、退了多少，向零售读（`IndustryStoreOrderPort.list`）；
   一张结账单跨两个营业日时，按各批应收分摊，合计不变。净收 = 实收 − 退款。
 
-## 3 要答复的
+## 3 定下的规则与契约（2026-12-23）
 
-### 规则（请转用户）
+### 规则
 
-1. **放台后没收的桌、没收的后付外带**。建议：列为「未收」，写明每张单和金额，由签日结的人勾选确认后可以关账。
-   钱仍然欠着，不算坏账；之后收到了，算收到那天零售的实收；没收也没作废的，每天日结都会再列一次，只提示、不拦。
-   还在用餐（没放台）的桌不算，照样拦。
-2. **预览和签核能不能是同一个人**。现在必须两个人。建议：可以同一个人，和零售日结一样；店里要两个人把关的，用财务权限区分。
-3. **什么时候能关**。现在要过了切日时间（例如凌晨 4 点）才能签。建议：保持不变。
-   提前关的话，之后来的单要被拒绝，会牵动下单。代价是店长要第二天早上关前一天的账。
-4. **关账之后才退的款**。建议：已关闭的那天不改，退款算在零售退款当天；要在餐饮这边留记录时用现有的「更正」。
+1. **放台后没收的桌、没收的后付外带**列为「未收」，写明每张单和金额，签的人确认后可以关账。钱仍欠着，不算坏账。
+   还在用餐（没放台）的桌照样拦。只有**当天**的未收要确认；更早留下的每天再列，只提示。
+   确认时的每张单和金额存在签核快照里，谁签的就是谁确认的。
+2. **预览和签核可以是同一个人**，两步各记一次人和时间（`previewedBy`、`signedBy`），同一个人也都记。
+3. **过了切日时间才能关**，不变。
+4. **关账后才退的款**不改已关的那天，算在零售退款当天；要在餐饮留记录用「更正」（`close/adjust`）。
 
-### 契约（请主会话确认）
+结转仍要两个人（提的人不能自己批），这次没动，见 §8。
 
-**接口**：全部改成 POST、固定路径、编号放 body。旧地址没有任何一端调用（查过三端与 Pocket），直接删，不留两套。前缀 `/biz/x/food/business-day/`。
+### 关账之后才收到的钱
+
+已关的那天读的是签好的快照，不再变。收到后，在下一次日结里另列 `lateCollected`，合计是 `money.lateCollectedMinor`，
+**不并进 `collectedMinor`**：它属于前几天的单。所以：
+
+- 各天的 `collectedMinor` 相加，不含补收；各天的 `lateCollectedMinor` 相加就是补收总额，每张单只列一次。
+- 与零售当天实收对账：餐饮当天实收 + 补收 = 零售按收款日算的实收（口径差别见 §4）。
+- 一桌坐过切日、走了才收的：后一天那几批已经算在后一天的实收里，补收只算前一天的部分。
+- 「上次日结」指同一币种最近签过的那天，从它的快照里找未收的单。中间有天没签、或日子没按顺序签，都不会漏，也不会列两次。
+
+### 接口
+
+全部 POST、固定路径、编号放 body。旧地址已删。前缀 `/biz/x/food/business-day/`。
 
 | 旧 | 新 | 权限 |
 |---|---|---|
 | `POST business-days/{date}:open` | `open` | 财务 |
 | `GET reports/business-day` | `report/get` | 看订单 |
 | `POST closes:preview` | `close/preview`（没开营业日的顺手开） | 财务 |
-| `POST closes:sign` | `close/sign`，加 `acceptUncollected` | 财务 |
+| `POST closes:sign` | `close/confirm` | 财务 |
 | `GET closes/{closeNo}` | `close/get` | 看订单 |
 | `POST closes:adjust` | `close/adjust` | 财务 |
-| `GET closes/{closeNo}/exceptions` | `close/exception/list` | 看订单 |
-| `POST …:propose-carry`、`…:approve-carry` | `close/exception/propose-carry`、`close/exception/approve-carry` | 财务 |
+| `GET closes/{closeNo}/exceptions` | `exception/list` | 看订单 |
+| `POST …:propose-carry` | `carry/create` | 财务 |
+| `POST …:approve-carry` | `carry/approve` | 财务 |
 
-**错误码**（现在都是 10409）：营业日还没结束、还有没处理的、有未收没确认、预览之后数据变了要重新预览。
+与原提案差 4 个名字：`sign`、`propose-carry`、`approve-carry` 不在仓库的动作词表里，`close/exception/list` 超过 5 段，按现行 URL 规则改成上面的。
 
-**库表**：行业库新增上面 5 张，建表稿 `deploy/ume/food-tables/10-n_industry-day-close.sql`，附回退，不执行。
+### 错误码
+
+| 码 | 什么时候 | `data` |
+|---|---|---|
+| 80120 `FOOD_DAY_NOT_ENDED` | 没过切日时间 | `endsAt`（UTC） |
+| 80121 `FOOD_DAY_UNRESOLVED` | 还有没处理的 | `issues`，字段同 §5 |
+| 80122 `FOOD_DAY_UNCOLLECTED` | 当天有未收，没传 `acceptUncollected=true` | `uncollected`，只列当天的 |
+| 80123 `FOOD_DAY_CHANGED` | 预览之后数据变了 | 无，重新预览 |
+
+按这个顺序查：没到时间 → 数据变了 → 没处理的 → 未收。餐饮独立部署时码照样带回，`data` 不带，页面用预览里的清单。
+
+### 库表
+
+行业库新增 §2 的 5 张，列没有再改。建表稿 `deploy/ume/food-tables/10-n_industry-day-close.sql`，附回退，**没有执行**。
 
 ## 4 与零售对账
 
 餐饮的实收、退款逐单取自零售，所以与零售金额汇总（`/biz/order/money-summary`）同源。两边只在这两处不同，不是算错：
-餐饮按下单的营业日算，零售按收款时间的自然日算；零售汇总含商品零售单。
+餐饮按下单的营业日算，零售按收款时间的自然日算（所以关账后才收的另列补收，见 §3）；零售汇总含商品零售单。
 
 **交接给零售**：`IndustryStoreOrderPort.list/get` 的 `paidMinor` 不含顾客线上付的钱（`OfflinePaymentMapper.collected` 不算 `source=ONLINE`），
 状态却是 `PAID`，与接口注释「收进来的合计」不符，也与金额汇总不同。日结先按「已付清、已全退的至少收足应付」取数，零售改好后结果不变。
@@ -102,42 +126,44 @@
 | `CARRIED` | 前几天结转来的，原来那件还没办完 | `SYNC` | `ORDER` | 结转的编号 |
 | `RELEASED_UNPAID` | 放了台没收 | `AR`，在 `uncollected` | `TABLE` | 帐单号 |
 | `PICKUP_UNPAID` | 后付外带没收 | `AR`，在 `uncollected` | `ORDER` | 批次号 |
+| `LATE_COLLECTED` | 上次日结列为未收，后来收到了 | `AR`，在 `lateCollected` | 同原来那条 | 同原来那条 |
 
 只有 `SYNC` 能结转到下一天，要两个人；其余必须处理完。金额说不出时不返回 `amountMinor`，那张单不算进合计。
 
 ## 6 Pocket 日结页要用的
 
-现在能调的是旧地址；§3 契约答复后换成右边的新地址，**页面按新地址做**。请求头：`Idempotency-Key`（写操作必带）、`X-Store-No`。
+前缀 `/biz/x/food/business-day/`，全部 POST。请求头：`X-Store-No`；写操作另带 `Idempotency-Key`。
 
-| 步骤 | 现在 | 答复后 | 请求 | 返回 |
-|---|---|---|---|---|
-| 看当天 | `GET /biz/x/food/reports/business-day` | `POST …/business-day/report/get` | `businessDate`、`currency` | 报表 |
-| 开营业日 | `POST /biz/x/food/business-days/{date}:open` | `POST …/business-day/open` | `businessDate` | `dayNo`、`startsAt`、`endsAt`（UTC）、`status`、`version` |
-| 预览 | `POST /biz/x/food/closes:preview` | `POST …/close/preview` | `businessDate`、`currency` | 日结单 |
-| 签核 | `POST /biz/x/food/closes:sign` | `POST …/close/sign` | `closeNo`、`snapshotHash`（照预览回传） | 日结单 |
-| 再看 | `GET /biz/x/food/closes/{closeNo}` | `POST …/close/get` | `closeNo` | 日结单 |
-| 可结转的事项 | `GET /biz/x/food/closes/{closeNo}/exceptions` | `POST …/close/exception/list` | `closeNo` | `exceptionNo`、`kind`、`sourceRef`、`status`、`version` 等 |
+| 步骤 | 路径 | 请求 | 返回 |
+|---|---|---|---|
+| 看当天 | `report/get` | `businessDate`、`currency` | 报表 |
+| 开营业日（可不调，预览会顺手开） | `open` | `businessDate` | `dayNo`、`startsAt`、`endsAt`（UTC）、`status`、`version` |
+| 预览 | `close/preview` | `businessDate`、`currency` | 日结单 |
+| 签核 | `close/confirm` | `closeNo`、`snapshotHash`（照预览回传）、`acceptUncollected`（有当天未收时传 `true`） | 日结单 |
+| 再看 | `close/get` | `closeNo` | 日结单 |
+| 可结转的事项 | `exception/list` | `closeNo` | `exceptionNo`、`kind`、`sourceRef`、`status`、`version` 等 |
+| 提结转 | `carry/create` | `closeNo`、`exceptionNo`、`version`、`ownerNo`、`nextDayNo`、`reason` | 那件事项 |
+| 批结转 | `carry/approve` | `closeNo`、`exceptionNo`、`version` | 那件事项 |
+| 更正 | `close/adjust` | `originalCloseNo`、`currentDayNo`、`coreReference`、`reason`、`approvalRef` | `operationNo`、`status` |
 
-- **日结单**：`closeNo`、`dayNo`、`currency`、`revision`、`status`（`REVIEW` 待签、`SIGNED` 已签）、`snapshotHash`、`signedBy`、`signedAt`、`report`。
-- **报表**里页面要用的：`issues`、`uncollected`（§5），`money`，`currencies` 这天出现过的币种，`batchCount`、`returnCount`。
-- **`money`**（最小货币单位）：`collectedMinor` 实收、`refundedMinor` 退款、`netMinor` 净收、`uncollectedMinor` 未收（只算这天的）、`writtenOffMinor` 坏账。
+- **日结单**：`closeNo`、`dayNo`、`currency`、`revision`、`status`（`REVIEW` 待签、`SIGNED` 已签）、`snapshotHash`、`previewedBy`、`signedBy`、`signedAt`、`report`。
+- **报表**里页面要用的：`issues`、`uncollected`、`lateCollected`（§5），`money`，`currencies` 这天出现过的币种，`batchCount`、`returnCount`。
+- **`money`**（最小货币单位）：`collectedMinor` 实收、`refundedMinor` 退款、`netMinor` 净收、`uncollectedMinor` 未收（只算这天的）、`writtenOffMinor` 坏账、`lateCollectedMinor` 补收前几天的（不含在实收里）。
+- **未收**：`uncollected` 里 `businessDate` 等于这天的要店员勾选确认；更早的只提示，不用勾。
 - **营业日状态**：`OPEN` 没关、`CLOSING` 还有币种没签、`CLOSED` 已关。
-- **错误码**：现在 10400 参数不对；10403 门店不对，或预览的人自己签；10404 没开营业日；10409 其余都是它
-  （没到切日、还有没处理的、有未收、预览后数据变了）。拆成四个的方案在 §3，答复后补编号。页面先看预览的 `issues` 与 `uncollected`，不要靠 10409 猜原因。
+- **错误码**：80120–80123 见 §3。其余：10400 参数不对；10403 门店不对；10404 编号不存在；10409 有人同时在操作，或结转、更正的条件不符。
 
 ## 7 做到哪、怎么验的
 
-**做完的**：§2 全部。**没做的**：§3 的四条规则与契约，等答复；所以地址还是旧的，错误码还是 10409，有未收的单时当天关不了。
+@@V@@
 
-| 验什么 | 测试 | 结果 |
+## 8 会不会有事项在功能没开时冒出来拦住关账
+
+| 事项 | 功能没开时 | 一个人的店 |
 |---|---|---|
-| 每种拦截、关闭与重复提交、多币种、换 JVM 时区、各种金额 | `BusinessCloseEvidenceTest`（25 条，H2 与 MySQL 9.7 各一遍） | 通过 |
-| 先付从开台走到关账，含线上付、部分退款，收退与零售汇总相等 | `FoodPrepayFlowNativeIT#prepaidDayClosesAndAgreesWithRetail` | 单库通过；**三库分开现在是红的**，见下 |
-| 先吃后付从开台走到关账，含坏账作废，收退与零售汇总相等，零售报表成交仍是 0 | `FoodPostpayFlowNativeIT#postpaidDayClosesAndAgreesWithRetail`，单库与三库分开各一遍 | 通过 |
-| 开关 `business-close` 打开时启动校验 | 上面两条整链都是开着启动的 | 通过 |
-| 建表稿 10：建、重复执行会停、回退、重建 | 本机临时 MySQL 9.7 | 通过 |
+| `OPERATION_CASE` 异常登记 | 开关 `operation-cases` 关着就不查，不会出现 | 没影响 |
+| `SERVICE_FORM` 宴席 | 开关 `service-forms` 关着就不查，不会出现 | 没影响 |
+| `HANDOVER` 服务交接 | **没有开关管**，表是共用的 `ind_assignment` | 自己发起不了（接收人不能是自己）；要有第二个员工才会出现，发起人可以取消 |
 
-三库分开时先付那条卡在顾客线上付款确认不了，是零售待改（[换行业库 TDD](TDD-餐饮点餐表换行业库.md) §9 第 1 件），还没走到日结；
-测试绕开那处缺口时通过过一次。三库的必启任务检查也因 §9 第 2 件是红的，与日结无关。经营报表读营业日（§9 第 6 件）三库下已通过。
-
-没验证：没在 166 与 .61 上执行建表稿、没部署；外卖平台代收的单没走过整链；Pocket 页面还没有。
+所以一个人的店不会被这三种卡住。剩下能结转的是送单没落定（`ORDER_PENDING`），一个人结转不了，要等那张单有结果。
+结转的双人规则没有改。

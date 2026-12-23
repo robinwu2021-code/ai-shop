@@ -556,12 +556,9 @@ final class FoodComplexDishNativeScenario {
     private JsonNode report(String date, String currency) throws Exception {
         var result =
                 f.ok(
-                        "GET",
-                        "/biz/x/food/reports/business-day?businessDate="
-                                + date
-                                + "&currency="
-                                + currency,
-                        null,
+                        "POST",
+                        "/biz/x/food/business-day/report/get",
+                        Map.of("businessDate", date, "currency", currency),
                         token);
         assertThat(result.path("currency").asString()).isEqualTo(currency);
         assertThat(result.path("effectiveReceivableMinor").isIntegralNumber()).isTrue();

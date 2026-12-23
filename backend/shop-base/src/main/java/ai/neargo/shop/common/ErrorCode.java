@@ -1623,6 +1623,14 @@ public enum ErrorCode {
     FOOD_TABLE_CODE_INVALID(80113, "err.food.table_code_invalid"),
     /** 一张退菜单里的几道菜不在同一张结帐单上（同批菜拆到两桌，各自结帐或一桌还没结）：要按桌分开退 */
     FOOD_RETURN_DIFFERENT_BILLS(80114, "err.food.return_different_bills"),
+    /** 餐饮日结：还没过切日时间，不能签。不复用 CONFLICT：等到点再来，不是重试 */
+    FOOD_DAY_NOT_ENDED(80120, "err.food.day_not_ended"),
+    /** 餐饮日结：还有没处理完的事，data.issues 逐条说明哪一单、为什么、去哪处理 */
+    FOOD_DAY_UNRESOLVED(80121, "err.food.day_unresolved"),
+    /** 餐饮日结：这天有没收的单，签的人还没确认，data.uncollected 逐条列出 */
+    FOOD_DAY_UNCOLLECTED(80122, "err.food.day_uncollected"),
+    /** 餐饮日结：预览之后数据变了，重新预览再签 */
+    FOOD_DAY_CHANGED(80123, "err.food.day_changed"),
     /** 送厨被拒：这几道菜（或它们用的原料）库存不够。不复用 STOCK_SHORT_ITEMS：那个带的是内部物料号 */
     FOOD_DISH_STOCK_SHORT(80130, "err.food.dish_stock_short"),
     /** 送厨被拒：这几道菜（或加料）没分配出品站。不复用 CONFLICT：下一步是去分站，不是重试 */

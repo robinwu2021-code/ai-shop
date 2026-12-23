@@ -265,6 +265,42 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(retailTraded(batch)).isZero();
     }
 
+    /** 走了没收钱的桌：确认了才能关；隔天收到，那天的不变，隔天单独列补收，与零售当天收的相等 */
+    @Test
+    void unpaidTableIsConfirmedAtCloseAndCollectedOnALaterDay() throws Exception {
+        var left = seat();
+        String batch = staffPlace(Map.of("checkNo", left.check()), Map.of("buyerNo", left.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        cookFirstLine(batch);
+        finishKitchen(batch);
+        host.post("/biz/x/food/business-operations/checkCollaboration/releaseService", Map.of("check", left.check(),
+                "version", checkVersion(left.check()), "reason", "native left"), staff, host.key());
+        var day = LocalDate.now(java.time.ZoneOffset.UTC).minusDays(9);
+        moveToEndedDay(day, List.of(batch), List.of(left.check()));
+        var preview = previewDay(day);
+        assertThat(unresolved(preview, "issues")).isEmpty();
+        var refused = signDay(preview, false);
+        assertThat(refused.path("code").asInt()).as(refused.toString()).isEqualTo(80122);
+        assertThat(refused.path("data").path("uncollected").get(0).path("checkNo").asString()).isEqualTo(left.check());
+        var signed = signDay(preview, true).path("data").path("report");
+        long owed = signed.path("money").path("uncollectedMinor").asLong();
+        assertThat(owed).isEqualTo(2 * dishPrice());
+
+        var before = retailMoney();
+        collect(host.post("/biz/x/food/checks/checkout", Map.of("checkNo", left.check()), staff, host.key())
+                .path("storeOrderNo").asString(), owed);
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", left.check()))
+                .isEqualTo("CLOSED");
+        assertThat(previewDay(day).path("report")).isEqualTo(signed);
+        var later = previewDay(day.plusDays(1));
+        var next = later.path("report");
+        assertThat(unresolved(later, "lateCollected")).as(next.toString()).containsExactly(Map.entry(left.check(), "LATE_COLLECTED"));
+        assertThat(next.path("money").path("lateCollectedMinor").asLong()).isEqualTo(owed);
+        assertThat(next.path("money").path("collectedMinor").asLong()).isZero();
+        assertThat(retailMoney().since(before)).isEqualTo(new Retail(owed, 0));
+    }
+
     /** 整批移到另一桌：只在目标桌结帐，原桌没有欠款、可以关掉 */
     @Test
     void movedBatchIsPaidOnlyAtItsNewTable() throws Exception {

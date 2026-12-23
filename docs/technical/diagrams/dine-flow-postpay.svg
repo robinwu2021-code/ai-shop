@@ -4,8 +4,7 @@
 <rect width="1032" height="2340" fill="#fff"/>
 <text x="16" y="30" font-size="17" font-weight="600" fill="#1F2933">SF-01 店员开台点菜到收款清台</text>
 <rect x="16" y="46" width="14" height="14" rx="3" fill="#ECFDF5" stroke="#047857"/><text x="36" y="58" font-size="12" fill="#1F2933">代码已在本仓库</text>
-<rect x="144" y="46" width="14" height="14" rx="3" fill="#EFF6FF" stroke="#1D4ED8"/><text x="164" y="58" font-size="12" fill="#1F2933">在开发分支</text>
-<rect x="248" y="46" width="14" height="14" rx="3" fill="#FEF2F2" stroke="#B91C1C"/><text x="268" y="58" font-size="12" fill="#1F2933">断点</text>
+<rect x="144" y="46" width="14" height="14" rx="3" fill="#FEF2F2" stroke="#B91C1C"/><text x="164" y="58" font-size="12" fill="#1F2933">断点</text>
 <rect x="16" y="76" width="250" height="2256" fill="#F8FAFC" stroke="#E2E8F0"/><text x="141.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">服务员</text>
 <rect x="266" y="76" width="250" height="2256" fill="#fff" stroke="#E2E8F0"/><text x="391.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">收银员</text>
 <rect x="516" y="76" width="250" height="2256" fill="#F8FAFC" stroke="#E2E8F0"/><text x="641.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">后厨</text>
@@ -108,7 +107,7 @@
 <rect x="778.0" y="2154" width="226" height="67" rx="6" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.2"/><text x="788.0" y="2172" font-size="11.5" font-weight="600" fill="#B91C1C">第 18 步</text>
 <text x="788.0" y="2191" font-size="12.5" fill="#1F2933">结束桌台占用，桌子变成待清</text>
 <text x="788.0" y="2208" font-size="10.5" fill="#52606D">任务 food-table-recovery</text>
-<rect x="28.0" y="2243" width="226" height="67" rx="6" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.2"/><text x="38.0" y="2261" font-size="11.5" font-weight="600" fill="#1D4ED8">第 19 步</text>
+<rect x="28.0" y="2243" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="2261" font-size="11.5" font-weight="600" fill="#047857">第 19 步</text>
 <text x="38.0" y="2280" font-size="12.5" fill="#1F2933">收拾好桌子，确认清台</text>
 <text x="38.0" y="2297" font-size="10.5" fill="#52606D">POST /biz/x/food/table/clean</text>
 </svg>
