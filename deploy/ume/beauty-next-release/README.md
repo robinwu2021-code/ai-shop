@@ -51,7 +51,7 @@
 | # | 在哪 | 做什么 | 应当看到 |
 |---|---|---|---|
 | 0a | .81 控制台 | **用户**在 .81 本机（不经 .166）执行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` | 指纹是 `SHA256:Xl2DrKAUqqdinpSUZvtM8jlJDJNNvwCB1QxMDLtVsW0`。**不一致就停**，之前连的可能不是 .81 |
-| 0b | .81 | 只读看锁、`release-ref`、`run.sh` 时间；只列环境键名，不打印值 | 没有锁；标签 `f830faff9-beauty`；上次换包后没人动过；没有 `SHOP_TRADE_ONLINE_PRICING` |
+| 0b | .81 | 先问「美业换包与真机验证（前三批）」会话是否已测完；再只读看锁、`release-ref`、`run.sh` 时间；只列环境键名，不打印值 | 对方确认可以停；没有锁；标签 `f830faff9-beauty`；上次换包后没人动过；没有 `SHOP_TRADE_ONLINE_PRICING` |
 | 1 | 本机 | `bash pack.sh <目录>`，传到 `.61:~/backup/beauty-next/`；新包传到 `.81:~/shop-app-v2-<新标签>.jar`，[`swap.sh`](../v2-166-release/beauty81/swap.sh) 传到 .81 | `SHA256SUMS` 里 V12 以 `a0c9f6f5` 开头，V21 以 `2b0a983c` 开头 |
 | 2 | .61 | `bash db.sh check` | 7 行 `ok` |
 | 3 | .61 | `bash db.sh backup` | `n_industry`、`n_trade_full` 都有含数据的表 |
