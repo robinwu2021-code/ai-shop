@@ -504,8 +504,9 @@ public class FoodAutoConfiguration {
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(DirectRefundEventConsumer.class)
     DirectRefundEventConsumer directRefundEventConsumer(ObjectProvider<OrderExceptionService> exceptions,
+            @Qualifier(ModuleDataSources.COMMON_TX_MANAGER) ObjectProvider<PlatformTransactionManager> outboxManager,
             ObjectMapper json) {
-        return new DirectRefundEventConsumer(exceptions, json);
+        return new DirectRefundEventConsumer(exceptions, outboxManager, json);
     }
 
     @Bean

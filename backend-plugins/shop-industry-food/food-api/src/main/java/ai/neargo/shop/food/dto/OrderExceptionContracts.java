@@ -23,6 +23,8 @@ public final class OrderExceptionContracts {
     /** 在订单中心直接退了款，不是退菜发起的：做不做由店员定。 */
     public static final String REFUNDED_ELSEWHERE = "REFUNDED_ELSEWHERE";
 
+    /** 有一笔退款还分不清是不是退菜发起的，系统自己再认；店员看不到。 */
+    public static final String CHECKING = "CHECKING";
     public static final String OPEN = "OPEN";
     public static final String HANDLED = "HANDLED";
 

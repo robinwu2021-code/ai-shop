@@ -467,6 +467,10 @@ class DiningTransactionRecoveryServiceTest extends FoodWriteGuardFixture {
                     + " VALUES('E','A','R1','UNKNOWN','original','2026-10-23 10:00:00')");
             assertThat(support.pending("E", "A")).extracting(StuckVO::sourceNo).containsExactly("OLD", "R1");
             assertThat(support.pending("E", "OTHER")).isEmpty();
+            when(exceptions.undecidedRefunds("E", "A")).thenReturn(List.of(
+                    new OrderExceptionService.CheckingRefund("X1", "SO1", 1200, "CNY", CLOCK.instant())));
+            assertThat(support.pending("E", "A").getLast()).isEqualTo(new StuckVO("ORDER_EXCEPTION", "X1", "CHECKING",
+                    CLOCK.instant(), List.of(), "SO1", 1200L, "CNY"));
 
             when(s.orders.recoverOriginal("E", "A", "OLD")).thenReturn(bound("OLD"));
             assertThat(support.retry("E", "A", "OP", "ORDER_BATCH", "OLD").status()).isEqualTo("BOUND");
