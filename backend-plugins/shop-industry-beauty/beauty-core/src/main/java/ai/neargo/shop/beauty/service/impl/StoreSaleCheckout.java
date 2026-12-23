@@ -914,7 +914,7 @@ public final class StoreSaleCheckout {
         var order = row.getStoreOrderNo() == null ? null : retail.get(row.getStoreOrderNo());
         return new AppointmentPaymentVO(row.getStoreOrderNo(), row.getTradeState(),
                 order == null ? null : order.currency(), order == null ? null : order.totalMinor(),
-                order == null ? row.getTradePaidMinor() : Long.valueOf(order.paidMinor()));
+                order == null ? row.getTradePaidAmount() : Long.valueOf(order.paidMinor()));
     }
 
     private static boolean cancelled(IndustryStoreOrderPort.View view) {

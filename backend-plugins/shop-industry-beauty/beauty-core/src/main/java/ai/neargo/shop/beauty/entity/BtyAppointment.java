@@ -24,12 +24,10 @@ public class BtyAppointment extends BaseEntity {
     public static final String CANCELLED = "CANCELLED";
     /** 爽约。 */
     public static final String NO_SHOW = "NO_SHOW";
-    /** 存在行业库 {@code bty_appointment}（TDD-美业预约收口行业库 §2.1，原交易库 ord_appointment）；预约类型固定 SERVICE（餐饮订位是 TABLE）。共用表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
+    /** 存在行业库 {@code bty_appointment}（TDD-美业预约收口行业库 §2.1，原交易库 ord_appointment），只存美业预约；餐饮订位在 {@code fnb_reservation}。表的 {@code tenant_no} 没有库默认值，平台审计也不填它：在这里带上。 */
     public BtyAppointment() {
         setTenantNo(BeautyTenant.NO);
     }
-    /** 预约类型：美业服务预约（同表的餐饮订位是 TABLE）。 */
-    private String appointmentKind = "SERVICE";
     /** 人数：美业一个预约服务一位顾客（交易库设计的人数列，默认 0 会让人数统计失真；美业-预约功能 Y4）。 */
     private Integer partySize = 1;
     /** 可信经营主体数据域。 */

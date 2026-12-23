@@ -23,7 +23,7 @@ class AppointmentPersistenceIT extends BeautyExecutionFixture {
         appointment("A", "S");
         seed("bty_appointment_item", "appointment_item_no", "I", "appointment_no", "A", "sku_no", "SKU",
                 "definition_version_no", "DV", "qty", 1, "uom", "COUNT", "sequence_no", 0,
-                "requested_personnel_no", "REQUESTED", "execution_snapshot", "{}");
+                "requested_personnel_no", "REQUESTED", "execution_snapshot", "{}", "status", "CONFIRMED");
     }
     /** 预约单的直接写只剩到店（改期、改状态走修订，TDD-美业清理旧库链接与旧代码 AC5）：用它验证范围、版本与前态守卫。 */
     private int change(ApplicationContext context, String store, long version, String expected) {

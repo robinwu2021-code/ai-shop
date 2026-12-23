@@ -23,8 +23,8 @@ class ServiceTaskPersistenceIT extends BeautyExecutionFixture {
     private void binding(long revision) {
         seed("bty_trade_binding", "binding_no", "B" + revision, "submission_no", "SUB", "task_no", "T",
                 "binding_revision", revision, "source_kind", "STORE_ORDER", "source_no", "ORDER",
-                "source_line_ref", "LINE", "source_revision", 1L, "qty", 2, "uom", "COUNT",
-                "source_snapshot_hash", "H".repeat(64), "guard_no", "GUARD");
+                "source_line_ref", "LINE", "admission_kind", "STORE_SALE", "qty", 2, "uom", "COUNT",
+                "guard_no", "GUARD");
     }
     private Object completion(ApplicationContext context, long version, long binding, String quantity) {
         return call(context, "ServiceTaskMapper", "recordCompletion", "E", "S", "T", version, binding,

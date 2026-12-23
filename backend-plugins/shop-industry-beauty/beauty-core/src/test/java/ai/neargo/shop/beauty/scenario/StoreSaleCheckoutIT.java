@@ -103,7 +103,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
                     (client, v) -> new View(v.storeOrderNo(), client, View.PAID, v.currency(), v.totalMinor(), 2000));
             assertThat(context.getBean(StoreSaleCheckout.class).refresh("E", "S", "SO1")).isEqualTo(TradeState.PAID);
             assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE trade_state='PAID'"
-                    + " AND trade_paid_minor=2000")).isOne();
+                    + " AND trade_paid_amount=2000")).isOne();
         });
     }
 
@@ -418,7 +418,7 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
             observedAgo(pending.submissionNo(), java.time.Duration.ofMinutes(6));
             runRecoveryJob(context);
             assertThat(tradeState("SO1")).isEqualTo(TradeState.PAID);
-            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE trade_paid_minor=1000")).isOne();
+            assertThat(count("SELECT COUNT(*) FROM bty_service_submission WHERE trade_paid_amount=1000")).isOne();
         });
     }
 

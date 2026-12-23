@@ -220,17 +220,12 @@ class ServiceTaskStartGateIT extends SourceFixture {
         });
     }
 
-    /** 开工只认零售门店订单：没送审的、换装前绑在旧准入上的任务一律当未付。 */
+    /** 开工只认零售门店订单：没送审的任务一律当未付。 */
     @Test
     void taskWithoutStoreOrderNeverStarts() {
         business().run(context -> {
             String task = storeSaleTask(context);
             sql.update("UPDATE bty_service_submission SET trade_state='PAID' WHERE action='STORE_SALE'");
-            sql.update("UPDATE bty_trade_binding SET source_kind='SERVICE_USE', admission_kind='MANUAL_OFFLINE',"
-                    + " customer_kind='USER', buyer_no='M1', manual_source_revision=1,"
-                    + " manual_source_hash=REPEAT('a',64)");
-            conflict(() -> start(context, task, "K-LEGACY"), "TRADE_ORDER_UNPAID");
-
             sql.update("DELETE FROM bty_trade_binding");
             sql.update("UPDATE bty_service_task SET binding_revision=0");
             conflict(() -> start(context, task, "K-UNBOUND"), "TRADE_ORDER_UNPAID");
