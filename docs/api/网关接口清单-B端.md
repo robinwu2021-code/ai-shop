@@ -1563,7 +1563,7 @@
 
 ## 餐饮（288）
 
-网关判权：能提前判 285、留给入口判 3。构建：插件 shop-industry-food 288。生产：未部署 288。
+网关判权：能提前判 282、留给入口判 6。构建：插件 shop-industry-food 288。生产：未部署 288。
 
 ### x/food/batch（14）
 
@@ -1616,12 +1616,12 @@
 | POST | `/biz/x/food/business-day/carry/approve` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/carry/create` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/close/adjust` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
-| POST | `/biz/x/food/business-day/close/confirm` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
+| POST | `/biz/x/food/business-day/close/confirm` | ?CAN_CLOSE | 留给入口判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/close/get` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
-| POST | `/biz/x/food/business-day/close/preview` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
+| POST | `/biz/x/food/business-day/close/preview` | ?CAN_CLOSE | 留给入口判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/exception/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
-| POST | `/biz/x/food/business-day/open` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
+| POST | `/biz/x/food/business-day/open` | ?CAN_CLOSE | 留给入口判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/report/get` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 
 ### x/food/business-operations（43）

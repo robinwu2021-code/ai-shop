@@ -2,7 +2,7 @@
 
 状态：已实现（未部署）
 关联需求：`docs/technical/design/餐饮系统-功能清单与代码对齐.md` §6 T04、T05，§7.2 第 2 项（用户已同意按建议做）
-创建：2026-12-22 · 最后更新：2026-12-22
+创建：2026-12-22 · 最后更新：2026-12-23（加餐饮店长、日结签核与全店用桌记录的权限，用户 12-23 定）
 
 ## §0 对账一 · 需求 → 设计
 
@@ -17,6 +17,9 @@
 | AC7 | 重复拒绝返回同一结果 | 会话的 `scope` 记为已拒绝 |
 | AC8 | 过期的不显示；别的门店、别的主体看不到也拒绝不了 | 查询与更新都带主体、门店条件 |
 | AC9 | 推送信号带会话号，不带个资 | `SESSION:<会话号>` 放进桌面信号的 `refs` |
+| AC10 | 餐饮店长能做服务员与收银员的全部，另加退菜审核、作废未收、折扣与赠菜授权、门店设定、日结、看他人交班 | 模板 `FNB_MANAGER` |
+| AC11 | 店长能关账；服务员、收银员不能；更正与结转仍只给财务 | `BizBusinessCloseController` 三个接口认 `biz:finance` 或 `biz:store` |
+| AC12 | 全店用桌记录只给店长；只查一张桌不变 | `table/occupancy/list` 不带桌号要 `biz:store` |
 
 **孤立项**：无。
 
@@ -39,6 +42,11 @@
 | GET `/biz/x/food/stores/{storeNo}/sales-restrictions` | `biz:goods` | 同上 |
 | POST `/biz/x/food/store-policy/get`、GET `/biz/x/food/stores/{storeNo}/policy` | `biz:store` | `biz:store` 或 `biz:order:view` |
 | POST `/biz/x/food/batches/{batchNo}/business-returns` | `biz:aftersale` | `biz:aftersale` 或 `biz:verify` |
+| POST `/biz/x/food/business-day/open`、`close/preview`、`close/confirm` | `biz:finance` | `biz:finance` 或 `biz:store` |
+| POST `/biz/x/food/table/occupancy/list`，不带 `tableNo` 或传空 | `biz:order:view` | 另要 `biz:store`，没有回 70006；带桌号照旧 |
+
+日结的更正 `close/adjust`、结转 `carry/create` 与 `carry/approve` 不放宽：动的是已经签过的账，或要两个人。
+功能矩阵的 `FNB_REPORT` 管理权限跟着改成 `biz:finance` 或 `biz:store`。独立部署的内部接口不判权限，权限都在对外这一层判，两种部署一致。
 
 旧路径 `stores/{storeNo}/policy` 与 `store-policy/get` 同义，Pocket 仍在调用，一起放宽。
 退菜申请用 `biz:verify`：开台、送单用的就是它，能送单的人就能申请退菜。
@@ -75,11 +83,30 @@
 | | `pay:cash:receive` | 现金实收 |
 | | `pos:shift:own` | 开班、交自己的班 |
 | | `biz:verify` | 先付店由收银台开单送单；后付店收款后清台 |
+| `FNB_MANAGER` 餐饮店长 | 上面两个的全部 | 服务员、收银员能做的都能做 |
+| | `biz:aftersale` | 退菜审核、重试退款、撤回；作废未收的单；外带没付款时取消 |
+| | `biz:order:reprice` | 结账直接打折、直接赠菜；给店员签发店长授权单（PIN 认的也是这个码） |
+| | `biz:store` | 桌台、区域、桌码、点餐设定、营业日历；日结；全店用桌记录 |
+| | `pos:shift:others` | 看他人交班 |
 
-现有商家不用做什么：n_base 执行 V8 后，发布触发器（`25-shared-roles.sql`）把两个模板投影成共享内置角色 `SYS_FNB_WAITER`、`SYS_FNB_CASHIER`，餐饮门店的角色列表直接出现，分给员工即可。
+店长**不给 `biz:finance`**：它还管结算与收款进件。因此下面这些店长现在做不了，要不要给由用户定，代码没有扩权：
+
+| 做不了的事 | 还要的码 |
+|---|---|
+| 沽清、限量（能看不能设） | `biz:goods` |
+| 改菜单、口味、加料、套餐、工位、配方 | `biz:goods` |
+| 经营报表（日报、趋势、收款、利润等） | `biz:finance` |
+| 报表导出 | `biz:finance` 与 `biz:report:export` |
+| 报损、手工扣料与冲正 | `biz:stock` |
+| 登记厨房屏与语音设备、改提醒规则 | `biz:store:admin` |
+| 打印预结单 | `biz:print:submit` |
+| 在订单中心直接退款（退菜审核后的退款不用） | `mch:pay:refund`；现金 `mch:pay:cash:refund`，场外收的 `mch:pay:external:refund` |
+| 日结的更正、结转 | `biz:finance` |
+
+现有商家不用做什么：n_base 执行 V8 后，发布触发器（`25-shared-roles.sql`）把三个模板投影成共享内置角色 `SYS_FNB_WAITER`、`SYS_FNB_CASHIER`、`SYS_FNB_MANAGER`，餐饮门店的角色列表直接出现，分给员工即可。
 
 `checks/checkout` 的条件：有 `biz:order:create`，或同时有 `biz:verify` 和 `mch:pay:collect`；只有其中一样不行。取消结账（`/biz/store-order/cancel`）与零售共用，仍要 `biz:order:create`，服务员发起后要加菜，由收银台取消。预结单打印要 `biz:print:submit`，服务员角色没有。
-`mch:pay:collect` 随收银台功能开通，没开通收款的门店看不到这两个角色。
+`mch:pay:collect` 随收银台功能开通，没开通收款的门店看不到这三个角色。
 
 **推送**：入桌变化的桌面信号 `refs` 增加 `SESSION:<会话号>`，事件动作增加 `REJECTED`。会话号不是访问凭证，也不含个资。
 
@@ -96,7 +123,8 @@ i18n、配置项：无。
 | 修改 | `food-core/…/DiningSessionServiceImpl` | 列表与拒绝 |
 | 修改 | `food-web/…/RemoteDiningSessionService`、`food-server/…/InternalDiningSessionController` | 独立部署的远程调用 |
 | 修改 | `food-web/…/FoodTableSyncConsumer` | 信号带会话号 |
-| 新增 | `db/n_base/V8__food_role_templates.sql` | 两个模板 |
+| 新增 | `db/n_base/V8__food_role_templates.sql` | 三个模板（店长 12-23 加，那时 V8 还没在正式库执行过） |
+| 修改 | `food-web/…/api/biz/{BizBusinessCloseController,BizTableController}`、`shop-gateway/…/StoreFeature` | 日结三个接口放宽；全店用桌记录收紧；功能矩阵 |
 
 列表只看最近一天更新过的会话（会话最长 30 分钟），让 `(entity_no, store_no, updated_at)` 索引用得上。
 
@@ -114,6 +142,9 @@ i18n、配置项：无。
 | AC6 AC7 AC8 | `DiningSessionTest#rejectedGuestCannotBeSeatedAndRepeatedRejectionReturnsTheSameResult`、`#onlyALiveWaitingSessionCanBeRejected` | 通过 |
 | AC7 | 授权与拒绝并发只成一个、两人同时拒绝结果相同：`DiningSessionTest#approvalRacingRejectionHasOneWinner`、`#twoStaffRejectingAtOnceGetTheSameResult`（只在 MySQL 跑） | 通过 |
 | AC9 | `FoodTableSyncTest` 信号含 `SESSION:`；远程调用 `RemoteDiningSessionTest`、`InternalDiningSessionApiTest` | 通过 |
+| AC10 | `FoodRolePermissionTest#manager`；`scripts/test-role-catalog.sh`：店长含另两个的全部、没有 `biz:finance` | 通过 |
+| AC11 | `FoodRolePermissionTest#closingTheDay`、`StoreFeatureMatrixTest` | 通过 |
+| AC12 | `FoodRolePermissionTest#wholeStoreTableHistoryIsForTheManager` | 通过 |
 
 权限与入桌服务的用例先在实现前跑红；推送与远程调用的用例是与实现一起补的。`DiningSessionTest`、`CartServiceTest` 在 H2 与本机 MySQL 各跑一遍。
 
@@ -121,7 +152,7 @@ i18n、配置项：无。
 - 列表去掉到期条件，过期会话那条红；拒绝去掉「已拒绝先返回」，重复拒绝那条红。
 - 退菜申请改回只认 `biz:aftersale`，`FoodRolePermissionTest#waiter` 红。
 
-没有验证：真实商家在角色列表看到并分配两个模板、独立部署联机、推送到真机。
+没有验证：真实商家在角色列表看到并分配三个模板、独立部署联机、推送到真机。
 
 ## §6 对账二 · 设计 → 实现
 
@@ -133,9 +164,9 @@ i18n、配置项：无。
 ### 上线步骤
 
 1. 在 `n_base` 执行一次 `V8__food_role_templates.sql`（V7 与 `25-shared-roles.sql` 之后）。
-2. 发布餐饮插件。先执行 SQL 后发布也没有副作用：两个角色只是暂时打不开放宽后的读取接口。
+2. 发布餐饮插件。先执行 SQL 后发布也没有副作用：三个角色只是暂时打不开放宽后的读取接口。
 
 ### 需要知道
 
 - `docs/api/food/*` 由固定部署基线的脚本生成，本次不更新。
-- 两个模板只给行业为 `FOOD` 的门店；门店没填行业时看不到。
+- 三个模板只给行业为 `FOOD` 的门店；门店没填行业时看不到。

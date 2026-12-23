@@ -48,6 +48,9 @@ import org.springframework.web.bind.annotation.RequestHeader;
 @Conditional(PolicyEnabled.class)
 @Validated
 public class BizBusinessCloseController {
+    /** 关账是店长每天的事；关账后的更正与结转动的是账，仍只给财务（TDD-餐饮角色权限与待授权入桌 §2） */
+    private static final String CAN_CLOSE =
+            "@perm.canAnyBiz('" + BizPerms.FINANCE + "', '" + BizPerms.STORE + "')";
     private final BusinessCloseService service;
     private final FoodBizStoreScope scope;
     private final FoodStaffNames names;
@@ -59,7 +62,7 @@ public class BizBusinessCloseController {
         return close.withNames(names.of(entity,Arrays.asList(close.previewedBy(),close.signedBy())));
     }
     @PostMapping("/biz/x/food/business-day/open")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize(CAN_CLOSE)
     public DayVO open(@Valid @RequestBody OpenReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
@@ -87,14 +90,14 @@ public class BizBusinessCloseController {
         return names.of(entity,closes.map(CurrencyClose::signedBy).toList());
     }
     @PostMapping("/biz/x/food/business-day/close/preview")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize(CAN_CLOSE)
     public CloseVO preview(@Valid @RequestBody PreviewReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);
         return named(c.merchantNo(),service.preview(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),body,key));
     }
     @PostMapping("/biz/x/food/business-day/close/confirm")
-    @PreAuthorize("@perm.canBiz('"+BizPerms.FINANCE+"')")
+    @PreAuthorize(CAN_CLOSE)
     public CloseVO sign(@Valid @RequestBody SignReq body,@RequestHeader("Idempotency-Key") String key,
             HttpServletRequest request) {
         var c=scope.current(request);

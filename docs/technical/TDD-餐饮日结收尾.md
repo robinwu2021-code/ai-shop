@@ -87,10 +87,10 @@
 
 | 旧 | 新 | 权限 |
 |---|---|---|
-| `POST business-days/{date}:open` | `open` | 财务 |
+| `POST business-days/{date}:open` | `open` | 财务或门店经营（店长） |
 | `GET reports/business-day` | `report/get` | 看订单 |
-| `POST closes:preview` | `close/preview`（没开营业日的顺手开） | 财务 |
-| `POST closes:sign` | `close/confirm` | 财务 |
+| `POST closes:preview` | `close/preview`（没开营业日的顺手开） | 财务或门店经营（店长） |
+| `POST closes:sign` | `close/confirm` | 财务或门店经营（店长） |
 | `GET closes/{closeNo}` | `close/get` | 看订单 |
 | `POST closes:adjust` | `close/adjust` | 财务 |
 | `GET closes/{closeNo}/exceptions` | `exception/list` | 看订单 |

@@ -311,7 +311,12 @@ class StoreFeatureMatrixTest {
         var manager = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(), BizPerms.of(Set.of(BizPerms.MANAGER)),
                 PayActivation.ACTIVE).features());
         assertTrue(manager.get("FNB_REPORT").canUse());
-        assertFalse(manager.get("FNB_REPORT").canManage(), "日结签核是 biz:finance，店长默认没有");
+        assertFalse(manager.get("FNB_REPORT").canManage(), "预置店长没有 biz:finance 也没有 biz:store");
+        var foodManager = byCode(StoreFeatureMatrix.forStore(pro, fnbCatalog(),
+                Set.of(BizPerms.ORDER_VIEW, BizPerms.STORE), PayActivation.ACTIVE).features());
+        assertTrue(foodManager.get("FNB_REPORT").canManage(), "日结签核：biz:finance 或 biz:store");
+        assertFalse(clerk.get("FNB_REPORT").canManage(), "收银不能关账");
+        assertFalse(verifyOnly.get("FNB_REPORT").canManage(), "桌边服务不能关账");
     }
 
     @Test
