@@ -63,6 +63,7 @@ A–F 同时做，G 在 A、C 合并后做，H 最后。Pocket（T29、T30）由
 | `POST /biz/x/food/batch/place` | 不变 | 先付代客单可以没有会员号（要先在交易库执行 T25 的 53 号脚本） |
 | 顾客呼叫 | — | 走现有门店通知，事件 `CUSTOMER_CALL`，`action` 与 `kind` 相同（`SERVICE`、`URGE`、`BILL`），文案可用 `{tableLabel}`；Pocket 用原来的领取与确认 |
 | `POST /biz/x/food/notice/claim` | 不变 | 每条加 `eventType` |
+| `POST /biz/x/food/checks/checkout` | `biz:order:create`，或 `biz:verify` 加 `mch:pay:collect` | 服务员也能替先吃后付的桌发起结账（12-23 用户定）；取消结账仍要 `biz:order:create` |
 
 服务员角色模板加 `mch:pay:collect`，不加 `pay:cash:receive`。
 
