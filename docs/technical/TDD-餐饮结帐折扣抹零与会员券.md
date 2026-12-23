@@ -82,8 +82,8 @@
 
 | 接口 | 变化 |
 |---|---|
-| `POST /biz/x/food/checks/quote`（新增） | 结帐前试算：只读，不锁桌、不占券。入参同结帐，返回各项优惠、应收、币种。权限同结帐 |
-| `POST /biz/x/food/checks/checkout`、`/biz/x/food/batch/checkout` | 加可空 `manual`、`expectedDueMinor` |
+| `POST /biz/x/food/check/quote`（新增） | 结帐前试算：只读，不锁桌、不占券。入参同结帐，返回各项优惠、应收、币种。权限同结帐 |
+| `POST /biz/x/food/checks/checkout`、`/biz/x/food/batch-settlement/create` | 加可空 `manual`、`expectedDueMinor` |
 
 - `manual`：`kind`（`AMOUNT` / `PERCENT`）、`amountMinor` 或 `payableRateBp`，与零售同名同义；`reason` 必填；`grantNo` 可空，店长授权单号。
 - `expectedDueMinor`：店员在试算页看到的应收。对不上回 `PRICE_CHANGED`，不落结帐单、桌台退回用餐中，店员重新确认（B5.2 的「价格变了要重新确认」）。
