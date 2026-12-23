@@ -360,8 +360,8 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
             s.ingest(event("X4", type, body.formatted("F4", "LATER_KIND", "null", "null", "OPENED"), T0));
             assertThat(s.ingest(event("X5", type, body.formatted("F1", late, "null", table, "HANDLED"), T0))).isZero();
             var claimed = s.claim("E", "S", "U1", "OS1");
-            assertThat(claimed).extracting(NoticeVO::text).containsExactly("5 桌缺货的菜没能退款，请处理",
-                    "5 桌的单已在订单中心退款，请处理", "订单异常，请处理");
+            assertThat(claimed).extracting(NoticeVO::text).containsExactly("5 桌有缺货的菜没能退款，请处理",
+                    "5 桌有单已在订单中心退款，请处理", "有订单异常，请处理");
             assertThat(claimed).extracting(NoticeVO::eventType).containsOnly(type);
             var played = claimed.getFirst();
             s.acknowledge("E", "S", "U1", new AckReq(played.deliveryNo(), played.leaseToken(), "PLAYED"));
@@ -370,6 +370,10 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
             s.ingest(event("X7", type, body.formatted("F3", "REFUNDED_ELSEWHERE", "null", table, "HANDLED"), T0));
             assertThat(c.f().sql().queryForList("SELECT status FROM fnb_notice_delivery ORDER BY id", String.class))
                     .containsExactly("EXPIRED", "DONE", "EXPIRED", "CLAIMED");
+            // 后付整单退款只有预点单号，桌也已经离开：没有桌号照样念得通
+            s.ingest(event("X9", type, body.formatted("F6", "REFUNDED_ELSEWHERE", "\"GONE\"", "null", "OPENED"), T0));
+            assertThat(s.claim("E", "S", "U1", "OS1")).extracting(NoticeVO::text)
+                    .containsExactly("有单已在订单中心退款，请处理");
             s.saveRule("E", "S", "U1", rule(type, "OPENED", "CASHIER", null, "{kindText}", false, 0));
             assertThat(s.ingest(event("X8", type, body.formatted("F5", late, "null", table, "OPENED"), T0))).isZero();
         });

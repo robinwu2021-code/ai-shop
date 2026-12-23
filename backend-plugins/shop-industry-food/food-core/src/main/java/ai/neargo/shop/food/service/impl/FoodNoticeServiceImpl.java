@@ -247,11 +247,11 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         return EXCEPTION + ":" + text(payload, "exceptionNo");
     }
 
-    /** 订单异常的种类怎么念，给模板的 {@code {kindText}}。 */
+    /** 订单异常的种类怎么念，给模板的 {@code {kindText}}；前面有没有桌号都要念得通。 */
     private static final Map<String, String> EXCEPTION_TEXT = Map.of(
-            "KITCHEN_OVERDUE", "付款后很久没进厨房",
-            "SHORTAGE_UNREFUNDED", "缺货的菜没能退款",
-            "REFUNDED_ELSEWHERE", "的单已在订单中心退款");
+            "KITCHEN_OVERDUE", "有单付款后很久没进厨房",
+            "SHORTAGE_UNREFUNDED", "有缺货的菜没能退款",
+            "REFUNDED_ELSEWHERE", "有单已在订单中心退款");
 
     /** 没设规则也要有人听见的几件事，键是「事件:动作」；都播给任一台点单屏。 */
     private static final Map<String, String> DEFAULT_TEXT = Map.of(
@@ -436,7 +436,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         // 先付、还没开单的桌没有预点单，已离桌的预点单没有占用，都按事件里的桌号，事件没带就按批次记的桌
         String label = check == null ? "" : tableLabel(entity, check);
         out.put("tableLabel", label.isEmpty() && table != null ? codes(entity, List.of(table)) : label);
-        out.put("kindText", EXCEPTION_TEXT.getOrDefault(out.getOrDefault("kind", ""), "订单异常"));
+        out.put("kindText", EXCEPTION_TEXT.getOrDefault(out.getOrDefault("kind", ""), "有订单异常"));
         return out;
     }
 
