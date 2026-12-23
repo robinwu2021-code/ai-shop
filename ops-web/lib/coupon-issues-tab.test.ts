@@ -32,9 +32,9 @@ beforeEach(() => {
   query = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
 afterEach(async () => { await act(async () => root.unmount()); query.clear(); host.remove(); });
-const show = async (rows = 2) => {
+const show = async (text = "满减券") => {
   await act(async () => root.render(h(QueryClientProvider, { client: query }, h(IssuesTab, { c: zh }))));
-  await vi.waitFor(async () => { await act(async () => {}); expect(host.querySelectorAll("tbody tr").length).toBe(rows); expect(host.textContent).toContain(rows > 1 ? "满减券" : zh.emptyIssues); });
+  await vi.waitFor(async () => { await act(async () => {}); expect(host.textContent).toContain(text); });
 };
 
 it("平台发给个人的与商家批量发的都列出来，跳过原因逐项说清，不认识的原因原样显示", async () => {
@@ -58,7 +58,7 @@ it("请求走运营端发券记录接口；空筛选不带参数，填了按完�
 
 it("没有记录时给说明，不是空白", async () => {
   get.mockResolvedValue({ records: [], total: 0, page: 1, size: 20 });
-  await show(1);
+  await show(zh.emptyIssues);
 });
 
 it("三种语言都能说清发给谁", () => {

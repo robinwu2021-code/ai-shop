@@ -16350,6 +16350,118 @@ components:
         - "createdAt"
       additionalProperties: false
       description: "一份报名（s30 审核表的一行）"
+    OpsCouponIssue:
+      type: "object"
+      properties:
+        issueNo:
+          type: "string"
+          description: "发放批次号（内部键，不展示）"
+        documentNo:
+          type:
+            - "string"
+            - "null"
+          description: "展示用单号；历史记录可能没有"
+        couponNo:
+          type: "string"
+          description: "券模板号"
+        title:
+          type: "string"
+          description: "发放时那一版的券名"
+        entityNo:
+          type: "string"
+          description: "券所属商家"
+        entityName:
+          type:
+            - "string"
+            - "null"
+          description: "商家名；查不到时为空"
+        issueMode:
+          type: "string"
+          description: "`SINGLE_USER` 平台发给一个人 / `TARGETED` 商家按人群批量发"
+        targetDesc:
+          type:
+            - "string"
+            - "null"
+          description: "发给一个人时填的说明；批量发放为空"
+        segmentNo:
+          type:
+            - "string"
+            - "null"
+          description: "批量发放选的是一个人群时的人群号"
+        audiences:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              type:
+                type: "string"
+              value:
+                type:
+                  - "string"
+                  - "null"
+            required:
+              - "type"
+              - "value"
+            additionalProperties: false
+          description: "批量发放选的受众项，满足任一即可；发给一个人时为空数组"
+        planned:
+          type: "number"
+          description: "计划人数"
+        issued:
+          type: "number"
+          description: "发出张数"
+        skipped:
+          type: "number"
+          description: "跳过人数"
+        skipReasons:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              reason:
+                type: "string"
+              count:
+                type: "number"
+            required:
+              - "reason"
+              - "count"
+            additionalProperties: false
+          description: "跳过原因分项：`UNREACHABLE` / `ALREADY_HAS` / `SOLD_OUT`"
+        maxExposureAmount:
+          type: "number"
+          description: "这一批最多会花掉多少（最小货币单位）"
+        currency:
+          type:
+            - "string"
+            - "null"
+          description: "币种"
+        operatorNo:
+          type: "string"
+          description: "操作人"
+        issuedAt:
+          type: "number"
+          description: "发放时间（毫秒）"
+      required:
+        - "issueNo"
+        - "documentNo"
+        - "couponNo"
+        - "title"
+        - "entityNo"
+        - "entityName"
+        - "issueMode"
+        - "targetDesc"
+        - "segmentNo"
+        - "audiences"
+        - "planned"
+        - "issued"
+        - "skipped"
+        - "skipReasons"
+        - "maxExposureAmount"
+        - "currency"
+        - "operatorNo"
+        - "issuedAt"
+      additionalProperties: false
+      description: "运营看到的一次发券：平台发给单个人的、商家按人群批量发的都在"
     OpsPromoActivity:
       type: "object"
       properties:
@@ -28803,48 +28915,6 @@ paths:
               required:
                 - "couponNo"
         description: "编号与其余字段平铺在同一层；其余字段见对应契约方法的入参。"
-  "/ops/coupon-issues":
-    get:
-      operationId: "listCouponIssues"
-      summary: "listCouponIssues"
-      tags:
-        - "marketing"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                properties:
-                  code:
-                    type: "integer"
-                    description: "0 表示成功"
-                  msg:
-                    type: "string"
-                  data:
-                    type: "object"
-                    properties:
-                      records:
-                        type: "array"
-                        items:
-                          "$ref": "#/components/schemas/CouponIssue"
-                      total:
-                        type: "integer"
-                      page:
-                        type: "integer"
-                      size:
-                        type: "integer"
-                    required:
-                      - "records"
-                      - "total"
-                      - "page"
-                      - "size"
-                required:
-                  - "code"
-                  - "msg"
-                  - "data"
-      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
   "/ops/coupon/archive":
     post:
       operationId: "archiveCoupon"
@@ -29531,6 +29601,48 @@ paths:
                     type: "array"
                     items:
                       "$ref": "#/components/schemas/OpsPromoCoupon"
+                required:
+                  - "code"
+                  - "msg"
+                  - "data"
+      description: "查询参数见 lib/api/query.ts 中对应的 *Q 类型。"
+  "/ops/promotion/coupon-issue/list":
+    get:
+      operationId: "listOpsCouponIssues"
+      summary: "发券记录（平台发给个人的 + 商家批量发的），新的在前"
+      tags:
+        - "member"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                properties:
+                  code:
+                    type: "integer"
+                    description: "0 表示成功"
+                  msg:
+                    type: "string"
+                  data:
+                    type: "object"
+                    properties:
+                      records:
+                        type: "array"
+                        items:
+                          "$ref": "#/components/schemas/OpsCouponIssue"
+                      total:
+                        type: "integer"
+                      page:
+                        type: "integer"
+                      size:
+                        type: "integer"
+                    required:
+                      - "records"
+                      - "total"
+                      - "page"
+                      - "size"
                 required:
                   - "code"
                   - "msg"

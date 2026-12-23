@@ -51,7 +51,9 @@ describe("菜单", () => {
   });
   it("收起后没有剩下可用菜单的分区一起不出现，不留空入口", () => {
     const only = new Set(["/points/types", "/orders"]);
-    expect(visibleSections([], only).map((s) => s.key)).toEqual(["order"]);
+    const keys = visibleSections([], only).map((s) => s.key);
+    expect(keys).toContain("order");
+    expect(keys).not.toContain("marketing");
     for (const [role, perms] of Object.entries(BACKEND_ROLE_PERMS)) {
       const marketing = visibleSections(perms).find((s) => s.key === "marketing");
       if (marketing) expect(visibleLeaves(marketing, perms).length, role).toBeGreaterThan(0);

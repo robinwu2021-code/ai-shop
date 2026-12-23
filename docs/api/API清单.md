@@ -8,7 +8,7 @@
 
 对照：[响应格式规范](响应格式规范.md) ｜ [三端与后端对照](三端与后端对照.md) ｜ [后端验收清单](后端验收清单.md) ｜ [项目词典](../requirements/项目词典.md)
 
-**合计 1266 个接口**：后端已实现 927（73%）· 前端在调 1122
+**合计 1266 个接口**：后端已实现 927（73%）· 前端在调 1121
 
 ---
 
@@ -1244,7 +1244,7 @@
 
 ## 平台端 `/ops/**` · ops-web（运营）
 
-共 **619** 个接口 ｜ 后端已实现 **452**（73%）｜ 前端在调 **477**
+共 **619** 个接口 ｜ 后端已实现 **452**（73%）｜ 前端在调 **476**
 
 ### aftersale（5）
 
@@ -1657,7 +1657,7 @@
 | POST | `/ops/content-slot/unarchive` | unarchiveSlot | — | `ContentSlot` | — | ✅ | ✅ |
 | GET | `/ops/content-slots` | listContentSlots | — | `object` | — | ✅ | ✅ |
 | POST | `/ops/content-slots` | 建 / 改内容位 | — | `ContentSlot` | — | ✅ | ✅ |
-| GET | `/ops/coupon-issues` | listCouponIssues | — | `object` | — | ✅ | ✅ |
+| GET | `/ops/coupon-issues` | listCouponIssues | — | `object` | — | ✅ | ⬜ |
 | POST | `/ops/coupon/archive` | archiveCoupon | — | `Coupon` | — | ✅ | ✅ |
 | POST | `/ops/coupon/budget` | 调预算（P-7.1.3） | — | `Coupon` | — | ✅ | ✅ |
 | POST | `/ops/coupon/issue` | 主动发券（P-7.1.2） | — | `CouponIssue` | — | ✅ | ✅ |
