@@ -51,6 +51,12 @@ public final class FoodIndustryTables {
                     // 餐饮门店通知（TDD-餐饮点餐事件与旁路 P4）
                     "fnb_notice_rule",
                     "fnb_notice_delivery",
+                    // 日结（TDD-餐饮日结收尾）
+                    "fnb_business_day",
+                    "fnb_close_run",
+                    "fnb_close_balance",
+                    "fnb_close_exception",
+                    "fnb_close_adjustment",
                     // 点餐 15 张（TDD-餐饮点餐表换行业库 §2）
                     "fnb_table_token",
                     "fnb_guest_session",

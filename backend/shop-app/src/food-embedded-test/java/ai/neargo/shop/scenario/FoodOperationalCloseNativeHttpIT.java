@@ -95,7 +95,7 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
     void endedDayRequiresDualActorCarryAndPreservesUnresolvedWorkIntoNextDay() throws Exception {
         String owner = token("SF-M0001");
         if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM fnb_store_policy WHERE store_no=?",
+                        "SELECT COUNT(*) FROM " + ind("ind_store_policy") + " WHERE store_no=?",
                         Integer.class,
                         STORE)
                 == 0)
@@ -248,13 +248,13 @@ class FoodOperationalCloseNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isEqualTo("OPEN");
         assertThat(
                         sql.queryForObject(
-                                "SELECT status FROM fnb_business_day WHERE day_no=?",
+                                "SELECT status FROM " + ind("fnb_business_day") + " WHERE day_no=?",
                                 String.class,
                                 day.path("dayNo").asString()))
-                .isEqualTo("CLOSING");
+                .isEqualTo("CLOSED");
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM fnb_close_exception WHERE exception_no=? AND"
+                                "SELECT COUNT(*) FROM " + ind("fnb_close_exception") + " WHERE exception_no=? AND"
                                         + " status='CARRIED' AND approved_by=? AND owner_no=? AND next_day_no=?",
                                 Integer.class,
                                 issue.path("exceptionNo").asString(),

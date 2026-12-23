@@ -28,7 +28,9 @@ final class IndustrySchema {
         String scripts = read("db/n_industry/V1__industry_design.sql") + "\n"
                 + read("db/n_industry/V2__industry_supplement.sql") + "\n"
                 + read("db/n_industry/V3__order_tables.sql")
-                + read("db/n_industry/V4__order_exception.sql");
+                + read("db/n_industry/V4__order_exception.sql")
+                + read("db/n_industry/V5__order_batch_stock.sql")
+                + read("db/n_industry/V6__day_close.sql");
         var db = new JdbcTemplate(source);
         // 一次性 MySQL 库（FOOD_TEST_DISPOSABLE）原生支持 JSON；只有 H2 要把 JSON 列按文本建。
         boolean h2 = Boolean.TRUE.equals(db.execute((java.sql.Connection c) ->
@@ -94,7 +96,8 @@ final class IndustrySchema {
                     .replaceAll("\\s+COLLATE \\w+", "");
             // H2 的 JSON 列会把写入的字符串再包成 JSON 字符串值，读回来多一层引号；按文本列建。
             if (h2) body = body.replaceAll("(?i)` json ", "` varchar(1048576) ");
-            body = INDEX.matcher(body).replaceAll(r -> r.group(1) + " `" + table + "__" + r.group(2) + "`");
+            // 索引名只有 H2 全库唯一才要加前缀；MySQL 按表唯一，加了反而会超过 64 个字
+            if (h2) body = INDEX.matcher(body).replaceAll(r -> r.group(1) + " `" + table + "__" + r.group(2) + "`");
             return "CREATE TABLE `" + table + "` (" + body + "\n)";
         }
         throw new IllegalArgumentException("No CREATE TABLE for " + table + " in db/n_industry");
