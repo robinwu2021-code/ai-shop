@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.order.machine;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
@@ -81,6 +82,32 @@ class VerifyBlockedByOpenAfterSaleTest {
 
         // 售后收口之后照常放行
         when(cas.countOpenAfterSales("S1")).thenReturn(0L);
+        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已取货",
+                OrderContext.authorizedOnly()).to()).isEqualTo(OrderStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("★★★ 预售的货没入库：发货、配送、核销、送达都拦；入库后放行，备货不受影响")
+    void goodsNotYetArrivedCannotLeaveTheStore() {
+        StatusCasMapper cas = mock(StatusCasMapper.class);
+        when(cas.orderStatus(any())).thenReturn("FULFILLING");
+        when(cas.casOrder(any(), any(), any(), any())).thenReturn(1);
+        when(cas.markOrderCompleted(any(), anyLong())).thenReturn(1);
+        StockPort stock = mock(StockPort.class);
+        when(stock.awaitingArrival("S1")).thenReturn(true);
+        TradeStatusWriter writer = new TradeStatusWriter(cas, mock(OrderStatusLogMapper.class));
+        writer.setStock(stock);
+        OrdSubOrder sub = new OrdSubOrder();
+        sub.setStoreOrderNo("S1");
+        sub.setStatus("FULFILLING");
+        for (OrderEvent event : new OrderEvent[] {OrderEvent.SHIPPED, OrderEvent.SHIP_BY_MERCHANT, OrderEvent.VERIFIED,
+                OrderEvent.DELIVERED_BY_MERCHANT}) {
+            assertThatThrownBy(() -> writer.order(sub, event, Actor.MERCHANT, "STAFF", "", OrderContext.authorizedOnly()))
+                    .as(event.name()).isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.PRESALE_NOT_ARRIVED);
+        }
+        verify(cas, never()).casOrder(any(), any(), any(), any());
+        when(stock.awaitingArrival("S1")).thenReturn(false);
         assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已取货",
                 OrderContext.authorizedOnly()).to()).isEqualTo(OrderStatus.COMPLETED);
     }

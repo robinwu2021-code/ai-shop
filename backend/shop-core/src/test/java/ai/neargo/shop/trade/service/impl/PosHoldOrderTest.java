@@ -11,20 +11,25 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.trade.mapper.PosHoldMapper;
 import ai.neargo.shop.trade.mapper.PosHoldMapper.Row;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.service.OfflineRecordService;
+import ai.neargo.shop.trade.service.PosHoldRefusal;
 import ai.neargo.shop.trade.service.PosHoldService.Claim;
 import ai.neargo.shop.trade.service.PosHoldService.Counter;
+import ai.neargo.shop.trade.service.PosHoldService.Ticket;
 import ai.neargo.shop.trade.service.PosHoldStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
@@ -63,12 +68,25 @@ class PosHoldOrderTest {
         return new CreateCmd("K", clientNo, "POS", "TWD", List.of(), List.of(), null, null);
     }
 
+    private static final Instant ENDS = Instant.parse("2026-12-23T04:15:00Z"), LEASE = Instant.parse("2026-12-23T04:03:00Z");
+
     private void held(String status, String cashier, String hash, String orderNo, int leased) {
+        held(status, cashier, hash, orderNo, leased, 1);
+    }
+
+    private void held(String status, String cashier, String hash, String orderNo, int leased, int live) {
         var row = new Row("H1", "digest", "TWD", 5000,
                 "[{\"skuNo\":\"SKU-A\",\"title\":\"A\",\"quantity\":2,\"unitPriceMinor\":2500}]", status, cashier, hash,
-                orderNo, null, 1, leased);
+                orderNo, null, live, leased, ENDS.toEpochMilli(), leased == 1 ? LEASE.toEpochMilli() : null);
         when(holds.lock(DESK, "H1")).thenReturn(row);
         when(holds.find(DESK, "H1")).thenReturn(row);
+    }
+
+    private static void refused(String reason, Runnable action) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(BizDetailedException.class, e -> {
+            assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+            assertThat(e.details()).containsExactly(Map.entry("reason", reason));
+        });
     }
 
     private static void conflict(Runnable action) {
@@ -91,19 +109,19 @@ class PosHoldOrderTest {
         create = () -> { throw new AssertionError("已经建过单，不能再建"); };
 
         assertThat(service.order(CASHIER, CLAIM, cmd("C-1")).storeOrderNo()).isEqualTo("OS-1");
-        conflict(() -> service.order(CASHIER, CLAIM, cmd("C-2")));
-        conflict(() -> service.order(CASHIER, new Claim("H1", "other"), cmd("C-1")));
+        refused(PosHoldRefusal.SETTLED, () -> service.order(CASHIER, CLAIM, cmd("C-2")));
+        refused(PosHoldRefusal.SETTLED, () -> service.order(CASHIER, new Claim("H1", "other"), cmd("C-1")));
     }
 
     @Test
     void aLostClaimOrASoldHoldMakesNoOrder() {
         create = () -> { throw new AssertionError("认领对不上，不能建单"); };
         held(PosHoldStatus.OPEN, "U1", HASH, null, 0);          // 租约到了，读出按待取算
-        conflict(() -> service.order(CASHIER, CLAIM, cmd("C-1")));
+        refused(PosHoldRefusal.LEASE_EXPIRED, () -> service.order(CASHIER, CLAIM, cmd("C-1")));
         held(PosHoldStatus.CLAIMED, "U2", "other", null, 1);    // 被别人领走
-        conflict(() -> service.order(CASHIER, CLAIM, cmd("C-1")));
+        refused(PosHoldRefusal.TAKEN, () -> service.order(CASHIER, CLAIM, cmd("C-1")));
         held(PosHoldStatus.PAID, "U1", HASH, "OS-9", 1);        // 旧现金入口已经卖了
-        conflict(() -> service.order(CASHIER, CLAIM, cmd("C-1")));
+        refused(PosHoldRefusal.SETTLED, () -> service.order(CASHIER, CLAIM, cmd("C-1")));
         verify(holds, never()).ordered(any(), any(), any(), any());
     }
 
@@ -122,7 +140,7 @@ class PosHoldOrderTest {
         var claimed = service.claimed(DESK, "H1", TOKEN, "TWD");
         assertThat(claimed.claim()).isEqualTo(CLAIM);
         assertThat(claimed.lines()).singleElement().satisfies(l -> assertThat(l.unitPriceMinor()).isEqualTo(2500));
-        conflict(() -> service.claimed(DESK, "H1", "another-token-1", "TWD"));
+        refused(PosHoldRefusal.TAKEN, () -> service.claimed(DESK, "H1", "another-token-1", "TWD"));
         conflict(() -> service.claimed(DESK, "H1", TOKEN, "USD"));
         assertThatThrownBy(() -> service.claimed(DESK, "H2", TOKEN, "TWD")).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
@@ -131,8 +149,42 @@ class PosHoldOrderTest {
     @Test
     void theOldCashEntryRefusesAHoldThatWasOrdered() {
         held(PosHoldStatus.ORDERED, "U1", HASH, "OS-1", 1);
-        conflict(() -> service.pay(DESK, "H1", TOKEN, 5000, "TWD"));
+        refused(PosHoldRefusal.SETTLED, () -> service.pay(DESK, "H1", TOKEN, 5000, "TWD"));
         verify(orders, never()).withHeldSale(eq(CASHIER), any(), any());
         verifyNoInteractions(records);
+    }
+
+    @Test
+    void theClaimSaysWhyItWasRefused() {
+        held(PosHoldStatus.CLAIMED, "U2", "other", null, 1);
+        refused(PosHoldRefusal.TAKEN, () -> service.claim(DESK, "H1", TOKEN));
+        held(PosHoldStatus.PAID, "U2", "other", "OS-1", 0);
+        refused(PosHoldRefusal.SETTLED, () -> service.claim(DESK, "H1", TOKEN));
+        held(PosHoldStatus.OPEN, null, null, null, 0, 0);          // 整张过了 15 分钟，认领更新不到
+        refused(PosHoldRefusal.HOLD_EXPIRED, () -> service.claim(DESK, "H1", TOKEN));
+    }
+
+    @Test
+    void puttingBackAHoldThatIsNoLongerMineSaysWhy() {
+        held(PosHoldStatus.OPEN, "U1", HASH, null, 0);
+        refused(PosHoldRefusal.LEASE_EXPIRED, () -> service.release(DESK, "H1", TOKEN));
+        held(PosHoldStatus.ORDERED, "U1", HASH, "OS-1", 1);
+        refused(PosHoldRefusal.SETTLED, () -> service.release(DESK, "H1", TOKEN));
+        conflict(() -> service.release(DESK, "H-NONE", TOKEN));
+    }
+
+    @Test
+    void ticketsCarryWhenTheHoldAndTheClaimEnd() {
+        held(PosHoldStatus.CLAIMED, "U1", HASH, null, 1);
+        assertThat(service.claim(DESK, "H1", TOKEN)).extracting(Ticket::expiresAt, Ticket::leaseExpiresAt)
+                .containsExactly(ENDS, LEASE);
+        held(PosHoldStatus.OPEN, null, null, null, 0);
+        var open = holds.find(DESK, "H1");
+        when(holds.list(DESK)).thenReturn(List.of(open));
+        assertThat(service.list(DESK)).singleElement().extracting(Ticket::expiresAt, Ticket::leaseExpiresAt)
+                .containsExactly(ENDS, null);
+        // 端上拿到的是 ISO-8601 的 UTC 时刻，不是数字
+        assertThat(JsonMapper.builder().build().writeValueAsString(service.list(DESK).getFirst()))
+                .contains("\"expiresAt\":\"2026-12-23T04:15:00Z\"", "\"leaseExpiresAt\":null");
     }
 }

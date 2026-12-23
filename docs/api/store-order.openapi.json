@@ -149,7 +149,7 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "maxLength": 100
+                    "maxLength": 64
                   }
                 }
               }
@@ -565,7 +565,7 @@
           },
           "reason": {
             "type": "string",
-            "maxLength": 100
+            "maxLength": 64
           }
         }
       },

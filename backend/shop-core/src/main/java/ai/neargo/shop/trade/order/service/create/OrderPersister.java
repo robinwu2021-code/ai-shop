@@ -10,7 +10,7 @@ import java.util.List;
  * 下单落库编排：<b>幂等 → 锁库存 → 落库</b>（订单服务 2.0）。
  *
  * <p>幂等靠 {@code idemKey}：命中直接返回原支付单，不重复锁库存、不重复落库。
- * 锁库存经 {@link StockPort#lock}（原子、按门店，守卫 available-qty≥0）；有缺货整单失败。
+ * 锁库存经 {@link StockPort#lockOnline}（原子、按门店，守卫 available-qty≥0）；有缺货整单失败。
  * 库存需求从草稿的行提取（skuNo+qty+供货门店）。
  */
 public class OrderPersister {
@@ -29,7 +29,7 @@ public class OrderPersister {
             return existing;
         }
         String payNo = draft.payment().getPayGroupNo();
-        List<String> failed = stock.lock(payNo, stockNeeds(draft));
+        List<String> failed = stock.lockOnline(payNo, stockNeeds(draft));
         if (failed != null && !failed.isEmpty()) {
             throw BizException.of(ErrorCode.STOCK_SHORT_ITEMS, String.join(",", failed));
         }

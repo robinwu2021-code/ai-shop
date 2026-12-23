@@ -64,7 +64,7 @@ class PosSaleCanonicalMysqlTest {
         order.setPayAmount(280L);
         String version = "0123456789abcdef".repeat(4);
         PosSaleQuote.record(facts, order, "M1", 1, List.of(item(1, 2, 125, 230), item(2, 1, 50, 50)),
-                List.of(new PosSaleQuote.Share(0, 0, "AP1", "ACT1", version, 250, 20)), new long[]{20, 0}, 0);
+                List.of(new PosSaleQuote.Share(0, 0, "AP1", "ACT1", version, 250, 20)), new long[]{20, 0}, 0, null, 1);
 
         assertThat(facts.canonicalFacts("MAIN", "S01", "S01")).isEqualTo(new PosActivitySaleMapper.Facts(1, "M1"));
         assertThat(db.queryForObject("""

@@ -5,6 +5,7 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.policy.GoodsViewStatuses;
 import ai.neargo.shop.product.service.MerchantGoodsListService;
+import ai.neargo.shop.product.service.SkuIdentityService.BarcodeVO;
 import ai.neargo.shop.product.service.SkuListPrices;
 import java.util.List;
 import java.util.Map;
@@ -27,17 +28,31 @@ public class BizRegisterController {
         this.listPrices = listPrices;
     }
 
-    public record RegisterSku(String skuNo, List<String> optionValues, String barcode, long price, int stock) {}
+    /**
+     * @param price         一个 {@code saleUnit} 的价
+     * @param salePaused    本店临时停售中，商品仍在架
+     * @param saleLimitLeft 本店今天的限量还剩几件，没设限量为空
+     * @param saleUnit      计价单位，如 件、斤
+     * @param barcodes      全部在用的条码与包装数量，主码在前；{@code barcode} 仍是主码
+     */
+    public record RegisterSku(String skuNo, List<String> optionValues, String barcode, long price, int stock,
+                              boolean salePaused, Integer saleLimitLeft, String saleUnit, List<BarcodeVO> barcodes) {}
 
-    /** @param type 商品类型：实物、服务等，收银端据此分开实物与服务项目 */
-    public record RegisterProduct(String goodsNo, String title, String cover, List<RegisterSku> skus, String type) {
+    /**
+     * @param type    商品类型：实物、服务等，收银端据此分开实物与服务项目
+     * @param weighed 是否称重商品；空 = 没填过，按计件处理
+     */
+    public record RegisterProduct(String goodsNo, String title, String cover, List<RegisterSku> skus, String type,
+                                  Boolean weighed) {
         /** @param catalogPrices 本店此刻的目录内售价，SKU 号 → 价 */
         static RegisterProduct from(GoodsVO item, Map<String, Long> catalogPrices) {
             List<RegisterSku> skus = item.skus() == null ? List.of() : item.skus().stream()
                     .map(s -> new RegisterSku(s.skuNo(), s.optionValues(), s.barcode(),
-                            SkuListPrices.pick(catalogPrices.get(s.skuNo()), s.storePrice(), s.price()).orZero(), s.stock()))
+                            SkuListPrices.pick(catalogPrices.get(s.skuNo()), s.storePrice(), s.price()).orZero(), s.stock(),
+                            Boolean.TRUE.equals(s.salePaused()), s.saleLimitLeft(), s.saleUnit(), s.barcodes()))
                     .toList();
-            return new RegisterProduct(item.goodsNo(), item.title(), item.cover(), skus, item.type());
+            return new RegisterProduct(item.goodsNo(), item.title(), item.cover(), skus, item.type(),
+                    item.weighed());
         }
     }
 

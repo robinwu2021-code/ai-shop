@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleContext;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleEvent;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleMachine;
@@ -29,10 +30,12 @@ import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.statemachine.Fired;
 import ai.neargo.shop.trade.order.transition.impl.MybatisStatusStore;
 import ai.neargo.shop.trade.order.transition.impl.StatusLogStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.BeanUtils;
 
 import java.util.List;
+import java.util.Set;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 
 /**
@@ -58,6 +61,17 @@ public class TradeStatusWriter {
     private ai.neargo.shop.trade.order.printing.service.OrderPrintFactService printFacts;
     @org.springframework.beans.factory.annotation.Autowired
     public void setPrintFacts(ai.neargo.shop.trade.order.printing.service.OrderPrintFactService facts) {this.printFacts=facts;}
+    /** 货离开门店的几步：发货、商家配送、核销、送达。预售的货没入库就不让走 */
+    private static final Set<OrderEvent> HANDS_OVER = Set.of(OrderEvent.SHIPPED, OrderEvent.SHIP_BY_MERCHANT,
+            OrderEvent.VERIFIED, OrderEvent.DELIVERED_BY_MERCHANT);
+
+    private StockPort stock;
+
+    @Autowired(required = false)
+    public void setStock(StockPort stock) {
+        this.stock = stock;
+    }
+
     private final StateTransitionGate gate;
     private final StatusCasMapper casMapper;
     private final OrderStatusLogMapper channelLogs;
@@ -94,6 +108,9 @@ public class TradeStatusWriter {
                                                 String operatorNo, String reason, OrderContext ctx) {
         if (event == OrderEvent.PREPARE) {
             return prepareOrder(sub, actor, operatorNo, reason, ctx);
+        }
+        if (HANDS_OVER.contains(event) && stock != null && stock.awaitingArrival(sub.getStoreOrderNo())) {
+            throw BizException.of(ErrorCode.PRESALE_NOT_ARRIVED);
         }
         if (event == OrderEvent.VERIFIED || event == OrderEvent.DELIVERED_BY_MERCHANT) {
             /*

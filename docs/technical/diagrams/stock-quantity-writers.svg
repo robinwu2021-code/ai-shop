@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="470" viewBox="0 0 1010 470" role="img" font-family="system-ui,-apple-system,'PingFang SC',sans-serif">
+<title>门店库存的数量由谁写</title>
+<desc>商品域、交易域只调 StockPort。以平台库存为准时走 StockPortImpl，写门店交易库；以进销存服务为准时走 RemoteInventoryStockPort，数量写进销存库，只有开门店库存这一步转给 StockPortImpl。进销存过账后的写回由 StockSyncServiceImpl 写门店交易库。限量计数由商品域的 SaleRestrictionBook 写。</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9z" fill="#5A6472"/></marker>
+<style>
+.n{font-size:13px;font-weight:600;fill:#161A21}.t{font-size:11.5px;fill:#5A6472}
+.l{font-size:11px;fill:#5A6472;paint-order:stroke;stroke:#fff;stroke-width:4;stroke-linejoin:round}
+.g{fill:#fff;stroke:#B9C2CE;stroke-width:1.2}.s{fill:#F2F8F4;stroke:#7FB894;stroke-width:1.5}
+.d{fill:#EEF4FC;stroke:#7FA2CC;stroke-width:1.4}.p{fill:#FDF6EC;stroke:#E0B27A;stroke-width:1.4}
+.r{stroke:#5A6472;stroke-width:1.3;fill:none}.h{stroke-dasharray:5 4}
+</style></defs>
+<rect width="1010" height="470" fill="#fff"/>
+<rect class="g" x="20" y="30" width="230" height="62" rx="6"/><text class="n" x="34" y="55">商品域</text><text class="t" x="34" y="76">建品、改库存：开库存、设数</text>
+<rect class="g" x="20" y="120" width="230" height="62" rx="6"/><text class="n" x="34" y="145">交易域、售后</text><text class="t" x="34" y="166">锁、扣、放、还</text>
+<rect class="g" x="330" y="75" width="150" height="62" rx="6"/><text class="n" x="344" y="100">StockPort</text><text class="t" x="344" y="121">库存端口</text>
+<rect class="s" x="560" y="30" width="410" height="62" rx="6"/><text class="n" x="574" y="55">StockPortImpl</text><text class="t" x="574" y="76">以平台库存为准（简单库存）</text>
+<rect class="s" x="560" y="170" width="200" height="62" rx="6"/><text class="n" x="572" y="195">RemoteInventoryStockPort</text><text class="t" x="572" y="216">以进销存服务为准</text>
+<rect class="s" x="560" y="290" width="200" height="62" rx="6"/><text class="n" x="572" y="315">StockSyncServiceImpl</text><text class="t" x="572" y="336">进销存过账后写回</text>
+<rect class="d" x="810" y="170" width="160" height="62" rx="6"/><text class="n" x="822" y="195">进销存库</text><text class="t" x="822" y="216">n_inventory_svc</text>
+<rect class="d" x="810" y="290" width="160" height="80" rx="6"/><text class="n" x="822" y="313">门店交易库</text><text class="t" x="822" y="333">sellable_qty、locked_qty</text><text class="t" x="822" y="352">sold_count</text>
+<path class="r" d="M250 61H290V96H330" marker-end="url(#a)"/><path class="r" d="M250 151H290V116H330" marker-end="url(#a)"/>
+<path class="r" d="M480 96H520V61H560" marker-end="url(#a)"/><path class="r" d="M480 116H520V201H560" marker-end="url(#a)"/>
+<path class="r" d="M760 201H810" marker-end="url(#a)"/>
+<path class="r h" d="M645 170V92" marker-end="url(#a)"/><text class="l" x="655" y="135">只转「开门店库存」</text>
+<path class="r" d="M760 321H810" marker-end="url(#a)"/>
+<path class="r" d="M970 61H990V330H970" marker-end="url(#a)"/>
+<rect class="p" x="20" y="390" width="230" height="62" rx="6"/><text class="n" x="34" y="415">SaleRestrictionBook</text><text class="t" x="34" y="436">商品域：限量规则的计数</text>
+<rect class="d" x="560" y="390" width="410" height="62" rx="6"/><text class="n" x="574" y="415">prd_sales_quota</text><text class="t" x="574" y="436">reserved_qty、consumed_qty：不是库存</text>
+<path class="r" d="M250 421H560" marker-end="url(#a)"/>
+</svg>

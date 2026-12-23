@@ -24,9 +24,6 @@ class FoodPrepayAcquiringFlowNativeIT extends FoodPayFlowNativeSupport {
 
     @Override String payPolicy() { return "PREPAY"; }
 
-    /** near-pay 对台币只收整元 */
-    @Override long dishPriceMinor() { return 5000; }
-
     @BeforeEach
     void useAcquiringPorts() {
         acquiring = new InMemoryAcquiring(PaymentPort.PAY_GROUP, null);

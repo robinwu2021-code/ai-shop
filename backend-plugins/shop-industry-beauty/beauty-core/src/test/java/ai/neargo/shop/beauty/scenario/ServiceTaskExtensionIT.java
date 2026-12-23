@@ -71,6 +71,7 @@ class ServiceTaskExtensionIT extends StoreSaleFixture {
             assertThat(roots.selectStarting(utc(-1), utc(120), settled, 10)).extracting(BtyAppointment::getAppointmentNo)
                     .containsExactly(next);
             assertThat(roots.selectStarting(utc(-1), utc(120), settled.minusDays(2), 10)).isEmpty();
+            operator();
             finishAt(context, opened.workOrderNo(), task, 30);
             assertThat(segments.selectOverdueSpans("MAIN", utc(0), utc(60), 10)).isEmpty();
         });

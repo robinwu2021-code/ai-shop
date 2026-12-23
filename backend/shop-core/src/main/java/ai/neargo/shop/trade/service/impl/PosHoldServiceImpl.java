@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -8,9 +9,11 @@ import ai.neargo.shop.trade.mapper.PosHoldMapper;
 import ai.neargo.shop.trade.mapper.PosHoldMapper.Row;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.service.OfflineRecordService;
+import ai.neargo.shop.trade.service.PosHoldRefusal;
 import ai.neargo.shop.trade.service.PosHoldService;
 import ai.neargo.shop.trade.service.PosHoldStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.springframework.dao.DuplicateKeyException;
@@ -78,7 +81,8 @@ public class PosHoldServiceImpl implements PosHoldService {
     }
 
     private Ticket ticket(Row r) {
-        return new Ticket(r.holdNo(), r.currency(), r.amountMinor(), List.of(json.readValue(r.items(), Line[].class)), r.status());
+        return new Ticket(r.holdNo(), r.currency(), r.amountMinor(), List.of(json.readValue(r.items(), Line[].class)), r.status(),
+                Instant.ofEpochMilli(r.expiresAtMs()), r.leaseEndMs() == null ? null : Instant.ofEpochMilli(r.leaseEndMs()));
     }
 
     @Override
@@ -86,10 +90,10 @@ public class PosHoldServiceImpl implements PosHoldService {
         String hash = CheckoutDigests.hash(token);
         Row r = lock(c, no);
         if (PosHoldStatus.OPEN.equals(r.status())) {
-            if (holds.claim(c, no, hash) != 1) throw BizException.of(ErrorCode.CONFLICT);
-            r = lock(c, no);
+            holds.claim(c, no, hash);
+            r = lock(c, no);   // 没领到的原因也从这一行看
         }
-        checkLease(r.cashierNo(), r.claimHash(), c.actor(), hash, active(r));
+        checkLease(r, c, hash, active(r));
         return ticket(r);
     }
 
@@ -97,15 +101,32 @@ public class PosHoldServiceImpl implements PosHoldService {
         return PosHoldStatus.CLAIMED.equals(r.status()) && r.live() == 1 && r.leased() == 1;
     }
 
-    public static void checkLease(String owner, String expected, String actor, String token, boolean valid) {
-        if (!valid || owner == null || !owner.equals(actor) || expected == null || !expected.equals(token)) {
-            throw BizException.of(ErrorCode.CONFLICT);
+    public static void checkLease(Row r, Counter c, String hash, boolean valid) {
+        if (!valid || !c.actor().equals(r.cashierNo()) || !hash.equals(r.claimHash())) {
+            throw refused(r);
         }
+    }
+
+    /** 按这一行此刻的样子说明为什么认领不算数；次序就是优先级 */
+    private static BizDetailedException refused(Row r) {
+        String reason;
+        if (PosHoldStatus.ORDERED.equals(r.status()) || PosHoldStatus.PAID.equals(r.status())) {
+            reason = PosHoldRefusal.SETTLED;
+        } else if (r.live() != 1) {
+            reason = PosHoldRefusal.HOLD_EXPIRED;
+        } else if (PosHoldStatus.CLAIMED.equals(r.status()) && r.leased() == 1) {
+            reason = PosHoldRefusal.TAKEN;
+        } else {
+            reason = PosHoldRefusal.LEASE_EXPIRED;
+        }
+        return new BizDetailedException(ErrorCode.CONFLICT, Map.of(PosHoldRefusal.REASON, reason));
     }
 
     @Override
     public void release(Counter c, String no, String token) {
-        if (holds.release(c, no, CheckoutDigests.hash(token)) != 1) throw BizException.of(ErrorCode.CONFLICT);
+        if (holds.release(c, no, CheckoutDigests.hash(token)) == 1) return;
+        Row r = holds.lock(c, no);
+        throw r == null ? BizException.of(ErrorCode.CONFLICT) : refused(r);
     }
 
     @Override
@@ -113,7 +134,7 @@ public class PosHoldServiceImpl implements PosHoldService {
         Row r = holds.find(c, no);
         if (r == null) throw BizException.of(ErrorCode.NOT_FOUND);
         String hash = CheckoutDigests.hash(token);
-        checkLease(r.cashierNo(), r.claimHash(), c.actor(), hash, active(r));
+        checkLease(r, c, hash, active(r));
         if (!r.currency().equals(currency)) throw BizException.of(ErrorCode.CONFLICT);
         return new Claimed(new Claim(no, hash), ticket(r).lines());
     }
@@ -128,16 +149,15 @@ public class PosHoldServiceImpl implements PosHoldService {
                 // 先锁挂单行：并发的确认、旧现金入口都在这里排队
                 Row current = lock(c, claim.holdNo());
                 boolean ordered = PosHoldStatus.ORDERED.equals(current.status());
-                checkLease(current.cashierNo(), current.claimHash(), c.actor(), claim.claimHash(),
-                        ordered || active(current));
+                checkLease(current, c, claim.claimHash(), ordered || active(current));
                 if (ordered) {
                     var made = orders.get(scope, current.storeOrderNo());
-                    if (!made.clientOrderNo().equals(cmd.clientOrderNo())) throw BizException.of(ErrorCode.CONFLICT);
+                    if (!made.clientOrderNo().equals(cmd.clientOrderNo())) throw refused(current);
                     return made;
                 }
                 var order = create.get();
                 if (holds.ordered(c, claim.holdNo(), claim.claimHash(), order.storeOrderNo()) != 1) {
-                    throw BizException.of(ErrorCode.CONFLICT);
+                    throw refused(lock(c, claim.holdNo()));
                 }
                 return order;
             });
@@ -170,13 +190,13 @@ public class PosHoldServiceImpl implements PosHoldService {
             String sale = order.storeOrderNo();
             var record = records.record(new OfflineRecordService.Scope(c.entity(), c.store(), c.actor()),
                     new OfflineRecordService.RecordCmd("cash-" + client, amount, currency, "CASH", sale, null, no, null));
-            if (holds.finish(c, no, hash, sale, record.recordNo()) != 1) throw BizException.of(ErrorCode.CONFLICT);
+            if (holds.finish(c, no, hash, sale, record.recordNo()) != 1) throw refused(lock(c, no));
             return new Receipt(sale, record.recordNo(), amount);
         });
     }
 
     private void validatePayment(Counter c, Row r, String hash, long amount, String currency) {
-        checkLease(r.cashierNo(), r.claimHash(), c.actor(), hash, PosHoldStatus.PAID.equals(r.status()) || active(r));
+        checkLease(r, c, hash, PosHoldStatus.PAID.equals(r.status()) || active(r));
         if (!r.currency().equals(currency) || r.amountMinor() != amount) throw BizException.of(ErrorCode.CONFLICT);
     }
 }

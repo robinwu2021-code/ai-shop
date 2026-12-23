@@ -4,11 +4,13 @@ import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.product.InventoryProductPort;
+import ai.neargo.shop.invbridge.port.PresaleArrivals;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -38,17 +40,19 @@ public class InventoryWritebackService {
     private final StockFacts facts;
     private final MerchantQueryPort merchants;
     private final StockReconcileService reconcile;
+    private final ObjectProvider<PresaleArrivals> presale;
 
     public InventoryWritebackService(StockSyncService stockSync, InvManagedService invManaged,
                                      InventoryProductPort products,
                                      StockFacts facts, MerchantQueryPort merchants,
-                                     StockReconcileService reconcile) {
+                                     StockReconcileService reconcile, ObjectProvider<PresaleArrivals> presale) {
         this.stockSync = stockSync;
         this.invManaged = invManaged;
         this.products = products;
         this.facts = facts;
         this.merchants = merchants;
         this.reconcile = reconcile;
+        this.presale = presale;
     }
 
     /**
@@ -57,6 +61,7 @@ public class InventoryWritebackService {
      * 服务不可用等异常原样抛出，由拉取作业停下、不确认。
      */
     public int onFeedDocument(String entityNo, String eventId, Collection<String> skuNos) {
+        presale.ifAvailable(p -> p.fill(skuNos));   // 入库的货先归等货的预售单，剩下的才算线上可卖
         int n = 0;
         for (String storeNo : merchants.storeNos(entityNo)) {
             if (!stockSync.enabled(storeNo)) {
@@ -79,7 +84,9 @@ public class InventoryWritebackService {
             return out;
         }
         List<String> goodsNos = products.managedGoods(entityNo).stream().map(InventoryProductPort.GoodsFact::goodsNo).toList();
-        for (InventoryProductPort.SkuFact s : products.skusOfGoods(goodsNos)) {
+        List<InventoryProductPort.SkuFact> skus = products.skusOfGoods(goodsNos);
+        presale.ifAvailable(p -> p.fill(skus.stream().map(InventoryProductPort.SkuFact::skuNo).toList()));
+        for (InventoryProductPort.SkuFact s : skus) {
             StockSyncService.Result r = syncOne(entityNo, storeNo, s.skuNo(), sourceRef, false);
             if (r != null) {
                 out.add(r);

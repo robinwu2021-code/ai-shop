@@ -42,8 +42,9 @@ public final class PaymentMachine {
                     // P7 门店当面收齐（餐饮点餐 M9 步骤 7c）：店员把待在线付的单当面收足，合并支付单随之已付
                     .from(WAIT_PAY).on(COUNTER_COLLECTED).by(MERCHANT).when(AUTHORIZED).to(PAID)
                     .emit("PaymentPaid").add()
-                    // P4 买家 / 平台取消
-                    .from(POINTS_PENDING, WAIT_PAY, WAIT_OFFLINE_PAY).on(CANCEL).by(BUYER, PLATFORM).when(AUTHORIZED).to(CANCELLED)
+                    // P4 买家 / 平台 / 商家取消
+                    .from(POINTS_PENDING, WAIT_PAY, WAIT_OFFLINE_PAY).on(CANCEL).by(BUYER, PLATFORM, MERCHANT)
+                    .when(AUTHORIZED).to(CANCELLED)
                     .emit("PaymentCancelled").add()
                     // P5 超时关闭（与 P2 并发时由 CAS 决出一方）
                     .from(POINTS_PENDING, WAIT_PAY).on(PAY_TIMEOUT).by(SYSTEM).when(DEADLINE_PASSED).to(CLOSED)
