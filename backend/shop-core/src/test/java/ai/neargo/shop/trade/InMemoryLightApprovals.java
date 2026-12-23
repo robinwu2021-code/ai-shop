@@ -26,7 +26,7 @@ final class InMemoryLightApprovals implements LightApprovalPort {
         if (existing.isPresent()) return existing.get();
         var a = new Approval("LAP" + rows.size(), s.subjectType(), s.subjectRef(), s.revision(),
                 s.autoApproved() ? APPROVED : PENDING, s.autoApproved() ? MODE_AUTO : MODE_MANUAL, s.submittedBy(),
-                s.autoApproved() ? s.submittedBy() : null, s.autoApproved() ? clock.instant() : null, s.expiresAt(), 0);
+                s.autoApproved() ? s.submittedBy() : null, s.autoApproved() ? clock.instant() : null, s.expiresAt(), 0, null);
         rows.add(a);
         return a;
     }
@@ -42,7 +42,7 @@ final class InMemoryLightApprovals implements LightApprovalPort {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         var decided = new Approval(a.approvalNo(), a.subjectType(), a.subjectRef(), a.revision(), to, a.approvalMode(),
-                a.submittedBy(), d.approverNo(), clock.instant(), a.expiresAt(), a.version() + 1);
+                a.submittedBy(), d.approverNo(), clock.instant(), a.expiresAt(), a.version() + 1, d.comment());
         rows.set(rows.indexOf(a), decided);
         return decided;
     }

@@ -22,6 +22,7 @@ public final class BeautyDataScopeRegistration implements DataScopeRegistrar {
         registry.register("bty_appointment_item", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("bty_work_order", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("bty_service_task", Map.of(ScopeDim.MERCHANT, "entity_no"));
+        registry.register("bty_service_aftersale", Map.of(ScopeDim.MERCHANT, "entity_no"));
         registry.register("bty_service_step", Map.of(ScopeDim.MERCHANT, "entity_no"));
         // 行业共用表，餐饮也登记同样的锚点
         registry.register("ind_assignment", Map.of(ScopeDim.MERCHANT, "entity_no"));

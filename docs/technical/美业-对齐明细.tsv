@@ -148,12 +148,6 @@ N309	到店后撤单或撤项	状态	任务 VOIDED	常量	一致
 N309	到店后撤单或撤项	状态	工单 VOIDED	常量	一致	
 N309	到店后撤单或撤项	状态	预约 CANCELLED	常量	一致	
 N309	到店后撤单或撤项	状态	占用 RELEASED	常量	一致	
-N310	不经预约开工单	接口	POST /biz/x/beauty/work-orders	有	一致	
-N310	不经预约开工单	写表	bty_reception_operation bty_service_submission bty_service_task bty_work_order	bty_reception_operation bty_service_submission bty_service_task bty_work_order	一致	
-N310	不经预约开工单	状态	工单 OPEN	常量	一致	
-N310	不经预约开工单	状态	任务 PENDING	常量	一致	
-N310	不经预约开工单	命名	合规	POST /biz/x/beauty/work-orders：命名登记为不合规	不符	Q07
-N310	不经预约开工单	接口	见问题	见问题	多	Q17
 N401	送审建单	接口	POST /biz/x/beauty/work-order/service-submissions	有	一致	
 N401	送审建单	写表	bty_service_submission bty_service_task bty_source_allocation_guard bty_trade_binding bty_work_order	bty_service_submission bty_service_task bty_source_allocation_guard bty_trade_binding bty_work_order	一致	
 N401	送审建单	零售或平台接口	IndustryStoreOrderPort.create	IndustryStoreOrderPort.create	一致	
@@ -235,8 +229,17 @@ N702	退款回写	状态	工单 VOIDED	常量	一致
 N702	退款回写	状态	工单 FINISHED	常量	一致	
 N702	退款回写	状态	预约 CANCELLED	常量	一致	
 N702	退款回写	状态	占用 RELEASED	常量	一致	
-N703	做过之后的退款与补做	接口	要有	没有	缺	Q20
-N703	做过之后的退款与补做	写表	bty_service_task	不写	缺	Q20
+N703	做过之后的退款与补做	接口	GET /biz/x/beauty/service-aftersale/quote/get；POST /biz/x/beauty/service-aftersale/create；GET /biz/x/beauty/service-aftersale/list；GET /biz/x/beauty/service-aftersale/get；POST /biz/x/beauty/service-aftersale/approve；POST /biz/x/beauty/service-aftersale/reject；POST /biz/x/beauty/service-aftersale/retry；POST /biz/x/beauty/service-aftersale/complete	有	一致	
+N703	做过之后的退款与补做	写表	bty_service_aftersale	bty_service_aftersale	一致	
+N703	做过之后的退款与补做	读表	bty_service_task bty_work_order	bty_service_task bty_work_order	一致	
+N703	做过之后的退款与补做	零售或平台接口	IndustryOrderRefundPort.refund	IndustryOrderRefundPort.refund	一致	
+N703	做过之后的退款与补做	状态	售后 APPLIED	常量	一致	
+N703	做过之后的退款与补做	状态	售后 REFUNDING	常量	一致	
+N703	做过之后的退款与补做	状态	售后 REFUNDED	常量	一致	
+N703	做过之后的退款与补做	状态	售后 REFUND_FAILED	常量	一致	
+N703	做过之后的退款与补做	状态	售后 REDO_PENDING	常量	一致	
+N703	做过之后的退款与补做	状态	售后 REDO_DONE	常量	一致	
+N703	做过之后的退款与补做	状态	售后 CLOSED	常量	一致	
 N901	清过期试排	接口	任务 AppointmentRecoveryJob	有	一致	
 N901	清过期试排	写表	bty_appointment_revision	bty_appointment_revision	一致	
 N901	清过期试排	状态	版本 EXPIRED	常量	一致	
@@ -245,7 +248,7 @@ N902	恢复直客排位	写表	bty_reception_operation	bty_reception_operation	�
 N902	恢复直客排位	状态	接待操作 TO_ARRIVE	常量	一致	
 N902	恢复直客排位	状态	接待操作 REJECTED	常量	一致	
 N903	恢复建单与收款	接口	任务 BeautyStoreSaleRecoveryJob	有	一致	
-N903	恢复建单与收款	写表	bty_service_submission bty_service_task bty_source_allocation_guard bty_trade_binding bty_work_order	bty_service_submission bty_service_task bty_source_allocation_guard bty_trade_binding bty_work_order	一致	
+N903	恢复建单与收款	写表	bty_service_aftersale bty_service_submission bty_service_task bty_source_allocation_guard bty_trade_binding bty_work_order	bty_service_aftersale bty_service_submission bty_service_task bty_source_allocation_guard bty_trade_binding bty_work_order	一致	
 N903	恢复建单与收款	零售或平台接口	IndustryStoreOrderPort.create	IndustryStoreOrderPort.create	一致	
 N903	恢复建单与收款	状态	送审 CANCELLING	常量	一致	
 N904	人工接着做	接口	GET /biz/x/beauty/operation；POST /biz/x/beauty/operation/recoveries	有	一致	

@@ -95,7 +95,8 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
                 requestKey);
         String requestHash = IdempotencyScope.requestHash("BEAUTY_WORK_ORDER_ADD_V1", workOrder,
                 String.valueOf(request.expectedRevision()), request.skuNo(), Objects.toString(request.personnelNo(), ""),
-                request.startAt() == null ? "" : request.startAt().toInstant().toString());
+                request.startAt() == null ? "" : request.startAt().toInstant().toString(),
+                Objects.toString(request.requestedPersonnelNo(), ""));
         var order = find(entity, store, workOrder);
         if (db.accepted(entity, store, ADD_ITEM, keyHash, requestHash) != null) return query.detail(order);
         AppointmentPersistence.require(order.getVersion() == request.expectedRevision());
@@ -105,13 +106,14 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         if (existing.stream().filter(task -> !voided(task)).count() >= MAX_ITEMS) throw conflict(TOO_MANY_ITEMS);
 
         var at = clock.instant();
-        var match = matching.matchAddition(matching.scope(store), request.skuNo(), request.personnelNo(),
+        var match = matching.matchAddition(matching.scope(store), request.skuNo(),
+                request.personnelNo() == null ? request.requestedPersonnelNo() : request.personnelNo(),
                 request.startAt(), busyUntil(order, existing, at), at);
         var definition = preparation.taskSnapshot(match.scope(), match.snapshot().items().getFirst());
         checkout.reverseWorkOrder(entity, store, workOrder, null, ITEM_ADDED);
         try {
             db.industryTx(() -> {
-                append(order, match, definition, actor, keyHash, requestHash);
+                append(order, match, definition, request.requestedPersonnelNo(), actor, keyHash, requestHash);
                 return null;
             });
         } catch (DuplicateKeyException race) {
@@ -123,7 +125,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
 
     /** 新项目计入现有占用，写成预约的新一版安排，再建好带技师时段的任务。 */
     private void append(BtyWorkOrder observed, AppointmentMatching.Matched match, WorkOrderTaskSnapshotVO definition,
-            String actor, String keyHash, String requestHash) {
+            String requestedPersonnelNo, String actor, String keyHash, String requestHash) {
         String entity = observed.getEntityNo(), store = observed.getStoreNo();
         var root = lockAppointment(observed);
         var order = orders.selectScopedForUpdate(entity, store, observed.getWorkOrderNo());
@@ -148,7 +150,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         db.advance(root, current, BtyAppointmentArrangement.ADD_ITEM, access.actor(), merged,
                 mergePlans(current.getFrozenPlan(), match.plan()), latest(root.getEndAt(), utc(match.endAt())),
                 keyHash, requestHash);
-        coordinator.insertItem(root, added, before.items().size(), null); // 店里选的人不是顾客指定的
+        coordinator.insertItem(root, added, before.items().size(), requestedPersonnelNo);
 
         AppointmentPersistence.require(orders.advanceScope(entity, store, order.getWorkOrderNo(), order.getVersion(),
                 order.getScopeRevision(), actor, now()) == 1);

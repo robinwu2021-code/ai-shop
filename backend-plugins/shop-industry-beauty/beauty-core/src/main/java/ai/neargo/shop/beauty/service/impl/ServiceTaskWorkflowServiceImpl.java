@@ -455,16 +455,16 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     }
 
     /**
-     * 开工闸门在事务外的一半（评审修订 R9）：待开工任务绑在零售门店订单送审上、送审行还没记已付时，先向零售查一次
-     * （付款事件可能丢了，规则 5）；再看整单、这一项有没有退掉，退掉的作废、开不了工。事务内只核送审行，不调零售。
+     * 开工闸门在事务外的一半（评审修订 R9）：待开工任务绑在零售门店订单送审上时，向零售核实一次整单状态——还没记已付的
+     * 看是不是已经付了（付款事件可能丢了，规则 5），已付的看是不是退掉了；再看这一项有没有退掉，退掉的作废、开不了工。
+     * 每张单只查一次整单状态。事务内只核送审行，不调零售。
      */
     private void refreshSales(String store, BtyServiceTask task) {
         if (!BtyServiceTask.PENDING.equals(task.getStatus())) return;
         for (var row : db.read(() -> admission.storeSales(store, task))) {
-            if (!TradeState.PAID.equals(row.getTradeState())) {
-                checkout.refresh(row.getEntityNo(), store, row.getStoreOrderNo());
-            }
-            checkout.voidRefundedQuietly(row.getEntityNo(), row.getStoreOrderNo());
+            boolean unpaid = !TradeState.PAID.equals(row.getTradeState());
+            if (unpaid) checkout.refresh(row.getEntityNo(), store, row.getStoreOrderNo());
+            checkout.voidRefundedQuietly(row.getEntityNo(), row.getStoreOrderNo(), unpaid);
         }
     }
 

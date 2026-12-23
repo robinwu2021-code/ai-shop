@@ -204,7 +204,9 @@ final class PricedRetail implements PricingCheckoutPort, IndustryOrderPort, Indu
         return orders.values().stream().filter(o -> o.storeOrderNo.equals(storeOrderNo)).findFirst()
                 .map(order -> order.items.entrySet().stream()
                         .map(e -> new ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Item(e.getValue().id, null,
-                                e.getKey(), "SKU", e.getValue().qty.intValue(), e.getValue().refunded.intValue()))
+                                e.getKey(), "SKU", e.getValue().qty.intValue(), e.getValue().refunded.intValue(),
+                                order.payable / order.items.size(), order.payable / order.items.size()
+                                        * e.getValue().refunded.intValue() / e.getValue().qty.intValue()))
                         .toList()).orElse(null);
     }
 

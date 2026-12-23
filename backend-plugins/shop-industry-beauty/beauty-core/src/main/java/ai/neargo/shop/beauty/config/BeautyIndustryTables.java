@@ -16,6 +16,8 @@ public final class BeautyIndustryTables {
                     "bty_work_order",
                     "bty_service_task",
                     "bty_service_step",
+                    // 做过的服务退款或补做（TDD-美业售后与按量退，V5）
+                    "bty_service_aftersale",
                     "bty_trade_binding",
                     "bty_service_submission",
                     "bty_reception_operation",

@@ -1,12 +1,10 @@
 package ai.neargo.shop.beauty.client;
 
 import ai.neargo.shop.beauty.dto.MyWorkOrderVO;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
-import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.beauty.spi.BeautyReceptionInternalApi;
 import ai.neargo.shop.svc.InternalBindings;
@@ -22,25 +20,6 @@ public final class RemoteWorkOrderService implements WorkOrderService {
     public RemoteWorkOrderService(BeautyReceptionInternalApi api, InternalBindings bindings) {
         this.api = Objects.requireNonNull(api);
         this.bindings = Objects.requireNonNull(bindings);
-    }
-
-    @Override
-    public WorkOrderVO openWorkOrder(
-            String entityNo,
-            String currentStoreNo,
-            String actorNo,
-            OpenWorkOrderReq req,
-            String idempotencyKey) {
-        return BeautyReceptionCalls.call(
-                "BAPI-054",
-                "OPEN_WORK_ORDER",
-                entityNo,
-                currentStoreNo,
-                actorNo,
-                req.appointmentNo(),
-                new BeautyReceptionInternalApi.OpenWorkOrder(req, idempotencyKey),
-                bindings,
-                api::openWorkOrder);
     }
 
     @Override

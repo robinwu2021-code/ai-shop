@@ -8,7 +8,6 @@ import ai.neargo.shop.beauty.api.biz.NoIdBodies.WorkOrderTaskTarget;
 import ai.neargo.shop.beauty.config.ConditionalOnBeautyWebEnabled;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
-import ai.neargo.shop.beauty.dto.OpenWorkOrderReq;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
@@ -23,7 +22,6 @@ import ai.neargo.shop.beauty.dto.ServiceSubmissionVO;
 import ai.neargo.shop.beauty.dto.SubmitServicesReq;
 import ai.neargo.shop.beauty.dto.WorkOrderBillVO;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
-import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -78,19 +76,6 @@ public class BizWorkOrderController {
             ObjectProvider<StoreDirectoryPort> directories) {
         this.workOrderService = workOrderService;
         this.directories = directories;
-    }
-
-    /** Delegates OPEN_WORK_ORDER without creating alternative business state or authority. */
-    @PostMapping("/work-orders")
-    public WorkOrderVO openWorkOrder(
-            @Valid @RequestBody OpenWorkOrderReq req,
-            @RequestHeader("Idempotency-Key") @Size(max = 128)
-                    @Pattern(regexp = BookingStoreScope.KEY) String idempotencyKey,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        BookingStoreScope.require(directories, requestedStore);
-        BookingStoreScope.requireBodyStore(req.storeNo());
-        return workOrderService.getObject().openWorkOrder(BizContext.requireMerchantNo(),
-                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), req, idempotencyKey);
     }
 
     /** 工单详情：{@code GET /work-order?workOrderNo=}。 */

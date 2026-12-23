@@ -97,9 +97,9 @@ public class BeautyAppointmentConfiguration {
         return new AppointmentServiceImpl(db, access, matching, preparation, coordinator, receptionAccess, workOrders);
     }
     @Bean
-    AppointmentAvailabilityServiceImpl appointmentAvailabilityServiceImpl(AppointmentMatching matching,
-            AppointmentAccess access) {
-        return new AppointmentAvailabilityServiceImpl(matching, access);
+    AppointmentAvailabilityServiceImpl appointmentAvailabilityServiceImpl(AppointmentPersistence db,
+            AppointmentMatching matching, AppointmentAccess access, AppointmentCoordinator coordinator) {
+        return new AppointmentAvailabilityServiceImpl(db, matching, access, coordinator);
     }
 
     @Bean

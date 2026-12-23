@@ -50,9 +50,10 @@ public interface LightApprovalPort {
     record Decision(String approverNo, boolean approve, String comment, String via) {
     }
 
+    /** @param comment 审批人写的意见（没批的原因）；没写为空 */
     record Approval(String approvalNo, String subjectType, String subjectRef, long revision, String status,
                     String approvalMode, String submittedBy, String approverNo, Instant decidedAt, Instant expiresAt,
-                    long version) {
+                    long version, String comment) {
         public boolean approved() {
             return APPROVED.equals(status);
         }
