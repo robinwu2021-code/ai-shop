@@ -2,12 +2,11 @@ package ai.neargo.shop.arch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ai.neargo.shop.promotion.service.ActivityPricingService;
 import ai.neargo.shop.promotion.service.CouponUseService;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -28,7 +27,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("架构 · 交易域只经 OrderBenefitPort 取优惠")
 class OrderBenefitPortGuardTest {
 
-    /** 被它替换掉的方法；{@code PosActivityPort} 整个都是 */
+    /** 被它替换掉的方法 */
     private static final Map<Class<?>, Set<String>> REPLACED = Map.of(
             CampaignPort.class, Set.of("autoDiscount", "candidates", "giftRules", "commit", "commitItemBenefits", "flashOffers"),
             CouponPort.class, Set.of("allocate", "markUsed", "release"));
@@ -56,7 +55,7 @@ class OrderBenefitPortGuardTest {
             for (JavaAccess<?> access : from.getAccessesFromSelf()) {
                 var owner = access.getTargetOwner();
                 if (owner.isEquivalentTo(OrderBenefitPort.class)) asks++;
-                boolean replaced = owner.isEquivalentTo(PosActivityPort.class) || REPLACED.entrySet().stream()
+                boolean replaced = REPLACED.entrySet().stream()
                         .anyMatch(e -> owner.isEquivalentTo(e.getKey()) && e.getValue().contains(access.getName()));
                 if (replaced) found.merge(outer(from.getName()) + " " + owner.getSimpleName() + "#" + access.getName(), 1,
                         Integer::sum);
@@ -69,15 +68,14 @@ class OrderBenefitPortGuardTest {
     /** 放回的每一步各由谁调。多出一个调用方，就是又开了一个放回的口子 */
     private static final Set<String> GIVES_BACK = Set.of(
             "OrderBenefitPortImpl CouponPort#release",
-            "OrderBenefitPortImpl PosActivityPort#cancel",
-            "CouponPortImpl CouponUseService#giveBack",
-            "PosActivityPortImpl ActivityPricingService#release");
+            "OrderBenefitPortImpl OrderActivityService#release",
+            "CouponPortImpl CouponUseService#giveBack");
 
     @Test
     @DisplayName("★★ 放回券与活动名额只有 OrderBenefitPort 一个入口，全仓都算")
     void givingBackHasOneDoor() {
-        var steps = Map.<Class<?>, String>of(CouponPort.class, "release", PosActivityPort.class, "cancel",
-                CouponUseService.class, "giveBack", ActivityPricingService.class, "release");
+        var steps = Map.<Class<?>, String>of(CouponPort.class, "release", OrderActivityService.class, "release",
+                CouponUseService.class, "giveBack");
         var found = new TreeSet<String>();
         for (var from : new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("ai.neargo.shop")) {

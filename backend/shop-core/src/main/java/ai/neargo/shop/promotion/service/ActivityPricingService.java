@@ -1,15 +1,6 @@
 package ai.neargo.shop.promotion.service;
 
-import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import ai.neargo.shop.spi.marketing.CampaignPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
-
-import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Offer;
-import ai.neargo.shop.spi.marketing.PosActivityPort.OnlineOffer;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Shopper;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Use;
-import java.util.Set;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -24,29 +15,7 @@ import java.util.Map;
  * 活动是按商家查出来的，新旧两套表里可能各有一个满减，各减一次就是**减两次**。
  * 所以路由那边按<b>同类取最优</b>合并（既有口径），而不是相加。
  */
-public interface ActivityPricingService {
-    Set<String> itemOffers(String tenant, List<String> activityNos);
-    /** 柜台试算的只读求值，见 {@link PosActivityPort#evaluate} */
-    Offer evaluate(String tenant, String entity, String store,
-            String userNo, String currency, String activityNo,
-            List<Line> lines);
-    /** 上面给空时为什么，见 {@link PosActivityPort#refusal} */
-    ActivityRefusal refusal(String tenant, String entity, String store, String userNo, String currency,
-            String activityNo, List<Line> lines);
-    /** 本店进行中的活动号，见 {@link PosActivityPort#running} */
-    List<String> running(String tenant, String entity, String store);
-    /** 其中的限时特价，见 {@link PosActivityPort#limitedPrices} */
-    List<String> limitedPrices(String tenant, String entity, String store);
-    Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo,
-            String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines);
-
-    /** 线上下单的只读求值，见 {@link PosActivityPort#onlineOffers} */
-    List<OnlineOffer> onlineOffers(Shopper shopper, List<Line> lines);
-
-    /** 线上下单占一个活动，见 {@link PosActivityPort#applyOnline} */
-    Use applyOnline(Shopper shopper, String payGroupNo, String storeOrderNo, String activityNo, long expectedMinor,
-            List<Line> lines);
-
+public interface ActivityPricingService extends OrderActivityService {
     /**
      * 按商家算自动优惠。
      *
@@ -61,9 +30,6 @@ public interface ActivityPricingService {
     /** 每家店命中的全部活动（候选）。见实现上的注释 */
     List<ai.neargo.shop.spi.marketing.CampaignPort.AppliedActivity> candidates(
             String userNo, List<ai.neargo.shop.spi.marketing.CampaignPort.MerchantAmount> groups);
-
-    /** 关单：把这一单占掉的配额与预算退回去（执行计划 B6）。幂等 */
-    void release(String orderNo);
 
     /**
      * 这一单当时用上了哪些优惠（订单详情要显示依据）。

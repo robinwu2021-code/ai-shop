@@ -3,7 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.promotion.entity.*;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.*;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
+import ai.neargo.shop.promotion.service.OrderActivityService.Line;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;

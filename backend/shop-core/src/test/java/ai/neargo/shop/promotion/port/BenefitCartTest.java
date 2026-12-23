@@ -3,7 +3,7 @@ package ai.neargo.shop.promotion.port;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
+import ai.neargo.shop.promotion.service.OrderActivityService.Line;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

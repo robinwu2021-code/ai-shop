@@ -65,7 +65,7 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl;
 import ai.neargo.shop.spi.user.UserQueryPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitReturnConsumer;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -190,7 +190,7 @@ class StoreOrderMysqlTest {
     static final Scope MANAGER = new Scope("E1", "S1", "U2", true, true);
     static final BuyerCmd CARRIER = new BuyerCmd("CARRIER", null, null, "3J0002", "/ABC+123", null);
 
-    @Autowired PosActivityPort activities;
+    @Autowired OrderActivityService activities;
     @Autowired ai.neargo.shop.common.CashSteps cashSteps;
     @Autowired ai.neargo.shop.spi.marketing.OrderBenefitPort benefits;
     @Autowired PosSaleMemberPort members;
@@ -1122,13 +1122,13 @@ class StoreOrderMysqlTest {
         assertEquals(2400, refundLines(order, null, "CP-RF-0001", itemId(order), 1).amountMinor(), "每件退的是摊掉券之后的实付");
         deliverRefunds(order);
         assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-RF"), "部分退不退券");
-        verify(activities, never()).cancel(order.storeOrderNo());
+        verify(activities, never()).release(order.storeOrderNo());
 
         refund(order, null, "CP-RF-0002");
         assertEquals("REFUNDED|4800", orderState(order));
         deliverRefunds(order);
         assertFalse(coupons.usedBy.containsKey("CP-RF"), "整单退完券退回");
-        verify(activities, atLeastOnce()).cancel(order.storeOrderNo());
+        verify(activities, atLeastOnce()).release(order.storeOrderNo());
         var again = quotedOrder(counter.create(CLERK, quoteCmd("POS-CP-RF2", "M1", "NONE", "CP-RF", quoteSku("SKU-A", 1))),
                 "K-CP-RF2");
         assertEquals(again.storeOrderNo(), coupons.usedBy.get("CP-RF"), "退回的券能再用");
@@ -1738,13 +1738,13 @@ class StoreOrderMysqlTest {
         when(activities.evaluate(org.mockito.ArgumentMatchers.eq("MAIN"), org.mockito.ArgumentMatchers.eq("E1"),
                 org.mockito.ArgumentMatchers.eq("S1"), org.mockito.ArgumentMatchers.eq("U-M1"),
                 org.mockito.ArgumentMatchers.eq("TWD"), org.mockito.ArgumentMatchers.eq("ACT-Q1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("ACT-Q1", "滿額折", 300, new long[] {5000, 0}, true));
+                .thenReturn(new OrderActivityService.Offer("ACT-Q1", "滿額折", 300, new long[] {5000, 0}, true));
         // 建单时活动的主人按报价金额重算扣量：期望金额必须是报价上的 300
         when(activities.apply(org.mockito.ArgumentMatchers.eq("MAIN"), org.mockito.ArgumentMatchers.eq("E1"),
                 org.mockito.ArgumentMatchers.eq("S1"), any(), any(), org.mockito.ArgumentMatchers.eq("U-M1"),
                 org.mockito.ArgumentMatchers.eq("TWD"), org.mockito.ArgumentMatchers.eq("ACT-Q1"),
                 org.mockito.ArgumentMatchers.eq(300L), anyList()))
-                .thenReturn(new PosActivityPort.Use("USE-Q1", "AV-Q1", new long[] {5000, 0}, true));
+                .thenReturn(new OrderActivityService.Use("USE-Q1", "AV-Q1", new long[] {5000, 0}, true));
 
         var quote = counter.create(CLERK, quoteCmd("POS-QUOTED", "M1", null, null, quoteSku("SKU-A", 2),
                 new ai.neargo.shop.trade.service.CounterQuoteService.LineCmd("CUSTOM", null, 1, 500L, "包裝", "TAXABLE", null)));
@@ -1869,9 +1869,9 @@ class StoreOrderMysqlTest {
         when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("ACT-H1"));
         when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("U-M1"), eq("TWD"), eq("ACT-H1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("ACT-H1", "滿額折", 300, new long[] {5000}, true));
+                .thenReturn(new OrderActivityService.Offer("ACT-H1", "滿額折", 300, new long[] {5000}, true));
         when(activities.apply(eq("MAIN"), eq("E1"), eq("S1"), any(), any(), eq("U-M1"), eq("TWD"), eq("ACT-H1"),
-                eq(300L), anyList())).thenReturn(new PosActivityPort.Use("USE-H1", "AV-H1", new long[] {5000}, true));
+                eq(300L), anyList())).thenReturn(new OrderActivityService.Use("USE-H1", "AV-H1", new long[] {5000}, true));
         coupons.amounts.put("CP-H1", 200L);
         String no = parkAndClaim("HOLD-FLOW-0000001");
 
@@ -2005,7 +2005,7 @@ class StoreOrderMysqlTest {
         when(members.requireUser("MAIN","E1","S1","M1")).thenReturn("U-M1");
         when(members.active("MAIN","E1","S1","M1")).thenReturn(true);
         when(activities.apply(any(),any(),any(),any(),any(),any(),any(),any(),org.mockito.ArgumentMatchers.anyLong(),any()))
-                .thenReturn(new PosActivityPort.Use("USE-POS","AV1",new long[]{2500,0},true));
+                .thenReturn(new OrderActivityService.Use("USE-POS","AV1",new long[]{2500,0},true));
         var cmd=new CreateCmd("K-EFFECT","POS-EFFECT","POS","TWD",
                 List.of(sku("SKU-A",1,2500),custom(1,500,"包裝","TAXABLE")),
                 List.of(new AdjustmentCmd("ACTIVITY",null,-200,"ACT-POS")),null,null,1,"M1");
@@ -5391,10 +5391,10 @@ class StoreOrderMysqlTest {
         ai.neargo.shop.spi.product.SaleRestrictionPort saleRestrictions() {
             return mock(ai.neargo.shop.spi.product.SaleRestrictionPort.class);
         }
-        @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
+        @Bean OrderActivityService posActivityPort() { return mock(OrderActivityService.class); }
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
         @Bean
-        ai.neargo.shop.spi.marketing.OrderBenefitPort orderBenefits(PosActivityPort activities, FakeCoupons coupons,
+        ai.neargo.shop.spi.marketing.OrderBenefitPort orderBenefits(OrderActivityService activities, FakeCoupons coupons,
                 ai.neargo.shop.common.CashSteps cashSteps) {
             return new ai.neargo.shop.promotion.port.OrderBenefitPortImpl(activities, coupons, cashSteps,
                     mock(ai.neargo.shop.spi.member.MemberQueryPort.class));

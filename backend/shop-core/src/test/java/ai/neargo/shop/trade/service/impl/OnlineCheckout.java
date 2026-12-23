@@ -64,7 +64,6 @@ import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
-import ai.neargo.shop.promotion.port.PosActivityPortImpl;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.policy.OnlinePricing;
@@ -483,7 +482,7 @@ final class OnlineCheckout {
                 .forEach((field, value) -> ReflectionTestUtils.setField(service, field, value));
         when(steps.of(any())).thenReturn("TWD".equals(currency) ? 100L : 1L);
         ReflectionTestUtils.setField(service, "orderBenefits",
-                new OrderBenefitPortImpl(new PosActivityPortImpl(marketing), couponPort, steps, grades));
+                new OrderBenefitPortImpl(marketing, couponPort, steps, grades));
         ReflectionTestUtils.setField(service, "saleQuotes", new OnlineSaleQuote(saleFacts, steps));
         var market = mock(PricingMarketPolicy.class);
         when(market.require(any())).thenReturn(new MarketPort.MarketBrief("M", "市场", currency, 2, "Asia/Taipei", 1, true));
