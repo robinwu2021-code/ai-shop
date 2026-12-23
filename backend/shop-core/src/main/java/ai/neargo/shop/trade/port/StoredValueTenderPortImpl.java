@@ -102,16 +102,6 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         }
     }
 
-    @Override
-    public void reverseRecharge(String entityNo, String storeNo, String rechargeNo, String operatorNo, Instant at) {
-        writes.executeWithoutResult(tx -> {
-            // 改到了才记负数行；改不到说明已经冲正过，或根本没记过收款
-            if (rows.markRechargeReversed(entityNo, storeNo, rechargeNo) == 0) return;
-            if (rows.insertRechargeReversal(entityNo, storeNo, rechargeNo, BizKey.next(BizKey.OFFLINE_RECORD), utc(at),
-                    operatorNo) != 1) throw BizException.of(ErrorCode.CONFLICT);
-        });
-    }
-
     // ---- 用余额付门店订单 ----
 
     @Override

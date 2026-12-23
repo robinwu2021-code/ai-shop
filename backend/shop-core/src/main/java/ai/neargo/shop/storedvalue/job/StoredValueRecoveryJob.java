@@ -11,7 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Component;
 
-/** 把停在中间的储值业务做完：收了钱没入账的、撤销没冲正收款的、顾客确认了还没扣完的。 */
+/** 把停在中间的储值业务做完：收了钱没入账的、顾客确认了还没扣完的。 */
 @Component
 @ConditionalOnProperty(name = "shop.job.enabled", havingValue = "true")
 public class StoredValueRecoveryJob implements JobHandler {
@@ -35,7 +35,7 @@ public class StoredValueRecoveryJob implements JobHandler {
     @Bean
     public JobDeclaration storedValueRecoveryDeclaration() {
         return new JobDeclaration(NAME, "储值中断恢复",
-                "收了钱没入账、撤销没做完、顾客确认了没扣完的接着做完；超过 10 分钟没做完的报失败",
+                "收了钱没入账、顾客确认了没扣完的接着做完；超过 10 分钟没做完的报失败",
                 "shop-core", "0/30 * * * * *", false, 60, 120, true, false);
     }
 

@@ -46,7 +46,7 @@ public class StoredValueLedger {
     }
 
     /**
-     * @param originVoucherNo 撤销、退回时的原凭证；同一张原凭证同类只能冲一次
+     * @param originVoucherNo 退回时的原凭证；同一张原凭证同类只能冲一次
      * @param title           流水上显示的名称，充值是方案名，其余为空、端上按类型写
      */
     public record Posting(String bizType, String bizNo, String orderNo, String originVoucherNo, String title,

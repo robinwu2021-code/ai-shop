@@ -22,10 +22,4 @@ public class SvLot extends BaseEntity {
     private Long heldPrincipalAmount;
     private Long heldBonusAmount;
     private LocalDateTime creditedAt;
-
-    /** 没冻结、没用过 */
-    public boolean untouched() {
-        return heldPrincipalAmount == 0 && heldBonusAmount == 0
-                && principalAmount.equals(originPrincipalAmount) && bonusAmount.equals(originBonusAmount);
-    }
 }

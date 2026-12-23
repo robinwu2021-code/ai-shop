@@ -27334,8 +27334,6 @@ CREATE TABLE IF NOT EXISTS sv_recharge (
   received_at datetime(3) DEFAULT NULL,
   credited_at datetime(3) DEFAULT NULL,
   cancelled_at datetime(3) DEFAULT NULL,
-  reversed_by varchar(64) DEFAULT NULL,
-  reversed_at datetime(3) DEFAULT NULL,
   close_reason varchar(200) DEFAULT NULL,
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,

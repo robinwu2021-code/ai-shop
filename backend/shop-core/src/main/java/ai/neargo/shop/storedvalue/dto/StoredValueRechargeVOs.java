@@ -8,12 +8,12 @@ public final class StoredValueRechargeVOs {
 
     /**
      * @param status       {@code WAIT_COLLECTION} 待收款 / {@code SUBMITTED} 已收款、正在入账 / {@code CREDITED} 已入账 /
-     *                     {@code CANCELLED} 已取消 / {@code REVERSING} 正在撤销 / {@code REVERSED} 已撤销
+     *                     {@code CANCELLED} 已取消
      * @param balanceMinor 入账后的账户余额（本金加赠金），没入账时为空
      */
     public record RechargeVO(String rechargeNo, String status, String planNo, String planTitle, long principalMinor,
                              long bonusMinor, String currency, String collectionMethod, String collectionNote,
                              String paymentRecordNo, String accountNo, Long balanceMinor, Long createdAt,
-                             Long receivedAt, Long creditedAt, Long reversedAt, String closeReason) {
+                             Long receivedAt, Long creditedAt, String closeReason) {
     }
 }

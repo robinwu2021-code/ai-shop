@@ -25,7 +25,7 @@ public final class StoredValueQueryVOs {
     /**
      * 店员看的流水。
      *
-     * @param type        {@code RECHARGE} 充值 / {@code RECHARGE_REVERSE} 撤销充值 / {@code CONSUME} 付款 /
+     * @param type        {@code RECHARGE} 充值 / {@code CONSUME} 付款 /
      *                    {@code REFUND} 退回 / {@code TRANSFER} 手机号合并转入转出
      * @param amountMinor 余额变化，扣减为负
      */
