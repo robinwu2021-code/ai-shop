@@ -15,6 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * 远程形态的商品投影（TDD-进销存独立服务与多业态 §2.24 AC-51）：SKU 新建或变更时，在独立服务上建 / 更新物料
@@ -24,7 +25,8 @@ import java.util.Set;
  * <ul>
  *   <li>名称 = 商品标题 + 规格（服务的物料只有一个名称字段）；条码、商家编码、规格放进 {@code attributes}；</li>
  *   <li>{@code invManaged=false}（不记库存）：空则归档、有数不动；改成不记库存则归档；SKU 删除退役；上下架改在售标记（§2.28）；</li>
- *   <li>业主没开 / 不是写入方：重投也不会好，记警告跳过 —— 开业主见 deploy/ume/inventory-svc-shop 的 runbook；</li>
+ *   <li>业主没开：当场开账、补投这家之前漏掉的商品，再做这一条（TDD-新商家库存开账与商品补投 §2.2）；</li>
+ *   <li>不是写入方：重投也不会好，记警告跳过；</li>
  *   <li>服务不可用：抛出，由发件箱重投。</li>
  * </ul>
  * 幂等：服务端按物料引用 upsert，命令键用事件号，重投同一事件回放同一结果。
@@ -48,10 +50,12 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
             InventoryError.CONFLICT);
 
     private final InventoryClient client;
+    private final InventoryLedgers ledgers;
     private final ObjectMapper json;
 
-    public ServiceItemProjectionConsumer(InventoryClient client, ObjectMapper json) {
+    public ServiceItemProjectionConsumer(InventoryClient client, InventoryLedgers ledgers, ObjectMapper json) {
         this.client = client;
+        this.ledgers = ledgers;
         this.json = json;
     }
 
@@ -125,16 +129,46 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
         });
     }
 
-    /** 不可恢复的错误记警告放过（不堵同组后面的事件），服务不可用抛出由发件箱重投 */
-    private void send(String entityNo, String skuNo, java.util.function.Consumer<InventoryClient.Session> call) {
-        try {
-            call.accept(client.owner(entityNo, null, "SYSTEM"));
-        } catch (InventoryException e) {
-            if (!SKIP.contains(e.error())) {
-                throw e;
-            }
-            log.warn("[inv-projection-svc] {} / {} 未投影：{}", entityNo, skuNo, e.error().key());
+    /** 没有账本就开完再做一次；不可恢复的错误记警告放过（不堵同组后面的事件），服务不可用抛出由发件箱重投 */
+    private void send(String entityNo, String skuNo, Consumer<InventoryClient.Session> call) {
+        InventoryClient.Session session = client.owner(entityNo, null, "SYSTEM");
+        InventoryException failed = attempt(session, call);
+        if (failed != null && ledgerMissing(failed) && openLedger(entityNo)) {
+            failed = attempt(session, call);
         }
+        if (failed == null) {
+            return;
+        }
+        if (!SKIP.contains(failed.error())) {
+            throw failed;
+        }
+        log.warn("[inv-projection-svc] {} / {} 未投影：{}", entityNo, skuNo, failed.error().key());
+    }
+
+    /** 做成了返回 null */
+    private static InventoryException attempt(InventoryClient.Session session,
+                                              Consumer<InventoryClient.Session> call) {
+        try {
+            call.accept(session);
+            return null;
+        } catch (InventoryException e) {
+            return e;
+        }
+    }
+
+    /** 「没有账本」与「没有物料」是同一个错误码，靠参数分 */
+    private static boolean ledgerMissing(InventoryException e) {
+        return e.error() == InventoryError.NOT_FOUND && e.args().length > 0 && "owner".equals(e.args()[0]);
+    }
+
+    /** 开不成就抛出，整条事件由发件箱重投。账本刚开出来时，之前被放过的商品一起补投 */
+    private boolean openLedger(String entityNo) {
+        var opened = ledgers.open(entityNo);
+        if (opened.created()) {
+            int goods = ledgers.republishMissing(entityNo);
+            log.info("[inv-projection-svc] 给 {} 开了库存账，补投 {} 个商品", entityNo, goods);
+        }
+        return opened.known();
     }
 
     ItemSpec spec(JsonNode p) {

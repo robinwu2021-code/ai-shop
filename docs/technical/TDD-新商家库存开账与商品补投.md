@@ -1,6 +1,6 @@
 # TDD-新商家库存开账与商品补投
 
-状态：草稿，等批准（要改独立仓库 `../inventory`）
+状态：代码已完成，未推送、未部署（用户 2026-12-23 批准，含改独立仓库 `../inventory` 与默认档案带 `PRODUCTION`）
 关联需求：[非餐饮交接清单](非餐饮-交接清单-2026-12-23.md) §2 的 X23；X13、X14 已修（`7419df6dc0`、`f8e2ab8ff6`）
 创建：2026-12-23
 
@@ -33,24 +33,30 @@
 - 放在现有的 `/system/` 前缀下，只认系统凭证，只能开本系统（SHOP）的账本。
 - 没有账本：同一个事务里建账本、装本系统的默认档案，`created=true`。已有：原样返回，档案和名称都不动，`created=false`。
 - 两个请求同时开：靠现有的唯一约束，后到的读回已有的那本。
-- 默认档案随服务打包（`profiles/SHOP.json`，内容就是现在的 `profile-shop.json`）。没有默认档案的系统调这个接口回 400。
-- `inventory-client` 加对应方法 `openOwner(externalRef, name)`。人工脚本保留，改成调同一个接口。
+- 默认档案随服务打包（`inventory-default-profiles/SHOP.json`，与 `deploy/ume/inventory-svc-shop/profile-shop.json` 相同，都带 `RESERVATION` 与 `PRODUCTION`）。没有默认档案的系统调这个接口回 400。
+- `inventory-client` 加 `openOwner(ownerRef, name, actor)`，另加 `Session.items()`（服务上原有的 `GET /items`），补漏任务用它找出没建成的物料。
+- 人工脚本 `03-onboard-81.sh owner` 照旧能用，没有改。
 
 ### 2.2 商城：遇到没有账本就开，开完补投
 
 只改 `ServiceItemProjectionConsumer` 这一个出口：
 
-1. 服务回 `NOT_FOUND`，且参数是 `owner`：调开账接口，名称取商家名称。
-2. `created=true`：对这家所有记库存的商品调用现成的 `InventoryProductPort.publishModeChanged(..., true)`，每件重新发一次事件，消费者会建物料。
+1. 服务回 `NOT_FOUND`，且参数是 `owner`：调开账接口，名称取商家名称。商城没有这个商家就不开，照旧跳过。
+2. `created=true`：这家记库存、但服务上还没有物料的商品，调用现成的 `InventoryProductPort.publishModeChanged(..., true)` 重新发事件，消费者会建物料。
 3. 重做当前这一条。
 4. 开账失败就抛出，留给发件箱重投。
+
+不记库存的商品也会触发开账：餐饮新菜默认不记库存，没有账本时付清后的分配仍会报「没有账本」。
+
+限制：账本刚开出来、补投还没发完时进程崩溃，剩下的商品不会自动补，要跑一次 §2.3 的任务。
 
 其他 `NOT_FOUND`（例如物料不存在）照旧跳过。下单、占货不开账：账本应在建商品时就有，占货时再开只会让下单变慢。
 
 ### 2.3 商城：补漏任务
 
-加一个任务 `inventory-ledger-repair`，默认不排期，由人触发。对每个有记库存商品的商家调一次开账接口，再对服务上查不到物料的商品重新发事件。
-它依赖任务平台能启动（X16）。X16 上线前，老商家可以靠「再保存一次任意商品」触发 2.2。
+任务 `inventory-ledger-repair`，默认停用，由人在任务页点「立即执行」。对每个有商品的商家调一次开账接口，再对服务上查不到物料的记库存商品重新发事件。
+一个商家失败不影响别的，再点一次会从头补，已补好的不重复。
+它要 `SHOP_JOB_ENABLED` 打开才有（X16 已修好，打开后应用能起来）。没打开时，老商家可以靠「再保存一次任意商品」触发 §2.2。
 
 ## §3 不做
 
@@ -60,24 +66,28 @@
 
 ## §4 上线
 
-先发库存服务，再发商城。商城先发也不会出错：接口不存在时抛出，事件留在发件箱重投。
+**必须先发库存服务，再发商城。** 商城先发时，旧服务上没有这个接口，每次开账都按「服务故障」算；
+开账和下单占货共用一个熔断器，连着失败几次会让所有商家的占货一起被挡。
+
+合并时也一样：商城的代码要用新的 `inventory-client`，先在 `../inventory` 的分支 `claude/owner-auto-open-x23` 上 `mvn install`，商城才编得过。
 回退商城即可，多开的账本是空的，没有影响。
 
 ## §5 验收
 
-| AC | 测试 |
-|---|---|
-| AC1、AC3 | 扩充 `NewMerchantInventoryNativeIT`：连真库存服务，不预先开账，先放过两条商品事件再开账，三件都能下单 |
-| AC2 | 库存服务：同一商家并发开账只有一本；已有自定义档案的账本再调一次，档案版本不变 |
-| AC4 | 任务跑两遍，第二遍没有新事件 |
-| AC5 | 开账接口不通时消费者抛出；恢复后重投成功 |
+| AC | 测试 | 结果 |
+|---|---|---|
+| AC1、AC3 | `NewMerchantInventoryNativeIT#aMerchantNobodyOnboardedCanSell`：真库存服务加 MySQL，没开过账，前两件漏掉，第三件触发开账，三件一起占到货 | 绿 |
+| AC2 | 库存服务 `OwnerOnboardingFlowTest`（再开一次名称和档案不变）；`NewMerchantInventoryNativeIT#concurrentOpeningsShareOneLedger`（MySQL 上同时开八次） | 绿 |
+| AC4 | `InventoryLedgerOpeningTest#repairIsIdempotentAndIsolatesFailures` | 绿 |
+| AC5 | `InventoryLedgerOpeningTest#openingFailureIsRetried`：开账时服务不通，消费者抛出 | 绿 |
 
-## §6 要决定的
+没验到：没有经过完整的发件箱投递；补漏任务没有在真实的任务平台上点过。
 
-1. **是否同意改库存仓库**，加 2.1 的接口。不同意的话，只能继续人工跑脚本，商城只做 2.3 的补投。
-2. **默认档案要带 `PRODUCTION`，建议同意**。仓库里的正式档案 `profile-shop.json` 只有 `RESERVATION`，而餐饮占库存、
-   扣料走的「需求计划」接口全部要求 `PRODUCTION`。照这份档案开的商家，餐饮订单里只要有一道记库存的菜，占货就会被拒（10403）。
-   只看账本档案，不看凭证，所以凭证不用重签。已经开账的餐饮商家要补一次档案，这是正式环境操作，另外批准；
-   .81 上现有账本的档案没有查。
+## §6 用户已定（2026-12-23）
+
+1. 同意改库存仓库，加 2.1 的接口。
+2. 默认档案带 `PRODUCTION`。餐饮占库存、扣料走的「需求计划」接口全部要求它，没有就被拒（10403）。凭证不用重签。
+
+**已经开账的老商家不会自动补档案**：2.1 对已有账本一律不动。要逐家补一次，属正式环境操作，另外批准；.81 上现有账本的档案没有查。
 
 另有一处不在本方案内：建商品时填的初始库存，在物料同步之前设不进库存服务，只会记日志，商家要在商品页再设一次。
