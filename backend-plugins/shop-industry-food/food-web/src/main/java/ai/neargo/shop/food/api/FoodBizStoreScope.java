@@ -33,4 +33,22 @@ public final class FoodBizStoreScope {
                 request.getHeader(BizContextFilter.STORE_HEADER),context.storeNos());
         return context;
     }
+
+    /**
+     * 开店前要先做好的设定（桌台、出品站、菜单、配方……），不传就是当前门店。
+     *
+     * <p>不要求门店在顾客看得到的目录里：待补证照的店查不到目录，但店主要能先把店设好，和商品设定一样。
+     * 能进哪些门店以登录身份为准，主体被封的在那一步就进不来；目录里查得到时照样核对归属。
+     * 开台、点单、收款不走这里。
+     */
+    public BizContext settings(String store,HttpServletRequest request) {
+        var context=BizContext.current();
+        String target=store==null||store.isBlank()?context.currentStoreNo():store;
+        validator.requireStoreTarget(context.merchantNo(),context.currentStoreNo(),context.merchantNo(),target,
+                request.getHeader(BizContextFilter.STORE_HEADER),context.storeNos());
+        var card=stores.cards(List.of(target)).get(target);
+        if(card!=null) validator.requireStoreTarget(context.merchantNo(),context.currentStoreNo(),card.entityNo(),
+                card.storeNo(),request.getHeader(BizContextFilter.STORE_HEADER),context.storeNos());
+        return context;
+    }
 }
