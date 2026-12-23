@@ -14,6 +14,7 @@ import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.invbridge.InvMirrorEvent;
 import ai.neargo.shop.invbridge.InventoryLifecycleCommand;
 import ai.neargo.shop.invbridge.RemoteInventoryLifecycleConsumer;
+import ai.neargo.shop.product.service.PresaleStockService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.spi.product.StockDispositionPort;
@@ -72,8 +73,12 @@ class RemoteInventoryStockPortTest {
         when(afterSales.selectList(any())).thenReturn(List.of(as));
         events = mock(OutboxEventBus.class);
         storeStock = mock(StockPort.class);
+        var presale = mock(PresaleStockService.class);   // 没有预售的单
+        when(presale.releaseTo(anyString(), any()))
+                .thenAnswer(i -> new PresaleStockService.Split(i.getArgument(1), List.of()));
         port = new RemoteInventoryStockPort(client, products, afterSales, null, events,
-                mock(ObjectProvider.class), storeStock, mock(ObjectProvider.class));
+                mock(ObjectProvider.class), storeStock, mock(ObjectProvider.class), presale,
+                mock(PresaleArrivals.class));
     }
 
     @Test

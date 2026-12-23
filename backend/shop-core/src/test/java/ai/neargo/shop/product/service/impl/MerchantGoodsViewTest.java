@@ -8,19 +8,24 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.product.assembler.GoodsDetailAssembler;
 import ai.neargo.shop.product.dto.GoodsVO;
+import ai.neargo.shop.product.service.SkuIdentityService.BarcodeVO;
 import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdGoodsRevision;
 import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdSkuBarcode;
 import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsRevisionMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.ServiceDefinitionMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.SkuBarcodeMapper;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +43,19 @@ class MerchantGoodsViewTest {
     private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
     private final GoodsDetailAssembler assembler = new GoodsDetailAssembler(JsonMapper.builder().build(), merchants);
     private final SaleRestrictionPort restrictions = mock(SaleRestrictionPort.class);
+    private final SkuBarcodeMapper barcodes = mock(SkuBarcodeMapper.class);
     private final MerchantGoodsView view = new MerchantGoodsView(stock, assembler, catalogItems, revisions, definitions,
-            restrictions);
+            restrictions, new SkuBarcodeBook(barcodes, null, null));
+
+    private static PrdSkuBarcode code(String skuNo, String barcode, String packLevel, String packQty, int primary) {
+        PrdSkuBarcode b = new PrdSkuBarcode();
+        b.setSkuNo(skuNo);
+        b.setBarcode(barcode);
+        b.setPackLevel(packLevel);
+        b.setPackQty(new BigDecimal(packQty));
+        b.setIsPrimary(primary);
+        return b;
+    }
 
     private static PrdGoods goods(String no) {
         PrdGoods g = new PrdGoods();
@@ -81,6 +97,8 @@ class MerchantGoodsViewTest {
         when(stock.perStoreRows(anyList())).thenReturn(Map.of());
         when(restrictions.states(eq("S1"), anyList())).thenReturn(Map.of(
                 "G1-S", new SaleRestrictionPort.State(true, null, null), "G2-S", new SaleRestrictionPort.State(false, null, 3)));
+        when(barcodes.selectList(any())).thenReturn(List.of(code("G1-S", "4710088000014", "UNIT", "1", 1),
+                code("G2-S", "4710088000021", "UNIT", "1", 1), code("G1-S", "14710088000011", "CASE", "24", 0)));
 
         List<GoodsVO> out = view.ofAll(rows, bases, "S1", true, null);
 
@@ -91,6 +109,12 @@ class MerchantGoodsViewTest {
         assertThat(out).extracting(GoodsVO::storeOnSale).containsExactly(false, null, null);
         assertThat(out).extracting(g -> g.skus().getFirst().salePaused()).containsExactly(true, false, false);
         assertThat(out).extracting(g -> g.skus().getFirst().saleLimitLeft()).containsExactly(null, 3, null);
+        // 全部在用的码连同包装数量，离线比对用；没有码是空列表
+        assertThat(out.getFirst().skus().getFirst().barcodes()).containsExactly(
+                new BarcodeVO("4710088000014", null, "UNIT", BigDecimal.ONE, true),
+                new BarcodeVO("14710088000011", null, "CASE", new BigDecimal("24"), false));
+        assertThat(out.get(2).skus().getFirst().barcodes()).isEmpty();
+        verify(barcodes, times(1)).selectList(any());
         verify(restrictions, times(1)).states(eq("S1"), anyList());
         verify(catalogItems, times(1)).selectList(any());
         verify(revisions, times(1)).selectList(any());
@@ -98,5 +122,18 @@ class MerchantGoodsViewTest {
         verify(stock, times(1)).allMarketSkus(anyCollection());
         verify(stock, times(1)).storePrices(eq("S1"), anyList());
         verify(stock, times(1)).perStoreRows(anyList());
+    }
+
+    @Test
+    void without_a_store_the_counter_only_fields_stay_empty() {
+        when(merchants.find(any())).thenReturn(Optional.empty());
+        PrdGoods g = goods("G1");
+        GoodsVO base = assembler.base(g, List.of(sku("G1", "G1-S")), Map.of(), null);
+
+        GoodsVO out = view.of(g, base, null, List.of(sku("G1", "G1-S")));
+
+        assertThat(out.skus().getFirst().salePaused()).isNull();
+        assertThat(out.skus().getFirst().barcodes()).isNull();
+        verifyNoInteractions(barcodes, restrictions);
     }
 }

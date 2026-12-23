@@ -203,6 +203,11 @@ public interface StockPort {
         return sellable(skuNo, storeNo);
     }
 
+    /** 这张门店订单里有预售的货还没入库，不能发货、不能交给顾客。只有以进销存服务为准时才会有 */
+    default boolean awaitingArrival(String fulfillmentRef) {
+        return false;
+    }
+
     /**
      * @param storeNo 这一行在**哪家店**履约，决定扣谁的库存。可空。
      *

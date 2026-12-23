@@ -6,9 +6,12 @@ import ai.neargo.shop.auth.Perms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.spi.platform.AuditLogPort;
+import ai.neargo.shop.trade.policy.CancelReasons;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.PlatformOrderService;
 import ai.neargo.shop.trade.service.ProxyLimitService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -138,7 +141,7 @@ public class OpsOrderController {
     @PostMapping("/ops/orders/{orderNo}/proxy-cancel")
     @PreAuthorize("@perm.can('" + Perms.ORDER_PROXY + "')")
     public MerchantOrderService.OpsOrderVO proxyCancel(@PathVariable String orderNo,
-                                                       @RequestBody ProxyCancelReq req) {
+                                                       @RequestBody @Valid ProxyCancelReq req) {
         String reason = req.reason() == null ? "" : req.reason().trim();
         // 走正规取消（支付单 + 订单一起取消、释放占用），不再借通用干预只改子单（TDD-订单状态机 AC15）
         platformOrderService.proxyCancel(orderNo, reason, SecurityUtils.currentUserNo());
@@ -230,6 +233,6 @@ public class OpsOrderController {
     }
 
     /** @param reason 代客取消必须写原因，否则用户来问时没人说得清 */
-    public record ProxyCancelReq(String reason) {
+    public record ProxyCancelReq(@Size(max = CancelReasons.MAX_WITH_PREFIX) String reason) {
     }
 }

@@ -11,6 +11,7 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.trade.dto.CourierOrderVO;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
+import ai.neargo.shop.trade.policy.CancelReasons;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.FulfillmentChangeService;
 import jakarta.validation.Valid;
@@ -381,7 +382,7 @@ public class BizOrderController {
     }
 
     /** @param reason 顾客在订单时间线上看得到；流水文案一列 64 宽，留出前缀 */
-    public record CancelReq(@NotBlank @Size(max = 64) String subOrderNo, @NotBlank @Size(max = 50) String reason) {
+    public record CancelReq(@NotBlank @Size(max = 64) String subOrderNo, @NotBlank @Size(max = CancelReasons.MAX_WITH_PREFIX) String reason) {
     }
 
     /**

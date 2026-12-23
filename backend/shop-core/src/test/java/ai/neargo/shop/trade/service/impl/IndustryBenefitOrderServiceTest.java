@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -58,7 +59,7 @@ class IndustryBenefitOrderServiceTest {
     @BeforeEach
     void wire() {
         service = new IndustryBenefitOrderServiceImpl(quotes, goods, activities, members, coupons, orders, ownership,
-                JsonMapper.builder().build(), 300);
+                JsonMapper.builder().build(), CashStepsFixture.taiwan(), 300);
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of());
         when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
         when(ownership.withStoreLock(any(), any(), any(), any()))
@@ -97,6 +98,14 @@ class IndustryBenefitOrderServiceTest {
                 new Discount("COUPON", "CP-1", "两百券", 200), new Discount("MANUAL", null, "整单优惠", 100));
         verify(quotes, never()).insert(any(OrdPriceQuote.class));
         verifyNoInteractions(orders);
+    }
+
+    /** 行业给的整单优惠带零头：同样向下取到整元 */
+    @Test
+    void theIndustrysOwnDiscountIsWholeDollarsInTaiwan() {
+        var quote = service.quote(SCOPE, table(133), BOTH);
+        assertThat(quote.discounts().getLast()).isEqualTo(new Discount("MANUAL", null, "整单优惠", 100));
+        assertThat(quote.totalMinor()).isEqualTo(2400);
     }
 
     @Test

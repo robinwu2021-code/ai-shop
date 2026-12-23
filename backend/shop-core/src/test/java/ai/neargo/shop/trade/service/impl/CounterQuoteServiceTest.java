@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.marketing.CouponPort;
@@ -72,7 +73,7 @@ class CounterQuoteServiceTest {
     @BeforeEach
     void wire() {
         service = new CounterQuoteServiceImpl(quotes, goods, activities, members, coupons, orders, holds,
-                JsonMapper.builder().build(), tx, 300);
+                JsonMapper.builder().build(), CashStepsFixture.taiwan(), tx, 300);
         when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
             var out = new HashMap<String, SkuSnapshot>();
@@ -100,6 +101,11 @@ class CounterQuoteServiceTest {
         return new QuoteCmd("C-1", "TWD", List.of(lines), memberNo, mode, activityNos, couponNo, manual);
     }
 
+    private static QuoteCmd in(String currency, QuoteCmd c) {
+        return new QuoteCmd(c.clientOrderNo(), currency, c.lines(), c.memberNo(), c.activityMode(), c.activityNos(),
+                c.couponNo(), c.manual());
+    }
+
     private static OrderCmd order(QuoteView quote, String clientOrderNo, OrderLine... lines) {
         return new OrderCmd("KEY-1", quote.quoteNo(), quote.confirmationDigest(), clientOrderNo, List.of(lines),
                 null, null, null, null);
@@ -114,9 +120,9 @@ class CounterQuoteServiceTest {
     void quotesStorePriceActivityCouponAndManualInOrder() {
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1", "A2"));
         // A1 单品活动只减 SKU-A；A2 整单活动只在没被 A1 减过的行上算
-        when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("USER-1"), eq("TWD"), eq("A1"), anyList()))
+        when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("USER-1"), eq("CNY"), eq("A1"), anyList()))
                 .thenReturn(new PosActivityPort.Offer("A1", "第二件折", 1000, new long[] {1000, 0}, false));
-        when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("USER-1"), eq("TWD"), eq("A2"), anyList()))
+        when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("USER-1"), eq("CNY"), eq("A2"), anyList()))
                 .thenAnswer(a -> {
                     List<PosActivityPort.Line> seen = a.getArgument(6);
                     boolean yielded = seen.get(0).quantity() == 0;
@@ -127,8 +133,8 @@ class CounterQuoteServiceTest {
         when(coupons.allocate(eq("USER-1"), eq("CP-1"), bases.capture())).thenReturn(new CouponPort.Allocation(
                 500, true, List.of(new CouponPort.MerchantDiscount("E1", 500, "S1")), "五百券"));
 
-        var quote = service.create(MANAGER, cart("M1", null, null, "CP-1",
-                new ManualCmd("PERCENT", null, 9000, "店長折扣"), sku("SKU-A", 2), sku("SKU-X", 1)));
+        var quote = service.create(MANAGER, in("CNY", cart("M1", null, null, "CP-1",
+                new ManualCmd("PERCENT", null, 9000, "店長折扣"), sku("SKU-A", 2), sku("SKU-X", 1))));
 
         // 商品 5600 → 活动 1000 + 60 → 券在 4540 上减 500 → 九折在 4040 上减 404 → 应收 3636
         assertThat(((CouponPort.MerchantAmount) bases.getValue().getFirst()).goodsAmount()).isEqualTo(4540);
@@ -330,16 +336,89 @@ class CounterQuoteServiceTest {
         assertThat(read.holdNo()).isNull();
     }
 
-    // ------------------------------------------------------------------ 已知缺陷，留着复现，修的那一步再打开
+    // ------------------------------------------------------------------ 进位（TDD-试算与报价统一 §3.1）
 
+    /** 有角分的币种一分不变：数取自改动前（v2@56f860fa89）。人工按比例仍是应付四舍五入到分 */
     @Test
-    @Disabled("TDD-试算与报价统一 §2.4 第 15 条，第 2 步修：现在得 9405，带小数的台币收款时会被拒")
+    void currenciesWithCentsKeepTheirAmounts() {
+        prices.put("SKU-A", 999L);
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1"));
+        when(activities.evaluate(any(), any(), any(), any(), eq("CNY"), eq("A1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("A1", "滿額折", 333, new long[] {999, 600}, true));
+        when(coupons.allocate(any(), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
+                155, true, List.of(new CouponPort.MerchantDiscount("E1", 155, "S1")), "九折券"));
+
+        var quote = service.create(MANAGER, in("CNY", cart("M1", null, null, "CP-1",
+                new ManualCmd("PERCENT", null, 9500, "熟客"), sku("SKU-A", 1), sku("SKU-X", 1))));
+
+        assertThat(quote.discounts()).extracting(d -> d.amountMinor()).containsExactly(333L, 155L, 56L);
+        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(1599, 544, 1055));
+        assertThat(quote.lines()).extracting(l -> l.payableMinor()).containsExactly(659L, 396L);
+    }
+
+    /** NT$99 打 95 折：该减 4.95 元，减 4 元 */
+    @Test
     void taiwanDiscountsLandOnWholeDollars() {
         prices.put("SKU-A", 9900L);
         var quote = service.create(MANAGER, cart(null, "NONE", null, null, new ManualCmd("PERCENT", null, 9500, "熟客"),
                 sku("SKU-A", 1)));
         assertThat(quote.totals().receivableMinor()).isEqualTo(9500);
     }
+
+    /** 该减 0.999 元：先四舍五入到分再取整会变成减 1 元 */
+    @Test
+    void taiwanPercentDoesNotRoundUpToTheNextDollar() {
+        prices.put("SKU-A", 3000L);
+        var quote = service.create(MANAGER, cart(null, "NONE", null, null, new ManualCmd("PERCENT", null, 9667, "熟客"),
+                sku("SKU-A", 1)));
+        assertThat(quote.discounts()).isEmpty();
+        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(3000, 0, 3000));
+    }
+
+    /** 满减、券、人工折扣叠加：每一项、每一行都是整元，合起来一分不差 */
+    @Test
+    void taiwanStackedDiscountsAreWholeDollarsOnEveryLine() {
+        prices.put("SKU-A", 9900L);
+        prices.put("SKU-X", 5500L);
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("A1"));
+        when(activities.evaluate(any(), any(), any(), any(), eq("TWD"), eq("A1"), anyList()))
+                .thenReturn(new PosActivityPort.Offer("A1", "滿額折", 1000, new long[] {19800, 5500}, true));
+        // 九五折券按 243 元算，营销给的是减 12.15 元
+        when(coupons.allocate(any(), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
+                1215, true, List.of(new CouponPort.MerchantDiscount("E1", 1215, "S1")), "九五折券"));
+
+        var quote = service.create(MANAGER, cart("M1", null, null, "CP-1", new ManualCmd("PERCENT", null, 9500, "熟客"),
+                sku("SKU-A", 2), sku("SKU-X", 1)));
+
+        // 商品 253 元 → 满减 10 → 券 12 → 剩 231 元打 95 折减 11（该减 11.55）→ 应收 220 元
+        assertThat(quote.discounts()).extracting(d -> d.amountMinor()).containsExactly(1000L, 1200L, 1100L);
+        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(25300, 3300, 22000));
+        // 活动摊 8、2 元，剩 190、53 元；应收 220 元按它摊
+        assertThat(quote.lines()).extracting(l -> l.payableMinor()).containsExactly(17200L, 4800L);
+        assertThat(saved.getCouponDiscountMinor()).isEqualTo(1200);
+    }
+
+    /** 不到一元的券等于用不上，不收一张减 0 元的券 */
+    @Test
+    void taiwanCouponBelowADollarDoesNotApply() {
+        when(coupons.allocate(any(), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
+                95, true, List.of(new CouponPort.MerchantDiscount("E1", 95, "S1")), "九五折券"));
+        assertCode(ErrorCode.COUPON_NOT_APPLICABLE, () -> service.create(CASHIER,
+                cart("M1", "NONE", null, "CP-1", null, sku("SKU-A", 1))));
+    }
+
+    /** 标价本身带零头：应收仍取到整元，去掉的零头记成一项，合计对得上 */
+    @Test
+    void anOddListPriceIsRoundedDownInTheReceivable() {
+        prices.put("SKU-A", 3050L);
+        var quote = service.create(CASHIER, cart(null, "NONE", null, null, null, sku("SKU-A", 1)));
+        assertThat(quote.discounts()).containsExactly(
+                new CounterQuoteService.DiscountView(CounterQuoteService.DISCOUNT_MANUAL, null, "取整", 50));
+        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(3050, 50, 3000));
+        assertThat(quote.lines().getFirst().payableMinor()).isEqualTo(3000);
+    }
+
+    // ------------------------------------------------------------------ 已知缺陷，留着复现，修的那一步再打开
 
     @Test
     @Disabled("TDD-试算与报价统一 §2.4 第 2 条，第 4 步修：现在按特价卖，但优惠明细是空的，名额也不扣")

@@ -46,6 +46,8 @@ class StockQuantitySingleWriterTest {
     private static final List<String> STOCK_SIDE = List.of(
             // 旧人工收款单按原锁行归还
             "OriginalStockRestoreServiceImpl.java",
+            // 以进销存服务为准时的预售占用
+            "PresaleStockServiceImpl.java",
             // StockPort 的本地实现
             "StockPortImpl.java",
             // 进销存过账后写回门店可售
