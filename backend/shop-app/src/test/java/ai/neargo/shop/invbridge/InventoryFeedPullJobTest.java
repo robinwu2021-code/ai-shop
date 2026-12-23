@@ -5,6 +5,7 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.job.JobSupport;
+import ai.neargo.shop.invbridge.port.PresaleArrivals;
 import ai.neargo.shop.product.service.InvManagedService;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
@@ -12,11 +13,13 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,9 +43,10 @@ class InventoryFeedPullJobTest {
     private final StockSyncService stockSync = mock(StockSyncService.class);
     private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
     private final StockReconcileService reconcile = mock(StockReconcileService.class);
+    private final PresaleArrivals presale = mock(PresaleArrivals.class);
     private final InventoryWritebackService writeback = new InventoryWritebackService(stockSync,
             mock(InvManagedService.class), mock(InventoryProductPort.class), mock(StockFacts.class), merchants,
-            reconcile);
+            reconcile, new StaticListableBeanFactory(Map.of("presale", presale)).getBeanProvider(PresaleArrivals.class));
     private final InventoryFeedPullJob job = new InventoryFeedPullJob(client, writeback, stockSync, json,
             mock(JobSupport.class));
 
@@ -84,6 +89,10 @@ class InventoryFeedPullJobTest {
             verify(reconcile).sync("E", store, "K3", "EV13", true, "AUTO_SYNC");
         }
         verifyNoMoreInteractions(reconcile);
+        // 先替等货的预售单占货，再算线上可卖：反过来会把欠着的货放出去卖
+        var order = inOrder(presale, reconcile);
+        order.verify(presale).fill(List.of("K1", "K2"));
+        order.verify(reconcile).sync("E", "A", "K1", "EV11", true, "AUTO_SYNC");
         verify(session).ackEvents(13L);
     }
 

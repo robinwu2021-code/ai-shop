@@ -62,6 +62,16 @@ public interface StockPort {
      */
     List<String> lock(String lockNo, List<SkuQty> items);
 
+    /**
+     * 线上单锁库存：比 {@link #lock} 多一道，不超过门店定的「线上放多少」。柜台单用 {@link #lock} ——
+     * 那条规则本来就是给到店顾客留货，不能反过来拦柜台（TDD-进销存为准时线上额度拦单）。
+     *
+     * <p>以平台库存为准时没有这条规则，两者相同。释放、确认都照旧用同一个单号。
+     */
+    default List<String> lockOnline(String lockNo, List<SkuQty> items) {
+        return lock(lockNo, items);
+    }
+
     /** A rolled-back shortage is distinct from an unknown reservation outcome. */
     class ShortageException extends RuntimeException {
         public ShortageException() {
@@ -132,6 +142,18 @@ public interface StockPort {
     void setOnHand(String skuNo, String storeNo, int onHand, String reason);
 
     /**
+     * 让这家店开始有这个 SKU 的门店库存：还没有的从 0 开始，已经有的一个数都不动。
+     *
+     * <p>{@link #setOnHand} 只改已有的库存；商品域要先把库存开出来（建品、给一家店第一次设库存），就调这个，
+     * 不自己往 {@code prd_store_sku} 写数量。库存以进销存服务为准时也要开：商品页按店看库存、线上放多少货都认这一行。
+     *
+     * @param storeNo 门店号；空串 = 主体池（不分店的那一档）
+     */
+    default void startStoreStock(String entityNo, String storeNo, String skuNo) {
+        throw new UnsupportedOperationException("store stock unavailable");
+    }
+
+    /**
      * 此刻<b>最多还能下单多少件</b> —— 给加购、改数量做前置校验。
      *
      * <h2>必须与 {@link #lock} 用同一套规则</h2>
@@ -174,6 +196,16 @@ public interface StockPort {
      */
     default int sellable(String skuNo, String storeNo) {
         return sellable(skuNo);
+    }
+
+    /** 同上，但按线上单算：与 {@link #lockOnline} 同一判据，多看一道「线上放多少」 */
+    default int sellableOnline(String skuNo, String storeNo) {
+        return sellable(skuNo, storeNo);
+    }
+
+    /** 这张门店订单里有预售的货还没入库，不能发货、不能交给顾客。只有以进销存服务为准时才会有 */
+    default boolean awaitingArrival(String fulfillmentRef) {
+        return false;
     }
 
     /**

@@ -7,12 +7,15 @@ import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.invbridge.InvMirrorEvent;
 import ai.neargo.shop.invbridge.InventoryLifecycleCommand;
 import ai.neargo.shop.invbridge.ReservationHoldTtl;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
+import ai.neargo.shop.product.service.PresaleStockService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
+import ai.neargo.shop.spi.product.OnlineQuotaPort;
 import ai.neargo.shop.spi.product.OriginalStockReturnPort;
 import ai.neargo.shop.spi.product.StockDispositionContract.ReservationOwner;
 import ai.neargo.shop.spi.product.StockPort;
@@ -23,14 +26,21 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Function;
 
 /**
  * 远程形态 + {@code stock-authority=INVENTORY}：线上下单的库存全部经独立服务（TDD-进销存独立服务与多业态 §2.30）。
@@ -60,18 +70,28 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
     private final ReservationHoldTtl holdTtl;
     private final OutboxEventBus events;
     private final ObjectProvider<OriginalStockReturnPort> originalReturns;
+    /** 门店交易库里的门店库存：实物数在服务上；商品页按店看的那一行由它开，线上额度的占用由它释放与确认 */
+    private final StockPort storeStock;
+    private final ObjectProvider<OnlineQuotaPort> onlineQuota;
+    private final PresaleStockService presale;
+    private final PresaleArrivals arrivals;
 
     @Autowired
     public RemoteInventoryStockPort(InventoryClient client, InventoryProductPort products, AfterSaleMapper afterSales,
                                     ReservationHoldTtl holdTtl, OutboxEventBus events,
-                                    ObjectProvider<OriginalStockReturnPort> originalReturns) {
+                                    ObjectProvider<OriginalStockReturnPort> originalReturns,
+                                    @Qualifier("stockPortImpl") StockPort storeStock,
+                                    ObjectProvider<OnlineQuotaPort> onlineQuota,
+                                    PresaleStockService presale, PresaleArrivals arrivals) {
         this(new ServiceStockRoute(client.reservations()), client, products, afterSales, holdTtl, events,
-                originalReturns);
+                originalReturns, storeStock, onlineQuota, presale, arrivals);
     }
 
     RemoteInventoryStockPort(ServiceStockRoute route, InventoryClient client, InventoryProductPort products,
                              AfterSaleMapper afterSales, ReservationHoldTtl holdTtl, OutboxEventBus events,
-                             ObjectProvider<OriginalStockReturnPort> originalReturns) {
+                             ObjectProvider<OriginalStockReturnPort> originalReturns, StockPort storeStock,
+                             ObjectProvider<OnlineQuotaPort> onlineQuota,
+                             PresaleStockService presale, PresaleArrivals arrivals) {
         this.route = route;
         this.client = client;
         this.products = products;
@@ -79,6 +99,10 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
         this.holdTtl = holdTtl;
         this.events = events;
         this.originalReturns = originalReturns;
+        this.storeStock = storeStock;
+        this.onlineQuota = onlineQuota;
+        this.presale = presale;
+        this.arrivals = arrivals;
     }
 
     @Override
@@ -106,24 +130,82 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
         return List.of();
     }
 
+    /**
+     * 线上单：先占「线上放多少」，再向服务预留。服务没预留成，占的额度随保存点一起退回，外层下单事务不受影响 ——
+     * 去掉赠品会用同一个单号再来一次。
+     */
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.NESTED)
+    public List<String> lockOnline(String lockNo, List<SkuQty> items) {
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        List<SkuQty> inStock = new ArrayList<>();
+        byMerchant(items).forEach((merchant, group) -> {
+            List<SkuQty> early = new ArrayList<>();
+            List<SkuQty> now = new ArrayList<>();
+            merged(group).forEach(item -> (onPresale(merchant, item) ? early : now).add(item));
+            presale.hold(lockNo, merchant, early);
+            onlineQuota.getObject().hold(lockNo, merchant, now);
+            inStock.addAll(now);
+        });
+        return lock(lockNo, inStock);
+    }
+
+    /** 同一张门店订单里的同一件合成一行：整件要么走现货要么走预售，不拆开 */
+    private static List<SkuQty> merged(List<SkuQty> items) {
+        Map<List<Object>, SkuQty> out = new LinkedHashMap<>();
+        items.forEach(i -> out.merge(Arrays.asList(i.skuNo(), i.storeNo(), i.fulfillmentRef(), i.lifecycleVersion()), i,
+                (a, b) -> new SkuQty(a.skuNo(), Math.addExact(a.qty(), b.qty()), a.storeNo(), a.fulfillmentRef(),
+                        a.lifecycleVersion())));
+        return List.copyOf(out.values());
+    }
+
+    /**
+     * 这一件要不要走预售：现货够就走现货，不够才用预售额度（与平台库存同一次序，先吃额度会让采购按虚高的数备货）。
+     * 现货不够、预售也不够，但货已经欠着别的预售单时直接拒：服务上看着有货，那些货不是给这张单的。
+     */
+    private boolean onPresale(String merchant, SkuQty item) {
+        var facts = presale.facts(item.storeNo(), item.skuNo());
+        if (facts.open() <= 0 && facts.owed() <= 0
+                || inStockOnline(merchant, item.skuNo(), item.storeNo(), facts.owed()) >= item.qty()) {
+            return false;
+        }
+        if (facts.open() >= item.qty() && item.lifecycleVersion() == 2 && item.fulfillmentRef() != null
+                && onlineQuota.getObject().follows(merchant, item.storeNo(), item.skuNo())) {
+            return true;
+        }
+        if (facts.owed() > 0) {
+            throw new ShortageException();
+        }
+        return false;
+    }
+
     @Override
     public void release(String lockNo, List<SkuQty> originalNeeds) {
+        storeStock.release(lockNo);
         byMerchant(originalNeeds).keySet().forEach(merchant -> route.cancel(merchant, lockNo));
     }
 
     @Override
     public void release(String lockNo) {
+        storeStock.release(lockNo);
         route.releaseByRef(lockNo);
     }
 
+    /** 付清：线上额度就此用掉。之后退款不还它，与限量相同；按比例、留货这几种规则由写回重算 */
     @Override
     public void confirm(String lockNo) {
+        presale.paid(lockNo);
+        storeStock.confirm(lockNo);
         route.commitByRef(lockNo);
     }
 
     @Override
     public void confirm(String lockNo, int lifecycleVersion) {
         if (lifecycleVersion == 2) {
+            presale.paid(lockNo);   // 先把预售行挪到等货，下一句只剩线上额度的行要扣
+            storeStock.confirm(lockNo);
             events.publish(new InventoryLifecycleCommand(InvMirrorEvent.ALLOCATE, lockNo, List.of(), lockNo));
         } else {
             confirm(lockNo);
@@ -135,20 +217,35 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
         route.allocatePaidByRef(lockNo);
     }
 
+    /** 出库。预售的货还没入库就抛错，由发件箱重投，入库后补上；正常走不到，发货时已经拦过 */
     @Override
     public void issue(String fulfillmentRef) {
+        arrivals.fillOrder(fulfillmentRef);
         route.issue(fulfillmentRef);
+        if (presale.awaiting(fulfillmentRef)) {
+            throw BizException.of(ErrorCode.PRESALE_NOT_ARRIVED);
+        }
+    }
+
+    @Override
+    public boolean awaitingArrival(String fulfillmentRef) {
+        return presale.awaiting(fulfillmentRef);
     }
 
     @Override
     public void releaseAllocated(String fulfillmentRef) {
+        presale.releaseWaiting(fulfillmentRef);
         route.releaseAllocated(fulfillmentRef);
     }
 
     @Override
     public void releaseAllocatedTo(String fulfillmentRef, String orderNo, List<SkuQty> targets) {
         if (targets == null || targets.isEmpty()) throw new IllegalArgumentException("ALLOCATION_TARGETS_REQUIRED");
-        byMerchant(targets).forEach((merchant, group) -> route.releaseAllocatedTo(merchant, orderNo, fulfillmentRef, group));
+        var split = presale.releaseTo(fulfillmentRef, targets);
+        byMerchant(split.onOrder()).forEach((merchant, group) ->
+                route.releaseAllocatedTo(merchant, orderNo, fulfillmentRef, group));
+        byMerchant(split.onArrival()).forEach((merchant, group) -> group.forEach(item -> route.releaseAllocatedTo(
+                merchant, PresaleArrivals.ref(fulfillmentRef, item.skuNo()), fulfillmentRef, List.of(item))));
     }
 
     /** 按冻结来源选回补的账（柜台单 / 服务执行在这里分流），账在服务上时回到 {@link #restoreAtService} */
@@ -172,6 +269,14 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
         return RestoreResult.COMPLETED;
     }
 
+    /** 线上单的原单回补：预售那几件占用在另一个单号下，分开还 */
+    @Override
+    public RestoreResult restoreOriginal(String purpose, String originalRef, String fulfillmentRef, List<SkuQty> items) {
+        byOriginal(purpose, originalRef, fulfillmentRef, items, SkuQty::skuNo).forEach(part ->
+                restoreOriginal(part.no(), part.originalRef(), part.lines()));
+        return RestoreResult.COMPLETED;
+    }
+
     /** 冻结来源为 INVENTORY 的柜台单 / 服务执行：商家取自冻结来源 */
     public RestoreResult restoreAtService(String entityNo, String restoreNo, String originalOrderNo,
                                           List<SkuQty> items) {
@@ -183,8 +288,29 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
     public void receiveReturn(String receiptNo, String afterSaleNo, String originalOrderNo,
                               String fulfillmentRef, List<ReturnLine> lines) {
         if (lines == null || lines.isEmpty()) throw new IllegalArgumentException("RETURN_RECEIPT_LINES_REQUIRED");
-        route.receiveReturn(afterSale(afterSaleNo).getEntityNo(), receiptNo, afterSaleNo, originalOrderNo,
-                fulfillmentRef, lines);
+        String merchant = afterSale(afterSaleNo).getEntityNo();
+        byOriginal(receiptNo, originalOrderNo, fulfillmentRef, lines, ReturnLine::skuNo).forEach(part ->
+                route.receiveReturn(merchant, part.no(), afterSaleNo, part.originalRef(), fulfillmentRef, part.lines()));
+    }
+
+    /** 服务一次只认一个原占用单号、一个编号 */
+    private record Part<T>(String no, String originalRef, List<T> lines) {
+    }
+
+    /**
+     * 按原占用单号分开：现货一份，预售每个 SKU 一份。最后一份沿用调用方的编号，其余由它派生 ——
+     * 按这个编号查到「完成」时，前面几份一定也完成了。
+     */
+    private <T> List<Part<T>> byOriginal(String no, String orderNo, String fulfillmentRef, List<T> lines,
+                                         Function<T, String> skuNo) {
+        Set<String> received = presale.receivedSkus(fulfillmentRef);
+        Map<String, List<T>> byRef = new TreeMap<>();
+        lines.forEach(line -> byRef.computeIfAbsent(received.contains(skuNo.apply(line))
+                ? PresaleArrivals.ref(fulfillmentRef, skuNo.apply(line)) : orderNo, k -> new ArrayList<>()).add(line));
+        List<Part<T>> out = new ArrayList<>();
+        byRef.forEach((ref, group) -> out.add(new Part<>(out.size() == byRef.size() - 1 ? no
+                : ServiceStockRoute.key("PS", no, ref), ref, group)));
+        return out;
     }
 
     /**
@@ -220,6 +346,11 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
     }
 
     @Override
+    public void startStoreStock(String entityNo, String storeNo, String skuNo) {
+        storeStock.startStoreStock(entityNo, storeNo, skuNo);
+    }
+
+    @Override
     public int sellable(String skuNo) {
         return sellable(skuNo, null);
     }
@@ -245,6 +376,26 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
             log.warn("加购可售量没取到，放行 sku={} 原因={}", skuNo, e.error().key());
             return Integer.MAX_VALUE;
         }
+    }
+
+    /** 现货与预售取大，不相加：下单是整件先试现货，不够再整件走预售 */
+    @Override
+    public int sellableOnline(String skuNo, String storeNo) {
+        String merchant = products.entityOfSkus(List.of(skuNo)).get(skuNo);
+        if (merchant == null) {
+            return 0;
+        }
+        var facts = presale.facts(storeNo, skuNo);
+        int now = inStockOnline(merchant, skuNo, storeNo, facts.owed());
+        return facts.open() > now && onlineQuota.getObject().follows(merchant, storeNo, skuNo) ? facts.open() : now;
+    }
+
+    /** 线上单能用的现货：服务可用减去欠预售单的，再与线上额度取小 */
+    private int inStockOnline(String merchant, String skuNo, String storeNo, int owed) {
+        int there = sellable(skuNo, storeNo);
+        int free = there == Integer.MAX_VALUE ? there : Math.max(0, there - owed);
+        Integer left = free == 0 ? null : onlineQuota.getObject().left(merchant, storeNo, skuNo);
+        return left == null ? free : Math.min(free, left);
     }
 
     /** SKU 归哪家商家（商品域按 SKU 号查）；查不到的 SKU 不下单 */
