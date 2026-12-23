@@ -3155,7 +3155,7 @@ public class OrderServiceImpl implements OrderService {
             onlinePayments.closeAfterCommit(orderNo, industry, reason);
             return;
         }
-        String bizType = industry ? PaymentPort.FOOD_CHECK : PaymentPort.MALL_ORDER;
+        String bizType = PaymentPort.legacyBizType(industry);
         AfterCommit.run("关支付单 orderNo=" + orderNo, () -> paymentPort.closePayment(bizType, orderNo, reason));
     }
 

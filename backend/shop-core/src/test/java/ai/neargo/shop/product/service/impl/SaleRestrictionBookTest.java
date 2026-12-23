@@ -82,9 +82,9 @@ class SaleRestrictionBookTest {
     void pauseExpiresByReadingTheClock() {
         Instant until = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MILLIS);
         settings.pause("E1", "S1", "A", until, null);
-        refused(() -> book.sell(new Sale("E1", "S1", "O1", until.minusMillis(1), true, List.of(line("A", 1)))),
+        refused(() -> book.sell(new Sale("E1", "S1", "O1", until.minusMillis(1), List.of(line("A", 1)))),
                 ErrorCode.GOODS_SALE_PAUSED, Map.of("skuNo", "A", "title", "名-A"), "名-A");
-        assertThatCode(() -> book.sell(new Sale("E1", "S1", "O2", until, true, List.of(line("A", 1)))))
+        assertThatCode(() -> book.sell(new Sale("E1", "S1", "O2", until, List.of(line("A", 1)))))
                 .doesNotThrowAnyException();
     }
 
@@ -136,6 +136,23 @@ class SaleRestrictionBookTest {
     }
 
     @Test
+    @DisplayName("★★ 一张单里分行：只计数的那行停售、超量都收，拦的那行照样拒")
+    void eachLineDecidesWhetherItCanStillBeRefused() {
+        settings.pause("E1", "S1", "CUT", null, null);
+        settings.limit("E1", "S1", "CUT", 1, null, null);
+        settings.limit("E1", "S1", "CREAM", 2, null, null);
+        var served = new Line("CUT", "名-CUT", 3, false);
+        refused(() -> sell("O1", served, line("CREAM", 3)), ErrorCode.GOODS_SALE_LIMIT_SHORT,
+                Map.of("skuNo", "CREAM", "title", "名-CREAM", "left", 2), "名-CREAM", 2);
+        sell("O2", served, line("CREAM", 2));
+        assertThat(db.sold("CUT")).isEqualTo(3);
+        assertThat(db.sold("CREAM")).isEqualTo(2);
+        settings.pause("E1", "S1", "CREAM", null, null);
+        refused(() -> sell("O3", served, line("CREAM", 1)), ErrorCode.GOODS_SALE_PAUSED,
+                Map.of("skuNo", "CREAM", "title", "名-CREAM"), "名-CREAM");
+    }
+
+    @Test
     @DisplayName("★ 明天的限量今天不拦也不计")
     void tomorrowsLimitWaits() {
         LocalDate tomorrow = BusinessCalendar.current().today().plusDays(1);
@@ -143,7 +160,7 @@ class SaleRestrictionBookTest {
         sell("O1", line("A", 5));
         assertThat(db.sold("A")).isZero();
         Instant noon = BusinessCalendar.current().startOf(tomorrow).plus(12, ChronoUnit.HOURS);
-        refused(() -> book.sell(new Sale("E1", "S1", "O2", noon, true, List.of(line("A", 2)))),
+        refused(() -> book.sell(new Sale("E1", "S1", "O2", noon, List.of(line("A", 2)))),
                 ErrorCode.GOODS_SALE_LIMIT_SHORT, Map.of("skuNo", "A", "title", "名-A", "left", 1), "名-A", 1);
     }
 
