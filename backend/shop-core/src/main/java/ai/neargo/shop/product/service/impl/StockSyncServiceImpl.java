@@ -16,7 +16,9 @@ import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.SellableRuleMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.product.legacy.LegacyStockMappers.StockSyncLogMapper;
+import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
+import ai.neargo.shop.store.entity.PrdStockLock;
 import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
 import ai.neargo.shop.product.service.StockSyncService;
 import ai.neargo.shop.spi.product.StockPort;
@@ -24,11 +26,13 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
+import java.util.SortedMap;
 
 @Service
 public class StockSyncServiceImpl implements StockSyncService {
@@ -45,14 +49,16 @@ public class StockSyncServiceImpl implements StockSyncService {
     private final SkuMapper skuMapper;
     private final MerchantQueryPort merchants;
     private final GoodsMapper goodsMapper;
+    private final StockLockSqlMapper lockMapper;
     /** 门店库存的本地实现：写回时本店还没有库存行就经它开 */
     private final StockPort storeStock;
 
     public StockSyncServiceImpl(SellableRuleMapper ruleMapper, StoreStockSyncMapper syncMapper,
                                 StockSyncLogMapper logMapper, StoreSkuSqlMapper storeStockMapper,
                                 SkuMapper skuMapper, MerchantQueryPort merchants, GoodsMapper goodsMapper,
-                                @Qualifier("stockPortImpl") StockPort storeStock) {
+                                StockLockSqlMapper lockMapper, @Qualifier("stockPortImpl") StockPort storeStock) {
         this.goodsMapper = goodsMapper;
+        this.lockMapper = lockMapper;
         this.storeStock = storeStock;
         this.ruleMapper = ruleMapper;
         this.syncMapper = syncMapper;
@@ -261,7 +267,7 @@ public class StockSyncServiceImpl implements StockSyncService {
         if ("NONE".equals(mode)) {
             return new Result(false, "NO_SKU", ruleType, u, 0, 0);
         }
-        if ("ENTITY".equals(mode) && merchants.storeNos(entityNo).size() > 1) {
+        if (sharedPool(mode, entityNo)) {
             /*
              * 主体级库存、主体不止一家店：不改。
              * 改主体级 = 把几家店的数混成一个；建本店的按店行 = 这个 SKU 转成按店算，别的店当场变 0。
@@ -296,6 +302,49 @@ public class StockSyncServiceImpl implements StockSyncService {
         log.setUpdatedBy(operator);
         DataScopeContext.executeWithoutScope(() -> logMapper.insert(log));
         return new Result(true, null, ruleType, u, before.sellable(), after);
+    }
+
+    /** 主体级库存、主体不止一家店：这个数是几家店共用的，既不写回，也不拿来拦单 */
+    private boolean sharedPool(String mode, String entityNo) {
+        return "ENTITY".equals(mode) && merchants.storeNos(entityNo).size() > 1;
+    }
+
+    // ------------------------------------------------------------------ 线上单占用
+
+    @Override
+    public Integer onlineLeft(String entityNo, String storeNo, String skuNo) {
+        Sellable now = sellableOf(storeNo, skuNo);
+        return "NONE".equals(now.mode()) || sharedPool(now.mode(), entityNo) ? null : Math.max(0, now.sellable());
+    }
+
+    /** 用保存点（NESTED）：下单要能接住「不够」，去掉赠品再占一次，不能把外层下单事务标成只能回滚 */
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.NESTED)
+    public void holdOnline(String entityNo, String storeNo, String lockNo, SortedMap<String, Integer> qty) {
+        qty.forEach((skuNo, n) -> {
+            String mode = sellableOf(storeNo, skuNo).mode();
+            if ("NONE".equals(mode) || sharedPool(mode, entityNo)) {
+                return;
+            }
+            boolean perStore = "STORE".equals(mode);
+            // 判断与占用在同一条 UPDATE 里，并发的两单不会都占到最后一件
+            int held = DataScopeContext.executeWithoutScope(() -> perStore
+                    ? storeStockMapper.lockStock(storeNo, skuNo, n) : storeStockMapper.lockPool(skuNo, n));
+            if (held == 0) {
+                throw new StockPort.ShortageException();
+            }
+            PrdStockLock row = new PrdStockLock();
+            row.setEntityNo(entityNo);
+            row.setLockNo(lockNo);
+            row.setLockType(StockLockStates.SELLABLE);
+            row.setStoreNo(perStore ? storeNo : null);
+            row.setSkuNo(skuNo);
+            row.setQty(n);
+            row.setPresale(0);
+            row.setStatus(StockLockStates.LOCKED);
+            row.setLockedAt(LocalDateTime.now());
+            DataScopeContext.executeWithoutScope(() -> lockMapper.insert(row));
+        });
     }
 
     private boolean done(String sourceRef, String storeNo, String skuNo) {

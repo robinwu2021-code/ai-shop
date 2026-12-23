@@ -18,6 +18,7 @@ import ai.neargo.inventory.client.InventoryStockApi;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.invbridge.port.RemoteInventoryStockPort;
 import ai.neargo.shop.spi.product.InventoryProductPort;
+import ai.neargo.shop.spi.product.OnlineQuotaPort;
 import ai.neargo.shop.spi.product.OriginalStockReturnPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.mapper.TradeMappers.AfterSaleMapper;
@@ -129,7 +130,8 @@ class StoreOrderRefundRemoteStockMysqlTest {
             when(products.entityOfSkus(anyCollection())).thenReturn(Map.of("SKU-A", "E1"));
             return new RemoteInventoryStockPort(client, products, afterSales, null, events,
                     new StaticListableBeanFactory().getBeanProvider(OriginalStockReturnPort.class),
-                    mock(StockPort.class));
+                    mock(StockPort.class),
+                    new StaticListableBeanFactory().getBeanProvider(OnlineQuotaPort.class));
         }
     }
 }

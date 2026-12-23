@@ -73,7 +73,7 @@ class RemoteInventoryStockPortTest {
         events = mock(OutboxEventBus.class);
         storeStock = mock(StockPort.class);
         port = new RemoteInventoryStockPort(client, products, afterSales, null, events,
-                mock(ObjectProvider.class), storeStock);
+                mock(ObjectProvider.class), storeStock, mock(ObjectProvider.class));
     }
 
     @Test

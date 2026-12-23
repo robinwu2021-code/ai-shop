@@ -1,5 +1,7 @@
 package ai.neargo.shop.spi.product;
 
+import java.util.List;
+
 /**
  * 「改库存」在接入进销存之后的去处（TDD-商品纳入进销存开关 §8 / §18.6）。
  *
@@ -18,4 +20,14 @@ public interface OnlineQuotaPort {
      * @return 接住了（已存成线上额度并重算）。{@code false} = 这件商品不归进销存管，按老路改商城库存
      */
     boolean setOnlineQuota(String entityNo, String storeNo, String goodsNo, String skuNo, int qty);
+
+    /**
+     * 线上单先占住这几件的线上额度；不受限的 SKU 跳过。有一件不够就抛 {@link StockPort.ShortageException}，一件都不占。
+     *
+     * <p>占用记在库存锁上：没付款就取消、付清，都用同一个单号调本地库存的释放与确认。
+     */
+    void hold(String lockNo, String entityNo, List<StockPort.SkuQty> items);
+
+    /** 这家店这个 SKU 线上还能卖几件；空 = 不受限（没开同步、不归进销存管，或这家店没有可用的数） */
+    Integer left(String entityNo, String storeNo, String skuNo);
 }

@@ -250,6 +250,13 @@ public class StockPortImpl implements StockPort, ReservationOwner {
         return failed;
     }
 
+    /** 平台库存没有另一份线上额度，与 {@link #lock} 相同。要自己标事务：在类里直接调 lock 不经代理，保存点就没了 */
+    @Override
+    @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.NESTED)
+    public List<String> lockOnline(String lockNo, List<SkuQty> items) {
+        return lock(lockNo, items);
+    }
+
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
     public void release(String lockNo) {
