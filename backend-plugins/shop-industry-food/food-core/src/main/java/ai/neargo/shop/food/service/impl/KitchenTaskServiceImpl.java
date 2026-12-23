@@ -950,11 +950,13 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                     if (!Set.of("SERVED", "VOIDED").contains(task.getStatus()))
                                         throw conflict();
                                 } else {
-                                    if ("FIRE".equals(req.action()))
+                                    // 叫起只管还在等叫的：已经单独叫起、在做、做完或退掉的不挡这一道；
+                                    // 改成等叫时，做完和退掉的也不挡，正在做的照旧拒绝
+                                    if ("FIRE".equals(req.action())) {
+                                        if (!"HELD".equals(task.getStatus())) continue;
                                         running(entity, store, task.getStationNo());
-                                    String desired =
-                                            "FIRE".equals(req.action()) ? "QUEUED" : "HELD";
-                                    if (desired.equals(task.getStatus())) continue;
+                                    } else if (Set.of("HELD", "SERVED", "VOIDED")
+                                            .contains(task.getStatus())) continue;
                                     KitchenQuantityPolicy.apply(
                                             task,
                                             req.action(),

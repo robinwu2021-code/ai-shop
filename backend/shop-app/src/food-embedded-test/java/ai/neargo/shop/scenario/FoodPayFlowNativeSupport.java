@@ -451,4 +451,28 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         return sql.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class,
                 storeOrder);
     }
+
+    record Seated(String check, String sessionNo, String access, Buyer buyer) { }
+
+    /** 开台、顾客扫码、店员放行 */
+    Seated seat() throws Exception {
+        var buyer = buyer();
+        var table = host.table(staff);
+        String check = host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(table), staff, host.key())
+                .path("check").path("checkNo").asString();
+        var session = scan(table, buyer);
+        String sessionNo = session.path("sessionNo").asString();
+        host.post("/biz/x/food/session/authorize", Map.of("checkNo", check, "sessionNo", sessionNo,
+                "version", sql.queryForObject("SELECT version FROM " + ind("fnb_guest_session") + " WHERE session_no=?",
+                        Long.class, sessionNo)), staff, host.key());
+        return new Seated(check, sessionNo, session.path("accessToken").asString(), buyer);
+    }
+
+    JsonNode bill(Seated table) throws Exception {
+        return mp("/mp/x/food/table/bill/get", Map.of("sessionNo", table.sessionNo()), table.buyer(), table.access());
+    }
+
+    long dishPrice() {
+        return sql.queryForObject("SELECT price FROM prd_sku WHERE sku_no=? AND market='TW'", Long.class, menu.skuNo());
+    }
 }

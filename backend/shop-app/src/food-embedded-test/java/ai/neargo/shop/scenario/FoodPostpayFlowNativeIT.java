@@ -6,6 +6,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.mapper.FoodMappers;
 import ai.neargo.shop.food.port.DiningReportFactsPortAdapter;
+import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.report.ReportAffectedDaysPort;
 import ai.neargo.shop.spi.report.ReportContracts.DayEvidence;
@@ -183,6 +184,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         String batch = staffPlace(Map.of("checkNo", from.check()), Map.of("buyerNo", from.buyer().userNo()))
                 .path("batchNo").asString();
         toKitchen(batch);
+        cookFirstLine(batch);
         move("moveBatches", from, to, Map.of("batchNos", List.of(batch)));
         assertThat(bill(from).path("payableMinor").asLong()).isZero();
 
@@ -193,6 +195,23 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .isEqualTo("CLOSED");
         host.post("/biz/x/food/check/clear", clearBody(from.check()), staff, host.key());
         assertThat(checkStatus(from.check())).isEqualTo("VOIDED");
+
+        // 退菜单记的是原桌，钱退在目标桌的结帐单上：不能被当成「在订单中心直接退的款」
+        String storeOrder = settlement.path("storeOrderNo").asString();
+        var refund = returnDish(batch, foodLines(batch).getLast()).path("refund");
+        assertThat(refund.path("storeOrderNo").asString()).as(refund.toString()).isEqualTo(storeOrder);
+        long returned = refund.path("amountMinor").asLong();
+        assertThat(returned).isPositive();
+        var exceptions = context.getBean(OrderExceptionService.class);
+        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-OURS", returned, "TWD");
+        assertThat(refundExceptions(to.check())).isZero();
+        exceptions.recordRefund("M0001", STORE, storeOrder, "PR-DIRECT", returned + 100, "TWD");
+        assertThat(refundExceptions(to.check())).as("多退的那笔才要人核对").isEqualTo(1);
+    }
+
+    private long refundExceptions(String checkNo) {
+        return sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_order_exception") + " WHERE check_no=?",
+                Long.class, checkNo);
     }
 
     private IndustryBatchCollectionPort.Batch collected(String batch) {
@@ -235,26 +254,6 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 host.key());
     }
 
-    private record Seated(String check, String sessionNo, String access, Buyer buyer) { }
-
-    /** 开台、顾客扫码、店员放行 */
-    private Seated seat() throws Exception {
-        var buyer = buyer();
-        var table = host.table(staff);
-        String check = host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(table), staff, host.key())
-                .path("check").path("checkNo").asString();
-        var session = scan(table, buyer);
-        String sessionNo = session.path("sessionNo").asString();
-        host.post("/biz/x/food/session/authorize", Map.of("checkNo", check, "sessionNo", sessionNo,
-                "version", sql.queryForObject("SELECT version FROM " + ind("fnb_guest_session") + " WHERE session_no=?",
-                        Long.class, sessionNo)), staff, host.key());
-        return new Seated(check, sessionNo, session.path("accessToken").asString(), buyer);
-    }
-
-    private JsonNode bill(Seated table) throws Exception {
-        return mp("/mp/x/food/table/bill/get", Map.of("sessionNo", table.sessionNo()), table.buyer(), table.access());
-    }
-
     private List<String> billed(Seated table) throws Exception {
         return bill(table).path("batches").valueStream().flatMap(b -> b.path("lines").valueStream())
                 .map(l -> l.path("lineNo").asString()).toList();
@@ -288,10 +287,6 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                     host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task),
                             "qty", 1, "reason", "native " + step), staff, host.key());
             }
-    }
-
-    private long dishPrice() {
-        return sql.queryForObject("SELECT price FROM prd_sku WHERE sku_no=? AND market='TW'", Long.class, menu.skuNo());
     }
 
     private long checkVersion(String check) {

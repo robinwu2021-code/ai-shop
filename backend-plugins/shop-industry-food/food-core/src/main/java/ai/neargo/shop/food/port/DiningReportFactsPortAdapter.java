@@ -39,6 +39,7 @@ import ai.neargo.shop.spi.report.ReportContracts.SourceKey;
 import ai.neargo.shop.spi.report.ReportContracts.SourceQuery;
 import ai.neargo.shop.spi.report.ReportContracts.SourceSnapshot;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -205,6 +206,8 @@ public final class DiningReportFactsPortAdapter implements DiningReportFactsServ
             if ((!bound&&!cancelled) || bound&&linked.size()!=1&&!unbilled || cancelled&&!linked.isEmpty()
                     || "ACCEPTED".equals(batch.getStatus())&&batch.getAcceptedAt()==null) unresolved=true;
             scanned+=linked.size();
+            // 没有零售单号可交，交批次号，零售按它问这批收了多少（TDD-餐饮后付不建零售单-C方案 §3.6）
+            if (unbilled) refs.add(IndustryBatchCollectionPort.REPORT_REF_PREFIX+batch.getBatchNo());
             for (var link:linked) {
                 if (!refs.add(link.getPaymentRootNo())) throw new IllegalStateException("REPORT_DUPLICATE_CORE_ORDER");
                 evidence.add(List.of(link.getBindingNo(),link.getPaymentRootNo(),link.getStoreOrderNo()));
