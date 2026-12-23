@@ -5,9 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,8 +20,12 @@ import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi;
+import ai.neargo.inventory.client.InventoryReservationApi;
 import ai.neargo.inventory.client.InventoryReservationClient;
+import ai.neargo.inventory.client.InventoryStockApi;
 import ai.neargo.shop.common.AuditMetaObjectHandler;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.invbridge.InventoryWritebackService;
@@ -25,7 +34,9 @@ import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.port.StockPortImpl;
+import ai.neargo.shop.product.service.PresaleStockService;
 import ai.neargo.shop.product.service.StockSyncService;
+import ai.neargo.shop.product.service.impl.PresaleStockServiceImpl;
 import ai.neargo.shop.product.service.impl.StockSyncServiceImpl;
 import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
 import ai.neargo.shop.product.legacy.PrdStoreStockSync;
@@ -36,7 +47,9 @@ import ai.neargo.shop.spi.product.OriginalStockReturnPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.product.StockPort.SkuQty;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
+import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.mapper.TradeMappers.AfterSaleMapper;
 import ai.neargo.shop.trade.order.service.create.OrderStockAllocator;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -54,6 +67,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -81,6 +95,8 @@ class OnlineLimitRemoteStockTest {
     private StockFacts facts;
     private StockPort local;
     private StockPort port;
+    private PresaleStockService presale;
+    private PresaleArrivals arrivals;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -88,7 +104,7 @@ class OnlineLimitRemoteStockTest {
                 + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
         jdbc = new JdbcTemplate(source);
         String script = Files.readString(Path.of("src/test/resources/schema-product-test.sql"));
-        for (String table : new String[] {"prd_store_sku", "prd_sku", "prd_stock_lock"}) {
+        for (String table : new String[] {"prd_store_sku", "prd_sku", "prd_stock_lock", "prd_goods"}) {
             var create = Pattern.compile("CREATE TABLE IF NOT EXISTS " + table + " \\(.*?\\n\\);", Pattern.DOTALL)
                     .matcher(script);
             assertThat(create.find()).as(table).isTrue();
@@ -98,7 +114,7 @@ class OnlineLimitRemoteStockTest {
         config.setMapUnderscoreToCamelCase(true);
         GlobalConfigUtils.setGlobalConfig(config,
                 GlobalConfigUtils.defaults().setBanner(false).setMetaObjectHandler(new AuditMetaObjectHandler()));
-        List.of(SkuMapper.class, SkuSqlMapper.class, StoreSkuSqlMapper.class, StockLockSqlMapper.class)
+        List.of(GoodsMapper.class, SkuMapper.class, SkuSqlMapper.class, StoreSkuSqlMapper.class, StockLockSqlMapper.class)
                 .forEach(config::addMapper);
         var plugins = new MybatisPlusInterceptor();
         plugins.addInnerInterceptor(new OptimisticLockerInnerInterceptor());   // 与生产一致：锁行按版本更新
@@ -137,11 +153,21 @@ class OnlineLimitRemoteStockTest {
         when(client.reservations()).thenReturn(service);
         var products = mock(InventoryProductPort.class);
         when(products.entityOfSkus(anyCollection())).thenReturn(Map.of("A", "M", "B", "M"));
-        port = proxied(new RemoteInventoryStockPort(client, products, mock(AfterSaleMapper.class), null,
+        presale = proxied(new PresaleStockServiceImpl(session.getMapper(SkuSqlMapper.class), locks,
+                session.getMapper(GoodsMapper.class)), transactions);
+        arrivals = new PresaleArrivals(client, presale, products, null);
+        var afterSales = mock(AfterSaleMapper.class);
+        var afterSale = new OrdAfterSale();
+        afterSale.setEntityNo("M");
+        afterSale.setPayGroupNo("O1");
+        when(afterSales.selectList(any())).thenReturn(List.of(afterSale));
+        port = proxied(new RemoteInventoryStockPort(client, products, afterSales, null,
                 mock(OutboxEventBus.class), new StaticListableBeanFactory().getBeanProvider(OriginalStockReturnPort.class),
-                local, new StaticListableBeanFactory(Map.of("quota", quota)).getBeanProvider(OnlineQuotaPort.class)),
+                local, new StaticListableBeanFactory(Map.of("quota", quota)).getBeanProvider(OnlineQuotaPort.class),
+                presale, arrivals),
                 transactions);
         jdbc.update("INSERT INTO prd_sku(sku_no,goods_no,entity_no,market,price) VALUES('A','G','M','CN',1),('B','G','M','CN',1)");
+        jdbc.update("INSERT INTO prd_goods(goods_no,entity_no,store_no) VALUES('G','M','S')");
         row("S", "A", 4);
         row("S", "B", 4);
     }
@@ -259,6 +285,176 @@ class OnlineLimitRemoteStockTest {
         assertThat(port.sellableOnline("A", "S")).isEqualTo(2);
         when(owner.stockAt(any(), any())).thenReturn(List.of());
         assertThat(port.sellableOnline("A", "S")).isZero();
+    }
+
+    // ------------------------------------------------------------------ 预售（TDD-进销存为准时预售先入库再出库）
+
+    @Test
+    @DisplayName("★★★ 没现货：占预售额度，不去服务占货；没付款取消，额度还回去")
+    void presaleTakesTheQuotaAndReservesNothing() {
+        presaleOf("A", 5, 0);
+        port.lockOnline("O1", List.of(need("A", 3)));
+        verify(service, never()).reserve(anyString(), anyString(), anyString(), any());
+        assertThat(sold("A")).isEqualTo(3);
+        assertThat(left("A")).isEqualTo(4);
+        assertThatThrownBy(() -> port.lockOnline("O2", List.of(need("A", 3)))).isInstanceOf(StockPort.ShortageException.class);
+        port.release("O1");
+        assertThat(sold("A")).isZero();
+    }
+
+    @Test
+    @DisplayName("★★ 现货够就走现货，不动预售额度；同一单里别的现货照常占")
+    void stockGoesFirst() {
+        presaleOf("A", 5, 4);
+        port.lockOnline("O1", List.of(need("A", 3)));
+        assertThat(sold("A")).isZero();
+        assertThat(reserved()).containsExactly("O1:A=3");
+        available("A", 0);
+        port.lockOnline("O2", List.of(need("A", 2), need("B", 1)));
+        assertThat(sold("A")).isEqualTo(2);
+        assertThat(reserved()).containsExactly("O1:A=3", "O2:B=1");
+    }
+
+    @Test
+    @DisplayName("★★★ 货入库：先下单的先占，占不到就停，后下单的不越过；没入库不能发货")
+    void arrivedGoodsGoToTheEarliestOrder() {
+        presaleOf("A", 9, 0);
+        port.lockOnline("O1", List.of(needFor("SUB1", "A", 3)));
+        port.lockOnline("O2", List.of(needFor("SUB2", "A", 1)));
+        port.lockOnline("O3", List.of(needFor("SUB3", "A", 1)));
+        port.confirm("O1", 2);
+        port.confirm("O2", 2);
+        assertThat(port.awaitingArrival("SUB1")).isTrue();
+        assertThatThrownBy(() -> {
+            doThrow(InventoryException.of(InventoryError.STOCK_SHORT)).when(service).reserve(anyString(), anyString(), anyString(), any());
+            port.issue("SUB1");
+        }).isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRESALE_NOT_ARRIVED));
+
+        clearInvocations(service);
+        arrivals.fill(List.of("A"));   // 到了 1 件，不够第一单的 3 件
+        assertThat(reserved()).containsExactly(ref("SUB1", "A") + ":A=3");
+        assertThat(port.awaitingArrival("SUB2")).isTrue();
+
+        doReturn(null).when(service).reserve(anyString(), anyString(), anyString(), any());
+        clearInvocations(service);
+        arrivals.fill(List.of("A"));
+        arrivals.fill(List.of("A"));
+        assertThat(reserved()).as("没付款的 O3 不占；重复触发不再占")
+                .containsExactly(ref("SUB1", "A") + ":A=3", ref("SUB2", "A") + ":A=1");
+        verify(service).allocatePaidByRef(anyString(), eq(ref("SUB1", "A")));
+        assertThat(port.awaitingArrival("SUB1")).isFalse();
+        port.issue("SUB1");
+        verify(service).issueByFulfillment(anyString(), eq("SUB1"));
+    }
+
+    @Test
+    @DisplayName("★★★ 货到了还没占上的空当：线上现货要扣掉欠预售单的，服务不可用就停下等重来")
+    void owedGoodsAreNotSoldAgain() {
+        presaleOf("A", 3, 0);
+        port.lockOnline("O1", List.of(needFor("SUB1", "A", 3)));
+        port.confirm("O1", 2);
+        available("A", 4);
+        assertThat(port.sellableOnline("A", "S")).isEqualTo(1);
+        assertThatThrownBy(() -> port.lockOnline("O2", List.of(needFor("SUB2", "A", 2))))
+                .isInstanceOf(StockPort.ShortageException.class);
+        port.lockOnline("O3", List.of(needFor("SUB3", "A", 1)));
+        doThrow(InventoryException.of(InventoryError.UNAVAILABLE)).when(service).reserve(anyString(), anyString(), anyString(), any());
+        assertThatThrownBy(() -> arrivals.fill(List.of("A"))).isInstanceOf(BizException.class);
+        assertThat(port.awaitingArrival("SUB1")).isTrue();
+    }
+
+    @Test
+    @DisplayName("★★★ 退款：入库前退额度（分几次退不多退），入库后退服务上的占用，不再退额度")
+    void refundReturnsWhatWasTaken() {
+        presaleOf("A", 9, 0);
+        port.lockOnline("O1", List.of(needFor("SUB1", "A", 3), needFor("SUB1", "B", 2)));
+        port.confirm("O1", 2);
+        port.releaseAllocatedTo("SUB1", "O1", List.of(new SkuQty("A", 1), new SkuQty("B", 1)));
+        port.releaseAllocatedTo("SUB1", "O1", List.of(new SkuQty("A", 1), new SkuQty("B", 1)));
+        assertThat(sold("A")).isEqualTo(2);
+        verify(service, times(2)).releaseAllocatedTo("M", "SYSTEM:order", "O1", releaseTo("SUB1", "B", 1));
+
+        arrivals.fill(List.of("A"));
+        assertThat(reserved()).contains(ref("SUB1", "A") + ":A=2");
+        port.releaseAllocatedTo("SUB1", "O1", List.of(new SkuQty("A", 2)));
+        verify(service).releaseAllocatedTo("M", "SYSTEM:order", ref("SUB1", "A"), releaseTo("SUB1", "A", 1));
+        assertThat(sold("A")).isEqualTo(2);
+
+        port.lockOnline("O2", List.of(needFor("SUB2", "A", 4)));
+        port.confirm("O2", 2);
+        port.releaseAllocated("SUB2");
+        port.releaseAllocated("SUB2");
+        assertThat(sold("A")).isEqualTo(2);
+        assertThat(port.awaitingArrival("SUB2")).isFalse();
+    }
+
+    @Test
+    @DisplayName("★★ 发货后退货：现货与预售各按自己的占用单号收，最后一份沿用原收货单号")
+    void returnsFollowTheOriginalReservation() {
+        presaleOf("A", 9, 0);
+        port.lockOnline("O1", List.of(needFor("SUB1", "A", 1), needFor("SUB1", "B", 1)));
+        port.confirm("O1", 2);
+        arrivals.fill(List.of("A"));
+        port.receiveReturn("RR-AS", "AS", "O1", "SUB1", List.of(
+                new StockPort.ReturnLine("A", 1, StockPort.ReturnQuality.SALEABLE),
+                new StockPort.ReturnLine("B", 1, StockPort.ReturnQuality.SALEABLE)));
+        var sent = ArgumentCaptor.forClass(InventoryStockApi.ReturnReceipt.class);
+        verify(service, times(2)).receiveReturn(eq("M"), anyString(), anyString(), sent.capture());
+        assertThat(sent.getAllValues()).extracting(r -> r.originalRef() + ":" + r.lines().getFirst().itemRef())
+                .containsExactlyInAnyOrder("O1:B", ref("SUB1", "A") + ":A");
+        assertThat(sent.getAllValues().getFirst().receiptNo()).isNotEqualTo("RR-AS").hasSizeLessThanOrEqualTo(64);
+        assertThat(sent.getAllValues().getLast().receiptNo()).isEqualTo("RR-AS");
+    }
+
+    @Test
+    @DisplayName("★★ 用不了预售的：过了截单、不是商品所属门店、入库没人通知的店")
+    void presaleNeedsAStoreThatHearsAboutArrivals() {
+        presaleOf("A", 5, 0);
+        assertThat(port.sellableOnline("A", "S")).isEqualTo(5);
+        assertThat(port.sellableOnline("A", "S2")).isZero();
+        enabled(0);
+        assertThat(port.sellableOnline("A", "S")).isZero();
+        doThrow(InventoryException.of(InventoryError.STOCK_SHORT)).when(service).reserve(anyString(), anyString(), anyString(), any());
+        assertThatThrownBy(() -> port.lockOnline("O1", List.of(need("A", 1)))).isInstanceOf(BizException.class);
+        enabled(1);
+        jdbc.update("UPDATE prd_sku SET cutoff_at=? WHERE sku_no='A'", java.time.LocalDateTime.now().minusMinutes(1));
+        assertThat(port.sellableOnline("A", "S")).isZero();
+        assertThat(sold("A")).isZero();
+    }
+
+    private void presaleOf(String sku, int quota, int inStock) {
+        jdbc.update("UPDATE prd_sku SET presale_quota=? WHERE sku_no=?", quota, sku);
+        available(sku, inStock);
+    }
+
+    /** 服务上这件货的可用件数 */
+    private void available(String sku, int qty) {
+        var owner = mock(InventoryClient.Session.class);
+        when(client.owner(anyString(), any(), anyString())).thenReturn(owner);
+        when(owner.stockAt(any(), any())).thenReturn(List.of(new InventoryHostApi.StockAtRow(sku, qty, 0, 0, qty, 1)));
+    }
+
+    private int sold(String sku) {
+        return jdbc.queryForObject("SELECT sold_count FROM prd_sku WHERE sku_no=?", Integer.class, sku);
+    }
+
+    private List<String> reserved() {
+        var sent = ArgumentCaptor.forClass(InventoryReservationApi.Reserve.class);
+        verify(service, atLeast(0)).reserve(anyString(), anyString(), anyString(), sent.capture());
+        return sent.getAllValues().stream().flatMap(r -> r.lines().stream()
+                .map(l -> r.ref() + ":" + l.itemRef() + "=" + l.qty())).toList();
+    }
+
+    private static String ref(String sub, String sku) {
+        return PresaleArrivals.ref(sub, sku);
+    }
+
+    private static InventoryStockApi.ReleaseTo releaseTo(String sub, String sku, int qty) {
+        return new InventoryStockApi.ReleaseTo(sub, List.of(new InventoryStockApi.Target(null, sku, qty)));
+    }
+
+    private static SkuQty needFor(String sub, String sku, int qty) {
+        return new SkuQty(sku, qty, "S", sub, 2);
     }
 
     private void enabled(int on) {

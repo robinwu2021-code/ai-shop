@@ -36219,6 +36219,12 @@
           "ar": "اختر نقطة الاستلام أولًا"
         },
         {
+          "key": "err.trade.presale_not_arrived",
+          "zh-CN": "预售的货还没入库，请先办入库再发货",
+          "en": "Pre-order items have not been received into stock yet. Receive them before shipping.",
+          "ar": "لم يتم إدخال أصناف الطلب المسبق إلى المخزون بعد. أدخلها أولًا ثم اشحن الطلب."
+        },
+        {
           "key": "err.trade.price_changed",
           "zh-CN": "价格已变动，请返回重新下单",
           "en": "Price changed, please re-submit the order",
@@ -48938,6 +48944,7 @@
           "GOODS_KIND_NOT_SELLABLE",
           "GOODS_SALE_PAUSED",
           "GOODS_SALE_LIMIT_SHORT",
+          "PRESALE_NOT_ARRIVED",
           "STORE_ORDER_STATE_INVALID",
           "STORE_ORDER_TOTAL_INVALID",
           "STORE_ORDER_STORE_ITEM_UNAVAILABLE",

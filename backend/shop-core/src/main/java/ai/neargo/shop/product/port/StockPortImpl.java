@@ -12,6 +12,7 @@ import ai.neargo.shop.product.mapper.SkuSqlMapper;
 import ai.neargo.shop.product.mapper.StockLockSqlMapper;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
 import ai.neargo.shop.product.policy.StockLockRoots;
+import ai.neargo.shop.product.service.PresaleQuotaReader;
 import ai.neargo.shop.product.service.OriginalStockRestoreService;
 import ai.neargo.shop.spi.product.OriginalStockReturnPort;
 import ai.neargo.shop.spi.product.StockDispositionContract.ReservationOwner;
@@ -77,14 +78,14 @@ public class StockPortImpl implements StockPort, ReservationOwner {
         this.lockMapper = lockMapper;
         this.storeStockMapper = storeStockMapper;
         this.storeStockReader = storeStockReader;
+        this.presaleQuota = new PresaleQuotaReader(skuMapper, null);
     }
 
-    /** 只用来认商品所属门店（预售回落的判据，见 {@link #presaleAt}） */
-    private ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper;
+    private PresaleQuotaReader presaleQuota;
 
     @Autowired
     public void setGoodsMapper(ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper goodsMapper) {
-        this.goodsMapper = goodsMapper;
+        this.presaleQuota = new PresaleQuotaReader(skuMapper, goodsMapper);
     }
 
     private OriginalStockRestoreService originalRestore;
@@ -208,10 +209,10 @@ public class StockPortImpl implements StockPort, ReservationOwner {
              * 那家店会卖出它一件都没有的货。
              *
              * 商品所属门店那一行算主体级：建品时库存就写在它上面（接替了原 prd_sku.stock），
-             * 不放开的话单店商家的预售整体失效（判据见 presaleAt）。
+             * 不放开的话单店商家的预售整体失效（判据见 PresaleQuotaReader）。
              */
             boolean presale = false;
-            if (affected == 0 && (!perStore || presaleAt(item.skuNo(), storeNo))) {
+            if (affected == 0 && (!perStore || presaleQuota.usableAt(item.skuNo(), storeNo))) {
                 presale = DataScopeContext.executeWithoutScope(
                         () -> skuMapper.lockPresale(item.skuNo(), item.qty())) > 0;
                 affected = presale ? 1 : 0;
@@ -489,7 +490,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
              */
             int here = storeStockReader.available(skuNo, storeNo);
             // 与 lock 同一判据：商品所属门店现货不足时回落预售额度
-            return presaleAt(skuNo, storeNo) ? Math.max(here, presaleRemaining(skuNo)) : here;
+            return presaleQuota.usableAt(skuNo, storeNo) ? Math.max(here, presaleQuota.remaining(skuNo)) : here;
         }
         return sellable(skuNo);
     }
@@ -505,7 +506,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
                     .mapToInt(s -> nz(s.getSellableQty()) - nz(s.getLockedQty()))
                     .max().stream().map(n -> Math.max(n, 0)).findFirst().orElse(0);
             // 没有门店上下文时 lock 走主体级、不足回落预售 —— 这里同口径把预售余量算进来
-            return Math.max(best, presaleRemaining(skuNo));
+            return Math.max(best, presaleQuota.remaining(skuNo));
         }
         ai.neargo.shop.store.entity.PrdSku sku = DataScopeContext.executeWithoutScope(() ->
                 skuMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
@@ -515,31 +516,8 @@ public class StockPortImpl implements StockPort, ReservationOwner {
             return 0;
         }
         int onHand = storeStockReader.available(skuNo, null);
-        /*
-         * 预售余量：与 lockPresale 的三个 WHERE 条件逐条对应 ——
-         * 没开预售 / 已截单 都视为 0。**与现货取大，不相加**：
-         * lock 是整单先试现货、不够再整单试预售，两者从不拼在一单里。
-         */
-        int presale = 0;
-        if (nz(sku.getPresaleQuota()) > 0
-                && (sku.getCutoffAt() == null || sku.getCutoffAt().isAfter(LocalDateTime.now()))) {
-            presale = Math.max(nz(sku.getPresaleQuota()) - nz(sku.getSoldCount()), 0);
-        }
-        return Math.max(onHand, presale);
-    }
-
-    /**
-     * 现货不足时能不能回落预售额度（额度是主体级的，记在 prd_sku 上）。
-     *
-     * <p>能：没有门店上下文，或这家店就是商品所属门店 —— 建品的库存写在所属门店那一行
-     * （PR #59 起接替了 prd_sku.stock），它就是原来的主体级库存。
-     * 不能：其他分店。没设过库存的店视为 0，叠主体额度上去等于开后门。
-     */
-    private boolean presaleAt(String skuNo, String storeNo) {
-        if (storeNo == null || storeNo.isBlank()) {
-            return true;
-        }
-        return storeNo.equals(ownerStoreOf(skuNo));
+        // 与现货取大，不相加：lock 是整单先试现货、不够再整单试预售，两者从不拼在一单里
+        return Math.max(onHand, presaleQuota.remaining(skuNo));
     }
 
     /**
@@ -551,7 +529,7 @@ public class StockPortImpl implements StockPort, ReservationOwner {
         if (storeNo != null && !storeNo.isBlank()) {
             return storeNo;
         }
-        String owner = ownerStoreOf(skuNo);
+        String owner = presaleQuota.ownerStoreOf(skuNo);
         if (owner == null || owner.isBlank()) {
             return null;
         }
@@ -559,37 +537,6 @@ public class StockPortImpl implements StockPort, ReservationOwner {
                 storeStockMapper.selectCount(Wrappers.<PrdStoreSku>lambdaQuery()
                         .eq(PrdStoreSku::getSkuNo, skuNo).eq(PrdStoreSku::getStoreNo, owner)
                         .isNotNull(PrdStoreSku::getSellableQty))) > 0 ? owner : null;
-    }
-
-    /** 商品所属门店；查不到返回空 */
-    private String ownerStoreOf(String skuNo) {
-        if (goodsMapper == null) {
-            return null;
-        }
-        ai.neargo.shop.store.entity.PrdSku sku = DataScopeContext.executeWithoutScope(() ->
-                skuMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
-                        .select(ai.neargo.shop.store.entity.PrdSku::getGoodsNo)
-                        .eq(ai.neargo.shop.store.entity.PrdSku::getSkuNo, skuNo).last("limit 1")));
-        if (sku == null || sku.getGoodsNo() == null) {
-            return null;
-        }
-        ai.neargo.shop.store.entity.PrdGoods goods = DataScopeContext.executeWithoutScope(() ->
-                goodsMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdGoods>lambdaQuery()
-                        .select(ai.neargo.shop.store.entity.PrdGoods::getStoreNo)
-                        .eq(ai.neargo.shop.store.entity.PrdGoods::getGoodsNo, sku.getGoodsNo()).last("limit 1")));
-        return goods == null ? null : goods.getStoreNo();
-    }
-
-    /** 预售余量：与 lockPresale 的 WHERE 条件逐条对应；没开预售或已截单为 0 */
-    private int presaleRemaining(String skuNo) {
-        ai.neargo.shop.store.entity.PrdSku sku = DataScopeContext.executeWithoutScope(() ->
-                skuMapper.selectOne(Wrappers.<ai.neargo.shop.store.entity.PrdSku>lambdaQuery()
-                        .eq(ai.neargo.shop.store.entity.PrdSku::getSkuNo, skuNo).last("limit 1")));
-        if (sku == null || nz(sku.getPresaleQuota()) <= 0
-                || (sku.getCutoffAt() != null && !sku.getCutoffAt().isAfter(LocalDateTime.now()))) {
-            return 0;
-        }
-        return Math.max(nz(sku.getPresaleQuota()) - nz(sku.getSoldCount()), 0);
     }
 
     private static int nz(Integer v) {

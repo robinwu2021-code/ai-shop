@@ -85,8 +85,13 @@ public class OnlineQuotaPortImpl implements OnlineQuotaPort {
     @Override
     public Integer left(String entityNo, String storeNo, String skuNo) {
         String store = resolveStore(entityNo, storeNo);
-        return store == null || !limits(entityNo, store) || invManaged.managedSkus(List.of(skuNo)).isEmpty() ? null
-                : stockSync.onlineLeft(entityNo, store, skuNo);
+        return follows(entityNo, store, skuNo) ? stockSync.onlineLeft(entityNo, store, skuNo) : null;
+    }
+
+    @Override
+    public boolean follows(String entityNo, String storeNo, String skuNo) {
+        String store = resolveStore(entityNo, storeNo);
+        return store != null && limits(entityNo, store) && !invManaged.managedSkus(List.of(skuNo)).isEmpty();
     }
 
     /** 这家店的线上可卖由写回维护着；没维护的数是旧的，不能拿来拦单 */

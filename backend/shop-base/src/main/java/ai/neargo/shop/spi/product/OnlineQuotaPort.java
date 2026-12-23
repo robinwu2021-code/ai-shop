@@ -28,6 +28,9 @@ public interface OnlineQuotaPort {
      */
     void hold(String lockNo, String entityNo, List<StockPort.SkuQty> items);
 
+    /** 进销存过账后会不会通知到这家店这个 SKU；不会的话，预售的货入了库也没人知道 */
+    boolean follows(String entityNo, String storeNo, String skuNo);
+
     /** 这家店这个 SKU 线上还能卖几件；空 = 不受限（没开同步、不归进销存管，或这家店没有可用的数） */
     Integer left(String entityNo, String storeNo, String skuNo);
 }
