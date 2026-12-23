@@ -11,6 +11,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -63,6 +64,43 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         acceptPaid(batch, storeOrder);
         cookFirstLine(batch);
         refundOneDish(batch, storeOrder, placed.path("amountMinor").asLong());
+    }
+
+    /** 从下单走到关帐：当面收、顾客自己付、付清后退一道都算处理完；没付的那单拦住，取消后能关；数与零售对得上 */
+    @Test
+    void prepaidDayClosesAndAgreesWithRetail() throws Exception {
+        var before = retailMoney();
+        var counter = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
+                "tableNo", host.table(staff).path("tableNo").asString()));
+        String first = counter.path("batchNo").asString();
+        long amount = counter.path("amountMinor").asLong();
+        collect(counter.path("subOrderNo").asString(), amount);
+        acceptPaid(first, counter.path("subOrderNo").asString());
+        cookFirstLine(first);
+        refundOneDish(first, counter.path("subOrderNo").asString(), amount);
+
+        var order = customerPlace();
+        String second = order.placed().path("batchNo").asString();
+        pay(settle(order), order.buyer());
+        String root = order.placed().path("orderNo").asString();
+        assertThat(nearPay.markPaid(root)).isNotNull();
+        assertThat(host.ok("GET", "/mp/order/" + root + "/pay-result", null, order.buyer().token()).path("status")
+                .asString()).isEqualTo("PAID");
+        acceptPaid(second, order.placed().path("subOrderNo").asString());
+
+        String unpaid = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
+                "tableNo", host.table(staff).path("tableNo").asString())).path("batchNo").asString();
+        var day = LocalDate.now(ZoneOffset.UTC).minusDays(5);
+        moveToEndedDay(day, List.of(first, second, unpaid), List.of());
+        assertThat(unresolved(previewDay(day), "issues")).containsExactly(Map.entry(unpaid, "PREPAY_UNPAID"));
+        host.post("/biz/x/food/batch/cancel", Map.of("batchNo", unpaid, "version", batchVersion(unpaid),
+                "reason", "native cancel"), staff, host.key());
+
+        var money = closeDay(day).path("money");
+        long refunded = amount / 2 / 100 * 100;
+        assertThat(money.path("collectedMinor").asLong()).isEqualTo(amount + order.placed().path("amountMinor").asLong());
+        assertThat(money.path("refundedMinor").asLong()).isEqualTo(refunded);
+        assertThat(retailMoney().since(before)).isEqualTo(new Retail(money.path("collectedMinor").asLong(), refunded));
     }
 
     /** 没有会员号的客人：店员选桌代下、当面收，照样进厨房、退得了；线上付款不对这种单开放 */

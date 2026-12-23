@@ -5,11 +5,6 @@ DiningChannelMappers.java#ChannelOrderSourceMapper
 DiningChannelMappers.java#ChannelPartyMapper
 DiningDeliveryMapper.java#DiningDeliveryMapper
 FoodMappers.java#ActionLogMapper
-FoodMappers.java#BusinessDayMapper
-FoodMappers.java#CloseAdjustmentMapper
-FoodMappers.java#CloseBalanceMapper
-FoodMappers.java#CloseExceptionMapper
-FoodMappers.java#CloseRunMapper
 FoodMappers.java#RecipeAdjustmentMapper
 FoodMappers.java#RecipeLineMapper
 FoodMappers.java#RecipeMapper

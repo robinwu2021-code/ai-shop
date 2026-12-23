@@ -559,11 +559,12 @@ public final class FoodMappers {
 
     public interface NoticeDeliveryMapper extends IndustryTableMapper<FnbNoticeDelivery> { }
 
-    public interface BusinessDayMapper extends BaseMapper<FnbBusinessDay> { }
-    public interface CloseRunMapper extends BaseMapper<FnbCloseRun> { }
-    public interface CloseBalanceMapper extends BaseMapper<FnbCloseBalance> { }
-    public interface CloseExceptionMapper extends BaseMapper<FnbCloseException> { }
-    public interface CloseAdjustmentMapper extends BaseMapper<FnbCloseAdjustment> { }
+    /** 日结 5 张表在行业库（TDD-餐饮日结收尾 §2）。 */
+    public interface BusinessDayMapper extends IndustryTableMapper<FnbBusinessDay> { }
+    public interface CloseRunMapper extends IndustryTableMapper<FnbCloseRun> { }
+    public interface CloseBalanceMapper extends IndustryTableMapper<FnbCloseBalance> { }
+    public interface CloseExceptionMapper extends IndustryTableMapper<FnbCloseException> { }
+    public interface CloseAdjustmentMapper extends IndustryTableMapper<FnbCloseAdjustment> { }
 
     public interface QueueTicketMapper extends IndustryTableMapper<FnbQueueTicket> { }
 }

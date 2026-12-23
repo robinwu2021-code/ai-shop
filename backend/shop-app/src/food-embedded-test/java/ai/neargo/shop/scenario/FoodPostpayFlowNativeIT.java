@@ -176,6 +176,58 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(refund.path("amountMinor").asLong()).as("台币只退整元").isEqualTo(dishPrice() / 100 * 100);
     }
 
+    /**
+     * 从开台走到关帐：拆两桌各付各的、其中一桌付清后退一道、另一桌客人走了没付。没结的桌拦住；放台后列为未收；
+     * 写明坏帐作废后能关。收、退与零售对得上，坏帐不算实收。
+     */
+    @Test
+    void postpaidDayClosesAndAgreesWithRetail() throws Exception {
+        var before = retailMoney();
+        var first = seat();
+        var second = seat();
+        String batch = staffPlace(Map.of("checkNo", first.check()), Map.of("buyerNo", first.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        cookFirstLine(batch);
+        move("moveLines", first, second, Map.of("foodLineNos", List.of(foodLines(batch).getLast())));
+        for (var table : List.of(first, second)) {
+            collect(host.post("/biz/x/food/checks/checkout", Map.of("checkNo", table.check()), staff, host.key())
+                    .path("storeOrderNo").asString(), dishPrice());
+            assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", table.check()))
+                    .isEqualTo("CLOSED");
+        }
+        long refunded = returnDish(batch, foodLines(batch).getFirst()).path("refund").path("amountMinor").asLong();
+        assertThat(refunded).isEqualTo(dishPrice() / 100 * 100);
+
+        var walkout = seat();
+        String unpaid = staffPlace(Map.of("checkNo", walkout.check()), Map.of("buyerNo", walkout.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(unpaid);
+        cookFirstLine(unpaid);
+        returnOneDish(unpaid);
+        finishKitchen(unpaid);
+        var day = LocalDate.now(java.time.ZoneOffset.UTC).minusDays(6);
+        moveToEndedDay(day, List.of(batch, unpaid), List.of(first.check(), second.check(), walkout.check()));
+        assertThat(unresolved(previewDay(day), "issues")).containsExactly(Map.entry(walkout.check(), "TABLE_OPEN"));
+
+        host.post("/biz/x/food/business-operations/checkCollaboration/releaseService", Map.of("check", walkout.check(),
+                "version", checkVersion(walkout.check()), "reason", "native left"), staff, host.key());
+        var released = previewDay(day);
+        assertThat(unresolved(released, "issues")).isEmpty();
+        assertThat(unresolved(released, "uncollected")).containsExactly(Map.entry(walkout.check(), "RELEASED_UNPAID"));
+        assertThat(released.path("report").path("money").path("uncollectedMinor").asLong()).isEqualTo(dishPrice());
+        host.post("/biz/x/food/check/cancel", cancelBody(walkout.check(), true), staff, host.key());
+
+        var money = closeDay(day).path("money");
+        assertThat(money.path("collectedMinor").asLong()).isEqualTo(2 * dishPrice());
+        assertThat(money.path("refundedMinor").asLong()).isEqualTo(refunded);
+        assertThat(money.path("uncollectedMinor").asLong()).isZero();
+        assertThat(money.path("writtenOffMinor").asLong()).as("坏帐另列，不算实收").isEqualTo(dishPrice());
+        assertThat(retailMoney().since(before)).isEqualTo(new Retail(2 * dishPrice(), refunded));
+        // 零售经营报表的成交对先吃后付恒为 0，是零售待改项（零售-先吃后付点菜单改查询.md 第 1 条），改好后这里要等于实收
+        assertThat(retailTraded(batch)).isZero();
+    }
+
     /** 整批移到另一桌：只在目标桌结帐，原桌没有欠款、可以关掉 */
     @Test
     void movedBatchIsPaidOnlyAtItsNewTable() throws Exception {

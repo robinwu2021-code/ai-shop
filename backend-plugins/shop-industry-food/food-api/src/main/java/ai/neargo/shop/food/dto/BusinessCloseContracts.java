@@ -28,7 +28,43 @@ public final class BusinessCloseContracts {
             String currentCloseRefs,
             long version) {}
 
-    public record Issue(String kind, String sourceRef) {}
+    /**
+     * 一件没处理完的事：哪一单、为什么、去哪处理。
+     *
+     * @param kind         大类：AR 应收未收、PAY_UNKNOWN 收款没结果、REFUND 退菜退款没完成、ORDER_EXCEPTION 点单异常、
+     *                     SYNC 其他要跟进的。只有 SYNC 能结转到下一天，其余都要先处理完才能关账
+     * @param sourceRef    要处理的那一笔：帐单号、批次号、退菜单号、异常编号
+     * @param reason       为什么没处理完，取值见 TDD-餐饮日结收尾 §5
+     * @param handleAt     去哪处理，取值见同一节
+     * @param businessDate 它属于哪个营业日；可能早于正在关的这一天
+     * @param amountMinor  牵涉的金额；说不出就为空
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Issue(
+            String kind,
+            String sourceRef,
+            String reason,
+            String handleAt,
+            LocalDate businessDate,
+            String batchNo,
+            String checkNo,
+            String tableNo,
+            String tableName,
+            Long amountMinor) {}
+
+    /**
+     * 这个营业日的单收了多少（最小货币单位），逐单取自零售。按下单的营业日算：跨日收的、跨日退的都算回原来那天。
+     *
+     * @param netMinor         实收 − 退款
+     * @param uncollectedMinor 客人走了还没收的；有哪张说不出金额时不含那张
+     * @param writtenOffMinor  作废成坏帐的，不算在实收里
+     */
+    public record Money(
+            long collectedMinor,
+            long refundedMinor,
+            long netMinor,
+            long uncollectedMinor,
+            long writtenOffMinor) {}
 
     public record ReportVO(
             LocalDate businessDate,
@@ -48,42 +84,12 @@ public final class BusinessCloseContracts {
             @JsonInclude(JsonInclude.Include.NON_NULL)
                     List<OrderReceivable> originalOrderReceivables,
             @JsonInclude(JsonInclude.Include.NON_NULL) Long effectiveReceivableMinor,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Long receivableAdjustmentMinor) {
-        public ReportVO(
-                LocalDate day,
-                String currency,
-                long batches,
-                Map<String, BigDecimal> quantities,
-                Map<String, BigDecimal> service,
-                String scope,
-                long attempts,
-                long requested,
-                long returns,
-                String sales,
-                String settlement,
-                String refund,
-                List<Issue> issues,
-                String hash) {
-            this(
-                    day,
-                    currency,
-                    batches,
-                    quantities,
-                    service,
-                    scope,
-                    attempts,
-                    requested,
-                    returns,
-                    sales,
-                    settlement,
-                    refund,
-                    issues,
-                    hash,
-                    null,
-                    null,
-                    null);
-        }
-
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long receivableAdjustmentMinor,
+            Money money,
+            /** 客人走了还没收钱的单：不拦关帐，每天都会再列，直到收了或作废 */
+            List<Issue> uncollected,
+            /** 这天出现过的币种；都签完才算关闭 */
+            List<String> currencies) {
         public ReportVO {
             if (originalOrderReceivables != null)
                 originalOrderReceivables = List.copyOf(originalOrderReceivables);
