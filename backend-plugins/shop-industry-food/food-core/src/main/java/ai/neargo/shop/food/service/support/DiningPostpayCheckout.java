@@ -173,6 +173,11 @@ public class DiningPostpayCheckout {
         return frozen.checkNo() != null ? null : frozen.seenBatchNos().getFirst();
     }
 
+    /** 试算时还没有结帐单，用帐单号或批次号顶替单号 */
+    private static String numberOf(Postpay frozen) {
+        return frozen.checkNo() != null ? frozen.checkNo() : batchOf(frozen);
+    }
+
     private static String refOf(Postpay frozen) {
         return frozen.checkNo() != null ? QUOTE_PREFIX + frozen.checkNo() : BATCH_PREFIX + batchOf(frozen);
     }
@@ -309,12 +314,15 @@ public class DiningPostpayCheckout {
         CartInputPolicy.key(store);
         CartInputPolicy.key(actor);
         CartInputPolicy.key(checkNo);
-        var priced = priced(entity, store, actor, checkNo, CheckSettlementState.OPEN, chosen);
+        return trial(priced(entity, store, actor, checkNo, CheckSettlementState.OPEN, chosen));
+    }
+
+    private static DiningCheckoutQuoteVO trial(Postpay priced) {
         long listed = priced.listedMinor();
         long fee = Objects.requireNonNullElse(priced.feeMinor(), 0L);
         var discounts = priced.promotion() == null ? null : priced.promotion().discounts();
-        return new DiningCheckoutQuoteVO(checkNo, priced.currency(), listed - fee, fee, listed - priced.dueMinor(),
-                priced.dueMinor(), discounts == null ? List.of() : discounts);
+        return new DiningCheckoutQuoteVO(priced.checkNo(), batchOf(priced), priced.currency(), listed - fee, fee,
+                listed - priced.dueMinor(), priced.dueMinor(), discounts == null ? List.of() : discounts);
     }
 
     /** 这桌现在该收多少：各批应收，再减店员选的优惠。试算与结帐都只走这里。 */
@@ -374,11 +382,7 @@ public class DiningPostpayCheckout {
         if (current != null) return current;
         if (batch.getVersion() != version) throw conflict();
         String facts = sql(() -> settleable(batch));
-        var sum = receivables(entity, store, actor, List.of(new Root(batch, sql(() -> binding(batch)), null)), true);
-        if (sum.parts().isEmpty() || sum.dishes().isEmpty() || sum.dueMinor() == 0) throw conflict();
-        var frozen = agreed(entity, store, requestKey, confirm, promoted(entity, store, new Postpay(2, "POSTPAY", null, actor, sum.currency(), sum.dueMinor(),
-                List.of(batchNo), sum.parts(), sum.dishes().stream().map(Dish::line).toList(), sum.discountMinor(),
-                sum.dishes().stream().map(Dish::foodLineNo).toList(), null, sum.fee()), chosen));
+        var frozen = agreed(entity, store, requestKey, confirm, pricedBatch(batch, actor, chosen));
         return complete(sql(() -> pickups.locked(batch, locked -> transaction(() -> {
             var existing = byKey(entity, store, requestKey);
             if (existing != null) {
@@ -388,6 +392,31 @@ public class DiningPostpayCheckout {
             if (!facts.equals(settleable(locked))) throw conflict();
             return insert(entity, store, actor, requestKey, requestHash, frozen);
         }))), true);
+    }
+
+    /** 后付外带结帐前试算：和按批次结帐同一段（{@link #pricedBatch}），只读，不锁批次、不占优惠、不落结帐单。 */
+    public DiningCheckoutQuoteVO quoteBatch(String entity, String store, String actor, String batchNo, long version,
+            DiningCheckoutBenefit chosen) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(actor);
+        CartInputPolicy.key(batchNo);
+        if (pickups == null || returns == null) throw unsupported();
+        var batch = sql(() -> pickups.takeaway(entity, store, batchNo));
+        if (batch.getVersion() != version) throw conflict();
+        sql(() -> settleable(batch));
+        return trial(pricedBatch(batch, actor, chosen));
+    }
+
+    /** 这批外带现在该收多少：批次应收，再减店员选的优惠。试算与结帐都只走这里；能不能结由调用方先核（{@link #settleable}）。 */
+    private Postpay pricedBatch(FnbOrderBatch batch, String actor, DiningCheckoutBenefit chosen) {
+        String entity = batch.getEntityNo(), store = batch.getStoreNo();
+        var sum = receivables(entity, store, actor, List.of(new Root(batch, sql(() -> binding(batch)), null)), true);
+        if (sum.parts().isEmpty() || sum.dishes().isEmpty() || sum.dueMinor() == 0) throw conflict();
+        return promoted(entity, store, new Postpay(2, "POSTPAY", null, actor, sum.currency(), sum.dueMinor(),
+                List.of(batch.getBatchNo()), sum.parts(), sum.dishes().stream().map(Dish::line).toList(),
+                sum.discountMinor(), sum.dishes().stream().map(Dish::foodLineNo).toList(), null, sum.fee()), chosen);
     }
 
     /** 这批外带现在能不能结帐、能不能作废；能就回状态摘要，锁住批次后再比一次。只读餐饮自己的表。 */
@@ -1245,7 +1274,7 @@ public class DiningPostpayCheckout {
             return frozen.promoted(frozen.dueMinor(), new Promotion(chosen, null, null));
         IndustryStoreOrderPort.Quote quote;
         try {
-            quote = storeOrders().quote(command(entity, store, frozen.checkNo(), frozen, chosen.memberNo(),
+            quote = storeOrders().quote(command(entity, store, numberOf(frozen), frozen, chosen.memberNo(),
                     new Benefit(chosen.activityMode(), chosen.activityNos(), chosen.couponNo(), null)));
         } catch (BizException refused) {
             throw named(refused, entity, store, frozen, chosen.memberNo(), chosen.activityNos());
@@ -1268,7 +1297,7 @@ public class DiningPostpayCheckout {
         if (activityNos.size() == 1) gone.addAll(activityNos);
         else for (var no : activityNos) {
             try {
-                storeOrders().quote(command(entity, store, frozen.checkNo(), frozen, memberNo,
+                storeOrders().quote(command(entity, store, numberOf(frozen), frozen, memberNo,
                         new Benefit(Benefit.EXPLICIT, List.of(no), null, null)));
             } catch (BizException one) {
                 if (one.errorCode() != ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE) return refused;

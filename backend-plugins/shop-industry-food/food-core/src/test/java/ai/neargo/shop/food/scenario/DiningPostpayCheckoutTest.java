@@ -995,6 +995,43 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 外带的试算与接着的结帐同一个数；看一眼不锁批次、不占授权单、不留东西；结帐会拒绝的一样拒绝 */
+    @Test void aTakeawayQuoteMatchesItsCheckoutAndLeavesNothingBehind() {
+        takeaway(t -> {
+            var c = t.c();
+            var grants = discounts(c);
+            assertThat(t.service().quoteBatch("E", "A", "STAFF", "B1", 0, null)).isEqualTo(
+                    new DiningCheckoutQuoteVO(null, "B1", "CNY", 3000, 0, 0, 3000, List.of()));
+            quoted(c, 2600, ACTIVITY);
+            var chosen = new DiningCheckoutBenefit("M1", null, List.of("A1"), null,
+                    new DiningManualDiscount("PERCENT", null, 9000, "熟客"));
+            var trial = t.service().quoteBatch("E", "A", "STAFF", "B1", 0, chosen);
+            assertThat(trial).isEqualTo(new DiningCheckoutQuoteVO(null, "B1", "CNY", 3000, 0, 660, 2340,
+                    List.of(ACTIVITY, new Discount("MANUAL", null, "熟客", 260))));
+
+            assertThat(code(() -> t.service().quoteBatch("E", "OTHER", "STAFF", "B1", 0, null)))
+                    .as("别家门店").isEqualTo(ErrorCode.NOT_FOUND);
+            assertThat(code(() -> t.service().quoteBatch("OTHER", "A", "STAFF", "B1", 0, null)))
+                    .as("别的商家").isEqualTo(ErrorCode.NOT_FOUND);
+            assertThat(code(() -> t.service().quoteBatch("E", "A", "STAFF", "B2", 0, null)))
+                    .as("堂食批次").isEqualTo(ErrorCode.CONFLICT);
+            assertThat(code(() -> t.service().quoteBatch("E", "A", "STAFF", "B1", 9, null)))
+                    .as("页面过期").isEqualTo(ErrorCode.CONFLICT);
+            assertThat(c.settlements().selectCount(null)).isZero();
+            assertThat(c.f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Long.class)).isZero();
+            assertThat(t.batch().getVersion()).isZero();
+            verify(c.storeOrders(), never()).create(any());
+            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+
+            var view = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", chosen,
+                    DiningCheckoutConfirm.due(trial.dueMinor()));
+            assertThat(view.dueMinor()).isEqualTo(trial.dueMinor());
+            assertThat(view.discounts()).isEqualTo(trial.discounts());
+            assertThat(code(() -> t.service().quoteBatch("E", "A", "STAFF", "B1", 0, null)))
+                    .as("已经在收款").isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
     /** 后付外带按批次结帐也能打折，记在这一批上 */
     @Test void aTakeawayCanBeDiscounted() {
         takeaway(t -> {

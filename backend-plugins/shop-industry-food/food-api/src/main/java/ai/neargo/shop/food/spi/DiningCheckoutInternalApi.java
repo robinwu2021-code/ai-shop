@@ -37,6 +37,11 @@ public interface DiningCheckoutInternalApi {
             DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm) { }
     @PostExchange(ROOT + "/staff/batch-checkout")
     DiningSettlementVO staffBatchCheckout(@RequestBody StaffBatchCheckout request);
+    /** 店员后付外带结帐前试算 */
+    record StaffBatchQuote(String entity, String store, String actor, String batchNo, long version,
+            DiningCheckoutBenefit benefit) { }
+    @PostExchange(ROOT + "/staff/batch-quote")
+    DiningCheckoutQuoteVO staffBatchQuote(@RequestBody StaffBatchQuote request);
     record Original(String entity, String store, String number) { }
     @PostExchange(ROOT + "/recover-original") DiningSettlementVO recoverOriginal(@RequestBody Original request);
 }

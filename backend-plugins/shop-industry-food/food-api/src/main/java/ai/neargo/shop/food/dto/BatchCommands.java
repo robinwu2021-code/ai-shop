@@ -56,6 +56,13 @@ public final class BatchCommands {
             @Valid DiningManualDiscount manual, @Size(min = 1, max = 32) String grantNo) {
     }
 
+    /** 店员后付外带结帐前试算：同上，没有要核对的应收与授权单 */
+    public record CheckoutQuote(@NotBlank @Size(max = 32) String batchNo, @NotNull @Min(0) Long version,
+            @Size(min = 1, max = 32) String memberNo, @Pattern(regexp = "AUTO|EXPLICIT|NONE") String activityMode,
+            @Size(max = 20) List<@NotBlank @Size(max = 32) String> activityNos,
+            @Size(min = 1, max = 32) String couponNo, @Valid DiningManualDiscount manual) {
+    }
+
     public record UnpaidPickups(@Size(max = 32) String storeNo, @Min(1) @Max(10000) Integer page,
             @Min(1) @Max(50) Integer size) {
     }

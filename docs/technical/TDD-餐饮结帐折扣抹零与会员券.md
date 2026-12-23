@@ -83,17 +83,17 @@
 | 接口 | 变化 |
 |---|---|
 | `POST /biz/x/food/check/quote`（新增，已写） | 结帐前试算：只读，不锁桌、不占券。入参同结帐（没有 `expectedDueMinor`），权限同结帐。返回 `goodsMinor` 菜钱、`feeMinor` 服务费等费用、`discountMinor` 一共减了多少、`dueMinor` 应收、`discounts` 各项优惠；菜钱 + 费用 − 减的 = 应收。结帐会拒绝的它一样拒绝，这桌已在收款回 `CONFLICT` |
+| `POST /biz/x/food/batch/settlement/quote`（新增，已写） | 后付外带结帐前试算。入参同按批次结帐（没有 `expectedDueMinor`、`grantNo`），`version` 过期回 `CONFLICT`；返回同上，`batchNo` 有值、`checkNo` 为空。只读，不锁批次；已收款、正在收款或作废了回 `CONFLICT` |
 | `POST /biz/x/food/checks/checkout`、`/biz/x/food/batch/settlement/create` | 加可空 `expectedDueMinor`、`manual`、`grantNo`（已写）；试算也收 `manual` |
 
 - `manual`：`kind`（`AMOUNT` / `PERCENT`）、`amountMinor` 或 `payableRateBp`，与零售同名同义；`reason` 必填，最多 64 字。
 - `grantNo`：店长授权单号，与 `manual` 并列，不在它里面。操作人自己有 `biz:order:reprice` 时不看；没有又不带就回 `BIZ_ROLE_FORBIDDEN`。试算不要授权。
 - `expectedDueMinor`：店员在试算页看到的应收。对不上回 `PRICE_CHANGED`，不落结帐单、桌台退回用餐中，店员重新确认（B5.2 的「价格变了要重新确认」），同一个请求键可以再用。这桌已经在收款、或同一请求重送时不核对，直接回原来那张，以它的 `dueMinor` 为准。它不进请求摘要。
 - 都不带时行为、请求摘要与从前一样；没有费用的桌，快照也一样。
-- 试算只有整桌的；后付外带按批次结帐没有试算，但可以带 `expectedDueMinor`。
 
 ### 算价与快照
 
-- 整桌的试算与结帐都走 `DiningPostpayCheckout#priced`，只有这一段；人工折扣以后也加在这里。
+- 整桌的试算与结帐都走 `DiningPostpayCheckout#priced`，只有这一段；后付外带的试算与结帐都走 `#pricedBatch`。会员、活动、券与人工折扣两边同一段（`#promoted`）。
 - 结帐单快照的 `dueMinor` 是折后应收，`feeMinor` 是服务费等费用，分开存；没有费用时不带 `feeMinor`，旧快照也没有。用券时费用会一起被打折（§1 第 4 条），`feeMinor` 记的是折前的数。
 - 收款中的整桌帐单读快照的菜钱与费用，应收读门店订单，不重算合计。
 - 付款后退菜本来就按快照的行对应门店订单的行，退实付；日结本来就读结帐时写下的各批应收，按比例分门店订单实收。两处这次都没改。日结不单列服务费，要列时读 `feeMinor`。
@@ -137,6 +137,7 @@
 | 没权限拒绝、授权单一次有效、应收对不上不核销、重送同一结果 | `DiningPostpayCheckoutTest`；`FoodRolePermissionTest` | 已写，通过 |
 | 中断后按快照补建，不再要授权，操作记录只有一条 | `DiningPostpayCheckoutTest#recoveryReplaysTheFrozenDiscount` | 已写，通过 |
 | 试算与结帐同一个数，不锁桌、不占券、不留东西；应收变了不收，要重新确认（整桌与外带） | `DiningPostpayCheckoutTest`；`FoodMenuPricePostpayNativeIT`（试算后券还没用掉，带着应收结帐） | 已写，通过 |
+| 外带的试算与结帐同一个数，不留东西、不核销授权单；别家门店看不到 | `DiningPostpayCheckoutTest#aTakeawayQuoteMatchesItsCheckoutAndLeavesNothingBehind`；`FoodTakeawayPostpayNativeIT`（真零售试算，带活动与五折） | 已写，通过 |
 | 服务费与折后应收分开存；收款中的帐单读快照 | `DiningPostpayCheckoutTest#theFeeIsFrozenApartFromTheDiscountedDue` | 已写，通过 |
 | 试算的权限与结帐一致 | `FoodRolePermissionTest`、`BizEndpointPermTest` | 已写，通过 |
 | 拆两桌各自打折，互不影响 | `DiningPostpayCheckoutTest#aDiscountStaysOnTheTableThatGotIt` | 已写，通过 |

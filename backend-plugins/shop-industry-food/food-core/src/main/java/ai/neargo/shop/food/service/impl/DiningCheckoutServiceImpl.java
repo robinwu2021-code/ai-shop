@@ -121,6 +121,13 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
     }
 
     @Override
+    public DiningCheckoutQuoteVO staffBatchQuote(String entity, String store, String actor, String batchNo,
+            long version, DiningCheckoutBenefit benefit) {
+        if (postpay == null) throw unsupported();
+        return postpay.quoteBatch(entity, store, actor, batchNo, version, benefit);
+    }
+
+    @Override
     public DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo,
             long version, String key, DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm) {
         if (postpay == null) throw unsupported();

@@ -35,6 +35,10 @@ public class InternalDiningCheckoutController {
         return service.staffBatchCheckout(r.entity(), r.store(), r.actor(), r.batchNo(), r.version(), r.key(),
                 r.benefit(), r.confirm());
     }
+    @PostMapping(DiningCheckoutInternalApi.ROOT + "/staff/batch-quote")
+    public DiningCheckoutQuoteVO staffBatchQuote(@RequestBody DiningCheckoutInternalApi.StaffBatchQuote r) {
+        return service.staffBatchQuote(r.entity(), r.store(), r.actor(), r.batchNo(), r.version(), r.benefit());
+    }
     @PostMapping(DiningCheckoutInternalApi.ROOT + "/recover-original")
     public DiningSettlementVO recoverOriginal(@RequestBody DiningCheckoutInternalApi.Original request) {
         return service.recoverOriginal(request.entity(), request.store(), request.number());

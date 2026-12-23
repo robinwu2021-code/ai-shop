@@ -1066,6 +1066,7 @@ class BizEndpointPermTest {
                     put("/biz/x/food/checks/checkout", BizPerms.ORDER_CREATE);
                     put("/biz/x/food/check/quote", BizPerms.ORDER_CREATE);
                     put("/biz/x/food/batch/settlement/create", BizPerms.ORDER_CREATE);
+                    put("/biz/x/food/batch/settlement/quote", BizPerms.ORDER_CREATE);
                     put("/biz/stores/{storeNo}/channel-order-policies", BizPerms.STORE_ADMIN);
                     put(
                             "/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}",

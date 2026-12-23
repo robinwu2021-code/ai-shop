@@ -47,6 +47,10 @@ public interface DiningCheckoutService {
      */
     DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo, long version,
             String key, DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm);
+
+    /** 店员后付外带结帐前试算：与按批次结帐同一段算价，只读，不锁批次、不占券。已在收款、收清或作废回 {@code CONFLICT}。 */
+    DiningCheckoutQuoteVO staffBatchQuote(String entity, String store, String actor, String batchNo, long version,
+            DiningCheckoutBenefit benefit);
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningSettlementVO recoverOriginal(String entity, String store, String number);
 
