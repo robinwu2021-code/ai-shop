@@ -2411,12 +2411,17 @@ class StoreOrderMysqlTest {
                 "退一件", "OFFREF-0001"));
         assertEquals(500L, jdbc.queryForObject("SELECT refunded_minor FROM ord_store_order WHERE store_order_no=?",
                 Long.class, order.subOrderNo()), "部分退，重送不多退");
-        // 外部刷卡等非现金的线下收款，钱不在系统里也不在钱箱里：退款先拒绝（岗位权限规则）
+        // 外部刷卡等非现金的线下收款，要单独的权限码 mch:pay:external:refund 才退得了
         var external = orders.importOffline(CLERK, offline("OFF-H1X", Instant.now(), 1000, offlineLine(null, "手輸", 2, 500, 0)));
         cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1X", 1000, "TWD", "EXTERNAL_POS",
                 external.subOrderNo(), null, null, null));
-        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refunds.refund(scope,
-                new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(external.subOrderNo(), 500L, "退一件", "OFFREF-0002")));
+        var cmd = new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(external.subOrderNo(), 500L, "退一件",
+                "OFFREF-0002");
+        assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> refunds.refund(scope, cmd));
+        var allowed = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true, false, true);
+        assertEquals("EXTERNAL", refunds.refund(allowed, cmd).legs().getFirst().kind());
+        assertEquals(500L, jdbc.queryForObject("SELECT refunded_minor FROM ord_store_order WHERE store_order_no=?",
+                Long.class, external.subOrderNo()));
     }
 
     /** G31 第 3 步：列表条件落在 ord_payment 原列与原值上；表里与对外两套取值都要对得上 */

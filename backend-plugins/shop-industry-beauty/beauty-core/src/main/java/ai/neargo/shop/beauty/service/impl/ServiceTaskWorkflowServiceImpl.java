@@ -154,7 +154,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                         .in(BtyWorkOrder::getWorkOrderNo, mine.stream().map(BtyServiceTask::getWorkOrderNo).toList())
                         .isNotNull(BtyWorkOrder::getAppointmentNo))).stream()
                 .collect(Collectors.toMap(BtyWorkOrder::getWorkOrderNo, BtyWorkOrder::getAppointmentNo));
-        var aftersales = redos.aftersales(entity, appointments.values());
+        var aftersales = redos.aftersales(List.of(entity), appointments.values());
         var free = new HashMap<String, String>();
         for (var task : mine) {
             String aftersale = aftersales.get(appointments.get(task.getWorkOrderNo()));

@@ -1510,6 +1510,7 @@ C端	POST	/mp/x/beauty/arrival/create	MpReceptionController#checkInMyAppointment
 C端	POST	/mp/x/beauty/availability/list	MpAvailabilityController#queryPublicAvailability						
 C端	GET	/mp/x/beauty/service-history/list	MpServiceHistoryController#list						
 C端	GET	/mp/x/beauty/service/get	MpServiceController#getPublicService						
+C端	GET	/mp/x/beauty/staff/list	MpStaffController#listPublicStaff						
 C端	GET	/mp/x/beauty/store/get	MpStoreController#getPublicStore						
 C端	GET	/mp/x/beauty/work-order/get	MpWorkOrderController#getMyWorkOrder						
 C端	POST	/mp/x/food/batch/cancel	MpOrderBatchController#cancel	fnb_check_cart, fnb_core_order_binding, fnb_order_batch			CheckCartMapper.update, CoreOrderBindingMapper.selectOne, OrderBatchMapper.selectOne, OrderBatchMapper.updateById		

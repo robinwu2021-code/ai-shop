@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **212** 个入口：支付 10、零售 147、餐饮 39、服务业 14、平台与通用 2。
+共 **213** 个入口：支付 10、零售 147、餐饮 39、服务业 15、平台与通用 2。
 
 ## 支付（10）
 
@@ -498,9 +498,9 @@
 | POST | `/mp/x/food/table/stream` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 | POST | `/mp/x/food/table/view` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 
-## 服务业（14）
+## 服务业（15）
 
-网关判权：网关放行，登录由业务层判 14。构建：插件 shop-industry-beauty 14。生产：未部署 14。
+网关判权：网关放行，登录由业务层判 15。构建：插件 shop-industry-beauty 15。生产：未部署 15。
 
 ### x/beauty/appointment（8）
 
@@ -538,6 +538,12 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/mp/x/beauty/service-history/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpServiceHistoryController |
+
+### x/beauty/staff（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/mp/x/beauty/staff/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-beauty | 未部署 | MpStaffController |
 
 ### x/beauty/store（1）
 

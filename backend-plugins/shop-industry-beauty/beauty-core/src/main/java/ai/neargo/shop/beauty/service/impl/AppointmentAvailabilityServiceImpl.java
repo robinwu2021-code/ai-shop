@@ -37,8 +37,20 @@ public final class AppointmentAvailabilityServiceImpl implements AppointmentAvai
     }
     @Override
     public PublicAvailabilityVO queryPublicAvailability(PublicAvailabilityQuery q) {
-        var result = search(new AvailabilityQuery(q.storeNo(), q.items(), q.from(), q.to(), null, null, null),
-                true, null);
+        return searchPublic(q, null);
+    }
+    @Override
+    public PublicAvailabilityVO queryMyAvailability(String user, PublicAvailabilityQuery q) {
+        access.consumer(user);
+        var root = db.root(q.appointmentNo());
+        // 归属与能不能改由 replacement 判，与改约试算同一套
+        var own = coordinator.replacement(root);
+        if (!root.getStoreNo().equals(q.storeNo())) { throw BizException.of(ErrorCode.BAD_REQUEST); }
+        return searchPublic(q, own);
+    }
+    private PublicAvailabilityVO searchPublic(PublicAvailabilityQuery q, BeautyBooking.Target own) {
+        var result = search(new AvailabilityQuery(q.storeNo(), q.items(), q.from(), q.to(), q.requestedPersonnelNo(),
+                null, q.stepMinutes()), true, own);
         return new PublicAvailabilityVO(result.candidates(), result.expiresAt(), result.complete());
     }
     private AvailabilityVO search(AvailabilityQuery q, boolean publicOnly, BeautyBooking.Target own) {

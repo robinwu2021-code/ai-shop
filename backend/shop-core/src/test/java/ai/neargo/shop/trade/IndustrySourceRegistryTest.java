@@ -30,6 +30,7 @@ class IndustrySourceRegistryTest {
             assertThat(d.fulfillments()).containsExactlyInAnyOrder(
                     Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY);
             assertThat(d.prepaidConcession()).isFalse();
+            assertThat(d.ownsSaleLimit()).isTrue();
         });
     }
 
