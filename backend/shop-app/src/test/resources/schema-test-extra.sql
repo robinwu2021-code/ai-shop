@@ -818,3 +818,9 @@ CREATE TABLE pmt_reservation (
   CONSTRAINT pmt_reservation__uk_reservation UNIQUE (tenant_no, reservation_no),
   CONSTRAINT pmt_reservation__uk_reserve_source UNIQUE (tenant_no, reservation_type, source_key)
 );
+
+-- 会员营销库 V7：邀请奖改为首单付清满期限再发
+ALTER TABLE pmt_invite ADD COLUMN IF NOT EXISTS reward_on varchar(10) NOT NULL DEFAULT 'REGISTER';
+ALTER TABLE pmt_invite ADD COLUMN IF NOT EXISTS first_paid_order_no varchar(64) DEFAULT NULL;
+ALTER TABLE pmt_invite ADD COLUMN IF NOT EXISTS first_paid_at datetime(3) DEFAULT NULL;
+ALTER TABLE pmt_invite ADD COLUMN IF NOT EXISTS reward_retry_at datetime(3) DEFAULT NULL;

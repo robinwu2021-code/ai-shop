@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 590 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 589 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -42,12 +42,11 @@
 | `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 7 | ✅ | — | — | ✅ | — | — |
 | `biz:review` | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
 | `biz:print:device` | `PRINT_DEVICE` | 外部收款更正与作废，不含退款 | 6 | ✅ | — | — | — | — | — |
-| `pay:sv:account:read` | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 5 | ✅ | — | — | — | — | — |
 | `biz:pricing:tax:update` | `PRICING_TAX_UPDATE` | 修改全主体所有门店的税配置，仅主体属主，不可按门店委派 | 4 | ✅ | — | — | — | — | — |
 | `biz:pricing:config:publish` | `PRICING_CONFIG_PUBLISH` | Shared pricing configuration: read | 4 | ✅ | — | — | — | — | — |
+| `pay:sv:account:read` | `SV_ACCOUNT_READ` | 查看主体级权益目录，不授予变更能力 | 4 | ✅ | — | — | — | — | — |
 | `biz:invoice:void` | `INVOICE_VOID` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 4 | ✅ | — | — | — | — | — |
 | `pay:cash:receive` | `CASH_RECEIVE` | 确认整笔线下实收；独立收款授权，旧到货登记与订单查看权限不能代替 | 3 | ✅ | — | ✅ | — | — | — |
-| `pay:sv:recharge:create` | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `pay:sv:consume:create` | `SV_CONSUME_CREATE` | 查看主体级权益目录，不授予变更能力 | 3 | ✅ | — | — | — | — | — |
 | `biz:print:submit` | `PRINT_SUBMIT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
 | `biz:print:reprint` | `PRINT_REPRINT` | 外部收款更正与作废，不含退款 | 3 | ✅ | — | — | — | — | — |
@@ -56,14 +55,16 @@
 | `biz:pricing:config:update` | `PRICING_CONFIG_UPDATE` | Shared pricing configuration: read | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:read` | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:manage` | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
-| `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
+| `pay:sv:recharge:create` | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `biz:print:simulate` | `PRINT_SIMULATE` | 外部收款更正与作废，不含退款 | 2 | ✅ | — | — | — | — | — |
 | `biz:delivery:self` | `DELIVERY_SELF` | 装置软件更新 | 2 | ✅ | — | — | — | ✅ | — |
+| `pay:sv:recharge:receive` | `SV_RECHARGE_RECEIVE` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
+| `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
 | `biz:print:extra` | `PRINT_EXTRA` | 外部收款更正与作废，不含退款 | 1 | ✅ | — | — | — | — | — |
+| `biz:sv:refund` | `SV_REFUND` | 装置软件更新 | 1 | ✅ | — | — | — | — | — |
 | `biz:pricing:tax:read` | `PRICING_TAX_READ` | 查看当前授权商家的有效税配置 | 0 | ✅ | — | — | — | — | — |
 | `biz:order:reprice` | `ORDER_REPRICE` | 建门店零售单时按不同于商品价的成交价卖（改价） | 0 | ✅ | — | — | — | — | — |
 | `biz:report:export` | `REPORT_EXPORT` | 改库存（含门店库存） | 0 | ✅ | — | — | — | — | — |
-| `pay:sv:recharge:receive` | `SV_RECHARGE_RECEIVE` | 查看主体级权益目录，不授予变更能力 | 0 | ✅ | — | — | — | — | — |
 | `pay:ent:use` | `ENT_USE` | 查看主体级权益目录，不授予变更能力 | 0 | ✅ | — | — | — | — | — |
 | `pay:ent:issue` | `ENT_ISSUE` | 查看主体级权益目录，不授予变更能力 | 0 | ✅ | — | — | — | — | — |
 | `pay:ent:read` | `ENT_READ` | 查看主体级权益目录，不授予变更能力 | 0 | ✅ | — | — | — | — | — |
@@ -78,7 +79,6 @@
 | `biz:service:task:coordinate` | `SERVICE_TASK_COORDINATE` | Independently assignable service a | 0 | ✅ | — | — | — | — | — |
 | `biz:service:task:approve` | `SERVICE_TASK_APPROVE` | Independently assignable service a | 0 | ✅ | — | — | — | — | — |
 | `biz:service:task:close` | `SERVICE_TASK_CLOSE` | Independently assignable service a | 0 | ✅ | — | — | — | — | — |
-| `biz:sv:refund` | `SV_REFUND` | 装置软件更新 | 0 | ✅ | — | — | — | — | — |
 
 > `OWNER` 是 `*`：**不走这张表**。新增权限码时老板自动有，其余角色要显式加。
 
@@ -750,18 +750,6 @@
 | —（b-app 未接） | — | `/biz/print/printers/{}/status-changes` | — | — |
 | —（b-app 未接） | — | `/biz/print/printers/{}/test-jobs` | — | — |
 
-### `pay:sv:account:read`　查看主体级权益目录，不授予变更能力
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 门店储值顾客 | GET | `/biz/stored-value/account-directory` | `mSvAccounts` | stored-value |
-| 门店储值账户 | GET | `/biz/stored-value/accounts/{accountRef}` | `mSvAccount` | stored-value-account |
-| —（b-app 未接） | — | `/biz/stored-value/records` | — | — |
-| —（b-app 未接） | — | `/biz/stored-value/records/{}` | — | — |
-| —（b-app 未接） | — | `/biz/stored-value/accounts` | — | — |
-
 ### `biz:pricing:tax:update`　修改全主体所有门店的税配置，仅主体属主，不可按门店委派
 
 **可用角色**：老板
@@ -784,6 +772,17 @@
 | —（b-app 未接） | — | `/biz/pricing-configs/{}/publish` | — | — |
 | —（b-app 未接） | — | `/biz/pricing-configs/{}/rollback` | — | — |
 
+### `pay:sv:account:read`　查看主体级权益目录，不授予变更能力
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/stored-value/account/list` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/account/get` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/record/list` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/record/get` | — | — |
+
 ### `biz:invoice:void`　发票（ADR-063）：查、开、作废与折让、税制与号段设置
 
 **可用角色**：老板
@@ -805,25 +804,15 @@
 | —（b-app 未接） | — | `/biz/register/hold-releases` | — | — |
 | —（b-app 未接） | — | `/biz/register/hold-payments` | — | — |
 
-### `pay:sv:recharge:create`　查看主体级权益目录，不授予变更能力
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 按方案办理储值 | POST | `/biz/stored-value/plan-recharges` | `mSvCreateRecharge` | stored-value-recharge |
-| —（b-app 未接） | — | `/biz/stored-value/plan-recharges/resolve` | — | — |
-| —（b-app 未接） | — | `/biz/stored-value/recharges` | — | — |
-
 ### `pay:sv:consume:create`　查看主体级权益目录，不授予变更能力
 
 **可用角色**：老板
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
-| Consume using existing consumer confirmation | POST | `/biz/stored-value/consumptions` | `mSvConsume` | stored-value |
-| Selected wallet service preview | POST | `/biz/stored-value/consumptions/preview` | `mSvConsumptionPreview` | stored-value |
-| Resolve exact original preview without expired references | POST | `/biz/stored-value/consumptions/resolve` | `mSvConsumptionResolve` | stored-value |
+| —（b-app 未接） | — | `/biz/stored-value/payment/create` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/payment/get` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/payment/cancel` | — | — |
 
 ### `biz:print:submit`　外部收款更正与作废，不含退款
 
@@ -879,8 +868,8 @@
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
-| 储值上下文 | GET | `/biz/stored-value/context` | `mSvContext` | stored-value-plan-edit |
-| 储值方案详情 | GET | `/biz/stored-value/plans/{planNo}` | `mSvPlan` | stored-value-plan-detail、stored-value-recharge |
+| —（b-app 未接） | — | `/biz/stored-value/plan/list` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/plan/get` | — | — |
 
 ### `pay:sv:plan:manage`　查看主体级权益目录，不授予变更能力
 
@@ -888,18 +877,17 @@
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
-| 门店储值方案 | GET | `/biz/stored-value/plans` | `mSvPlans` | stored-value、stored-value-recharge |
-| 创建门店储值方案 | POST | `/biz/stored-value/plans` | `mSvCreatePlan` | stored-value-plan-edit |
-| 启停门店储值方案 | PUT | `/biz/stored-value/plans/{planNo}/status` | `mSvPlanStatus` | stored-value-plan-detail |
+| —（b-app 未接） | — | `/biz/stored-value/plan/create` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/plan/status/update` | — | — |
 
-### `pay:sv:recharge:read`　查看主体级权益目录，不授予变更能力
+### `pay:sv:recharge:create`　查看主体级权益目录，不授予变更能力
 
 **可用角色**：老板
 
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
-| 独立储值进度 | GET | `/biz/stored-value/plan-recharges/{rechargeNo}` | `mSvRecharge` | stored-value-recharge |
-| —（b-app 未接） | — | `/biz/stored-value/recharges/{}` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/recharge/create` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/recharge/cancel` | — | — |
 
 ### `biz:print:simulate`　外部收款更正与作废，不含退款
 
@@ -919,6 +907,22 @@
 | —（b-app 未接） | — | `/biz/order/delivery-tasks` | — | — |
 | —（b-app 未接） | — | `/biz/order/delivery-completions` | — | — |
 
+### `pay:sv:recharge:receive`　查看主体级权益目录，不授予变更能力
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/stored-value/recharge/receive` | — | — |
+
+### `pay:sv:recharge:read`　查看主体级权益目录，不授予变更能力
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/stored-value/recharge/get` | — | — |
+
 ### `biz:print:extra`　外部收款更正与作废，不含退款
 
 **可用角色**：老板
@@ -926,6 +930,14 @@
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
 | —（b-app 未接） | — | `/biz/print/jobs/{}/extra-copies` | — | — |
+
+### `biz:sv:refund`　装置软件更新
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/stored-value/recharge/reverse` | — | — |
 
 ## 三、页面 × 门禁　—— 前端裁剪与后端判权对不对得上
 
@@ -1016,11 +1028,8 @@
 | `store-categories` | `biz:store:admin` | `biz:store`、`biz:stock` | 老板 | — |
 | `store-notice` | `biz:store` | `biz:store` | 老板 | — |
 | `store-scope` | `biz:store` | `biz:store` | 老板 | — |
-| `stored-value` | **无** | `pay:sv:account:read`、`pay:sv:plan:manage`、`biz:stock`、`pay:sv:consume:create` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 pay:sv:account:read、pay:sv:plan:manage、biz:stock、pay:sv:consume:create）　店员（缺 pay:sv:account:read、pay:sv:plan:manage、biz:stock、pay:sv:consume:create）　理货员（缺 pay:sv:account:read、pay:sv:plan:manage、pay:sv:consume:create）　配送员（缺 pay:sv:account:read、pay:sv:plan:manage、biz:stock、pay:sv:consume:create）　客服（缺 pay:sv:account:read、pay:sv:plan:manage、biz:stock、pay:sv:consume:create） |
-| `stored-value-account` | **无** | `pay:sv:account:read` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 pay:sv:account:read）　店员（缺 pay:sv:account:read）　理货员（缺 pay:sv:account:read）　配送员（缺 pay:sv:account:read）　客服（缺 pay:sv:account:read） |
-| `stored-value-plan-detail` | `pay:sv:plan:read` | `pay:sv:plan:read`、`pay:sv:plan:manage` | 老板 | — |
-| `stored-value-plan-edit` | `pay:sv:plan:manage` | `pay:sv:plan:read`、`pay:sv:plan:manage` | 老板 | — |
-| `stored-value-recharge` | `pay:sv:recharge:create` | `pay:sv:recharge:create`、`pay:sv:recharge:read`、`pay:sv:plan:manage`、`pay:sv:plan:read`、`biz:customer` | 老板 | — |
+| `stored-value` | **无** | `biz:stock` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:stock）　店员（缺 biz:stock）　配送员（缺 biz:stock）　客服（缺 biz:stock） |
+| `stored-value-recharge` | `pay:sv:recharge:create` | `biz:customer` | 老板 | — |
 | `stores` | `biz:store:admin` | `biz:finance`、`biz:store:admin`、`biz:customer` | 老板 | — |
 | `suppliers` | `biz:stock` | `biz:stock` | 老板、理货员 | — |
 | `transfer` | `biz:stock` | `biz:stock` | 老板、理货员 | — |
@@ -1281,12 +1290,22 @@
 | `/biz/store/{}/entity/relink-check` | `biz:store:admin` | 老板 |
 | `/biz/store/{}/stock-reconcile` | `biz:store:admin` | 老板 |
 | `/biz/store/{}/stock-reconcile/{}` | `biz:stock` | 老板、理货员 |
-| `/biz/stored-value/accounts` | `pay:sv:account:read` | 老板 |
-| `/biz/stored-value/plan-recharges/resolve` | `pay:sv:recharge:create` | 老板 |
-| `/biz/stored-value/recharges` | `pay:sv:recharge:create` | 老板 |
-| `/biz/stored-value/recharges/{}` | `pay:sv:recharge:read` | 老板 |
-| `/biz/stored-value/records` | `pay:sv:account:read` | 老板 |
-| `/biz/stored-value/records/{}` | `pay:sv:account:read` | 老板 |
+| `/biz/stored-value/account/get` | `pay:sv:account:read` | 老板 |
+| `/biz/stored-value/account/list` | `pay:sv:account:read` | 老板 |
+| `/biz/stored-value/payment/cancel` | `pay:sv:consume:create` | 老板 |
+| `/biz/stored-value/payment/create` | `pay:sv:consume:create` | 老板 |
+| `/biz/stored-value/payment/get` | `pay:sv:consume:create` | 老板 |
+| `/biz/stored-value/plan/create` | `pay:sv:plan:manage` | 老板 |
+| `/biz/stored-value/plan/get` | `pay:sv:plan:read` | 老板 |
+| `/biz/stored-value/plan/list` | `pay:sv:plan:read` | 老板 |
+| `/biz/stored-value/plan/status/update` | `pay:sv:plan:manage` | 老板 |
+| `/biz/stored-value/recharge/cancel` | `pay:sv:recharge:create` | 老板 |
+| `/biz/stored-value/recharge/create` | `pay:sv:recharge:create` | 老板 |
+| `/biz/stored-value/recharge/get` | `pay:sv:recharge:read` | 老板 |
+| `/biz/stored-value/recharge/receive` | `pay:sv:recharge:receive` | 老板 |
+| `/biz/stored-value/recharge/reverse` | `biz:sv:refund` | 老板 |
+| `/biz/stored-value/record/get` | `pay:sv:account:read` | 老板 |
+| `/biz/stored-value/record/list` | `pay:sv:account:read` | 老板 |
 | `/biz/stores/{}/channel-after-sale-decisions` | `biz:aftersale` | 老板 |
 | `/biz/stores/{}/channel-order-policies` | `biz:store:admin` | 老板 |
 | `/biz/stores/{}/pos/access` | `biz:receive` | 老板、理货员 |

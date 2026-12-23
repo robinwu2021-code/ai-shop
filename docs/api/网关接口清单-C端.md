@@ -7,7 +7,7 @@
 
 ## 支付（10）
 
-网关判权：网关放行，登录由业务层判 10。构建：默认构建 10。生产：已入网关 10。
+网关判权：网关放行，登录由业务层判 10。构建：默认构建 10。生产：未部署 7、已入网关 3。
 
 ### invoice（3）
 
@@ -21,13 +21,13 @@
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| GET | `/mp/stored-value/consumptions` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/issuer-records` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/issuers` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/notification-capability` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueNotificationController |
-| GET | `/mp/stored-value/records/locate` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/store/{storeNo}/records` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
-| GET | `/mp/stored-value/stores` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpStoredValueController |
+| POST | `/mp/stored-value/payment/confirm` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/payment/get` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/payment/list` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| POST | `/mp/stored-value/payment/reject` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/record/get` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/record/list` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
+| GET | `/mp/stored-value/store/list` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpStoredValueController |
 
 ## 零售（146）
 

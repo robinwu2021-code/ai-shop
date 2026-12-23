@@ -35937,6 +35937,84 @@
           "ar": "هذا الرف يحتوي على منتجات — انقلها أولاً"
         },
         {
+          "key": "err.stored_value.account_disabled",
+          "zh-CN": "这个储值账户已停用，请联系店长",
+          "en": "This stored-value account is disabled. Contact the store manager.",
+          "ar": "حساب الرصيد هذا متوقف. تواصل مع مدير المتجر."
+        },
+        {
+          "key": "err.stored_value.balance_insufficient",
+          "zh-CN": "储值余额不足",
+          "en": "The stored-value balance is not enough.",
+          "ar": "رصيد القيمة المخزنة غير كافٍ."
+        },
+        {
+          "key": "err.stored_value.customer_unbound",
+          "zh-CN": "顾客还没绑定手机号，绑定后才能办理储值",
+          "en": "The customer has not linked a phone number. Link one first to use stored value.",
+          "ar": "لم يربط العميل رقم هاتف بعد. يلزم ربطه أولاً لاستخدام الرصيد."
+        },
+        {
+          "key": "err.stored_value.disabled",
+          "zh-CN": "储值功能还没有开放",
+          "en": "Stored value is not available yet.",
+          "ar": "خدمة الرصيد المخزن غير متاحة بعد."
+        },
+        {
+          "key": "err.stored_value.lot_used",
+          "zh-CN": "这笔充值已经用过或正在付款，不能撤销",
+          "en": "This top-up has been used or is being used, so it cannot be reversed.",
+          "ar": "استُخدم هذا الشحن أو قيد الاستخدام، ولا يمكن عكسه."
+        },
+        {
+          "key": "err.stored_value.order_unavailable",
+          "zh-CN": "这张订单现在不能用储值付款",
+          "en": "This order cannot be paid with stored value right now.",
+          "ar": "لا يمكن دفع هذا الطلب بالرصيد حالياً."
+        },
+        {
+          "key": "err.stored_value.partial_refund",
+          "zh-CN": "储值付的部分只能整笔退，请调整退款金额",
+          "en": "The stored-value part can only be refunded in full. Adjust the refund amount.",
+          "ar": "لا يمكن رد الجزء المدفوع بالرصيد إلا كاملاً. عدّل مبلغ الاسترداد."
+        },
+        {
+          "key": "err.stored_value.payment_amount_changed",
+          "zh-CN": "付款金额已变化，请重新确认",
+          "en": "The payment amount has changed. Review it and confirm again.",
+          "ar": "تغير مبلغ الدفع. راجعه ثم أكّد من جديد."
+        },
+        {
+          "key": "err.stored_value.payment_expired",
+          "zh-CN": "这笔付款已失效，请店员重新发起",
+          "en": "This payment is no longer valid. Ask the staff to start it again.",
+          "ar": "لم تعد هذه الدفعة صالحة. اطلب من الموظف بدءها من جديد."
+        },
+        {
+          "key": "err.stored_value.plan_unavailable",
+          "zh-CN": "这个储值方案已停用，请换一个",
+          "en": "This stored-value plan is disabled. Choose another one.",
+          "ar": "خطة الرصيد هذه متوقفة. اختر خطة أخرى."
+        },
+        {
+          "key": "err.stored_value.recharge_state",
+          "zh-CN": "充值单状态已变化，请刷新后再操作",
+          "en": "The top-up status has changed. Refresh and try again.",
+          "ar": "تغيرت حالة عملية الشحن. حدّث الصفحة ثم حاول مجدداً."
+        },
+        {
+          "key": "err.stored_value.record_locked",
+          "zh-CN": "这是储值充值的收款，请到充值单处理",
+          "en": "This receipt belongs to a stored-value top-up. Handle it from the top-up record.",
+          "ar": "هذا الإيصال تابع لعملية شحن رصيد. عالجه من سجل الشحن."
+        },
+        {
+          "key": "err.stored_value.whole_unit_required",
+          "zh-CN": "金额要是整数元",
+          "en": "The amount must be a whole number.",
+          "ar": "يجب أن يكون المبلغ عدداً صحيحاً."
+        },
+        {
           "key": "err.token_expired",
           "zh-CN": "登录已过期，请重新登录",
           "en": "Your session has expired — please sign in again",
@@ -36558,6 +36636,13 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
+      "table": "ent_template",
+      "class": "SvPlan",
+      "zh": "储值方案：ent_template 里 kind=STORED_VALUE 的行，只属于一家门店。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
       "table": "ent_usage",
       "class": "EntUsage",
       "zh": "使用记录：用了哪张券、哪个活动，减了多少。",
@@ -36565,11 +36650,25 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
+      "table": "ent_usage",
+      "class": "SvUsage",
+      "zh": "储值付款的使用记录（ent_usage）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
       "table": "ent_use_intent",
       "class": "EntUseIntent",
       "zh": "一次用券：先占住，订单成了再算用掉，没成就放开（会员营销库）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.promotion.entity"
+    },
+    {
+      "table": "ent_use_intent",
+      "class": "SvUseIntent",
+      "zh": "一笔储值付款的意图：ent_use_intent 里 source_type=STORED_VALUE_PAY 的行。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
     },
     {
       "table": "file_export",
@@ -37156,13 +37255,6 @@
       "table": "notify_scene_channel",
       "class": "MsgSceneChannel",
       "zh": "场景 × 通道 触达配置（设计：多渠道推送与运营端触达配置 · 需求 1）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.message.entity"
-    },
-    {
-      "table": "notify_stored_value_task",
-      "class": "StoredValueNotifyTask",
-      "zh": "Single committed consumption notification; SENDING is never automatically replayed.",
       "module": "shop-core",
       "package": "ai.neargo.shop.message.entity"
     },
@@ -37769,13 +37861,6 @@
       "package": "ai.neargo.shop.promotion.entity"
     },
     {
-      "table": "pmt_recharge_intent",
-      "class": "PmtRechargeIntent",
-      "zh": "",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.promotion.entity"
-    },
-    {
       "table": "pmt_reservation",
       "class": "PmtActivityReservation",
       "zh": "Core-owned activity facts; pay assets remain outside this persistence boundary.",
@@ -38201,6 +38286,48 @@
       "zh": "sec_secret_blob（db/secret V1 · TDD-支付服务-W5密钥模块）：密文存储：密钥私密材料与各域敏感字段的信封加密密文。",
       "module": "secret",
       "package": "ai.neargo.secret.store.entity"
+    },
+    {
+      "table": "sv_account",
+      "class": "SvAccount",
+      "zh": "储值账户：一个人在一家店一个币种一行。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_entry",
+      "class": "SvEntry",
+      "zh": "储值凭证明细：一张凭证动了哪几批、各多少。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_hold_allocation",
+      "class": "SvHoldAllocation",
+      "zh": "储值冻结明细：一笔付款在每一批里冻结多少。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_lot",
+      "class": "SvLot",
+      "zh": "储值批次：每次充值到账一批，扣款从旧到新逐批用。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_recharge",
+      "class": "SvRecharge",
+      "zh": "储值充值单。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
+    },
+    {
+      "table": "sv_voucher",
+      "class": "SvVoucher",
+      "zh": "储值凭证：账户余额每变一次一张，也是店员和顾客看的流水。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.storedvalue.entity"
     },
     {
       "table": "sys_app_version",
@@ -39224,28 +39351,42 @@
         "host": "BizKey",
         "name": "STORED_VALUE_PLAN",
         "value": "SVP",
-        "zh": "",
+        "zh": "储值方案（ent_template，kind=STORED_VALUE）",
         "module": "shop-base"
       },
       {
         "host": "BizKey",
-        "name": "STORED_VALUE_PLAN_VERSION",
-        "value": "SVNV",
-        "zh": "",
+        "name": "STORED_VALUE_ACCOUNT",
+        "value": "SVN",
+        "zh": "储值账户（sv_account）",
         "module": "shop-base"
       },
       {
         "host": "BizKey",
-        "name": "STORED_VALUE_RELEASE_LINK",
-        "value": "SVLK",
-        "zh": "",
+        "name": "STORED_VALUE_LOT",
+        "value": "SVL",
+        "zh": "储值批次（sv_lot）",
         "module": "shop-base"
       },
       {
         "host": "BizKey",
-        "name": "STORED_VALUE_ACTIVITY_APPROVAL",
-        "value": "SVAP",
-        "zh": "",
+        "name": "STORED_VALUE_RECHARGE",
+        "value": "SVR",
+        "zh": "储值充值单（sv_recharge）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "STORED_VALUE_VOUCHER",
+        "value": "SVV",
+        "zh": "储值凭证（sv_voucher）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "STORED_VALUE_PAYMENT",
+        "value": "SVT",
+        "zh": "储值付款号，也是收款尝试号（ord_terminal_payment.attempt_no）",
         "module": "shop-base"
       },
       {
@@ -39253,90 +39394,6 @@
         "name": "LIGHT_APPROVAL",
         "value": "LAP",
         "zh": "轻量审批单（sys_approval）：店内、商户侧的快速审批",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_ISSUE_POLICY",
-        "value": "SVIP",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_POLICY_VERSION",
-        "value": "SVPV",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_ISSUER",
-        "value": "SVI",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_ISSUER_VERSION",
-        "value": "SIV",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_ISSUER_ACCESS",
-        "value": "SIA",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_MIGRATION",
-        "value": "SVM",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_QUOTA",
-        "value": "SVQ",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_QUOTA_RESERVATION",
-        "value": "SVQR",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_HOLD_ALLOCATION",
-        "value": "SVHA",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_CLEARING",
-        "value": "SVCL",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_RELEASE",
-        "value": "SVRL",
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "STORED_VALUE_RELEASE_TIER",
-        "value": "SVRT",
-        "zh": "",
         "module": "shop-base"
       },
       {
@@ -40723,6 +40780,13 @@
         "name": "ALIPAY",
         "value": "ALIPAY",
         "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "PaymentMethods",
+        "name": "STORED_VALUE",
+        "value": "STORED_VALUE",
+        "zh": "用本店储值余额付。",
         "module": "shop-base"
       },
       {
@@ -44527,6 +44591,202 @@
         "module": "shop-core"
       },
       {
+        "host": "SvAccount",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvAccount",
+        "name": "FROZEN",
+        "value": "FROZEN",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvPlan",
+        "name": "KIND",
+        "value": "STORED_VALUE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvPlan",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvPlan",
+        "name": "DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "WAIT_COLLECTION",
+        "value": "WAIT_COLLECTION",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "SUBMITTED",
+        "value": "SUBMITTED",
+        "zh": "店员已确认收到钱：从这里起只往前做，不能取消",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "CREDITED",
+        "value": "CREDITED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "REVERSING",
+        "value": "REVERSING",
+        "zh": "余额已扣回，收款还没冲正",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvRecharge",
+        "name": "REVERSED",
+        "value": "REVERSED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "USE",
+        "value": "USE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "ENTITLEMENT",
+        "value": "ENTITLEMENT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "COMMITTED",
+        "value": "COMMITTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "REVERTED",
+        "value": "REVERTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "STANDARD",
+        "value": "STANDARD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUsage",
+        "name": "POS_ORDER",
+        "value": "POS_ORDER",
+        "zh": "使用方式：柜台付款",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "SOURCE_TYPE",
+        "value": "STORED_VALUE_PAY",
+        "zh": "不能用 ORDER：券的恢复任务会扫 ORDER 的占用",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "USE",
+        "value": "USE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "PREVIEWED",
+        "value": "PREVIEWED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "HELD",
+        "value": "HELD",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "COMMITTED",
+        "value": "COMMITTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvUseIntent",
+        "name": "RELEASED",
+        "value": "RELEASED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvVoucher",
+        "name": "RECHARGE",
+        "value": "RECHARGE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvVoucher",
+        "name": "RECHARGE_REVERSE",
+        "value": "RECHARGE_REVERSE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvVoucher",
+        "name": "CONSUME",
+        "value": "CONSUME",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SvVoucher",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoredValueLedger",
+        "name": "TENANT",
+        "value": "MAIN",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "CartItemVO",
         "name": "REASON_OFF_SHELF",
         "value": "OFF_SHELF",
@@ -45854,6 +46114,13 @@
         "name": "COLLECT_STANDEE",
         "value": "COLLECT_STANDEE",
         "zh": "顾客扫门店立牌，自己输金额付",
+        "module": "shop-core"
+      },
+      {
+        "host": "CollectionEntry",
+        "name": "STORED_VALUE",
+        "value": "STORED_VALUE",
+        "zh": "用储值余额付，等顾客本人确认。",
         "module": "shop-core"
       },
       {
@@ -47885,16 +48152,6 @@
         "module": "shop-base"
       },
       {
-        "name": "CollectionMethod",
-        "values": [
-          "CASH",
-          "TRANSFER",
-          "MERCHANT_OFFLINE"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "CombinationMode",
         "values": [
           "MULTI_KIND",
@@ -48571,7 +48828,20 @@
           "FOOD_RETURN_REFUND_EXCEEDS",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
-          "DAY_CLOSE_SHIFT_OPEN"
+          "DAY_CLOSE_SHIFT_OPEN",
+          "SV_DISABLED",
+          "SV_PLAN_UNAVAILABLE",
+          "SV_CUSTOMER_UNBOUND",
+          "SV_BALANCE_INSUFFICIENT",
+          "SV_RECHARGE_STATE",
+          "SV_LOT_USED",
+          "SV_PAYMENT_EXPIRED",
+          "SV_PAYMENT_AMOUNT_CHANGED",
+          "SV_WHOLE_UNIT_REQUIRED",
+          "SV_PARTIAL_REFUND",
+          "SV_ACCOUNT_DISABLED",
+          "SV_RECORD_LOCKED",
+          "SV_ORDER_UNAVAILABLE"
         ],
         "zh": "错误码（分段见 docs/api/响应格式规范.md §3，与本枚举的同步有守卫测试锁住）。",
         "module": "shop-base"
@@ -48928,17 +49198,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "Kind",
-        "values": [
-          "RECHARGE",
-          "SERVICE_USE",
-          "SERVICE_REFUND",
-          "ORDER_USE"
-        ],
-        "zh": "",
-        "module": "shop-core"
       },
       {
         "name": "Kind",
@@ -49978,31 +50237,6 @@
         "module": "secret"
       },
       {
-        "name": "Reason",
-        "values": [
-          "OK",
-          "NO_ACCOUNT",
-          "FROZEN",
-          "INSUFFICIENT_APPLICABLE_BALANCE"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "name": "RechargeState",
-        "values": [
-          "NOT_FOUND",
-          "WAIT_COLLECTION",
-          "SUBMITTED",
-          "RECEIVED",
-          "CREDITED",
-          "CANCELLED",
-          "REJECTED"
-        ],
-        "zh": "",
-        "module": "shop-base"
-      },
-      {
         "name": "RecipeStatus",
         "values": [
           "COMPLETE",
@@ -50665,15 +50899,6 @@
         ],
         "zh": "密钥材料存在哪一档（sec_key_version.storage_tier，TDD-支付服务-开放API加解密与密钥分发 §2.8.1）。",
         "module": "secret"
-      },
-      {
-        "name": "StoreActivityType",
-        "values": [
-          "RECHARGE",
-          "CONSUMPTION"
-        ],
-        "zh": "",
-        "module": "shop-base"
       },
       {
         "name": "StoreFeature",
@@ -55023,134 +55248,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_SOURCES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/sources\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_LOCATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/locate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_CHECK",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/check\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_OPTIONS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/options\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_REFRESH",
-      "type": "String",
-      "value": "\"/internal/stored-value/issuers/access-revisions\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_OPERATOR",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/operator\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_COMMAND",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/command\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_CAPABILITY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/capability\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_PAUSE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/pause\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_APPLY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/apply\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_PROBE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/probe\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MIGRATION_PREPARE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/migrations/prepare\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_PREPARE_STORE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/prepare-store\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_FIND",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/find\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ISSUER_CONFIGURE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/issuers/configure\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_ORGANIZATION_IMPACT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/organization-impact\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "LEGACY_TEMPLATE_ARCHIVE",
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-template/archive\"",
@@ -55479,118 +55576,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "SV_FACTS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/facts\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_SUBMIT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/submit\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RECEIVE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/receive\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CANCEL",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/cancel\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CREDIT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/credit\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/query/recharge\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BALANCE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/query/balance\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_STORE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/store\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_RECORDS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/records\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_NOTIFICATION_FACT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/notification-fact\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_STORES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/query/stores\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMPTIONS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/query/consumptions\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_USE_QUOTE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/use/quote\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "SALE_RESERVE",
       "type": "String",
       "value": "\"/internal/pay/entitlement/sale/reserve\"",
@@ -55615,14 +55600,6 @@
     },
     {
       "host": "PayInternalPaths",
-      "name": "SV_CAPABILITIES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/capabilities\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
       "name": "LIFECYCLE_EXPIRE",
       "type": "String",
       "value": "\"/internal/pay/entitlement/lifecycle/expire\"",
@@ -55642,14 +55619,6 @@
       "name": "ENT_PRICING_CAPABILITIES",
       "type": "String",
       "value": "\"/internal/pay/entitlement/capabilities/pricing\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PRICING_CAPABILITIES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/capabilities/pricing\"",
       "zh": "",
       "module": "pay/pay-api"
     },
@@ -55842,550 +55811,6 @@
       "name": "LEGACY_COUPON_QUERY",
       "type": "String",
       "value": "\"/internal/pay/entitlement/legacy-coupons/query\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plans/create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_GET",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plans/get\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_LIST",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plans/list\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_STATUS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plans/status\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CUSTOMER_BIND",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/customers/bind\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_CONFIRM_OFFLINE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/confirm-offline\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_QUERY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/query\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_RECOVER",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/recover\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MERCHANT_DIRECTORY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/merchant/directory\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MERCHANT_ACCOUNT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/merchant/account\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MERCHANT_RECORDS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/merchant/records\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_MERCHANT_RECORD",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/merchant/record\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_REPLAY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/replay\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_PLAN_RECHARGE_CANCEL_CREATION",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/plan-recharges/cancel-creation\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_LOCATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/locate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_LIST",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/list\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_EVALUATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/evaluate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_CONFIGURE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/configure\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RELEASE_CHECK",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/releases/check\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RELEASE_PREPARE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/releases/prepare\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RELEASE_ACTIVATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/releases/activate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_RELEASE_STOP",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/releases/stop\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_CAPABILITY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/capability\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_POLICY_PLAN_BINDING",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/policies/plan-binding\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_WALLETS_ACCOUNTS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/wallets/accounts\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_WALLETS_SELECT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/wallets/select\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_CAPABILITY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brands/capability\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_ACTIVATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brands/activate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_EXECUTION_ISSUERS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/issuers\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_OPTIONS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/recharge-options\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_CONFIRM",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/confirm-offline\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_RESUME",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/resume\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_REPLAY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/replay\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_BRAND_RECHARGE_CANCEL_CREATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/brand-operations/cancel-create\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_ISSUERS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/issuers\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_ISSUER",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/issuer\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_LOCATE_ISSUER",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/locate-issuer\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_CONSUMER_ISSUER_RECORDS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/consumer/issuer-records\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FUNDED_CUSTOMERS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/wallets/funded-customers\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_WALLETS_RECORDS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/wallets/records\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_CAPABILITIES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/capabilities\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_DIRECTORY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/directory\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_SUMMARY",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/summary\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_STORES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/stores\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_ACTIVITIES",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/activities\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_LOCAL_ISSUERS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/local-issuers\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_LOCATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/locate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_BILLS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/bills\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_DETAIL",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/detail\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_ITEMS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/items\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_EVENTS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/events\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_PAYMENTS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/payments\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_GENERATE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/generate\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_RECONCILE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/reconcile\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_DISPUTE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/dispute\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_RESOLVE_DISPUTE",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/resolve-dispute\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_ADJUST",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/adjust\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_REGISTER",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/register\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_CONFIRM",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/confirm\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_VOID_PAYMENT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/void-payment\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_RESOLVE_PAYMENT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/resolve-payment\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_MEMBERSHIP_TARGETS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/membership-targets\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_PREPARE_MEMBERSHIP",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/prepare-membership\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_COMMIT_MEMBERSHIP",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/commit-membership\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_COLLECTION_REQUIREMENT",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/collection-requirement\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_COLLECTION_OPTIONS",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/collection-options\"",
-      "zh": "",
-      "module": "pay/pay-api"
-    },
-    {
-      "host": "PayInternalPaths",
-      "name": "SV_FINANCE_REBUILD",
-      "type": "String",
-      "value": "\"/internal/pay/stored-value/finance/rebuild-summary\"",
       "zh": "",
       "module": "pay/pay-api"
     },
@@ -56991,22 +56416,6 @@
     },
     {
       "host": "EntitlementCoreInternal",
-      "name": "RECHARGE_SOURCE",
-      "type": "String",
-      "value": "\"/internal/core/stored-value/source\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
-      "name": "RECHARGE_BY_NO",
-      "type": "String",
-      "value": "\"/internal/core/stored-value/source-by-recharge\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "EntitlementCoreInternal",
       "name": "SALE_SOURCE",
       "type": "String",
       "value": "\"/internal/core/entitlement/source/sale\"",
@@ -57114,22 +56523,6 @@
       "name": "BASE",
       "type": "String",
       "value": "\"/internal/core/promotion/participation\"",
-      "zh": "",
-      "module": "shop-base"
-    },
-    {
-      "host": "StoredValueMembership",
-      "name": "COORDINATION_IMPLEMENTATION_PROTOCOL",
-      "type": "int",
-      "value": "2",
-      "zh": "Build-level capability, raised only when the Core saga and central-collection proof are implemented and verified.",
-      "module": "shop-base"
-    },
-    {
-      "host": "StoredValuePolicies",
-      "name": "TARGET_TYPES",
-      "type": "Set<String>",
-      "value": "Set.of(\"SPACE\", \"BRAND_STORES\", \"STORE\")",
       "zh": "",
       "module": "shop-base"
     },
@@ -60134,6 +59527,14 @@
       "module": "shop-core"
     },
     {
+      "host": "SvUsage",
+      "name": "STORED_VALUE",
+      "type": "String",
+      "value": "SvPlan.KIND",
+      "zh": "资产类别",
+      "module": "shop-core"
+    },
+    {
       "host": "OrdAfterSale",
       "name": "REASONS",
       "type": "List<String>",
@@ -61130,14 +60531,6 @@
       "name": "SUBJECT_TYPE",
       "type": "String",
       "value": "\"shop.store_opening\"",
-      "zh": "",
-      "module": "shop-merchant"
-    },
-    {
-      "host": "StoredValueFinancialAuthorityService",
-      "name": "FINANCIAL",
-      "type": "Set<String>",
-      "value": "Set.of(\"sv.settlement.read\",\"sv.settlement.generate\",\"sv.settlement.reconcile\",\"sv.settlement.dispute\",\"sv.settlement.dispute.resolve\",\"sv.settlement.adjust\",\"sv.settlement.payment.register\",\"sv.settlement.receipt.confirm\",\"sv.settlement.payment.void\",\"sv.settlement.audit\",\"sv.issuer.collection.confirm\")",
       "zh": "",
       "module": "shop-merchant"
     },

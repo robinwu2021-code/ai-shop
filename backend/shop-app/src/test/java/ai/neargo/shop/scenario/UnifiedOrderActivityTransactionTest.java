@@ -114,7 +114,7 @@ class UnifiedOrderActivityTransactionTest {
 
     /** 一张券：发放记录、券、一条使用记录 */
     private void couponUsed(Fixture fixture,String sourceType,String sourceNo,long amount,String status,String store) {
-        String no=UUID.randomUUID().toString();
+        String no=id();
         String entity=fixture.actor().entityNo();
         jdbc.update("INSERT INTO ent_grant (tenant_no,grant_no,grant_type,source_type,source_no,"
                 + "template_version_no,user_no,entity_no,quantity,status,created_at,updated_at) "
@@ -140,10 +140,12 @@ class UnifiedOrderActivityTransactionTest {
         assertUsage(fixture,1,100,1);
     }
 
+    /** 正式库的编号列是 32 位 */
+    private static String id() { return UUID.randomUUID().toString().replace("-","").substring(0,20); }
     private Fixture activity() { return activity("TWD"); }
     private Fixture activity(String currency) {
-        var actor=new ActivityActor("MAIN","M-TX-"+UUID.randomUUID(),"OP-TX",null);
-        String store="S-TX-"+UUID.randomUUID();
+        var actor=new ActivityActor("MAIN","M-TX-"+id(),"OP-TX",null);
+        String store="S-TX-"+id();
         var definition=new UnifiedActivityDefinition("满额优惠","ORDER","AP009",1,new RedemptionScope("STORES",List.of(store)),null,
                 new UnifiedActivityDefinition.Schedule("ONE_OFF",Instant.now().minusSeconds(30),Instant.now().plusSeconds(3600),"UTC",List.of(),null,null),
                 new UnifiedActivityDefinition.Rule(1,new UnifiedActivityDefinition.Trigger("AMOUNT",1000L,null),
@@ -153,7 +155,7 @@ class UnifiedOrderActivityTransactionTest {
         return new Fixture(actor,store,draft.activityNo(),published.versionNo());
     }
     private String order(Fixture f,String user) {
-        String order="O-TX-"+UUID.randomUUID(); String sub="SO-TX-"+UUID.randomUUID();
+        String order="O-TX-"+id(); String sub="SO-TX-"+id();
         jdbc.update("INSERT INTO ord_pay_group(pay_group_no,user_no,status,goods_amount,discount_amount,pay_amount,created_at,updated_at) VALUES (?,?,'WAIT_PAY',1000,100,900,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",order,user);
         jdbc.update("INSERT INTO ord_store_order(store_order_no,pay_group_no,user_no,entity_no,store_no,status,fulfillment,goods_amount,discount_amount,pay_amount,created_at,updated_at) VALUES (?,?,?,?,?,'WAIT_PAY','STORE_PICKUP',1000,100,900,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",sub,order,user,f.actor().entityNo(),f.store());
         jdbc.update("INSERT INTO ord_item(store_order_no,pay_group_no,goods_no,sku_no,price,qty,amount,created_at,updated_at) VALUES (?,?,'G-TX','SKU-TX',1000,1,1000,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",sub,order);
@@ -168,7 +170,7 @@ class UnifiedOrderActivityTransactionTest {
         assertThat(jdbc.queryForObject("SELECT quota_used FROM pmt_quota WHERE quota_dimension='PER_USER' AND activity_no=? AND user_no='U-TX'",Integer.class,f.activity())).isEqualTo(personal);
     }
     private TransactionTemplate tx() { return new TransactionTemplate(manager); }
-    private String key() { return "K"+UUID.randomUUID().toString().replace("-",""); }
+    private String key() { return "K"+id(); }
     private record Fixture(ActivityActor actor,String store,String activity,String version) { }
     @TestConfiguration static class Readiness {
         @Bean ActivityCapabilityEvidence transactionFixtureEvidence() { return actor->EnumSet.allOf(ActivityCapability.class); }
