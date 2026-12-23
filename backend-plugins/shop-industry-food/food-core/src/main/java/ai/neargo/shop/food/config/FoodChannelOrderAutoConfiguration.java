@@ -12,7 +12,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OrderModifierMapper;
 import ai.neargo.shop.food.service.DiningChannelOrderService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
@@ -86,12 +85,11 @@ public class FoodChannelOrderAutoConfiguration {
             DiningChannelSourceStore store,
             OrderLineMapper lines,
             OrderComponentMapper components,
-            OrderModifierMapper modifiers,
             CoreOrderBindingMapper bindings,
             CoreLineAllocationMapper allocations,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
         return new DiningChannelOrderBinder(
-                store, lines, components, modifiers, bindings, allocations, publisher);
+                store, lines, components, bindings, allocations, publisher);
     }
 
     @Bean

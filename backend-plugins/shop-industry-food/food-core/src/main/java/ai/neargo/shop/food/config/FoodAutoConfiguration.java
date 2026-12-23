@@ -95,7 +95,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OrderModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.impl.DiningPricingFactsServiceImpl;
@@ -557,7 +556,7 @@ public class FoodAutoConfiguration {
             StoreOperationService policies, SalesQuotaClaimService quotas, CheckCartMapper cartRows,
             StorePolicyMapper policyRows, OrderBatchMapper batches, CoreOrderBindingMapper bindings,
             OrderLineMapper lines, CoreLineAllocationMapper allocations, OrderComponentMapper components,
-            OrderModifierMapper modifiers, OperationReceiptMapper actions,
+            OperationReceiptMapper actions,
             ObjectProvider<IndustryOrderPort> orders,
             ObjectProvider<PricingCheckoutPort> pricing, ObjectMapper json, @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
@@ -566,7 +565,7 @@ public class FoodAutoConfiguration {
             ObjectProvider<BusinessReturnService> returns) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
                 bindings, lines, allocations, orders::getIfUnique, pricing::getIfUnique, json, Clock.systemUTC(), manager,
-                kitchen, publisher, components, modifiers, actions).withSettlements(checkout::getIfAvailable)
+                kitchen, publisher, components, actions).withSettlements(checkout::getIfAvailable)
                 .withIdentities(identities::getIfAvailable).withTables(tableOps::getIfAvailable)
                 .withPrepayTables(prepayTables::getIfAvailable).withReturns(returns::getIfAvailable);
     }
