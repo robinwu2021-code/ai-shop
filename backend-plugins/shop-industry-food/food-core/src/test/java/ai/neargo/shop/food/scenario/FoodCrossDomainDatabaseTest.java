@@ -22,6 +22,7 @@ import ai.neargo.shop.food.dto.TransferCheckReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.ClaimReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.CreateReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.SlotVO;
+import ai.neargo.shop.food.dto.CreateMenuReq;
 import ai.neargo.shop.food.dto.DisableMenuReq;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.service.CheckService;
@@ -325,7 +326,8 @@ class FoodCrossDomainDatabaseTest {
                     "PUBLISH_RECIPE");
 
             var menus = c.getBean(MenuService.class);
-            String menu = menus.createMenu("E", "A", "actor", MenuServiceTest.input("早餐"), "menu").configNo();
+            String menu = menus.createMenu("E", "A", "actor",
+                    new CreateMenuReq("早餐", "TIME", "UTC", 10, null), "menu").configNo();
             failCheckStep("fnb_operation_receipt", "INSERT");
             assertThatThrownBy(() -> menus.disableMenu("E", "A", menu, "actor", new DisableMenuReq(0L, "停售"), "stop"));
             healCheckStep();
