@@ -15,10 +15,11 @@ import java.util.List;
  * @param operations 状态流水，按时间正序
  * @param invoice  顾客申请过发票才有
  * @param deliveries 每行服务做了几份，没有登记过的给空数组
+ * @param paymentExceptions 多收的付款，只供显示，不算进上面的金额；没有的给空数组
  */
 public record MerchantOrderFullVO(OrderVO order, String currency, String remark, Customer customer, Source source,
                                   List<Payment> payments, List<Operation> operations, Invoice invoice,
-                                  List<ServiceDeliveryVO> deliveries) {
+                                  List<ServiceDeliveryVO> deliveries, List<PaymentExceptionVO> paymentExceptions) {
 
     /** @param phone 口径同 OrderVO.receiver：自送 / 快递给全号，其余后四位 */
     public record Customer(String nickname, String receiverName, String phone, String salutation) {

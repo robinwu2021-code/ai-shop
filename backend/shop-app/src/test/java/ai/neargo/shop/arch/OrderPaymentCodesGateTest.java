@@ -59,8 +59,10 @@ class OrderPaymentCodesGateTest {
             "StoreOrderSplitServiceImpl.java", Set.of("CONFIRMED", "CANCELLED"),
             // 终端收款尝试的失败码
             "StoreTerminalPaymentServiceImpl.java", Set.of("AMOUNT_MISMATCH"),
-            // 支付事件的应答；near-pay 多收付款通知的类型（LATE / DUPLICATE）
-            "OrderPaymentResultServiceImpl.java", Set.of("DUPLICATE", "LATE"),
+            // 支付事件的应答
+            "OrderPaymentResultServiceImpl.java", Set.of("DUPLICATE"),
+            // near-pay 多收付款通知的原因，不是 ord_payment 的取值
+            "OrdPaymentExceptionNotice.java", Set.of("DUPLICATE", "LATE"),
             "PaymentCollectionServiceImpl.java", Set.of("DUPLICATE"));
 
     @Test

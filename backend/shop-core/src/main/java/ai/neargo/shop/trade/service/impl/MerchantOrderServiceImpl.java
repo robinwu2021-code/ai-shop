@@ -46,6 +46,7 @@ import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.order.policy.LegacyOrderStateCompatibility;
 import ai.neargo.shop.trade.service.OrderStatusView;
@@ -223,6 +224,12 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
 
     private StoreSaleDetail storeSaleDetail;
     private OrderLineDelivery lineDelivery;
+    private PaymentExceptionNotices paymentExceptions;
+
+    @Autowired
+    public void setPaymentExceptions(PaymentExceptionNotices notices) {
+        this.paymentExceptions = notices;
+    }
 
     @Autowired
     public void setLineDelivery(OrderLineDelivery delivery) {
@@ -260,7 +267,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         if (StoreOrderGate.collectable(sub)) {
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source,
                     storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub),
-                    lineDelivery.progressOf(sub));
+                    lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub));
         }
 
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
@@ -298,7 +305,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             }
         }
         return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source, payments, operations, invoice,
-                lineDelivery.progressOf(sub));
+                lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub));
     }
 
     /** 物流页（TDD-物流模块 B2）。setter 注入：存量手工构造本类的地方不用跟着改 */
@@ -1616,7 +1623,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     public OpsOrderVO opsDetail(String subOrderNo) {
         OrdSubOrder sub = requireInScope(subOrderNo);
         return toOpsVO(sub).withPaymentResolution(paymentResolutionOf(sub))
-                .withDeliveries(lineDelivery.progressOf(sub));
+                .withDeliveries(lineDelivery.progressOf(sub)).withPaymentExceptions(paymentExceptions.ofScope(sub));
     }
 
     @Override

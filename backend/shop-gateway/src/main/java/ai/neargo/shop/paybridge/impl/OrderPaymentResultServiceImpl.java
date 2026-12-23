@@ -8,6 +8,8 @@ import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdPaymentExceptionNotice;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -61,6 +63,14 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     private ai.neargo.shop.trade.service.CollectionAttempts attempts;
     private ai.neargo.shop.trade.service.StoreCollectionReceipts receipts;
 
+    /** 多收付款通知的登记；没装时为空 */
+    private PaymentExceptionNotices paymentExceptions;
+
+    @Autowired(required = false)
+    public void setPaymentExceptions(PaymentExceptionNotices notices) {
+        this.paymentExceptions = notices;
+    }
+
     @Autowired(required = false)
     public void setCollectionAttempts(ObjectProvider<ai.neargo.shop.trade.service.CollectionAttempts> attempts,
                                       ObjectProvider<ai.neargo.shop.trade.service.StoreCollectionReceipts> receipts) {
@@ -109,31 +119,40 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
             case EVENT_TYPE -> succeeded(fact, raw);
             case CLOSED_EVENT -> closed(fact, sha256(raw));
             case REFUND_EVENT -> refunded(fact, sha256(raw));
-            case EXCEPTION_EVENT, EXCEPTION_CLOSED_EVENT -> paymentException(fact);
+            case EXCEPTION_EVENT, EXCEPTION_CLOSED_EVENT -> paymentException(fact, sha256(raw));
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result type not supported");
         };
     }
 
     /**
-     * 多收的付款由 near-pay 运营原路退，这里只登记、不动订单和钱。存放位置待批准（TDD-多收付款通知接收 §3），
-     * 没有记录之前任何回执都会让对方不再重发，所以格式对的一律回 503。
+     * 多收的付款由 near-pay 运营原路退，这里只登记、不动订单和钱（TDD-多收付款通知接收 §4.2）。对不上订单的也登记。
+     * 任何回执都会让对方不再重发，所以没登记成一律不回执：通知服务没装回 503，写库失败照抛。
      */
-    private Ack paymentException(JsonNode fact) {
+    private Ack paymentException(JsonNode fact, String sha) {
         String type = fact.path("eventType").asString(), exceptionNo = fact.path("exceptionNo").asString(),
                 kind = fact.path("kind").asString();
         boolean valid = BIZ_TYPES.contains(fact.path("bizType").asString()) && !exceptionNo.isBlank()
                 && fact.path("eventId").asString().equals(type + "|" + exceptionNo + "|1")
-                && ("LATE".equals(kind) || "DUPLICATE".equals(kind))
+                && (OrdPaymentExceptionNotice.LATE.equals(kind) || OrdPaymentExceptionNotice.DUPLICATE.equals(kind))
                 && text(fact, "payOrderNo") != null && text(fact, "paymentNo") != null && text(fact, "currency") != null
                 && fact.path("amountMinor").asLong() > 0 && fact.path("detectedAt").isNumber();
         if (valid && EXCEPTION_CLOSED_EVENT.equals(type)) {
             String result = fact.path("result").asString();
             valid = fact.path("closedAt").isNumber()
-                    && ("IGNORED".equals(result) || "RETURNED".equals(result) && text(fact, "refundNo") != null);
+                    && (OrdPaymentExceptionNotice.IGNORED.equals(result)
+                    || OrdPaymentExceptionNotice.RETURNED.equals(result) && text(fact, "refundNo") != null);
         }
         if (!valid) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
-        log.warn("[order-payment-result] 多收付款通知还不能登记，请对方稍后再推 type={} exception={}", type, exceptionNo);
-        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment exception notice cannot be stored yet");
+        if (paymentExceptions == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment exception notices not wired");
+        }
+        boolean closed = EXCEPTION_CLOSED_EVENT.equals(type);
+        boolean recorded = paymentExceptions.record(new PaymentExceptionNotices.Notice(exceptionNo, kind,
+                text(fact, "storeNo"), fact.path("bizType").asString(), text(fact, "bizNo"), text(fact, "payOrderNo"),
+                text(fact, "paymentNo"), fact.path("amountMinor").asLong(), text(fact, "currency"),
+                fact.path("detectedAt").asLong(), closed ? text(fact, "result") : null,
+                closed ? text(fact, "refundNo") : null, closed ? fact.path("closedAt").asLong() : null));
+        return new Ack(fact.path("eventId").asString(), sha, recorded ? "APPLIED" : "DUPLICATE", null);
     }
 
     /**

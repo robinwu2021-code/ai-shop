@@ -22,6 +22,7 @@ import java.util.Map;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
@@ -427,15 +428,45 @@ class OrderPaymentResultServiceTest {
                 .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(status);
     }
 
-    /** 认得两种通知，但存放位置没定：不回执（503，对方保留重发），重发、倒序都一样；订单、收款、退款一概不碰 */
+    /** 登记成了 APPLIED、已经记过 DUPLICATE；字段逐个交给登记；订单、收款、退款一概不碰 */
     @Test
-    void paymentExceptionNoticesAreNotAcknowledgedUntilTheyCanBeStored() {
-        for (String raw : List.of(EXCEPTION_RETURNED, EXCEPTION, EXCEPTION, EXCEPTION_RETURNED, EXCEPTION_IGNORED,
-                EXCEPTION.replace("LATE", "DUPLICATE"), EXCEPTION.replace("PAY_GROUP", "FOOD_CHECK"),
-                EXCEPTION.replace("PAY_GROUP", "STORE_ORDER"), EXCEPTION.replace("PAY_GROUP", "BIZ_COLLECT"))) {
-            rejected(raw, HttpStatus.SERVICE_UNAVAILABLE);
-        }
+    void paymentExceptionNoticesAreRecordedAndAcknowledged() throws Exception {
+        var notices = mock(PaymentExceptionNotices.class);
+        var service = storeOrderRouted(null);
+        service.setPaymentExceptions(notices);
+        when(notices.record(any())).thenReturn(true, false, true, true);
+
+        var ack = service.receive(EXCEPTION);
+        assertThat(ack.status()).isEqualTo("APPLIED");
+        assertThat(ack.eventId()).isEqualTo("PAYMENT_EXCEPTION|EX1|1");
+        assertThat(ack.payloadSha256()).isEqualTo(sha(EXCEPTION));
+        assertThat(service.receive(EXCEPTION).status()).isEqualTo("DUPLICATE");
+        assertThat(service.receive(EXCEPTION_RETURNED).status()).isEqualTo("APPLIED");
+        assertThat(service.receive(EXCEPTION_IGNORED).status()).isEqualTo("APPLIED");
+
+        verify(notices, times(2)).record(notice(null, null, null));
+        verify(notices).record(notice("RETURNED", "RF1", 2000L));
+        verify(notices).record(notice("IGNORED", null, 2000L));
         verifyNoInteractions(orders, settle, repair, lookup, settlements);
+    }
+
+    private static PaymentExceptionNotices.Notice notice(String result, String refundNo, Long closedAt) {
+        return new PaymentExceptionNotices.Notice("EX1", "LATE", "ST1", "PAY_GROUP", "O1", "PO1", "PAY2", 10000, "TWD",
+                1000, result, refundNo, closedAt);
+    }
+
+    /** 没登记成就不回执，对方保留重发：登记服务没装是 503，写库失败照抛 */
+    @Test
+    void paymentExceptionNoticesAreNotAcknowledgedWhenNotStored() {
+        rejected(EXCEPTION, HttpStatus.SERVICE_UNAVAILABLE);
+        rejected(EXCEPTION_RETURNED, HttpStatus.SERVICE_UNAVAILABLE);
+
+        var notices = mock(PaymentExceptionNotices.class);
+        var down = new org.springframework.dao.DataAccessResourceFailureException("db down");
+        when(notices.record(any())).thenThrow(down);
+        var service = storeOrderRouted(null);
+        service.setPaymentExceptions(notices);
+        assertThatThrownBy(() -> service.receive(EXCEPTION)).isSameAs(down);
     }
 
     @Test

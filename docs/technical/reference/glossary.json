@@ -37605,6 +37605,13 @@
       "package": "ai.neargo.shop.store.entity"
     },
     {
+      "table": "ord_payment_exception_notice",
+      "class": "OrdPaymentExceptionNotice",
+      "zh": "near-pay 告知的一笔多收付款与处理结果（TDD-多收付款通知接收 §4.1）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.entity"
+    },
+    {
       "table": "ord_payment_redemption_item",
       "class": "OrdPaymentRedemptionItem",
       "zh": "外部凭证核销明细：一次核销用了哪几张券 表 ord_payment_redemption_item（门店交易库 n_trade_full）。",
@@ -45396,6 +45403,34 @@
         "name": "CLOSED",
         "value": "CLOSED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdPaymentExceptionNotice",
+        "name": "LATE",
+        "value": "LATE",
+        "zh": "原因：支付单关闭后才到账",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdPaymentExceptionNotice",
+        "name": "DUPLICATE",
+        "value": "DUPLICATE",
+        "zh": "原因：同一支付单又付成一笔",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdPaymentExceptionNotice",
+        "name": "RETURNED",
+        "value": "RETURNED",
+        "zh": "结果：已原路退回。",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdPaymentExceptionNotice",
+        "name": "IGNORED",
+        "value": "IGNORED",
+        "zh": "结果：核对后不退",
         "module": "shop-core"
       },
       {
