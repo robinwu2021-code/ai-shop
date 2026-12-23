@@ -1251,6 +1251,33 @@ CREATE TABLE IF NOT EXISTS ord_business_day (
   CONSTRAINT ord_business_day__uk_food_2 UNIQUE (store_no, business_date)
 );
 
+-- 多收付款通知（模块迁移 V19）
+CREATE TABLE IF NOT EXISTS ord_payment_exception_notice (
+  id bigint NOT NULL AUTO_INCREMENT,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  exception_no varchar(64) NOT NULL,
+  kind varchar(16) NOT NULL,
+  store_no varchar(64) DEFAULT NULL,
+  biz_type varchar(16) NOT NULL,
+  biz_no varchar(64) DEFAULT NULL,
+  pay_order_no varchar(100) NOT NULL,
+  payment_no varchar(64) NOT NULL,
+  exception_amount bigint NOT NULL,
+  currency char(3) NOT NULL,
+  detected_at datetime(3) NOT NULL,
+  result varchar(16) DEFAULT NULL,
+  refund_no varchar(64) DEFAULT NULL,
+  closed_at datetime(3) DEFAULT NULL,
+  deleted tinyint NOT NULL DEFAULT 0,
+  version bigint NOT NULL DEFAULT 0,
+  created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_by varchar(64) DEFAULT NULL,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_by varchar(64) DEFAULT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT ord_payment_exception_notice__uk_payment_exception_no UNIQUE (tenant_no, exception_no)
+);
+
 -- 收款只存 ord_payment（TDD-收款事实与异常收款统一 §3.3 第 3 步）。这三张旧表由旧主库迁移链带出来，代码不再读写，
 -- 测试库里也不留：谁再写回旧表，测试当场报表不存在。
 DROP TABLE IF EXISTS ord_offline_record_event;

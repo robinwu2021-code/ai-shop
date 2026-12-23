@@ -142,6 +142,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.annotation.MapperScan;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -5156,7 +5157,7 @@ class StoreOrderMysqlTest {
                 ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details,
                 ai.neargo.shop.trade.support.StoreCalendars calendars, OrderLineDelivery lineDelivery) {
             return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans,
-                    details, calendars, lineDelivery);
+                    details, calendars, lineDelivery, org.mockito.Mockito.mock(PaymentExceptionNotices.class));
         }
 
         @Bean
