@@ -12,6 +12,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.DayRange;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.MarketPort.MarketBrief;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
@@ -28,6 +30,7 @@ import ai.neargo.shop.trade.payment.OrderPaymentCodes;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.OfflineRecordService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.support.StoreCalendars;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -175,9 +178,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     @Override
     public RecordPage list(Scope scope, ListQuery query) {
         MarketBrief market = market(scope);
-        ZoneId zone = ZoneId.of(market.timeZone());
-        LocalDate[] range = range(query.from(), query.to(), zone);
-        QueryWrapper<OfflineReceipt> where = inRange(scope, range, zone);
+        QueryWrapper<OfflineReceipt> where = inRange(scope, range(query.from(), query.to(), market));
         if (query.methods() != null && !query.methods().isEmpty()) {
             where.in("method", query.methods().stream().map(OfflineReceiptCodes::storedMethod).toList());
         }
@@ -240,15 +241,14 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     @Override
     public Summary summary(Scope scope, LocalDate from, LocalDate to) {
         MarketBrief market = market(scope);
-        ZoneId zone = ZoneId.of(market.timeZone());
-        LocalDate[] range = range(from, to, zone);
-        var where = inRange(scope, range, zone).eq("status", OrderPaymentCodes.Status.CONFIRMED);
+        DayRange days = range(from, to, market);
+        var where = inRange(scope, days).eq("status", OrderPaymentCodes.Status.CONFIRMED);
         long count = offlinePayments.count(where);
-        LocalDateTime start = utc(range[0], zone);
-        LocalDateTime end = utc(range[1].plusDays(1), zone);
-        long amount = offlinePayments.sumRecorded("MAIN", scope.entityNo(), scope.storeNo(), start, end);
-        long recharged = offlinePayments.sumRecharged("MAIN", scope.entityNo(), scope.storeNo(), start, end);
-        return new Summary(range[0].toString(), range[1].toString(), market.currency(), count, amount, recharged);
+        long amount = offlinePayments.sumRecorded("MAIN", scope.entityNo(), scope.storeNo(), days.startUtc(),
+                days.endUtc());
+        long recharged = offlinePayments.sumRecharged("MAIN", scope.entityNo(), scope.storeNo(), days.startUtc(),
+                days.endUtc());
+        return new Summary(days.first().toString(), days.last().toString(), market.currency(), count, amount, recharged);
     }
 
     @Override
@@ -443,8 +443,8 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     private static Instant windowStart(Instant now, MarketBrief market) {
-        ZoneId zone = ZoneId.of(market.timeZone());
-        return LocalDate.ofInstant(now, zone).minusDays(WINDOW_DAYS).atStartOfDay(zone).toInstant();
+        BusinessCalendar calendar = StoreCalendars.of(market);
+        return calendar.startOf(calendar.dateOf(now).minusDays(WINDOW_DAYS));
     }
 
     /**
@@ -498,27 +498,21 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
                 + (cmd.splitShareNo() == null ? "" : "\u0001share:" + cmd.splitShareNo()));
     }
 
-    private static LocalDate[] range(LocalDate from, LocalDate to, ZoneId zone) {
-        LocalDate today = LocalDate.now(zone);
-        LocalDate start = from == null ? today : from;
-        LocalDate end = to == null ? today : to;
-        if (end.isBefore(start) || start.plusDays(MAX_RANGE_DAYS).isBefore(end)) {
+    private static DayRange range(LocalDate from, LocalDate to, MarketBrief market) {
+        DayRange days = StoreCalendars.of(market).range(from, to);
+        if (days.last().isBefore(days.first()) || days.first().plusDays(MAX_RANGE_DAYS).isBefore(days.last())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        return new LocalDate[] {start, end};
+        return days;
     }
 
-    private static QueryWrapper<OfflineReceipt> inRange(Scope scope, LocalDate[] range, ZoneId zone) {
+    private static QueryWrapper<OfflineReceipt> inRange(Scope scope, DayRange days) {
         return Wrappers.<OfflineReceipt>query()
                 .eq("tenant_no", "MAIN")
                 .eq("entity_no", scope.entityNo())
                 .eq("store_no", scope.storeNo())
-                .ge("received_at", utc(range[0], zone))
-                .lt("received_at", utc(range[1].plusDays(1), zone));
-    }
-
-    private static LocalDateTime utc(LocalDate day, ZoneId zone) {
-        return LocalDateTime.ofInstant(day.atStartOfDay(zone).toInstant(), ZoneOffset.UTC);
+                .ge("received_at", days.startUtc())
+                .lt("received_at", days.endUtc());
     }
 
     /** 关键字按字面匹配：% 与 _ 不当通配。 */

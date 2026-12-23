@@ -2339,9 +2339,8 @@ class StoreOrderMysqlTest {
      * （生产如此）时一致。测试进程用开发机的时区，按「今天」取每天有几个小时取不到刚记的现金（2026-12-22 晚就这样红过）。
      */
     private Map<String, long[]> money() {
-        var today = ai.neargo.shop.common.time.BusinessCalendar.current().today();
         var out = new java.util.HashMap<String, long[]>();
-        for (var m : moneySummary.summary("E1", List.of("S1"), today.minusDays(1), today.plusDays(1)).money()) {
+        for (var m : moneySummary.summary("E1", List.of("S1"), null, null).money()) {
             out.put(m.orderKind() + "|" + m.method(), new long[] {m.collectedMinor(), m.refundedMinor(), m.returnedMinor()});
         }
         return out;
@@ -5106,14 +5105,27 @@ class StoreOrderMysqlTest {
         ai.neargo.shop.trade.service.OrderPageQueryService storeOrderQueries(SubOrderMapper subs,
                 ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper items, TerminalPaymentMapper attempts,
                 ai.neargo.shop.trade.mapper.StoreOrderRefundMapper refundPlans,
-                ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details) {
-            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans, details);
+                ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details,
+                ai.neargo.shop.trade.support.StoreCalendars calendars) {
+            return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans,
+                    details, calendars);
         }
 
         @Bean
         ai.neargo.shop.trade.service.MoneySummaryService moneySummaries(
-                ai.neargo.shop.trade.mapper.MoneySummaryMapper mapper) {
-            return new ai.neargo.shop.trade.service.impl.MoneySummaryServiceImpl(mapper);
+                ai.neargo.shop.trade.mapper.MoneySummaryMapper mapper,
+                ai.neargo.shop.trade.support.StoreCalendars calendars) {
+            return new ai.neargo.shop.trade.service.impl.MoneySummaryServiceImpl(mapper, calendars);
+        }
+
+        @Bean
+        ai.neargo.shop.trade.support.StoreCalendars storeCalendars() {
+            var merchants = mock(MerchantQueryPort.class);
+            when(merchants.marketOf("E1")).thenReturn("TW");
+            var markets = mock(MarketPort.class);
+            when(markets.find("TW")).thenReturn(Optional.of(
+                    new MarketPort.MarketBrief("TW", "台灣", "TWD", 0, "Asia/Taipei", 1, true)));
+            return new ai.neargo.shop.trade.support.StoreCalendars(merchants, markets);
         }
 
         @Bean
