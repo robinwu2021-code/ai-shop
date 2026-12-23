@@ -68,8 +68,10 @@ class PaymentResultMqConsumerTest {
     @Test
     void subscribesTheConfiguredQueueToNearPayResults() {
         assertEquals(new InboundBinding("nearpay.results", "shop.payment-results", List.of("MALL.PAYMENT_SUCCEEDED",
-                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED", "STORE_ORDER.PAYMENT_SUCCEEDED",
-                "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"), 5),
+                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED", "MALL.PAYMENT_EXCEPTION", "MALL.PAYMENT_EXCEPTION_CLOSED",
+                "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED",
+                "STORE_ORDER.PAYMENT_EXCEPTION", "STORE_ORDER.PAYMENT_EXCEPTION_CLOSED",
+                "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED"), 5),
                 binding);
     }
 
@@ -81,8 +83,9 @@ class PaymentResultMqConsumerTest {
         var bound = new InboundBinding[1];
         new PaymentResultMqConsumer((b, h) -> bound[0] = b, mq, security, intake, orders);
         assertEquals(List.of("MALL.PAYMENT_SUCCEEDED", "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED",
-                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED", "STORE_ORDER.PAYMENT_SUCCEEDED",
-                "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED"), bound[0].routingKeys());
+                "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED", "MALL.PAYMENT_EXCEPTION", "MALL.PAYMENT_EXCEPTION_CLOSED",
+                "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED",
+                "STORE_ORDER.PAYMENT_EXCEPTION", "STORE_ORDER.PAYMENT_EXCEPTION_CLOSED"), bound[0].routingKeys());
 
         // 订单改造 C2：.81 现配置（只有 MALL.* 与 MERCHANT_COLLECTION）再补上 STORE_ORDER.* 三个键，其余不变
         var at81 = List.of("MALL.PAYMENT_SUCCEEDED", "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED",
@@ -90,8 +93,9 @@ class PaymentResultMqConsumerTest {
         mq.setRoutingKeys(at81);
         new PaymentResultMqConsumer((b, h) -> bound[0] = b, mq, security, intake, orders);
         assertEquals(List.of("MALL.PAYMENT_SUCCEEDED", "MALL.PAYMENT_CLOSED", "MALL.REFUND_SUCCEEDED",
-                "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED",
-                "STORE_ORDER.REFUND_SUCCEEDED"), bound[0].routingKeys());
+                "MERCHANT_COLLECTION.PAYMENT_SUCCEEDED", "MALL.PAYMENT_EXCEPTION", "MALL.PAYMENT_EXCEPTION_CLOSED",
+                "STORE_ORDER.PAYMENT_SUCCEEDED", "STORE_ORDER.PAYMENT_CLOSED", "STORE_ORDER.REFUND_SUCCEEDED",
+                "STORE_ORDER.PAYMENT_EXCEPTION", "STORE_ORDER.PAYMENT_EXCEPTION_CLOSED"), bound[0].routingKeys());
     }
 
     /** 没开收单 v2：只订 MERCHANT_COLLECTION.*，照常启动、不补 MALL.* */
@@ -130,6 +134,19 @@ class PaymentResultMqConsumerTest {
             handler.accept(signed(key, RAW, Instant.now().getEpochSecond()));
         }
         verify(orders, org.mockito.Mockito.times(2)).receive(RAW);
+        verifyNoInteractions(intake);
+    }
+
+    /** 多收的付款：两种通知都交订单接收口；还不能登记（503）时退回重投，不当成已处理 */
+    @Test
+    void paymentExceptionNoticesGoToTheOrderReceiverAndAreRequeuedWhenNotStored() {
+        var notStored = new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        doThrow(notStored).when(orders).receive(any());
+        for (String key : List.of("MALL.PAYMENT_EXCEPTION", "MALL.PAYMENT_EXCEPTION_CLOSED",
+                "STORE_ORDER.PAYMENT_EXCEPTION", "STORE_ORDER.PAYMENT_EXCEPTION_CLOSED")) {
+            assertSame(notStored, assertThrows(ResponseStatusException.class,
+                    () -> handler.accept(signed(key, RAW, Instant.now().getEpochSecond()))));
+        }
         verifyNoInteractions(intake);
     }
 

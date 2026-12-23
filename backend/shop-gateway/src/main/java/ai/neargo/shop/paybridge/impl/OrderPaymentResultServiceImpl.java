@@ -37,6 +37,9 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
     static final String EVENT_TYPE = "PAYMENT_SUCCEEDED";
     static final String CLOSED_EVENT = "PAYMENT_CLOSED";
     static final String REFUND_EVENT = "REFUND_SUCCEEDED";
+    /** 多收的付款（支付单关闭后才到账、同一支付单又付成一笔）：发现、处理完各一条（TDD-多收付款通知接收） */
+    static final String EXCEPTION_EVENT = "PAYMENT_EXCEPTION";
+    static final String EXCEPTION_CLOSED_EVENT = "PAYMENT_EXCEPTION_CLOSED";
     /** 订单改造 C2：near-pay 发到 {@code STORE_ORDER} 目的地的业务类型（C1），与商城单同一份 v3 载荷 */
     static final String STORE_ORDER = "STORE_ORDER";
     static final String PAY_GROUP = "PAY_GROUP";
@@ -103,10 +106,34 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
         JsonNode fact = parse(raw);
         // 三端契约 §3.2：关单与退款事件与成功事件同一入口（HTTP 与 MQ 都到这里），按 eventType 分流
         return switch (fact.path("eventType").asString()) {
+            case EVENT_TYPE -> succeeded(fact, raw);
             case CLOSED_EVENT -> closed(fact, sha256(raw));
             case REFUND_EVENT -> refunded(fact, sha256(raw));
-            default -> succeeded(fact, raw);
+            case EXCEPTION_EVENT, EXCEPTION_CLOSED_EVENT -> paymentException(fact);
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result type not supported");
         };
+    }
+
+    /**
+     * 多收的付款由 near-pay 运营原路退，这里只登记、不动订单和钱。存放位置待批准（TDD-多收付款通知接收 §3），
+     * 没有记录之前任何回执都会让对方不再重发，所以格式对的一律回 503。
+     */
+    private Ack paymentException(JsonNode fact) {
+        String type = fact.path("eventType").asString(), exceptionNo = fact.path("exceptionNo").asString(),
+                kind = fact.path("kind").asString();
+        boolean valid = BIZ_TYPES.contains(fact.path("bizType").asString()) && !exceptionNo.isBlank()
+                && fact.path("eventId").asString().equals(type + "|" + exceptionNo + "|1")
+                && ("LATE".equals(kind) || "DUPLICATE".equals(kind))
+                && text(fact, "payOrderNo") != null && text(fact, "paymentNo") != null && text(fact, "currency") != null
+                && fact.path("amountMinor").asLong() > 0 && fact.path("detectedAt").isNumber();
+        if (valid && EXCEPTION_CLOSED_EVENT.equals(type)) {
+            String result = fact.path("result").asString();
+            valid = fact.path("closedAt").isNumber()
+                    && ("IGNORED".equals(result) || "RETURNED".equals(result) && text(fact, "refundNo") != null);
+        }
+        if (!valid) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");
+        log.warn("[order-payment-result] 多收付款通知还不能登记，请对方稍后再推 type={} exception={}", type, exceptionNo);
+        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "payment exception notice cannot be stored yet");
     }
 
     /**
@@ -178,8 +205,7 @@ public class OrderPaymentResultServiceImpl implements OrderPaymentResultService 
                 orderNo = fact.path("outOrderNo").asString();
         long paid = fact.path("paidMinor").asLong();
         String bizType = fact.path("bizType").asString();
-        if (!EVENT_TYPE.equals(fact.path("eventType").asString())
-                || !BIZ_TYPES.contains(bizType)
+        if (!BIZ_TYPES.contains(bizType)
                 || payOrderNo.isBlank() || orderNo.isBlank() || paid <= 0
                 || !eventId.equals(EVENT_TYPE + "|" + payOrderNo + "|2")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "payment result rejected");

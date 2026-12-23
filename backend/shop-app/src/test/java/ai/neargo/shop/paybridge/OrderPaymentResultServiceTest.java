@@ -410,4 +410,53 @@ class OrderPaymentResultServiceTest {
         assertThatThrownBy(() -> service.receive(RAW.replace("PAYMENT_SUCCEEDED|PO1|2", "PAYMENT_SUCCEEDED|PO9|2")))
                 .isInstanceOf(ResponseStatusException.class);
     }
+
+    // ------------------------------------------------------------ 多收的付款（TDD-多收付款通知接收）
+
+    private static final String EXCEPTION = """
+            {"eventId":"PAYMENT_EXCEPTION|EX1|1","eventType":"PAYMENT_EXCEPTION","sourceType":"INTERNAL","tenantNo":"T1",\
+            "storeNo":"ST1","merchantNo":"PM1","terminalNo":null,"payEntry":null,"bizType":"PAY_GROUP","bizNo":"O1",\
+            "outOrderNo":"O1","payOrderNo":"PO1","exceptionNo":"EX1","kind":"LATE","paymentNo":"PAY2",\
+            "amountMinor":10000,"currency":"TWD","detectedAt":1000}""";
+    private static final String EXCEPTION_RETURNED = EXCEPTION.replace("PAYMENT_EXCEPTION", "PAYMENT_EXCEPTION_CLOSED")
+            .replace("\"detectedAt\":1000", "\"detectedAt\":1000,\"result\":\"RETURNED\",\"refundNo\":\"RF1\",\"closedAt\":2000");
+    private static final String EXCEPTION_IGNORED = EXCEPTION_RETURNED.replace("RETURNED", "IGNORED").replace("\"RF1\"", "null");
+
+    private void rejected(String raw, HttpStatus status) {
+        assertThatThrownBy(() -> storeOrderRouted(null).receive(raw)).as(raw).isInstanceOf(ResponseStatusException.class)
+                .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(status);
+    }
+
+    /** 认得两种通知，但存放位置没定：不回执（503，对方保留重发），重发、倒序都一样；订单、收款、退款一概不碰 */
+    @Test
+    void paymentExceptionNoticesAreNotAcknowledgedUntilTheyCanBeStored() {
+        for (String raw : List.of(EXCEPTION_RETURNED, EXCEPTION, EXCEPTION, EXCEPTION_RETURNED, EXCEPTION_IGNORED,
+                EXCEPTION.replace("LATE", "DUPLICATE"), EXCEPTION.replace("PAY_GROUP", "FOOD_CHECK"),
+                EXCEPTION.replace("PAY_GROUP", "STORE_ORDER"), EXCEPTION.replace("PAY_GROUP", "BIZ_COLLECT"))) {
+            rejected(raw, HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        verifyNoInteractions(orders, settle, repair, lookup, settlements);
+    }
+
+    @Test
+    void malformedPaymentExceptionNoticesAreBadRequests() {
+        for (String raw : List.of(EXCEPTION.replace("PAYMENT_EXCEPTION|EX1|1", "PAYMENT_EXCEPTION|EX2|1"),
+                EXCEPTION.replace("LATE", "AMOUNT_MISMATCH"), EXCEPTION.replace("PAY_GROUP", "TOPUP"),
+                EXCEPTION.replace("\"amountMinor\":10000", "\"amountMinor\":0"), EXCEPTION.replace("\"PAY2\"", "null"),
+                EXCEPTION_RETURNED.replace("\"RF1\"", "null"), EXCEPTION_RETURNED.replace("RETURNED", "FAILED"),
+                EXCEPTION_RETURNED.replace("\"closedAt\":2000", "\"closedAt\":null"))) {
+            rejected(raw, HttpStatus.BAD_REQUEST);
+        }
+        verifyNoInteractions(orders, settle, repair, lookup, settlements);
+    }
+
+    /** 只有付款成功才走入账；不认识的类型、不带类型的一律拒绝 */
+    @Test
+    void unknownOrMissingEventTypeIsRejected() {
+        for (String raw : List.of(RAW.replace("\"eventType\":\"PAYMENT_SUCCEEDED\"", "\"eventType\":\"PAYMENT_REVIEWED\""),
+                RAW.replace("\"eventType\":\"PAYMENT_SUCCEEDED\",", ""))) {
+            rejected(raw, HttpStatus.BAD_REQUEST);
+        }
+        verifyNoInteractions(orders, settle, repair, lookup, settlements);
+    }
 }
