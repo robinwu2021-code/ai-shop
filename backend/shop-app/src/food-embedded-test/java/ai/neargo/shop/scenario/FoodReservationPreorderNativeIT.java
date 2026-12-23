@@ -9,6 +9,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,6 +96,120 @@ class FoodReservationPreorderNativeIT extends FoodPayFlowNativeSupport {
         assertThat(preorder(booking, "status")).isEqualTo("EXPIRED");
         assertThat(run()).isEqualTo(new Report(0, 0));
         assertThat(reported(booking)).isNull();
+    }
+
+    /** 店员先手动送了：任务不再送 */
+    @Test
+    void dishesSentByHandAreNotSentAgain() throws Exception {
+        var booking = book(line("A"), line("B"));
+        guestsAreDue(booking);
+        String check = checkOf(arrive(booking));
+        assertThat(convert(booking, quotedByHand(booking)).path("data").path("status").asString()).isEqualTo("ACCEPTED");
+        assertThat(run()).isEqualTo(new Report(0, 0));
+        sentOnce(booking, check);
+    }
+
+    /** 店员手动做到一半，任务先送成了：店员那一下不会再出一单，再按送厨也一样 */
+    @Test
+    void sendingByHandAfterTheJobDoesNotSendAgain() throws Exception {
+        var booking = book(line("A"), line("B"));
+        guestsAreDue(booking);
+        String check = checkOf(arrive(booking));
+        var byHand = quotedByHand(booking);
+        assertThat(run()).as(preorder(booking, "send_error")).isEqualTo(new Report(1, 0));
+        assertThat(convert(booking, byHand).path("code").asInt()).isNotZero();
+        assertThat(prepare(booking).path("code").asInt()).isNotZero();
+        sentOnce(booking, check);
+    }
+
+    /** 标到店、两台机器的任务、店员手动真的同时发生；谁先谁后都行，只能有一单 */
+    @Test
+    void arrivalTheJobAndTheStaffAtTheSameMomentSendOnlyOnce() throws Exception {
+        for (int round = 1; round <= 3; round++) {
+            var booking = book(line("A"), line("B"));
+            guestsAreDue(booking);
+            var go = new CountDownLatch(1);
+            try (var pool = Executors.newFixedThreadPool(4)) {
+                var arrived = pool.submit(() -> {
+                    go.await();
+                    return checkOf(arrive(booking));
+                });
+                Callable<Object> job = () -> {
+                    go.await();
+                    for (int i = 0; i < 40 && !"CONVERTED".equals(preorder(booking, "status")); i++) {
+                        run();
+                        Thread.sleep(25);
+                    }
+                    return null;
+                };
+                Callable<Object> staffHand = () -> {
+                    go.await();
+                    for (int i = 0; i < 40 && !"CONVERTED".equals(preorder(booking, "status")); i++) {
+                        var cart = prepare(booking);
+                        assertThat(cart.path("code").asInt()).as("撞上了只说冲突，不是系统错误").isIn(0, 10409);
+                        if (cart.path("code").asInt() == 0) {
+                            var order = quote(cart);
+                            if (order != null) convert(booking, order);
+                        }
+                        Thread.sleep(25);
+                    }
+                    return null;
+                };
+                var others = List.of(pool.submit(job), pool.submit(job), pool.submit(staffHand));
+                go.countDown();
+                String check = arrived.get(60, TimeUnit.SECONDS);
+                for (var other : others) other.get(60, TimeUnit.SECONDS);
+                // 互相挡住的那一次要等下一轮；不等真的时间
+                for (int i = 0; i < 5 && !"CONVERTED".equals(preorder(booking, "status")); i++) {
+                    sql.update("UPDATE " + ind("fnb_reservation_preorder") + " SET send_next_at=NULL WHERE preorder_no=?",
+                            booking.preorder());
+                    run();
+                }
+                sentOnce(booking, check);
+            }
+        }
+    }
+
+    private static String checkOf(JsonNode arrived) {
+        assertThat(arrived.path("code").asInt()).as(arrived.toString()).isZero();
+        return arrived.path("data").path("reservation").path("checkNo").asString();
+    }
+
+    private void sentOnce(Booking booking, String check) throws Exception {
+        assertThat(preorder(booking, "status")).as(preorder(booking, "send_error")).isEqualTo("CONVERTED");
+        assertThat(sql.queryForList("SELECT batch_no FROM " + ind("fnb_order_batch") + " WHERE check_no=?",
+                String.class, check)).as("只有一单").containsExactly(preorder(booking, "batch_no"));
+        toKitchen(preorder(booking, "batch_no"));
+    }
+
+    private JsonNode prepare(Booking booking) throws Exception {
+        return host.request("POST", "/biz/x/food/business-operations/reservationPreorder/prepareCart",
+                Map.of("reservation", booking.number(), "preorder", booking.preorder(), "version",
+                        Long.parseLong(preorder(booking, "version"))), staff, host.key());
+    }
+
+    private Map<String, Object> quotedByHand(Booking booking) throws Exception {
+        var cart = prepare(booking);
+        assertThat(cart.path("code").asInt()).as(cart.toString()).isZero();
+        return quote(cart);
+    }
+
+    /** 报价，回转单要的内容；这时车已经被送出去了就回空 */
+    private Map<String, Object> quote(JsonNode prepared) throws Exception {
+        var cart = prepared.path("data").path("cart");
+        String cartNo = cart.path("cartNo").asString();
+        long version = cart.path("version").asLong();
+        var quote = host.request("POST", "/biz/x/food/stores/" + STORE + "/quotes",
+                Map.of("cartNo", cartNo, "version", version), staff, host.key());
+        return quote.path("code").asInt() != 0 ? null : Map.of("cartNo", cartNo, "version", version,
+                "quoteNo", quote.path("data").path("quoteNo").asString(),
+                "confirmationDigest", quote.path("data").path("confirmationDigest").asString(), "payMode", "POSTPAY");
+    }
+
+    private JsonNode convert(Booking booking, Map<String, Object> order) throws Exception {
+        return host.request("POST", "/biz/x/food/business-operations/reservationPreorder/convert",
+                Map.of("reservation", booking.number(), "preorder", booking.preorder(), "request",
+                        Map.of("version", Long.parseLong(preorder(booking, "version")), "order", order)), staff, host.key());
     }
 
     private Report run() {

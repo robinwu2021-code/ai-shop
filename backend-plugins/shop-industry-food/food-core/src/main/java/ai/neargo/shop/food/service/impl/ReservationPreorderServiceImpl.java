@@ -146,6 +146,22 @@ public class ReservationPreorderServiceImpl implements ReservationPreorderServic
             String no,
             long expected,
             String key) {
+        try {
+            return putIntoCart(e, s, a, reservation, no, expected, key);
+        } catch (RequestIdempotencyPort.ConcurrentRequestException sending) {
+            // 自动送和店员手动正好同时在放同一份菜，一边让开，刷新就看到结果
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    private CartResultVO putIntoCart(
+            String e,
+            String s,
+            String a,
+            String reservation,
+            String no,
+            long expected,
+            String key) {
         valid(e, s, a, reservation, key);
         // Cart writes join their own short transactions; deterministic keys make partial
         // preparation recoverable.

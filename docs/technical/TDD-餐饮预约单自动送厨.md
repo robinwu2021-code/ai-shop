@@ -80,7 +80,7 @@
 
 | 测试 | 看什么 | 结果 |
 |---|---|---|
-| `FoodReservationPreorderNativeIT`（整条链，真数据库、真接口） | 到店自动送、厨房收到、再跑不重复；改期后标不了到店也不送；取消后不送；送不出去试三次才提醒，重试失败有原因，结束后不再送 | 4 条全过 |
+| `FoodReservationPreorderNativeIT`（整条链，真数据库、真接口） | 到店自动送、厨房收到、再跑不重复；改期后标不了到店也不送；取消后不送；送不出去试三次才提醒，重试失败有原因，结束后不再送；**防重**：店员先送、店员做到一半任务先送、标到店与两个任务和店员同时发生（三轮），都只有一单 | 7 条全过 |
 | `ReservationPreorderDispatchTest` | 占住、退避、断了接着做、报价过期重报、结束的条件、先付店不送 | 10 条全过 |
 | `ReservationPreorderAcceptanceTest`、`ReservationLifecycleTest` | 原来的手动流程 | 19 条全过 |
 | `FoodMaintenanceServiceImplTest`、`FoodSchemaValidatorTest`、`PaidReturnRefundTest`、`FoodNoticeServiceTest`、装配与守卫类 | 任务、启动核对表、异常、提醒、关着开关时的装配 | 全过 |
@@ -100,3 +100,6 @@
 - 预点菜用的是「服務員」这个来源。门店发布餐牌时没勾「服務員」，菜就送不出去，店员会收到提醒，但存的时候不会先拦。
 - 存了以后餐牌重新发布，旧的菜送不出去，同样靠提醒。
 - 先付的店不自动送。
+- **客人早到**：现在标不了到店，Pocket 叫店员「先取消預訂再直接開桌」，取消会连预点的菜一起取消，要重新点。最小改法（还没写，等确认）：
+  - 后端只放宽 `ReservationServiceImpl#arrive` 的一个条件：订位开始前一段时间内也能标到店。桌子还有人、或到订位结束前有别的订位，开台那步本来就会拒绝，不用另加检查。
+  - Pocket 去掉 `RemoteDine.arrive` 里「還沒到預訂時間」那一句拦截。
