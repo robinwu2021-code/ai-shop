@@ -422,7 +422,7 @@ S1 与 S2 互不依赖；S3 依赖两者；S4–S6 依赖 S3，彼此独立；S7
 1. **错误明细码没有翻译机制**：`BizException.of(CONFLICT, "TRADE_ORDER_UNPAID")` 的明细只作参数，`err.conflict` 文案没有占位符，三语文案（R15）无处挂；要做需另建「明细码 → 文案」机制。
 2. **退款作废后工单收尾**：部分任务已完工、其余因退款全部作废的，**已修**：作废的同时工单进入服务完成、占用收掉，之后能关单（`ServiceCompletion#finishIfSettled`，完工与退款共用；用例 `StoreSaleCheckoutIT#refundAfterTheRestIsDoneFinishesTheWorkOrder`）。从没开过工、全部作废的，**已修**：预约取消、占用释放，工单进入新状态 `VOIDED` 并冻结范围（`WorkOrderMapper.voidUnstarted`；没有预约的现场单同样作废；分几张单付的，退完最后一张才作废）。预约因占用不能释放而保持原状时，工单也停在 `OPEN`，只记日志，由门店处理（用例 `StoreSaleCheckoutIT#fullRefundVoidsUnstartedTasksAndReleasesResources`、`#refundingEverySaleOfAnUnstartedWalkInVoidsTheWorkOrder`、`#unstartedWorkOrderStaysWithItsAppointmentWhenTheHoldCannotBeReleased`）。退款时占用缺失或已不是当前的，退款照记、工单照常收尾，只记日志（`#refundIsRecordedEvenWhenTheHoldIsGone`）。
 3. 部分任务作废时占用不释放：**已修**，作废的项目立即释放自己的时段（用例 `StoreSaleCheckoutIT#voidedItemIsReleasedAtOnceWhileTheOtherIsInService`、`#voidingOneItemBeforeAnyStartLeavesTheOtherStartable`、`#voidingItemsOneByOneStillReleasesTheWholeBooking`）。
-4. 多项预约到店无法开工：**已修**（`a1a8584e8`）。占用引擎 `BeautyBookingService.start` 改为此刻落在冻结计划任一段内即可开工，段外与两段之间的空档仍回 `ACTUAL_OUTSIDE_BOOKING`。
+4. 多项预约到店无法开工：**已修**（`a1a8584e8`）。占用引擎 `BeautyBookingService.start` 改为此刻落在冻结计划任一段内即可开工，段外与两段之间的空档仍回 `ACTUAL_OUTSIDE_BOOKING`。12-23 起只有早于第一段才回这个原因，见 [全店排程与超时](TDD-美业全店排程与超时.md) §7 Q1。
 5. 占用范围过宽：**已修**（`0b70939ea`）。占用按预约项目开始和结束；前一项超时，后一项照常开工、预计结束顺延；作废的项目立即释放（见 3）。规则见 `TDD-美业服务执行开工完工.md` §4。
 
 **合并后整体验证**（v2 `33b94281d`，本机 MySQL）：后端零售相关 33 条全过；美业单元 303 条、IT 331 条，只剩已知的 `RemoteManualServiceAdmissionPortTest.preOrderSource…` 与 `BeautyStandaloneEndToEndIT`；餐饮 food-channel 42、food-api 51 全过；生成文档、界面清单、美业 API 设计闸门通过；SQL 可移植性闸门美业基线已清零（剩余命中全是改造前就有的文件）。美业 V1 基线去掉了表级 `COLLATE`（跟随餐饮先例），前提是它尚未在任何库上由 Flyway 执行。

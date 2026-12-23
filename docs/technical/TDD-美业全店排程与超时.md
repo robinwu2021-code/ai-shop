@@ -1,6 +1,6 @@
 # TDD-美业全店排程与超时
 
-状态：设计已确认（2026-12-23），待实现
+状态：已实现，未部署（2026-12-23）
 关联：[美业-任务清单](美业-任务清单.md) 2.11 其余、2.38；[美业-场景清单](美业-场景清单.md) S21、S32；[TDD-美业请假与停用技师](TDD-美业请假与停用技师.md)；[TDD-美业换人接手与提前结束](TDD-美业换人接手与提前结束.md)
 代码基线：ai-shop `5acbc8761`，Pocket main `f0e3e84f`
 创建：2026-12-23 · 最后更新：2026-12-23
@@ -223,32 +223,55 @@ resources[]:
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-集成用例都用真实 MySQL 和真实占用引擎，先写会失败的。
+后端集成用例连本机真实 MySQL 和占用引擎。Pocket 的写明 Pocket。
 
-| AC | 测试 | 用例 |
+| AC | 测试 |
+|---|---|
+| AC1 | `ScheduleBoardIT`：`dayShowsShiftsOffsBookingsAndIdleTime`、`runningOverrunAndFinishedServices`、`nightShiftIsCutAtLocalMidnight`；Pocket `ScheduleBoardTest`：`remoteReadsOneDay`、`cellsShowEveryKindOfTime`、`rangeFollowsShifts`、`overlappingOccupanciesGetTheirOwnColumns`、`controllerReadsTheChosenDay`、`bookingOpensOnALaterDay`，`ReceptionUiTest#timelineShowsTheWholeStore` |
+| AC2 | `ScheduleBoardIT`：`idleTimeIsExactlyWhatCanBeBooked`、`manyResourcesAreReadInBatches` |
+| AC3 | `ScheduleBoardIT#inactiveTechnicianStaysWhileHeHasBookings` |
+| AC4 | `ScheduleBoardIT#boardNeedsBookingAccessAndStaysInTheStore` |
+| AC5 | `OverrunProjectionTest`（3 条：真压到才列、自己的后一项与更早的不列、多人房间满了才列）；`ScheduleExceptionIT#nextCustomerIsListedWhileThePreviousOverruns` |
+| AC6 | `ScheduleExceptionIT#laterItemOfARunningVisitIsListed` |
+| AC7 | `ServiceTaskExtensionIT`：`extendedPeriodCannotBeBooked`（预约、改约、现场开单都约不到，改早后放出）、`roomIsExtendedTogether`、`onlyRunningOrPausedCanBeExtended`、`endMustBeAWholeMinuteWithinFourHours`、`leaveAndClosureDoNotStopExtension`、`nextTechnicianTakesTheExtendedTime`（换技师后再提前结束，剩下的放出） |
+| AC8 | `ServiceTaskExtensionIT`：`overlapNeedsConfirmation`、`nextCustomerOfTheSameRoomIsOverlapped`、`ownNextItemIsNotOverlapped`、`technicianExtendsOnlyOwnTasks`；Pocket `ServiceTasksTest#extensionSendsWhatTheContractSays`、`ReceptionUiTest#extendAsksBeforeOverlappingTheNext` |
+| AC9 | `WorkOrderItemIT`：`itemFollowsTheExtendedOne`、`itemFollowsTheRunningOne`。原写放 `StoreSaleCheckoutIT`，加项的用例都在 `WorkOrderItemIT`，放在一起 |
+| AC10 | `BeautyBookingIT`：`firstItemCannotStartBeforeTheBooking`、`firstItemStartsAfterItsWindow`；`ScheduleExceptionIT#nextCustomerStartsLateAfterAWholeSlotOverrun`（整段拖过，从开单到开工） |
+| AC11 | `ServiceTaskExtensionIT`：`sameKeyExtendsOnce`、`extensionAndBookingCannotBothTakeTheSlot` |
+| AC12 | Pocket `ScheduleBoardTest#closureCountNeedsStorePermission` |
+| AC13 | Pocket `ScheduleExceptionsTest`（不认得的 `cause` 照样列出，原有） |
+| 接口规则 | `BeautyNoIdPathTest#service_tasks_are_extended_through_flat_bodies`；`check-url-naming.py` |
+
+**改了断言的旧用例，逐条核过原来在防什么**：
+
+| 用例 | 原来 | 现在 |
 |---|---|---|
-| AC1 | `ScheduleBoardIT` | 一天里班次、请假、停约、已约、服务中、暂停、已完成、空闲各一段，起止都对；换日期；跨夜班裁到当天 |
-| AC2 | `ScheduleBoardIT` | 排程给的每段空闲都能约上，空闲以外的约不上；35 个资源不超上限 |
-| AC3 | `ScheduleBoardIT` | 离职、停用的技师当天有预约仍在列，没有空闲；当天没班没占用的不列 |
-| AC4 | `ScheduleBoardIT` | 只有看预约权限的能读；没有的 403；返回里没有请假原因；别的店读不到 |
-| AC5 | `OverrunProjectionTest` | 重叠、刚好相接、多人房间没超和超了、同一预约的后一项、开始早于这一段的旧预约 |
-| AC5 | `ScheduleExceptionIT` | 超时后下一位出现；前一位完工、提前结束后消失；下一位改约、换人后消失；同时请假的显示请假；带条件的两种查法不变 |
-| AC6 | `ScheduleExceptionIT` | 服务中的工单，后一项的技师请假、离职后列出；已开工的那一项不列 |
-| AC7 | `ServiceTaskExtensionIT` | 延长后，新时段预约、改约、现场开单都被拒绝；技师和房间一起延长；改早后放出；暂停中也能延长；没开工、已做完的拒绝；过去、超过 4 小时的拒绝；请假、下班后能延长 |
-| AC7 | `ServiceTaskExtensionIT` | 延长后换技师，后一位占到新的预计结束；延长后提前结束，剩下的放出 |
-| AC8 | `ServiceTaskExtensionIT` | 读口给出下一位时间，自己的后一项不算；压到时拒绝且什么都没改；带 `allowOverlap` 成功，下一位的预约没变，并进了待处理 |
-| AC8 | `ServiceTaskExtensionIT` | 技师只能延长自己的；前台能延长任何一项；店员 403 |
-| AC9 | `StoreSaleCheckoutIT` | 延长后加项，最早从新的预计结束开始；没延长时与现在相同 |
-| AC10 | `BeautyBookingIT` | 原来 239 分（提前）仍拒绝；260、265、290 分改为能开工，预计结束按时长算；此刻有人在用仍拒绝。改前先逐条核对这几个断言的含义 |
-| AC11 | `ServiceTaskExtensionIT` | 同一个键重放只加一次版本；旧版本号被拒绝；延长与预约并发抢同一格，只有一个成功 |
-| AC12 | Pocket `BoardController` 测试 | 条数与 B16 相同；没有权限时不显示、不发请求 |
-| AC1 AC8 | Pocket 界面测试 | 时间线画出各种状态、切到房间、换日期；延长压到下一位时先确认再提交 |
-| AC13 | Pocket 解析测试 | 不认得的 `cause` 照样列出（已有，保留） |
-| 接口规则 | `BeautyNoIdPathTest`、`check-url-naming.py` | 三个新接口没有路径参数，命名合规 |
+| `BeautyBookingIT` 239 分开工 | 早于预约，拒绝 | 不变 |
+| 同上，260、265、290 分 | 晚于原时段，拒绝 | 能开工，预计结束从此刻按时长算；有人在用仍拒绝 |
+| `StoreSaleCheckoutIT` 引擎拒绝时整笔回滚 | 用第 24 分（晚于时段）造出拒绝 | 改用第 -10 分（早于预约）造出同一种拒绝，回滚的断言没动 |
+
+结果（2026-12-23，本机）：
+
+- beauty-core 全部 33 个集成测试类共 421 条，418 条通过。没过的 3 条都在 `ServiceTaskStartGateIT`（数向零售查询的次数，多一次），改之前就失败，数量没变，归任务 3.26。
+- 美业插件五个模块的单测 271 条，270 条通过、1 条跳过。
+- Pocket `feature:beauty` 174 条、`core:ui` 7 条、`core:common` 77 条、`app` 229 条全过；接口清单校验通过；B01、B29 看过截图。
+- **先红后绿只有晚开工（AC10）留了记录**：改引擎之前跑，`firstItemStartsAfterItsWindow` 与 `nextCustomerStartsLateAfterAWholeSlotOverrun` 失败。其余用例与实现同时写，没有先红的记录，所以做完后补了一次反证：故意改坏五处（不拒绝压到下一位、补漏去掉 `IN_SERVICE`、不并入 `OVERRUN`、加项仍读安排、空闲不看占用），11 条用例变红，每处都有用例抓到；改回后全部通过。
+- **没有验证**：没连真后端与 .81，没在真机或模拟器上走过；旧版 Pocket 的表现是读代码得出的；`BeautyStandaloneEndToEndIT`（独立部署形态）没跑。
 
 ## §6 对账二 · 设计 → 实现
 
-实现后填写。
+ai-shop 三次提交 `02fb462a2e`、`0d8777d802`、`1cb3fec142`，32 个文件，1702 增、51 删，都在美业插件里；Pocket `8bb2002c`、`d23a51f5`、`b26b4e28`，23 个文件，972 增、225 删。没动宿主模块、迁移和库表。对外行为与 §2 一致，实现上不同的有这几处：
+
+| 处 | 设计 | 实现 |
+|---|---|---|
+| 排程里的项目 | 受理时的项目名快照 | 给 `skuNo`，名称由 Pocket 用服务目录对。原因见 §2「规则：排程」第 8 条 |
+| 读超时与下一位 | 只有纯计算 `OverrunProjection` | 读库、换算那部分单独成 `OverrunReader`，待处理列表与延长前的读口共用 |
+| `busyUntil` 读使用段 | 没写怎么读 | 引擎加一个只读口 `inUse`，不让工单服务直接查占用表 |
+| `nextBookedAt` | 没写看多远 | 只看延长到得了的四小时内；时间给预约开始，不给占用开始（前面的准备几分钟不算客人的时间） |
+| 会压到时的提示 | 先提示再提交 | Pocket 先不带 `allowOverlap` 送出，后端回 `NEXT_BOOKING_OVERLAP` 才弹确认。压不压得到只由后端算一次 |
+| 自选时间 | 没写怎么选 | 自填「再做几分钟」，与四个快捷按钮同一口径 |
+
+场景图 `beauty-scenes.svg` 里 S22、S24 的颜色和图例的总数落后于场景清单（11 对 13），一起改对了。
 
 ## §7 用户确认（2026-12-23，都按建议）
 
@@ -265,3 +288,4 @@ resources[]:
 |---|---|---|
 | 2026-12-23 | 建档，待评审 | 任务 2.11 其余、2.38 |
 | 2026-12-23 | Q1、Q2 都按建议定，设计不变 | 用户确认 |
+| 2026-12-23 | 三批实现完；排程改给 `skuNo`，其余差别见 §6 | 项目名在库里没有快照 |

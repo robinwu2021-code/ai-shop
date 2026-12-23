@@ -217,6 +217,9 @@ N507	提前结束或只做一部分	状态	任务 VOIDED	常量	一致
 N507	提前结束或只做一部分	状态	步骤 SKIPPED	常量	一致	
 N507	提前结束或只做一部分	状态	工单 FINISHED	常量	一致	
 N507	提前结束或只做一部分	状态	占用 FINISHED	常量	一致	
+N508	延长	接口	GET /biz/x/beauty/service-task/extension/get；POST /biz/x/beauty/service-task/extension/update	有	一致	
+N508	延长	写表	bty_service_task rsv_booking_segment	bty_service_task rsv_booking_segment	一致	
+N508	延长	读表	bty_appointment rsv_booking_unit rsv_resource	bty_appointment rsv_booking_unit rsv_resource	一致	
 N601	关单	接口	POST /biz/x/beauty/work-order/closures	有	一致	
 N601	关单	写表	bty_appointment bty_work_order	bty_appointment bty_work_order	一致	
 N601	关单	状态	工单 CLOSED	常量	一致	
@@ -273,3 +276,5 @@ N911	看当日概览	接口	要有	没有	缺	Q21
 N912	看收退款待办	接口	GET /biz/x/beauty/trade-exception/list	有	一致	
 N912	看收退款待办	读表	bty_appointment bty_service_submission bty_service_task bty_trade_binding bty_work_order rsv_booking_unit	bty_appointment bty_service_submission bty_service_task bty_trade_binding bty_work_order rsv_booking_unit	一致	
 N912	看收退款待办	零售或平台接口	IndustryStoreOrderPort.get	IndustryStoreOrderPort.get	一致	
+N913	看全店排程	接口	GET /biz/x/beauty/schedule-board/get	有	一致	
+N913	看全店排程	读表	rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource rsv_schedule_rule	rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource rsv_schedule_rule	一致	
