@@ -35,6 +35,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.port.OfflineTableBillPortImpl;
 import ai.neargo.shop.food.service.impl.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.impl.DiningTenderServiceImpl;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.food.CheckChanged;
@@ -70,7 +71,7 @@ import tools.jackson.databind.ObjectMapper;
 class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     private record Context(DiningPostpayCheckout service, IndustryStoreOrderPort storeOrders, Fixture f,
             SettlementMapper settlements, Map<String, String> orderStatus, AtomicBoolean failCreate, OfflineTableBillPortImpl offline,
-            CheckMapper checks, SqlSessionTemplate sql) { }
+            CheckMapper checks, SqlSessionTemplate sql, IndustryOrderPort roots) { }
 
     private void run(Consumer<Context> test) {
         runner().run(context -> {
@@ -91,6 +92,10 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             f.sql().execute("CREATE TABLE fnb_check (" + common + "check_no VARCHAR(32),store_no VARCHAR(32),business_date DATE,"
                     + "policy_no VARCHAR(32),party_size INT,pay_mode VARCHAR(16),status VARCHAR(24),opened_at DATETIME(3),"
                     + "closed_at DATETIME(3),service_employee_no VARCHAR(32),service_state VARCHAR(24),current_settlement_no VARCHAR(64))");
+            f.sql().execute("CREATE TABLE fnb_check_batch_membership (" + common + "check_no VARCHAR(32),batch_no VARCHAR(32),"
+                    + "detached_at DATETIME(3))");
+            f.sql().execute("CREATE TABLE fnb_check_line_membership (" + common + "check_no VARCHAR(32),batch_no VARCHAR(32),"
+                    + "active_line_no VARCHAR(32))");
             f.sql().execute("CREATE TABLE fnb_settlement (" + common + "settlement_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),currency CHAR(3),"
                     + "status VARCHAR(24),scope_hash CHAR(64) NOT NULL,quote_ref VARCHAR(64) NOT NULL,due_amount BIGINT NOT NULL,"
                     + "core_cashier_ref VARCHAR(64),expires_at DATETIME(3) NOT NULL,request_key VARCHAR(64),request_hash CHAR(64),"
@@ -163,7 +168,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     () -> storeOrders, new ObjectMapper(), Clock.systemUTC(), context.getBean(PlatformTransactionManager.class));
             test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate,
                     new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service),
-                    sql.getMapper(CheckMapper.class), sql));
+                    sql.getMapper(CheckMapper.class), sql, roots));
         });
     }
 
@@ -759,6 +764,109 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(collecting.estimated()).isFalse();
             assertThat(List.of(collecting.discountMinor(), collecting.payableMinor(), collecting.paidMinor(),
                     collecting.dueMinor())).containsExactly(800L, checkout.dueMinor(), 1000L, 3000L);
+        });
+    }
+
+    // ------------------------------------------------------------------ 拆菜、移批（TDD-餐饮拆菜移批后的结帐）
+
+    private static void secondCheck(Context c) {
+        c.f().sql().update("DELETE FROM fnb_order_batch WHERE batch_no='B9'");
+        c.f().sql().update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C2','A','OPEN','POSTPAY')");
+    }
+
+    private static void moveLine(Context c, String batch, String line, String check) {
+        c.f().sql().update("INSERT INTO fnb_check_line_membership(entity_no,batch_no,active_line_no,check_no) VALUES('E',?,?,?)",
+                batch, line, check);
+    }
+
+    private static void returnTables(Context c) {
+        var sql = c.sql();
+        for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class, OrderComponentMapper.class))
+            if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+        for (var type : List.of(FnbReturn.class, FnbReturnItem.class, FnbOrderComponent.class)) create(c.f(), type);
+        c.service().withReturns(sql.getMapper(OrderComponentMapper.class), sql.getMapper(ReturnMapper.class),
+                sql.getMapper(ReturnItemMapper.class));
+    }
+
+    /** 两桌的顾客帐单、店员待收、结帐金额逐桌相同，合计等于两批的应收；一批在两桌各记一条明细。 */
+    private static void bothTables(Context c, long first, long second) {
+        var tender = new DiningTenderServiceImpl(c.service());
+        long total = 0;
+        for (var check : Map.of("C1", first, "C2", second).entrySet()) {
+            String no = check.getKey();
+            assertThat(c.service().bill("E", "A", no, goods -> Map.of()).payableMinor()).as(no).isEqualTo(check.getValue());
+            assertThat(tender.staffTender("E", "A", "STAFF", no).dueMinor()).as(no).isEqualTo(check.getValue());
+            var view = c.service().checkout("E", "A", "STAFF", no, "split-" + no);
+            assertThat(view.dueMinor()).as(no).isEqualTo(check.getValue());
+            assertThat(c.f().sql().queryForObject("SELECT SUM(due_amount) FROM fnb_settlement_item WHERE settlement_no=?"
+                    + " AND check_no=?", Long.class, view.settlementNo(), no)).isEqualTo(check.getValue());
+            total += view.dueMinor();
+        }
+        assertThat(total).isEqualTo(4500);
+    }
+
+    @Test void aMovedBatchIsBilledOnlyAtItsNewTable() {
+        run(c -> {
+            secondCheck(c);
+            // 移过去又移走的旧归属不算
+            c.f().sql().update("INSERT INTO fnb_check_batch_membership(entity_no,batch_no,check_no,detached_at) "
+                    + "VALUES('E','B1','C7',CURRENT_TIMESTAMP(3)),('E','B1','C2',NULL)");
+            assertThat(c.service().bill("E", "A", "C1", goods -> Map.of()).batches())
+                    .extracting(TableBillVO.BatchVO::batchNo).containsExactly("B2");
+            bothTables(c, 1500, 3000);
+        });
+    }
+
+    @Test void aSplitBatchIsBilledDishByDish() {
+        run(c -> {
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            assertThat(c.service().bill("E", "A", "C2", goods -> Map.of()).batches().getFirst().lines())
+                    .extracting(TableBillVO.LineVO::lineNo).containsExactly("FL2");
+            bothTables(c, 3500, 1000);
+            assertThat(c.f().sql().queryForList("SELECT scope_key FROM fnb_settlement_item WHERE scope_key LIKE '%:B1' "
+                    + "ORDER BY scope_key", String.class)).containsExactly("CHECK:C1:B1", "CHECK:C2:B1");
+        });
+    }
+
+    /** 批次级的费用或优惠除不尽时，两桌加起来也一分不差；整批退光只剩费用时只有一桌收。 */
+    @Test void batchLevelDifferencesAreSharedWithoutLosingACent() {
+        record Case(long receivable, long first, long second) { }
+        // L1 2000、L2 1000：差额 -100 → 截尾后 L1 -66、L2 -34；差额 +100 → 66、34
+        for (var example : List.of(new Case(2900, 1934, 966), new Case(3100, 2066, 1034))) run(c -> {
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            doReturn(result("O1", "S1", "WAIT_PAY", example.receivable(), null,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000)), null))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a").dueMinor()).isEqualTo(1500 + example.first());
+            assertThat(c.service().checkout("E", "A", "STAFF", "C2", "b").dueMinor()).isEqualTo(example.second());
+        });
+        run(c -> {
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            doReturn(result("O1", "S1", "WAIT_PAY", 3000, 100L,
+                    List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000)),
+                    List.of(allocation("L1", 0, 0), allocation("L2", 0, 0))))
+                    .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+            assertThat(c.service().bill("E", "A", "C1", goods -> Map.of()).payableMinor()).isEqualTo(1600);
+            assertThat(c.service().bill("E", "A", "C2", goods -> Map.of()).payableMinor()).isZero();
+        });
+    }
+
+    /** 退菜没批完只挡那道菜所在的桌；说不清退哪道的两桌都挡。 */
+    @Test void aPendingReturnBlocksOnlyTheTableHoldingThatDish() {
+        run(c -> {
+            returnTables(c);
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            c.f().sql().update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','B1','BUSINESS_REQUESTED')");
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "a"))).isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            c.f().sql().update("INSERT INTO fnb_return_item(entity_no,return_item_no,return_no,food_line_no,qty) "
+                    + "VALUES('E','RI1','R1','FL2',1)");
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C2", "b"))).isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a2").dueMinor()).isEqualTo(3500);
         });
     }
 

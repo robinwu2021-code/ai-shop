@@ -252,6 +252,24 @@ class CheckClosingTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 菜都移走的桌能取消开台；只移走一部分的，剩下的还是欠款。 */
+    @Test void onlyATableWithNothingLeftCanBeCleared() {
+        run(t -> {
+            t.billed("B1", "WAIT_PAY", 1500);
+            t.db().update("INSERT INTO fnb_check_batch_membership(entity_no,check_no,batch_no) VALUES('E','OTHER','B1')");
+            t.clear("all-moved");
+            t.finished("CLEARED");
+        });
+        run(t -> {
+            t.billed("B1", "WAIT_PAY", 1500);
+            t.db().update("INSERT INTO fnb_order_line(tenant_no,entity_no,batch_no,food_line_no,source_line_ref,qty) "
+                    + "VALUES('MAIN','E','B1','FL1','L1',1),('MAIN','E','B1','FL2','L2',1)");
+            t.db().update("INSERT INTO fnb_check_line_membership(entity_no,check_no,batch_no,active_line_no) VALUES('E','OTHER','B1','FL2')");
+            DiningSessionTest.code(() -> t.clear("part-moved"), ErrorCode.CONFLICT);
+            t.untouched("OPEN");
+        });
+    }
+
     /** 算完欠款到锁住帐单之间又受理了一批：不能按旧数字关掉或作废。 */
     @Test void aBatchAcceptedWhileReadingTheBillStopsTheClose() {
         run(t -> {
