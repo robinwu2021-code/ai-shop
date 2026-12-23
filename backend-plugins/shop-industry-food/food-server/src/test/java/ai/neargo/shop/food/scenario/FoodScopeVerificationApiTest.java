@@ -90,6 +90,17 @@ class FoodScopeVerificationApiTest {
         });
     }
 
+    /** 路由按解码后的路径匹配，编码过的网址照样进得到 Controller，验签不能只看原始网址的开头。 */
+    @Test void encodedPathCannotSkipTheScopeCredential() {
+        runner.withPropertyValues(FoodScopeTestSigning.KEY_PROPERTY).run(c -> {
+            var encoded = java.net.URI.create(CartInternalApi.GET_PATH.replaceFirst("/food/", "/%66ood/"));
+            assertThat(encoded.getRawPath()).doesNotStartWith("/internal/food/");
+            mvc(c).perform(post(encoded).header(InternalHttp.TOKEN_HEADER, "wire")
+                    .contentType(MediaType.APPLICATION_JSON).content(BODY)).andExpect(status().isUnauthorized());
+            assertThat(c.getBean(AtomicInteger.class)).hasValue(0);
+        });
+    }
+
     @Test void ac7NoKeyOrShortKeyRejectsEverything() {
         runner.run(c -> mvc(c).perform(get().with(FoodScopeTestSigning.system())).andExpect(status().isUnauthorized()));
         runner.withPropertyValues("shop.food.scope-key=short").run(c ->
