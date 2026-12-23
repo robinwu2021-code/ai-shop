@@ -5,6 +5,7 @@ import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.dict.DictType;
 import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.config.TradeTableMapper;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -5141,7 +5142,7 @@ public class OrderServiceImpl implements OrderService {
             Set.of(OrdSubOrder.COMPLETED, OrdSubOrder.CANCELLED, OrdSubOrder.REFUNDED);
 
     /** Same original namespace for paid pickup and authorized lifecycle-3 unpaid acceptance. */
-    static String originalOwnerUnusedVerifyCode(StoreOrderMapper mapper) {
+    static String originalOwnerUnusedVerifyCode(TradeTableMapper<OrdSubOrder> mapper) {
         return originalOwnerUnusedVerifyCode(mapper, OrderServiceImpl::newVerifyCode);
     }
 
@@ -5153,7 +5154,8 @@ public class OrderServiceImpl implements OrderService {
      * 在那之前回收旧码是不动库表的最小修法。摘码用条件更新（仍是这个码才摘），并发由唯一键兜底。
      * 被回收的单丢掉 {@code verify_code}，核销记录仍在 {@code ful_verify_log}（码 + 子单号）。
      */
-    static String originalOwnerUnusedVerifyCode(StoreOrderMapper mapper, java.util.function.Supplier<String> codes) {
+    static String originalOwnerUnusedVerifyCode(TradeTableMapper<OrdSubOrder> mapper,
+            java.util.function.Supplier<String> codes) {
         java.time.LocalDateTime recycleBefore = java.time.LocalDateTime.now().minus(VERIFY_CODE_RECYCLE_AFTER);
         for (int i = 0; i < VERIFY_CODE_TRIES; i++) {
             String code = codes.get();

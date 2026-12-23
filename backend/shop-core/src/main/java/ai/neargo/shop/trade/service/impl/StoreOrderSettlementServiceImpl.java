@@ -7,6 +7,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.event.EventPublisher;
@@ -806,6 +807,11 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                     service ? "门店当面收款，待服务" : "门店当面收款，待备餐",
                     OrderContext.authorizedOnly().withServiceClass(service)));
             if (!fired.changed()) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            // 自取要凭码取：线上付清会发码，当面收清的也要发。堂食、外送不看码，不占号段
+            if (prepay && Fulfillments.STORE_PICKUP.equals(sub.getFulfillment()) && sub.getVerifyCode() == null) {
+                unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>().eq("id", sub.getId())
+                        .set("verify_code", OrderServiceImpl.originalOwnerUnusedVerifyCode(subOrders))));
+            }
         } else {
             var fired = unscoped(() -> statusWriter.order(sub, OrderEvent.PAID, Actor.SYSTEM, null, null,
                     OrderContext.authorizedOnly().withPayment(true,
