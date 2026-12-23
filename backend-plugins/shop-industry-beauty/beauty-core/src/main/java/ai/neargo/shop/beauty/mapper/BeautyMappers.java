@@ -78,6 +78,19 @@ public final class BeautyMappers {
                 @Param("policyVersionNo") String policyVersionNo,
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
+
+        /** 门店能力跟着政策发布一起改；调用者已锁住这一行。 */
+        @Update(
+                """
+                UPDATE ind_store_policy SET capabilities=#{capabilities}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo}
+                  AND industry_code='BEAUTY' AND policy_no=#{policyNo} AND deleted=0
+                """)
+        int updateCapabilities(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("policyNo") String policyNo,
+                @Param("capabilities") String capabilities);
     }
 
     /**
