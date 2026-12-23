@@ -293,7 +293,7 @@ public interface IndustryRefundGuardPort {
 
 | 范围 | 结果 |
 |---|---|
-| H2：退菜退款、通知、退菜申请、恢复任务、装配、写边界、平台范围、Pocket 契约、独立服务发件箱 | 124 个，没有失败，跳过 1 个 |
+| H2：退菜退款、通知、退菜申请、恢复任务、装配、写边界、平台范围、Pocket 契约、独立服务发件箱 | 130 个，没有失败，跳过 1 个 |
 | MySQL 9.7 本机：`PaidReturnRefundTest` 里没进厨房与反悔的，含批准与撤回并发 | 12 个通过 |
 | 整个应用：`FoodPrepayFlowNativeIT.refundMadeInTheOrderCenterIsShownToTheStaff` | 通过；反悔本身没有整链用例 |
 
