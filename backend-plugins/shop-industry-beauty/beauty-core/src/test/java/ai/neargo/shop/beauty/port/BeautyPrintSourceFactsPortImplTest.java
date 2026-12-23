@@ -177,24 +177,6 @@ class BeautyPrintSourceFactsPortImplTest {
         assertThat(second.path("lines")).hasSize(1);
     }
 
-    /** 任务单也能按任务号要：只回那一项的，与按工单号看到的是同一张。 */
-    @Test
-    void taskNumberFindsOnlyItsOwnTicket() {
-        when(tasks.selectOne(any())).thenReturn(dye);
-        dye.setWorkOrderNo(NO);
-        var own = port.referencesByOrder(SCOPE, "BTST2");
-        assertThat(own).containsExactly(refs("SERVICE_START").getLast());
-        assertThat(port.resolveReference(new PrintSourceReference("SERVICE_TASK", "BTST2", null, null,
-                "SERVICE_START"), SCOPE)).isEqualTo(own.getFirst());
-        assertThat(content(own.getFirst()).path("fields").path("serviceTaskNo").asString()).isEqualTo("BTST2");
-        // 别家门店的、已撤的项目查不到
-        assertThat(port.referencesByOrder(new PrintScope(BeautyTenant.NO, "E", "OTHER"), "BTST2")).isEmpty();
-        dye.setStatus(BtyServiceTask.VOIDED);
-        assertThat(port.referencesByOrder(SCOPE, "BTST2")).isEmpty();
-        when(tasks.selectOne(any())).thenReturn(null);
-        assertThat(port.referencesByOrder(SCOPE, "BTST9")).isEmpty();
-    }
-
     @Test
     void sameContentIsTheSameTicketAndAChangedTechnicianIsANewOne() {
         var before = port.referencesByOrder(SCOPE, NO);

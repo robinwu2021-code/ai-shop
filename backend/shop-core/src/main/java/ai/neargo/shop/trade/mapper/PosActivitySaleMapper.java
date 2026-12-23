@@ -43,19 +43,21 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     /**
      * @param kind       见 {@link PriceQuoteAllocationCodes.Kind}
      * @param status     占用状态；没有可占用的为空
-     * @param benefitRef 活动号、券号；人工优惠为空
+     * @param benefitRef 活动号、等级编码、券号；人工优惠为空
      * @param owner      谁出钱；门店订单都是商家
+     * @param name       活动名、券名、等级名；人工优惠为空
+     * @param reason     人工优惠的原因；其余为空
      */
     record Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                       String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                       String version, String originalVersion, long basis, long discount, String currency,
-                      String userNo, String owner) {
+                      String userNo, String owner, String name, String reason) {
         public Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                           String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                           String version, String originalVersion, long basis, long discount, String currency,
-                          String userNo) {
+                          String userNo, String name, String reason) {
             this(tenant, allocationNo, quoteNo, quoteLineNo, orderNo, subNo, kind, status, step, applyNo, benefitRef,
-                    version, originalVersion, basis, discount, currency, userNo, PriceQuoteAllocationCodes.Owner.MERCHANT);
+                    version, originalVersion, basis, discount, currency, userNo, PriceQuoteAllocationCodes.Owner.MERCHANT, name, reason);
         }
     }
 
@@ -145,19 +147,45 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     @Insert("""
         INSERT INTO ord_price_quote_allocation(tenant_no,allocation_no,quote_no,quote_line_no,allocation_kind,stage,
           step_order,benefit_ref,owner,application_ref,rule_version,basis_minor,amount_minor,evidence_snapshot,
-          pay_group_no,store_order_no,currency,status,user_no)
+          pay_group_no,store_order_no,currency,status,user_no,benefit_name,reason)
         VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},#{kind},'DISCOUNT',#{step},#{benefitRef},#{owner},
           #{applyNo},#{version},#{basis},#{discount},
-          CASE WHEN #{originalVersion} IS NULL THEN NULL ELSE JSON_OBJECT('activityVersion',#{originalVersion}) END,
-          NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},#{status},#{userNo})
+          CASE WHEN #{originalVersion} IS NULL THEN NULL WHEN #{kind}=""" + PriceQuoteAllocationCodes.Sql.MEMBER_PRICE + """
+            THEN JSON_OBJECT('ruleVersion',#{originalVersion}) ELSE JSON_OBJECT('activityVersion',#{originalVersion}) END,
+          NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},#{status},#{userNo},#{name},#{reason})
         """)
     int insertAllocation(Allocation allocation);
+
+    record MemberPriceShare(String name, long amountMinor) {}
+
+    /** 线上单的会员价，一行一笔；没有报价的单（旧算法建的）是空。有名称列之前，等级名记在凭据里 */
+    @Select("""
+        SELECT COALESCE(a.benefit_name,JSON_VALUE(a.evidence_snapshot,'$.name')) name,a.amount_minor
+        FROM ord_store_order s JOIN ord_price_quote_allocation a ON a.tenant_no=s.tenant_no AND a.quote_no=s.quote_no
+        WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND s.deleted=0 AND a.deleted=0
+        AND a.allocation_kind=""" + PriceQuoteAllocationCodes.Sql.MEMBER_PRICE)
+    List<MemberPriceShare> memberPrices(String tenant, String subNo);
 
     /** 只认订单自己指向的那张：两套报价的旧单里，另一张也记着这个订单号 */
     String POS_QUOTE_JOIN = """
         q.tenant_no=s.tenant_no AND q.quote_no=s.quote_no AND q.entity_no=s.entity_no AND q.store_no=s.store_no
         AND q.retained_ref=COALESCE(s.pay_group_no,s.store_order_no) AND q.deleted=0
         AND q.engine_spec_version IN """ + SALE_ENGINES + "\n";
+
+    /** @param kind 见 {@link PriceQuoteAllocationCodes.Kind} */
+    record RecordedDiscount(String kind, String name, String reason, String owner, long amountMinor) {}
+
+    /** 订单那张报价上的每一笔优惠，各行合起来，按算的先后；平台与商家各出的部分是两笔 */
+    @Select("""
+        SELECT a.allocation_kind kind,a.benefit_name name,a.reason,a.owner,SUM(a.amount_minor) amount_minor
+        FROM ord_store_order s JOIN ord_price_quote q ON
+        """ + POS_QUOTE_JOIN + """
+        JOIN ord_price_quote_allocation a ON a.tenant_no=q.tenant_no AND a.quote_no=q.quote_no AND a.deleted=0
+        WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND s.deleted=0
+        GROUP BY a.step_order,a.allocation_kind,a.benefit_ref,a.owner,a.benefit_name,a.reason
+        ORDER BY a.step_order
+        """)
+    List<RecordedDiscount> recordedDiscounts(String tenant, String subNo);
 
     @Select("""
         SELECT q.schema_version,JSON_VALUE(q.facts_snapshot,'$.memberNo') member_no

@@ -314,10 +314,11 @@
                                 "type": "string",
                                 "enum": [
                                   "ACTIVITY",
+                                  "MEMBER_PRICE",
                                   "COUPON",
                                   "MANUAL"
                                 ],
-                                "description": "活动、券、人工优惠（含取整）；MANUAL 只有柜台单有"
+                                "description": "活动、会员价（名称是等级名）、券、人工优惠（含取整）；MANUAL 只有柜台单有"
                               },
                               "name": {
                                 "type": "string",

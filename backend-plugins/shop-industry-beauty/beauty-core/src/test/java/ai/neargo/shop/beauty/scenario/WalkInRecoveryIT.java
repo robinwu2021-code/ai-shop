@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
+import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeSpec;
 import ai.neargo.job.api.JobHandler;
@@ -660,15 +661,22 @@ class WalkInRecoveryIT extends ReceptionFixture {
             c.getBean(ReceptionService.class).receiveWalkIn("E", "S", "A", walkIn(start.plusHours(2)), "PLAIN");
             assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item ORDER BY id",
                     String.class)).containsExactly("P2", "P1", null);
-            // 按项标明的，断了恢复也写到那一项
-            var each = new ReceiveWalkInReq("S", walkIn().customerRef(), null, List.of(
-                    new AppointmentItemReq("SKU", 1, "P2"), new AppointmentItemReq("SKU", 1)), List.of(),
-                    start.plusHours(4));
-            String perItem = receivedOnly(c, "PER-ITEM", each);
-            assertThat(c.getBean(ServiceOperationRecoveryService.class).recoverOperation("E", "S", "A", perItem)
-                    .state()).isEqualTo("SUCCEEDED");
-            assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item ORDER BY id",
-                    String.class)).hasSize(5).endsWith("P2", (String) null);
+        });
+    }
+    /** 第三批 AC6、AC8：现场开单按项标的，断了再恢复也在；服务单按项返回。 */
+    @Test void walkInKeepsThePersonAskedForOnEachItem() {
+        business().run(c -> {
+            login(LoginUser.merchant("A", "operator"));
+            var req = new ReceiveWalkInReq("S", walkIn().customerRef(), null,
+                    List.of(new AppointmentItemReq("SKU", 1, "P1"), new AppointmentItemReq("SKU", 1)),
+                    List.of(new AppointmentAssignmentReq(1, "REQ", null, "P1")), start);
+            assertThat(c.getBean(ServiceOperationRecoveryService.class).recoverOperation("E", "S", "A",
+                    receivedOnly(c, "ITEMS", req)).state()).isEqualTo("SUCCEEDED");
+            assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item ORDER BY sequence_no",
+                    String.class)).containsExactly("P1", null);
+            String order = sql.queryForObject("SELECT work_order_no FROM bty_work_order", String.class);
+            assertThat(c.getBean(WorkOrderService.class).getWorkOrder("E", "S", "A", order).tasks())
+                    .extracting(task -> task.requestedPersonnelNo()).containsExactly("P1", null);
         });
     }
     @Test void expiredSelectedPlanRequiresRescheduleWithoutRematching() {

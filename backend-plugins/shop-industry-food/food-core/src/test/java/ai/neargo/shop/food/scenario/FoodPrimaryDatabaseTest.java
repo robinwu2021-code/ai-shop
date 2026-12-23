@@ -444,7 +444,7 @@ class FoodPrimaryDatabaseTest {
                                 "SELECT COUNT(*) FROM information_schema.tables WHERE"
                                         + " table_schema=DATABASE() AND table_name LIKE 'fnb\\_%'",
                                 Integer.class))
-                .isEqualTo(142);
+                .as("V1–V48 建 143 张餐饮表，另加迁移历史表").isEqualTo(144);
         assertThat(columnExists("fnb_bottle_custody", "owner_ref")).isTrue();
         assertThat(columnExists("fnb_bottle_custody", "deposited_qty")).isTrue();
         assertThat(columnExists("fnb_bottle_custody", "customer_no")).isFalse();
@@ -564,6 +564,25 @@ class FoodPrimaryDatabaseTest {
                             assertThat(mapper.deleteById(a.getId())).isOne();
                             assertThat(mapper.selectById(a.getId())).isNull();
                         });
+    }
+
+    /** 赠菜、合并、按份拆跟业务操作一起装配：没有那份配置时餐饮照样起得来，有时各只有一个。 */
+    @Test
+    void giftAndRegroupFollowBusinessOperations() {
+        appliedFood();
+        var base = withIndustryDatabase(runner());
+        base.run(context -> assertThat(context)
+                .hasNotFailed()
+                .hasSingleBean(ai.neargo.shop.food.service.support.LinePortions.class)
+                .doesNotHaveBean(ai.neargo.shop.food.service.CheckGiftService.class)
+                .doesNotHaveBean(ai.neargo.shop.food.service.CheckRegroupService.class));
+        // 预点菜、加工单等开关一个都没打开
+        base.withConfiguration(AutoConfigurations.of(
+                        ai.neargo.shop.food.config.FoodBusinessOperationsConfiguration.class))
+                .run(context -> assertThat(context)
+                        .hasNotFailed()
+                        .hasSingleBean(ai.neargo.shop.food.service.CheckGiftService.class)
+                        .hasSingleBean(ai.neargo.shop.food.service.CheckRegroupService.class));
     }
 
     @Test

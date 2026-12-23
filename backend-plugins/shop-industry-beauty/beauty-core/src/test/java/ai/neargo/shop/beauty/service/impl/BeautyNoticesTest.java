@@ -106,7 +106,7 @@ class BeautyNoticesTest {
         revision.setArrangementRevision(number);
         revision.setActorRealm(realm);
         revision.setSnapshot(json.writeValueAsString(new AppointmentMatching.Snapshot(items, List.of(assignments), 0,
-                null, null, null)));
+                null, null)));
         return revision;
     }
 

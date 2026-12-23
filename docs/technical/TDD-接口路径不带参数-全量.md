@@ -206,7 +206,7 @@ b-app、c-app 已不在用（前端只有 Pocket、H5、运营端），不切换
 
 | 情况 | 怎么写 | 例子 |
 |---|---|---|
-| 有自己业务含义的动作：`approve`、`reject`、`submit`、`publish`、`confirm`、`withdraw`、`refund`、`issue`、`verify`、`preview`、`transfer`（换桌、换台）等 | 登记在业务动词表 `VERBS` 里的直接用。动词原形，一个动作一个词 | `POST /biz/after-sale/approve` |
+| 有自己业务含义的动作：`approve`、`reject`、`submit`、`publish`、`confirm`、`withdraw`、`refund`、`issue`、`verify`、`preview`、`transfer`（换桌、换台）、`split`（一道菜按份拆给别桌）等 | 登记在业务动词表 `VERBS` 里的直接用。动词原形，一个动作一个词 | `POST /biz/after-sale/approve` |
 | `close` | 保留，与 `open` 成对（开关时段、关班）。不拿它表示作废或删除 | `POST /biz/appointment-slot/close` |
 | `revoke` | 保留：收回已经发出去的授权、凭证、邀请。作废单据仍是 `cancel` | `POST /biz/space/grant/revoke` |
 | `toggle`、`enable`、`disable` | 不用。启停是改状态，写 `…/status/update`，目标状态放请求体 | `POST /biz/pay-qr-code/status/update` |

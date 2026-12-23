@@ -93,6 +93,20 @@ public interface MemberQueryPort {
      */
     MemberSnapshot judge(String entityNo, String userNo);
 
+    /**
+     * 这个买家此刻的权益等级打几折。与 {@link #judge} 分开：算会员价用不到标签与人群。
+     *
+     * @return 不是会员、没定级、等级不打折都是空
+     */
+    java.util.Optional<GradeDiscount> gradeDiscount(String tenantNo, String entityNo, String userNo);
+
+    /**
+     * @param payableRateBp 付标价的几成（万分比）：95 折 = 9500，一定小于 10000
+     * @param versionNo     等级规则的版本
+     */
+    record GradeDiscount(String gradeCode, String gradeName, int payableRateBp, String versionNo) {
+    }
+
     /** 这些账号里哪些是这家主体的会员（口径同 {@link #judge} 的 {@code member}）；清单页用，免得逐人问。 */
     default Set<String> membersAmong(String entityNo, Set<String> userNos) {
         return userNos.stream().filter(no -> judge(entityNo, no).member())

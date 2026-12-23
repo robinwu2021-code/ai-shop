@@ -27316,6 +27316,8 @@ ALTER TABLE ord_price_quote_allocation ADD COLUMN expires_at datetime(3) DEFAULT
 $$
 ALTER TABLE ord_price_quote_allocation ADD COLUMN bearer_entity_no varchar(32) DEFAULT NULL
 $$
+ALTER TABLE ord_price_quote_allocation ADD COLUMN benefit_name varchar(128) DEFAULT NULL
+$$
 ALTER TABLE ord_after_sale ADD COLUMN store_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE ord_after_sale ADD COLUMN check_no varchar(32) DEFAULT NULL

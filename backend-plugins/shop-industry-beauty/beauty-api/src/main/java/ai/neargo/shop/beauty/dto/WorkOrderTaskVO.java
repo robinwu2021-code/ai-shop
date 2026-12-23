@@ -13,6 +13,7 @@ import java.util.List;
  * it is not {@code scopeRevision} (the work-order scope the task was frozen under).
  *
  * @param aftersaleNo 给哪条售后免费补做的，这一项不用结账；不是为空
+ * @param requestedPersonnelNo 这一项顾客指定的技师；没指定为空
  */
 public record WorkOrderTaskVO(String taskNo, String appointmentItemNo, long scopeRevision, String skuNo,
         String definitionVersionNo, BigDecimal qty, BigDecimal doneQty, BigDecimal voidedQty, String uom,
@@ -20,7 +21,8 @@ public record WorkOrderTaskVO(String taskNo, String appointmentItemNo, long scop
         OffsetDateTime plannedStartAt, OffsetDateTime plannedEndAt, OffsetDateTime actualStartedAt,
         List<AppointmentAssignmentVO> assignments, WorkOrderTaskSnapshotVO taskSnapshot, List<WorkOrderStepVO> steps,
         List<WorkOrderParticipationVO> participations, List<String> availableActions, long taskRevision,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String aftersaleNo) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String aftersaleNo,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String requestedPersonnelNo) {
     public WorkOrderTaskVO { assignments = List.copyOf(assignments); steps = List.copyOf(steps);
         participations = List.copyOf(participations); availableActions = List.copyOf(availableActions); }
 
@@ -34,6 +36,6 @@ public record WorkOrderTaskVO(String taskNo, String appointmentItemNo, long scop
             List<String> availableActions) {
         this(taskNo, appointmentItemNo, scopeRevision, skuNo, definitionVersionNo, qty, doneQty, voidedQty, uom,
                 status, bindingRevision, assignmentState, sourceState, canStart, plannedStartAt, plannedEndAt,
-                actualStartedAt, assignments, taskSnapshot, steps, participations, availableActions, 0L, null);
+                actualStartedAt, assignments, taskSnapshot, steps, participations, availableActions, 0L, null, null);
     }
 }

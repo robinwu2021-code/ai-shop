@@ -11,6 +11,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -41,7 +43,10 @@ import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.printing.service.OrderPrintFactService;
+import ai.neargo.shop.trade.order.refund.model.RefundLine;
+import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import ai.neargo.shop.trade.order.refund.port.AfterSaleLineStore;
+import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
 import ai.neargo.shop.trade.order.refund.service.OriginalRefundEvidenceService;
 import ai.neargo.shop.trade.order.refund.service.RefundableQuery;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
@@ -86,6 +91,8 @@ class AfterSaleStoreRefundFlowTest {
     private final OrdSubOrder order = new OrdSubOrder();
     private final OrdItem item = new OrdItem();
     private final List<Map<String, Object>> sources = new ArrayList<>();
+    private final List<Map<String, Object>> groupCash = new ArrayList<>();
+    private final StoreOrderSettlementService settlements = mock(StoreOrderSettlementService.class);
     private final CollectionRefundPort pay = mock(CollectionRefundPort.class);
     private final StockPort stock = mock(StockPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
@@ -103,9 +110,8 @@ class AfterSaleStoreRefundFlowTest {
     void setUp() throws Exception {
         facts();
         database();
-        settlement = settlement();
-        refunds = refunds();
-        storeRefunds = storeRefunds(true);
+        intent.setStockAuthority("PLATFORM");
+        rebuild();
     }
 
     @Test
@@ -219,7 +225,7 @@ class AfterSaleStoreRefundFlowTest {
         assertClosed(2000, true, false);
     }
 
-    /** 现金要人在场，不替售后退；也不能让商家的同意撤回 */
+    /** 柜台登记的现金由店员在柜台退，不替售后退；也不能让商家的同意撤回 */
     @Test
     void cashIsNeverRefundedOnBehalfOfAnAfterSale() {
         source("OFFLINE", "R1", null, 2000);
@@ -231,6 +237,46 @@ class AfterSaleStoreRefundFlowTest {
             assertThat(p.status()).isEqualTo("FAILED");
             assertThat(p.errorCode()).isEqualTo("PAY_REFUND_EXCEEDS");
         });
+    }
+
+    /** 线上单当面收的现金：店员点同意就由他退，记在他名下（才进得了他的班次）；再点也不会多退 */
+    @Test
+    void theStaffWhoAgreesHandsBackTheCashOfAnOnlineOrder() {
+        groupCash(2000);
+
+        assertThat(acceptBy("U1")).isTrue();
+        storeRefunds.retry("AS1", "OP1");
+
+        verifyNoInteractions(pay);
+        var booked = ArgumentCaptor.forClass(StoreOrderSettlementService.OrderRefund.class);
+        verify(settlements, times(1)).recordOrderRefund(booked.capture());
+        assertThat(booked.getValue()).satisfies(r -> {
+            assertThat(r.source()).isEqualTo("OFFLINE");
+            assertThat(r.method()).isEqualTo("CASH");
+            assertThat(r.kind()).isEqualTo("CASH");
+            assertThat(r.correctsRecordNo()).isEqualTo("RG");
+            assertThat(r.refundMinor()).isEqualTo(2000);
+            assertThat(r.operator()).isEqualTo("U1");
+        });
+        assertClosed(2000, true, false);
+        assertThat(storeRefunds.progress("AS1").status()).isEqualTo("SUCCEEDED");
+    }
+
+    /** 买家自己退、平台裁决、运营点恢复：没有店员在场，不能记成现金已经退了；店员来点才退 */
+    @Test
+    void withoutStaffOnHandTheCashWaits() {
+        groupCash(2000);
+        accept();
+        storeRefunds.retry("AS1", "OP1");
+
+        verify(settlements, never()).recordOrderRefund(any());
+        verifyNoInteractions(completion);
+        assertThat(storeRefunds.progress("AS1").status()).isEqualTo("FAILED");
+
+        acceptBy("U1");
+
+        verify(settlements, times(1)).recordOrderRefund(any());
+        assertClosed(2000, true, false);
     }
 
     @Test
@@ -254,7 +300,7 @@ class AfterSaleStoreRefundFlowTest {
     void switchedOffLeavesNewDecisionsAloneButFinishesItsOwn() {
         source(ONLINE, "R1", "PAY1", 2000);
         var off = storeRefunds(false);
-        assertThat(inTransaction(() -> off.accept(afterSale, "M1"))).isFalse();
+        assertThat(inTransaction(() -> off.accept(afterSale, "M1", null))).isFalse();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ord_refund_obligation", Integer.class)).isZero();
 
         replies(new Result("PR1", "FAILED", null, "CHANNEL_REFUSED", null));
@@ -323,7 +369,97 @@ class AfterSaleStoreRefundFlowTest {
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
     }
 
+    /**
+     * 按行退一部分（§2.9）：两件实付 2000、运费 100、减了 300。先退一件 1000，再退一件带上运费 1100，合计正好退完；
+     * 占着货没出库的单只放掉退了的那一件，不能把整张单的占用都放掉。
+     */
+    @Test
+    void linesAreRefundedOneAfterAnotherAndOnlyTheirGoodsAreReleased() {
+        discounted();
+        order.setInventoryLifecycleVersion(2);
+        intent.setStockAuthority("INVENTORY");
+        source(ONLINE, "R1", "PAY1", 2100);
+        replies(new Result("PR1", "SUCCEEDED", null));
+        saved.add(new RefundLine(7, 1, 1000));
+        afterSale.setRefundMinor(1000L);
+
+        inventory = "INVENTORY";
+        rebuild();
+        accept();
+
+        verify(pay).refundOnline(eq(false), eq("PAY1"), eq(1000L), anyString(), any(), any());
+        assertClosed(1000, false, false);
+        verify(ledger).addItemRefund(7, 1, 1000);
+        verify(stock).releaseAllocatedTo("SO1", "PG1", List.of(new StockPort.SkuQty("SKU-A", 1, "S1")));
+        verify(stock, never()).releaseAllocated(any(), any());
+        verifyNoInteractions(coupons);
+
+        item.setRefundedQty(1);
+        item.setRefundedMinor(1000L);
+        order.setRefundedMinor(1000L);
+        assertThat(BasicRefundPolicy.payable(order, List.of(item), BasicRefundPolicy.select(order, List.of(item),
+                List.of(new RefundLine(7, 1, 0)), null, 100, true), 100)).isEqualTo(1100);
+    }
+
+    /** 同一个 SKU 的正价行与赠品行，放货时合成一个累计数 */
+    @Test
+    void releaseTargetsAreCumulativePerSku() {
+        item.setRefundedQty(1);
+        var gift = new OrdItem();
+        gift.setId(8L);
+        gift.setSkuNo("SKU-A");
+        gift.setQty(3);
+        var plan = new RefundPlan("SO1", List.of(new RefundLine(8, 1, 0)), 0);
+
+        assertThat(AfterSaleRestock.releaseTargets(order, List.of(item, gift), plan))
+                .containsExactly(new StockPort.SkuQty("SKU-A", 2, "S1"));
+
+        // 全退完的留空：把剩下的占用一次放掉
+        assertThat(AfterSaleRestock.releaseTargets(order, List.of(item, gift), new RefundPlan("SO1",
+                List.of(new RefundLine(7, 1, 0), new RefundLine(8, 3, 0)), 0))).isEmpty();
+    }
+
+    /** 只放开零售的线上单；带赠品的、占着货而库存在本地的，也不开 */
+    @Test
+    void lineRefundsAreOpenOnlyForRetailOnlineOrders() {
+        assertThat(storeRefunds.refundsLines(order, List.of(item))).isTrue();
+        assertThat(storeRefunds(false).refundsLines(order, List.of(item))).isFalse();
+
+        order.setInventoryLifecycleVersion(2);
+        assertThat(storeRefunds.refundsLines(order, List.of(item))).isFalse();
+        intent.setStockAuthority("INVENTORY");
+        assertThat(storeRefunds.refundsLines(order, List.of(item))).isTrue();
+
+        order.setAdmissionKind(StoreOrderValues.Admission.STORE_SALE);
+        assertThat(storeRefunds.refundsLines(order, List.of(item))).isFalse();
+        order.setAdmissionKind(StoreOrderValues.Admission.LEGACY_FUNDED);
+        order.setCaller(StoreOrderValues.Caller.FOOD);
+        assertThat(storeRefunds.refundsLines(order, List.of(item))).isFalse();
+        order.setCaller(StoreOrderValues.Caller.RETAIL);
+        item.setPaidShareMinor(0L);
+        assertThat(storeRefunds.refundsLines(order, List.of(item))).isFalse();
+    }
+
     // ------------------------------------------------------------------ 场景
+
+    private final OrdCreateIntent intent = new OrdCreateIntent();
+    private final List<RefundLine> saved = new ArrayList<>();
+    private String inventory = "PLATFORM";
+
+    private void discounted() {
+        item.setAmount(2300L);
+        order.setDiscountAmount(300L);
+        order.setDiscountMerchant(300L);
+        order.setFreightAmount(100L);
+        order.setPayAmount(2100L);
+    }
+
+    private void rebuild() {
+        reset(settlements);
+        settlement = settlement();
+        refunds = refunds();
+        storeRefunds = storeRefunds(true);
+    }
 
     private final OrderItemMapper orderItems = mock(OrderItemMapper.class);
 
@@ -381,12 +517,23 @@ class AfterSaleStoreRefundFlowTest {
                 recordNo, source);
     }
 
+    /** 线上单当面收的现金那一行 */
+    private void groupCash(long amount) {
+        source("OFFLINE", "RG", null, amount);
+        groupCash.add(sources.removeLast());
+        jdbc.update("UPDATE ord_payment SET method='CASH' WHERE record_no='RG'");
+    }
+
+    private boolean acceptBy(String cashierNo) {
+        return inTransaction(() -> storeRefunds.accept(afterSale, "M1", cashierNo));
+    }
+
     private void replies(Result result) {
         when(pay.refundOnline(anyBoolean(), any(), anyLong(), any(), any(), any())).thenReturn(result);
     }
 
     private boolean accept() {
-        return inTransaction(() -> storeRefunds.accept(afterSale, "M1"));
+        return inTransaction(() -> storeRefunds.accept(afterSale, "M1", null));
     }
 
     private boolean inTransaction(BooleanSupplier action) {
@@ -442,7 +589,7 @@ class AfterSaleStoreRefundFlowTest {
         when(siblings.selectOne(any())).thenReturn(order);
         when(siblings.selectList(any())).thenReturn(List.of(order));
         var resources = new AfterSaleResourceReturn(stock, siblings, provider(CouponPort.class, coupons),
-                provider(PlatformSwitchPort.class, null), "PLATFORM");
+                provider(PlatformSwitchPort.class, null), inventory);
         return new AfterSaleRefundSettlement(session.getMapper(AfterSaleRefundMapper.class), afterSales, orders,
                 orderItems, ledger, completion, resources, provider(OrderPrintFactService.class, null),
                 new ObjectMapper(), manager);
@@ -450,7 +597,7 @@ class AfterSaleStoreRefundFlowTest {
 
     /** 订单落帐的替身：记上这一笔、退完转已退款，然后像真的一样交给售后收尾 */
     private StoreOrderSettlementService bookkeeping() {
-        var booked = mock(StoreOrderSettlementService.class);
+        var booked = settlements;
         Consumer<String> book = proof -> {
             jdbc.update("UPDATE ord_refund_obligation SET state='SUCCEEDED',error_code=NULL WHERE authority_proof=?",
                     proof);
@@ -485,6 +632,7 @@ class AfterSaleStoreRefundFlowTest {
                     row.get("record_no")));
             return (Map<String, Object>) current;
         }).toList()));
+        when(payments.groupCashSource("SO1")).thenAnswer(call -> List.copyOf(groupCash));
         var service = new StoreOrderRefundServiceImpl(subOrders, payments,
                 session.getMapper(StoreOrderRefundMapper.class),
                 mock(TradeMappers.OrderItemMapper.class), ledger, bookkeeping(),
@@ -504,11 +652,11 @@ class AfterSaleStoreRefundFlowTest {
         var evidence = mock(OriginalRefundEvidenceService.class);
         when(evidence.freeze(any(), any(), any())).thenAnswer(call -> call.getArgument(2));
         var intents = mock(CreateIntentMapper.class);
-        var intent = new OrdCreateIntent();
-        intent.setStockAuthority("PLATFORM");
         when(intents.selectOne(any())).thenReturn(intent);
+        var lines = mock(AfterSaleLineStore.class);
+        when(lines.lines("AS1")).thenAnswer(call -> List.copyOf(saved));
         return new AfterSaleStoreRefunds(session.getMapper(AfterSaleRefundMapper.class), afterSales, orders, query,
-                mock(AfterSaleLineStore.class), evidence, intents, settlement,
+                lines, evidence, intents, settlement,
                 provider(StoreOrderRefundService.class, refunds), new ObjectMapper(), CashStepsFixture.taiwan(), manager,
                 enabled);
     }

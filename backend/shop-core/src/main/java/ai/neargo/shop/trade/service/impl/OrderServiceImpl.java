@@ -696,7 +696,7 @@ public class OrderServiceImpl implements OrderService {
         Benefits benefits = benefitsOf(cmd, split, group, userNo, PricingUse.PREVIEW);
         String currency = currencyOf(split);
         return split.toVO(benefits.discounts(), pickups, remainingOf(split, userNo), storeNamesOf(split), currency)
-                .withDiscountLines(discountLinesOf(benefits.discounts()))
+                .withDiscountLines(discountLinesOf(benefits))
                 // 优惠选项与最省组合（批 2）：只在预览算，下单时按顾客提交的选择走
                 .withOffers(benefits.offers())
                 // 超出配送范围：预览给标记不拦（P6），建单时 requireWithinDeliveryRadius 才拦
@@ -926,11 +926,15 @@ public class OrderServiceImpl implements OrderService {
         if (sub == null || sub.getDiscountAmount() == null || sub.getDiscountAmount() <= 0) {
             return List.of();
         }
+        var recorded = saleQuotes.discountLines(sub);
+        if (!recorded.isEmpty()) return recorded;
         var lines=new ArrayList<>(campaignPort.appliedOf(sub.getPayGroupNo()).stream()
                 .filter(d -> d.merchantNo() == null || d.merchantNo().equals(sub.getEntityNo()))
                 .map(d -> new OrderVO.DiscountLine(d.kind(), d.name(), d.amountMinor(), d.funder())).toList());
+        var memberPrice = saleQuotes.memberPrice(sub);
+        if (memberPrice != null) lines.add(memberPrice);
         CouponPort.UsedCoupon coupon = couponPort.usedOf(sub.getPayGroupNo());
-        // 券减了多少没有逐单记：这一单的优惠去掉活动那几条，剩下的就是它
+        // 券减了多少没有逐单记：这一单的优惠去掉活动、会员价那几条，剩下的就是它
         long byCoupon = sub.getDiscountAmount() - lines.stream().mapToLong(OrderVO.DiscountLine::amountMinor).sum();
         if (coupon != null && byCoupon > 0) {
             lines.add(new OrderVO.DiscountLine(OrderVO.DiscountLine.COUPON, coupon.title(), byCoupon, coupon.funder()));
@@ -1321,6 +1325,13 @@ public class OrderServiceImpl implements OrderService {
             return unified != null ? 0L : discounts.of(g.merchantNo, storeNo);
         }
 
+        /** 这一笔是会员价，不是活动 */
+        boolean memberPrice(CampaignPort.AppliedActivity used) {
+            return unified != null && unified.result().stores().stream().flatMap(s -> s.granted().stream())
+                    .map(OrderBenefitPort.Granted::applied).anyMatch(a -> a.kind() == OrderBenefitPort.Kind.MEMBER_PRICE
+                            && a.benefitNo().equals(used.activityNo()));
+        }
+
         /** 赠品没锁到货 */
         Benefits withoutGifts() {
             return new Benefits(discounts, new GiftSelection(Map.of(), Map.of()), offers, unified == null ? null
@@ -1446,7 +1457,8 @@ public class OrderServiceImpl implements OrderService {
             String chosen = store.granted().stream().map(OrderBenefitPort.Granted::applied)
                     .filter(a -> a.kind() == OrderBenefitPort.Kind.ORDER_ACTIVITY).findFirst()
                     .map(OrderBenefitPort.Applied::benefitNo)
-                    .orElse(CampaignPort.CHOICE_NONE.equals(choiceOf(cmd, g)) ? CampaignPort.CHOICE_NONE : null);
+                    // 有得选却没用上：顾客选了不参加，或会员价更省
+                    .orElse(CampaignPort.CHOICE_NONE);
             merchants.add(new OrderVO.MerchantOffers(g.merchantNo, g.merchantName, store.options().stream()
                     .map(o -> new OrderVO.Option(o.activityNo(), o.name(), o.amountMinor())).toList(), chosen, g.storeNo()));
             suggested.add(new OrderVO.Choice(g.merchantNo, suggestion.orderActivities().get(s), g.storeNo()));
@@ -1738,11 +1750,13 @@ public class OrderServiceImpl implements OrderService {
      * <p>名字取不到就**不给这一条**，而不是编一个「活动优惠」——
      * 那种占位说法与真名字长得一样，读的人分不出哪个是真的。
      */
-    private java.util.List<OrderVO.DiscountLine> discountLinesOf(Discounts d) {
+    private java.util.List<OrderVO.DiscountLine> discountLinesOf(Benefits benefits) {
+        var d = benefits.discounts();
         java.util.List<OrderVO.DiscountLine> out = new java.util.ArrayList<>();
         for (var a : d.auto().applied()) {
             if (a.amountMinor() > 0 && a.name() != null && !a.name().isBlank()) {
-                out.add(new OrderVO.DiscountLine(OrderVO.DiscountLine.ACTIVITY, a.name(), a.amountMinor()));
+                out.add(new OrderVO.DiscountLine(benefits.memberPrice(a) ? OrderVO.DiscountLine.MEMBER_PRICE
+                        : OrderVO.DiscountLine.ACTIVITY, a.name(), a.amountMinor()));
             }
         }
         var c = d.coupon();

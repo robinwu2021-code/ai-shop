@@ -77,7 +77,7 @@ public class BizPersonnelController {
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         return assign(request.getPersonnelNo(), request.getBody(), key, requestedStore);
     }
-    /** 绑定登录账号（仅店主）：body {@code {personnelNo, expectedRevision, accountNo}}。 */
+    /** 绑定登录账号（仅店主；可以绑店主自己）；{@code accountNo} 为空是解绑：body {@code {personnelNo, expectedRevision, accountNo}}。 */
     @PostMapping("/account-links")
     @PreAuthorize("@apiActionGuard.check()")
     public PersonnelAccountLinkVO linkPersonnelAccount(@Valid @RequestBody PersonnelTarget<LinkPersonnelAccountReq> request,
@@ -85,7 +85,7 @@ public class BizPersonnelController {
             @RequestHeader(value = BizContextFilter.STORE_HEADER, required = false) String requestedStore) {
         return link(request.getPersonnelNo(), request.getBody(), key, requestedStore);
     }
-    /** 停用 / 离职（仅店主，影响所有门店与绑定账号）：body {@code {personnelNo, expectedRevision, status, reason?}}。 */
+    /** 停用 / 离职（仅店主，影响所有门店）；绑定的员工账号一起停，绑的是店主则账号不动：body {@code {personnelNo, expectedRevision, status, reason?}}。 */
     @PostMapping("/status-changes")
     @PreAuthorize("@apiActionGuard.check()")
     public PersonnelChangeVO changePersonnelStatus(@Valid @RequestBody PersonnelTarget<ChangePersonnelStatusReq> request,

@@ -92,6 +92,16 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
             String executionHash,
             String clientLineRef,
             String sourceLineNo) {
+        /** {@code ord_item.source_batch_no} 的长度。 */
+        private static final int LINE_REF_MAX = 32;
+
+        /** 旧包冻结过 64 位的行号，零售存不下；截到 32 位正好是现在的算法给出的那个。 */
+        public FrozenTask {
+            if (clientLineRef != null && clientLineRef.length() > LINE_REF_MAX) {
+                clientLineRef = clientLineRef.substring(0, LINE_REF_MAX);
+            }
+        }
+
         /** 会改变「卖的是什么」的事实都没变，还能按它建单、绑定；指派技师等改了任务版本不妨碍。 */
         boolean stillOpen(BtyServiceTask current, String workOrderNo, BeautyMappers.TradeBindingMapper bindings) {
             return current != null
@@ -209,6 +219,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                 var frozen = new ArrayList<FrozenTask>();
                                 grouped.forEach(
                                         (sku, rows) -> {
+                                            // 32 位以内：写进 ord_item.source_batch_no
                                             String ref =
                                                     "BTSL"
                                                             + IdempotencyScope.requestHash(
@@ -221,7 +232,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                                                                     BtyServiceTask
                                                                                                             ::getTaskNo)
                                                                                             .toList()))
-                                                                    .substring(0, 60);
+                                                                    .substring(0, 28);
                                             for (var task : rows) {
                                                 var snapshot =
                                                         db.json.readValue(

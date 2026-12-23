@@ -9,6 +9,8 @@ import ai.neargo.shop.beauty.dto.PreviewAppointmentReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleVO;
 import ai.neargo.shop.beauty.entity.BtyServiceAftersale;
 import ai.neargo.shop.beauty.entity.BtyServiceTask;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
+import ai.neargo.shop.spi.trade.IndustryTerminalRefundPort;
 import ai.neargo.shop.beauty.service.impl.ServiceAftersaleServiceImpl.Sale;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -20,7 +22,6 @@ class ServiceAftersaleRulesTest {
     private static BtyServiceAftersale row(String status, int attempt, long refunded) {
         var row = new BtyServiceAftersale();
         row.setAftersaleNo("R1");
-        row.setRefundNo("SRX1");
         row.setVersion(1L);
         row.setCreatedBy("A");
         row.setStatus(status);
@@ -61,13 +62,11 @@ class ServiceAftersaleRulesTest {
             assertThat(hidden.refundMinor()).isNull();
             assertThat(hidden.refundedMinor()).isNull();
             assertThat(hidden.refundLegs()).isEmpty();
-            assertThat(hidden.refundNo()).isNull();
             assertThat(hidden.status()).isEqualTo(BtyServiceAftersale.REFUNDED);
         });
         for (var shown : List.of(view("B", true), view("A", false))) {
             assertThat(shown.appliedMinor()).isEqualTo(1000);
             assertThat(shown.refundLegs()).hasSize(1);
-            assertThat(shown.refundNo()).isEqualTo("SRX1");
         }
     }
 
@@ -77,7 +76,28 @@ class ServiceAftersaleRulesTest {
         task.setQty(BigDecimal.ONE);
         task.setDoneQty(BigDecimal.ONE);
         return ServiceAftersaleServiceImpl.view(row(BtyServiceAftersale.REFUNDED, 1, 1000), task, actor, false, money,
-                List.of(), null, List.of(new ServiceAftersaleVO.RefundLeg("CASH", "CASH", 1000, "SUCCEEDED")), null);
+                List.of(), null, List.of(new ServiceAftersaleVO.RefundLeg("CASH", "CASH", 1000, "SUCCEEDED",
+                        null, null, null)), null);
+    }
+
+    /** TDD-美业核心流程补齐-第三批 AC1–AC3：刷卡的各认各的申请，现金没有申请号，还没建成申请的留空。 */
+    @Test
+    void cardRefundsCarryTheAttemptOfTheirOwnPayment() {
+        var legs = ServiceAftersaleServiceImpl.legs(List.of(
+                new IndustryOrderRefundPort.Leg("CARD", "CARD", "PAY1", 300, "TERMINAL_REQUIRED", null),
+                new IndustryOrderRefundPort.Leg("CARD", "CARD", "PAY2", 400, "PROCESSING", null),
+                new IndustryOrderRefundPort.Leg("CARD", "CARD", "PAY3", 100, "TERMINAL_REQUIRED", null),
+                new IndustryOrderRefundPort.Leg("CASH", "CASH", null, 200, "CASH_TO_RETURN", null)), List.of(
+                new IndustryTerminalRefundPort.Attempt("PAY2", "RA2", IndustryTerminalRefundPort.PROCESSING),
+                new IndustryTerminalRefundPort.Attempt("PAY1", "RA1", IndustryTerminalRefundPort.PREPARED)));
+        assertThat(legs).extracting(ServiceAftersaleVO.RefundLeg::refundAttemptNo)
+                .containsExactly("RA1", "RA2", null, null);
+        assertThat(legs).extracting(ServiceAftersaleVO.RefundLeg::attemptStatus)
+                .containsExactly("PREPARED", "PROCESSING", null, null);
+        assertThat(legs).extracting(ServiceAftersaleVO.RefundLeg::payOrderNo)
+                .containsExactly("PAY1", "PAY2", "PAY3", null);
+        assertThat(new tools.jackson.databind.ObjectMapper().writeValueAsString(legs.getLast()))
+                .doesNotContain("refundAttemptNo", "attemptStatus", "payOrderNo");
     }
 
     @Test
@@ -95,6 +115,9 @@ class ServiceAftersaleRulesTest {
         assertThat(json.writeValueAsString(new PreviewAppointmentReq("S", null,
                 List.of(new AppointmentItemReq("SKU", 1)), List.of(), OffsetDateTime.parse("2026-12-23T10:00:00Z"),
                 null, "P1", null))).doesNotContain("aftersaleNo");
+        // 第三批 AC10：没按项标顾客指定的，项目里也没有新键
         assertThat(json.writeValueAsString(new AppointmentItemReq("SKU", 1))).isEqualTo("{\"skuNo\":\"SKU\",\"qty\":1}");
+        assertThat(json.readValue("{\"skuNo\":\"SKU\",\"qty\":1,\"requestedPersonnelNo\":\"P1\"}",
+                AppointmentItemReq.class)).isEqualTo(new AppointmentItemReq("SKU", 1, "P1"));
     }
 }

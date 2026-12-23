@@ -1,6 +1,6 @@
 # TDD-试算与报价统一
 
-状态：第 1 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.1）；第 2 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.3）；第 3 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.4）；第 4 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.5）；第 6 步里开票把折扣归到课税别这一处提前做了（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.6）；第 6 步的税、行业试算的步长、费用行进发票已实现，柜台费用与柜台改价限额只做了判定与设计（2026-12-23 已合入 v2，没有上线，见 §6.9）；第 5 步已实现，开关默认 `LEGACY`（没有上线；带库的测试没跑，见 §6.8）；第 6 步的其余部分与第 7 步是草稿，没有改代码。§9 的口径 2026-12-23 都已定（Q10 已实现，见 §6.7）；只剩点数抵扣怎么开票要问会计师
+状态：第 1 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.1）；第 2 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.3）；第 3 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.4）；第 4 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.5）；第 6 步里开票把折扣归到课税别这一处提前做了（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.6）；第 6 步的税、行业试算的步长、费用行进发票已实现，柜台费用与柜台改价限额只做了判定与设计（2026-12-23 已合入 v2，没有上线，见 §6.9）；第 5 步已实现，开关默认 `LEGACY`（没有上线；带库的测试没跑，见 §6.8）；会员价（Q9）已实现（2026-12-23 已合入 v2，未部署；带库的测试没跑，见 §6.10）；第 6 步的其余部分与第 7 步是草稿，没有改代码。§9 的口径 2026-12-23 都已定（Q10 已实现，见 §6.7）；只剩点数抵扣怎么开票要问会计师 活动名称进分摊表（§6.11）甲、乙两步 2026-12-23 已合入 v2、未部署（交易库 V21 要先于换包执行），丙、丁未做；第 7 步（§6.12）已出设计，未实现；Q14 到 Q19 待定。
 档位：1（第 1–3 步不动端点与库表；第 5 步给线上下单加两个可空字段；第 7 步动库表，开工前另出迁移方案）
 关联：[零售-任务清单](零售-任务清单.md) G30、G17、G29、T2.2、T3.19；[泛零售-领域对象-订单域](泛零售-领域对象-订单域.md) 差距 D45、D46，对象 GO-O03 到 GO-O08；[TDD-零售柜台服务端算价](TDD-零售柜台服务端算价.md)；[TDD-行业结账用活动和券](TDD-行业结账用活动和券.md)；[TDD-挂单认领按报价建单](TDD-挂单认领按报价建单.md)
 创建：2026-12-23 · 基线 v2@f537b4f129 · 分支 `claude/retail-c8-quote-design-ab6ff0`
@@ -73,7 +73,7 @@
 
 引擎里还有一条现成的先后，`shop-base` 的 `common/pricing/FixedPricingFormula#stage`：活动 → 现金券与抵扣券 → 折扣券 → 人工 → 储值 → 积分 → 免单 → 现金取整。生产代码只喂给它空的步骤，或人工优惠一步；取整那一步没有调用方。
 
-**会员价与等级折扣，服务端四段都没有。** 会员等级只用来判断活动对不对他开放。Pocket 自己按写死的倍率算（T2.2）。
+**会员价与等级折扣，服务端四段都没有**（§6.10 补上）**。** 经营分层只用来判断活动对不对他开放。Pocket 写死的等级倍率是积分的倍数，不是会员价；端上另有一个商品会员价字段，只有示范数据填了它（§6.10）。
 
 ### 2.3 写了两套报价
 
@@ -206,7 +206,7 @@
 
 例子：标价 100 元，特价 90 元，会员价 85 元，顾客付 85 元。店员把这一行改成 95 元，就按 95 元卖。
 
-第 2 条已实现（§6.7，柜台与行业门店单这条路）；第 1 条还没有，会员价还没接进报价（T2.2）。
+第 2 条已实现（§6.7，柜台与行业门店单这条路）；第 1 条已实现：会员价按权益等级打折（§6.10）。
 
 ### 3.4 与取价（G17）的边界
 
@@ -411,6 +411,8 @@ interface OrderBenefitPort {
 | 线上建单请求 | 加 `priceDigest`，可空；带了才核对 | 第 5 步 |
 | `POST /biz/store-order/quote/create` 返回 | `discounts[].kind` 的取值不变；门店配了费用规则时 `totals` 加 `feeMinor`、`taxMinor`，可空 | 第 6 步 |
 | `PricingCheckoutPort` | 签名不变。`Selection` 带活动或券时不再一律拒绝 | 第 6 步 |
+| 等级规则的发布与读取、会员经营口径的读取 | 每级加 `payableRateBp`，可空 | §6.10 |
+| 试算返回的 `discounts[].kind`、订单详情与线上预览的 `discountLines[].kind`、`IndustryStoreOrderPort.Discount#kind` | 加一个取值 `MEMBER_PRICE` | §6.10 |
 | 其余 | 不变 | |
 
 出参结构不变，**数值会变**：第 2 步起台币的优惠落到整元，第 4 步起柜台与美业报价的行单价是标价，特价出现在优惠明细里，商品额与优惠额都变大。
@@ -425,7 +427,7 @@ interface OrderBenefitPort {
 | **4**（已实现） | 报价从标价开始，特价归第 2 步；柜台特价开始记活动、扣名额 | `CounterQuoteServiceImpl`、`IndustryBenefitOrderServiceImpl`、`StoreOrderBenefitPricing`、`StoreOrderServiceImpl`（比价与占用各一处）、`OrderBenefitPortImpl`、`BenefitCart`、`ActivityPricingServiceImpl`、`SkuSnapshot#listPrice` | 不要 | 无 | 3、G17 |
 | **5**（已实现，开关默认 `LEGACY`） | 线上换到同一个入口；建单落报价；加金额摘要 | `OrderServiceImpl`（入口 `benefitsOf`，旧的三个方法留着）；新增 `OnlinePricing`、`OnlinePrice`、`OnlineSaleQuote`、`CheckoutBenefits`；`OrderBenefitPort`、`PosActivityPort` 各加线上用的两个方法；`PosActivitySaleMapper` | **要**：`shop.trade.online-pricing` = `LEGACY`、`COMPARE`、`UNIFIED` | 无 | 4 |
 | 6（一部分已实现，§6.9） | 行业试算、人工改价审批接进来；柜台按门店配置算费用；台湾门店的税按 §3.5 | `PricingCheckoutServiceImpl#calculate`、`PricingManualPlanCompiler`、`PriceQuoteServiceImpl`；`TaxEngine`、`TaxSettingDefinition` 的调用方、`SubOrderInvoiceSourcePortImpl` | **要**：按门店，配了计价才算费用与税（现有的 `configured`） | 无 | 4；§8 的 S8 |
-| 7 | 计价定义并表；报价表去掉没位置的列 | `PricingTemplateServiceImpl`、`PricingRuntimeConfigServiceImpl`、费用规则、运费模板、改价限额 | 读写切换期要 | **有**，另出方案 | 6；§8 核对完 |
+| 7（已出设计，见「第 7 步：计价定义并表与过渡收尾」） | 计价定义并表；报价只留一份事实；去掉没位置的列；收掉过渡期留下的开关、旧端口与兼容分支。分 7.1 到 7.7 | `PricingPublicationPolicy`、`PricingRuntimeConfigServiceImpl`、费用规则、改价限额、`CounterQuoteServiceImpl`、`PosSaleQuote`、`OrderServiceImpl`（删旧算法）；运费模板待定（Q14） | 旧表有数据才要，由 S11 定 | **有**：7.2、7.4、7.6 | 7.1 无；其余各不相同，见该节 |
 
 **G29（四套建单收成一处）的开工点**
 
@@ -860,7 +862,7 @@ interface OrderBenefitPort {
 - **订单上的币种标签没有动**：没开收单 v2 时一律记 `CNY`。统一入口的步长按门店所在市场取，不看这个标签；但报价头的币种跟着订单，台湾门店会记成 `CNY`。
 - 没有所属市场的主体在 `UNIFIED` 下拒单（`PRICING_OWNER_UNSUPPORTED`）；`COMPARE` 会记成 `refused`，切换前先看有没有。
 - 活动效果统计读不到线上单：那条查询限门店订单，且要报价里有「付清时是不是会员」这件事实，线上单没有。要不要统计、按什么口径，要另定。
-- 会员价（Q9）没有接。
+- 会员价（Q9）当时没有接，后来在 §6.10 接上。
 
 **验证**
 
@@ -989,6 +991,451 @@ interface OrderBenefitPort {
 
 **回退**：按提交还原。没有库表、接口、配置项、错误码的变化。换包后产生的台湾报价带新算法名与步长，旧包不认识这两项，重读时费用计划的指纹对不上，回 `CONFLICT`。所以回退前先等没用掉的报价过期；已建的单只有未付改单与付款前改费用会重读报价，这两种在旧包上做不了，要取消重开。
 
+### 6.10 Q9：会员价接进报价（已实现）
+
+2026-12-23 实现，用户同一天定了下面三项。等级规则里没有填折扣的商家，一分不变。
+
+| # | 定了什么 |
+|---|---|
+| M1 | 会员价按**权益等级**打折（接法甲）：商家发布等级时每级填一个折扣 |
+| M2 | 会员价与满减、券撞上时，**整单取便宜的**：带、不带会员价各算一遍，取应收低的；一样就不带 |
+| M3 | **餐饮的菜先不给**，零售、美业、线上先上 |
+
+**重核：动手之前会员价在哪**（v2@2a8f53855c）
+
+| 在哪 | 有什么 | 能不能当会员价的来源 |
+|---|---|---|
+| 权益等级 `mbr_level_rule`、`mbr_member.grade_code`，会员营销的 `member` 模块管 | 商家自己发布等级（`POST /biz/member-grade/publish`），按累计单数或消费给会员定级。各级权益的列 `benefits_json` 已有，注释写着「折扣」 | 位置对，但**没有数据**：代码固定写 `{}`，发布的入参只有编码、名称、门槛，没有人读这一列 |
+| 经营分层 `mbr_member.level`（新客、常客、忠诚、沉睡） | 平台统一口径，按近 90 天单数与多久没来算 | 不能。它会随时间自己变，沉睡不是一种权益 |
+| 商品的三层价：`prd_sku`、`prd_store_sku`、`prd_catalog_item_sku` | 售价、划线价 | 没有会员价这一列 |
+| 限时特价活动，受众选经营分层 | 能让某几种会员看到特价；第 4 步起按顾客判（§6.5 第 3 条） | 能凑合用，见接法丙 |
+| 运营端「会员权益」页的「会员折扣」 | 平台付费会员卡的一项权益 | 不能。后端没有这组接口，付费会员做不做也没定 |
+| 线上旧算法、柜台、行业门店单、行业试算 | 都没有会员价 | — |
+| 美业、餐饮的插件 | 没有自己的会员价。美业把会员带给零售，金额以试算为准 | — |
+
+**Pocket 端上算的是什么。** 前文与任务 T2.2 说「Pocket 按写死的等级倍率算会员价」，与代码不符。端上是三样不同的东西：
+
+| 端上的东西 | 实际作用 |
+|---|---|
+| 等级倍率（金卡 1.5、银卡 1.2，`CheckoutBridge.kt`） | **积分**的倍数，只用来显示「可得几点」，不影响应收 |
+| 商品的会员价 `memberPrice`（`CartLine#effectivePrice`） | 每件商品一个固定价，带了会员就用，不分等级。只有示范数据填了它；接真后端时没有代码给它赋值 |
+| 美业「金卡 95 折」 | 只剩注释，计算里折扣固定是 0 |
+
+端上的金卡、银卡也不是权益等级，是把经营分层的忠诚、常客换了个名字。
+
+**三种接法**（用户选了甲）
+
+| | 甲：等级折扣 | 乙：商品会员价 | 丙：用现有的特价活动 |
+|---|---|---|---|
+| 商家怎么填 | 发布等级时，每级多填一个折扣，如金卡 95 折 | 每个 SKU 多填一个会员价，可按门店 | 建特价活动，受众选会员 |
+| 数据放哪 | 会员营销，`benefits_json`，列已有 | 要新增：商品表加列，或会员营销加一张表 | 已有 |
+| 要改的 | 发布与读取接口各加一个可空字段；`MemberSnapshot` 带上等级与折扣；营销算价加一类单品优惠 | 迁移；商品编辑、下发、收银清单的读写；营销算价加一类单品优惠 | 不改代码 |
+| 库表迁移 | 不要 | 要 | 不要 |
+| 做不到的 | 单个商品定单独的会员价 | 分等级；几千个 SKU 要逐个填 | 一个活动只有一个价，不同价的货要各建一个；多规格商品不给；只认经营分层，不认金卡银卡；明细里写的是活动，不是会员价 |
+| 报价里谁给 | 会员营销 | 会员营销；价格放商品域的话，要由零售随行传进去 | 会员营销 |
+
+甲用的列与定级都是现成的，不动库表。乙以后要做，可以作为同一类单品优惠再加一个来源，两个都有时取减得多的。
+
+**怎么接的**
+
+1. **填**：`GradeThreshold` 加可空的 `payableRateBp`（万分比，9500 是 95 折，与整单改价同一种写法），范围 1 到 10000，空或 10000 是不打折。写进 `benefits_json`，按等级编码存，随规则版本走。旧数据是 `{}` 或空，读出来就是不打折。
+2. **认人**：`MemberQueryPort#gradeDiscount` 给这位顾客此刻的等级、折扣、规则版本。散客、线索会员、没定级的、等级不打折的都是空。按 `mbr_member.grade_code` 当时的值，不在报价时重新定级。没有加在 `judge` 上：那个方法还要查标签、逐个判人群，算会员价用不到。
+3. **算**：每件减「标价 × (1 − 折扣)」，向下取到步长，再乘件数。只给标价卖的商品行；手输金额的行、改过价的行（Q10）、团价的行不给。餐饮的行金额是点单时定的，不是标价，所以自然不给（M3）。只算一处：`MemberPriceOffer`，柜台的 `OrderBenefitPortImpl` 与线上的 `CheckoutBenefits` 都从它取。
+4. **每行取一项**：在特价、买赠、会员价里取减得最多的。**一样多时会员价排最后**，特价与买赠之间照旧。店员点名的单品活动仍先给，与特价同一个规矩。
+5. **活动选「不用」、点名别的活动时也给**，与特价同一个道理：它是对这个人的价，不是店员挑的活动。
+6. **整单取便宜的（M2）**：先按原来的规则算一遍，再带会员价算一遍，两遍都算到券为止，取应收低的，一样就用不带的。带会员价以后点名的满减、用的券够不上门槛，就用不带的那一遍，不报错。没有会员价的单只算一遍。
+7. **线上几家店一起结**：比三种用法，都不带、每家店各取便宜的、每家店都带。可选的满减照不带会员价时列；用会员价更省时，已选写 `NONE`。「还能省」的建议也从这几种里取最省的。
+8. **记**：`OrderBenefitPort.Kind` 加 `MEMBER_PRICE`，名称是等级名，编号是等级编码，版本是规则版本。报价分摊的 `allocation_kind`、试算的 `discounts[].kind`、订单详情的 `discountLines[].kind` 都是同一个值。列是字符串，没有迁移。报价的头与行只有活动、券、人工三列，会员价与活动记在同一列（`activity_discount_minor`），分开看分摊。线上单没有报价正文，等级名记在分摊的凭据里，订单详情从那里取。
+9. **占用**：没有名额与预算，建单时不占、取消时不放，分摊的状态留空，与人工优惠一样。报价后、建单前等级或折扣变了，仍按报价卖（报价 5 分钟过期），版本记的是报价时那一版。`MEMBER_PRICE` 调整项只能随服务端报价来，金额与报价对不上就拒。
+
+`Kind#activity()` 改名 `beforeCoupon()`：它原来的意思就是「不是券」，加了会员价以后叫活动会读错。
+
+**应收会变的情形**（甲，手算，元；A 标价 100，除注明外折扣 95 折）
+
+| # | 情形 | 以前 | 接上后 |
+|---|---|---|---|
+| 1 | 金卡买 1 件 A | 100 | 95 |
+| 2 | A 特价 90，金卡 | 90 | 90：特价减得多 |
+| 3 | A 特价 90，折扣是 85 折 | 90 | 85 |
+| 4 | A 买 2 送 1，金卡拿 3 件 | 200 | 200：买赠减 100，会员价减 15 |
+| 5 | 店员把 A 改成 98 | 98 | 98：改过价不再减 |
+| 6 | 台币，标价 30 的货 1 件 | 30 | 29：该减 1.50，减 1 |
+| 7 | 台币，标价 15 的货 10 件 | 150 | 150：每件该减 0.75，取到元是 0 |
+| 8 | 金卡买 3 件 A，店里有满 300 减 50 | 250 | 250：只用会员价是 285，取便宜的 |
+| 9 | 同上，满减是 300 减 10 | 290 | 285：只用会员价，满减不参加 |
+| 10 | 金卡买 1 件 A，用满 100 减 3 的券 | 97 | 97：带会员价是 95，够不上券的门槛；95 比 97 低，但券是店员点名要用的，用不上就按不带会员价算 |
+| 11 | 金卡买 2 件 A，用同一张券 | 197 | 187 |
+| 12 | 散客、没定级的会员、等级没填折扣 | 不变 | 不变 |
+
+第 7 条：台币每件单独取整，95 折时标价不到 20 元的货没有会员价。这是「每件减额落到步长」（§3.1）的结果。
+
+**第 8 条怎么来的。** 单品优惠减过的行不参加满减、也不进门槛（Q2、Q3）。等级折扣会减到几乎每一行，照搬的话会员整单都用不上满减，比散客还贵。所以整单比一次。两样不叠加：叠加是 235，商家让利最多，与 Q2 相反，没有采用。
+
+**第 10 条要留意**：点名用券时，单上一定有这张券。店员不点券再试算，会得到 95。
+
+**没有做的**：SKU 上已有「可否参加促销」（`promotion_eligible`），现在活动与券都不看它。会员价若要排除某些商品，用这个标记，不另加设置。没有一起改，会动到现有活动的结果。
+
+**Pocket 会不会减两次**
+
+| 入口 | 会不会 | 原因 |
+|---|---|---|
+| 连线结帐，走报价 | 不会 | 没改过价的行不送单价，应收取报价 |
+| 离线收款再补传 | 不会 | 补传按端上的成交价建单，不经过报价。但离线与连线的应收会不同：端上不知道等级折扣 |
+| 没有报价的旧建单接口 | 不会 | 服务端在这条路上不给会员价 |
+| **以后端上把会员价当单价送来试算** | 不会减两次，但会变成改价 | 单价与标价不同就算改价，要 `biz:order:reprice`，而且不再有任何单品优惠。所以端上不能送 |
+
+Pocket 要跟的：
+
+1. 识别新的 `discounts[].kind`：`MEMBER_PRICE`。**现在的版本会把不认识的值当成整单优惠**，同一单又有券或整单优惠时，其中一条不显示，应收不受影响。端上先发版，商家再填折扣。
+2. 收银页的本机预估去掉 `memberPrice`，或改成按服务端给的等级折扣估；否则进结帐页时应收会跳。
+3. 等级发布页每级加一个折扣栏。
+4. 会员页的金卡、银卡改用 `gradeCode`，不再用经营分层换名。
+5. 离线快照带上等级折扣，离线才算得出同样的价。
+6. 称重商品端上送的是按重量算好的单价，服务端当改价，所以没有会员价。
+
+H5 与运营端：线上切到 `UNIFIED` 后，优惠明细要认得 `MEMBER_PRICE`；`LEGACY` 下线上金额不变。
+
+**与会员营销进行中的分支**（`claude/mkt-*` 里还有未合入提交的四个）
+
+| 分支 | 撞不撞 |
+|---|---|
+| `mkt-g-target-schema` | 给 `mbr_level_rule` 补唯一键与索引（`V14`），不改 `benefits_json`，也不改等级的代码。这里不加迁移，不撞 |
+| `mkt-h-h5-pages-parked` | 改 `MemberService`、`MemberServiceImpl`、`MemberProfiles`。这里改的是 `MemberGradeServiceImpl` 与 `MemberQueryPortImpl`，不同文件 |
+| `mkt-m-card-delivery` | 改次卡发放，不撞 |
+| `mkt-o-ops-web` | 只改运营端与文档，不撞 |
+
+四个都没有动 `OrderBenefitPortImpl`、`CheckoutBenefits`、`ActivityPricingServiceImpl`。
+
+**没有核对的**：正式库里有没有商家发布过等级、`benefits_json` 是不是都是 `{}`。上线前只读查一次：
+
+```sql
+SELECT status, COUNT(*), SUM(JSON_LENGTH(benefits_json) > 0) FROM mbr_level_rule GROUP BY status;
+```
+
+**验证**
+
+| 验什么 | 用例 | 跑了没有 |
+|---|---|---|
+| 上表各条；一样多时的先后；会员从不比散客贵（随机 600 单）；占用照报价记 | `MemberPriceTest` | 过 |
+| 折扣写进 `benefits_json`、旧规则读作不打折、范围；按顾客此刻的等级取折扣 | `MemberGradeDiscountTest`，库是替身 | 过 |
+| 柜台、美业给，餐饮、散客不变；报价三层对得上；明细与分摊写明是会员价；报价后等级没了仍按报价卖 | `StoreOrderOneQuoteTest` | 过 |
+| `LEGACY`、`COMPARE` 下线上金额不变（十九种单）；`UNIFIED` 下会员不比散客贵、预览等于建单；几家店各取便宜的；团价不给 | `OnlineMemberPriceTest` | 过 |
+| 线上单的会员价落库后读得回名称与金额，付清不改它 | `OnlineSaleQuoteTest`，内存库 | 过 |
+| 真的会员表上发布等级、定级、再报价，整条走一遍 | — | **没有用例**，要起 Spring 与库，留到统一测试 |
+| 同样的单在 MySQL 上 | `StoreOrderMysqlTest` | **没跑**，只确认能编译 |
+
+原有用例钉住的值一个没改；测试里只跟着改了构造参数。
+
+**回退**：还原提交，没有迁移。只想停会员价的话，商家重新发布等级、把折扣清空就行。**已经填了折扣再退回旧包**：旧代码不读这一列，不报错，会员价不再生效；但旧包重新发布等级会把折扣写空。
+
+### 6.11 活动名称进分摊表（甲、乙已实现，丙、丁未做）
+
+目标：一张单用了哪些优惠、叫什么、各减多少、谁出钱，只读分摊表就够，不再翻报价正文。
+
+**重核：现在存在哪**
+
+- 柜台、行业门店单、线上（`UNIFIED`）、行业试算共用一套表：`ord_price_quote`、`ord_price_quote_line`、`ord_price_quote_allocation`，都在门店交易库，靠报价头的 `engine_spec_version` 区分。加列只加一处。
+- 分摊表没有任何名称列。已有而没写的：`reason`（注释「人工改价说明」，255）、`reason_code`、`actor_no`。
+
+| 谁 | 对分摊表做什么 |
+|---|---|
+| `PosSaleQuote#record` | 写：柜台、行业门店单、旧建单 |
+| `OnlineSaleQuote#record` | 写：线上，只在 `UNIFIED` |
+| `PriceQuoteServiceImpl#persist` | 写：行业试算，只有人工改价才有行 |
+| `PosActivitySaleMapper#decideAllocations`、`#decideOnlineAllocations` | 付清、取消时改状态 |
+| 活动效果（同一个 Mapper 的 `canonicalLines`） | 读，只看活动 |
+| 订单详情 `discountLines`、开票来源、退款归还 | **不读**。详情读报价正文（`StoreSaleDiscounts#of`）；开票读订单行实付与行业绑定报价的费用计划；归还按订单号问会员营销 |
+
+**报价正文里哪些是别处没有的**（柜台与行业门店单，`StoreOrderBenefitPricing.Body`）
+
+| 正文里的 | 别处有没有 | 去向 |
+|---|---|---|
+| 活动名称、券名 | 没有 | 本节，新列 |
+| 人工优惠的原因；「取整」；几项人工优惠各减多少 | 没有。分摊把它们合成每行一条，也不带原因 | 本节，每一项各写各的 |
+| 出资方 | 分摊 `owner` 有；正文里反而没有 | 不用动 |
+| 类型、先后 | 分摊 `allocation_kind`、`step_order` 有 | 不用动 |
+| 单品活动还是整单活动 | 分摊里都是 `ACTIVITY`，分不出 | 详情不显示它；第 7 步用 `stage` 区分 |
+| 改价行的标价、挂单时的单价 | 报价行只有成交单价 | 标价第 7 步进报价行；挂单时的单价只在试算时提示用，不留 |
+| 没用上的活动 | 没有 | 只在试算时提示用，不留 |
+| 挂单号与认领 | `ord_pos_hold.store_order_no` 能反查 | 不用动 |
+| 会员号 | 建单后在 `facts_snapshot.memberNo` | 第 7 步成列 |
+| 品名、行金额、行实付 | 报价行与订单行都有 | 不用动 |
+
+**一处与登记不一致**：任务清单 §48.1 与 [TDD-收银读端补字段与小修](TDD-收银读端补字段与小修.md) 写「行业门店单的 `discountLines` 仍是空表」。按代码，`IndustryBenefitOrderServiceImpl#place` 写的是同一张表、同样的来源类型，来源号也是 `clientOrderNo`，`StoreSaleDiscounts` 应当读得到；真正为空的是没带优惠、没有报价的行业单。读代码推断，没有跑。
+
+**加什么列**
+
+| 表 | 列 | 类型 | 说明 |
+|---|---|---|---|
+| `ord_price_quote_allocation` | `benefit_name` | `varchar(128) NULL` | 下单时活动名、券名的快照，给人看；活动改名不跟着变 |
+
+- 只加这一列。人工优惠的原因用已有的 `reason`，两者不混：一个是「用了什么」，一个是「为什么减」。
+- 长度取 `pmt_activity.name` 的 128；`pmt_coupon.title` 也放得下。
+- 不加「优惠类型」：满减还是买赠由活动号在会员营销查得到，抄过来是第二份。
+- 迁移放 `backend/shop-core/src/main/resources/db/n_trade/`。**号取下一个可用号**：所有本地与远端分支里最大的号加 1，合入前再查一次。缺着的 V9、V15 不能补：没有开乱序执行，补了不会跑。
+
+**什么时候写**：建单落分摊时，与现在同一处、同一个事务。
+
+- 按报价建的单，名称取报价里收银员看到的那个（命令的 `adjustments` 已经带着）。线上取 `Granted.applied().name()` 与 `CouponResult.title()`。
+- 人工优惠改成每一项一组分摊，各占一个 `step_order`，`reason` 写它的原因。摊法：按各行剩下的人工份额用 `LineShares` 逐项摊，最后一项取余下的，行合计与头合计一分不变。「取整」这一步仍记 `MANUAL`，`reason` 写「取整」。
+- 没有报价的旧建单接口，活动名是端上传的，不写进列，照旧显示空表。[TDD-建单收成一处](TDD-建单收成一处.md) 第 3 步之后每张销售单都有报价，这一条自然没有了。
+
+**读端怎么切**：新的读法只有一处，按订单的 `quote_no` 取分摊，按 `step_order`、种类、`benefit_ref`、出资方汇总成一条条。
+
+- 分摊齐了才用：合计等于订单的 `discount_amount`，而且活动与券都有名称。不齐就回到现在的读法（门店单读正文，线上单问会员营销）。
+- 判断看数据，不看日期、不用开关：新旧单、回填了没有，都是同一条规则。
+- 出资方改读 `owner`，不再写死商家。
+- S9 核对为 0、回填做完之后，去掉「回到正文」那一半。线上旧单问会员营销的那一半一直留着：那些单没有报价。
+
+**旧行怎么办**
+
+旧单分两种，因为步骤 1 到 6 都还没上线：
+
+| 旧单 | 分摊里有什么 | 名称在哪 |
+|---|---|---|
+| 换包前的「两套报价」（§2.3），订单指向 `POS_SALE_FACTS` 那套 | 只有活动，没有券与人工优惠 | 另一套（`COUNTER`）的正文里，`retained_ref` 是订单号 |
+| 若步骤 1 到 6 先于本节上线，中间那段时间的单 | 三种都有，没有名称，几项人工优惠合成一条 | 同一张报价的正文里 |
+
+本节与步骤 1 到 6 **一起上线**，第二种就不存在。回填来源是报价正文，独立脚本，不进 Flyway：
+
+1. 预查：S9 看有多少，`JSON_VALID(result_snapshot)=0` 的先挑出来不动。
+2. 活动与券已有分摊的，补名称。
+3. 没有券、人工优惠分摊的，按正文补**整单级**的一条：`quote_line_no` 为空（列注释本来就允许），`allocation_no` 用「`QH` + 正文那张报价的主键 + `_` + 第几项」，重跑会撞唯一键，不会重复。`status` 只给券：付清 `COMMITTED`、取消 `CANCELLED`、没付 `APPLIED`；人工优惠为空，与现在新单一致。
+4. 校验：S10 每单的分摊合计等于订单优惠，不等的整单回到「不齐」，仍读正文。
+
+```sql
+-- 第 2 步的写法（没有跑过；单元测试用的内存库没有 JSON_TABLE，要在 MySQL 上验）
+UPDATE ord_price_quote_allocation a
+JOIN ord_store_order o ON o.tenant_no = a.tenant_no AND o.store_order_no = a.store_order_no
+  AND o.quote_no = a.quote_no AND o.deleted = 0
+JOIN ord_price_quote c ON c.tenant_no = o.tenant_no AND c.entity_no = o.entity_no AND c.store_no = o.store_no
+  AND c.source_type = 'COUNTER' AND c.source_no = o.client_order_no AND c.status = 'CONSUMED'
+  AND c.retained_ref = o.store_order_no AND c.deleted = 0
+JOIN JSON_TABLE(c.result_snapshot, '$.discounts[*]' COLUMNS (
+  kind VARCHAR(16) PATH '$.kind', ref_no VARCHAR(64) PATH '$.refNo', name VARCHAR(128) PATH '$.name')) d
+  ON d.kind = a.allocation_kind AND d.ref_no = a.benefit_ref
+SET a.benefit_name = d.name
+WHERE a.deleted = 0 AND a.benefit_name IS NULL AND a.allocation_kind IN ('ACTIVITY', 'COUPON');
+```
+
+回填不了的：没走报价的旧单、离线补传、正文缺了的。详情照旧给空表，端上只显示优惠合计；**不拿活动现在的名字去补**，活动可能已经改名。
+
+**分步**
+
+| 步 | 做什么 | 单独上线 | 回退 | 开关 |
+|---|---|---|---|---|
+| 甲 | 加列迁移 | 能。旧包不认识这一列，照常写。166 由 root 先执行，先库后包 | 列留着，无害 | 不要 |
+| 乙 | 两处写、一处读，读端带回退 | 能，要等甲。库里没有这一列时，建单会报错 | 还原提交；已写的名称没人读，不必清 | 不要 |
+| 丙 | 回填旧单 | 能，要等乙 | 按 `allocation_no` 前缀 `QH` 删掉补的行，名称置空 | 不要 |
+| 丁 | 去掉读正文 | 要等丙做完、S9 与 S10 为 0 | 还原提交 | 不要 |
+
+**验证**：`StoreOrderOneQuoteTest` 钉着的四条优惠明细（活动两条、券、人工优惠）原样通过；加「活动改名后旧单仍显示旧名」「两项人工优惠加取整各是一条、行合计不变」「少一条分摊就回到正文」；回填脚本在 MySQL 上跑两遍，第二遍 0 行。
+
+**推断，没有验证**：现场有没有「两套报价」的旧单、有多少（S2、S9）；行业门店单详情能读出优惠；上面的 SQL。
+
+#### 甲、乙两步（已实现）
+
+2026-12-23 实现，没有上线。丙、丁没做。应收、每行实付、占用都没动，变的只是名称记在哪、从哪读。
+
+**甲**：`V21__quote_allocation_benefit_name.sql`，加可空的 `benefit_name varchar(128)`，不回填。设计 DDL、目标稿、三份测试建表脚本同步加列。
+
+**乙，写**
+
+| 谁 | 写什么 |
+|---|---|
+| `PosSaleQuote#record`（柜台、行业门店单） | 活动名、等级名、券名写 `benefit_name`；人工优惠每项一组分摊，原因写 `reason` |
+| `OnlineSaleQuote#record`（线上，只在 `UNIFIED`） | 活动名、等级名、券名写 `benefit_name`。等级名不再另记在凭据里，以前记在那里的仍读得出 |
+| `PriceQuoteServiceImpl#persist`（行业试算） | 没改：它没有活动、券的分摊，没有名称可写 |
+| 没带报价的旧建单 | 不写名称；人工优惠仍合成一条，不带原因 |
+
+**乙，读**：只有一处，`QuotedDiscounts#of`，门店单与线上单共用。
+
+| 条件 | 读哪 |
+|---|---|
+| 订单指着的那张报价还在，分摊合计等于订单优惠，活动、券、会员价都有名称，人工优惠都有原因 | 分摊表，出资方取 `owner` |
+| 差任何一条 | 整单走原来的读法：门店单读报价正文，线上单问会员营销，不拼半份 |
+
+**与上文不一样的地方**，以代码为准：
+
+- **人工优惠没有原因的也退回正文。** 上文只要求活动与券有名称。只看那两样的话，几项合成一条的旧单合计也对得上，读出来会少一条、丢掉原因。没填原因的新单从数据上与它分不开，一起走正文，结果与以前相同。
+- **所以丁步还差一条**：不去掉正文的话没有影响；要去掉，先得定没填原因的怎么认，与 Q18「原因必不必填」一起看。
+- **名称或原因放不下时不截断**：列留空，退回正文。原因在入口没有限长，列是 255。
+- 会员价（§6.10）是写这份设计之后才有的，名称是等级名，同一条规则。
+- 线上单读分摊时按算的先后排，原来的读法固定是活动、会员价、券，几条同时有时次序可能不同，内容一样。
+
+**没有替用户定的**：Q17，「取整」现在自己一组，种类仍是 `MANUAL`，与报价正文里一直以来的写法相同，要不要改成 `WAIVER` 没有动；Q18，`actor_no`、`reason_code` 没有写，原因仍可不填。
+
+**上线顺序**：先执行 V21，再换包。库里没有这一列时，新包建门店单、开了 `UNIFIED` 的线上单会报错，商家订单详情也读不了。回退还原提交，列留着无害；此间线上单的等级名旧包读不到，线上还没切 `UNIFIED`，没有这种单。
+
+**验证**
+
+| 验什么 | 用例 | 跑了没有 |
+|---|---|---|
+| 正文清空后，新单仍读得出活动、券、人工优惠；等级名；行业门店单 | `StoreOrderOneQuoteTest`，内存库 | 过 |
+| 两项人工优惠各一组，行合计等于报价行；随机 400 单没有负数，每行、每项都对得上 | `StoreOrderOneQuoteTest`、`PosSaleQuoteTest` | 过 |
+| 没有名称、人工合成一条、少一条分摊、两套报价的旧单、没填原因、原因 300 字：都读正文，结果与以前相同 | `StoreOrderOneQuoteTest` | 过 |
+| 每种线上单都有名称、合计对得上；平台与商家各一条；名称不齐时问会员营销 | `OnlineSaleQuoteTest`，内存库 | 过 |
+| V21 在 MySQL 上：空库与存量库建出同一张表 | `TradeSchemaMysqlTest` 加了断言 | **没跑**，只确认能编译 |
+| 同样的单在 MySQL 上 | `StoreOrderMysqlTest`、`PosSaleCanonicalMysqlTest` | **没跑**，只确认能编译 |
+
+原有用例钉住的值一个没改，只跟着改了构造与方法的参数。
+
+### 6.12 第 7 步：计价定义并表与过渡收尾（设计，未实现）
+
+第 7 步做两件事：同一种规则只留一张定义表；前六步为了能逐步换而留下的东西收掉。
+
+**重核：与前文不一致的地方**
+
+| 前文 | 代码 |
+|---|---|
+| §4.6：那几组表「还在主库」 | 只对一半。模板、门店配置、改价限额、运费模板的 Mapper 走主库；费用规则那一组走**门店交易库**（`PricingFeeRuleMapper` 直接取 `TRADE_DATA_SOURCE`），而交易库基线里没有这些表 |
+| §4.6：只有 `PriceQuoteServiceImpl#persist` 的锁不起作用 | 发布也一样。`PricingPublicationPolicy` 开的是交易库的事务，写的是主库的表：「加一版」与「改成指向它」不在同一个事务里。推断，没有跑 |
+| `ful_freight_template` 的类注释：「一期只存不算」 | 已经过时。线上下单就用它算运费：`OrderServiceImpl` 调 `FreightPort#quoteMerged` |
+| [对照表](零售域-旧表新表对照.md)：`ord_checkout_quote`、`ord_channel_quote` 待并入 | 前者代码里已经没有了；后者渠道来单还在写（`IndustryChannelOrderStore`），受 `shop.trade.channel.enabled` 管，默认关 |
+
+**过渡期留下的东西**（共 25 项）
+
+「现在能去」指不等第 5、6 步与 G29，只等有人做。
+
+| # | 是什么 | 现在谁在用 | 去掉的前置 | 风险 |
+|---|---|---|---|---|
+| **表与列** | | | | |
+| 1 | `ord_pricing_template`、`ord_pricing_template_revision` | `PricingPublicationPolicy`、`PricingRuntimeConfigServiceImpl` | 7.4；S11 | 报价头记着旧版本号，要能对上 |
+| 2 | `ord_store_pricing_config`、`ord_store_pricing_revision` | 同上，加美业每次送审 | 7.4；S11 | 不能与 1 分开换：门店配置指着模板的某一版 |
+| 3 | `ord_pricing_fee_rule`、`ord_pricing_fee_revision` | `PricingFeeRuleServiceImpl` | 7.4；S11 | 收不收费用由它定 |
+| 4 | `ord_manual_price_policy` | `PricingManualAdjustmentServiceImpl`、`ManualPriceLimit` | 7.4；S11；第 6 步余下的限额 | 换错就是谁都能改价，或谁都不能 |
+| 5 | `ord_pricing_fee_application`、`ord_pricing_fee_scope` | 行业试算的费用、付款前改费用 | 7.5 | 同一桌累计的费用靠它 |
+| 6 | `ord_manual_price_adjustment` | 行业试算的人工改价 | 7.5 | 审批与结果混在一张表 |
+| 7 | `ord_channel_quote` | 渠道来单 | 7.6；渠道来单收进同一套建单 | 现在默认关，没有流量可比 |
+| 8 | 报价正文里与行、分摊重复的部分 | `CounterQuoteServiceImpl`、`StoreSaleDiscounts` | 上一节做完；7.2 | 试算到建单之间仍要用 |
+| 9 | 报价头没有位置的列（§4.2 列的） | 收款六列与积分：`PriceQuoteServiceImpl`；`remaining_due`：柜台写入也写；`external_receipt_ref`、`confirmation_no` 查不到读写 | 7.6；S14 | 行业试算还在写收款那几列 |
+| 10 | 同一张报价表两套实体与 Mapper（交易域一套，`shop-store-mybatis` 一套） | 后者：`PaymentPortImpl`、`OrderPlacementPortImpl` | **现在能去** | 加一列要改两处 |
+| 11 | `AbsentTables` 里的 `ord_store_pricing_config` | 美业送审：没有表当「没启用」 | 7.4 第一组换完 | 忘了去掉，表真丢了也不会报 |
+| **端口** | | | | |
+| 12 | 线上旧算法：`legacyBenefits`、`discountsOf`、`offersOf`、`giftQtyOf`、`occupyLegacy`，与它们调的 `CampaignPort` 五个方法、`CouponPort#allocate`、`#markUsed` | `OrderServiceImpl`，开关不是 `UNIFIED` 时 | 第 5 步切 `UNIFIED` 并跑稳 | 删了就回不到旧算法 |
+| 13 | 五处直接调 `CouponPort#release`（`OrderServiceImpl` 两处，`AfterSaleResourceReturn`、`AfterSaleServiceImpl`、`RefundObligationServiceImpl`） | 取消、退款 | **现在能去**，改调 `OrderBenefitPort#releaseCoupon` | 实现是同一个方法、同一本账，与开关无关 |
+| 14 | 两处直接调 `CampaignPort#release` | `OrderServiceImpl` 取消、关单。守卫名单里没有它们 | **现在能去**，改调 `#releaseActivities` | 同上，都落到 `ActivityPricingService#release` |
+| 15 | `PosActivityPort` 对外公开 | 只剩会员营销自己 | **现在能去**：收回模块内 | 无 |
+| 16 | 线上旧单详情的 `CampaignPort#appliedOf`、`CouponPort#usedOf` | `OrderServiceImpl#discountLinesOf` | 不去：旧线上单没有报价 | — |
+| 17 | 老活动模型 `CampaignPortImpl` | 没有人，`CampaignPortRouter` 是首选 | 归《活动与营销活动的合并》第④步，不在这里做 | — |
+| **开关** | | | | |
+| 18 | `shop.trade.online-pricing`，连同 `COMPARE` 与差异日志 | `OrderServiceImpl` | 与 12 同一次 | 同 12 |
+| 19 | `shop.retail.counter.client-discount` | `BizStoreOrderController` | 旧建单入口不再收端上算的优惠（建单收口第 3 步） | 旧版 App 还在用 |
+| **兼容分支** | | | | |
+| 20 | 报价正文没有 `itemLines` 的当成没说减在哪几行 | `StoreOrderService.Quoted` 与 `StoreOrderServiceImpl` 比价那一处 | **换包 5 分钟后就能去**（报价有效期） | 无 |
+| 21 | 建单时补一张 `POS_SALE_FACTS` 报价头 | 没带报价的建单入口 | 建单收口第 3 步 | `SALE_ENGINES` 仍要认得它：旧单永远指着它 |
+| 22 | 税设置没有 `algorithm` 的按每行各算 | 其他地区、旧报价 | **永久**：别的地区就走它 | — |
+| 23 | `SHARED_COUPON_V1`；费用计划没有 `cashStepMinor` 表示不限 | 台币以外 | **永久** | — |
+| 24 | 没有行实付的旧单，开票按比例、详情不给行实付 | 历史单 | **永久**。不回填（§7） | — |
+| 25 | 没有报价的建单：旧接口、离线补传、快捷支付、立牌、旧挂单现金、不选优惠的行业单 | 见 [TDD-建单收成一处](TDD-建单收成一处.md) | 建单收口第 3 步；离线补传除外，它补的是已经收过钱的单 | Q10 没有覆盖旧接口：端上传来的价没有「改过价」的标记 |
+
+小结：现在能去的 5 项（10、13、14、15、20，其中 20 要等换包）；永久留的 4 项（16、22、23、24）；归别处的 1 项（17）；其余 15 项各有前置。
+
+**看着像重复、不该并的**
+
+| 看着像 | 为什么不是一回事 |
+|---|---|
+| 税设置（`sys_setting` 的 `pricing.tax.*`）与计价定义 | 税是法规规定、跟着主体登记的市场走；计价定义是商家自己定的。商家不能像发布促销那样发布一个税率 |
+| 活动、券的规则与计价定义 | 活动有名额、预算、人群，归会员营销；计价定义没有「用完了」这回事 |
+| 会员营销的使用记录与报价分摊 | 一个是名额账：占了、用了、还了；一个是金额事实：这一行因为它少收多少。退货时名额可以不还，金额必须按行退 |
+| SKU 的门店价、定价政策与计价定义 | 那是「这件货卖多少」（G17 取价）；这里是「这一单怎么算」。前者是后者的输入 |
+| 改价的申请、审批与报价分摊 | 审批有等待、驳回、过期，归轻量审批；分摊只记批准后真的减了多少。没批的不该在报价里留行 |
+| 积分、储值、现金与报价分摊 | 是付款方式，不改应收（Q11） |
+| 退货时的费用更正与报价分摊 | 报价是下单那一刻的事实，不能事后改；更正记在售后单上 |
+| 挂单与报价 | 挂单是还没决定的车，没有应收；取回来要重新算 |
+| 运费模板与计价定义 | **倾向不并，待定（Q14）**。运费按地区、重量、哪件货用哪个模板算，一张单会用到几个模板；它归履约，算出来的运费才进报价 |
+| 出资来源（`ord_pricing_funding_source`）与报价分摊 | **倾向不并，待定（Q19）**。它占住的是「打算用什么付」，属收款；对照表写的是并入 |
+
+**目标结构**（目标文档，不是迁移）
+
+`ord_pricing_definition` 每行一版。现有列都留，改这些：
+
+| 列或键 | 改成 | 为什么 |
+|---|---|---|
+| `revision_no` | 新增 `varchar(32) NOT NULL` | 报价头的 `store_revision_no`、`template_revision_no` 存的就是它。沿用旧值，历史报价不用改 |
+| `template_no`、`version_no`、`status`、`definition_kind`、`scope_type` | 改为 `NOT NULL` | 缺哪个都说不清是哪一版 |
+| `industry_code`、`entity_no`、`store_no`、`template_code` | 改为 `NOT NULL DEFAULT ''` | 唯一键里有空值就拦不住重复 |
+| `template_code` | 加长到 64，注释改成「范围内的业务码」 | 改价限额按「币种、原因码、改价方式」分，拼起来放这里；费用规则放规则号 |
+| `engine_spec_version`、`rule_catalog_version` | 加长到 64 | 旧表是 64 |
+| `seed_version` | 核过种子版本的实际长度再定 | 旧表是 64 |
+| 唯一键 `(tenant_no, template_no)` | `(tenant_no, template_no, version_no)` | 存得下第二版 |
+| 唯一键 `(tenant_no, industry_code, template_code)` | `(tenant_no, definition_kind, industry_code, entity_no, store_no, template_code, version_no)` | 同一范围只有一个定义：两人同时初始化，都写第 1 版，后一个撞键 |
+| 唯一键 | 新增 `(tenant_no, revision_no)` | 按版本号找得到唯一一行 |
+
+旧表怎么放进来：
+
+| 旧的 | `definition_kind` / 范围 | `template_no` | `content` 里放什么 |
+|---|---|---|---|
+| 模板的各版 | `TEMPLATE` / `INDUSTRY` | 旧 `template_no` | 定义正文 |
+| 门店配置的各版 | `STORE_CONFIG` / `STORE` | 旧 `config_no` | 门店的覆盖项，加编译后的生效结果 |
+| 费用规则的各版 | `FEE_RULE` / `STORE` | 旧 `rule_no` | 规则正文 |
+| 改价限额 | `MANUAL_PRICE` / `STORE` | 旧 `policy_no` | 自批额度、上限、最低实付比例、原因码、改价方式 |
+
+- **草稿就是一行 `DRAFT`**，`version_no` 是下一版；同一定义最多一行。原来的草稿版本号用这一行的乐观锁 `version`。发布是把它改成 `ACTIVE`，同一个事务里把上一版改成 `DISABLED`。
+- **生效的只有一版**：发布时按 `template_no` 锁住这个定义的所有版本。库里再加一道：`status` 是 `ACTIVE` 时才取 `template_no` 的函数唯一索引，MySQL 8 以后支持；内存库不支持，单元测试只验代码那一道。
+- **门店配置要存编译后的结果**，不只存覆盖项：编译规则会随版本改，已发布的不能跟着变。
+- **去掉的**：`definition_hash`、`effective_hash`（内容不可变，用 `revision_no` 指认就够；报价头自己有摘要）；`request_key`、`request_hash`（防重是公共能力）；`draft_…` 各列。
+
+报价三张表：
+
+| 表 | 改什么 |
+|---|---|
+| `ord_price_quote` | 加 `member_no varchar(32)`；`waiver_…` 的注释改成「取整」；去掉 §4.2 列的没有位置的列 |
+| `ord_price_quote_line` | 加 `list_price_amount bigint`：标价单价。`unit_price_…` 是成交单价，两者不同就是改过价 |
+| `ord_price_quote_allocation` | 上一节的 `benefit_name`；加索引 `(tenant_no, fee_scope_no, rule_no)`，同一桌累计费用要按它找；`stage` 统一成列注释的四个值，现在行业试算写的是另外三个 |
+
+新列直接按 `_amount` 命名；现有 `_minor` 列的改名是另一条线，不在这里做。
+
+**分步**
+
+| 步 | 做什么 | 主要改哪 | 迁移 | 前置 | 开关 |
+|---|---|---|---|---|---|
+| 7.1 | 现在能去的：放回都走 `OrderBenefitPort`；`PosActivityPort` 收回会员营销；两套报价实体留一套；旧报价没有 `itemLines` 的分支 | `OrderServiceImpl`、三个售后类、`QuoteMappers`、`StoreOrderService.Quoted` | 无 | 最后一条等换包 | 不要 |
+| 7.2 | 报价一份事实：建单后正文不留行与优惠；会员号、标价成列；「取整」记成 `WAIVER`；`stage` 统一 | `CounterQuoteServiceImpl`、`PosSaleQuote`、`OnlineSaleQuote`、`PriceQuoteServiceImpl` | **有**：加两列、一个索引 | 上一节丁 | 不要 |
+| 7.3 | 删线上旧算法与开关 | `OrderServiceImpl`、`CampaignPort`、`CouponPort`、`OnlinePricing` | 无 | 第 5 步切 `UNIFIED`，跑稳；S13 | 去掉 `online-pricing` |
+| 7.4 | 计价定义并表，分三组：模板与门店配置、费用规则、改价限额 | 新增一个读写定义的类；`PricingPublicationPolicy`、`PricingRuntimeConfigServiceImpl`、`PricingFeeRuleServiceImpl`、`PricingManualAdjustmentServiceImpl` | **有**：改键与列；旧表有数据才搬 | S11；第 6 步余下两块定下来，否则内容结构要改两遍 | 看 S11，见下 |
+| 7.5 | 费用与改价的结果进分摊；改价审批只留在轻量审批 | `PricingFeeRuleMapper`、`PricingManualAdjustmentServiceImpl` | 无（7.2 已加索引） | 7.2、7.4 | 不要 |
+| 7.6 | 报价头去掉没有位置的列；渠道报价并进来 | `PriceQuoteServiceImpl`、`IndustryChannelOrderStore` | **有**：删列 | 建单收口第 7、8 步；Q19；S14 | 不要 |
+| 7.7 | 收尾：不再补 `POS_SALE_FACTS` 头；去掉 `client-discount`；旧表从代码与建库脚本里去掉 | `PosSaleQuote`、`BizStoreOrderController` | 旧表真的在才要删表，另列 | 建单收口第 3 步；7.4、7.5 跑稳 | 去掉 `client-discount` |
+
+7.1 可以马上开工。7.2 与 7.4 互不依赖，先后可换。
+
+**7.2 为什么试算时仍留正文**：§4.1 说正文不放快照，理由是与行、分摊重复。试算时还没有行与分摊，正文就是唯一一份；收银员每改一次车就试算一次，都写成行，绝大多数没人用。所以**没成单的留正文，建单时写行与分摊，同时把正文里的行与优惠清掉**。`economics_hash` 不受影响：柜台只拿存着的值比对，不从正文重算。查看已成单的报价要改成从行与分摊拼。行业试算的正文还装着费用计划，开票与改单在读，这一步不动它；整列要等费用计划有了自己的位置才能删。
+
+**7.4 要不要搬数据、要不要开关**，由 S11 定：
+
+- **正式库没有旧表，或表是空的**：直接换，不搬、不要开关。12-23 的[审查单](审查单-交易库-行业履约与定价五张表-2026-12-23.md)已定 `ord_store_pricing_config` 不建，由本表代替，这种最可能。
+- **有数据**：每组先停发布（只读），搬数据，比对，换读写。开关 `shop.trade.pricing-definition`，`LEGACY` 或 `UNIFIED`，只在这一段用。版本号沿用旧值；比对的是「同一家店、同一辆车，两边读到的生效配置编译出来一样」。不双写：两个库之间没有共同的事务，双写只会多一种不一致。
+
+**7.5 同一桌累计的费用**：现在 `ord_pricing_fee_scope` 有一行当累计数，也当锁。改成按 `fee_scope_no` 汇总分摊后，锁要换成锁住那张桌自己的一行；餐饮那一侧是哪一行没有看，动手前先定。
+
+**验证与回退**
+
+| 步 | 验证 | 回退 |
+|---|---|---|
+| 7.1 | `OrderBenefitPortGuardTest` 的存量例外从 11 项降到 7 项，把 `CampaignPort#release` 也纳进去；取消、整单退、按商品退后，券与名额各还一次 | 还原提交 |
+| 7.2 | 订单详情、报价查看、活动效果改前改后逐字段相同；头等于行合计、行等于分摊合计 | 还原提交。已清掉的正文不恢复，旧包看已成单的报价会缺行，所以清正文放在这一步的最后、单独一个提交 |
+| 7.3 | 守卫例外归零；线上全量场景 | **还原提交才能回旧算法**，所以切 `UNIFIED` 后至少过一个完整的活动周期再删 |
+| 7.4 | 同一组输入，换前换后报价的金额与版本号一致；两人同时发布只成一个；回滚生成新版 | 没有旧数据：还原提交。有旧数据：开关拨回；换过去之后新发布的版本要手工补回旧表 |
+| 7.5 | 同一桌加点三次，费用不重复收；改价没批的不留分摊 | 还原提交；此间的单由分摊反推累计 |
+| 7.6 | 删列前全仓搜不到读写；S14 为 0 或已确认不用 | 列删了回不去，先在代码里停读停写，过一版再删 |
+| 7.7 | 每个建单入口各一张，都有报价 | 还原提交 |
+
+**待定口径**（编号接 §9；用户没有定之前不动手）
+
+| # | 要定什么 | 建议 | 理由 | 卡住 |
+|---|---|---|---|---|
+| Q14 | 运费模板并不并进计价定义 | **待定**。建议不并，留在履约，同在门店交易库 | §4.6 与对照表原定要并。但它按地区与重量算、一单用几个模板，与「这家店这一单怎么算」不是一回事；报价分摊记下用了哪个模板就够 | 7.4 做几组 |
+| Q15 | 旧单的优惠名称回填不回填、回到多早 | **待定**。建议能回的都回，一次做完 | 只回一段，读正文那一半就一直去不掉 | 上一节丙、丁 |
+| Q16 | 没成单的过期报价留多久 | **待定**。建议 7 天后清掉，由任务系统做 | 只有查「当时试算出多少」才用得到；现在一直留着 | 7.2 之后 |
+| Q17 | 「取整」要不要与人工优惠分开记、分开给人看 | **待定**。建议分开记；端上仍显示成一条「取整」 | 店员没有让利，不该算进他的整单优惠 | 7.2 |
+| Q18 | 人工优惠要不要记是谁减的、原因必不必填 | **待定**。建议操作人一定记，原因沿用现在 | 分摊表有 `actor_no`、`reason_code`，柜台没写；店主要查谁让的利 | 7.2；与 Q8 的限额一起看 |
+| Q19 | 出资来源并不并进报价分摊 | **待定**。建议不并，归收款 | 对照表写的是并入；但打算怎么付不改应收，与「收款的事不进报价」相反 | 7.6 |
+
+零售要不要自己的计价模板、费用收哪几条，在 §6.9「柜台按门店配置算费用：要先定的」里，这里不重复。
+
+**推断，没有验证**：旧表在正式库里有没有（S5、S11）；发布与锁落在两个库上，由 Mapper 走哪个数据源推出；`ord_pricing_funding_source` 的完整流程只看了表结构与调用方；餐饮插件自己的 `fnb_fee_…` 两张表没有看，对照表写着也要并进分摊。
+
 ## 7 风险与过渡
 
 | 风险 | 影响 | 怎么办 |
@@ -1003,6 +1450,10 @@ interface OrderBenefitPort {
 | 线上切换后优惠额变化（第 5 步） | 顾客看到的价不同 | 先 `COMPARE` 一段时间，差异按 §2.4 逐条归因 |
 | 台湾门店现有的税设置是「未税」或税率不是 5%（第 6 步） | 换包后算税被拒，报不了价 | 换包前用 S8 找出来，请商家改成含税 5% 再换 |
 | 分摊行变多 | 每单多几行 | 一单的行数乘以优惠项数，量不大；`idx_ord_price_quote_benefit` 已有 |
+| 加名称列的迁移没跑就换包 | 建单写分摊时报「没有这一列」，柜台与行业门店单带优惠的都建不了 | 先库后包；换包前查这一列在不在 |
+| 旧单回填补错（活动名称） | 详情的优惠明细与优惠合计对不上 | 读端先核合计，对不上就仍读正文；补的行带固定前缀，能整批删 |
+| 并表时改价限额没搬过去（第 7 步） | 没有限额的门店一律拒绝改价，行业试算的门店当场改不了 | 按组换；换前比对每家店的限额条数 |
+| 删掉线上旧算法后才发现算错（第 7 步） | 开关已经没有，只能还原提交再发包 | 切 `UNIFIED` 后至少过一个完整的活动周期再删 |
 | 与 G17、G29、G33 改同一批文件 | 冲突 | 第 1 步只改了 `StoreOrderServiceImpl#insert` 里的一行；G17 不碰它，G33 碰的是退款 |
 
 ## 8 要到现场只读核对的
@@ -1101,6 +1552,97 @@ WHERE setting_key = 'pricing.tax.default' OR setting_key LIKE 'pricing.tax.merch
 
 判断：值里的 `priceTaxMode` 与 `rateBp` 两项。台湾门店（主体登记的市场是 `TW`）自己那条，与它没有自己那条时继承的平台默认，都必须是 `INCLUSIVE`，`rateBp` 是 500 或 0。不是的，换包后这家店的行业试算回 `PRICING_OWNER_UNSUPPORTED`，报不了价，换包前要请商家改好。平台默认若是给别的市场用的（比如未税），就给台湾门店各存一条自己的，不要去改平台默认。只有 S5 第二句查到有启用中计价配置的门店才受影响。
 
+**S9 旧单缺优惠名称的有多少**（门店交易库）：决定「活动名称进分摊表」要不要回填、回填多少。加列之前就能跑。
+
+```sql
+SELECT o.status, COUNT(*) AS orders, SUM(c.quote_no IS NULL) AS no_source,
+       SUM(c.quote_no IS NOT NULL AND JSON_VALID(c.result_snapshot) = 0) AS broken_source,
+       MIN(o.created_at) AS first_at, MAX(o.created_at) AS last_at
+FROM ord_store_order o
+JOIN ord_price_quote s ON s.tenant_no = o.tenant_no AND s.quote_no = o.quote_no
+  AND s.engine_spec_version = 'POS_SALE_FACTS' AND s.deleted = 0
+LEFT JOIN ord_price_quote c ON c.tenant_no = o.tenant_no AND c.entity_no = o.entity_no AND c.store_no = o.store_no
+  AND c.source_type = 'COUNTER' AND c.source_no = o.client_order_no AND c.status = 'CONSUMED'
+  AND c.retained_ref = o.store_order_no AND c.deleted = 0
+WHERE o.deleted = 0 AND o.discount_amount > 0
+GROUP BY o.status;
+```
+
+判断：`orders` 减 `no_source` 与 `broken_source` 是能回填的；都是 0 就不用回填，「回到正文」那一半可以直接不写。回填之后另跑一次 `SELECT COUNT(*) FROM ord_price_quote_allocation WHERE allocation_kind IN ('ACTIVITY','COUPON') AND benefit_name IS NULL AND deleted = 0`，剩下的应当只是没有来源的单。
+
+**S10 分摊合计与订单优惠对不上的单**（门店交易库）：回填前看缺口，回填后当校验。
+
+```sql
+SELECT q.engine_spec_version, COUNT(*) AS orders, SUM(o.discount_amount <> COALESCE(a.off, 0)) AS differs
+FROM ord_store_order o
+JOIN ord_price_quote q ON q.tenant_no = o.tenant_no AND q.quote_no = o.quote_no AND q.deleted = 0
+LEFT JOIN (
+  SELECT tenant_no, quote_no, SUM(amount_minor) AS off FROM ord_price_quote_allocation
+  WHERE deleted = 0 AND allocation_kind IN ('ACTIVITY', 'COUPON', 'MANUAL', 'WAIVER')
+  GROUP BY tenant_no, quote_no) a ON a.tenant_no = q.tenant_no AND a.quote_no = q.quote_no
+WHERE o.admission_kind = 'STORE_SALE' AND o.discount_amount > 0 AND o.deleted = 0
+GROUP BY q.engine_spec_version;
+```
+
+判断：回填前 `POS_SALE_FACTS` 有差是预期的（缺券与人工优惠）；回填后应为 0。`COUNTER_QUOTE_V1` 任何时候都应为 0，不是就先查写入。
+
+**S11 计价定义并表要不要搬数据**：先用 S5 第一句在主库**与**门店交易库各查一次表在不在（费用规则那一组走的是交易库），表在的再数。
+
+```sql
+-- 表在哪个库就在哪个库跑；一句一张表，没有的跳过
+SELECT 'template' AS t, COUNT(*) AS n FROM ord_pricing_template_revision;
+SELECT 'store_config' AS t, COUNT(*) AS n FROM ord_store_pricing_revision;
+SELECT 'fee_rule' AS t, COUNT(*) AS n FROM ord_pricing_fee_revision;
+SELECT 'manual_policy' AS t, COUNT(*) AS n FROM ord_manual_price_policy;
+
+-- 门店交易库：目标表应当是空的，才能直接改键与列；迁移跑到哪一版
+SELECT definition_kind, status, COUNT(*) AS n FROM ord_pricing_definition GROUP BY definition_kind, status;
+SELECT version, description, success FROM ord_flyway_history ORDER BY installed_rank DESC LIMIT 5;
+
+-- 门店交易库：有没有报价记着旧版本号
+SELECT source_type, COUNT(*) AS n, COUNT(DISTINCT store_revision_no) AS store_revisions
+FROM ord_price_quote WHERE store_revision_no IS NOT NULL AND deleted = 0 GROUP BY source_type;
+```
+
+判断：旧表不在或全是 0，就直接换，不搬、不要开关。有数据但最后一句是 0，只搬生效的那一版与草稿。最后一句不是 0，被报价引用的版本都要搬，版本号沿用旧值。`ord_pricing_definition` 不是空的，先查是谁写的，代码里没有写它的地方。
+
+**S12 有优惠却没有报价的门店销售单**（门店交易库）：看没有报价的建单入口还有谁在用。
+
+```sql
+SELECT caller, status, COUNT(*) AS n, SUM(discount_amount > 0) AS with_discount, MAX(created_at) AS last_at
+FROM ord_store_order
+WHERE admission_kind = 'STORE_SALE' AND quote_no IS NULL AND deleted = 0
+GROUP BY caller, status;
+```
+
+判断：`last_at` 还在往前走，说明那条入口在用，7.7 不能做。`with_discount` 的单，详情只能显示优惠合计。
+
+**S13 还没完结的旧算法线上单**（门店交易库）：7.3 删旧算法之前跑。
+
+```sql
+SELECT status, COUNT(*) AS n, MIN(created_at) AS first_at, MAX(created_at) AS last_at
+FROM ord_store_order
+WHERE pay_group_no IS NOT NULL AND quote_no IS NULL AND admission_kind = 'LEGACY_FUNDED' AND deleted = 0
+GROUP BY status;
+```
+
+判断：`WAIT_PAY` 应为 0，且 `last_at` 早于切 `UNIFIED` 的时间。不是，就还有实例在按旧算法建单。已付、已完成的不影响：放回走的是同一本账。
+
+**S14 报价头没有位置的列有没有数**（门店交易库）：7.6 删列之前跑。
+
+```sql
+SELECT engine_spec_version, COUNT(*) AS n,
+       SUM(cash_due_minor <> 0 OR cash_tender_minor <> 0 OR cash_change_minor <> 0) AS cash,
+       SUM(stored_planned_minor <> 0 OR other_planned_minor <> 0) AS planned,
+       SUM(remaining_due_minor <> receivable_minor) AS remaining_differs,
+       SUM(merchant_receivable_minor <> 0 OR customer_payable_minor <> 0) AS channel,
+       SUM(points_discount_minor <> 0) AS points,
+       SUM(external_receipt_ref IS NOT NULL OR confirmation_no IS NOT NULL) AS refs
+FROM ord_price_quote WHERE deleted = 0 GROUP BY engine_spec_version;
+```
+
+判断：某一项全是 0，删列不丢事实；不是 0，先确认收款单或渠道单上有同一个数，再删。
+
 ## 9 口径（用户 2026-12-23 都已定，共十三项）
 
 | # | 要定什么 | 建议 | 理由 | 卡住 |
@@ -1113,13 +1655,13 @@ WHERE setting_key = 'pricing.tax.default' OR setting_key LIKE 'pricing.tax.merch
 | Q6 | 服务费按折前还是折后算 | **已定（2026-12-23）：按折前算** | 餐饮现在就是这样算的，见 §3.5 | 不再卡 |
 | Q7 | 柜台的费用与税怎么算 | **已定（2026-12-23）：按台湾规定，见 §3.5** | 收不收服务费由商家配，没配就没有；收了就含税、计税、开进发票。标价含税，应收不变，只是多记一个税额 | 不再卡 |
 | Q8 | 柜台的整单人工优惠要不要限额与审批 | **已定（2026-12-23）：要，用餐饮那一套（T3.19）** | 现在有改价权限就能减到 0 元 | 不再卡 |
-| Q9 | 会员价与等级折扣放哪一步 | **已定（2026-12-23）：第 2 步，与特价二选一取减得多的** | 会员价是「这件货对他卖多少」，与特价是同一类；叠加会超出商家预期 | 不再卡 |
+| Q9 | 会员价与等级折扣放哪一步 | **已定（2026-12-23）：第 2 步，与特价二选一取减得多的** | 会员价是「这件货对他卖多少」，与特价是同一类；叠加会超出商家预期 | 已实现。数据来自权益等级，与满减撞上时整单取便宜的，餐饮先不给（§6.10 的 M1 到 M3，都已定） |
 | Q10 | 店员改过价的行还参不参加单品优惠 | **已定（2026-12-23）：不参加；整单活动与券照算**；已实现（§6.7） | 改价就是店员定的成交价，不在它上面再让利 | 不再卡 |
 | Q11 | 积分算优惠还是付款 | **已定（2026-12-23）：付款，排在应收之后** | 积分归支付库；线上现在就是先定应收、再抵扣。积分抵扣开票时扣不扣销售额，没查到适用店家的规定，要另问会计师 | 不再卡 |
 | Q12 | 平台活动、平台券柜台收不收 | **已定（2026-12-23）：先不收** | 收了要有平台补给商家的结算，柜台没有这条 | 不再卡 |
 | Q13 | 开票时折扣按什么归到课税别（§6.6） | **已定（2026-12-23）：按各行实付归**，没有行实付的旧单仍按比例；已实现 | 原来按金额比例摊（2026-11-24 用户定的，说的是整单优惠）。特价、买赠只减某一行，按比例摊会让应税合计与税额偏离实际成交：应税 1,000 特价 800 加免税 1,000，税该是 38，开成 43 | 不再卡 |
 
-口径不再卡任何一步，各步只看 §6 的前置。点数抵扣开票时扣不扣销售额，要在第 6 步动发票明细之前问清会计师。
+口径不再卡 §6 的七步，各步只看前置。点数抵扣开票时扣不扣销售额，要在第 6 步动发票明细之前问清会计师。
 
 ## 10 哪些核对过、哪些是推断
 

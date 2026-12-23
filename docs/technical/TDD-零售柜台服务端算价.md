@@ -161,7 +161,7 @@ G1、G2 是绕不过去的：不动支付服务，试算端口就带不了券。
 | `currency`、`clientOrderNo`、`memberNo` | 原样返回 |
 | `storeOrderNo` | 已建单时是那张门店订单的号，否则为空 |
 | `lines[]` | 每行：`lineNo`、`kind`、`skuNo`、`name`、`quantity`、`listPriceMinor`（门店现价，手输金额行为空）、`unitPriceMinor`（成交单价）、`amountMinor`（行金额）、`discountMinor`（分到这行的优惠）、`payableMinor`（这行应收）、`taxType`、`storeItemNo` |
-| `discounts[]` | 每项优惠一条：`kind`（`ACTIVITY` / `COUPON` / `MANUAL`）、`refNo`（活动号或券号，人工优惠为空）、`name`、`amountMinor` |
+| `discounts[]` | 每项优惠一条：`kind`（`ACTIVITY` / `MEMBER_PRICE` / `COUPON` / `MANUAL`；会员价见 [TDD-试算与报价统一](TDD-试算与报价统一.md) §6.10）、`refNo`（活动号、等级编码或券号，人工优惠为空）、`name`、`amountMinor` |
 | `unavailable[]` | 只在 `AUTO` 时有：能用但这一单没用上的活动（`kind=ACTIVITY`、`refNo`、`reason=EXCLUSIVE`，即与已生效的活动不同用）。店员点名的活动（`EXPLICIT`）或券用不上时整笔报错（40035 / 40002），不出一张没有它的报价 |
 | `totals` | `goodsMinor`、`discountMinor`、`receivableMinor` |
 

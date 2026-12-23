@@ -16,7 +16,9 @@ import ai.neargo.shop.common.ErrorCode;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -79,6 +81,19 @@ public final class AppointmentPersistence {
                 .map(BtyAppointmentItem::getAppointmentItemNo).collect(Collectors.toSet());
         return rows.stream().filter(task -> task.getAppointmentItemNo() == null
                 || owned.contains(task.getAppointmentItemNo())).toList();
+    }
+
+    /** 这些预约里标了顾客指定的项目：预约项目号 → 技师。没指定的不在里面。 */
+    Map<String, String> requestedPersonnel(String entity, Collection<String> appointmentNos) {
+        if (appointmentNos.isEmpty()) { return Map.of(); }
+        return read(() -> items.selectList(Wrappers.<BtyAppointmentItem>lambdaQuery()
+                        .eq(BtyAppointmentItem::getTenantNo, BeautyTenant.NO)
+                        .eq(BtyAppointmentItem::getEntityNo, entity)
+                        .in(BtyAppointmentItem::getAppointmentNo, appointmentNos)
+                        .isNotNull(BtyAppointmentItem::getRequestedPersonnelNo)
+                        .eq(BtyAppointmentItem::getDeleted, 0)))
+                .stream().collect(Collectors.toMap(BtyAppointmentItem::getAppointmentItemNo,
+                        BtyAppointmentItem::getRequestedPersonnelNo));
     }
 
     public BtyAppointment root(String number) {

@@ -1,121 +1,174 @@
 # TDD-美业核心流程补齐-第三批
 
 状态：已实现（未部署）
-关联：[美业-任务清单](美业-任务清单.md) §1.0 的 5.34（后端）、5.33（Pocket）；上一批 [TDD-美业核心流程补齐-第二批](TDD-美业核心流程补齐-第二批.md)；[TDD-美业店里标明顾客指定](TDD-美业店里标明顾客指定.md)、[TDD-美业售后与按量退](TDD-美业售后与按量退.md)、[TDD-美业通知提醒与单据打印](TDD-美业通知提醒与单据打印.md)
-代码基线：ai-shop `2d9a983517`
+关联：[美业-任务清单](美业-任务清单.md) §1.0 的 5.34；上一批 [TDD-美业核心流程补齐-第二批](TDD-美业核心流程补齐-第二批.md)；[TDD-美业店里标明顾客指定](TDD-美业店里标明顾客指定.md)；[TDD-美业售后与按量退](TDD-美业售后与按量退.md)
+代码基线：ai-shop `1ade335c42`
 创建：2026-12-23 · 最后更新：2026-12-23
 
-App 做 D 批时查出后端还缺四处：刷卡退款直达不了、可约时段不能按项指定技师、「顾客指定」只能整单标一位、分不出哪张任务单是哪一项。这一批补上。只改美业插件；不改库表、权限码、词条，不加端点，不动零售代码。
+App 接完第二批后，有四处要等后端：售后页接着做刷卡退款、按项指定技师查时段、「顾客指定」按项记、技师印自己的任务单。只改后端；App 怎么接见 §3。
 
 ## §0 对账一 · 需求 → 设计
 
 | AC | 要求 | 落点 |
 |---|---|---|
-| AC1 | 从售后能准确找到它那一次退款里要到终端退的那一笔，后来又有别的退款也不会认错 | 售后返回加 `refundNo` |
-| AC2 | 查可约时段时每一项可以各指定一位技师；列出来的时段，那几位都有空 | `items[].requestedPersonnelNo` |
-| AC3 | 要几位技师一起做的项目，指定的那位做其中一个位置，其余照常排 | `AppointmentMatching#allocatePlan` |
-| AC4 | 「顾客指定」可以按项标，写到各自的预约项目上；没标的项目不算指定 | 同一个字段，`AppointmentCoordinator#arrange` |
-| AC5 | 店里改约不改原来的指定；改约请求里带了就拒绝，不静静忽略 | `PreviewAppointmentChangeReq` |
-| AC6 | 拿任务号就能查、打、补打那一项的任务单 | `BeautyPrintSourceFactsPortImpl` 认任务号 |
-| AC7 | 旧版 App 照常能用；旧请求的重放摘要不变 | 新字段都可空，为空时不写进 JSON |
+| AC1 | 售后的刷卡退款明细带退款申请号和状态，App 接着做那一笔 | `ServiceAftersaleVO.RefundLeg` |
+| AC2 | 几笔收款分开退、部分已退、结果不明时，各笔分得清 | 同上，按 `payOrderNo` 对上；见 §2「终端退款」 |
+| AC3 | 零售还没给申请号时，售后照常能看，新字段为空 | `ServiceAftersaleServiceImpl#legs` |
+| AC4 | 查可约时段能按项指定技师，与试算同一套匹配 | `AvailabilityQuery.requestedAssignments` |
+| AC5 | 改约时按项查，不算自己占的时段；不带时与以前一样 | 同上 |
+| AC6 | 「顾客指定」按项标：预约、改约、现场开单 | `AppointmentItemReq.requestedPersonnelNo` |
+| AC7 | 店里改约时没说的沿用原来的，说了的按这次，也能取消指定 | `AppointmentCoordinator#arrange` |
+| AC8 | 预约清单、详情、服务单按项返回顾客指定 | `AppointmentSummaryVO.Item`、`WorkOrderTaskVO` |
+| AC9 | 业绩的「指定几项」按项算 | 开工时写的 `ind_assignment.designated`，原来就按项 |
+| AC10 | 整单字段含义不变，旧 App 照常能用，旧请求的重放摘要不变 | 只加可空字段，空时不进 JSON |
+| AC11 | 小票清单里的任务单带任务号，能只印一项 | `TicketVO.serviceTaskNo` |
+| AC12 | 技师看得到、印得了自己的任务单，别人的不行 | `service-task-ticket/list`、`print`、`reprint` |
 
 ## §1 现状与影响面
 
-- 售后详情的 `refundLegs` 只有种类、金额和结果。终端退款要带「终端退款申请号」才会接着做已建好的那一笔，不带就另起一笔。App 现在只能让人去门店订单页，那里只显示最近一次退款。
-- `availability/list` 只认整单一位技师。App 先问不指定的，再自己对照排程删，会漏掉「指定的人有空、但后端替不指定的人排了别人」的时段。
-- 「顾客指定」落在每个预约项目上（`bty_appointment_item.requested_personnel_no`），请求却只能给整单一位。
-- `print/ticket/list` 按工单号回几张任务单，行里没有任务号，分不出哪张是哪一项。
+- 售后退款走零售统一退款，刷卡那一笔零售会自动建好终端退款申请，但行业端口没带出申请号。App 只能让店员去订单页找。
+- 可约时段只能给一个技师，对所有项目生效；试算已经能按项指派。两项由两个人做时，查出来的时段不准。
+- 「顾客指定」请求里整单只有一个，库里（`bty_appointment_item.requested_personnel_no`）、开工比对和报表都已经是一项一个。所以**不加列**。
+- 任务单一项一张，但清单里没有任务号，分不出哪张是哪一项。技师角色只有「做自己的任务」，没有打印中心的权限，一张也印不了。
 
-不受影响：餐饮、零售、权限码、库表、词条、网关。顾客端用的是同一种项目请求，因此也能按项指定；H5 这次不接。
+影响面：美业插件；打印中心的小票清单加一个可空字段。零售、餐饮的代码与行为不变。
 
 ## §2 方案与计划
 
 ### 契约变更
 
+库表、权限码、角色、配置、错误码和明细码都不动，没有要执行的脚本。
+
+加字段（空时都不出现在 JSON 里）：
+
 | 接口 | 字段 | 说明 |
 |---|---|---|
-| `service-aftersale/*` 的返回 | `refundNo` | 这次退款的统一退款号；还没退过、或看不到金额的人为空（不带这个键）|
-| `availability/list` 请求 | `items[].requestedPersonnelNo` | 可空，1～32 字，否则 10400。只列这位技师做得了这一项的时段 |
-| `appointment/preview`、`walk-in/create` 请求 | `items[].requestedPersonnelNo` | 可空。这一项顾客指定的技师，记到这一项上 |
-| `appointment/change/preview`（店里改约） | `items[].requestedPersonnelNo` | 不收，带了回 10400：店里改约沿用原来的指定 |
-| `GET /biz/print/ticket/list`、`POST …/print`、`…/reprint` | `sourceNo` 可以是任务号 | 只有那一项的任务单（场景 `SERVICE_START`）。给工单号的照旧 |
+| 售后各接口返回的 `refundLegs[]` | `payOrderNo` | 退的是哪一笔收款 |
+| 同上 | `refundAttemptNo`、`attemptStatus` | 刷卡那一笔的退款申请号与状态；不是刷卡、或零售还没给为空 |
+| `availability/list` 请求 | `requestedAssignments` | 与 `appointment/preview` 的同名字段一样 |
+| 各处的 `items[]`（预约、改约、现场开单、查时段） | `requestedPersonnelNo` | 这一项顾客指定的技师 |
+| `appointment/change/preview` 请求 | `designationStated` | `true` 时顾客指定全按这次说的，没标的就是没指定；不给或 `false` 时没标的沿用原来的 |
+| 预约摘要的 `items[]` | `requestedStaff` | `{personnelNo, name}`，这一项顾客指定的人 |
+| 服务单的 `tasks[]` | `requestedPersonnelNo` | 同上，只有编号 |
+| `GET /biz/print/ticket/list` 等返回的小票 | `serviceTaskNo` | 任务单是哪一项的；别的单据没有 |
 
-规则：
+新接口（`/biz/x/beauty/` 下，网关已整段放行；都要「做自己的任务」且帐号已关联技师）：
 
-- 项目上的 `requestedPersonnelNo` 优先；没给的项目照旧看整单的 `requestedPersonnelNo`。
-- 「由谁做」仍由 `requestedAssignments`、`assignments` 说。那一项已经说了由谁做，就按说的排，指定只记下来。
-- 一个项目约了几份（`qty` 大于 1），每一份都是这位技师。
+| 接口 | 参数 | 说明 |
+|---|---|---|
+| `GET service-task-ticket/list` | `workOrderNo` | 这张服务单里自己那几项的任务单，形状同打印中心的小票 |
+| `POST service-task-ticket/print` | `workOrderNo`、`taskNo` | 印这一项 |
+| `POST service-task-ticket/reprint` | `workOrderNo`、`taskNo`、`reason`；请求头 `Idempotency-Key` | 补印这一项 |
 
-### 各件的做法
+不是自己的那一项、已撤掉的、不存在的，都回 404。打印自己的拒绝（没开这种单、没有打印机、上一张还在印）与打印中心同一种错误形状。
 
-1. **刷卡退款直达**。售后行本来就存着统一退款号。App 拿它问零售现成的 `store-orders/refunds/get {storeOrderNo, refundNo}`，回来的就是那一次的各笔，刷卡那笔的 `refundNo` 就是终端退款申请号。这样不用改零售端口，也认得准。读那个接口要有退款权限，能到终端退款的人本来就要有。零售端口要不要直接带出来，见 §4。
-2. **按项指定**。试排时先照常列出每个位置能用的人，再把指定的那位钉在他能做的一个位置上；他能做几个位置时，钉在可选人数最少的那个，免得把只有他会的位置让出去。一个都做不了就是没空。
-3. **按项标明顾客指定**。安排快照加 `requestedByItem`（预约项目号 → 技师），新约和顾客自己改约按它写到各项；为空时不写进快照，旧快照读得出来。现场开单的受理内容里本来就有项目清单，断了恢复也写得对。
-4. **任务单**。打印中心拿单号问每个来源；美业的来源除了工单号，也认任务号，只回那一项的任务单。已撤的项目、别家门店的，查不到。
+### 终端退款
+
+一次售后退款会按原来的收款分成几笔，每笔一条 `refundLegs`。`outcome` 是钱的结果，`attemptStatus` 是刷卡申请走到哪一步：
+
+| `attemptStatus` | `outcome` | 含义 | App 做什么 |
+|---|---|---|---|
+| 没有 | `TERMINAL_REQUIRED` | 申请还没建成，或零售还没给申请号 | 重新查一次；还是没有就去订单页 |
+| `PREPARING`、`UNKNOWN` | `TERMINAL_REQUIRED` | 申请送出去了，结果不明 | 用申请号查，查到 `PREPARED` 再刷；不另建 |
+| `PREPARED` | `TERMINAL_REQUIRED` | 等刷卡 | 接着刷这一笔 |
+| `PROCESSING` | `PROCESSING` | 刷了，结果没回来 | 只查，不再刷 |
+| `SUCCEEDED` | `SUCCEEDED` | 退成了 | 无 |
+| `FAILED`、`EXPIRED` | `FAILED` | 没退成 | 走售后的「重试」，会换新的申请号 |
+
+- **几条明细**：刷卡两笔就有两个申请号，逐笔做。现金那条是 `CASH_TO_RETURN`，没有申请号。
+- **部分已退**：整张售后是「退款中」或「没退成」，各条看自己的 `outcome`。重试只退剩下的，明细换成新那一次的，之前退成的只算在 `refundedMinor` 里。
+- **结果不明**：钱的结果以零售为准，申请状态查不到时只是两个新字段为空，明细照给。
+
+零售端口不带申请号，本批只加接口，不改零售代码：
+
+```java
+// backend/shop-base …/spi/trade/IndustryTerminalRefundPort
+List<Attempt> attempts(String entityNo, String storeNo, String storeOrderNo, String refundNo);
+record Attempt(String payOrderNo, String refundAttemptNo, String status) { }
+```
+
+**要零售补的**：实现这个端口。申请号就是 `StoreOrderRefundService.Leg.refundNo`（刷卡那几笔），状态是 `StoreTerminalRefundService.RefundView.status`；只读本地，不去问通道。没有实现时美业的两个新字段为空。
+
+### 按项指派查时段
+
+`requestedAssignments` 与试算同名字段共用校验（最多 30 条、不重复、每条都要对得上一个需求）和排法。`itemIndex` 是请求 `items` 的下标。顾客端的公开查询不收这个字段。
+
+### 顾客指定按项
+
+- 一项的指定 = 这一项的 `requestedPersonnelNo`，没有就用整单的 `requestedPersonnelNo`。
+- 含义与整单的一样：没说由谁做时按他排；同时在 `assignments` 里说了别人做，以指派为准，指定照记。
+- 同一项目约两份、各指定一个人：拆成两行，每行 `qty` 为 1。
+- 店里改约：这一项标了按标的；没标的，`designationStated` 为 `true` 时是没指定，否则沿用原来的。沿用只是记录，不影响这次排谁。
+- 现场开单受理后换机器恢复，按受理时的项目，指定跟着项目走。
+- 顾客自己约、自己改也收这个字段，规则相同，只排得到对外可约的技师。
+
+生效的指定以 `bty_appointment_item.requested_personnel_no` 为准，读接口都从这里取；换技师不改它。
+
+### 任务单
+
+- 打印中心的小票从单据内容里取任务号，不认美业。
+- 技师的三个接口先按「本人任务」挑出那几张，再交给打印中心印。打印记录里的操作人是技师本人。
+- 不给技师角色加打印中心的权限：那些权限管的是全店单据，会连服务单、别人的任务单一起放开。
+- 有打印权限又看得到全店订单的人（店长、前台）照旧看全部。
+- 打印中心没开、或美业单独部署时，回「依赖暂时不可用」。
+- `PrintEndpoint` 注解从 `print-web` 挪到 `print-api`（包名改为 `ai.neargo.shop.print.api`），美业的接口标上它就用同一种错误形状。
 
 ### 计划
 
-1. DTO：`AppointmentItemReq`、`PreviewAppointmentChangeReq`、`ServiceAftersaleVO`。
-2. `AppointmentMatching`、`AppointmentCoordinator` 与带快照的两处。
-3. `ServiceAftersaleServiceImpl`、`BeautyPrintSourceFactsPortImpl`。
-4. 测试，跑直接相关的。
+| 步 | 内容 | 提交 |
+|---|---|---|
+| 1 | TDD；终端退款：端口、售后明细、单测与连库用例 | 1 |
+| 2 | 按项指派查时段 | 2 |
+| 3 | 顾客指定按项：请求、排法、落库、读接口、业绩用例 | 3 |
+| 4 | 任务单：小票任务号、技师的三个接口 | 4 |
+| 5 | 受影响的单测与连库类、文档校验、回填 §5 §6 | 5 |
 
 ### 模块设计
 
-| 动作 | 路径（美业插件内省略前缀） | 说明 |
-|---|---|---|
-| 修改 | `dto/AppointmentItemReq`、`dto/PreviewAppointmentChangeReq`、`dto/ServiceAftersaleVO` | 契约 |
-| 修改 | `service/impl/AppointmentMatching`、`AppointmentCoordinator` | 按项指定与落库 |
-| 修改 | `service/impl/WorkOrderItemServiceImpl`、`TaskReassignment` | 加项、换人时快照照带 |
-| 修改 | `service/impl/ServiceAftersaleServiceImpl` | 带出退款号 |
-| 修改 | `port/BeautyPrintSourceFactsPortImpl` | 认任务号 |
+`AppointmentMatching.Search`、`AppointmentCoordinator`、`ServiceAftersaleServiceImpl` 就地改。新增一个 `ServiceTaskTicketServiceImpl`（核本人任务、转交打印中心），与美业单据来源一起在打印开关下装配。没有新的抽象层。
 
 ## §3 App 要怎么接
 
-先升后端再发 App。**Pocket 已按下表接好**（5.33，12-23，未合并、未发版），见 Pocket 仓库 `docs/NearShop-Pocket美业核心流程修正-2026-12-23.md` §9。
+**先判断后端新不新**：请求里多带字段，旧后端对 `items[]` 会回 400（10400），对其他位置会忽略。所以按下面做，不用版本号。
 
-| 件 | App 做什么 | 旧后端怎么退回 |
+| 场景 | 怎么接 | 旧后端 |
 |---|---|---|
-| 刷卡退款 | 有一笔 `TERMINAL_REQUIRED` 且有 `refundNo`：先读 `store-orders/refunds/get`，带 `refundNo`，拿到刷卡那笔的退款号，再开终端退款页。找不到那一笔就去订单页，**不要不带号开终端** | 没有 `refundNo`：照旧去门店订单页 |
-| 可约时段 | 逐项选时，把技师放在各自项目的 `requestedPersonnelNo` 里查，不用再对照排程 | 回 10400：照旧问不指定的，再自己对照排程 |
-| 顾客指定 | 逐项选时每项各有开关；打开的才在 `appointment/preview` 的那一项带 `requestedPersonnelNo`。由谁做仍走 `requestedAssignments` | 可约时段那一步回过 10400 就是旧后端：不显示逐项的开关，也不带 |
-| 任务单 | 用任务号当 `sourceNo` 查和打；技师在自己的任务里印自己那一张 | 回空清单：不显示单项的「列印」，照旧整单一起印 |
+| 售后页刷卡退款 | `refundLegs` 里 `kind=CARD` 且有 `refundAttemptNo` 的，用它接着做：先 `POST /biz/store-order/terminal-refund/get`（`storeOrderNo` 取售后上的），按上面的表走。做完重新查售后 | 没有申请号：照现在的，去订单页 |
+| 查可约时段 | 给每项选了技师时传 `requestedAssignments`，与试算传同一份；改约同时带 `appointmentNo` | 忽略这个字段。看返回的 `assignments` 里的人对不对，不对就不信这些时段，按选中的时间试算 |
+| 标顾客指定 | 各项指定的是同一个人：照旧用整单字段。各项不同：标在各项的 `requestedPersonnelNo` 上，整单的留空 | 回 400：提示店里后端还没更新，请先不标或整单标同一位 |
+| 改约时改指定 | 页面让店员改过指定的，传 `designationStated=true`，并把每项现在的指定都带上；没动过的不传 | 忽略 `designationStated`，沿用原来的 |
+| 显示指定 | 预约用 `items[].requestedStaff`，服务单用 `tasks[].requestedPersonnelNo` | 没有就不显示 |
+| 前台印一项的任务单 | `ticket/list?scene=SERVICE_START`，按 `serviceTaskNo` 挑出那张，用它的 `factNo` 印 | 没有任务号：只能整单都印 |
+| 技师印自己的 | `service-task-ticket/list` 看印过没有；`jobs` 为空用 `print`，否则用 `reprint`。补印每次按下生成一个请求键，重试用同一个 | 404：隐藏按钮 |
 
-## §4 给零售的端口建议（没做，要零售定）
-
-如果希望售后详情直接带终端退款申请号、少一次查询，零售要在 `spi.trade.IndustryOrderRefundPort.Leg` 末尾加一个字段：
-
-```java
-/** @param refundNo 这一笔的退款号，与 StoreOrderRefundService.Leg#refundNo 同义：终端是退款尝试号；还没拿到为空 */
-record Leg(String kind, String paymentMethod, String payOrderNo, long amountMinor, String outcome,
-           String failCode, String refundNo) { }
-```
-
-- 实现只有一处：`IndustryOrderRefundPortImpl#view` 多传 `l.refundNo()`。内部接口 `/internal/trade/order-refunds/*` 跟着多一个键，旧的一方读不到就是空。
-- 构造它的还有餐饮的 `PaidReturnRefundTest` 与美业的 `ServiceAftersaleIT`，要一起改。
-- 零售加了以后，美业在 `ServiceAftersaleVO.RefundLeg` 加 `refundNo` 照抄出去，App 就不用多查一次。
-
-现在的做法已经满足要求，这一项只是省一次请求，不急。
+技师印单的报错与前台印单同一种形状，提示可以共用。
 
 ## §5 对账三 · 实现 → 验证
 
 | AC | 测试 |
 |---|---|
-| AC1 | `ServiceAftersaleIT#handlerApprovesWithAnotherAmountAndMoneyGoesBack`、`ServiceAftersaleRulesTest#amountsAreShownToThoseWhoMaySeeThemAndToTheApplicant` |
-| AC2 | `AvailabilityQueryIT#eachItemMayNameItsOwnTechnician`、`AppointmentMatchingSearchTest#everyItemMayNameItsOwnPerson`、`BeautyBookingIngressTest#publicAvailabilityRemainsAnonymous` |
-| AC3 | `AppointmentMatchingSearchTest#personOfOneItemTakesOnlyOnePlace`、`#arrangementWinsOverThePersonOfTheItem` |
-| AC4 | `AppointmentBusinessIT#storeRecordsWhomTheCustomerAskedForPerItem`、`WalkInRecoveryIT#walkInRecordsWhomTheCustomerAskedForEvenAfterRecovery` |
-| AC5 | `AppointmentBusinessIT#storeRecordsWhomTheCustomerAskedForPerItem`；沿用原来的：`#storeChangeKeepsTheCustomersChoice` |
-| AC6 | `BeautyPrintSourceFactsPortImplTest#taskNumberFindsOnlyItsOwnTicket` |
-| AC7 | `ServiceAftersaleRulesTest#ordinaryAppointmentRequestsKeepTheirReplayHash`，及原有的 `AppointmentBusinessIT`、`WalkInRecoveryIT`、`WorkOrderItemIT`、`ServiceTaskHandoverIT`、`RedoAppointmentIT` |
+| AC1、AC2 | `ServiceAftersaleRulesTest#cardRefundsCarryTheAttemptOfTheirOwnPayment` |
+| AC1、AC3 | `ServiceAftersaleIT#cardRefundCanBeContinuedFromTheAftersale`（零售端口是替身） |
+| AC4 | `AppointmentMatchingSearchTest#searchHonoursTheSameAssignmentsAsThePreview`、`AvailabilityQueryIT#assignmentsMustFitTheItems` |
+| AC4、AC5 | `AvailabilityQueryIT#perItemAssignmentsListWhatThePreviewAccepts`，原有各条不变 |
+| AC6 | `AppointmentMatchingSearchTest#eachItemFollowsItsOwnRequestedPerson`、`WalkInRecoveryIT#walkInKeepsThePersonAskedForOnEachItem` |
+| AC6、AC7、AC8 | `AppointmentBusinessIT#eachItemKeepsItsOwnRequestedPerson` |
+| AC8（服务单） | `WalkInRecoveryIT#walkInKeepsThePersonAskedForOnEachItem` |
+| AC9 | `ServiceTaskWorkflowIT#onlyTheItemAskedForCountsAsDesignated`、`SchedulingReportIT` |
+| AC10 | `ServiceAftersaleRulesTest#ordinaryAppointmentRequestsKeepTheirReplayHash`；整单字段的原有用例全过 |
+| AC11 | `PrintTicketServiceTest#ticketsSayWhichServiceTaskTheyAreFor` |
+| AC12 | `ServiceTaskTicketIT#technicianSeesAndPrintsOnlyOwnTicket`、`BeautyNoIdPathTest#own_task_tickets_are_listed_printed_and_reprinted` |
 
-2026-12-23 在本机 MySQL 9.7 跑了直接相关的 15 个测试类：`beauty-core` 168 条、`beauty-web` 81 条，全部通过。
+跑过的：美业 `beauty-core` 单测 158、受影响的 16 个连库类 274；`beauty-web` 104、`beauty-channel` 25（跳过 1）、`beauty-server` 52；打印中心 4 个类 13；`BeautyCatalogBeanNamesTest` 2。`ArchitectureTest` 带插件参数有 4 条红，都是原来就有的。全量由主会话跑。
+
+**没验证的**：没有在真实打印中心上印过任务单，技师的接口只用替身验证到「交给打印中心」为止；零售没实现端口，真实的申请号没走过。
 
 ## §6 偏差与没做的
 
-- 任务清单写的是「退款明细带终端退款申请号」，这里给的是那一次退款的统一退款号，App 多查一次拿到申请号。原因：带到明细上要改零售端口，见 §4。
-- 任务清单写的是「打印清单带任务号」，这里改成拿任务号去查。打印清单是各业态共用的，不为美业加一栏；工单的那份清单仍分不出哪张是哪一项。
-- 「拿任务号打印」只测到美业这一侧的来源，没有连着打印中心从接口走一遍。
-- 技师能不能自己印，还要看他有没有「读打印」「提交打印」权限；这次没有动任何角色的权限。
-- 顾客 H5 没有接按项指定。
-- 没有部署，没有连正式库。
+- 小票清单没有按人过滤。技师角色本来就进不了打印中心的接口；自定义角色给了打印权限又给了看订单，就是让他看全店的，再过滤会让兼收银的人印不了服务单。
+- 店里改约的试算结果里，沿用下来的顾客指定不显示，改完再读预约就有。
+- 顾客自己约、自己改也能按项指定，是同一个请求形状带来的，H5 没有改。
+
+## §7 要用户定的
+
+没有挡住上线的。零售何时实现 `IndustryTerminalRefundPort` 由主会话安排；建议与下一拨零售改动一起，在那之前 App 照旧去订单页退。

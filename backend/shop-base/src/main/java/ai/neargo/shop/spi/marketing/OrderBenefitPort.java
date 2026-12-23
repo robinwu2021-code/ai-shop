@@ -15,9 +15,13 @@ public interface OrderBenefitPort {
 
     /** 按算的先后排列 */
     enum Kind {
-        ITEM_ACTIVITY, ORDER_ACTIVITY, COUPON;
+        ITEM_ACTIVITY,
+        /** 会员价：按权益等级对标价打折（§6.10）。每行与单品活动只取一项；没有名额，不占用 */
+        MEMBER_PRICE,
+        ORDER_ACTIVITY, COUPON;
 
-        public boolean activity() {
+        /** 在券之前减在行上的。报价的头与行只有活动、券、人工三列，会员价与活动记在同一列 */
+        public boolean beforeCoupon() {
             return this != COUPON;
         }
     }
@@ -63,7 +67,7 @@ public interface OrderBenefitPort {
     /**
      * 用上的一项
      *
-     * @param benefitNo 活动号、券号
+     * @param benefitNo 活动号、券号；会员价是等级编码，{@code name} 是等级名，{@code versionNo} 是等级规则的版本
      * @param versionNo 按哪一版规则算的。券为空：规则在发券时已经定在那一张上，券号就说明了是哪一版
      * @param lineMinor 每行减多少，与 {@link Cart#lines} 一一对应，合计等于 {@code amountMinor}
      */
@@ -75,25 +79,37 @@ public interface OrderBenefitPort {
      *
      * @param lines 单品活动试算时减在哪几行（从 0 数）：同一行够得上几个单品活动时只给一个，占用要按当时分到的行重算。
      *              空 = 没有记（整单活动、券、没走报价的旧建单），按够得上的行算
+     * @param memberPrice 会员价；其余为空
      */
-    record Pick(boolean coupon, String benefitNo, long amountMinor, List<Integer> lines) {
+    record Pick(boolean coupon, String benefitNo, long amountMinor, List<Integer> lines, MemberPrice memberPrice) {
         public static Pick activity(String activityNo, long amountMinor) {
             return activity(activityNo, amountMinor, null);
         }
 
         public static Pick activity(String activityNo, long amountMinor, List<Integer> lines) {
-            return new Pick(false, activityNo, amountMinor, lines);
+            return new Pick(false, activityNo, amountMinor, lines, null);
         }
 
         public static Pick coupon(String couponNo, long amountMinor) {
-            return new Pick(true, couponNo, amountMinor, null);
+            return new Pick(true, couponNo, amountMinor, null, null);
+        }
+
+        public static Pick memberPrice(MemberPrice price) {
+            return new Pick(false, price.gradeCode(), price.amountMinor(), null, price);
+        }
+    }
+
+    /** 试算给的会员价。建单照这份记，不重算：报价之后等级变了，仍按报价卖 */
+    record MemberPrice(String gradeCode, String versionNo, List<Long> lineMinor) {
+        public long amountMinor() {
+            return lineMinor.stream().mapToLong(Long::longValue).sum();
         }
     }
 
     /**
      * 占住的一项
      *
-     * @param useNo      使用记录号；券就是券号
+     * @param useNo      使用记录号；券就是券号；会员价不占用，为空
      * @param basisMinor 每行按多少摊的
      * @param lineMinor  每行减多少，合计等于占的金额
      */
@@ -101,7 +117,7 @@ public interface OrderBenefitPort {
                     List<Long> lineMinor) {}
 
     /**
-     * 能减多少。只读：不加锁、不占名额、不占券。
+     * 能减多少。只读：不加锁、不占名额、不占券。会员带、不带会员价各算一遍，取应收低的（§6.10）。
      *
      * @return 按算的先后排列
      * @throws ai.neargo.shop.common.BizException 点名的活动或券用不上；带了券却没有顾客。
@@ -114,7 +130,7 @@ public interface OrderBenefitPort {
      * 活动按现在的规则重算一遍，与 {@code amountMinor} 差一分就拒绝，{@code data} 同 {@link #evaluate}。
      *
      * @param picks 次序不限，至多一张券
-     * @return 按执行的先后：单品活动、整单活动、券
+     * @return 按执行的先后：单品活动、会员价、整单活动、券
      */
     List<Occupied> occupy(String storeOrderNo, Cart cart, List<Pick> picks);
 

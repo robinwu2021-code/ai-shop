@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -60,6 +61,8 @@ class CashStepGuardTest {
 
     /** 写死的进位：对 100 取余、除以 100，或按币种挑 100 */
     private static final Pattern HUNDRED = Pattern.compile("[%/]\\s*100L?\\b|floor(Mod|Div)\\([^;]*\\b100L?\\)|\\?\\s*100L?\\s*:");
+    private static final Pattern FIXED_SCALE =
+            Pattern.compile("CashStepPolicy\\.(?:step|onStep)\\([^;]*?,\\s*(?:\\d+|[A-Z][A-Z_]*)\\s*\\)");
     private static final Pattern CURRENCY = Pattern.compile("\"(TWD|CNY|JPY|USD)\"");
 
     @Test
@@ -99,6 +102,22 @@ class CashStepGuardTest {
             }
         }
         assertThat(found).as("按币种取整请用 CashSteps（见类注释）").isEmpty();
+    }
+
+    /** 小数位取市场配置：给 {@code CashStepPolicy} 传写死的位数，等于自己又定了一份步长 */
+    @Test
+    void nobodyHardcodesTheScale() throws IOException {
+        var found = new TreeMap<String, Integer>();
+        for (String module : List.of("shop-base", "shop-core", "shop-gateway", "shop-app")) {
+            try (Stream<Path> files = Files.walk(BACKEND.resolve(module + "/src/main/java"))) {
+                for (Path file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
+                    int hits = (int) FIXED_SCALE.matcher(code(file)).results().count();
+                    if (hits > 0) found.put(BACKEND.relativize(file).toString().replace('\\', '/'), hits);
+                }
+            }
+        }
+        // 台湾发票的元是税务口径，只用在台币上，不随市场配置变
+        assertThat(found).as("按币种取步长请用 CashSteps").isEqualTo(Map.of(PRICING_KERNEL + "TwInvoiceTax.java", 1));
     }
 
     /** 去掉注释：注释里提到币种不算 */

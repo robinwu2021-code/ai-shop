@@ -50,7 +50,7 @@ class OrderBenefitPortTest {
 
     private final PosActivityPort activities = mock(PosActivityPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
-    private final OrderBenefitPort port = new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan());
+    private final OrderBenefitPort port = new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan(), mock(ai.neargo.shop.spi.member.MemberQueryPort.class));
     private final List<String> trace = new ArrayList<>();
 
     @BeforeEach
@@ -160,7 +160,7 @@ class OrderBenefitPortTest {
         assertCode(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE,
                 () -> port.evaluate(member(), new Choice(ActivityMode.EXPLICIT, List.of("A1", "A2"), null)));
         var none = mock(PosActivityPort.class);
-        assertThat(new OrderBenefitPortImpl(none, coupons, CashStepsFixture.taiwan()).evaluate(member(),
+        assertThat(new OrderBenefitPortImpl(none, coupons, CashStepsFixture.taiwan(), mock(ai.neargo.shop.spi.member.MemberQueryPort.class)).evaluate(member(),
                 new Choice(ActivityMode.NONE, List.of("A1"), null)).applied()).isEmpty();
         verifyNoInteractions(none);
     }
@@ -255,7 +255,7 @@ class OrderBenefitPortTest {
                 assertThat(quoted.stream().mapToLong(q -> q.lineMinor().get(at)).sum())
                         .isLessThanOrEqualTo(lines.get(i).amountMinor());
             }
-            var used = port.occupy("SO-" + n, cart, quoted.stream().map(q -> q.kind().activity()
+            var used = port.occupy("SO-" + n, cart, quoted.stream().map(q -> q.kind().beforeCoupon()
                     ? Pick.activity(q.benefitNo(), q.amountMinor()) : Pick.coupon(q.benefitNo(), q.amountMinor())).toList());
             assertThat(used).extracting(Occupied::kind).containsExactlyElementsOf(quoted.stream().map(Applied::kind).toList());
             assertThat(used).extracting(Occupied::lineMinor)

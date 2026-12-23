@@ -93,6 +93,7 @@ public final class BusinessCloseContracts {
             String sourceHash,
             @JsonInclude(JsonInclude.Include.NON_NULL)
                     List<OrderReceivable> originalOrderReceivables,
+            /** 各批零售原单的应收，只减没付款就退的菜；不扣赠菜、折扣、抹零，不能拿来和实收比 */
             @JsonInclude(JsonInclude.Include.NON_NULL) Long effectiveReceivableMinor,
             @JsonInclude(JsonInclude.Include.NON_NULL) Long receivableAdjustmentMinor,
             Money money,

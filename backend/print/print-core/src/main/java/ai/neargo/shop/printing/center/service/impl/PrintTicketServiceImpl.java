@@ -278,9 +278,11 @@ public class PrintTicketServiceImpl implements PrintTicketService {
 
     private TicketVO view(PrintScope scope, PrintFactRef ref) {
         var fact = sources.require(ref.sourceType()).snapshot(ref);
+        String serviceTaskNo = json.tree(fact.immutablePayload()).path("fields").path("serviceTaskNo").asString(null);
         var request = request(scope, ref);
         if (request == null)
-            return new TicketVO(ref.scene(), ref.sourceType(), ref.factNo(), fact.occurredAt(), null, null, null, List.of());
+            return new TicketVO(ref.scene(), ref.sourceType(), ref.factNo(), fact.occurredAt(), null, null, null,
+                    List.of(), serviceTaskNo);
         var rows =
                 jobs.selectList(
                         PrintSupport.<PrnJob>scoped(scope)
@@ -303,7 +305,8 @@ public class PrintTicketServiceImpl implements PrintTicketService {
                 request.getRequestNo(),
                 request.getStatus(),
                 request.getBlockCode(),
-                rows.stream().map(j -> job(j, byBatch.get(j.getBatchNo()))).toList());
+                rows.stream().map(j -> job(j, byBatch.get(j.getBatchNo()))).toList(),
+                serviceTaskNo);
     }
 
     private static TicketJobVO job(PrnJob j, PrnBatch batch) {

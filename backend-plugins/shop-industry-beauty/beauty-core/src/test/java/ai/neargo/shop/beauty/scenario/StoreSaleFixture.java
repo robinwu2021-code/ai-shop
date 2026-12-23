@@ -50,6 +50,7 @@ import org.apache.ibatis.session.ResultHandler;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -65,6 +66,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** 工单送审到零售门店订单的场景：零售是受控的假端口，按 {@code clientOrderNo} 只建一张、再送回原单，与真实门店订单同一幂等语义。 */
 abstract class StoreSaleFixture extends SourceFixture {
@@ -89,6 +92,10 @@ abstract class StoreSaleFixture extends SourceFixture {
     /** 零售试算、按试算建单与记履约；默认没启用，走门店现价。 */
     PricedRetail pricedRetail;
     boolean loseResponse;
+    /** 零售每次收到建单请求先跑它（停在路上、换答复）。 */
+    volatile Consumer<IndustryStoreOrderPort.CreateCommand> onCreate = command -> {};
+    /** 零售写不进库的内容：每次都报错，不是业务拒绝。 */
+    volatile Predicate<IndustryStoreOrderPort.CreateCommand> unbuildable = command -> false;
     /** 零售拒绝取消（收款尝试进行中，R10）。 */
     boolean refuseCancel;
     /** 零售付款链接：同一 requestKey 回同一条。 */
@@ -214,7 +221,15 @@ abstract class StoreSaleFixture extends SourceFixture {
             public View create(CreateCommand command) {
                 outside();
                 creates.add(command);
+                onCreate.accept(command);
                 if (rejectWith != null) throw rejectWith;
+                // 与真零售一样先按单号找，找到就送回原单，不看这次的内容
+                if (!retail.containsKey(command.clientOrderNo())) {
+                    // 真表 ord_item.source_batch_no 是 varchar(32)，超长建不了单
+                    if (command.lines().stream().anyMatch(line -> line.sourceBatchNo() != null
+                            && line.sourceBatchNo().length() > 32) || unbuildable.test(command))
+                        throw new DataIntegrityViolationException("controlled: Data too long");
+                }
                 long total = command.lines().stream().mapToLong(Line::amountMinor).sum();
                 var view = retail.computeIfAbsent(command.clientOrderNo(), client -> new View(
                         "SO" + numbers.incrementAndGet(), client, View.AWAITING_PAYMENT, command.currency(), total, 0));

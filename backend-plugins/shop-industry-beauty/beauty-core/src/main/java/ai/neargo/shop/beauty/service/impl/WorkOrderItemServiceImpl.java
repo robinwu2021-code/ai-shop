@@ -158,7 +158,7 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         var merged = new AppointmentMatching.Snapshot(join(before.items(), match.snapshot().items()),
                 join(before.assignments(), match.snapshot().assignments()),
                 Math.addExact(before.priceMinor(), match.snapshot().priceMinor()), before.cancelRule(),
-                before.requestedPersonnelNo(), before.requestedByItem());
+                before.requestedPersonnelNo());
         db.advance(root, current, BtyAppointmentArrangement.ADD_ITEM, access.actor(), merged,
                 mergePlans(current.getFrozenPlan(), match.plan()), latest(root.getEndAt(), utc(match.endAt())),
                 keyHash, requestHash);

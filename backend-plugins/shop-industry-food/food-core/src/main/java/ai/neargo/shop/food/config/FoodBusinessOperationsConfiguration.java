@@ -1,5 +1,25 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenEventMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.KitchenTaskMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
+import ai.neargo.shop.food.service.CheckGiftService;
+import ai.neargo.shop.food.service.CheckRegroupService;
+import ai.neargo.shop.food.service.DiningSessionService;
+import ai.neargo.shop.food.service.ProductionConsumptionService;
+import ai.neargo.shop.food.service.impl.CheckGiftServiceImpl;
+import ai.neargo.shop.food.service.impl.CheckRegroupServiceImpl;
+import ai.neargo.shop.food.service.support.CheckSettlementState;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.GiftCosts;
+import ai.neargo.shop.food.service.support.LinePortions;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
@@ -95,6 +115,36 @@ public class FoodBusinessOperationsConfiguration {
             ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
         return new CheckCollaborationServiceImpl(mapper, industry, guard, ReleasingIdempotency.wrap(idem), json, manager);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(CheckGiftService.class)
+    CheckGiftService checkGiftService(DiningPostpayCheckout checkout, LinePortions portions, LineGiftMapper gifts,
+            OperationReceiptMapper receipts, FoodBusinessOperationsMapper mapper, CheckBusinessGuardService guard,
+            CheckMapper checks, @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
+            ObjectProvider<ManagerGrantPort> grants, ObjectProvider<GoodsCatalogQueryPort> goods,
+            OrderLineMapper lines, KitchenTaskMapper tasks, KitchenEventMapper events,
+            ObjectProvider<ProductionConsumptionService> consumption, ObjectMapper json,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new CheckGiftServiceImpl(checkout, portions, gifts, receipts, mapper, guard,
+                new CheckSettlementState(checks).withEvents(publisher.getIfAvailable(), manager),
+                grants::getIfUnique, goods::getIfAvailable,
+                new GiftCosts(lines, tasks, events, consumption::getIfAvailable), json, Clock.systemUTC(), manager);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(CheckRegroupService.class)
+    CheckRegroupService checkRegroupService(DiningPostpayCheckout checkout, LinePortions portions, CheckMapper checks,
+            OrderLineMapper lines, OperationReceiptMapper receipts, FoodBusinessOperationsMapper mapper,
+            FoodIndustryOperationsMapper industry, CheckBusinessGuardService guard,
+            @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
+            ObjectProvider<DiningSessionService> sessions, ObjectProvider<CheckCartService> carts,
+            ObjectProvider<TableOccupancyOperations> tables, ObjectMapper json,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new CheckRegroupServiceImpl(checkout, portions, checks, lines, receipts, mapper, industry, guard,
+                new CheckSettlementState(checks).withEvents(publisher.getIfAvailable(), manager),
+                new CheckRegroupServiceImpl.Parties(sessions::getIfAvailable, carts::getIfAvailable,
+                        tables::getIfAvailable), json, Clock.systemUTC(), manager);
     }
 
     @Bean

@@ -420,10 +420,12 @@ public class AfterSaleServiceImpl implements AfterSaleService {
          * → 渠道不支持部分退则拒。上限是剩余可退额，不再是实付（第二张售后只能退剩下的）。
          */
         var originalItems = refundQuery.lockItems(sub);
+        boolean refundOnly = beforePreparation || OrdAfterSale.REFUND_ONLY.equals(cmd.type());
+        boolean linesOpen = refundOnly && storeRefunds != null && storeRefunds.refundsLines(sub, originalItems);
         RefundPlan plan = requestPlanner.planOriginal(sub, originalItems,
                 cmd.items() == null ? null : cmd.items().stream()
                         .map(i -> new RefundLine(i.itemId(), i.qty(), 0L)).toList(),
-                cmd.refundMinor(), cmd.ruleReason(), System.currentTimeMillis());
+                cmd.refundMinor(), cmd.ruleReason(), System.currentTimeMillis(), linesOpen);
         if (timesCards != null) {
             timesCards.requireRefundable(subOrderNo, plan.lines().stream()
                     .collect(Collectors.toMap(l -> String.valueOf(l.itemId()), RefundLine::qty, Integer::sum)));
@@ -431,7 +433,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         long refund = plan.totalMinor();
         if (refund != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0)) {
             boolean frozenCoupon = BasicRefundPolicy.hasOriginalCoupon(sub, originalItems);
-            if (pointsIntegrated(sub) || !frozenCoupon && (source == null
+            if (pointsIntegrated(sub) || !linesOpen && !frozenCoupon && (source == null
                     || couponPort != null && couponPort.usedTitleOf(sub.getPayGroupNo()) != null))
                 throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
             var latest = latestOf(subOrderNo);
@@ -1019,8 +1021,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             }
             transit(as, event, actor, operatorNo, label, context.build());
         }
-        prepareOrdinaryAfterDecision(as, operatorNo);
-
+        // 时间线上商家的操作人记商家号，不是员工；现金由谁退要另取登录的人。买家、系统触发的没有店员在场
+        prepareOrdinaryAfterDecision(as, operatorNo,
+                actor == Actor.MERCHANT ? SecurityUtils.currentUserNoOrNull() : null);
     }
 
     private ai.neargo.shop.trade.order.printing.BusinessPrintFactService printReceiptFacts;
@@ -1485,14 +1488,14 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                         .goodsReturned(as.getReturnReceivedAt() != null)
                         .inTransit(as.getExpressNo() != null && !as.getExpressNo().isBlank()).build());
         if (OrdAfterSale.REFUNDING.equals(as.getStatus())) {
-            prepareOrdinaryAfterDecision(as, operatorNo);
+            prepareOrdinaryAfterDecision(as, operatorNo, null);
         }
         return opsDetailOf(as);
     }
 
-    private void prepareOrdinaryAfterDecision(OrdAfterSale as,String operatorNo) {
+    private void prepareOrdinaryAfterDecision(OrdAfterSale as, String operatorNo, String cashierNo) {
         if (storeRefunds != null && !pointsIntegrated(subOrderOf(as.getStoreOrderNo()))
-                && storeRefunds.accept(as, operatorNo)) {
+                && storeRefunds.accept(as, operatorNo, cashierNo)) {
             return;
         }
         var actor=new OrderActor(as.getEntityNo(),null,operatorNo);

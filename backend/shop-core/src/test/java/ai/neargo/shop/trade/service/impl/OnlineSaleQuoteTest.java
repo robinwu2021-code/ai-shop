@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.policy.OnlinePricing;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +91,26 @@ class OnlineSaleQuoteTest {
                 "{owner=MERCHANT, amount_minor=600, basis_minor=5980, benefit_ref=PLATFORM}");
     }
 
+    /** 会员价单独记一种；订单详情从分摊里取得回名称与金额，付清时它没有状态要改 */
+    @Test
+    void theMemberPriceIsReadBackFromTheAllocations() {
+        var c = new OnlineCheckout("CNY");
+        c.gold("E1", 9000);
+        var quotes = quoted(c, OnlineSale.SINGLE_STORE);
+        var sub = c.subs.getFirst();
+        assertThat(quotes.memberPrice(sub)).isEqualTo(new OrderVO.DiscountLine("MEMBER_PRICE", "金卡", 1053, "MERCHANT"));
+        assertThat(sub.getDiscountAmount()).isEqualTo(1053);
+        quotes.paid(sub);
+        assertThat(statuses(sub.getStoreOrderNo())).containsOnlyNulls();
+        assertThat(tables.sql.queryForObject("SELECT activity_discount_minor FROM ord_price_quote", Long.class)).isEqualTo(1053);
+    }
+
+    @Test
+    void ordersWithoutAMemberPriceSayNothing() {
+        var c = new OnlineCheckout("CNY");
+        assertThat(quoted(c, OnlineSale.CUT).memberPrice(c.subs.getFirst())).isNull();
+    }
+
     /** 付清核销、取消作废，定了就不再变；别的单不动 */
     @Test
     void allocationsAreDecidedOnce() {
@@ -102,6 +123,48 @@ class OnlineSaleQuoteTest {
         assertThat(statuses(c.subs.get(1).getStoreOrderNo())).containsOnly("APPLIED");
         quotes.cancelled(c.subs.get(1));
         assertThat(statuses(c.subs.get(1).getStoreOrderNo())).containsOnly("CANCELLED");
+    }
+
+    // ------------------------------------------------------------------ 名称进分摊表（TDD-试算与报价统一 §6.11）
+
+    /** 每种线上单：活动、券、等级都有名称，合计就是订单优惠；没有优惠的是空表 */
+    @ParameterizedTest
+    @EnumSource
+    void everyDiscountIsNamedInTheAllocations(OnlineSale sale) {
+        var c = new OnlineCheckout("TWD");
+        var quotes = quoted(c, sale);
+        for (var sub : c.subs) {
+            var lines = quotes.discountLines(sub);
+            assertThat(lines).allMatch(l -> l.name() != null && l.amountMinor() > 0);
+            assertThat(lines.stream().mapToLong(OrderVO.DiscountLine::amountMinor).sum()).isEqualTo(sub.getDiscountAmount());
+        }
+    }
+
+    /** 平台与商家各出一部分的活动给两条，各写各的出资方 */
+    @Test
+    void theFunderComesFromTheAllocation() {
+        var c = new OnlineCheckout("CNY");
+        var quotes = quoted(c, OnlineSale.PLATFORM_ACTIVITY);
+        assertThat(quotes.discountLines(c.subs.getFirst())).extracting(l -> l.amountMinor() + "|" + l.funder())
+                .containsExactly("399|PLATFORM", "600|MERCHANT");
+    }
+
+    /** 订单详情先读分摊；名称不齐就照旧问会员营销，以前记在凭据里的等级名仍读得出 */
+    @Test
+    void theOrderDetailFallsBackWhenNamesAreMissing() {
+        var c = new OnlineCheckout("CNY");
+        c.gold("E1", 9000);
+        var quotes = quoted(c, OnlineSale.SINGLE_STORE);
+        ReflectionTestUtils.setField(c.orders, "saleQuotes", quotes);
+        var sub = c.subs.getFirst();
+        var gold = new OrderVO.DiscountLine("MEMBER_PRICE", "金卡", 1053, "MERCHANT");
+        assertThat(quotes.discountLines(sub)).containsExactly(gold);
+        assertThat(c.orders.discountLinesOf(sub)).containsExactly(gold);
+
+        tables.sql.update("UPDATE ord_price_quote_allocation SET benefit_name=NULL,"
+                + "evidence_snapshot='{\"ruleVersion\":\"LR-1\",\"name\":\"金卡\"}'");
+        assertThat(quotes.discountLines(sub)).isEmpty();
+        assertThat(c.orders.discountLinesOf(sub)).containsExactly(gold);
     }
 
     private List<String> statuses(String subNo) {

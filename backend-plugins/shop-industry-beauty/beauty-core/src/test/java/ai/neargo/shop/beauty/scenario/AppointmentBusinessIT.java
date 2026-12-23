@@ -40,6 +40,7 @@ import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -71,8 +72,8 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
     private boolean failSettle;
     private long quotePrice = 1000;
     private Long goodsRevision = 7L;
-    private final OffsetDateTime start = OffsetDateTime.now(ZoneOffset.UTC).plusDays(1)
-            .truncatedTo(ChronoUnit.DAYS).plusHours(10);
+    private final OffsetDateTime start = OffsetDateTime.now(ZoneId.of("Asia/Taipei")).plusDays(1)
+            .truncatedTo(ChronoUnit.DAYS).plusHours(18).withOffsetSameInstant(ZoneOffset.UTC);
 
     @BeforeEach
     void database() throws Exception {
@@ -487,24 +488,6 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
         });
     }
 
-    /** 按项标明的只记到那一项；没标的不算。改约请求不收这一栏。 */
-    @Test
-    void storeRecordsWhomTheCustomerAskedForPerItem() {
-        business().run(context -> {
-            var service = context.getBean(AppointmentService.class);
-            login(LoginUser.merchant("M1", "first"));
-            var items = List.of(new AppointmentItemReq("SKU", 1), new AppointmentItemReq("SKU", 1, "P2"));
-            var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null, items,
-                    List.of(new AppointmentAssignmentReq(0, "REQ", null, "P1")), start));
-            assertThat(preview.assignments()).extracting(a -> a.personnelNo()).containsExactly("P1", "P2");
-            var root = service.createAppointment("E", "S", "M1",
-                    new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), "PER-ITEM");
-            assertThat(requestedPersonnel(root.appointmentNo())).containsExactly(null, "P2");
-            assertThatThrownBy(() -> new PreviewAppointmentChangeReq(root.revision(), items, start, List.of()))
-                    .isInstanceOf(BizException.class);
-        });
-    }
-
     @Test
     void storeChangeKeepsWhatTheStoreRecorded() {
         business().run(context -> {
@@ -518,6 +501,41 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     new ChangeAppointmentReq(preview.previewNo(), root.revision(), "swap", null), "SWAP");
             assertThat(requestedPersonnel(root.appointmentNo())).containsExactly("P2");
         });
+    }
+
+    /** 第三批 AC6、AC7、AC8：两项各指定各的；改约没说的沿用、说了的按这次，说明全按这次时没标的就取消；清单按项返回。 */
+    @Test
+    void eachItemKeepsItsOwnRequestedPerson() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
+                    List.of(new AppointmentItemReq("SKU", 1, "P2"), new AppointmentItemReq("SKU", 1, "P1"),
+                            new AppointmentItemReq("SKU", 1)), List.of(), start));
+            assertThat(preview.assignments()).extracting(each -> each.personnelNo()).startsWith("P2", "P1");
+            String no = service.createAppointment("E", "S", "M1",
+                    new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), "ITEMS").appointmentNo();
+            assertThat(requestedPersonnel(no)).containsExactly("P2", "P1", null);
+            assertThat(service.getAppointment("E", "S", "M1", no).appointment().items())
+                    .extracting(item -> item.requestedStaff() == null ? null : item.requestedStaff().personnelNo())
+                    .containsExactly("P2", "P1", null);
+
+            var plain = new AppointmentItemReq("SKU", 1);
+            var third = new AppointmentItemReq("SKU", 1, "P2");
+            restate(service, no, List.of(plain, plain, third), null, "KEEP");
+            assertThat(requestedPersonnel(no)).containsExactly("P2", "P1", "P2");
+            restate(service, no, List.of(plain, plain, third), true, "STATED");
+            assertThat(requestedPersonnel(no)).containsExactly(null, null, "P2");
+        });
+    }
+
+    private void restate(AppointmentService service, String no, List<AppointmentItemReq> items, Boolean stated,
+            String key) {
+        long revision = sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class, no);
+        var preview = service.previewAppointmentChange("E", "S", "M1", no,
+                new PreviewAppointmentChangeReq(revision, items, start, List.of(), stated));
+        service.changeAppointment("E", "S", "M1", no,
+                new ChangeAppointmentReq(preview.previewNo(), revision, "change", null), key);
     }
 
     private record StoreBooking(AppointmentPreviewVO preview, AppointmentVO root) { }

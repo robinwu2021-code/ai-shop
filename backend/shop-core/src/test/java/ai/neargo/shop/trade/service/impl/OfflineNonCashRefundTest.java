@@ -122,7 +122,7 @@ class OfflineNonCashRefundTest {
     void anAfterSaleSkipsWhatHasToBeHandedBack(String method) {
         received(offline("R2", method, 500), collected("R1", "PO1", 300));
 
-        service.planAfterSale(order, new AfterSaleRefund("SRX1", "AS1", 300, "U1"));
+        service.planAfterSale(order, new AfterSaleRefund("SRX1", "AS1", 300, "M1", "U1"));
 
         verify(plans).insertLeg(eq("SRX1"), eq("SO1"), eq("COLLECT"), eq("R1"), any(), eq(300L), eq("PO1"), any(),
                 any(), anyLong());
