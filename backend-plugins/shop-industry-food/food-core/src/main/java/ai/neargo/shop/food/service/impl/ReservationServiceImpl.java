@@ -324,7 +324,7 @@ public class ReservationServiceImpl implements ReservationService {
                             var assigned = tableNos(row);
                             if (!supplied.keySet().equals(Set.copyOf(assigned))) bad();
                             var at = now();
-                            if (at.isBefore(row.getStartAt()) || !at.isBefore(row.getEndAt())) conflict();
+                            if (at.isBefore(row.getStartAt().minus(EARLIEST_ARRIVAL)) || !at.isBefore(row.getEndAt())) conflict();
                             locks.lock(entity, store, assigned, supplied, true);
                             // The original appointment interval remains the admission boundary for this
                             // bounded handoff.
@@ -498,6 +498,8 @@ public class ReservationServiceImpl implements ReservationService {
         return handled;
     }
 
+    /** 客人最多早到多久还能标到店（2026-12-23 用户确认）；桌子能不能坐由开台那一步按现在到订位结束查。 */
+    private static final Duration EARLIEST_ARRIVAL = Duration.ofHours(1);
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ReservationServiceImpl.class);
 
     /** 帐单不存在返回 false；其它失败（结果不明）原样抛出，本轮跳过。 */
