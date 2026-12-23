@@ -200,6 +200,21 @@ class AppointmentMatchingSearchTest {
                 .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
     }
 
+    /** 第三批 AC6：按项指定的优先于整单的；另说了由谁做的以安排为准，指定照记。 */
+    @Test
+    void eachItemFollowsItsOwnRequestedPerson() {
+        var matching = fixture(List.of(staff("R1", "P1"), staff("R2", "P2")),
+                List.of(rule("A", "STAFF", 1, 60)), List.of(120, 120));
+        var mixed = List.of(new AppointmentItemReq("SKU", 1, "P2"), new AppointmentItemReq("SKU", 1));
+        var result = matching.match(scope, false, mixed, List.of(), "P1", at).snapshot();
+        assertThat(result.assignments()).extracting(a -> a.personnelNo()).containsExactly("P2", "P1");
+        assertThat(result.items()).extracting(i -> i.requestedPersonnelNo()).containsExactly("P2", null);
+        var instead = matching.match(scope, false, mixed,
+                List.of(new AppointmentAssignmentReq(0, "A", null, "P1")), null, at).snapshot();
+        assertThat(instead.assignments().getFirst().personnelNo()).isEqualTo("P1");
+        assertThat(instead.items().getFirst().requestedPersonnelNo()).isEqualTo("P2");
+    }
+
     private AppointmentMatching asymmetric() {
         // The actual DTO validates this supported single-step, same-item 15/60-minute definition.
         new PublishServiceDefinitionVersionReq("SKU", 0L, new PublishServiceDefinitionVersionReq.Duration(60, 0, 0),

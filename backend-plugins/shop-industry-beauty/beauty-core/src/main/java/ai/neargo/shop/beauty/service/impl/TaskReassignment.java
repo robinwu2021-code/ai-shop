@@ -191,7 +191,7 @@ public final class TaskReassignment {
     private static AppointmentPlanItemVO shifted(AppointmentPlanItemVO i, ItemReplacement next) {
         return new AppointmentPlanItemVO(i.appointmentItemNo(), i.skuNo(), i.goodsNo(), i.definitionVersionNo(),
                 i.qty(), i.priceMinor(), i.durationMin(), i.serviceStartAt().plus(next.shift()),
-                i.serviceEndAt().plus(next.shift()), i.goodsRevision(), i.skuRevision());
+                i.serviceEndAt().plus(next.shift()), i.goodsRevision(), i.skuRevision(), i.requestedPersonnelNo());
     }
 
     private void save(BtyServiceTask task, List<AppointmentAssignmentVO> assignments, ItemReplacement next,

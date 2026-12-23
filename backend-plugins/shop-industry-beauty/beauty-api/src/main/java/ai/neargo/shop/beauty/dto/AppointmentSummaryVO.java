@@ -51,10 +51,11 @@ public record AppointmentSummaryVO(String appointmentNo, String storeNo, long re
     /**
      * @param serviceName 项目名；暂时查不到为空
      * @param staff       做这一项的技师；还没派为空表
+     * @param requestedStaff 这一项顾客指定的技师；没指定为空
      */
     public record Item(String appointmentItemNo, String skuNo, String goodsNo,
             @JsonInclude(JsonInclude.Include.NON_NULL) String serviceName, List<Staff> staff, OffsetDateTime startAt,
-            OffsetDateTime endAt) { }
+            OffsetDateTime endAt, @JsonInclude(JsonInclude.Include.NON_NULL) Staff requestedStaff) { }
 
     /** @param name 已不在本店任职、或暂时查不到为空 */
     public record Staff(String personnelNo, @JsonInclude(JsonInclude.Include.NON_NULL) String name) { }

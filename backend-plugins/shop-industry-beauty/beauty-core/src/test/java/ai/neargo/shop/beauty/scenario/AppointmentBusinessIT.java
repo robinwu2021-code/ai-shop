@@ -502,6 +502,41 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
         });
     }
 
+    /** 第三批 AC6、AC7、AC8：两项各指定各的；改约没说的沿用、说了的按这次，说明全按这次时没标的就取消；清单按项返回。 */
+    @Test
+    void eachItemKeepsItsOwnRequestedPerson() {
+        business().run(context -> {
+            var service = context.getBean(AppointmentService.class);
+            login(LoginUser.merchant("M1", "first"));
+            var preview = service.previewAppointment("E", "S", "M1", new PreviewAppointmentReq("S", null,
+                    List.of(new AppointmentItemReq("SKU", 1, "P2"), new AppointmentItemReq("SKU", 1, "P1"),
+                            new AppointmentItemReq("SKU", 1)), List.of(), start));
+            assertThat(preview.assignments()).extracting(each -> each.personnelNo()).startsWith("P2", "P1");
+            String no = service.createAppointment("E", "S", "M1",
+                    new CreateAppointmentReq(preview.previewNo(), null, List.of(), null), "ITEMS").appointmentNo();
+            assertThat(requestedPersonnel(no)).containsExactly("P2", "P1", null);
+            assertThat(service.getAppointment("E", "S", "M1", no).appointment().items())
+                    .extracting(item -> item.requestedStaff() == null ? null : item.requestedStaff().personnelNo())
+                    .containsExactly("P2", "P1", null);
+
+            var plain = new AppointmentItemReq("SKU", 1);
+            var third = new AppointmentItemReq("SKU", 1, "P2");
+            restate(service, no, List.of(plain, plain, third), null, "KEEP");
+            assertThat(requestedPersonnel(no)).containsExactly("P2", "P1", "P2");
+            restate(service, no, List.of(plain, plain, third), true, "STATED");
+            assertThat(requestedPersonnel(no)).containsExactly(null, null, "P2");
+        });
+    }
+
+    private void restate(AppointmentService service, String no, List<AppointmentItemReq> items, Boolean stated,
+            String key) {
+        long revision = sql.queryForObject("SELECT version FROM bty_appointment WHERE appointment_no=?", Long.class, no);
+        var preview = service.previewAppointmentChange("E", "S", "M1", no,
+                new PreviewAppointmentChangeReq(revision, items, start, List.of(), stated));
+        service.changeAppointment("E", "S", "M1", no,
+                new ChangeAppointmentReq(preview.previewNo(), revision, "change", null), key);
+    }
+
     private record StoreBooking(AppointmentPreviewVO preview, AppointmentVO root) { }
 
     private StoreBooking storeBooking(AppointmentService service, List<AppointmentAssignmentReq> assignments,

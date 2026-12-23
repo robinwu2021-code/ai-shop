@@ -24,6 +24,7 @@ import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.beauty.booking.BeautyBooking.Scope;
 import ai.neargo.shop.beauty.booking.policy.ResourcePlanContract;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -314,6 +315,8 @@ public final class AppointmentMatching {
             var product = inputs.get(itemIndex);
             var item = product.request();
             var rules = product.rules();
+            // 这一项顾客指定了人就按他，没有才看整单的
+            String asked = item.requestedPersonnelNo() == null ? requestedPerson : item.requestedPersonnelNo();
             for (int repetition = 0; repetition < item.qty(); repetition++) {
                 String line = BizKey.next("BTAI");
                 Instant serviceStart = items.isEmpty() ? cursor
@@ -322,7 +325,7 @@ public final class AppointmentMatching {
                 items.add(new AppointmentPlanItemVO(line, item.skuNo(), product.goodsNo(),
                         product.definitionVersionNo(), 1, product.priceMinor(), product.duration().minutes(),
                         serviceStart.atOffset(ZoneOffset.UTC), lastServiceEnd.atOffset(ZoneOffset.UTC),
-                        product.goodsRevision(), product.skuRevision()));
+                        product.goodsRevision(), product.skuRevision(), item.requestedPersonnelNo()));
                 price = Math.addExact(price, product.priceMinor());
                 for (var rule : rules) {
                     Instant a = serviceStart.plus(rule.offsetMin(), ChronoUnit.MINUTES)
@@ -342,7 +345,7 @@ public final class AppointmentMatching {
                         if (slots.size() >= SEARCH_BUDGET) { throw new IncompleteSearch(); }
                         var explicit = n < wanted.size() ? specified.get(wanted.get(n)) : null;
                         if (explicit != null) { consumed.add(wanted.get(n)); }
-                        String person = explicit == null ? requestedPerson : explicit.personnelNo();
+                        String person = explicit == null ? asked : explicit.personnelNo();
                         List<Choice> choices = new ArrayList<>();
                         for (var resource : pool) {
                             boolean isStaff = resource.type() == BeautyBooking.Type.STAFF;
@@ -507,10 +510,25 @@ public final class AppointmentMatching {
     public static final class IncompleteSearch extends RuntimeException { }
     /**
      * 一版安排。{@code requestedPersonnelNo} 是顾客指定的技师——自己在顾客端选的，或店里代他标明的；没指定为空。店里只说
-     * 「由谁做」的是安排，在 assignments 里。
+     * 「由谁做」的是安排，在 assignments 里。按项说的在各个 items 上，优先于这里的整单那一个。
+     *
+     * @param designationStated 店里改约时说了顾客指定全按这次的；其余情况为空
      */
     public record Snapshot(List<AppointmentPlanItemVO> items, List<AppointmentAssignmentVO> assignments,
-            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo) { }
+            long priceMinor, PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean designationStated) {
+        public Snapshot(List<AppointmentPlanItemVO> items, List<AppointmentAssignmentVO> assignments, long priceMinor,
+                PublishStorePolicyVersionReq.CancellationRule cancelRule, String requestedPersonnelNo) {
+            this(items, assignments, priceMinor, cancelRule, requestedPersonnelNo, null);
+        }
+    }
     public record Matched(Scope scope, String policyVersionNo, OffsetDateTime startAt, OffsetDateTime endAt,
-            String plan, Snapshot snapshot, boolean complete) { }
+            String plan, Snapshot snapshot, boolean complete) {
+        /** 顾客指定全按这次说的，不沿用原来的。 */
+        Matched designationStated() {
+            return new Matched(scope, policyVersionNo, startAt, endAt, plan, new Snapshot(snapshot.items(),
+                    snapshot.assignments(), snapshot.priceMinor(), snapshot.cancelRule(),
+                    snapshot.requestedPersonnelNo(), true), complete);
+        }
+    }
 }

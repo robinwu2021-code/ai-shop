@@ -115,5 +115,9 @@ class ServiceAftersaleRulesTest {
         assertThat(json.writeValueAsString(new PreviewAppointmentReq("S", null,
                 List.of(new AppointmentItemReq("SKU", 1)), List.of(), OffsetDateTime.parse("2026-12-23T10:00:00Z"),
                 null, "P1", null))).doesNotContain("aftersaleNo");
+        // 第三批 AC10：没按项标顾客指定的，项目里也没有新键
+        assertThat(json.writeValueAsString(new AppointmentItemReq("SKU", 1))).isEqualTo("{\"skuNo\":\"SKU\",\"qty\":1}");
+        assertThat(json.readValue("{\"skuNo\":\"SKU\",\"qty\":1,\"requestedPersonnelNo\":\"P1\"}",
+                AppointmentItemReq.class)).isEqualTo(new AppointmentItemReq("SKU", 1, "P1"));
     }
 }
