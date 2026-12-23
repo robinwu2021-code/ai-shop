@@ -8,7 +8,7 @@
   "paths": {
     "/biz/store-order/quote/create": {
       "post": {
-        "summary": "试算：只读，不占券、不扣活动额度、不锁库存",
+        "summary": "试算：只读，不占券、不扣活动额度、不占限量、不锁库存",
         "x-permission": "biz:order:create",
         "parameters": [
           {
@@ -206,7 +206,7 @@
             "description": "QuoteView{quoteNo,status,expiresAt,confirmationDigest,currency,clientOrderNo,memberNo,lines[],discounts[],unavailable[],totals{goodsMinor,discountMinor,receivableMinor},storeOrderNo,holdNo}；来自挂单时 lines[].heldUnitPriceMinor 是挂单时的单价"
           }
         },
-        "description": "行从哪来二选一：lines（端上送），或 hold（认领到的挂单，行由服务端取，按门店现价算）。认领对不上回 10409，data.reason 说明原因（取值见 register.openapi.json 的 HoldRefusal）；LEASE_EXPIRED 时用同一个 token 重新认领后再试。"
+        "description": "行从哪来二选一：lines（端上送），或 hold（认领到的挂单，行由服务端取，按门店现价算）。认领对不上回 10409，data.reason 说明原因（取值见 register.openapi.json 的 HoldRefusal）；LEASE_EXPIRED 时用同一个 token 重新认领后再试。有商品停售或限量不够时不出报价，回 20038 或 20039，data 列出全部卖不了的商品（结构见 sale-restriction.openapi.json 的 SaleRefusal）；这个 clientOrderNo 已经按报价建过单的不判。"
       }
     },
     "/biz/store-order/quote/get": {
@@ -354,7 +354,7 @@
             "description": "StoreSaleView{storeOrderNo,clientOrderNo,status,currency,totalMinor,paidMinor,refundedMinor,invoiceTiming,lines[],invoiceReadiness,refunds[],orderKind,remark,deliveries[]}"
           }
         },
-        "description": "来自挂单的报价：同一事务把挂单标成已建单，一张挂单只成一张单；认领已失效回 10409，data.reason 说明原因，不收 replacesStoreOrderNo。"
+        "description": "来自挂单的报价：同一事务把挂单标成已建单，一张挂单只成一张单；认领已失效回 10409，data.reason 说明原因，不收 replacesStoreOrderNo。试算之后商品停售、限量被卖完，回 20038 或 20039，data 与试算被拒时相同；现货不够回 20005。"
       }
     }
   }

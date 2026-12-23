@@ -51,6 +51,29 @@ class SaleRestrictionCallSiteTest {
                 .containsOnlyOnce("SaleRestrictionPort.Sale.counted(").doesNotContain("Sale.enforced(");
     }
 
+    @Test
+    @DisplayName("★★ 柜台试算：问建单时那一处，只读，算优惠和存报价之前")
+    void counterQuote() throws IOException {
+        String body = method("CounterQuoteServiceImpl", "public QuoteView create(");
+        assertThat(body).containsOnlyOnce("saleRestrictions.requireSellable(").doesNotContain("saleRestrictions.sell(");
+        assertThat(body.indexOf("saleRestrictions.requireSellable(")).isLessThan(body.indexOf("pricing.price("));
+    }
+
+    @Test
+    @DisplayName("★★ 停售、限量不够这两个错误只由 SaleRestrictionBook 给：别处自己判一遍，试算与建单的说法就会对不上")
+    void onlyTheBookRefuses() throws IOException {
+        try (var files = Files.walk(Path.of("src/main/java"))) {
+            assertThat(files.filter(p -> p.toString().endsWith(".java")).filter(p -> {
+                try {
+                    return Pattern.compile("(?<!#)GOODS_SALE_(PAUSED|LIMIT_SHORT)").matcher(Files.readString(p)
+                            .replaceAll("(?s)/\\*.*?\\*/", "")).find();
+                } catch (IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            }).map(p -> p.getFileName().toString())).containsExactly("SaleRestrictionBook.java");
+        }
+    }
+
     /** 从签名到同一缩进的收尾括号 */
     private static String method(String type, String signature) throws IOException {
         String source = Files.readString(IMPL.resolve(type + ".java"));

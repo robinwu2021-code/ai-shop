@@ -5396,11 +5396,12 @@ class StoreOrderMysqlTest {
         @Bean
         ai.neargo.shop.trade.service.CounterQuoteService counterQuotes(
                 ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper quotes, GoodsQueryPort goods,
+                ai.neargo.shop.spi.product.SaleRestrictionPort saleRestrictions,
                 ai.neargo.shop.spi.marketing.OrderBenefitPort benefits, PosSaleMemberPort members, StoreOrderService orders,
                 PosHoldService holds, tools.jackson.databind.ObjectMapper json, ai.neargo.shop.common.CashSteps cashSteps,
                 PlatformTransactionManager tx) {
-            return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, benefits, members,
-                    orders, holds, json, cashSteps, tx, 300);
+            return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, saleRestrictions, benefits,
+                    members, orders, holds, json, cashSteps, tx, 300);
         }
 
         @Bean

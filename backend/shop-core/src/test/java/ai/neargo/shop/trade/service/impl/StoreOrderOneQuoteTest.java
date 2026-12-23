@@ -33,6 +33,7 @@ import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.GoodsTypes;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
@@ -172,7 +173,8 @@ class StoreOrderOneQuoteTest {
                 benefits, "posFacts", db.facts, "counterQuotes", db.quotes,
                 "terminalPayments", none(), "cashSteps", STEPS).forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
         var held = new PosHoldServiceImpl(holds, goods, orders, null, json);
-        counter = new CounterQuoteServiceImpl(db.quotes, goods, benefits, members, orders, held, json, STEPS, db.tx, 300);
+        counter = new CounterQuoteServiceImpl(db.quotes, goods, mock(SaleRestrictionPort.class), benefits, members, orders,
+                held, json, STEPS, db.tx, 300);
         industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, benefits, members, orders, ownership,
                 json, STEPS, 300);
 
