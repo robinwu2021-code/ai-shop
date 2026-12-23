@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.DiningChannelSourceStore;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -59,6 +60,7 @@ import ai.neargo.shop.food.policy.StationPublicationDocuments;
 import ai.neargo.shop.food.service.FoodStationRuntimeService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.ServiceSlotService;
+import ai.neargo.shop.food.service.support.KitchenTaskLabels;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
@@ -150,6 +152,13 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
     @Autowired
     public void configureFulfillment(ObjectProvider<IndustryFulfillmentPort> fulfillment) {
         this.fulfillment = fulfillment;
+    }
+
+    private ObjectProvider<KitchenTaskLabels> labels;
+
+    @Autowired
+    public void configureLabels(ObjectProvider<KitchenTaskLabels> labels) {
+        this.labels = labels;
     }
 
     public KitchenTaskServiceImpl(
@@ -531,8 +540,30 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                                     .orderByAsc(FnbKitchenTask::getTaskNo)))
                                 result.add(view(task, batch.getBatchNo()));
                         }
-                    return List.copyOf(result);
+                    // 按批次查的是退菜、核销在事务里用，不需要给人看的内容
+                    return active ? labelled(entity, store, heads, result) : List.copyOf(result);
                 });
+    }
+
+    /** 队列补上菜名、规格、选项、桌号。 */
+    private List<TaskVO> labelled(String entity, String store, List<FnbOrderBatch> heads, List<TaskVO> queue) {
+        var source = labels == null ? null : labels.getIfAvailable();
+        if (source == null || queue.isEmpty()) return List.copyOf(queue);
+        var rows = new HashMap<String, FnbOrderLine>();
+        lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                        .eq(FnbOrderLine::getEntityNo, entity)
+                        .in(FnbOrderLine::getFoodLineNo, queue.stream().map(TaskVO::foodLineNo).distinct().toList()))
+                .forEach(line -> rows.put(line.getFoodLineNo(), line));
+        var shown = source.of(entity, store, heads, rows.values());
+        return queue.stream().map(t -> {
+            var line = rows.get(t.foodLineNo());
+            String options = OrderLineDisplay.read(json, line.getDisplaySnapshot()).optionText();
+            return new TaskVO(t.taskNo(), t.ticketNo(), t.batchNo(), t.foodLineNo(), t.componentNo(), t.stationNo(),
+                    t.taskRole(), t.routeVersion(), t.qty(), t.makingQty(), t.readyQty(), t.servedQty(), t.voidQty(),
+                    t.status(), t.seatNo(), t.courseNo(), t.version(), t.ticketKind(), t.originalTicketNo(),
+                    shown.titles().get(line.getGoodsNo()), shown.specs().get(line.getSkuNo()),
+                    options.isEmpty() ? null : options, shown.tables().get(t.batchNo()));
+        }).toList();
     }
 
     @Override
@@ -1786,7 +1817,11 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                 line.getCourseNo(),
                 t.getVersion(),
                 head.getKind(),
-                head.getOriginalTicketNo());
+                head.getOriginalTicketNo(),
+                null,
+                null,
+                null,
+                null);
     }
 
     private static EventVO event(FnbKitchenEvent e) {

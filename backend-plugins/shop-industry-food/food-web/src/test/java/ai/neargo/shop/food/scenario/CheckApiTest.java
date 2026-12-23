@@ -183,6 +183,8 @@ class CheckApiTest {
                     String action,BigDecimal qty,String reason) { }
             @Override public void freezeTransfer(String entity,String store,String checkNo,String transferNo,
                     List<String> from,List<String> to) { }
+            @Override public void freezeBatchTransfer(String entity,String store,List<String> batchNos,
+                    String transferNo,List<String> from,List<String> to) { }
         };
         runner.withBean(FoodPrintService.class,() -> prints).run(c -> mvc(c).perform(post("/biz/x/food/check/print")
                 .header("Authorization",auth(c,"cashier")).contentType(MediaType.APPLICATION_JSON).content(body))

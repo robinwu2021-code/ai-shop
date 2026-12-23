@@ -611,6 +611,96 @@
       ]
     },
     {
+      "scene": "KITCHEN_HOLD",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例门店",
+        "timezone": "Asia/Shanghai"
+      },
+      "source": {
+        "type": "KITCHEN_HOLD",
+        "no": "SRC-KITCHEN_HOLD",
+        "factNo": "FACT-KITCHEN_HOLD",
+        "revision": "1",
+        "occurredAt": "2026-10-23T02:00:00Z"
+      },
+      "fields": {
+        "tableLabel": "A08",
+        "holdNo": "KH001",
+        "originalReleaseNo": "KR001",
+        "originalTicketNo": "PJ001",
+        "stationName": "热菜"
+      },
+      "system": {
+        "ticketNo": "PJ-KITCHEN_HOLD",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-10-23T02:00:00Z",
+        "warnings": [],
+        "originalTicketState": {
+          "jobNo": "PJ001",
+          "revision": 4,
+          "status": "ACCEPTED",
+          "observedAt": "2026-10-23T01:59:59Z"
+        }
+      },
+      "lines": [
+        {
+          "lineRef": "LINE001",
+          "title": "示例菜品",
+          "quantity": "1",
+          "unit": "份",
+          "variant": "标准",
+          "preparationNote": "微辣"
+        }
+      ]
+    },
+    {
+      "scene": "KITCHEN_FIRE",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例门店",
+        "timezone": "Asia/Shanghai"
+      },
+      "source": {
+        "type": "KITCHEN_FIRE",
+        "no": "SRC-KITCHEN_FIRE",
+        "factNo": "FACT-KITCHEN_FIRE",
+        "revision": "1",
+        "occurredAt": "2026-10-23T02:00:00Z"
+      },
+      "fields": {
+        "tableLabel": "A08",
+        "fireNo": "KF001",
+        "originalReleaseNo": "KR001",
+        "originalTicketNo": "PJ001",
+        "stationName": "热菜"
+      },
+      "system": {
+        "ticketNo": "PJ-KITCHEN_FIRE",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-10-23T02:00:00Z",
+        "warnings": [],
+        "originalTicketState": {
+          "jobNo": "PJ001",
+          "revision": 4,
+          "status": "ACCEPTED",
+          "observedAt": "2026-10-23T01:59:59Z"
+        }
+      },
+      "lines": [
+        {
+          "lineRef": "LINE001",
+          "title": "示例菜品",
+          "quantity": "1",
+          "unit": "份",
+          "variant": "标准",
+          "preparationNote": "微辣"
+        }
+      ]
+    },
+    {
       "scene": "TABLE_TRANSFER",
       "payloadSchemaVersion": 1,
       "store": {

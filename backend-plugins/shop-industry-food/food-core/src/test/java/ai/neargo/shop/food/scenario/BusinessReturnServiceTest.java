@@ -605,7 +605,7 @@ class BusinessReturnServiceTest {
         var voided = new BigDecimal(qty);
         when(tasks.queue("E", "S", null, "B")).thenReturn(List.of(new TaskVO("T", "TICKET", "B", "L", null, "ST",
                 role, 1L, new BigDecimal("3"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, voided, "PENDING",
-                null, null, 1L, kind, null)));
+                null, null, 1L, kind, null, null, null, null, null)));
         ObjectProvider<KitchenTaskService> provider = mock(ObjectProvider.class);
         when(provider.getObject()).thenReturn(tasks);
         service.kitchenTasks(provider);

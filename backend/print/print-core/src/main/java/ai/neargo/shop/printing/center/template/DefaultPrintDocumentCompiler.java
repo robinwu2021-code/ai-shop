@@ -64,7 +64,7 @@ public final class DefaultPrintDocumentCompiler implements PrintDocumentCompiler
                             warnings,
                             original);
         }
-        if (Set.of("KITCHEN_VOID", "URGE").contains(fact.ref().scene())
+        if (Set.of("KITCHEN_VOID", "URGE", "KITCHEN_HOLD", "KITCHEN_FIRE").contains(fact.ref().scene())
                 && slots.originalTicketState() == null)
             throw new PrintFailure("print.originalTicketEvidenceRequired");
         data.set("system", json.tree(json.freeze(slots)));

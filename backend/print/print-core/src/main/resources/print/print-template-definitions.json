@@ -2264,6 +2264,370 @@
       "exampleRef": "URGE"
     },
     {
+      "definitionKey": "KITCHEN_HOLD.STANDARD_58",
+      "scene": "KITCHEN_HOLD",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "store.name",
+            "align": "center"
+          },
+          {
+            "type": "keyValue",
+            "label": "来源单号",
+            "binding": "source.no"
+          },
+          {
+            "type": "keyValue",
+            "label": "桌号/取餐号",
+            "binding": "fields.tableLabel",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "等叫编号",
+            "binding": "fields.holdNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "原下达批次",
+            "binding": "fields.originalReleaseNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "原制作票",
+            "binding": "fields.originalTicketNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "制作档口",
+            "binding": "fields.stationName",
+            "format": "plain"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "keyValue",
+            "label": "业务时间",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "COMPACT_V2"
+        }
+      },
+      "exampleRef": "KITCHEN_HOLD"
+    },
+    {
+      "definitionKey": "KITCHEN_HOLD.STANDARD_80",
+      "scene": "KITCHEN_HOLD",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "store.name",
+            "align": "center"
+          },
+          {
+            "type": "keyValue",
+            "label": "来源单号",
+            "binding": "source.no"
+          },
+          {
+            "type": "keyValue",
+            "label": "桌号/取餐号",
+            "binding": "fields.tableLabel",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "等叫编号",
+            "binding": "fields.holdNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "原下达批次",
+            "binding": "fields.originalReleaseNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "原制作票",
+            "binding": "fields.originalTicketNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "制作档口",
+            "binding": "fields.stationName",
+            "format": "plain"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "keyValue",
+            "label": "业务时间",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "COMPACT_V2"
+        }
+      },
+      "exampleRef": "KITCHEN_HOLD"
+    },
+    {
+      "definitionKey": "KITCHEN_FIRE.STANDARD_58",
+      "scene": "KITCHEN_FIRE",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "store.name",
+            "align": "center"
+          },
+          {
+            "type": "keyValue",
+            "label": "来源单号",
+            "binding": "source.no"
+          },
+          {
+            "type": "keyValue",
+            "label": "桌号/取餐号",
+            "binding": "fields.tableLabel",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "叫起编号",
+            "binding": "fields.fireNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "原下达批次",
+            "binding": "fields.originalReleaseNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "原制作票",
+            "binding": "fields.originalTicketNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "制作档口",
+            "binding": "fields.stationName",
+            "format": "plain"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "keyValue",
+            "label": "业务时间",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "COMPACT_V2"
+        }
+      },
+      "exampleRef": "KITCHEN_FIRE"
+    },
+    {
+      "definitionKey": "KITCHEN_FIRE.STANDARD_80",
+      "scene": "KITCHEN_FIRE",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "store.name",
+            "align": "center"
+          },
+          {
+            "type": "keyValue",
+            "label": "来源单号",
+            "binding": "source.no"
+          },
+          {
+            "type": "keyValue",
+            "label": "桌号/取餐号",
+            "binding": "fields.tableLabel",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "叫起编号",
+            "binding": "fields.fireNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "原下达批次",
+            "binding": "fields.originalReleaseNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "原制作票",
+            "binding": "fields.originalTicketNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "制作档口",
+            "binding": "fields.stationName",
+            "format": "plain"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "variant",
+              "quantity",
+              "unit",
+              "preparationNote"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "keyValue",
+            "label": "业务时间",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "COMPACT_V2"
+        }
+      },
+      "exampleRef": "KITCHEN_FIRE"
+    },
+    {
       "definitionKey": "TABLE_TRANSFER.STANDARD_58",
       "scene": "TABLE_TRANSFER",
       "variantCode": "STANDARD_58",
