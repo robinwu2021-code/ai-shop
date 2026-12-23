@@ -408,7 +408,8 @@ public class CatalogServiceImpl implements CatalogService {
         }
         // 套餐里可选的菜不一定在这份菜单上单卖，名称与规格另外取
         var bundleGoods = new HashMap<String, GoodsFact>(current);
-        final boolean prepay = "PREPAY".equals(policy.payPolicy());
+        // 外带不管门店付法都先付
+        final boolean prepay = "PREPAY".equals(policy.payPolicy()) || "PICKUP".equals(query.fulfillment());
         var menuViews = new ArrayList<CatalogMenuVO>();
         var items = new ArrayList<CatalogItemVO>();
         for (var s : selected) {

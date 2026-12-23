@@ -11,12 +11,13 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 从批次冻结的下单内容（{@code fnb_order_batch.frozen_request}）取给人看的几样：桌号、报价金额、菜名与份数。
+ * 从批次冻结的下单内容（{@code fnb_order_batch.frozen_request}）取给人看的几样：桌号、报价金额、菜名与份数、散客外带的称呼。
  * 只读不核对；读不出来的（旧批次、外部渠道单）就是空的，不让列表打不开。
  */
-public record OrderedSummary(String tableNo, Long quotedAmountMinor, String currency, List<DiningBatchItemVO> items) {
+public record OrderedSummary(String tableNo, Long quotedAmountMinor, String currency, List<DiningBatchItemVO> items,
+        String partyName) {
     private static final ObjectMapper JSON = JsonMapper.builder().build();
-    private static final OrderedSummary EMPTY = new OrderedSummary(null, null, null, null);
+    private static final OrderedSummary EMPTY = new OrderedSummary(null, null, null, null, null);
 
     public static OrderedSummary read(String frozen) {
         if (frozen == null || frozen.isBlank()) return EMPTY;
@@ -24,7 +25,8 @@ public record OrderedSummary(String tableNo, Long quotedAmountMinor, String curr
             var root = JSON.readTree(frozen);
             var due = root.path("quote").path("totals").path("receivableMinor");
             return new OrderedSummary(text(root.path("tableNo")), due.isIntegralNumber() ? due.asLong() : null,
-                    text(root.path("quote").path("currency")), items(root.path("facts").path("payload")));
+                    text(root.path("quote").path("currency")), items(root.path("facts").path("payload")),
+                    text(root.path("partyName")));
         } catch (JacksonException unreadable) {
             return EMPTY;
         }

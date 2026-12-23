@@ -106,19 +106,40 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
     void courseFailureOnLaterTaskRollsBackEarlierTaskEventsOutboxAndIdempotency() {
         runner().withUserConfiguration(Mappers.class).run(c -> {
             var f = kitchen(c);
-            f.course("COURSE", "C1", "HELD"); f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("TICKET", "B1");
+            f.course("COURSE", "C1", "FIRED"); f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("TICKET", "B1");
             f.line("L1", "B1", "SEAT1", "COURSE"); f.line("L2", "B1", "SEAT2", "COURSE");
-            f.task("A_FIRST", "TICKET", "L1", "MAKE", "HELD", "1", "0", "0", "0");
+            f.task("A_FIRST", "TICKET", "L1", "MAKE", "QUEUED", "1", "0", "0", "0");
             f.task("Z_LATER", "TICKET", "L2", "MAKE", "MAKING", "1", "1", "0", "0");
-            assertThatThrownBy(() -> f.service.actCourse("E", "S", "A", "COURSE", new CourseActionReq(0L, "FIRE", null, null), "bad-fire"))
+            assertThatThrownBy(() -> f.service.actCourse("E", "S", "A", "COURSE", new CourseActionReq(0L, "HOLD", "wait", null), "bad-hold"))
                     .isInstanceOf(BizException.class);
-            assertThat(f.status("A_FIRST")).isEqualTo("HELD");
+            assertThat(f.status("A_FIRST")).isEqualTo("QUEUED");
             assertThat(f.status("Z_LATER")).isEqualTo("MAKING");
-            assertThat(f.text("SELECT status FROM fnb_course")).isEqualTo("HELD");
+            assertThat(f.text("SELECT status FROM fnb_course")).isEqualTo("FIRED");
             assertThat(f.sql.queryForObject("SELECT version FROM fnb_course", Long.class)).isZero();
             assertThat(f.count("fnb_kitchen_event")).isZero();
             assertThat(f.count("kitchen_acceptance_outbox")).isZero();
             assertThat(f.count("sys_idempotent")).isZero();
+        });
+    }
+
+    /** 一道里有退掉的、已经在做的，整道照样叫得起来，只动还在等叫的 */
+    @Test
+    void firingACourseSkipsDishesThatAreNoLongerWaiting() {
+        runner().withUserConfiguration(Mappers.class).run(c -> {
+            var f = kitchen(c);
+            f.course("COURSE", "C1", "HELD"); f.batch("B1", "C1", "S", "ACCEPTED"); f.ticket("TICKET", "B1");
+            for (String n : List.of("1", "2", "3", "4")) f.line("L" + n, "B1", "SEAT" + n, "COURSE");
+            f.task("WAITING", "TICKET", "L1", "MAKE", "HELD", "1", "0", "0", "0");
+            f.task("COOKING", "TICKET", "L2", "MAKE", "MAKING", "1", "1", "0", "0");
+            f.task("EATEN", "TICKET", "L3", "MAKE", "SERVED", "1", "1", "1", "1");
+            f.task("RETURNED", "TICKET", "L4", "MAKE", "VOIDED", "1", "0", "0", "0");
+            var fired = f.service.actCourse("E", "S", "A", "COURSE", new CourseActionReq(0L, "FIRE", null, null), "fire");
+            assertThat(fired.status()).isEqualTo("FIRED");
+            assertThat(f.status("WAITING")).isEqualTo("QUEUED");
+            assertThat(f.status("COOKING")).isEqualTo("MAKING");
+            assertThat(f.status("EATEN")).isEqualTo("SERVED");
+            assertThat(f.status("RETURNED")).isEqualTo("VOIDED");
+            assertThat(f.count("fnb_kitchen_event")).isEqualTo(1);
         });
     }
 

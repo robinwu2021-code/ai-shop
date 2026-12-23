@@ -146,6 +146,8 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
 
     /** 散客桌送单时服务端建的代客方；非空时零售替身要求下单身份是它而不是会员。 */
     private String tableParty;
+    /** 门店付法与这张单不同时才设 */
+    private String storePayPolicy;
     private final DiningIdentityService identities = mock(DiningIdentityService.class);
 
     private IndustryOrderPort.Identity placingIdentity(String actor) {
@@ -385,7 +387,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                         "P",
                                                         "UTC",
                                                         240,
-                                                        postpay ? "POSTPAY" : "PREPAY",
+                                                        storePayPolicy != null ? storePayPolicy : postpay ? "POSTPAY" : "PREPAY",
                                                         capabilities,
                                                         0);
                                             });
@@ -1520,6 +1522,36 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 后付店的店员外带也能先付，散客可以留称呼；后付外带在收款接口接上之前不收。 */
+    @Test
+    void takeawayMayBePrepaidInAPostpayStoreAndKeepsTheWalkInName() {
+        tableParty("WALK-IN-PARTY");
+        storePayPolicy = "POSTPAY";
+        run(false, true, c -> {
+            var db = c.fixture.sql();
+            db.update("UPDATE fnb_check_cart SET session_no=NULL,order_source='POS'");
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF",
+                    new CreateStaffDiningOrderReq("BUYER", "C", 0, "Q", DIGEST, "POSTPAY"), "TAKEAWAY-POSTPAY"))
+                    .isInstanceOf(BizException.class);
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", named("BUYER"), "TAKEAWAY-MEMBER"))
+                    .isInstanceOfSatisfying(BizException.class,
+                            failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class)).isZero();
+
+            var placed = c.service.staffPlace("E", "A", "STAFF", named(null), "TAKEAWAY-NAMED");
+
+            assertThat(placed.payMode()).isEqualTo("PREPAY");
+            assertThat(placed.partyName()).isEqualTo("王小姐");
+            var request = ArgumentCaptor.forClass(StaffPartyReq.class);
+            verify(identities).createStaffParty(eq("E"), eq("A"), eq("STAFF"), request.capture(), anyString());
+            assertThat(request.getValue().displayName()).isEqualTo("王小姐");
+        });
+    }
+
+    private static CreateStaffDiningOrderReq named(String buyer) {
+        return new CreateStaffDiningOrderReq(buyer, "C", 0, "Q", DIGEST, "PREPAY", null, null, null, " 王小姐 ");
+    }
+
     @Test
     void postpayTakeawayAndSessionCartsStillNeedACustomerAndMakeNoParty() {
         tableParty("TABLE-PARTY");
@@ -2348,6 +2380,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
     @Test
     void staffCrossStoreAndPrepayAreRejectedBeforeCorePlacement() {
         run(
+                true,
                 true,
                 true,
                 c -> {
