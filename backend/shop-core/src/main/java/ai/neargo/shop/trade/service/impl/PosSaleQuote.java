@@ -15,9 +15,13 @@ import ai.neargo.shop.trade.order.refund.policy.LineShares;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Kind;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Status;
+import ai.neargo.shop.trade.service.StoreOrderService;
+import ai.neargo.shop.trade.service.StoreOrderService.AdjustmentCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Quoted;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 一张门店订单的报价：头、每行、每一笔优惠（TDD-试算与报价统一 §6.1）。按报价建的单写在收银员确认的那张下面，
@@ -29,11 +33,13 @@ final class PosSaleQuote {
 
     /**
      * @param used   这张单占住的活动与券，按执行的先后；每行减多少由会员营销给
+     * @param adjustments 建单命令里的调整项，名称与人工优惠的原因从这里取。旧建单的是端上传的，不记
      * @param quoted 按哪张报价建的；旧建单为空
      * @param step   摊到行的步长，与订单行实付的摊法相同
      */
     static void record(PosActivitySaleMapper facts, OrdSubOrder order, String memberNo, int schemaVersion,
-                       List<OrdItem> lines, List<Occupied> used, Quoted quoted, long step) {
+                       List<OrdItem> lines, List<Occupied> used, List<AdjustmentCmd> adjustments,
+                       Quoted quoted, long step) {
         String tenant = order.getTenantNo();
         String subNo = order.getStoreOrderNo();
         // 对外单号（订单改造 K3：单店零售单就是门店订单号）
@@ -53,44 +59,81 @@ final class PosSaleQuote {
         }
         long[] coupons = within(afterActivity, totals(used, lines.size(), false), step);
         int couponStep = (int) used.stream().filter(u -> u.kind().beforeCoupon()).count();
+        long[] manual = new long[lines.size()];
+        for (int i = 0; i < manual.length; i++) manual[i] = afterActivity[i] - coupons[i];
+        var manualItems = manualItems(manual, quoted == null ? List.of() : adjustments, step);
         String[] quoteLineNos = new String[lines.size()];
         for (int i = 0; i < lines.size(); i++) {
             String sourceLineNo = BizKey.next("OL");
             String quoteLineNo = BizKey.next("QL");
             var item = lines.get(i);
-            long manual = afterActivity[i] - coupons[i];
             requireLinked(facts.linkLine(tenant, subNo, item.getId(), sourceLineNo));
             facts.insertQuoteLine(new QuoteLine(tenant, quoteNo, quoteLineNo, sourceLineNo,
                     CheckoutDigests.hash(sourceLineNo), i, item.getGoodsNo(), item.getSkuNo(), item.getTitle(),
                     item.getTaxClass(), item.getQty(), item.getPrice(), item.getAmount(), activityTotals[i],
-                    coupons[i], manual, item.getPaidShareMinor()));
+                    coupons[i], manual[i], item.getPaidShareMinor()));
             quoteLineNos[i] = quoteLineNo;
             long basis = item.getAmount() - activityTotals[i];
             if (coupons[i] > 0) {
                 facts.insertAllocation(new Allocation(tenant, BizKey.next("QA"), quoteNo, quoteLineNo, orderNo, subNo,
                         Kind.COUPON, Status.APPLIED, couponStep, quoted.couponNo(), quoted.couponNo(), null, null, basis,
-                        coupons[i], order.getCurrency(), order.getUserNo()));
+                        coupons[i], order.getCurrency(), order.getUserNo(),
+                        name(adjustments, StoreOrderService.ADJUSTMENT_COUPON, null), null));
             }
-            if (manual > 0) {
+            long manualBasis = basis - coupons[i];
+            for (int k = 0; k < manualItems.size(); k++) {
+                long off = manualItems.get(k).lineMinor()[i];
+                if (off <= 0) continue;
                 facts.insertAllocation(new Allocation(tenant, BizKey.next("QA"), quoteNo, quoteLineNo, orderNo, subNo,
-                        Kind.MANUAL, null, couponStep + 1, null, null, null, null, basis - coupons[i], manual,
-                        order.getCurrency(), order.getUserNo()));
+                        Kind.MANUAL, null, couponStep + 1 + k, null, null, null, null, manualBasis, off,
+                        order.getCurrency(), order.getUserNo(), null, manualItems.get(k).reason()));
+                manualBasis -= off;
             }
         }
         for (int n = 0; n < used.size(); n++) {
             var activity = used.get(n);
             if (!activity.kind().beforeCoupon()) continue;
             boolean memberPrice = activity.kind() == OrderBenefitPort.Kind.MEMBER_PRICE;
+            String name = quoted == null ? null : memberPrice
+                    ? name(adjustments, StoreOrderService.ADJUSTMENT_MEMBER_PRICE, null)
+                    : name(adjustments, StoreOrderService.ADJUSTMENT_ACTIVITY, activity.benefitNo());
             for (int i = 0; i < quoteLineNos.length; i++) {
                 long off = activity.lineMinor().get(i);
                 if (off == 0) continue;
                 facts.insertAllocation(new Allocation(tenant, BizKey.next("QA"), quoteNo, quoteLineNos[i], orderNo, subNo,
                         memberPrice ? Kind.MEMBER_PRICE : Kind.ACTIVITY, memberPrice ? null : Status.APPLIED, n, activity.useNo(), activity.benefitNo(),
                         ruleVersion(activity.versionNo()), activity.versionNo(), activity.basisMinor().get(i), off,
-                        order.getCurrency(), order.getUserNo()));
+                        order.getCurrency(), order.getUserNo(), name, null));
             }
         }
         requireLinked(facts.linkQuote(tenant, subNo, orderNo, quoteNo));
+    }
+
+    /** 报价里收银员看到的那个名字 */
+    private static String name(List<AdjustmentCmd> adjustments, String kind, String activityNo) {
+        return adjustments.stream().filter(a -> kind.equals(a.kind()) && Objects.equals(activityNo, a.activityNo()))
+                .findFirst().map(a -> QuotedDiscounts.name(a.name())).orElse(null);
+    }
+
+    private record ManualItem(String reason, long[] lineMinor) {}
+
+    /**
+     * 每一项人工优惠减在每行多少：按各行还剩的人工份额逐项摊，最后一项取余下的，行合计与总额都不变。
+     * 逐项加起来不是这个数的（旧建单没有逐项可用）合成一条，不带原因。
+     */
+    private static List<ManualItem> manualItems(long[] manual, List<AdjustmentCmd> adjustments, long step) {
+        var asked = adjustments.stream().filter(a -> StoreOrderService.ADJUSTMENT_DISCOUNT.equals(a.kind())).toList();
+        if (asked.isEmpty() || asked.stream().mapToLong(AdjustmentCmd::amountMinor).sum() != -Arrays.stream(manual).sum())
+            return List.of(new ManualItem(null, manual));
+        long[] left = manual.clone();
+        var out = new ArrayList<ManualItem>();
+        for (var item : asked) {
+            long[] shares = out.size() == asked.size() - 1 ? left.clone()
+                    : LineShares.allocate(Math.negateExact(item.amountMinor()), left, step);
+            for (int i = 0; i < left.length; i++) left[i] -= shares[i];
+            out.add(new ManualItem(QuotedDiscounts.reason(item.name()), shares));
+        }
+        return out;
     }
 
     /** 每行被活动与会员价减掉多少 */

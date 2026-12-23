@@ -548,6 +548,7 @@ ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS review_status va
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS fee_scope_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS expires_at datetime(3) DEFAULT NULL;
 ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS bearer_entity_no varchar(32) DEFAULT NULL;
+ALTER TABLE ord_price_quote_allocation ADD COLUMN IF NOT EXISTS benefit_name varchar(128) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS store_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS check_no varchar(32) DEFAULT NULL;
 ALTER TABLE ord_after_sale ADD COLUMN IF NOT EXISTS reason_kind varchar(16) DEFAULT NULL;

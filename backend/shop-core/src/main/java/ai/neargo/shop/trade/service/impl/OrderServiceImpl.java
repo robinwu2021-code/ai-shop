@@ -921,6 +921,8 @@ public class OrderServiceImpl implements OrderService {
         if (sub == null || sub.getDiscountAmount() == null || sub.getDiscountAmount() <= 0) {
             return List.of();
         }
+        var recorded = saleQuotes.discountLines(sub);
+        if (!recorded.isEmpty()) return recorded;
         var lines=new ArrayList<>(campaignPort.appliedOf(sub.getPayGroupNo()).stream()
                 .filter(d -> d.merchantNo() == null || d.merchantNo().equals(sub.getEntityNo()))
                 .map(d -> new OrderVO.DiscountLine(d.kind(), d.name(), d.amountMinor(), d.funder())).toList());

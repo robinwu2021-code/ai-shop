@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.CheckoutResult;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort.CouponResult;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Funder;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.StoreResult;
@@ -47,13 +48,13 @@ class OnlineSaleQuote {
     void record(List<Placed> placed, CheckoutResult result, List<List<Occupied>> used, String priceDigest) {
         DataScopeContext.executeWithoutScope(() -> {
             for (int s = 0; s < placed.size(); s++) {
-                record(placed.get(s), result.stores().get(s), result.coupon() == null ? null : result.coupon().funder(),
-                        used.get(s), priceDigest);
+                record(placed.get(s), result.stores().get(s), result.coupon(), used.get(s), priceDigest);
             }
         });
     }
 
-    private void record(Placed placed, StoreResult priced, Funder couponFunder, List<Occupied> used, String priceDigest) {
+    private void record(Placed placed, StoreResult priced, CouponResult usedCoupon, List<Occupied> used,
+                        String priceDigest) {
         var order = placed.order();
         var lines = placed.lines();
         String tenant = order.getTenantNo() == null ? "MAIN" : order.getTenantNo();
@@ -86,12 +87,17 @@ class OnlineSaleQuote {
             boolean coupon = kind == OrderBenefitPort.Kind.COUPON;
             long total = used.get(n).lineMinor().stream().mapToLong(Long::longValue).sum();
             long platformMinor = !coupon ? priced.granted().get(n).platformMinor()
-                    : couponFunder == Funder.PLATFORM ? total : 0;
-            if (kind == OrderBenefitPort.Kind.MEMBER_PRICE) allocations.memberPrice(used.get(n),
-                    priced.granted().get(n).applied().name());
-            else allocations.add(coupon ? Kind.COUPON : Kind.ACTIVITY, used.get(n), total, platformMinor);
+                    : usedCoupon.funder() == Funder.PLATFORM ? total : 0;
+            String name = QuotedDiscounts.name(coupon ? usedCoupon.title() : priced.granted().get(n).applied().name());
+            if (kind == OrderBenefitPort.Kind.MEMBER_PRICE) allocations.memberPrice(used.get(n), name);
+            else allocations.add(coupon ? Kind.COUPON : Kind.ACTIVITY, used.get(n), name, total, platformMinor);
         }
         PosSaleQuote.requireLinked(facts.linkOnlineQuote(tenant, subNo, order.getPayGroupNo(), quoteNo));
+    }
+
+    /** 这张单的优惠，按算的先后；没有报价、分摊说不全的是空表 */
+    List<OrderVO.DiscountLine> discountLines(OrdSubOrder order) {
+        return QuotedDiscounts.of(facts, order);
     }
 
     /** 这张单的会员价；没有为空 */
@@ -141,12 +147,12 @@ class OnlineSaleQuote {
             this.step = step;
         }
 
-        private void add(String kind, Occupied used, long total, long platformMinor) {
+        private void add(String kind, Occupied used, String name, long total, long platformMinor) {
             long[] line = used.lineMinor().stream().mapToLong(Long::longValue).toArray();
             long[] platform = LineShares.allocate(platformMinor, line, step);
             for (int i = 0; i < line.length; i++) line[i] -= platform[i];
-            if (platformMinor > 0) insert(kind, Status.APPLIED, Funder.PLATFORM, used, platform, null);
-            if (platformMinor < total) insert(kind, Status.APPLIED, Funder.MERCHANT, used, line, null);
+            if (platformMinor > 0) insert(kind, Status.APPLIED, Funder.PLATFORM, used, platform, name);
+            if (platformMinor < total) insert(kind, Status.APPLIED, Funder.MERCHANT, used, line, name);
         }
 
         private void memberPrice(Occupied used, String name) {
@@ -161,7 +167,7 @@ class OnlineSaleQuote {
                 facts.insertAllocation(new Allocation(tenant, BizKey.next("QA"), quoteNo, quoteLines[i],
                         this.order.getPayGroupNo(), this.order.getStoreOrderNo(), kind, status, order, used.useNo(),
                         used.benefitNo(), PosSaleQuote.ruleVersion(used.versionNo()), used.versionNo(),
-                        used.basisMinor().get(i), minor[i], this.order.getCurrency(), this.order.getUserNo(), owner.name(), name));
+                        used.basisMinor().get(i), minor[i], this.order.getCurrency(), this.order.getUserNo(), owner.name(), name, null));
             }
         }
     }
