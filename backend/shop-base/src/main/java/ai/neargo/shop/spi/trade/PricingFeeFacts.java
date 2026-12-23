@@ -1,5 +1,7 @@
 package ai.neargo.shop.spi.trade;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import ai.neargo.shop.common.pricing.PricingPortion;
 import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -80,6 +82,10 @@ public final class PricingFeeFacts {
     public record Correction(
             String applicationNo, long currentFeeMinor, long targetFeeMinor, String sourceHash) {}
 
+    /**
+     * @param cashStepMinor 算费用时这个币种一次收得到的最小金额，跟着报价冻结，重算与改单用同一个。
+     *                      空 = 不限步长：以前的报价，和收得到零头的币种
+     */
     public record Resolved(
             Source source,
             Rule rule,
@@ -88,10 +94,15 @@ public final class PricingFeeFacts {
             long targetFeeMinor,
             long additionalFeeMinor,
             List<Entry> entries,
-            List<Correction> corrections) {
+            List<Correction> corrections,
+            @JsonInclude(Include.NON_NULL) Long cashStepMinor) {
         public Resolved {
             entries = List.copyOf(entries);
             corrections = List.copyOf(corrections);
+        }
+
+        public long step() {
+            return cashStepMinor == null ? 1 : cashStepMinor;
         }
     }
 

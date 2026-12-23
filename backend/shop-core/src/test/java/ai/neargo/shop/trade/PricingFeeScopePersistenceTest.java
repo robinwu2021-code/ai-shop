@@ -3,6 +3,7 @@ package ai.neargo.shop.trade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.common.pricing.PricingUnit;
@@ -108,7 +109,8 @@ public class PricingFeeScopePersistenceTest {
         for (String statement : sql.split(";")) if (!statement.isBlank()) ddl.execute(statement);
         service =
                 new PricingFeeRuleServiceImpl(
-                        new PricingFeeRuleMapper(ds), JsonMapper.builder().build());
+                        new PricingFeeRuleMapper(ds), JsonMapper.builder().build(),
+                        CashStepsFixture.taiwan());
         rule =
                 tx.execute(
                         t ->

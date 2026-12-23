@@ -727,7 +727,8 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         var prices =
                 PricingFeeAllocation.allocate(
                         price,
-                        fee.entries().stream().map(PricingFeeFacts.Entry::amountMinor).toList());
+                        fee.entries().stream().map(PricingFeeFacts.Entry::amountMinor).toList(),
+                        fee.step());
         if (tax.priceMode() == PriceTaxMode.INCLUSIVE) return prices;
         var taxes = CouponCalculation.allocate(tax.tax().minor(), prices);
         var gross = new ArrayList<Long>();

@@ -8,6 +8,15 @@ import java.util.List;
 public final class PricingFeeAllocation {
     private PricingFeeAllocation() {}
 
+    /** 摊到每份都落在步长上；费用本身带零头的（以前收过零头费用，这次补差额），零头留在第一份 */
+    public static List<Long> allocate(long amount, List<Long> originalWeights, long step) {
+        if (step == 1) return allocate(amount, originalWeights);
+        var shares = new ArrayList<>(allocate(amount / step, originalWeights));
+        shares.replaceAll(units -> units * step);
+        shares.set(0, Math.addExact(shares.getFirst(), amount % step));
+        return List.copyOf(shares);
+    }
+
     public static List<Long> allocate(long amount, List<Long> originalWeights) {
         if (amount < 0
                 || originalWeights == null

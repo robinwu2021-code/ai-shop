@@ -7,6 +7,7 @@ import ai.neargo.shop.auth.BizIdentityResolver;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.MoneyMinor;
@@ -81,22 +82,23 @@ public class PricingManualAdjustmentServiceImpl implements PricingManualAdjustme
     /** 轻量审批里的对象类型与流程编码 */
     static final String APPROVAL_SUBJECT="ORD_MANUAL_PRICE_ADJUSTMENT";
     static final String PROCESS_PRICE_ADJUST="PRICE_ADJUST";
-    private final PricingManualPlanCompiler compiler=new PricingManualPlanCompiler();
+    private final PricingManualPlanCompiler compiler;
     private final JsonMapper json=JsonMapper.builder().build();
 
     @Autowired
     public PricingManualAdjustmentServiceImpl(PolicyMapper policies,AdjustmentMapper adjustments,
             ObjectProvider<BizIdentityResolver> identities,PricingPreparationService preparations,
             PriceQuoteService quotes,PricingQuoteAssembler assembler,RequestIdempotencyPort idem,
-            LightApprovalPort approvals,
+            LightApprovalPort approvals,CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this(policies,adjustments,Objects.requireNonNullElse(identities.getIfUnique(),BizIdentityResolver.NONE),
-                preparations,quotes,assembler,idem,approvals,manager,Clock.systemUTC());
+                preparations,quotes,assembler,idem,approvals,cashSteps,manager,Clock.systemUTC());
     }
     public PricingManualAdjustmentServiceImpl(PolicyMapper policies,AdjustmentMapper adjustments,
             BizIdentityResolver identities,PricingPreparationService preparations,PriceQuoteService quotes,
             PricingQuoteAssembler assembler,RequestIdempotencyPort idem,LightApprovalPort approvals,
-            PlatformTransactionManager manager,Clock clock) {
+            CashSteps cashSteps,PlatformTransactionManager manager,Clock clock) {
+        this.compiler=new PricingManualPlanCompiler(cashSteps);
         this.approvals=approvals;
         this.policies=policies; this.adjustments=adjustments; this.identities=identities;
         this.preparations=preparations; this.quotes=quotes; this.assembler=assembler; this.idem=idem; this.clock=clock;

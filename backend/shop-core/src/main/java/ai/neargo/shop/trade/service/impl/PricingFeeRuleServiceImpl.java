@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.PricingFeeEngine;
@@ -47,8 +48,10 @@ public class PricingFeeRuleServiceImpl
         implements PricingFeeRuleService {
     private final PricingFeeRuleMapper mapper;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
 
-    public PricingFeeRuleServiceImpl(PricingFeeRuleMapper mapper, ObjectMapper json) {
+    public PricingFeeRuleServiceImpl(PricingFeeRuleMapper mapper, ObjectMapper json, CashSteps cashSteps) {
+        this.cashSteps = cashSteps;
         this.mapper = mapper;
         this.json = json;
     }
@@ -152,7 +155,8 @@ public class PricingFeeRuleServiceImpl
                             .toList();
             result.add(
                     new PricingFeeEngine()
-                            .calculate(source.prices(), fee, rule, basis, applications));
+                            .calculate(source.prices(), fee, rule, basis, applications,
+                                    cashSteps.of(source.prices().currency())));
         }
         return new Plan(result, PricingSnapshotHash.of(result));
     }
@@ -441,21 +445,11 @@ public class PricingFeeRuleServiceImpl
             var definition = frozen.rule().definition();
             long target = locked.feeMinor();
             if (frozen.source().waiverEvidence() != null) target = 0;
-            else if (definition.method() == Method.PER_QUANTITY
-                    && frozen.source().kind() == Kind.HOTPOT)
-                target =
-                        BigDecimal.valueOf(definition.unitAmountMinor())
-                                .multiply(remainingQuantity)
-                                .setScale(0, RoundingMode.HALF_UP)
-                                .longValueExact();
-            else if (definition.method() == Method.MINIMUM)
-                target = Math.max(0, Math.subtractExact(definition.unitAmountMinor(), basis));
-            else if (definition.method() == Method.PERCENT)
-                target =
-                        BigDecimal.valueOf(basis)
-                                .multiply(BigDecimal.valueOf(definition.rateBp()))
-                                .divide(BigDecimal.valueOf(10000), 0, RoundingMode.HALF_UP)
-                                .longValueExact();
+            else if (definition.method() == Method.MINIMUM
+                    || definition.method() == Method.PERCENT
+                    || definition.method() == Method.PER_QUANTITY
+                            && frozen.source().kind() == Kind.HOTPOT)
+                target = PricingFeeEngine.target(definition, remainingQuantity, basis, frozen.step());
             long delta = Math.subtractExact(target, locked.feeMinor());
             if (delta != 0) {
                 var candidates =

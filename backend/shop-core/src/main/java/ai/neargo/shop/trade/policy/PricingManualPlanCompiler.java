@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.policy;
 
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.pricing.BenefitSelection;
 import ai.neargo.shop.common.pricing.EffectivePricingConfig.AmountBasis;
 import ai.neargo.shop.common.pricing.MoneyMinor;
@@ -27,7 +28,6 @@ import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.common.pricing.PricingUnit;
 import ai.neargo.shop.common.pricing.RuleDefinition.BenefitKind;
 import ai.neargo.shop.common.pricing.TaxEngine;
-import ai.neargo.shop.common.promotion.CouponCalculation;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort.Policy;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort.SkuRef;
 import ai.neargo.shop.spi.trade.PricingManualAdjustmentPort.ManualKind;
@@ -59,6 +59,12 @@ import java.util.Set;
  */
 public final class PricingManualPlanCompiler {
     public static final String OWNER = "SHOP_MANUAL";
+
+    private final CashSteps cashSteps;
+
+    public PricingManualPlanCompiler(CashSteps cashSteps) {
+        this.cashSteps = cashSteps;
+    }
 
     public record Assessment(long discountMinor, PricingRuleFacts facts, Step step) {}
 
@@ -132,12 +138,11 @@ public final class PricingManualPlanCompiler {
                         PricingBenefitBasis.freeze(source.prices(), eligibility));
         require(!bases.isEmpty());
         long base = bases.stream().mapToLong(b -> b.amount().minor()).reduce(0, Math::addExact);
+        long step = cashSteps.of(source.prices().currency());
         final PricingFormula.Operation operation;
-        final long amount;
         if (kind == ManualKind.PERCENT) {
             require(requestedMinor == null && rateBp != null && rateBp >= 0 && rateBp < 10000);
             operation = new PricingFormula.Percent(rateBp, null, 0);
-            amount = CouponCalculation.discount("PERCENT", rateBp.longValue(), null, base);
         } else {
             require(
                     rateBp == null
@@ -145,8 +150,8 @@ public final class PricingManualPlanCompiler {
                             && requestedMinor > 0
                             && requestedMinor <= base);
             operation = new PricingFormula.Amount(requestedMinor, 0);
-            amount = CouponCalculation.discount("CASH", requestedMinor, null, base);
         }
+        long amount = PricingFormula.discount(operation, base, step);
         require(amount > 0);
         var asset = new AssetRef(OWNER, adjustmentNo);
         var benefitKind = benefitKind(kind);
@@ -159,8 +164,8 @@ public final class PricingManualPlanCompiler {
                         manual.amountBasis().name(),
                         new MoneyMinor(source.prices().currency(), base));
         var shares =
-                CouponCalculation.allocate(
-                        amount, bases.stream().map(b -> b.amount().minor()).toList());
+                PricingFormula.shares(
+                        amount, bases.stream().map(b -> b.amount().minor()).toList(), step);
         var allocations = new ArrayList<FundedAllocation>();
         // This owner is the verified selling entity bearing its own price concession, not an
         // external funder.
@@ -180,11 +185,11 @@ public final class PricingManualPlanCompiler {
                         List.of(new StepKey(asset, benefitKind)),
                         0,
                         operation,
-                        Algorithm.SHARED_COUPON_V1,
+                        Algorithm.shared(step),
                         bases);
         var quote =
                 new PricingFormula.Quote(
-                        owner, adjustmentNo, basis, Algorithm.SHARED_COUPON_V1, bases, allocations);
+                        owner, adjustmentNo, basis, Algorithm.shared(step), bases, allocations);
         return new Assessment(amount, facts, new Step(benefitKind, operation, quote));
     }
 
@@ -231,7 +236,8 @@ public final class PricingManualPlanCompiler {
                                         assessment.facts(),
                                         prepared.rules().config(),
                                         List.of(step),
-                                        List.of(evidence)));
+                                        List.of(evidence),
+                                        cashSteps.of(currency)));
         require(calculated.status() == PricingResult.Status.CALCULATED);
         var policies = new HashMap<SkuRef, Policy>();
         prepared.goodsPolicies()
@@ -343,7 +349,7 @@ public final class PricingManualPlanCompiler {
                                 unit.baseAmount().minor(),
                                 discount,
                                 row.getPayableRateBp(),
-                                Algorithm.SHARED_COUPON_V1.name(),
+                                step.quote().algorithm().name(),
                                 List.of(
                                         new Funder(
                                                 "MERCHANT:" + source.scope().entityNo(),
