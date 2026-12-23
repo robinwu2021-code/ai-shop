@@ -39,7 +39,7 @@ import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 
 /**
- * 线上一次提交的优惠怎么排（TDD-试算与报价统一 §6.7）。先后与取舍同 {@link OrderBenefitPortImpl}；不同的是渠道的几个参数：
+ * 线上一次提交的优惠怎么排（TDD-试算与报价统一 §6.8）。先后与取舍同 {@link OrderBenefitPortImpl}；不同的是渠道的几个参数：
  * 几家店一起用一张券、收平台出资、赠品另加、顾客可以换整单活动。
  */
 final class CheckoutBenefits {

@@ -62,7 +62,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     /** 没带报价号、却带活动事实的旧建单自己补写的那种报价 */
     String FACTS_ENGINE = "POS_SALE_FACTS";
 
-    /** 线上建单时落的（TDD-试算与报价统一 §6.7） */
+    /** 线上建单时落的（TDD-试算与报价统一 §6.8） */
     String ONLINE_ENGINE = "ONLINE_SALE";
 
     /** 门店订单会指向的报价：旧建单（以及合成一套之前建的所有单）补写的那种，收银员确认的那张，或线上建单落的那种 */

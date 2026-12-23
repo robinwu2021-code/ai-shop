@@ -61,7 +61,6 @@ cnt_ranking
 commerce_event_inbox
 commerce_expiry_notice
 commerce_outbox
-fnb_action_log
 fnb_bundle
 fnb_bundle_choice
 fnb_bundle_group

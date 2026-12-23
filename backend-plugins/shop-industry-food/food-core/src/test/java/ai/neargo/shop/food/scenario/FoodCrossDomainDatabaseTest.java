@@ -9,6 +9,7 @@ import ai.neargo.shop.common.config.ModuleDataSourceRegistrar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.food.config.FoodIndustryTables;
+import ai.neargo.shop.food.dto.TableCommands.RecordList;
 import ai.neargo.shop.food.dto.ClearCheckReq;
 import ai.neargo.shop.food.dto.CombineTablesReq;
 import ai.neargo.shop.food.dto.CreatePolicyReq;
@@ -22,12 +23,49 @@ import ai.neargo.shop.food.dto.TransferCheckReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.ClaimReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.CreateReq;
 import ai.neargo.shop.food.dto.ServiceSlotContracts.SlotVO;
+import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.service.CheckService;
+import ai.neargo.shop.food.service.ConfigRevisionService;
+import ai.neargo.shop.food.service.RecipeService;
 import ai.neargo.shop.food.service.ServiceSlotService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.impl.CheckServiceImpl;
+import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
+import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 
+import ai.neargo.shop.food.dto.CreateModifierReq;
+import ai.neargo.shop.food.dto.ReplaceBundleDefinitionReq;
+import ai.neargo.shop.food.dto.BundleGroupInput;
+import ai.neargo.shop.food.dto.BundleChoiceInput;
+import ai.neargo.shop.food.dto.CreateBundleReq;
+import ai.neargo.shop.food.dto.CreateOptionGroupReq;
+import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
+import ai.neargo.shop.food.dto.OptionItemInput;
+import ai.neargo.shop.food.dto.SelectionRules;
+import ai.neargo.shop.food.dto.SaveDishReq;
+import ai.neargo.shop.food.dto.DishPresentation;
+import ai.neargo.shop.food.dto.MeasurementPolicy;
+import ai.neargo.shop.food.dto.CreateMenuReq;
+import ai.neargo.shop.food.dto.ReplaceMenuCompositionReq;
+import ai.neargo.shop.food.dto.MenuCategoryInput;
+import ai.neargo.shop.food.dto.MenuItemInput;
+import ai.neargo.shop.food.dto.ReplaceMenuContextsReq;
+import ai.neargo.shop.food.dto.MenuContextInput;
+import ai.neargo.shop.food.dto.ModifierComponentInput;
+import ai.neargo.shop.food.service.BundleService;
+import ai.neargo.shop.food.service.ModifierService;
+import ai.neargo.shop.food.service.StationService;
+import ai.neargo.shop.food.service.OptionGroupService;
+import ai.neargo.shop.food.service.DishService;
+import ai.neargo.shop.food.service.MenuService;
+import ai.neargo.shop.food.dto.StationContracts.CreateStationReq;
+import ai.neargo.shop.food.config.FoodTradeTables;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.context.annotation.Bean;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +91,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -75,6 +114,8 @@ class FoodCrossDomainDatabaseTest {
     private JdbcTemplate admin;
     private JdbcTemplate trade;
     private JdbcTemplate ind;
+    /** 发事件是命令的最后一步：打开它，业务和行业库都写完之后才失败。 */
+    private static final AtomicBoolean EVENT_DOWN = new AtomicBoolean();
 
     @BeforeEach
     void databases() {
@@ -103,7 +144,8 @@ class FoodCrossDomainDatabaseTest {
                         new ClassPathResource("db/n_industry/V3__order_tables.sql"),
                         new ClassPathResource("db/n_industry/V4__order_exception.sql"),
                         new ClassPathResource("db/n_industry/V5__order_batch_stock.sql"),
-                        new ClassPathResource("db/n_industry/V6__day_close.sql"))
+                        new ClassPathResource("db/n_industry/V6__day_close.sql"),
+                        new ClassPathResource("db/n_industry/V7__recipe.sql"))
                 .execute(industrySource);
         ind = new JdbcTemplate(industrySource);
         // 主库不留同名表：有谁还从主库读写点餐表，这里就会报缺表。
@@ -112,6 +154,8 @@ class FoodCrossDomainDatabaseTest {
 
     @AfterEach
     void drop() {
+        EVENT_DOWN.set(false);
+        admin.execute("DROP DATABASE IF EXISTS " + primary + "_trade");
         admin.execute("DROP DATABASE IF EXISTS " + industry);
         admin.execute("DROP DATABASE IF EXISTS " + primary);
     }
@@ -220,6 +264,23 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
+    /** 操作记录写在行业库，整桌记录接口从那里读；主库没有这张表。 */
+    @Test
+    void tableRecordsReadTheReceiptsWrittenToTheIndustryDatabase() {
+        runner().run(c -> {
+            var s = store(c);
+            var before = Instant.now().minusSeconds(5);
+            var check = s.checks().openCheck("E", "A", "actor", s.open(s.table("T1"), 2), "open").check();
+            assertThat(tableExists(primary, "fnb_operation_receipt")).isFalse();
+            assertThat(s.tables().listRecords("E", "A", new RecordList(check.checkNo(), null, null, 1, 20)).records())
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.action()).isEqualTo("OPEN_CHECK");
+                        assertThat(row.actorNo()).isEqualTo("actor");
+                        assertThat(row.occurredAt()).isBetween(before, Instant.now().plusSeconds(5));
+                    });
+        });
+    }
+
     /** 预点单写不进去：先提交的占台被补偿结束，桌台复原；修好后同一请求重放能开成。 */
     @Test
     void openingEndsTheOccupancyWhenTheCheckStepFails() {
@@ -279,6 +340,47 @@ class FoodCrossDomainDatabaseTest {
             assertThat(turnover(t2.tableNo())).isNotEqualTo("IN_USE");
             assertThat(s.impl().recoverClosings(100)).isZero();
         });
+    }
+
+    /** 配方草稿、发布修订、操作记录同在行业库：发布中途失败整笔退回，同一请求重试能做成；主库没有这几张表。 */
+    @Test
+    void publishingARecipeIsOneIndustryTransaction() {
+        var goods = org.mockito.Mockito.mock(GoodsCatalogQueryPort.class);
+        org.mockito.Mockito.when(goods.getSku("E", "A", "TEA")).thenReturn(
+                new GoodsCatalogQueryPort.SkuIdentityFact("TEA", "G", "E", "A", 0));
+        MaterialCatalogQueryPort materials = (entity, ids) -> List.of(new MaterialCatalogQueryPort.MaterialFact(
+                "MILK", entity, "牛奶", "KG", 1, "OWN", "BASE_ONLY", "INTEGER_ONLY",
+                MaterialCatalogFacts.definitionHash("MILK", entity, "牛奶", "KG", 1, "OWN")));
+        runner().withBean(GoodsCatalogQueryPort.class, () -> goods)
+                .withBean(MaterialCatalogQueryPort.class, () -> materials)
+                .withPropertyValues("shop.food.recipe-publication-enabled=true").run(c -> {
+            store(c);
+            for (String table : List.of("fnb_recipe", "fnb_recipe_line", "fnb_recipe_adjustment", "fnb_action_log",
+                    "fnb_operation_receipt")) assertThat(tableExists(primary, table)).as(table).isFalse();
+            var recipes = c.getBean(RecipeService.class);
+            String recipe = recipes.createRecipe("E", "A", "actor", RecipeServiceTest.create("TEA", "DEFAULT"),
+                    "create").recipe().recipeNo();
+            recipes.replaceDefinition("E", "A", recipe, "actor", RecipeServiceTest.definition(0,
+                    RecipeServiceTest.line(null, "MILK", "0.1", "KG")), "define");
+            var publications = c.getBean(ConfigRevisionService.class);
+            var request = new PublishConfigReq(1L, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)
+                    .truncatedTo(java.time.temporal.ChronoUnit.SECONDS), null);
+            failCheckStep("fnb_operation_receipt", "INSERT");
+            assertThatThrownBy(() -> publications.publishRecipe("E", "A", recipe, "actor", request, "publish"));
+            healCheckStep();
+            assertThat(recipes.getRecipe("E", "A", recipe).recipe().status()).isEqualTo("DRAFT");
+            assertThat(ind.queryForObject("SELECT COUNT(*) FROM ind_config_revision WHERE config_kind='RECIPE'",
+                    Long.class)).isZero();
+            publications.publishRecipe("E", "A", recipe, "actor", request, "publish");
+            assertThat(recipes.getRecipe("E", "A", recipe).recipe().status()).isEqualTo("ACTIVE");
+            assertThat(actions("RECIPE")).containsExactly("CREATE_RECIPE", "REPLACE_RECIPE_DEFINITION",
+                    "PUBLISH_RECIPE");
+        });
+    }
+
+    private List<String> actions(String objectType) {
+        return ind.queryForList("SELECT action FROM fnb_operation_receipt WHERE object_type=? ORDER BY id",
+                String.class, objectType);
     }
 
     /** 正常的全部清台：预点单作废，占台结束。 */
@@ -628,6 +730,267 @@ class FoodCrossDomainDatabaseTest {
         });
     }
 
+    // ---------------- 三个库分开时的配置发布 ----------------
+
+    private record Draft(String table, String key, String number, long version) {}
+
+    /** 商品与交易表搬到第三个库，主库、行业库都不留。 */
+    private JdbcTemplate splitTrade() {
+        String database = primary + "_trade";
+        admin.execute("CREATE DATABASE " + database);
+        var split = new JdbcTemplate(new DriverManagerDataSource(base + database, user, password));
+        var tables = new java.util.TreeSet<>(FoodTradeTables.NAMES);
+        tables.addAll(FoodIndustryTables.OPTIONAL);
+        tables.add("ord_pay_group");
+        for (String table : tables) {
+            split.execute("CREATE TABLE " + table + " LIKE " + primary + "." + table);
+            trade.execute("DROP TABLE " + table);
+        }
+        trade.execute("DROP TABLE prd_goods");
+        ProductTables.create(split);
+        ProductTables.goods(split, "E", "G");
+        return split;
+    }
+
+    private ApplicationContextRunner splitRunner() {
+        var json = new ObjectMapper();
+        var goods = org.mockito.Mockito.mock(GoodsCatalogQueryPort.class);
+        org.mockito.Mockito.when(goods.getSku(org.mockito.ArgumentMatchers.eq("E"),
+                org.mockito.ArgumentMatchers.eq("A"), org.mockito.ArgumentMatchers.anyString())).thenAnswer(call ->
+                new GoodsCatalogQueryPort.SkuIdentityFact(call.getArgument(2), "G", "E", "A", 0));
+        org.mockito.Mockito.when(goods.getGoods("E", "A", "G")).thenReturn(json.readValue("""
+                {"goodsNo":"G","entityNo":"E","storeNo":"A","title":"茶","cover":"cover","baseOnSale":true,
+                 "auditStatus":"APPROVED","version":0,"skus":[{"skuNo":"TEA","spec":"杯","version":0}]}
+                """, GoodsCatalogQueryPort.GoodsFact.class));
+        return runner().withBean(GoodsCatalogQueryPort.class, () -> goods).withUserConfiguration(TradePorts.class)
+                .withPropertyValues(
+                        "shop.food.bundle-publication-enabled=true",
+                        "shop.food.menu-publication-enabled=true",
+                        "shop.food.station-publication-enabled=true",
+                        "shop.modules.trade.datasource=foodTradeTest",
+                        "shop.modules.product.datasource=foodTradeTest",
+                        "shop.datasources.foodTradeTest.url=" + base + primary + "_trade",
+                        "shop.datasources.foodTradeTest.username=" + user,
+                        "shop.datasources.foodTradeTest.password=" + password);
+    }
+
+    private static PublishConfigReq now(long version) {
+        return new PublishConfigReq(version, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)
+                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS), null);
+    }
+
+    private static Object publish(ConfigRevisionService service, String kind, String number, PublishConfigReq req,
+            String key) {
+        return switch (kind) {
+            case "MENU" -> service.publishMenu("E", "A", number, "actor", req, key);
+            case "OPTION_GROUP" -> service.publishOptionGroup("E", "A", number, "actor", req, key);
+            case "STATION" -> service.publishStation("E", "A", number, "actor", req, key);
+            case "BUNDLE" -> service.publishBundle("E", "A", number, "actor", req, key);
+            case "MODIFIER" -> service.publishModifier("E", "A", number, "actor", req, key);
+            default -> throw new IllegalArgumentException(kind);
+        };
+    }
+
+    private static String modifier(AssertableApplicationContext c, String key) {
+        return c.getBean(ModifierService.class).createModifier("E", "A", "actor",
+                new CreateModifierReq("珍珠", "ADDON", "PEARL", List.of()), key).configNo();
+    }
+
+    private static ReplaceBundleDefinitionReq bundle(long version, String name) {
+        return new ReplaceBundleDefinitionReq(version,
+                List.of(new BundleGroupInput("G1", name, BigDecimal.ONE, BigDecimal.TEN, "BASE", 0)),
+                List.of(new BundleChoiceInput("C1", "G1", "SIDE", BigDecimal.ONE, "DIFF_BASE", BigDecimal.ZERO,
+                        BigDecimal.ZERO, BigDecimal.TEN, 0)));
+    }
+
+    private static Draft draft(AssertableApplicationContext c, String kind) {
+        switch (kind) {
+            case "MODIFIER" -> {
+                return new Draft("fnb_modifier", "modifier_no", modifier(c, "new"), 0);
+            }
+            case "BUNDLE" -> {
+                var bundles = c.getBean(BundleService.class);
+                bundles.createBundle("E", "A", "actor", new CreateBundleReq("MEAL"), "new");
+                bundles.replaceDefinition("E", "A", "MEAL", "actor", bundle(0, "配餐"), "define");
+                return new Draft("fnb_bundle", "sku_no", "MEAL", 1);
+            }
+            case "STATION" -> {
+                return new Draft("fnb_station", "station_no", c.getBean(StationService.class).createStation("E", "A",
+                        "actor", new CreateStationReq("水吧", "BAR"), "new").configNo(), 0);
+            }
+            case "OPTION_GROUP" -> {
+                String addon = modifier(c, "addon");
+                publish(c.getBean(ConfigRevisionService.class), "MODIFIER", addon, now(0), "addon-publish");
+                var options = c.getBean(OptionGroupService.class);
+                String group = options.createOptionGroup("E", "A", "actor",
+                        new CreateOptionGroupReq("小料", BigDecimal.ZERO, BigDecimal.ONE), "new").configNo();
+                options.replaceOptionGroupItems("E", "A", group, "actor", new ReplaceOptionGroupItemsReq(0L,
+                        List.of(new OptionItemInput("I", "MODIFIER", null, addon, BigDecimal.ZERO, BigDecimal.ONE,
+                                BigDecimal.ZERO, 0)), List.of(), new SelectionRules(List.of(), List.of())), "items");
+                return new Draft("prd_spec_dim", "dim_no", group, 1);
+            }
+            case "MENU" -> {
+                c.getBean(DishService.class).saveDish("E", "A", "G", "actor", new SaveDishReq("SINGLE", 0,
+                        new DishPresentation("茶", List.of(), List.of(), List.of(), List.of()),
+                        new MeasurementPolicy("EA", "COUNT", 0, null), null), "dish");
+                var menus = c.getBean(MenuService.class);
+                String menu = menus.createMenu("E", "A", "actor",
+                        new CreateMenuReq("午餐", "TIME", "UTC", 0, null), "new").configNo();
+                menus.replaceComposition("E", "A", menu, "actor", new ReplaceMenuCompositionReq("COMPOSITION", 0L,
+                        List.of(new MenuCategoryInput(null, "茶", 0, List.of(new MenuItemInput(null, "G", 0, true,
+                                "EXPLICIT", List.of("TEA"), "INHERIT", List.of(), List.of()))))), "items");
+                menus.replaceContexts("E", "A", menu, "actor", new ReplaceMenuContextsReq("CONTEXT", 1L,
+                        List.of(new MenuContextInput("POS", "DINE_IN", null, null))), "contexts");
+                return new Draft("prd_store_catalog", "catalog_no", menu, 2);
+            }
+            default -> throw new IllegalArgumentException(kind);
+        }
+    }
+
+    private List<String> revisions(String kind, String number) {
+        return ind.queryForList("SELECT CONCAT(revision_index,':',status) FROM ind_config_revision "
+                + "WHERE config_kind=? AND policy_no=? ORDER BY revision_index", String.class, kind, number);
+    }
+
+    private long publishReceipts(String kind, String number) {
+        return ind.queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE object_type=? AND object_no=? "
+                + "AND action=?", Long.class, kind, number, "PUBLISH_" + kind);
+    }
+
+    /** 五类配置各走一遍：最后一步失败，草稿、修订、记录都退回，同一请求重试能做成。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"MENU", "OPTION_GROUP", "STATION", "BUNDLE", "MODIFIER"})
+    void aFailedPublicationLeavesNoRevisionAndTheSameRequestCanRetry(String kind) {
+        var split = splitTrade();
+        splitRunner().run(c -> {
+            store(c);
+            var draft = draft(c, kind);
+            var drafts = "STATION".equals(kind) ? ind : split;
+            String version = "SELECT MAX(version) FROM " + draft.table() + " WHERE " + draft.key() + "=?";
+            long before = drafts.queryForObject(version, Long.class, draft.number());
+            var service = c.getBean(ConfigRevisionService.class);
+            var request = now(draft.version());
+
+            EVENT_DOWN.set(true);
+            assertThatThrownBy(() -> publish(service, kind, draft.number(), request, "publish"))
+                    .hasMessage("injected event failure");
+            EVENT_DOWN.set(false);
+            assertThat(drafts.queryForObject(version, Long.class, draft.number())).isEqualTo(before);
+            assertThat(revisions(kind, draft.number())).isEmpty();
+            assertThat(publishReceipts(kind, draft.number())).isZero();
+
+            failCheckStep("fnb_operation_receipt", "INSERT");
+            assertThatThrownBy(() -> publish(service, kind, draft.number(), request, "publish"));
+            healCheckStep();
+            assertThat(drafts.queryForObject(version, Long.class, draft.number())).isEqualTo(before);
+            assertThat(revisions(kind, draft.number())).isEmpty();
+
+            publish(service, kind, draft.number(), request, "publish");
+            assertThat(drafts.queryForObject(version, Long.class, draft.number())).isGreaterThan(before);
+            assertThat(revisions(kind, draft.number())).containsExactly("1:EFFECTIVE");
+            assertThat(publishReceipts(kind, draft.number())).isOne();
+        });
+    }
+
+    /** 进程在修订提交后、草稿提交前断掉：下一次发布取消那条修订，正常往下排号。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"MENU", "OPTION_GROUP", "BUNDLE", "MODIFIER"})
+    void theNextPublicationCancelsTheRevisionLeftByAnInterruptedOne(String kind) {
+        var split = splitTrade();
+        splitRunner().run(c -> {
+            store(c);
+            var draft = draft(c, kind);
+            var service = c.getBean(ConfigRevisionService.class);
+            var rows = split.queryForList("SELECT * FROM " + draft.table() + " WHERE " + draft.key() + "=?",
+                    draft.number());
+            publish(service, kind, draft.number(), now(draft.version()), "interrupted");
+            // 草稿退回发布前的样子，就是交易库那一半没提交的结果
+            for (var row : rows) {
+                var columns = row.keySet().stream().filter(name -> !"id".equals(name)).toList();
+                var values = new java.util.ArrayList<>(columns.stream().map(row::get).toList());
+                values.add(row.get("id"));
+                split.update("UPDATE " + draft.table() + " SET " + columns.stream().map(name -> name + "=?")
+                        .collect(java.util.stream.Collectors.joining(",")) + " WHERE id=?", values.toArray());
+            }
+            publish(service, kind, draft.number(), now(draft.version()), "again");
+            assertThat(revisions(kind, draft.number())).containsExactly("1:CANCELLED", "2:EFFECTIVE");
+            assertThat(publishReceipts(kind, draft.number())).isOne();
+            assertThat(ind.queryForObject("SELECT previous_revision_no FROM ind_config_revision "
+                    + "WHERE config_kind=? AND policy_no=? AND revision_index=2", String.class, kind, draft.number()))
+                    .isNull();
+            // 做成的发布不受影响：再发一次，上一条照样有效
+            publish(service, kind, draft.number(), now(draft.version() + 1), "next");
+            assertThat(revisions(kind, draft.number())).containsExactly("1:CANCELLED", "2:EFFECTIVE", "3:EFFECTIVE");
+        });
+    }
+
+    /** 套餐、加料的草稿在交易库：编辑到最后一步失败，主表与明细一起退回，同一请求重试能做成。 */
+    @Test
+    void aFailedBundleOrModifierEditRollsBackInTheTradeDatabase() {
+        var split = splitTrade();
+        splitRunner().run(c -> {
+            store(c);
+            var bundles = c.getBean(BundleService.class);
+            var modifiers = c.getBean(ModifierService.class);
+            draft(c, "BUNDLE");
+            String addon = modifier(c, "addon");
+            var combo = new CreateModifierReq("双拼", "COMBO", "COMBO",
+                    List.of(new ModifierComponentInput(addon, BigDecimal.ONE)));
+
+            failCheckStep("fnb_operation_receipt", "INSERT");
+            assertThatThrownBy(() -> bundles.replaceDefinition("E", "A", "MEAL", "actor", bundle(1, "改名"), "edit"));
+            assertThatThrownBy(() -> modifiers.createModifier("E", "A", "actor", combo, "combo"));
+            healCheckStep();
+            assertThat(split.queryForObject("SELECT version FROM fnb_bundle", Long.class)).isOne();
+            assertThat(split.queryForObject("SELECT name FROM fnb_bundle_group", String.class)).isEqualTo("配餐");
+            assertThat(split.queryForObject("SELECT COUNT(*) FROM fnb_bundle_choice", Long.class)).isOne();
+            assertThat(split.queryForObject("SELECT COUNT(*) FROM fnb_modifier", Long.class)).isOne();
+            assertThat(split.queryForObject("SELECT COUNT(*) FROM fnb_modifier_component", Long.class)).isZero();
+
+            bundles.replaceDefinition("E", "A", "MEAL", "actor", bundle(1, "改名"), "edit");
+            modifiers.createModifier("E", "A", "actor", combo, "combo");
+            assertThat(split.queryForObject("SELECT name FROM fnb_bundle_group", String.class)).isEqualTo("改名");
+            assertThat(split.queryForObject("SELECT COUNT(*) FROM fnb_modifier_component", Long.class)).isOne();
+        });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class TradePorts {
+        @Bean static org.springframework.beans.factory.config.BeanPostProcessor failingEvents() {
+            return new org.springframework.beans.factory.config.BeanPostProcessor() {
+                @Override public Object postProcessAfterInitialization(Object bean, String name) {
+                    if (!"foodOutboxPublisher".equals(name)) return bean;
+                    var real = (ai.neargo.shop.event.outbox.OutboxPublisher) bean;
+                    return (ai.neargo.shop.event.outbox.OutboxPublisher) (event, options) -> {
+                        if (EVENT_DOWN.get()) throw new IllegalStateException("injected event failure");
+                        return real.publish(event, options);
+                    };
+                }
+            };
+        }
+
+        @Bean ai.neargo.shop.spi.product.industry.OptionSpecPort optionSpecPort(
+                @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template, ObjectMapper json) {
+            return ProductTables.options(template, json);
+        }
+
+        @Bean ai.neargo.shop.spi.product.industry.IndustryGoodsPort industryGoodsPort(
+                @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template, ObjectMapper json) {
+            return ProductTables.goods(template, json);
+        }
+
+        @Bean ai.neargo.shop.spi.product.industry.StationRoutePort stationRoutePort(
+                @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template) {
+            return new ai.neargo.shop.product.port.industry.StationRoutePortImpl(ProductTables.mapper(template,
+                    ai.neargo.shop.product.mapper.StationRouteSqlMapper.class));
+        }
+
+        @Bean ai.neargo.shop.spi.product.industry.StoreMenuPort storeMenuPort(
+                @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template, ObjectMapper json) {
+            return ProductTables.menus(template, json);
+        }
+    }
+
     private boolean tableExists(String schema, String table) {
         return admin.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=?"
                 + " AND table_name=?", Long.class, schema, table) > 0;
@@ -645,14 +1008,19 @@ class FoodCrossDomainDatabaseTest {
                 @Qualifier(ModuleDataSources.INDUSTRY_DATA_SOURCE) javax.sql.DataSource industry,
                 @Qualifier("transactionManager") PlatformTransactionManager transactionManager,
                 @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryTransactions,
+                @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) javax.sql.DataSource trade,
+                @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager tradeTransactions,
+                @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager productTransactions,
                 ObjectMapper json) {
-            // 与 OutboxConfiguration 一致：行业事务里也能写主库的发件箱
-            ai.neargo.shop.event.outbox.runtime.OutboxTransactions.register(industryTransactions);
+            // 与 OutboxConfiguration 一致：行业、交易、商品事务里也能写主库的发件箱
+            for (var manager : List.of(industryTransactions, tradeTransactions, productTransactions)) {
+                ai.neargo.shop.event.outbox.runtime.OutboxTransactions.register(manager);
+            }
             var facade = new ai.neargo.shop.event.outbox.runtime.UnifiedOutboxFacade(json);
             facade.setArchiveOnly(ai.neargo.shop.spi.food.FoodOutboxRouting.ARCHIVE_ONLY);
             facade.registerProducer(
                     ai.neargo.shop.event.outbox.runtime.JdbcOutboxStore.platformOnSameMysqlInstance(
-                            dataSource, dataSource, transactionManager, json, List.of(industry)),
+                            dataSource, dataSource, transactionManager, json, List.of(industry, trade)),
                     ai.neargo.shop.spi.food.FoodOutboxRouting.DELIVERY_TARGETS);
             return facade;
         }

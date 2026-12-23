@@ -15,6 +15,7 @@ import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
 import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
+import ai.neargo.shop.food.dto.TableRecordVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import jakarta.validation.Valid;
@@ -70,6 +71,9 @@ public interface TableInternalApi {
     String TABLE_OCCUPANCY_LIST_PATH = "/internal/food/tables/occupancies/list";
     @PostExchange(TABLE_OCCUPANCY_LIST_PATH)
     PageData<TableOccupancyVO> listOccupancies(@RequestBody TableOccupancyLookup request);
+    String TABLE_RECORD_LIST_PATH = "/internal/food/tables/records/list";
+    @PostExchange(TABLE_RECORD_LIST_PATH)
+    PageData<TableRecordVO> listRecords(@RequestBody TableRecordLookup request);
     String TABLE_CLEAN_PATH = "/internal/food/tables/clean";
     @PostExchange(TABLE_CLEAN_PATH)
     TableResultVO cleanTable(@RequestBody TableCleanCommand request);
@@ -97,6 +101,8 @@ public interface TableInternalApi {
             @Valid @NotNull SetStatusTableReq table) { }
     record TableOccupancyLookup(@NotBlank @Size(max=32) String entityNo, @NotBlank @Size(max=32) String storeNo,
             @Valid @NotNull TableCommands.OccupancyList query) { }
+    record TableRecordLookup(@NotBlank @Size(max=32) String entityNo, @NotBlank @Size(max=32) String storeNo,
+            @Valid @NotNull TableCommands.RecordList query) { }
     record TableCleanCommand(@NotBlank @Size(max=32) String entityNo, @NotBlank @Size(max=32) String storeNo,
             @NotBlank @Size(max=32) String tableNo, @NotBlank @Size(max=32) String actorNo,
             @NotBlank @Size(max=128) String idempotencyKey, @PositiveOrZero long version) { }

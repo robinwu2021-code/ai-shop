@@ -35,7 +35,7 @@ class ServiceCalendarServiceTest extends FoodWriteGuardFixture {
         return new SaveCalendarReq("OPEN", List.of(intervals), version);
     }
     private void emptyWrites(Fixture f) {
-        for (String table : List.of("fnb_service_calendar", "fnb_action_log", "sys_idempotent", "sys_outbox")) {
+        for (String table : List.of("fnb_service_calendar", "fnb_operation_receipt", "sys_idempotent", "sys_outbox")) {
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isZero();
         }
     }
@@ -58,10 +58,10 @@ class ServiceCalendarServiceTest extends FoodWriteGuardFixture {
                     .isEqualTo("CLOSED");
             assertThat(f.sql().queryForObject("SELECT policy_no FROM fnb_service_calendar",String.class))
                     .isEqualTo("P1");
-            for (String table : List.of("fnb_action_log", "sys_idempotent", "sys_outbox")) {
+            for (String table : List.of("fnb_operation_receipt", "sys_idempotent", "sys_outbox")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
             }
-            assertThat(f.sql().queryForList("SELECT operator_no FROM fnb_action_log",String.class))
+            assertThat(f.sql().queryForList("SELECT operator_no FROM fnb_operation_receipt",String.class))
                     .containsOnly("actor");
         });
     }

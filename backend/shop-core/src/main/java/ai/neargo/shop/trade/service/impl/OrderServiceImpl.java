@@ -209,7 +209,7 @@ public class OrderServiceImpl implements OrderService {
     private final ai.neargo.shop.trade.order.refund.service.RefundCouponScopeService refundCouponScopes;
     /** 店铺活动的自动优惠（满减）。此前 mkt_campaign 没有任何消费方 */
     private final CampaignPort campaignPort;
-    /** 线上优惠怎么算（TDD-试算与报价统一 §6.7）。认不得的值启动就失败 */
+    /** 线上优惠怎么算（TDD-试算与报价统一 §6.8）。认不得的值启动就失败 */
     @Value("${shop.trade.online-pricing:LEGACY}")
     private OnlinePricing onlinePricing = OnlinePricing.LEGACY;
     @Autowired private OrderBenefitPort orderBenefits;
@@ -1338,7 +1338,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     /**
-     * 线上算优惠<b>只有这一处</b>，按开关取（TDD-试算与报价统一 §6.7，{@code OnlinePricingEntryTest} 守着）。
+     * 线上算优惠<b>只有这一处</b>，按开关取（TDD-试算与报价统一 §6.8，{@code OnlinePricingEntryTest} 守着）。
      * {@code COMPARE} 也按旧算法，另一遍在 {@link #compared}。
      */
     private Benefits benefitsOf(CreateOrderCommand cmd, Split split, GroupQuote group, String userNo, PricingUse use) {

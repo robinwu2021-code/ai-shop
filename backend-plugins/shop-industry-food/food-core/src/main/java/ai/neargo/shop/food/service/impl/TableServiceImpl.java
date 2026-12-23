@@ -26,6 +26,7 @@ import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
 import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
+import ai.neargo.shop.food.dto.TableRecordVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
@@ -42,6 +43,7 @@ import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.support.PrepayTableTransfer;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations.PrepayTransfer;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.food.service.support.TableRecords;
 import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
@@ -535,6 +537,21 @@ public class TableServiceImpl implements TableService {
     @Autowired(required = false)
     public void setOccupancyOperations(ObjectProvider<TableOccupancyOperations> operations) {
         this.occupancyOperations = operations::getIfAvailable;
+    }
+
+    private Supplier<TableRecords> records = () -> null;
+
+    @Autowired(required = false)
+    public void setRecords(ObjectProvider<TableRecords> records) {
+        this.records = records::getIfAvailable;
+    }
+
+    @Override
+    public PageData<TableRecordVO> listRecords(String entityNo, String storeNo, TableCommands.RecordList query) {
+        scope(entityNo, storeNo);
+        var installed = records.get();
+        if (installed == null) throw new IllegalStateException("Table records are not installed");
+        return installed.list(entityNo, storeNo, query);
     }
 
     private Supplier<PrepayTableCarts> prepayCarts = () -> null;

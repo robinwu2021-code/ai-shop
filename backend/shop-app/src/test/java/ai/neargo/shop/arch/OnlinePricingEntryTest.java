@@ -17,7 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 线上单算优惠只有一处，按开关 {@code shop.trade.online-pricing} 取（TDD-试算与报价统一 §6.7）。
+ * 线上单算优惠只有一处，按开关 {@code shop.trade.online-pricing} 取（TDD-试算与报价统一 §6.8）。
  *
  * <p>预览、积分试算、建单里谁绕开它直接调某一种算法，换开关之后顾客看到的价与扣的钱就不是同一个算出来的。
  */

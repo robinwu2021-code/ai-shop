@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-/** 一次线上提交算出来的价：顾客看到的几个数，加上每一笔优惠来自哪里（TDD-试算与报价统一 §6.7）。 */
+/** 一次线上提交算出来的价：顾客看到的几个数，加上每一笔优惠来自哪里（TDD-试算与报价统一 §6.8）。 */
 record OnlinePrice(String currency, List<Store> stores) {
 
     /** @param activityNo 整单活动；没用为空 */

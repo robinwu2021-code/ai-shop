@@ -11,6 +11,8 @@ import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
+import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO.PayMethod;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
@@ -105,16 +107,31 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
 
     @Override
     public DiningSettlementVO staffCheckout(
-            String entity, String store, String actor, String checkNo, String key, DiningCheckoutBenefit benefit) {
+            String entity, String store, String actor, String checkNo, String key, DiningCheckoutBenefit benefit,
+            DiningCheckoutConfirm confirm) {
         if (postpay == null) throw unsupported();
-        return postpay.checkout(entity, store, actor, checkNo, key, benefit);
+        return postpay.checkout(entity, store, actor, checkNo, key, benefit, confirm);
+    }
+
+    @Override
+    public DiningCheckoutQuoteVO staffQuote(String entity, String store, String actor, String checkNo,
+            DiningCheckoutBenefit benefit) {
+        if (postpay == null) throw unsupported();
+        return postpay.quote(entity, store, actor, checkNo, benefit);
+    }
+
+    @Override
+    public DiningCheckoutQuoteVO staffBatchQuote(String entity, String store, String actor, String batchNo,
+            long version, DiningCheckoutBenefit benefit) {
+        if (postpay == null) throw unsupported();
+        return postpay.quoteBatch(entity, store, actor, batchNo, version, benefit);
     }
 
     @Override
     public DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo,
-            long version, String key, DiningCheckoutBenefit benefit) {
+            long version, String key, DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm) {
         if (postpay == null) throw unsupported();
-        return postpay.checkoutBatch(entity, store, actor, batchNo, version, key, benefit);
+        return postpay.checkoutBatch(entity, store, actor, batchNo, version, key, benefit, confirm);
     }
 
     private ReturnOrigins returnOrigins = ReturnOrigins.of(List.of());

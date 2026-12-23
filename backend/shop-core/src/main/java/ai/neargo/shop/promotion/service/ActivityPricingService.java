@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service;
 
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 
@@ -29,6 +30,9 @@ public interface ActivityPricingService {
     Offer evaluate(String tenant, String entity, String store,
             String userNo, String currency, String activityNo,
             List<Line> lines);
+    /** 上面给空时为什么，见 {@link PosActivityPort#refusal} */
+    ActivityRefusal refusal(String tenant, String entity, String store, String userNo, String currency,
+            String activityNo, List<Line> lines);
     /** 本店进行中的活动号，见 {@link PosActivityPort#running} */
     List<String> running(String tenant, String entity, String store);
     /** 其中的限时特价，见 {@link PosActivityPort#limitedPrices} */

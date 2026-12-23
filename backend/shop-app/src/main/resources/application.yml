@@ -120,7 +120,7 @@ shop:
     channel:
       # New external receivable admission is opt-in; this does not enable a supplier or local cash acknowledgement.
       enabled: ${SHOP_TRADE_CHANNEL_ENABLED:false}
-    # 线上单的优惠按哪一套算（TDD-试算与报价统一 §6.7）：LEGACY 旧算法；COMPARE 旧算法下单、新算法只记差异；
+    # 线上单的优惠按哪一套算（TDD-试算与报价统一 §6.8）：LEGACY 旧算法；COMPARE 旧算法下单、新算法只记差异；
     # UNIFIED 与柜台同一个入口。改了要重启；拨回 LEGACY 即回退，写错值启动失败
     online-pricing: ${SHOP_TRADE_ONLINE_PRICING:LEGACY}
   ops:

@@ -550,6 +550,7 @@ GN-O26	表	ord_pos_hold	对上	已实现	GS-09、GS-10、GS-11
 GN-O26	方法	CounterQuoteService#create	对上	已实现	GS-09、GS-10、GS-11
 GN-O26	方法	PosHoldService#claimed	对上	已实现	GS-09、GS-10、GS-11
 GN-O26	方法	OrderBenefitPort#evaluate	对上	已实现	GS-09、GS-10、GS-11
+GN-O26	方法	SaleRestrictionPort#requireSellable	对上	已实现	GS-09、GS-10、GS-11
 GN-O27	接口	POST /biz/store-order/quote/create	对上	已实现	
 GN-O27	表	ord_price_quote	对上	已实现	
 GN-O27	方法	CounterQuoteService#create	对上	已实现	

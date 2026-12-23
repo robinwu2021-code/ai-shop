@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
@@ -25,7 +26,7 @@ import ai.neargo.shop.food.dto.StationContracts.ReplaceStationRoutesReq;
 import ai.neargo.shop.food.dto.StationContracts.SkuRouteStationVO;
 import ai.neargo.shop.food.dto.StationContracts.SkuRouteVO;
 import ai.neargo.shop.food.dto.StationContracts.StationRouteInput;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.food.service.StationService;
@@ -92,7 +93,7 @@ class StationServiceTest extends FoodWriteGuardFixture {
             s.createStation("E","B","actor",new CreateStationReq("外店","BAR"),"other-store");
             assertThat(s.listStations("E","A",1,20).total()).isEqualTo(1);
             assertThat(s.listStations("E","A",1,20).records().getFirst().enabled()).isFalse();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log",Integer.class)).isEqualTo(3);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt",Integer.class)).isEqualTo(3);
         });
     }
     @Test void routesRejectDisabledForeignAndDuplicateRoleAndPreserveVersionAfterClear() {
@@ -176,7 +177,7 @@ class StationServiceTest extends FoodWriteGuardFixture {
             ObjectProvider<InventoryProductPort> provider = mock(ObjectProvider.class);
             when(provider.getIfAvailable()).thenReturn(skus);
             var manager = c.getBean(PlatformTransactionManager.class);
-            var s = new StationServiceImpl(c.getBean(StationMapper.class), routes, c.getBean(ActionLogMapper.class),
+            var s = new StationServiceImpl(c.getBean(StationMapper.class), routes, c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class), c.getBean(ObjectMapper.class), manager, manager, catalog);
             s.setSkuSources(new DishProfiles(goods, c.getBean(ObjectMapper.class)), provider);
             String hot = s.createStation("E", "A", "actor", new CreateStationReq("热厨", "HOT"), "a").configNo();
@@ -228,7 +229,7 @@ class StationServiceTest extends FoodWriteGuardFixture {
         @Bean MapperFactoryBean<StationMapper> stationHeads(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate t) {
             var b=new MapperFactoryBean<>(StationMapper.class); b.setSqlSessionTemplate(t); return b;
         }
-        @Bean StationService stationService(StationMapper heads,StationRoutePort routes,ActionLogMapper actions,
+        @Bean StationService stationService(StationMapper heads,StationRoutePort routes,OperationReceiptMapper actions,
                 RequestIdempotencyPort idem,ObjectMapper json,PlatformTransactionManager manager,State state) {
             var catalog=mock(GoodsCatalogQueryPort.class);
             when(catalog.getSku(anyString(),anyString(),anyString())).thenAnswer(i -> {
@@ -237,7 +238,7 @@ class StationServiceTest extends FoodWriteGuardFixture {
                 return new GoodsCatalogQueryPort.SkuIdentityFact(i.getArgument(2),"G",
                         i.getArgument(0),i.getArgument(1),0);
             });
-            ActionLogMapper checked=FoodAuditFault.failAfterInsert(actions,state.fail::get,"after-station-audit");
+            var checked = new ConfigReceipts(FoodAuditFault.failAfterInsert(actions,state.fail::get,"after-station-audit"), manager);
             return new StationServiceImpl(heads,routes,checked,idem,json,manager,manager,catalog);
         }
     }

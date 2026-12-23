@@ -62,6 +62,11 @@ public final class TableCommands {
             @Min(1) Integer page, @Min(1) @Max(100) Integer size) {
     }
 
+    /** 整桌操作记录：checkNo（先吃后付）、batchNo（先付桌或外带）必须给且只给一个；includeCart 才带购物车加改删 */
+    public record RecordList(@Size(max = 64) String checkNo, @Size(max = 64) String batchNo, Boolean includeCart,
+            @Min(1) Integer page, @Min(1) @Max(100) Integer size) {
+    }
+
     /** 店员确认已清台 */
     public record TableClean(
             @NotBlank @Size(max = 32) String tableNo, @NotNull @PositiveOrZero Long version) {

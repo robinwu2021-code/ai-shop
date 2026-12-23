@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,7 +50,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import ai.neargo.shop.food.dto.RepublishConfigReq;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ConfigRevisionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
@@ -89,7 +89,7 @@ class CatalogPublicationServiceTest {
             var service = new ConfigRevisionServiceImpl(c.getBean(ConfigRevisionMapper.class),
                     c.getBean(ModifierMapper.class), c.getBean(ModifierComponentMapper.class),
                     c.getBean(OptionSpecPort.class),
-                    c.getBean(ActionLogMapper.class), c.getBean(RequestIdempotencyPort.class),
+                    c.getBean(ConfigReceipts.class), c.getBean(RequestIdempotencyPort.class),
                     c.getBean("foodOutboxPublisher", OutboxPublisher.class), c.getBean(ObjectMapper.class),
                     c.getBean(PlatformTransactionManager.class), goods, (e, ids) -> List.of(),
                     Clock.fixed(Instant.parse("2026-10-21T08:00:00Z"), ZoneOffset.UTC), null, null, null,
@@ -106,7 +106,7 @@ class CatalogPublicationServiceTest {
             var restored = service.republishRevision("E", "A", first.publication().revisionNo(), "actor",
                     new RepublishConfigReq(1L, req.effectiveAt(), "恢复原工位配置", "APR-RESTORE"), "restore");
             assertThat(restored.publication().revision()).isEqualTo(2);
-            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='REPUBLISH_CONFIG'",
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_operation_receipt WHERE action='REPUBLISH_CONFIG'",
                     String.class)).contains("APR-RESTORE", "恢复原工位配置");
             assertThat(service.getRevision("E", "A", restored.publication().revisionNo()).definitionSnapshot())
                     .isEqualTo(content.definitionSnapshot());
@@ -161,13 +161,13 @@ class CatalogPublicationServiceTest {
     @Test void publicationAndHistoricalRestoreRejectDistinctBindingsForTheSameChannelIdentity() {
         menu(false,true,t -> {
             overlappingChannels(t,"ACC");
-            var counts=List.of("ind_config_revision","fnb_action_log","sys_idempotent","sys_outbox").stream()
+            var counts=List.of("ind_config_revision","fnb_operation_receipt","sys_idempotent","sys_outbox").stream()
                     .map(table -> t.sql().queryForObject("SELECT COUNT(*) FROM "+table,Long.class)).toList();
             assertThatThrownBy(() -> t.service().publishMenu("E","A","MENU","actor",
                     new PublishConfigReq(1L,ConfigRevisionServiceTest.NOW,null),"same-channel-publish"))
                     .isInstanceOfSatisfying(BizException.class,
                             e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
-            assertThat(List.of("ind_config_revision","fnb_action_log","sys_idempotent","sys_outbox").stream()
+            assertThat(List.of("ind_config_revision","fnb_operation_receipt","sys_idempotent","sys_outbox").stream()
                     .map(table -> t.sql().queryForObject("SELECT COUNT(*) FROM "+table,Long.class)).toList())
                     .isEqualTo(counts);
             denied(t,"same-channel-restore");
@@ -238,7 +238,7 @@ class CatalogPublicationServiceTest {
             assertThat(enabled.menu().status()).isEqualTo("DRAFT");
             assertThat(enabled.menu().version()).isEqualTo(2);
             assertThat(s.setStatusMenu("E","A","actor",request,"enable")).isEqualTo(enabled);
-            assertThat(t.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='ENABLE_MENU'",
+            assertThat(t.sql().queryForObject("SELECT reason FROM fnb_operation_receipt WHERE action='ENABLE_MENU'",
                     String.class)).isEqualTo("恢复售卖");
             code(() -> s.setStatusMenu("E","A","actor",new SetConfigStatusReq("MENU",2L,"DRAFT","恢复售卖"),
                     "again"),ErrorCode.CONFLICT);
@@ -287,12 +287,12 @@ class CatalogPublicationServiceTest {
         return new RepublishConfigReq(1L,ConfigRevisionServiceTest.NOW,"Restore historical menu",null);
     }
     private static void denied(HistoricalMenu t,String key) {
-        var counts=List.of("ind_config_revision","fnb_action_log","sys_idempotent","sys_outbox").stream()
+        var counts=List.of("ind_config_revision","fnb_operation_receipt","sys_idempotent","sys_outbox").stream()
                 .map(table -> t.sql().queryForObject("SELECT COUNT(*) FROM "+table,Long.class)).toList();
         assertThatThrownBy(() -> t.service().republishRevision("E","A","SOURCE","actor",restore(),key))
                 .isInstanceOfSatisfying(BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
-        assertThat(List.of("ind_config_revision","fnb_action_log","sys_idempotent","sys_outbox").stream()
+        assertThat(List.of("ind_config_revision","fnb_operation_receipt","sys_idempotent","sys_outbox").stream()
                 .map(table -> t.sql().queryForObject("SELECT COUNT(*) FROM "+table,Long.class)).toList())
                 .isEqualTo(counts);
     }
@@ -366,7 +366,7 @@ class CatalogPublicationServiceTest {
             };
             var service=new ConfigRevisionServiceImpl(revisions,c.getBean(ModifierMapper.class),
                     c.getBean(ModifierComponentMapper.class),c.getBean(OptionSpecPort.class),
-                    c.getBean(ActionLogMapper.class),
+                    c.getBean(ConfigReceipts.class),
                     c.getBean(RequestIdempotencyPort.class),c.getBean("foodOutboxPublisher",OutboxPublisher.class),json,
                     c.getBean(PlatformTransactionManager.class),goods,(e,ids) -> List.of(),
                     Clock.fixed(ConfigRevisionServiceTest.NOW.toInstant(),ZoneOffset.UTC),null,recipes,null,menus,null,
@@ -374,7 +374,7 @@ class CatalogPublicationServiceTest {
                     .withStoreMenus(ProductTables.menus(template,json));
             var port=ProductTables.menus(template,json);
             var menuService=new MenuServiceImpl(port,c.getBean(StorePolicyMapper.class),
-                    c.getBean(ActionLogMapper.class),c.getBean(RequestIdempotencyPort.class),
+                    c.getBean(ConfigReceipts.class),c.getBean(RequestIdempotencyPort.class),
                     (event,options) -> null,json,c.getBean(PlatformTransactionManager.class),
                     Clock.fixed(ConfigRevisionServiceTest.NOW.toInstant(),ZoneOffset.UTC),
                     new MenuCompositionSource(port,goods,c.getBean(OptionSpecPort.class)),

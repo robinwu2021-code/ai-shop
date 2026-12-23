@@ -299,7 +299,7 @@ public class MpTradeController {
                                   */
                                  List<AddressChoice> addressChoices,
                                  /*
-                                  * 预览返回的 priceDigest 原样带回（TDD-试算与报价统一 §6.7）：价变了回 PRICE_CHANGED，端上重新预览。
+                                  * 预览返回的 priceDigest 原样带回（TDD-试算与报价统一 §6.8）：价变了回 PRICE_CHANGED，端上重新预览。
                                   * 不传 = 不核对（存量端上没有这个字段）。预览忽略它
                                   */
                                  String priceDigest) {

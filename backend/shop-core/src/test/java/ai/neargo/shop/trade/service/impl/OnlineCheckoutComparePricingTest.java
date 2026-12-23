@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** 开关是 {@code COMPARE}：照旧算法下单，另一遍只写日志（TDD-试算与报价统一 §6.7）。 */
+/** 开关是 {@code COMPARE}：照旧算法下单，另一遍只写日志（TDD-试算与报价统一 §6.8）。 */
 class OnlineCheckoutComparePricingTest {
     private final Logger logger = (Logger) LoggerFactory.getLogger(OrderServiceImpl.class);
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();

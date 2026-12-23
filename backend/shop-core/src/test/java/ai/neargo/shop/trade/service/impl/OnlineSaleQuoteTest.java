@@ -16,7 +16,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** 线上建单落的报价：真的映射器写进内存库，再从三张表里对账（TDD-试算与报价统一 §4.1、§6.7）。 */
+/** 线上建单落的报价：真的映射器写进内存库，再从三张表里对账（TDD-试算与报价统一 §4.1、§6.8）。 */
 class OnlineSaleQuoteTest {
     private final QuotedSaleTables tables = new QuotedSaleTables();
 

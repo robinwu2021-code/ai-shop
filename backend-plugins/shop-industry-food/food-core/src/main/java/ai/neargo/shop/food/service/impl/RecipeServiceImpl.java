@@ -17,11 +17,11 @@ import ai.neargo.shop.food.dto.RecipeLineVO;
 import ai.neargo.shop.food.dto.RecipeResultVO;
 import ai.neargo.shop.food.dto.RecipeVO;
 import ai.neargo.shop.food.dto.ReplaceRecipeDefinitionReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.entity.FnbRecipe;
 import ai.neargo.shop.food.entity.FnbRecipeAdjustment;
 import ai.neargo.shop.food.entity.FnbRecipeLine;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeAdjustmentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
@@ -60,7 +60,7 @@ public class RecipeServiceImpl implements RecipeService {
     private final CatalogCurrencyService currencies;
     private final RecipeMapper heads;
     private final RecipeLineMapper lines;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RecipeAdjustmentMapper adjustments;
     private final OptionSpecPort options;
     private final RequestIdempotencyPort idem;
@@ -73,7 +73,7 @@ public class RecipeServiceImpl implements RecipeService {
     public RecipeServiceImpl(
             RecipeMapper heads,
             RecipeLineMapper lines,
-            ActionLogMapper actions,
+            ConfigReceipts actions,
             RequestIdempotencyPort idem,
             ObjectMapper json,
             PlatformTransactionManager manager,
@@ -90,7 +90,7 @@ public class RecipeServiceImpl implements RecipeService {
     public RecipeServiceImpl(
             RecipeMapper heads,
             RecipeLineMapper lines,
-            ActionLogMapper actions,
+            ConfigReceipts actions,
             RequestIdempotencyPort idem,
             ObjectMapper json,
             PlatformTransactionManager manager,
@@ -561,10 +561,10 @@ public class RecipeServiceImpl implements RecipeService {
 
     private void record(String entity, String store, String actor, String key, String action,
             RecipeVO before, RecipeVO after, String reason) {
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT"));
+        audit.setOperationNo(BizKey.next("FACT"));
         audit.setObjectType("RECIPE");
         audit.setObjectNo(after.recipeNo());
         audit.setAction(action);
@@ -574,9 +574,9 @@ public class RecipeServiceImpl implements RecipeService {
                 FoodCommandFingerprint.hash(
                         FoodCommandFingerprint.scope(action, entity, store), key));
         if (before != null)
-            audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
-        actions.insert(audit);
+            audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
+        actions.record(audit);
     }
 
     private static void context(String entity, String store, String actor, String key) {

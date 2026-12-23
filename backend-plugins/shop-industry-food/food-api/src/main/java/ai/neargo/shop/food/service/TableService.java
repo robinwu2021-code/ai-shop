@@ -15,6 +15,7 @@ import ai.neargo.shop.food.dto.TableAreaResultVO;
 import ai.neargo.shop.food.dto.TableAreaVO;
 import ai.neargo.shop.food.dto.TableCommands;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
+import ai.neargo.shop.food.dto.TableRecordVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 
@@ -39,6 +40,10 @@ public interface TableService {
     default PageData<TableOccupancyVO> listOccupancies(String entityNo, String storeNo,
             TableCommands.OccupancyList query) {
         throw new UnsupportedOperationException("Table occupancy history is not installed");
+    }
+    /** 一桌从开台到收款的操作记录，最近的在前；预点单号与先付批次号必须给且只给一个。不带员工姓名。 */
+    default PageData<TableRecordVO> listRecords(String entityNo, String storeNo, TableCommands.RecordList query) {
+        throw new UnsupportedOperationException("Table records are not installed");
     }
     /**
      * 店员确认已清台：待清 → 空闲；只有先付客人占着的桌也收（客人提早离开），结束占用后直接空闲。

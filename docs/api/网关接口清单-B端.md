@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1331** 个入口：支付 134、零售 758、餐饮 277、服务业 70、库存 46、平台与通用 46。
+共 **1334** 个入口：支付 134、零售 758、餐饮 280、服务业 70、库存 46、平台与通用 46。
 
 ## 支付（134）
 
@@ -1560,11 +1560,11 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（277）
+## 餐饮（280）
 
-网关判权：能提前判 274、留给入口判 3。构建：插件 shop-industry-food 277。生产：未部署 277。
+网关判权：能提前判 277、留给入口判 3。构建：插件 shop-industry-food 280。生产：未部署 280。
 
-### x/food/batch（12）
+### x/food/batch（13）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1577,6 +1577,7 @@
 | POST | `/biz/x/food/batch/pickup-verification/get` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningPickupVerificationController |
 | POST | `/biz/x/food/batch/place` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizOrderBatchController |
 | POST | `/biz/x/food/batch/settlement/create` | `@perm.canAnyBiz('biz:order:create','biz:verify') and @perm.canAnyBiz('biz:order:create','mch:pay:collect')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizSettlementController |
+| POST | `/biz/x/food/batch/settlement/quote` | `@perm.canAnyBiz('biz:order:create','biz:verify') and @perm.canAnyBiz('biz:order:create','mch:pay:collect')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizSettlementController |
 | POST | `/biz/x/food/batch/unpaid-pickup/cancel` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizUnpaidPickupController |
 | POST | `/biz/x/food/batch/unpaid-pickup/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizUnpaidPickupController |
 | POST | `/biz/x/food/batch/verify-pickup` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizDiningPickupVerificationController |
@@ -1700,7 +1701,7 @@
 | PUT | `/biz/x/food/carts/{cartNo}/lines/{sourceLineRef}` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCartController |
 | POST | `/biz/x/food/carts/{cartNo}:archive` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCartController |
 
-### x/food/check（12）
+### x/food/check（13）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1713,6 +1714,7 @@
 | POST | `/biz/x/food/check/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 | POST | `/biz/x/food/check/open` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
 | POST | `/biz/x/food/check/print` | `@perm.canBiz('biz:print:submit')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckPrintController |
+| POST | `/biz/x/food/check/quote` | `@perm.canAnyBiz('biz:order:create','biz:verify') and @perm.canAnyBiz('biz:order:create','mch:pay:collect')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizSettlementController |
 | POST | `/biz/x/food/check/seat/update` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckSeatController |
 | POST | `/biz/x/food/check/stream` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckStreamController |
 | POST | `/biz/x/food/check/transfer` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizCheckController |
@@ -2049,7 +2051,7 @@
 | GET | `/biz/x/food/stores/{storeNo}/tables` | `@perm.canAnyBiz('biz:store','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/stores/{storeNo}/tables` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 
-### x/food/table（10）
+### x/food/table（11）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -2059,6 +2061,7 @@
 | POST | `/biz/x/food/table/get` | `@perm.canAnyBiz('biz:store','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/table/list` | `@perm.canAnyBiz('biz:store','biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/table/occupancy/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
+| POST | `/biz/x/food/table/record/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/table/set-status` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |
 | POST | `/biz/x/food/table/share` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableSharingController |
 | POST | `/biz/x/food/table/transfer` | `@perm.canBiz('biz:verify')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableController |

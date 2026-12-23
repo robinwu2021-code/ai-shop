@@ -67,6 +67,15 @@ class FoodTakeawayPostpayNativeIT extends FoodPayFlowNativeSupport {
         dropLegacyPartyChecks();
         allowWalkInOrders();
         String batch = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("partyName", "李先生")).path("batchNo").asString();
+        long before = owed(batch).path("dueMinor").asLong();
+        var trial = host.post("/biz/x/food/batch/settlement/quote", Map.of("batchNo", batch, "version",
+                owed(batch).path("version").asLong(), "activityMode", "AUTO", "manual",
+                Map.of("kind", "PERCENT", "payableRateBp", 5000, "reason", "等太久")), staff, host.key());
+        assertThat(trial.path("batchNo").asString()).isEqualTo(batch);
+        assertThat(trial.path("dueMinor").asLong()).as(trial.toString()).isPositive().isLessThan(before);
+        assertThat(owed(batch).path("dueMinor").asLong()).as("试算不改应收").isEqualTo(before);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM fnb_settlement WHERE quote_ref=?", Long.class,
+                "BATCH:" + batch)).isZero();
         var refused = host.request("POST", "/biz/x/food/batch/settlement/create", Map.of("batchNo", batch, "version",
                 owed(batch).path("version").asLong()), staff, host.key());
         assertThat(refused.path("code").asInt()).as(refused.toString()).isNotZero();

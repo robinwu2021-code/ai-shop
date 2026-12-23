@@ -2,7 +2,6 @@ package ai.neargo.shop.common.pricing;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
-import ai.neargo.shop.common.promotion.CouponCalculation;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -15,6 +14,10 @@ import ai.neargo.shop.common.pricing.RuleDefinition.BenefitKind;
 /** Independent reconciliation of lines, applied benefits, owner allocations and funders before result admission. */
 public final class PricingInvariantChecker {
     public List<String> check(PricingRuleFacts facts, PricingResult result) {
+        return check(facts, result, 1);
+    }
+
+    public List<String> check(PricingRuleFacts facts, PricingResult result, long cashStep) {
         var issues = new LinkedHashSet<String>();
         if (result.status() != PricingResult.Status.CALCULATED) {
             return List.of("RESULT_NOT_CALCULATED");
@@ -41,8 +44,8 @@ public final class PricingInvariantChecker {
                     issues.add("OWNER_TRACE_MISMATCH");
                 }
                 var expectedShares = step.quote().algorithm() == Algorithm.OWNER_FROZEN_V1 ? List.<Long>of()
-                        : CouponCalculation.allocate(evidence.appliedTotal().minor(), evidence.allocations().stream()
-                                .map(trace -> trace.basis().minor()).toList());
+                        : PricingFormula.shares(evidence.appliedTotal().minor(), evidence.allocations().stream()
+                                .map(trace -> trace.basis().minor()).toList(), cashStep);
                 for (int i = 0; i < evidence.allocations().size(); i++) {
                     var trace = evidence.allocations().get(i);
                     var allocation = trace.allocation();

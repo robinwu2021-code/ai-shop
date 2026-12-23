@@ -214,12 +214,12 @@ public interface StoreOrderService {
      * 对外视图（POS 契约，TDD §2「关键数据结构」）。{@code status}：AWAITING_PAYMENT / PAID / CANCELLED / REFUNDED。
      * {@code paidMinor}：已挂收款合计（未作废的现金记录 + 已成功的收款码 / 付款链接，同币别），付清后可大于
      * {@code totalMinor}（多收，POS 找零），退款不减；{@code refundedMinor}：退成的累计；{@code invoiceTiming}：本单开票时机，null = 跟门店设定；
-     * {@code deliveries}：每行服务做了几份，没有登记过的给空数组。
+     * {@code deliveries}：每行服务做了几份，没有登记过的给空数组；{@code discountMinor}：优惠总额，已经从 {@code totalMinor} 里减掉。
      */
     record StoreSaleView(String storeOrderNo, String clientOrderNo, String status, String currency,
             long totalMinor, long paidMinor, long refundedMinor, String invoiceTiming, List<LineView> lines,
             InvoiceReadinessView invoiceReadiness, List<RefundView> refunds, String orderKind, String remark,
-            List<ServiceDeliveryVO> deliveries) {}
+            List<ServiceDeliveryVO> deliveries, long discountMinor) {}
 
     /**
      * 终端退款与它的发票处理（P3 刷卡 T-10）。
@@ -231,9 +231,13 @@ public interface StoreOrderService {
     record RefundView(String refundNo, long amountMinor, String kind, java.time.LocalDateTime refundedAt,
             String invoiceAction, String invoiceNo, String allowanceNo) {}
 
-    /** @param taxType TAXABLE / ZERO_RATED / EXEMPT；null = 待补 */
+    /**
+     * @param taxType       TAXABLE / ZERO_RATED / EXEMPT；null = 待补
+     * @param discountMinor 这一行分到的优惠合计；{@code payableMinor = amountMinor - discountMinor}
+     * @param payableMinor  这一行优惠后要付的，各行之和是 {@code totalMinor}，退款不减；没存过行实付的旧单两个都为空
+     */
     record LineView(int lineNo, String kind, String skuNo, String name, String taxType, int quantity,
-            long unitPriceMinor, long amountMinor, boolean frozen) {}
+            long unitPriceMinor, long amountMinor, boolean frozen, Long discountMinor, Long payableMinor) {}
 
     /** @param state NOT_PAID / NEEDS_INFO / READY / ISSUED / REFUNDED */
     record InvoiceReadinessView(String state, List<MissingView> missing, boolean buyerSet, String invoiceNo) {}

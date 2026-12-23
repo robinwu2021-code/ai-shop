@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.support.ConfigReceipts;
 import static ai.neargo.shop.food.scenario.BundleServiceTest.choice;
 import static ai.neargo.shop.food.scenario.BundleServiceTest.group;
 import static ai.neargo.shop.food.scenario.BundleServiceTest.n;
@@ -20,7 +21,6 @@ import ai.neargo.shop.food.dto.CreateBundleReq;
 import ai.neargo.shop.food.dto.ListConfigRevisionsQuery;
 import ai.neargo.shop.food.dto.PublishConfigReq;
 import ai.neargo.shop.food.dto.ReplaceBundleDefinitionReq;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
@@ -152,7 +152,7 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
             var v=c.getBean(BundleService.class).getBundle("E","A","MEAL").config();
             assertThat(v.version()).isEqualTo(1); assertThat(v.data().configVersion()).isEqualTo(1);
             assertThat(v.data().publishedRevisionNo()).isNull();
-            for(String t:List.of("sys_idempotent","fnb_action_log"))
+            for(String t:List.of("sys_idempotent","fnb_operation_receipt"))
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM "+t,Integer.class)).as(t).isEqualTo(2);
             // 草稿写不再发事件（cf7eea13b 删了只存档的 *_CHANGED），失败的发布也已回滚：发件箱一条都没有
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM sys_outbox",Integer.class)).isZero();
@@ -226,7 +226,7 @@ class BundlePublicationServiceTest extends FoodWriteGuardFixture {
         }
         @Bean ConfigRevisionService publications(ConfigRevisionMapper revisions,ModifierMapper modifiers,
                 ModifierComponentMapper components,OptionSpecPort options,
-                BundleMapper bundles,BundleGroupMapper bundleGroups,BundleChoiceMapper choices,ActionLogMapper actions,
+                BundleMapper bundles,BundleGroupMapper bundleGroups,BundleChoiceMapper choices,ConfigReceipts actions,
                 RequestIdempotencyPort idem,@Qualifier("foodOutboxPublisher") OutboxPublisher outbox,ObjectMapper json,
                 PlatformTransactionManager manager,OptionGroupServiceTest.Sources specs,Sources control) {
             var goods=mock(GoodsCatalogQueryPort.class);

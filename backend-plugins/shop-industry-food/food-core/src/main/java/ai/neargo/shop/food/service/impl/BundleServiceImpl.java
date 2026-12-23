@@ -15,11 +15,12 @@ import ai.neargo.shop.food.dto.CreateBundleResultVO;
 import ai.neargo.shop.food.dto.GetBundleVO;
 import ai.neargo.shop.food.dto.ListBundlesQuery;
 import ai.neargo.shop.food.dto.ReplaceBundleDefinitionReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.service.support.ConfigReceipts;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.entity.FnbBundle;
 import ai.neargo.shop.food.entity.FnbBundleChoice;
 import ai.neargo.shop.food.entity.FnbBundleGroup;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleChoiceMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleGroupMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.BundleMapper;
@@ -47,7 +48,7 @@ public class BundleServiceImpl implements BundleService {
     private final BundleMapper heads;
     private final BundleGroupMapper groups;
     private final BundleChoiceMapper choices;
-    private final ActionLogMapper actions;
+    private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
     private final GoodsCatalogQueryPort catalog;
@@ -55,7 +56,7 @@ public class BundleServiceImpl implements BundleService {
     private final TransactionTemplate read;
 
     public BundleServiceImpl(BundleMapper heads, BundleGroupMapper groups, BundleChoiceMapper choices,
-            ActionLogMapper actions, RequestIdempotencyPort idem, ObjectMapper json,
+            ConfigReceipts actions, RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort catalog) {
         this(heads, groups, choices, actions, idem, json, manager, catalog, (entity, store) ->
                 CatalogCurrencySession.legacy(catalog, entity, store));
@@ -63,12 +64,12 @@ public class BundleServiceImpl implements BundleService {
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
     public BundleServiceImpl(BundleMapper heads, BundleGroupMapper groups, BundleChoiceMapper choices,
-            ActionLogMapper actions, RequestIdempotencyPort idem, ObjectMapper json,
+            ConfigReceipts actions, RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort catalog,
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
         this.heads = heads; this.groups = groups; this.choices = choices; this.actions = actions;
-        this.idem = idem; this.json = json; this.catalog = catalog;
+        this.idem = ReleasingIdempotency.wrap(idem); this.json = json; this.catalog = catalog;
         write = new TransactionTemplate(manager);
         // Missing SKU/choice predicates must be range-locked as well as existing heads.
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
@@ -254,12 +255,12 @@ public class BundleServiceImpl implements BundleService {
 
     private void record(String entity, String store, String actor, String key, String action,
             BundleConfigVO before, BundleConfigVO after) {
-        var audit = new FnbActionLog(); audit.setEntityNo(entity); audit.setStoreNo(store);
-        audit.setActionNo(BizKey.next("FACT")); audit.setObjectType("BUNDLE"); audit.setObjectNo(after.configNo());
+        var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
+        audit.setOperationNo(BizKey.next("FACT")); audit.setObjectType("BUNDLE"); audit.setObjectNo(after.configNo());
         audit.setAction(action); audit.setOperatorNo(actor);
         audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action, entity, store), key));
-        if (before != null) audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
-        audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.insert(audit);
+        if (before != null) audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
+        audit.setResultHash(FoodCommandFingerprint.hash(json.writeValueAsString(after))); actions.record(audit);
     }
 
     private static void context(String entity, String store, String actor, String key) {

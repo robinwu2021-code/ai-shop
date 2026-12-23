@@ -20,6 +20,8 @@ import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
 import ai.neargo.shop.promotion.service.ActivityCommandDeduplicator;
 import ai.neargo.shop.promotion.service.UnifiedOrderActivityPricingService;
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
+import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
 import ai.neargo.shop.spi.marketing.PosActivityPort.Offer;
@@ -82,7 +84,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             return new Use(usageNo, head.getCurrentVersionNo(),
                     lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), l.quantity())).toArray(), true);
         }
-        var eval = posEvaluate(head, entity, store, userNo, currency, lines);
+        var eval = posEvaluate(head, entity, store, userNo, currency, lines).eval();
         if (eval == null || expectedMinor != eval.off()) throw posUnavailable();
         long[] weights = eval.weights(); long off = eval.off(); boolean itemOffer = eval.itemOffer();
         String snapshot = ruleSnapshot(head, eval, entity, currency);
@@ -109,11 +111,16 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             List<PmtActivityAudience> audience, List<PmtActivityGoods> goodsScopes,
             List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> rules) {}
 
+    /** 用得上给 {@code eval}，用不上给 {@code refusal} */
+    private record PosJudged(PosEval eval, ActivityRefusal refusal) {
+        static PosJudged refused(Reason reason) { return new PosJudged(null, ActivityRefusal.of(reason)); }
+    }
+
     /**
-     * 商家活动在这一车上减多少：{@link #apply}（扣量）与 {@link #evaluate}（只读）共用。不可用返回 null。
+     * 商家活动在这一车上减多少：{@link #apply}（扣量）与 {@link #evaluate}（只读）共用。用不上时给出原因。
      * 减额向下取到币种的步长（台币整元，TDD-试算与报价统一 §3.1）：单品类逐件取，整单类取合计。
      */
-    private PosEval posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
+    private PosJudged posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
             List<Line> lines) {
         return posEvaluate(head, entity, store, userNo, currency, lines, false);
     }
@@ -124,18 +131,24 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     /** @param giftsApart 赠品另加：件数是付钱的件数（线上）。为假时赠品算在件数里（柜台） */
-    private PosEval posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
+    private PosJudged posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
             List<Line> lines, boolean giftsApart) {
         String activityNo = head.getActivityNo();
         var market = market(entity, currency);
-        if (market == null) return null;
+        if (market == null) return PosJudged.refused(Reason.UNKNOWN);
         long step = CashStepPolicy.step(currency, market.currencyScale());
         var audience = scopes.audience(List.of(activityNo));
-        if (!entity.equals(head.getEntityNo()) || head.getStoreNo() != null && !store.equals(head.getStoreNo())
-                || !PmtActivity.OWNER_MERCHANT.equals(head.getOwner())
-                || !head.isActiveAt(System.currentTimeMillis(), ZoneId.of(market.timeZone()))
-                || !head.hasQuotaLeft() || !audienceHits(audience, entity, userNo)) {
-            return null;
+        if (!PmtActivity.OWNER_MERCHANT.equals(head.getOwner())) return PosJudged.refused(Reason.UNKNOWN);
+        if (!entity.equals(head.getEntityNo()) || head.getStoreNo() != null && !store.equals(head.getStoreNo())) {
+            return PosJudged.refused(Reason.STORE_NOT_INCLUDED);
+        }
+        // 名额、预算用完的活动会自动结束，先说用完，比「已结束」说得清
+        if (!head.hasQuotaLeft()) return PosJudged.refused(Reason.QUOTA_USED_UP);
+        if (!head.hasBudgetLeft()) return PosJudged.refused(Reason.BUDGET_SHORT);
+        var inactive = head.inactiveReason(System.currentTimeMillis(), ZoneId.of(market.timeZone()));
+        if (inactive != null) return PosJudged.refused(inactive);
+        if (!audienceHits(audience, entity, userNo)) {
+            return PosJudged.refused(userNo == null ? Reason.MEMBER_REQUIRED : Reason.CUSTOMER_NOT_ELIGIBLE);
         }
         var goodsScopes = scopes.goods(List.of(activityNo));
         var rules = scopes.rules(activityNo).stream().map(ActivityServiceImpl::readParams).toList();
@@ -171,11 +184,43 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         else if ("COMBO".equals(head.getBenefitType())) {
             var combo = comboHit(head,group);
             off = combo == null || combo.points() != 0 ? 0 : combo.off();
-        } else return null;
+        } else off = 0;
         off = CashStepPolicy.floor(off, step);
+        if (off <= 0) return new PosJudged(null, nothingOff(head, group, rules, priced));
         // 预算不够这一单减的，等同不可用（建单时期望金额 = off，与原来「预算 < 期望金额」同判）
-        if (head.budgetLeft() < off) return null;
-        return new PosEval(off, weights, itemOffer, market, audience, goodsScopes, rules);
+        if (head.budgetLeft() < off) return PosJudged.refused(Reason.BUDGET_SHORT);
+        return new PosJudged(new PosEval(off, weights, itemOffer, market, audience, goodsScopes, rules), null);
+    }
+
+    /** 活动在用、这位顾客也能用，这一车却减不到：没有参加的货、没到门槛、还是没有可减的 */
+    private static ActivityRefusal nothingOff(PmtActivity head, CampaignPort.MerchantAmount group,
+            List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> rules, Set<String> priced) {
+        if (group.lines().isEmpty()) return ActivityRefusal.of(Reason.GOODS_NOT_ELIGIBLE);
+        var shortOf = switch (head.getBenefitType() == null ? "" : head.getBenefitType()) {
+            case PmtActivity.BENEFIT_PRICE -> !limitedPrice(head) ? ActivityRefusal.of(Reason.UNKNOWN)
+                    : group.lines().stream().noneMatch(l -> priced.contains(l.goodsNo()))
+                            ? ActivityRefusal.of(Reason.GOODS_NOT_ELIGIBLE) : null;
+            case PmtActivity.BENEFIT_GIFT -> giftShort(head, group);
+            case PmtActivity.BENEFIT_CUT -> cutShort(head, group);
+            // 送积分的组合柜台不支持
+            case PmtActivity.BENEFIT_COMBO -> rules.stream().anyMatch(r -> "BENEFIT".equals(r.kind())
+                    && "POINTS".equals(r.type())) ? ActivityRefusal.of(Reason.UNKNOWN)
+                    : comboShort(rules, group.goodsAmount(), group.goodsQty());
+            default -> ActivityRefusal.of(Reason.UNKNOWN);
+        };
+        return shortOf != null ? shortOf : ActivityRefusal.of(Reason.NO_REDUCTION);
+    }
+
+    /** 买赠按行算：差几件看件数最多的那一行 */
+    private static ActivityRefusal giftShort(PmtActivity head, CampaignPort.MerchantAmount group) {
+        if (!PmtActivity.TRIGGER_QTY.equals(head.getTriggerType()) || nz(head.getTriggerQty()) <= 0
+                || nz(head.getBenefitQty()) <= 0) return ActivityRefusal.of(Reason.UNKNOWN);
+        var most = group.lines().stream()
+                .filter(l -> head.getBenefitRef() == null || head.getBenefitRef().equals(l.goodsNo()))
+                .mapToInt(CampaignPort.GoodsLine::qty).max();
+        if (most.isEmpty()) return ActivityRefusal.of(Reason.GOODS_NOT_ELIGIBLE);
+        int missing = head.getTriggerQty() + head.getBenefitQty() - most.getAsInt();
+        return missing > 0 ? ActivityRefusal.quantityShort(missing) : null;
     }
 
     /** 买 N 送 M 送几件 */
@@ -184,7 +229,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         return Math.multiplyExact(quantity / (giftsApart ? buy : buy + free), free);
     }
 
-    // ------------------------------------------------------------------ 线上下单（TDD-试算与报价统一 §6.7）
+    // ------------------------------------------------------------------ 线上下单（TDD-试算与报价统一 §6.8）
 
     /** 绕开数据域：下单的会话是买家，活动按商家登记，不绕就一个都查不到（见 {@link #live}） */
     @Override
@@ -268,8 +313,9 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         return new Use(taken.usageNo(), null, hit.offer().weights(), true);
     }
 
+    /** 用不上返回 null，不带原因：原因里「差几件」是按柜台的件数（含赠品）算的 */
     private PosEval onlineEvaluate(PmtActivity head, Shopper shopper, List<Line> lines) {
-        return posEvaluate(head, shopper.entityNo(), shopper.storeNo(), shopper.userNo(), shopper.currency(), lines, true);
+        return posEvaluate(head, shopper.entityNo(), shopper.storeNo(), shopper.userNo(), shopper.currency(), lines, true).eval();
     }
 
     private OnlineOffer merchantOffer(PmtActivity head, PosEval eval, Shopper shopper, List<Line> lines) {
@@ -310,22 +356,40 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     @Override
     public Offer evaluate(String tenant, String entity, String store,
             String userNo, String currency, String activityNo, List<Line> lines) {
+        return judge(tenant, entity, store, userNo, currency, activityNo, lines).offer();
+    }
+
+    @Override
+    public ActivityRefusal refusal(String tenant, String entity, String store,
+            String userNo, String currency, String activityNo, List<Line> lines) {
+        return judge(tenant, entity, store, userNo, currency, activityNo, lines).refusal();
+    }
+
+    /** 用得上给 {@code offer}，用不上给 {@code refusal} */
+    private record Judged(Offer offer, ActivityRefusal refusal) {
+        static Judged refused(Reason reason) { return new Judged(null, ActivityRefusal.of(reason)); }
+    }
+
+    private Judged judge(String tenant, String entity, String store,
+            String userNo, String currency, String activityNo, List<Line> lines) {
         var head = activityMapper.selectOne(Wrappers.<PmtActivity>lambdaQuery()
                 .eq(PmtActivity::getTenantNo, tenant).eq(PmtActivity::getActivityNo, activityNo));
-        if (head == null || head.getArchivedAt() != null) return null;
+        if (head == null) return Judged.refused(Reason.UNKNOWN);
+        if (head.getArchivedAt() != null) return Judged.refused(Reason.ENDED);
         if (head.getDraftSnapshot() != null) {
             // 新模型的整单活动：按整单商品额算，与单品活动不同用（建单时同判，见 apply）
-            if (lines.stream().anyMatch(l -> l.quantity() == 0)) return null;
+            if (lines.stream().anyMatch(l -> l.quantity() == 0)) return Judged.refused(Reason.LINES_HAVE_ITEM_OFFER);
             long[] amounts = lines.stream().mapToLong(l -> Math.multiplyExact(l.unitPriceMinor(), l.quantity())).toArray();
-            long off = unifiedOrders.quotePos(userNo, activityNo, new CampaignPort.MerchantAmount(entity,
+            var quoted = unifiedOrders.quotePos(userNo, activityNo, new CampaignPort.MerchantAmount(entity,
                     java.util.Arrays.stream(amounts).sum(), lines.stream().mapToInt(Line::quantity).sum(), store), currency);
-            return off <= 0 ? null : new Offer(activityNo, head.getName(),
-                    off, amounts, true, head.getCurrentVersionNo());
+            return quoted.refusal() != null ? new Judged(null, quoted.refusal()) : new Judged(new Offer(activityNo,
+                    head.getName(), quoted.off(), amounts, true, head.getCurrentVersionNo()), null);
         }
-        var eval = posEvaluate(head, entity, store, userNo, currency, lines);
-        return eval == null || eval.off() <= 0 ? null : new Offer(
+        var judged = posEvaluate(head, entity, store, userNo, currency, lines);
+        var eval = judged.eval();
+        return eval == null ? new Judged(null, judged.refusal()) : new Judged(new Offer(
                 activityNo, head.getName(), eval.off(), eval.weights(), !eval.itemOffer(),
-                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, entity, currency)), limitedPrice(head));
+                ActivityCommandDeduplicator.hash(ruleSnapshot(head, eval, entity, currency)), limitedPrice(head)), null);
     }
 
     @Override
@@ -578,6 +642,23 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      * 件数与金额都按那几件货的小计判、优惠也只作用在它们上；没有就按整家的货。
      * 老调用方不传逐件明细时，带「指定商品」的组合不生效（不退回按整单判）。
      */
+    /** 「自己组合」的门槛差多少；都到了为空 */
+    private static ActivityRefusal comboShort(List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> items, long amount,
+            int qty) {
+        for (var r : items) {
+            if (!"CONDITION".equals(r.kind())) {
+                continue;
+            }
+            if ("AMOUNT".equals(r.type()) && amount < nz(r.amountMinor())) {
+                return ActivityRefusal.amountShort(nz(r.amountMinor()) - amount);
+            }
+            if ("QTY".equals(r.type()) && qty < nz(r.n())) {
+                return ActivityRefusal.quantityShort(nz(r.n()) - qty);
+            }
+        }
+        return null;
+    }
+
     private ComboHit comboHit(PmtActivity a, CampaignPort.MerchantAmount g) {
         List<PmtActivityRule> rules = scopes.rules(a.getActivityNo());
         var items = rules.stream().map(ActivityServiceImpl::readParams).toList();
@@ -602,16 +683,8 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
                 return null;
             }
         }
-        for (var r : items) {
-            if (!"CONDITION".equals(r.kind())) {
-                continue;
-            }
-            if ("AMOUNT".equals(r.type()) && amount < nz(r.amountMinor())) {
-                return null;
-            }
-            if ("QTY".equals(r.type()) && qty < (r.n() == null ? 0 : r.n())) {
-                return null;
-            }
+        if (comboShort(items, amount, qty) != null) {
+            return null;
         }
         long off = 0L;
         long points = 0L;
@@ -730,12 +803,19 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
      * 存那一侧已在 {@code ActivityServiceImpl.assertSane} 里直接拒绝这个组合。
      */
     private boolean cutTriggerHits(PmtActivity a, CampaignPort.MerchantAmount g) {
+        return cutShort(a, g) == null;
+    }
+
+    /** 满减的门槛差多少；到了为空，认不得的门槛说不清 */
+    private static ActivityRefusal cutShort(PmtActivity a, CampaignPort.MerchantAmount g) {
         return switch (a.getTriggerType() == null ? PmtActivity.TRIGGER_NONE : a.getTriggerType()) {
-            case PmtActivity.TRIGGER_AMOUNT -> g.goodsAmount() >= nz(a.getTriggerAmountMinor());
-            case PmtActivity.TRIGGER_QTY -> nz(a.getTriggerQty()) > 0
-                    && g.goodsQty() >= nz(a.getTriggerQty());
-            case PmtActivity.TRIGGER_NONE -> true;
-            default -> false;
+            case PmtActivity.TRIGGER_AMOUNT -> g.goodsAmount() >= nz(a.getTriggerAmountMinor()) ? null
+                    : ActivityRefusal.amountShort(nz(a.getTriggerAmountMinor()) - g.goodsAmount());
+            case PmtActivity.TRIGGER_QTY -> nz(a.getTriggerQty()) <= 0 ? ActivityRefusal.of(Reason.UNKNOWN)
+                    : g.goodsQty() >= nz(a.getTriggerQty()) ? null
+                    : ActivityRefusal.quantityShort(nz(a.getTriggerQty()) - g.goodsQty());
+            case PmtActivity.TRIGGER_NONE -> null;
+            default -> ActivityRefusal.of(Reason.UNKNOWN);
         };
     }
 

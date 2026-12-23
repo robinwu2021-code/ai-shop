@@ -56,7 +56,7 @@ class OptionGroupItemsTest extends FoodWriteGuardFixture {
             assertThatThrownBy(() -> s.replaceOptionGroupItems("E", "A", group, "actor",
                     req(1, List.of(), List.of()), "items"))
                     .isInstanceOf(BizException.class);
-            for (String table : List.of("fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isEqualTo(2);
             }
             // 草稿写不再发事件（cf7eea13b 删了只存档的 OPTION_GROUP_CHANGED）
@@ -106,7 +106,7 @@ class OptionGroupItemsTest extends FoodWriteGuardFixture {
                         .isInstanceOf(BizException.class);
             }
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM prd_spec_value", Integer.class)).isZero();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isOne();
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isOne();
         });
     }
     @Test void refusesAnItemNumberAlreadyOwnedByAnotherGroupWithoutChangingEitherHead() {
@@ -122,7 +122,7 @@ class OptionGroupItemsTest extends FoodWriteGuardFixture {
             assertThat(s.getOptionGroup("E", "A", first).config().data().items()).hasSize(1);
             assertThat(s.getOptionGroup("E", "A", second).config().data().items()).isEmpty();
             assertThat(s.getOptionGroup("E", "A", second).config().revision()).isZero();
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log", Integer.class)).isEqualTo(3);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Integer.class)).isEqualTo(3);
         });
     }
 
@@ -138,7 +138,7 @@ class OptionGroupItemsTest extends FoodWriteGuardFixture {
             for (String table : List.of("prd_spec_value", "prd_spec_usage")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
             }
-            for (String table : List.of("fnb_action_log", "sys_idempotent")) {
+            for (String table : List.of("fnb_operation_receipt", "sys_idempotent")) {
                 assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isOne();
             }
             // 草稿写不再发事件（cf7eea13b 删了只存档的 *_CHANGED），失败的发布也已回滚：发件箱一条都没有
@@ -170,7 +170,7 @@ class OptionGroupItemsTest extends FoodWriteGuardFixture {
             assertThat(saved.data().minQty()).isEqualByComparingTo("1");
             assertThat(saved.data().maxQty()).isEqualByComparingTo("3");
             assertThat(saved.data().items()).hasSize(1);
-            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_action_log WHERE action='UPDATE_OPTION_GROUP'",
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt WHERE action='UPDATE_OPTION_GROUP'",
                     Integer.class)).isOne();
             refused(ErrorCode.CONFLICT, () -> s.updateOptionGroup("E", "A", "actor", request, "stale"));
             assertThatThrownBy(() -> s.updateOptionGroup("E", "A", "actor",
@@ -215,7 +215,7 @@ class OptionGroupItemsTest extends FoodWriteGuardFixture {
             assertThat(saved.status()).isEqualTo("DISABLED");
             assertThat(saved.data().items()).hasSize(1);
             assertThat(f.sql().queryForObject("SELECT scope_ref FROM prd_spec_usage", String.class)).isEqualTo("G");
-            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='DISABLE_OPTION_GROUP'",
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_operation_receipt WHERE action='DISABLE_OPTION_GROUP'",
                     String.class)).isEqualTo("换新口味");
             refused(ErrorCode.CONFLICT, () -> s.replaceOptionGroupItems("E", "A", group, "actor",
                     req(2, List.of(), List.of()), "edit"));

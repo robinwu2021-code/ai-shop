@@ -22,7 +22,7 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * 线上一次提交落的报价（TDD-试算与报价统一 §4.5、§6.7）：一张门店订单一套，建单时落、直接是已用状态。
+ * 线上一次提交落的报价（TDD-试算与报价统一 §4.5、§6.8）：一张门店订单一套，建单时落、直接是已用状态。
  * 与订单同一个事务，不会有没人用的报价。
  */
 @Component

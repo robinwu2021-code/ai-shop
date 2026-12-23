@@ -25,8 +25,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * 开关是 {@code UNIFIED} 时线上单的金额（TDD-试算与报价统一 §6.7）。单与 {@link OnlineCheckoutLegacyPricingTest} 是同一批，
- * 两边不一样的都写在 §6.7 的差异表里。
+ * 开关是 {@code UNIFIED} 时线上单的金额（TDD-试算与报价统一 §6.8）。单与 {@link OnlineCheckoutLegacyPricingTest} 是同一批，
+ * 两边不一样的都写在 §6.8 的差异表里。
  */
 class OnlineCheckoutUnifiedPricingTest {
     private static final Map<OnlineSale, List<String>> PINNED = new EnumMap<>(OnlineSale.class);

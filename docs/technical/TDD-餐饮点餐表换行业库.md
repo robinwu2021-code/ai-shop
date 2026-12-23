@@ -11,15 +11,15 @@
 
 | 库 | 表 |
 |---|---|
-| 行业（15） | fnb_table_token、fnb_guest_session、fnb_check_cart、fnb_check_cart_item、fnb_order_batch、fnb_order_line、fnb_order_component、fnb_core_order_binding、fnb_core_line_allocation、fnb_check、fnb_seat、fnb_check_batch_membership、fnb_check_line_membership、fnb_check_freeze、fnb_operation_receipt |
+| 行业（18） | fnb_table_token、fnb_guest_session、fnb_check_cart、fnb_check_cart_item、fnb_order_batch、fnb_order_line、fnb_order_component、fnb_core_order_binding、fnb_core_line_allocation、fnb_check、fnb_seat、fnb_check_batch_membership、fnb_check_line_membership、fnb_check_freeze、fnb_operation_receipt、fnb_recipe、fnb_recipe_line、fnb_recipe_adjustment |
 | 交易（8） | fnb_settlement、fnb_settlement_item、fnb_charge_intent、fnb_return、fnb_return_item、fnb_return_amendment、fnb_return_action、fnb_business_share_plan |
-| 退役 | fnb_identity_authorization、fnb_identity_operation、fnb_dining_device、fnb_order_modifier、fnb_business_command |
+| 退役 | fnb_identity_authorization、fnb_identity_operation、fnb_dining_device、fnb_order_modifier、fnb_business_command、fnb_action_log |
 
 菜单、菜品、选项、工位路由、限售、限量由菜单包并进商品表，本文不动。
 
 点单异常 `fnb_order_exception` 也在行业库（私有迁移 V42）。
 
-主库还留 4 张：`fnb_action_log`、`fnb_recipe`、`fnb_recipe_line`、`fnb_recipe_adjustment`。没有建表稿，归哪个库待定；没有它们餐饮起不来。
+主库一张餐饮表都不留。`fnb_action_log` 不再读写，改写 `fnb_operation_receipt`；配方 3 张归行业库（§10）。
 
 ## 3 单库的 V40
 
@@ -84,8 +84,50 @@
 2. 零售 `IndustryPartialFulfillmentMapper` 绑在主库，上菜登记履约报缺表。
 3. `SHOP_JOB_ENABLED=true` 时应用起不来：任务库的 `jobDataSource` 与模块数据源同名。单库也一样。
 4. `fnb_order_exception` 的部署脚本已有（`deploy/ume/food-tables/07-n_industry-order-exception.sql`），还没执行。
-5. 主库 4 张表归属未定（§2），结论与建表稿见 [09-审查单](../../deploy/ume/food-tables/09-审查单.md)，待审。
+5. 配方 3 张表的部署脚本 `deploy/ume/food-tables/09-n_industry-recipe.sql` 还没执行。启动校验要求这三张表，执行前餐饮起不来。
 6. 经营报表读的营业日 `fnb_business_day` 已随日结归行业库；部署脚本 `deploy/ume/food-tables/10-n_industry-day-close.sql` 已有，还没执行。报表打开前也要先执行，不只是打开日结前。
 
 12-23 不绕过实跑：先付 13 条过 10，后付 11 条过 9。红的 5 条：线上付款确认 2 条（第 1 件）、上菜与外带核销各 1 条（第 2 件）、报表营业日 1 条（第 6 件）；
 另外必启任务 `industry-non-payment-recovery` 因第 2 件跑不成，其余 7 个都成功。
+
+## 10 主库 4 张表退出
+
+依据 [09-审查单](../../deploy/ume/food-tables/09-审查单.md)。接口、事件、权限码、配置项都不变；没有新的私有迁移。
+
+### 10.1 操作记录
+
+10 个配置服务（餐牌、菜品、选项、工位、停售、配方、套餐、加料、渠道绑定、发布）改写 `fnb_operation_receipt`，统一经 `ConfigReceipts`。
+列对应：`action_no`→`operation_no`，`before_ref`→`request_hash`，`after_ref`→`result_hash`，和 V40 搬数据时一致。
+
+| 业务在哪个事务 | 记录怎么写 |
+|---|---|
+| 行业事务（工位、配方、发布配方） | 并进去，一起提交、一起回滚 |
+| 别的库的事务（其余） | 记录先在行业库提交；业务回滚就删掉它 |
+
+- 进程在两步之间断掉，会留下一条没做成的记录。同一请求重试时换掉它，不会被唯一键挡住。
+- 换个请求重试时，这条会留在表里。餐牌下架查「谁停用的」按内容摘要取最近一条；摘要含版本号，做成的只有一条。
+- 唯一键（主体、门店、对象、动作、请求）：逐个看过，每个命令对同一对象只写一条，请求号由动作、门店、请求键算出，互不相撞。
+
+单库里 `fnb_action_log` 的旧数据不搬：旧版本停用的餐牌查不到停用记录，下架会报冲突。正式库没有这张表，不受影响。
+
+### 10.2 配方
+
+- 3 个 Mapper 归行业库。改配方、停用配方、发布配方都是一个行业事务：草稿、发布修订、操作记录同成同败。
+- 防重回执在平台库，业务失败时用 `ReleasingIdempotency` 释放，同一请求能重试。
+- 选项在商品库，校验时只读、锁不住。发布配方时按摘要再核对一次，选项改过就报冲突。
+- 不加 `shop.food.recipes.enabled`，启动校验一律要求这 3 张表。
+
+### 10.3 还留着的
+
+- 发布餐牌、选项、套餐、加料时，草稿在商品库或交易库，修订与操作记录在行业库：先改草稿，再把修订和记录放进一个行业事务；外层退回就删掉这两条，同一请求可以重试。工位和配方的草稿就在行业库，同一个事务。
+- 进程在两次提交之间断掉会留下一条修订。下一次按同一草稿版本发布时把它标成 `CANCELLED`，再往下排号。若中间先改过草稿，这条认不出来：已生效的会被下一次发布盖过，定时生效的到点仍会生效，要人工处理。
+- 套餐、加料的编辑事务开在草稿所在的交易库。
+- 套餐与加料的草稿表在交易库，事务开的还是主库的。同上，没改。
+
+### 10.4 验证（2026-12-23）
+
+- 内存库：10 个配置服务、餐牌下架、启动校验、句柄守卫共 215 条，没有失败，5 条只在 MySQL 上跑的跳过。`ConfigReceiptsTest` 用两个库验证回滚删记录、中断后重试、同请求写两条被拒。
+- MySQL 分库：发布配方中途失败，草稿、修订、记录都退回，同一请求重试能做成（`FoodCrossDomainDatabaseTest`）。配方 3 张表按部署脚本的结构建。
+- 三库整链：启动时断言主库没有餐饮表，通过。先付红 4 条、后付红 1 条，另外两条链的必启任务各红 1 个，原因都是 §9 的第 1、2 件；日志里缺的只有零售表 `ord_industry_*`。
+- MySQL 三库分开：餐牌、选项、工位、套餐、加料发布到最后一步失败都能退回并重试成功；中断残留会被取消；套餐、加料编辑失败能退回（`FoodCrossDomainDatabaseTest`，25 个通过）。
+- food-server 的 8 个 `*PrimaryDatabaseTest` 已补上行业库表，全部通过；商品端口在这里用内存替身（独立服务的类路径上不能有零售实现），真实读写由 food-core 的用例验证。顺带修了独立服务的启动：`shop.food.business-close.enabled` 没开时，两个报表接口不再装配。

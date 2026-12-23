@@ -12,6 +12,8 @@ import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
+import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
@@ -33,6 +35,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
@@ -102,14 +105,31 @@ public class DiningPostpayCheckout {
     /**
      * 冻结快照：建门店订单要的全部内容，轮询据此补建。{@code foodLineNos} 与 {@code lines} 一一对应，记每行是哪道菜
      * （结帐后退这道菜要找得到订单上的行）；不是菜的行为空串，早先的快照没有这一栏。
+     * {@code feeMinor} 是 {@code lines} 里服务费等费用的合计，不算菜钱；没有费用时不带，早先的快照也没有。
      */
     record Postpay(int schema, String kind, String checkNo, String actor, String currency, long dueMinor,
             List<String> seenBatchNos, List<Part> parts, List<IndustryStoreOrderPort.Line> lines,
             long discountMinor, @JsonInclude(JsonInclude.Include.NON_NULL) List<String> foodLineNos,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Promotion promotion) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Promotion promotion,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Long feeMinor) {
+        /** 优惠前的合计：菜钱加费用 */
+        long listedMinor() {
+            return lines.stream().mapToLong(IndustryStoreOrderPort.Line::amountMinor).reduce(0, Math::addExact);
+        }
+
+        /** 再减一笔人工折扣：只减菜钱，服务费照收 */
+        Postpay reduced(long off, String reason) {
+            var all = new ArrayList<Discount>();
+            if (promotion.discounts() != null) all.addAll(promotion.discounts());
+            all.add(new Discount(Discount.MANUAL, null, reason, off));
+            return new Postpay(schema, kind, checkNo, actor, currency, dueMinor - off, seenBatchNos, parts, lines,
+                    Math.addExact(discountMinor, off), foodLineNos,
+                    new Promotion(promotion.chosen(), promotion.activityNos(), List.copyOf(all)), feeMinor);
+        }
+
         Postpay promoted(long due, Promotion chosen) {
             return new Postpay(schema, kind, checkNo, actor, currency, due, seenBatchNos, parts, lines, discountMinor,
-                    foodLineNos, chosen);
+                    foodLineNos, chosen, feeMinor);
         }
     }
 
@@ -117,12 +137,29 @@ public class DiningPostpayCheckout {
      * 冻结的会员、活动与券（TDD-行业结账用活动和券 §2.3）。自动带出的活动在这里已定成点名的几个：之后补建门店订单用的是
      * 同一组，不会因为又上了新活动而换一个价。没选就没有这一栏，早先的快照也没有。
      *
-     * @param chosen      店员当时选的
+     * @param chosen      店员当时选的，含人工折扣
      * @param activityNos 真正用上的活动；没用上为空
+     * @param discounts   各项减额；人工折扣那一笔已并进快照的 {@code discountMinor}
+     * @param approverNo  店长当场授权打折时是哪位店长；操作人自己能打折时为空
      */
     record Promotion(DiningCheckoutBenefit chosen,
             @JsonInclude(JsonInclude.Include.NON_NULL) List<String> activityNos,
-            @JsonInclude(JsonInclude.Include.NON_NULL) List<Discount> discounts) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<Discount> discounts,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String approverNo,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String grantNo) {
+        Promotion(DiningCheckoutBenefit chosen, List<String> activityNos, List<Discount> discounts) {
+            this(chosen, activityNos, discounts, null, null);
+        }
+
+        Promotion approved(ManagerGrantPort.Approval approval) {
+            return new Promotion(chosen, activityNos, discounts, approval.approverNo(), approval.grantNo());
+        }
+
+        long manualMinor() {
+            return discounts == null ? 0 : discounts.stream().filter(d -> Discount.MANUAL.equals(d.kind()))
+                    .mapToLong(Discount::amountMinor).sum();
+        }
+
         /** 建门店订单时带的：应收按冻结的核对。活动、券都没用上时为空，按原价建 */
         Benefit benefit(long due) {
             return activityNos == null && chosen.couponNo() == null ? null
@@ -134,6 +171,11 @@ public class DiningPostpayCheckout {
     /** 按批次结的那一批；整桌结帐为空 */
     private static String batchOf(Postpay frozen) {
         return frozen.checkNo() != null ? null : frozen.seenBatchNos().getFirst();
+    }
+
+    /** 试算时还没有结帐单，用帐单号或批次号顶替单号 */
+    private static String numberOf(Postpay frozen) {
+        return frozen.checkNo() != null ? frozen.checkNo() : batchOf(frozen);
     }
 
     private static String refOf(Postpay frozen) {
@@ -166,6 +208,14 @@ public class DiningPostpayCheckout {
     private ReturnMapper returns;
     private ReturnItemMapper returnItems;
     private PickupReceipts pickups;
+
+    private ManualDiscounts manuals;
+
+    /** 装上后，结帐时可以人工打折。 */
+    public DiningPostpayCheckout withManualDiscounts(ManualDiscounts manuals) {
+        this.manuals = manuals;
+        return this;
+    }
 
     /** 装上后，店员后付外带可以按批次结帐。 */
     public DiningPostpayCheckout withPickups(PickupReceipts pickups) {
@@ -222,12 +272,15 @@ public class DiningPostpayCheckout {
     }
 
     public DiningSettlementVO checkout(String entity, String store, String actor, String checkNo, String key) {
-        return checkout(entity, store, actor, checkNo, key, null);
+        return checkout(entity, store, actor, checkNo, key, null, null);
     }
 
-    /** @param chosen 会员、活动、券；空 = 都不用 */
+    /**
+     * @param chosen  会员、活动、券、人工折扣；空 = 都不用
+     * @param confirm 店员确认过的应收与店长授权单，可空；已经在收款的不核对也不核销，直接回那一张
+     */
     public DiningSettlementVO checkout(String entity, String store, String actor, String checkNo, String key,
-            DiningCheckoutBenefit chosen) {
+            DiningCheckoutBenefit chosen, DiningCheckoutConfirm confirm) {
         outside();
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
@@ -249,7 +302,44 @@ public class DiningPostpayCheckout {
         if (current != null) return current;
         return settling(entity, store, actor, checkNo,
                 () -> complete(save(entity, store, actor, requestKey, requestHash,
-                        promoted(entity, store, freeze(entity, store, actor, checkNo), chosen)), true));
+                        agreed(entity, store, requestKey, confirm,
+                                priced(entity, store, actor, checkNo, CheckSettlementState.SETTLING, chosen))), true));
+    }
+
+    /** 结帐前试算：和结帐同一段（{@link #priced}），只读，不锁桌、不占优惠、不落结帐单。这桌要还开着。 */
+    public DiningCheckoutQuoteVO quote(String entity, String store, String actor, String checkNo,
+            DiningCheckoutBenefit chosen) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(actor);
+        CartInputPolicy.key(checkNo);
+        return trial(priced(entity, store, actor, checkNo, CheckSettlementState.OPEN, chosen));
+    }
+
+    private static DiningCheckoutQuoteVO trial(Postpay priced) {
+        long listed = priced.listedMinor();
+        long fee = Objects.requireNonNullElse(priced.feeMinor(), 0L);
+        var discounts = priced.promotion() == null ? null : priced.promotion().discounts();
+        return new DiningCheckoutQuoteVO(priced.checkNo(), batchOf(priced), priced.currency(), listed - fee, fee,
+                listed - priced.dueMinor(), priced.dueMinor(), discounts == null ? List.of() : discounts);
+    }
+
+    /** 这桌现在该收多少：各批应收，再减店员选的优惠。试算与结帐都只走这里。 */
+    private Postpay priced(String entity, String store, String actor, String checkNo, String status,
+            DiningCheckoutBenefit chosen) {
+        return promoted(entity, store, freeze(entity, store, actor, checkNo, status), chosen);
+    }
+
+    /** 店员确认过的应收变了，就让他重新确认，不悄悄按新的收；对得上才核销店长授权单，不白白用掉 */
+    private Postpay agreed(String entity, String store, String requestKey, DiningCheckoutConfirm confirm,
+            Postpay priced) {
+        if (confirm != null && confirm.expectedDueMinor() != null && confirm.expectedDueMinor() != priced.dueMinor())
+            throw BizException.of(ErrorCode.PRICE_CHANGED);
+        if (priced.promotion() == null || priced.promotion().chosen().manual() == null) return priced;
+        var approval = manuals.approve(entity, store, confirm, requestKey);
+        return approval == null ? priced
+                : priced.promoted(priced.dueMinor(), priced.promotion().approved(approval));
     }
 
     /** 已经在收款的那张接着用；它刚付清、刚取消的先收尾，回空。 */
@@ -270,7 +360,7 @@ public class DiningPostpayCheckout {
      * @param version 店员看到的批次版本；已经在收款的不比，直接回那一张
      */
     public DiningSettlementVO checkoutBatch(String entity, String store, String actor, String batchNo, long version,
-            String key, DiningCheckoutBenefit chosen) {
+            String key, DiningCheckoutBenefit chosen, DiningCheckoutConfirm confirm) {
         outside();
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
@@ -292,11 +382,7 @@ public class DiningPostpayCheckout {
         if (current != null) return current;
         if (batch.getVersion() != version) throw conflict();
         String facts = sql(() -> settleable(batch));
-        var sum = receivables(entity, store, actor, List.of(new Root(batch, sql(() -> binding(batch)), null)), true);
-        if (sum.parts().isEmpty() || sum.dishes().isEmpty() || sum.dueMinor() == 0) throw conflict();
-        var frozen = promoted(entity, store, new Postpay(2, "POSTPAY", null, actor, sum.currency(), sum.dueMinor(),
-                List.of(batchNo), sum.parts(), sum.dishes().stream().map(Dish::line).toList(), sum.discountMinor(),
-                sum.dishes().stream().map(Dish::foodLineNo).toList(), null), chosen);
+        var frozen = agreed(entity, store, requestKey, confirm, pricedBatch(batch, actor, chosen));
         return complete(sql(() -> pickups.locked(batch, locked -> transaction(() -> {
             var existing = byKey(entity, store, requestKey);
             if (existing != null) {
@@ -306,6 +392,31 @@ public class DiningPostpayCheckout {
             if (!facts.equals(settleable(locked))) throw conflict();
             return insert(entity, store, actor, requestKey, requestHash, frozen);
         }))), true);
+    }
+
+    /** 后付外带结帐前试算：和按批次结帐同一段（{@link #pricedBatch}），只读，不锁批次、不占优惠、不落结帐单。 */
+    public DiningCheckoutQuoteVO quoteBatch(String entity, String store, String actor, String batchNo, long version,
+            DiningCheckoutBenefit chosen) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(actor);
+        CartInputPolicy.key(batchNo);
+        if (pickups == null || returns == null) throw unsupported();
+        var batch = sql(() -> pickups.takeaway(entity, store, batchNo));
+        if (batch.getVersion() != version) throw conflict();
+        sql(() -> settleable(batch));
+        return trial(pricedBatch(batch, actor, chosen));
+    }
+
+    /** 这批外带现在该收多少：批次应收，再减店员选的优惠。试算与结帐都只走这里；能不能结由调用方先核（{@link #settleable}）。 */
+    private Postpay pricedBatch(FnbOrderBatch batch, String actor, DiningCheckoutBenefit chosen) {
+        String entity = batch.getEntityNo(), store = batch.getStoreNo();
+        var sum = receivables(entity, store, actor, List.of(new Root(batch, sql(() -> binding(batch)), null)), true);
+        if (sum.parts().isEmpty() || sum.dishes().isEmpty() || sum.dueMinor() == 0) throw conflict();
+        return promoted(entity, store, new Postpay(2, "POSTPAY", null, actor, sum.currency(), sum.dueMinor(),
+                List.of(batch.getBatchNo()), sum.parts(), sum.dishes().stream().map(Dish::line).toList(),
+                sum.discountMinor(), sum.dishes().stream().map(Dish::foodLineNo).toList(), null, sum.fee()), chosen);
     }
 
     /** 这批外带现在能不能结帐、能不能作废；能就回状态摘要，锁住批次后再比一次。只读餐饮自己的表。 */
@@ -505,7 +616,7 @@ public class DiningPostpayCheckout {
             }
         }
         return settling(entity, store, actor, checkNo, () -> {
-            var frozen = freeze(entity, store, actor, checkNo);
+            var frozen = priced(entity, store, actor, checkNo, CheckSettlementState.SETTLING, null);
             if (frozen.dueMinor() != paidMinor || !currency.equals(frozen.currency())) {
                 // 对不上就不结：把预点单退回开着，这桌照常营业
                 sql(() -> checks.reopen(entity, store, checkNo, actor));
@@ -836,12 +947,12 @@ public class DiningPostpayCheckout {
     }
 
     /** 冻结：这桌已受理的后付批次（各自的核心应收、已扣退菜）→ 一张门店订单的行 */
-    private Postpay freeze(String entity, String store, String actor, String checkNo) {
+    private Postpay freeze(String entity, String store, String actor, String checkNo, String status) {
         var accepted = sql(() -> {
             var check = checks.find(entity, store, checkNo);
             if (check == null) throw missing();
-            // 调用方已把预点单置为结帐中（见 settling）
-            if (!CheckSettlementState.SETTLING.equals(check.getStatus())) throw conflict();
+            // 结帐时调用方已把预点单置为结帐中（见 settling）；试算时它还开着
+            if (!status.equals(check.getStatus())) throw conflict();
             if (pendingBatches(entity, checkNo) != 0) throw conflict();
             var roots = accepted(entity, store, checkNo);
             // 预点单已经是结帐中，不会再有新的退菜申请进来，这里查一次就够
@@ -860,7 +971,7 @@ public class DiningPostpayCheckout {
         if (sum.parts().isEmpty() || sum.dishes().isEmpty()) throw conflict();
         return new Postpay(2, "POSTPAY", checkNo, actor, sum.currency(), sum.dueMinor(), batchNos(accepted),
                 sum.parts(), sum.dishes().stream().map(Dish::line).toList(), sum.discountMinor(),
-                sum.dishes().stream().map(Dish::foodLineNo).toList(), null);
+                sum.dishes().stream().map(Dish::foodLineNo).toList(), null, sum.fee());
     }
 
     /**
@@ -869,7 +980,12 @@ public class DiningPostpayCheckout {
      * @param feeMinor 已列成行的批次级费用（在 {@code dishes} 里，菜品行号为空）
      */
     private record Receivables(String currency, long dueMinor, long discountMinor, long feeMinor, List<Part> parts,
-            List<Dish> dishes) { }
+            List<Dish> dishes) {
+        /** 存进快照的费用；没有就不带，没费用的快照与从前一样 */
+        Long fee() {
+            return feeMinor == 0 ? null : feeMinor;
+        }
+    }
 
     /**
      * 店员结帐与顾客看的整桌帐单（{@link #bill}）共用的一段计算。要问零售，只能在事务外调。
@@ -970,15 +1086,18 @@ public class DiningPostpayCheckout {
         // 开始收款后以那张门店订单为准：活动和券都已算好；没开始前要到结帐才选，只能算预估
         var settlement = CheckSettlementState.SETTLING.equals(check.getStatus())
                 ? sql(() -> collecting(entity, store, checkNo)) : null;
-        long payable = sum.dueMinor(), paid = 0;
+        long payable = sum.dueMinor(), paid = 0, fee = sum.feeMinor();
         if (settlement != null) {
             var order = storeOrders().get(entity, store, settlement.getCoreCashierRef());
+            var frozen = postpay(settlement);
             payable = order.totalMinor();
+            listed = frozen.listedMinor();
+            fee = Objects.requireNonNullElse(frozen.feeMinor(), fee);
             paid = Math.subtractExact(order.paidMinor(), order.refundedMinor());
         }
         return new TableBillVO(settlement == null ? "OPEN" : settlement.getStatus(), sum.currency(), clock.instant(),
-                settlement == null, out, Math.toIntExact(pending), listed - sum.feeMinor(), listed - payable,
-                sum.feeMinor(), payable, paid, Math.max(0, payable - paid));
+                settlement == null, out, Math.toIntExact(pending), listed - fee, listed - payable,
+                fee, payable, paid, Math.max(0, payable - paid));
     }
 
     private long pendingBatches(String entity, String checkNo) {
@@ -1138,11 +1257,24 @@ public class DiningPostpayCheckout {
      */
     private Postpay promoted(String entity, String store, Postpay frozen, DiningCheckoutBenefit chosen) {
         if (chosen == null) return frozen;
+        var manual = chosen.manual();
+        if (manual == null) return benefited(entity, store, frozen, chosen);
+        if (manuals == null) throw unsupported();
+        // 券与人工折扣二选一；活动可以一起用，折扣在活动之后算
+        if (chosen.couponNo() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var after = benefited(entity, store, frozen, chosen);
+        long fee = Objects.requireNonNullElse(after.feeMinor(), 0L);
+        return after.reduced(ManualDiscounts.off(manual, after.dueMinor() - fee, fee, after.currency(),
+                cashStep.applyAsLong(after.currency())), manual.reason());
+    }
+
+    /** 会员、活动、券：由零售试算 */
+    private Postpay benefited(String entity, String store, Postpay frozen, DiningCheckoutBenefit chosen) {
         if (chosen.activityMode() == null && chosen.activityNos() == null && chosen.couponNo() == null)
             return frozen.promoted(frozen.dueMinor(), new Promotion(chosen, null, null));
         IndustryStoreOrderPort.Quote quote;
         try {
-            quote = storeOrders().quote(command(entity, store, frozen.checkNo(), frozen, chosen.memberNo(),
+            quote = storeOrders().quote(command(entity, store, numberOf(frozen), frozen, chosen.memberNo(),
                     new Benefit(chosen.activityMode(), chosen.activityNos(), chosen.couponNo(), null)));
         } catch (BizException refused) {
             throw named(refused, entity, store, frozen, chosen.memberNo(), chosen.activityNos());
@@ -1165,7 +1297,7 @@ public class DiningPostpayCheckout {
         if (activityNos.size() == 1) gone.addAll(activityNos);
         else for (var no : activityNos) {
             try {
-                storeOrders().quote(command(entity, store, frozen.checkNo(), frozen, memberNo,
+                storeOrders().quote(command(entity, store, numberOf(frozen), frozen, memberNo,
                         new Benefit(Benefit.EXPLICIT, List.of(no), null, null)));
             } catch (BizException one) {
                 if (one.errorCode() != ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE) return refused;
@@ -1221,6 +1353,13 @@ public class DiningPostpayCheckout {
         }
         if (created.totalMinor() != frozen.dueMinor() || !frozen.currency().equals(created.currency()))
             throw conflict();
+        // 记在转成收款中之前：中断了由轮询再走一遍，不会漏记
+        if (promotion != null && promotion.chosen().manual() != null && manuals != null)
+            sql(() -> {
+                manuals.record(source, frozen, batchOf(frozen),
+                        Objects.requireNonNullElse(frozen.actor(), "SYSTEM"));
+                return null;
+            });
         var saved = transaction(() -> {
             var locked = lock(source);
             if (!"FROZEN".equals(locked.getStatus())) return locked;

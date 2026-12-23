@@ -297,7 +297,7 @@ public interface OrderService {
                                */
                               java.util.Map<String, String> addressChoices,
                               /**
-                               * 预览给的金额摘要（TDD-试算与报价统一 §6.7）。带了就核对，价变了回 {@code PRICE_CHANGED}；
+                               * 预览给的金额摘要（TDD-试算与报价统一 §6.8）。带了就核对，价变了回 {@code PRICE_CHANGED}；
                                * 不带不核。空值不写进序列化：不带它的请求，指纹与加字段之前相同，换包前后重试认得出是同一单
                                */
                               @com.fasterxml.jackson.annotation.JsonInclude(

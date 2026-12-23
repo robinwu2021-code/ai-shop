@@ -1,6 +1,6 @@
 package ai.neargo.shop.trade.policy;
 
-/** 线上下单的优惠怎么算：{@code shop.trade.online-pricing}（TDD-试算与报价统一 §6.7） */
+/** 线上下单的优惠怎么算：{@code shop.trade.online-pricing}（TDD-试算与报价统一 §6.8） */
 public enum OnlinePricing {
     /** 线上原来的算法 */
     LEGACY,
