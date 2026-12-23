@@ -25,10 +25,7 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.trade.dto.PricingConfigCommands;
 import ai.neargo.shop.trade.dto.PricingTaxSettingCommands;
-import ai.neargo.shop.trade.entity.OrdPricingTemplateRevision;
-import ai.neargo.shop.trade.entity.OrdStorePricingConfig;
-import ai.neargo.shop.trade.entity.OrdStorePricingRevision;
-import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import ai.neargo.shop.trade.service.PricingPreparationService;
 import ai.neargo.shop.trade.service.PricingRuntimeConfigService;
@@ -36,7 +33,6 @@ import ai.neargo.shop.trade.service.PricingTaxSettingService;
 import ai.neargo.shop.trade.service.PricingTemplateService;
 import ai.neargo.shop.trade.service.StorePricingConfigService;
 
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 
 import org.aopalliance.intercept.MethodInterceptor;
 import org.assertj.core.api.Assertions;
@@ -644,41 +640,27 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     context.getBean(DiningPricingFactsService.class)
                             .staff("M0001", STORE, cart, updated.path("version").asLong());
             assertThat(sourceFacts).isNotNull();
-            var configHead =
-                    context.getBean(TradeMappers.StorePricingConfigMapper.class)
-                            .selectOne(
-                                    new QueryWrapper<OrdStorePricingConfig>()
-                                            .eq("entity_no", "M0001")
-                                            .eq("store_no", STORE));
             var storedRevision =
-                    context.getBean(TradeMappers.StorePricingRevisionMapper.class)
-                            .selectOne(
-                                    new QueryWrapper<OrdStorePricingRevision>()
-                                            .eq("revision_no", configHead.getActiveRevisionNo()));
-            var templateRevision =
-                    context.getBean(TradeMappers.PricingTemplateRevisionMapper.class)
-                            .selectOne(
-                                    new QueryWrapper<OrdPricingTemplateRevision>()
-                                            .eq(
-                                                    "revision_no",
-                                                    storedRevision.getTemplateRevisionNo()));
+                    context.getBean(PricingDefinitions.class)
+                            .activeStore(
+                                    PricingDefinitions.Owner.store("MAIN", "M0001", STORE), "FOOD");
+            var templateRevision = storedRevision.template();
             var compiledDefinition =
                     new PricingConfigCompiler()
                             .compileDefinition(
-                                    templateRevision.getDefinitionSnapshot(),
+                                    templateRevision.definition(),
                                     SystemConstraints.standard());
             assertThat(compiledDefinition.valid())
                     .as(compiledDefinition.issues().toString())
                     .isTrue();
             assertThat(json.readTree(compiledDefinition.config().canonicalJson()))
-                    .isEqualTo(json.readTree(templateRevision.getDefinitionSnapshot()));
+                    .isEqualTo(json.readTree(templateRevision.definition()));
             assertThat(PricingRuntimeConfigPolicy.catalogHash(compiledDefinition.config()))
                     .as("Published rule catalog hash must survive a process restart")
-                    .isEqualTo(templateRevision.getRuleCatalogVersion());
+                    .isEqualTo(templateRevision.ruleCatalogVersion());
             assertThat(
                             PricingRuntimeConfigPolicy.verify(
                                     storedRevision,
-                                    templateRevision,
                                     new PricingCapabilities(0, 0, false, false, false)))
                     .isNotNull();
             var runtime =
@@ -808,7 +790,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     new PricingTaxSettingCommands.SaveReq(0, 500, PriceTaxMode.INCLUSIVE),
                     key());
         if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM ord_store_pricing_config WHERE entity_no='M0001' AND"
+                        "SELECT COUNT(*) FROM ord_pricing_definition WHERE entity_no='M0001' AND"
                                 + " store_no=?",
                         Integer.class,
                         STORE)
@@ -990,42 +972,30 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                             "NATIVE-NO-ASSETS",
                             Instant.now().plusSeconds(600),
                             Set.of());
-            var head =
-                    sql.queryForMap(
-                            "SELECT config_no,template_no,active_revision_no FROM"
-                                    + " ord_store_pricing_config WHERE entity_no='M0001' AND"
-                                    + " store_no=?",
-                            STORE);
-            String config = head.get("config_no").toString(),
-                    template = head.get("template_no").toString(),
-                    oldStore = head.get("active_revision_no").toString();
-            String oldTemplate =
-                    sql.queryForObject(
-                            "SELECT template_revision_no FROM ord_store_pricing_revision WHERE"
-                                    + " revision_no=?",
-                            String.class,
-                            oldStore);
+            var active =
+                    context.getBean(PricingDefinitions.class)
+                            .activeStore(
+                                    PricingDefinitions.Owner.store("MAIN", "M0001", STORE), "FOOD");
+            String config = active.configNo(),
+                    template = active.template().templateNo(),
+                    oldStore = active.revisionNo(),
+                    oldTemplate = active.template().revisionNo();
             // Fixture reproduces the digest observed before the EnumSet fix; no rule content or
             // authority changes.
             String legacy = "1f074b3c2ca948b3cd61989e3f00f66d3cb5e5ce1f6b725599c4701057b13999";
             sql.update(
-                    "UPDATE ord_pricing_template_revision SET rule_catalog_version=? WHERE"
-                            + " revision_no=?",
+                    "UPDATE ord_pricing_definition SET rule_catalog_version=? WHERE"
+                            + " revision_no IN (?,?)",
                     legacy,
-                    oldTemplate);
-            sql.update(
-                    "UPDATE ord_store_pricing_revision SET rule_catalog_version=? WHERE"
-                            + " revision_no=?",
-                    legacy,
+                    oldTemplate,
                     oldStore);
-            var oldTemplateRow =
-                    sql.queryForMap(
-                            "SELECT * FROM ord_pricing_template_revision WHERE revision_no=?",
-                            oldTemplate);
-            var oldStoreRow =
-                    sql.queryForMap(
-                            "SELECT * FROM ord_store_pricing_revision WHERE revision_no=?",
-                            oldStore);
+            // 发布新版只会让旧版停用，内容与发布信息一个字都不改
+            String publishedRow =
+                    "SELECT content,schema_version,engine_spec_version,rule_catalog_version,"
+                            + "version_no,published_at,published_by,publish_reason FROM"
+                            + " ord_pricing_definition WHERE revision_no=?";
+            var oldTemplateRow = sql.queryForMap(publishedRow, oldTemplate);
+            var oldStoreRow = sql.queryForMap(publishedRow, oldStore);
             var runtime = context.getBean(PricingRuntimeConfigService.class);
             var scope = new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE);
             Assertions.assertThatThrownBy(() -> runtime.resolve(scope, "FOOD"))
@@ -1068,17 +1038,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             assertThat(published.revisionNo()).isNotEqualTo(oldStore);
             assertThat(runtime.resolve(scope, "FOOD").revisionNo())
                     .isEqualTo(published.revisionNo());
-            assertThat(
-                            sql.queryForMap(
-                                    "SELECT * FROM ord_pricing_template_revision WHERE"
-                                            + " revision_no=?",
-                                    oldTemplate))
-                    .isEqualTo(oldTemplateRow);
-            assertThat(
-                            sql.queryForMap(
-                                    "SELECT * FROM ord_store_pricing_revision WHERE revision_no=?",
-                                    oldStore))
-                    .isEqualTo(oldStoreRow);
+            assertThat(sql.queryForMap(publishedRow, oldTemplate)).isEqualTo(oldTemplateRow);
+            assertThat(sql.queryForMap(publishedRow, oldStore)).isEqualTo(oldStoreRow);
         }
     }
 

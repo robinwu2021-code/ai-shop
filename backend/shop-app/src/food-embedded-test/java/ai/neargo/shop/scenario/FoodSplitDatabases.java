@@ -53,8 +53,7 @@ final class FoodSplitDatabases {
             "ord_channel_after_sale", "ord_channel_after_sale_line", "ord_channel_fulfillment_evidence",
             "ord_channel_funding_history", "ord_channel_preparation", "ord_express_pickup",
             "ord_external_certificate_use", "ord_invoice_data_fill", "ord_invoice_request", "ord_manual_price_policy",
-            "ord_pricing_template", "ord_pricing_template_revision", "ord_store_pricing_config",
-            "ord_store_pricing_revision", "prd_stock_restore", "prd_stock_sync_log", "prd_store_stock_sync");
+            "prd_stock_restore", "prd_stock_sync_log", "prd_store_stock_sync");
     private static final Predicate<String> RETAIL_ON_TRADE = Pattern.compile(
             "(?:ord|prd|ful|rfq|chn)_.+|cmt_(?:arrival_batch|period|pickup_point)|biz_print_fact").asMatchPredicate()
             .and(table -> !RETAIL_STILL_ON_MAIN.contains(table));
