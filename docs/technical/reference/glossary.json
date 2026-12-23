@@ -37358,20 +37358,6 @@
       "package": "ai.neargo.shop.store.entity"
     },
     {
-      "table": "ord_offline_record",
-      "class": "OrdOfflineRecord",
-      "zh": "商家自报的一笔 App 外收款（TDD-商户App外部记账）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_offline_record_event",
-      "class": "OrdOfflineRecordEvent",
-      "zh": "App 外收款记录的一步留痕：CREATE / CORRECT / VOID / REFUND，带前后值、原因与操作人。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
       "table": "ord_pay_group",
       "class": "OrdOrder",
       "zh": "主订单：**用户视角**——一次支付、一个支付单号（ADR-002 / E3）。",
@@ -37508,13 +37494,6 @@
       "table": "ord_status_log",
       "class": "OrdStatusLog",
       "zh": "订单状态时间线（C-OC-03 / C5）。",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_store_collection",
-      "class": "OrdStoreCollection",
-      "zh": "挂在门店零售单上的收款码 / 付款链接收款（V695，TDD-统一订单与开票资料 AC7 / AC16）。",
       "module": "shop-core",
       "package": "ai.neargo.shop.trade.entity"
     },
@@ -39016,7 +38995,7 @@
         "host": "BizKey",
         "name": "OFFLINE_RECORD",
         "value": "OFR",
-        "zh": "App 外收款记录（ord_offline_record）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到",
+        "zh": "App 外收款记录（ord_payment 的线下记账行）：商家自报流水，与支付单号空间不重叠，退款接口按它查不到",
         "module": "shop-base"
       },
       {
@@ -44648,55 +44627,6 @@
         "module": "shop-core"
       },
       {
-        "host": "OrdOfflineRecord",
-        "name": "RECORDED",
-        "value": "RECORDED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecord",
-        "name": "VOIDED",
-        "value": "VOIDED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecord",
-        "name": "REFUNDED",
-        "value": "REFUNDED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecordEvent",
-        "name": "CREATE",
-        "value": "CREATE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecordEvent",
-        "name": "CORRECT",
-        "value": "CORRECT",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecordEvent",
-        "name": "VOID",
-        "value": "VOID",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdOfflineRecordEvent",
-        "name": "REFUND",
-        "value": "REFUND",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
         "host": "OrdOrder",
         "name": "WAIT_PAY",
         "value": "WAIT_PAY",
@@ -45243,6 +45173,167 @@
         "module": "shop-core"
       },
       {
+        "host": "OfflineReceipt",
+        "name": "RECORDED",
+        "value": "RECORDED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceipt",
+        "name": "VOIDED",
+        "value": "VOIDED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceipt",
+        "name": "REFUNDED",
+        "value": "REFUNDED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceiptEvent",
+        "name": "CREATE",
+        "value": "CREATE",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceiptEvent",
+        "name": "CORRECT",
+        "value": "CORRECT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceiptEvent",
+        "name": "VOID",
+        "value": "VOID",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "OfflineReceiptEvent",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "CONFIRMED",
+        "value": "CONFIRMED",
+        "zh": "已收",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "记错作废，钱没收过",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "REVERSED",
+        "value": "REVERSED",
+        "zh": "整笔退过现金的原行：钱收过，退出去的是另一行负数",
+        "module": "shop-core"
+      },
+      {
+        "host": "Source",
+        "name": "OFFLINE",
+        "value": "OFFLINE",
+        "zh": "店员记的现金、转账、外部刷卡机",
+        "module": "shop-core"
+      },
+      {
+        "host": "Source",
+        "name": "STORE_COLLECT",
+        "value": "STORE_COLLECT",
+        "zh": "收款码、付款链接、指定终端",
+        "module": "shop-core"
+      },
+      {
+        "host": "Source",
+        "name": "ONLINE",
+        "value": "ONLINE",
+        "zh": "顾客线上付",
+        "module": "shop-core"
+      },
+      {
+        "host": "Purpose",
+        "name": "PAY",
+        "value": "PAY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Purpose",
+        "name": "DEPOSIT",
+        "value": "DEPOSIT",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Purpose",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "退出去的一行，金额为负",
+        "module": "shop-core"
+      },
+      {
+        "host": "RefundKind",
+        "name": "VOID",
+        "value": "VOID",
+        "zh": "终端撤销",
+        "module": "shop-core"
+      },
+      {
+        "host": "RefundKind",
+        "name": "REFUND",
+        "value": "REFUND",
+        "zh": "终端退货，或原路退",
+        "module": "shop-core"
+      },
+      {
+        "host": "RefundKind",
+        "name": "RETURN",
+        "value": "RETURN",
+        "zh": "退回异常收款：这笔钱从没算作订单的退款",
+        "module": "shop-core"
+      },
+      {
+        "host": "RefundKind",
+        "name": "CASH",
+        "value": "CASH",
+        "zh": "退现金",
+        "module": "shop-core"
+      },
+      {
+        "host": "AbnormalReason",
+        "name": "LATE",
+        "value": "LATE",
+        "zh": "订单取消之后才到账",
+        "module": "shop-core"
+      },
+      {
+        "host": "AbnormalReason",
+        "name": "DUPLICATE",
+        "value": "DUPLICATE",
+        "zh": "付清之后又到一笔",
+        "module": "shop-core"
+      },
+      {
+        "host": "AbnormalReason",
+        "name": "AMOUNT_MISMATCH",
+        "value": "AMOUNT_MISMATCH",
+        "zh": "超出应付",
+        "module": "shop-core"
+      },
+      {
         "host": "InvoiceReadinessPolicy",
         "name": "NOT_PAID",
         "value": "NOT_PAID",
@@ -45443,20 +45534,6 @@
         "name": "CASH",
         "value": "CASH",
         "zh": "method：现金",
-        "module": "shop-core"
-      },
-      {
-        "host": "Payment",
-        "name": "CONFIRMED",
-        "value": "CONFIRMED",
-        "zh": "status：已收",
-        "module": "shop-core"
-      },
-      {
-        "host": "Payment",
-        "name": "REVERSED",
-        "value": "REVERSED",
-        "zh": "status：已冲正（钱当时进过钱箱，退出去的是另一行负数）",
         "module": "shop-core"
       },
       {
@@ -60154,6 +60231,110 @@
       "module": "shop-core"
     },
     {
+      "host": "Sql",
+      "name": "CONFIRMED",
+      "type": "String",
+      "value": "\"'\" + Status.CONFIRMED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "CANCELLED",
+      "type": "String",
+      "value": "\"'\" + Status.CANCELLED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "REVERSED",
+      "type": "String",
+      "value": "\"'\" + Status.REVERSED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "OFFLINE",
+      "type": "String",
+      "value": "\"'\" + Source.OFFLINE + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "STORE_COLLECT",
+      "type": "String",
+      "value": "\"'\" + Source.STORE_COLLECT + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "ONLINE",
+      "type": "String",
+      "value": "\"'\" + Source.ONLINE + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "PAY",
+      "type": "String",
+      "value": "\"'\" + Purpose.PAY + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "DEPOSIT",
+      "type": "String",
+      "value": "\"'\" + Purpose.DEPOSIT + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "REFUND",
+      "type": "String",
+      "value": "\"'\" + Purpose.REFUND + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "RETURN",
+      "type": "String",
+      "value": "\"'\" + RefundKind.RETURN + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "LATE",
+      "type": "String",
+      "value": "\"'\" + AbnormalReason.LATE + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "DUPLICATE",
+      "type": "String",
+      "value": "\"'\" + AbnormalReason.DUPLICATE + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "AMOUNT_MISMATCH",
+      "type": "String",
+      "value": "\"'\" + AbnormalReason.AMOUNT_MISMATCH + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
       "host": "InvoiceReadinessPolicy",
       "name": "FIELD_NAME",
       "type": "String",
@@ -60175,6 +60356,22 @@
       "type": "String",
       "value": "\"CHANGE_FUND|OWNER_DEPOSIT|BANK_DEPOSIT|EXPENSE|WITHDRAW|OTHER\"",
       "zh": "入口校验用的写法",
+      "module": "shop-core"
+    },
+    {
+      "host": "Payment",
+      "name": "CONFIRMED",
+      "type": "String",
+      "value": "OrderPaymentCodes.Status.CONFIRMED",
+      "zh": "status：已收",
+      "module": "shop-core"
+    },
+    {
+      "host": "Payment",
+      "name": "REVERSED",
+      "type": "String",
+      "value": "OrderPaymentCodes.Status.REVERSED",
+      "zh": "status：已冲正（钱当时进过钱箱，退出去的是另一行负数）",
       "module": "shop-core"
     },
     {
