@@ -67,6 +67,13 @@ public final class TableCommands {
             @NotBlank @Size(max = 32) String tableNo, @NotNull @PositiveOrZero Long version) {
     }
 
+    /** 先付桌换到空桌；两张桌都带读到的版本 */
+    public record PrepayTransfer(
+            @NotBlank @Size(max = 32) String fromTableNo, @NotNull @PositiveOrZero Long fromVersion,
+            @NotBlank @Size(max = 32) String toTableNo, @NotNull @PositiveOrZero Long toVersion,
+            @NotBlank @Size(max = 255) String reason) {
+    }
+
     public record TableShare(
             @NotBlank @Size(max = 32) String tableNo, @JsonUnwrapped @Valid @NotNull OpenSharedCheckReq check) {
     }

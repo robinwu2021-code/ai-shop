@@ -31,6 +31,14 @@ public final class PrepayTableOccupancy {
         this.carts = carts;
     }
 
+    private Supplier<PrepayTableTransfer> transfers = () -> null;
+
+    /** 装上后，换桌之后才落在原桌的单跟到新桌，不把待清的原桌重新占上。 */
+    public PrepayTableOccupancy withTransfers(Supplier<PrepayTableTransfer> transfers) {
+        this.transfers = transfers;
+        return this;
+    }
+
     /** 批次提交之后调：不让占用没写成影响已经成功的下单或撤单，下一轮扫描会补。 */
     public void afterBatchChanged(String entity, String store, String frozenRequest) {
         String tableNo = PrepayDiningBatches.tableOf(frozenRequest);
@@ -52,6 +60,10 @@ public final class PrepayTableOccupancy {
             if (!dining.isEmpty()) {
                 if (occupied) {
                     return false;
+                }
+                var transfer = transfers.get();
+                if (transfer != null && transfer.follow(entity, store, tableNo)) {
+                    return true;
                 }
                 var first = dining.getFirst();
                 tables.openPrepay(entity, store, tableNo, first.getBatchNo(), first.getAcceptedAt(),
@@ -87,10 +99,12 @@ public final class PrepayTableOccupancy {
             var recent = batches.candidatesAfter(batchCursor.get(), limit);
             batchCursor.set(recent.size() < limit ? 0 : recent.getLast().getId());
             for (var batch : recent) {
-                String tableNo = PrepayDiningBatches.tableOf(batch.getFrozenRequest());
+                String tableNo = PrepayDiningBatches.tableOf(batch);
                 // 待清、已经有人坐的桌不补：客人已经走了，或占着的是别的来源
                 if (tableNo != null && idle(batch.getEntityNo(), batch.getStoreNo(), tableNo)) {
                     changed += settled(batch.getEntityNo(), batch.getStoreNo(), tableNo) ? 1 : 0;
+                } else if (tableNo != null && transfers.get() != null) {
+                    changed += transfers.get().follow(batch.getEntityNo(), batch.getStoreNo(), tableNo) ? 1 : 0;
                 }
             }
             return changed;

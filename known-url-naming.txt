@@ -1313,7 +1313,6 @@
 ② POST /biz/x/food/check/clear
 ② POST /biz/x/food/check/combine-tables
 ② POST /biz/x/food/check/courses
-② POST /biz/x/food/check/transfer
 ② POST /biz/x/food/checks/checkout
 ② POST /biz/x/food/config-revision/republish
 ② POST /biz/x/food/course/act

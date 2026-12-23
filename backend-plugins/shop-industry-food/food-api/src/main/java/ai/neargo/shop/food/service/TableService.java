@@ -48,6 +48,14 @@ public interface TableService {
             long version, String idempotencyKey) {
         throw new UnsupportedOperationException("Table cleaning is not installed");
     }
+    /**
+     * 先付、已付款的桌换到空桌：批次、会话、购物车跟着换，原桌转待清（TDD-餐饮先付换桌与完成 §2）。
+     * 桌已换、其余几步还在补时状态是 {@code RECOVERING}，后台会做完。
+     */
+    default OperationResultVO transferPrepay(String entityNo, String currentStoreNo, String actorNo,
+            TableCommands.PrepayTransfer req, String idempotencyKey) {
+        throw new UnsupportedOperationException("Prepaid table transfer is not installed");
+    }
     OperationResultVO archiveTable(String entityNo, String currentStoreNo, String tableNo, String actorNo,
             ArchiveTableReq req, String idempotencyKey);
 }

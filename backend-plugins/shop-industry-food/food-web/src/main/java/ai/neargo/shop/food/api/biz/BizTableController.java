@@ -127,6 +127,16 @@ public class BizTableController {
                 SecurityUtils.currentUserNo(), req.version(), key);
     }
 
+    /** 先付、已付款的桌换到空桌；后付的桌走 {@code /check/transfer}。 */
+    @PostMapping("/biz/x/food/table/transfer")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.VERIFY + "')")
+    public OperationResultVO transferPrepay(@Valid @RequestBody TableCommands.PrepayTransfer req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = scope.current(request);
+        return service.transferPrepay(context.merchantNo(), context.currentStoreNo(), SecurityUtils.currentUserNo(),
+                req, key);
+    }
+
     /** The authoritative core checks version and occupancy before changing configuration. */
     @PostMapping("/biz/x/food/table/archive")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")

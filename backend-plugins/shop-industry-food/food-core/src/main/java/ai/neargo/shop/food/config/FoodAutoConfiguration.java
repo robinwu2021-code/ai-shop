@@ -10,6 +10,8 @@ import ai.neargo.shop.food.service.impl.OrderExceptionServiceImpl;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.DirectRefundEventConsumer;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.PrepayBatchTables;
+import ai.neargo.shop.food.service.support.PrepayTableTransfer;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.common.ErrorCode;
@@ -707,9 +709,24 @@ public class FoodAutoConfiguration {
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(PrepayTableOccupancy.class)
     PrepayTableOccupancy prepayTableOccupancy(OrderBatchMapper batches, StoreOperationService policies,
-            TableOccupancyOperations tables, ObjectProvider<PrepayTableCarts> carts) {
+            TableOccupancyOperations tables, ObjectProvider<PrepayTableCarts> carts,
+            ObjectProvider<PrepayTableTransfer> transfers) {
         return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC())
-                .withOccupancies(() -> tables), tables, carts::getIfAvailable);
+                .withOccupancies(() -> tables), tables, carts::getIfAvailable)
+                .withTransfers(transfers::getIfAvailable);
+    }
+
+    /** 先付桌换到空桌（TDD-餐饮先付换桌与完成 §2）。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    PrepayTableTransfer prepayTableTransfer(TableOccupancyOperations tables,
+            ObjectProvider<DiningSessionService> sessions, ObjectProvider<CheckCartService> carts,
+            OrderBatchMapper batches, OrderExceptionMapper exceptions, StoreOperationService policies,
+            @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new PrepayTableTransfer(tables, sessions::getObject, carts::getObject,
+                new PrepayDiningBatches(batches, policies, Clock.systemUTC()).withOccupancies(() -> tables),
+                new PrepayBatchTables(batches, exceptions, publisher, manager));
     }
 
     @Bean

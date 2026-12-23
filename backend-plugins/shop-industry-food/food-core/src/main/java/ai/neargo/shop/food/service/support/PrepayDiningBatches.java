@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service.support;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.service.StoreOperationService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -58,18 +59,44 @@ public final class PrepayDiningBatches {
         var earliest = rows.stream().map(FnbOrderBatch::getCreatedAt).filter(Objects::nonNull)
                 .min(Comparator.naturalOrder());
         if (tables == null || earliest.isEmpty()) return rows;
-        var tableNos = rows.stream().map(b -> tableOf(b.getFrozenRequest())).filter(Objects::nonNull).distinct().toList();
+        var tableNos = rows.stream().map(PrepayDiningBatches::tableOf).filter(Objects::nonNull).distinct().toList();
         if (tableNos.isEmpty()) return rows;
         var ended = tables.departures(entity, tableNos, earliest.get());
+        if (ended.isEmpty()) return rows;
+        var moves = tables.transfersSince(entity, earliest.get());
         return rows.stream().filter(b -> ended.stream().noneMatch(row -> {
             var at = "EXPIRED".equals(row.getEndReason()) ? b.getAcceptedAt() : b.getCreatedAt();
-            return at != null && at.isBefore(row.getEndedAt()) && row.getTableNo().equals(tableOf(b.getFrozenRequest()));
+            return at != null && at.isBefore(row.getEndedAt()) && row.getTableNo().equals(tableOf(b))
+                    && !arrivedAfter(moves, b, row);
         })).toList();
+    }
+
+    /** 批次是在那段占用结束之后才换到这张桌的：走的是上一桌客人，不是它。 */
+    private static boolean arrivedAfter(List<TableOccupancyOperations.PrepayTransfer> moves, FnbOrderBatch batch,
+            FnbTableOccupancy ended) {
+        return moves.stream().anyMatch(move -> move.toTableNo().equals(ended.getTableNo())
+                && move.batchNos().contains(batch.getBatchNo()) && !move.movedAt().isBefore(ended.getEndedAt()));
+    }
+
+    /** 这张桌这一桌客人的全部批次：还没付成的也算，过了用餐时长的也算；撤掉的不算。换桌按它搬。 */
+    public List<FnbOrderBatch> attached(String entity, String store, String tableNo) {
+        return present(entity, batches.selectList(prepayDineIn()
+                        .eq(FnbOrderBatch::getEntityNo, entity)
+                        .eq(FnbOrderBatch::getStoreNo, store)
+                        .notIn(FnbOrderBatch::getStatus, "CANCELLED", "FAILED")
+                        .ge(FnbOrderBatch::getCreatedAt, now().minus(LONGEST))
+                        .orderByAsc(FnbOrderBatch::getId)))
+                .stream().filter(b -> tableNo.equals(tableOf(b))).toList();
+    }
+
+    /** 这一桌还没付款、或正在下的批次。 */
+    public List<FnbOrderBatch> unpaid(String entity, String store, String tableNo) {
+        return attached(entity, store, tableNo).stream().filter(b -> !"ACCEPTED".equals(b.getStatus())).toList();
     }
 
     /** 这张桌还在用餐的批次。 */
     public List<FnbOrderBatch> dining(String entity, String store, String tableNo) {
-        return dining(entity, store).stream().filter(b -> tableNo.equals(tableOf(b.getFrozenRequest()))).toList();
+        return dining(entity, store).stream().filter(b -> tableNo.equals(tableOf(b))).toList();
     }
 
     /** 可能还在用餐的批次，各门店一起按 id 翻页；时长按上限筛，准不准由 {@link #dining(String, String, String)} 定。 */
@@ -87,7 +114,7 @@ public final class PrepayDiningBatches {
                         .eq(FnbOrderBatch::getStoreNo, store)
                         .eq(FnbOrderBatch::getStatus, "ACCEPTED")
                         .ge(FnbOrderBatch::getAcceptedAt, since)))
-                .stream().anyMatch(b -> tableNo.equals(tableOf(b.getFrozenRequest())));
+                .stream().anyMatch(b -> tableNo.equals(tableOf(b)));
     }
 
     /** 批次的桌号：优先取批次自己记的，早先没记的退到冻结内容；没有为空。 */
@@ -123,7 +150,7 @@ public final class PrepayDiningBatches {
         return Wrappers.<FnbOrderBatch>lambdaQuery()
                 .select(FnbOrderBatch::getId, FnbOrderBatch::getEntityNo, FnbOrderBatch::getStoreNo,
                         FnbOrderBatch::getBatchNo, FnbOrderBatch::getAcceptedAt, FnbOrderBatch::getFrozenRequest,
-                        FnbOrderBatch::getCreatedAt)
+                        FnbOrderBatch::getCreatedAt, FnbOrderBatch::getTableNo, FnbOrderBatch::getStatus)
                 .eq(FnbOrderBatch::getPayMode, "PREPAY")
                 .eq(FnbOrderBatch::getFulfillment, "DINE_IN")
                 .isNull(FnbOrderBatch::getCheckNo);

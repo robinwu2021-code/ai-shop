@@ -8,6 +8,7 @@ import ai.neargo.shop.food.dto.OperationResultVO;
 import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
+import ai.neargo.shop.food.policy.TableFailures;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.spi.TableInternalApi;
 import jakarta.validation.Valid;
@@ -59,6 +60,10 @@ public class InternalTableController {
         return service.cleanTable(c.entityNo(), c.storeNo(), c.tableNo(), c.actorNo(), c.version(),
                 c.idempotencyKey());
     }
+    @PostMapping(TableInternalApi.TABLE_TRANSFER_PREPAY_PATH)
+    public OperationResultVO transferPrepay(@Valid @RequestBody TableInternalApi.TablePrepayTransferCommand c) {
+        return service.transferPrepay(c.entityNo(), c.storeNo(), c.actorNo(), c.transfer(), c.idempotencyKey());
+    }
     @PostMapping(TableInternalApi.TABLE_ARCHIVE_PATH)
     public OperationResultVO archiveTable(@Valid @RequestBody TableInternalApi.TableArchiveCommand c) {
         return service.archiveTable(c.entityNo(), c.storeNo(), c.tableNo(), c.actorNo(),
@@ -68,13 +73,6 @@ public class InternalTableController {
     /** Preserves business failures across the shared HTTP transport without returning query or row contents. */
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Void> businessFailure(BizException failure) {
-        int status = switch (failure.errorCode()) {
-            case BAD_REQUEST -> 400;
-            case FORBIDDEN -> 403;
-            case NOT_FOUND -> 404;
-            case CONFLICT -> 409;
-            default -> 500;
-        };
-        return ResponseEntity.status(status).build();
+        return ResponseEntity.status(TableFailures.status(failure.errorCode())).build();
     }
 }

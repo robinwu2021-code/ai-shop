@@ -1623,6 +1623,16 @@ public enum ErrorCode {
     FOOD_TABLE_CODE_INVALID(80113, "err.food.table_code_invalid"),
     /** 一张退菜单里的几道菜不在同一张结帐单上（同批菜拆到两桌，各自结帐或一桌还没结）：要按桌分开退 */
     FOOD_RETURN_DIFFERENT_BILLS(80114, "err.food.return_different_bills"),
+    /** 先付换桌：原桌没有先付的客人（空桌、已到时，或占着的是预点单）。不复用 CONFLICT：预点单要走另一个换台 */
+    FOOD_TABLE_NOT_PREPAID(80115, "err.food.table_not_prepaid"),
+    /** 先付换桌：目标桌有人、待清、停用或有预订，要换一张 */
+    FOOD_TABLE_TARGET_BUSY(80116, "err.food.table_target_busy"),
+    /** 先付换桌：原桌还有没付款或正在下的单，先收款或取消 */
+    FOOD_TABLE_PAYING(80117, "err.food.table_paying"),
+    /** 先付换桌：目标桌有人扫了码、车里已经有菜 */
+    FOOD_TABLE_TARGET_ORDERING(80118, "err.food.table_target_ordering"),
+    /** 两张桌里有一张上一次换桌还没做完，过一会儿再试 */
+    FOOD_TABLE_MOVING(80119, "err.food.table_moving"),
     /** 餐饮日结：还没过切日时间，不能签。不复用 CONFLICT：等到点再来，不是重试 */
     FOOD_DAY_NOT_ENDED(80120, "err.food.day_not_ended"),
     /** 餐饮日结：还有没处理完的事，data.issues 逐条说明哪一单、为什么、去哪处理 */
