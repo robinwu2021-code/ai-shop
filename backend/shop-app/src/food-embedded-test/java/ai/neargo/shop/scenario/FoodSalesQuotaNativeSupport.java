@@ -50,10 +50,12 @@ abstract class FoodSalesQuotaNativeSupport extends FoodPayFlowNativeSupport {
     @Test
     void lastPortionGoesToOneTableOnly() throws Exception {
         limit(menu.skuNo(), 2);
+        var carts = new ArrayList<String>();
         var orders = new ArrayList<Callable<JsonNode>>();
         for (int i = 0; i < 2; i++) {
             var table = table();
-            var body = quoted(staffCart(table.cart()), table.place());
+            carts.add(staffCart(table.cart()));
+            var body = quoted(carts.getLast(), table.place());
             orders.add(() -> host.request("POST", "/biz/x/food/batch/place", body, staff, host.key()));
         }
         var results = new ArrayList<JsonNode>();
@@ -62,8 +64,10 @@ abstract class FoodSalesQuotaNativeSupport extends FoodPayFlowNativeSupport {
         }
         assertThat(results.stream().filter(r -> r.path("code").asInt() == 0)).as(results.toString()).hasSize(1);
         assertThat(left()).isZero();
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_check_cart") + " WHERE status='SUBMITTING'",
-                Long.class)).as("没抢到的那辆车还能改").isZero();
+        // 先付单付款前，抢到的那辆车本来就停在送单中，只看没抢到的
+        String lost = carts.get(results.getFirst().path("code").asInt() == 0 ? 1 : 0);
+        assertThat(sql.queryForObject("SELECT status FROM " + ind("fnb_check_cart") + " WHERE cart_no=?",
+                String.class, lost)).as("没抢到的那辆车还能改").isEqualTo("OPEN");
     }
 
     String staffOrders(Table table) throws Exception {
