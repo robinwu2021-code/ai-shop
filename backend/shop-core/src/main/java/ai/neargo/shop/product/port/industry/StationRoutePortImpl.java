@@ -30,6 +30,15 @@ public class StationRoutePortImpl implements StationRoutePort {
     }
 
     @Override
+    public List<Route> routesOfGoods(String entityNo, String storeNo, Collection<String> goodsNos) {
+        if (goodsNos.isEmpty()) {
+            return List.of();
+        }
+        return DataScopeContext.executeWithoutScope(() -> routes.ofGoods(entityNo, storeNo, goodsNos)).stream()
+                .map(StationRoutePortImpl::route).toList();
+    }
+
+    @Override
     public List<Route> routesOfStation(String entityNo, String storeNo, String stationNo) {
         return DataScopeContext.executeWithoutScope(() -> routes.ofStation(entityNo, storeNo, stationNo)).stream()
                 .map(StationRoutePortImpl::route).toList();
