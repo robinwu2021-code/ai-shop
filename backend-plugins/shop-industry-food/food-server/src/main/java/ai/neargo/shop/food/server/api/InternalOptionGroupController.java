@@ -36,6 +36,11 @@ public class InternalOptionGroupController {
                 c.definition(), c.idempotencyKey());
     }
 
+    @PostMapping(OptionGroupInternalApi.UPDATE_PATH)
+    public OptionGroupMutationVO updateOptionGroup(@Valid @RequestBody OptionGroupInternalApi.UpdateCommand c) {
+        return service.updateOptionGroup(c.entityNo(), c.storeNo(), c.actorNo(), c.group(), c.idempotencyKey());
+    }
+
     @PostMapping(OptionGroupInternalApi.CREATE_PATH)
     public CreateOptionGroupResultVO createOptionGroup(@Valid @RequestBody OptionGroupInternalApi.CreateCommand c) {
         return service.createOptionGroup(c.entityNo(), c.storeNo(), c.actorNo(), c.group(), c.idempotencyKey());

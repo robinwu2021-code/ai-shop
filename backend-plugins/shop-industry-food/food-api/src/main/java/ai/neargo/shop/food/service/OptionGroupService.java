@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
+import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.CreateOptionGroupResultVO;
 import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
@@ -14,6 +15,10 @@ public interface OptionGroupService {
     /** Replaces the editable definition atomically after remote authority checks outside the local transaction. */
     OptionGroupMutationVO replaceOptionGroupItems(String entityNo, String storeNo, String groupNo,
             String actorNo, ReplaceOptionGroupItemsReq req, String idempotencyKey);
+
+    /** 改名称与可选数量，回到草稿；已有条目放不进新上限时拒绝。 */
+    OptionGroupMutationVO updateOptionGroup(String entityNo, String storeNo, String actorNo,
+            UpdateOptionGroupReq req, String idempotencyKey);
 
     /** Creates one draft with durable audit, configuration event and idempotent receipt in the same transaction. */
     CreateOptionGroupResultVO createOptionGroup(String entityNo, String storeNo, String actorNo,

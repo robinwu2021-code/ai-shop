@@ -14,6 +14,7 @@ import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
+import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
 import ai.neargo.shop.food.dto.CreateOptionGroupResultVO;
 import ai.neargo.shop.food.dto.ListOptionGroupsQuery;
 import ai.neargo.shop.food.dto.OptionGroupConfigVO;
@@ -116,6 +117,30 @@ class OptionGroupApiTest {
         });
     }
 
+    @Test void updatesGroupByBodyNumberInTrustedCurrentStore() {
+        runner.run(c -> {
+            var mvc = mvc(c); var auth = token(c, "staff");
+            String path = "/biz/x/food/option-group/update";
+            String body = "{\"configNo\":\"OG\",\"version\":3,\"name\":\"甜度\",\"minQty\":0,\"maxQty\":2}";
+            mvc.perform(post(path).header("Authorization", auth).header("Idempotency-Key", "original")
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.data.configNo").value("OG"))
+                    .andExpect(jsonPath("$.data.version").value(4));
+            mvc.perform(post(path).header("Authorization", token(c, "cashier"))
+                    .header("Idempotency-Key", "original").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            for (String bad : List.of(body.replace("\"version\":3,", ""), body.replace("\"OG\"", "\" \""),
+                    body.replace("\"name\"", "\"entityNo\":\"OTHER\",\"name\""))) {
+                mvc.perform(post(path).header("Authorization", auth).header("Idempotency-Key", "original")
+                        .contentType(MediaType.APPLICATION_JSON).content(bad))
+                        .andExpect(jsonPath("$.code").value(10400));
+            }
+            mvc.perform(post(path).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                    .content(body)).andExpect(jsonPath("$.code").value(10400));
+            assertThat(c.getBean(Calls.class).count).hasValue(1);
+        });
+    }
+
     private String token(WebApplicationContext c, String actor) {
         return "Bearer " + c.getBean(MemoryTokenStore.class)
                 .issue(TokenStore.SessionData.of(LoginUser.merchant(actor, actor)));
@@ -143,6 +168,12 @@ class OptionGroupApiTest {
                     scope(entity, store); assertThat(group).isEqualTo("OG");
                     assertThat(actor).isEqualTo("staff"); assertThat(key).isEqualTo("original");
                     return new OptionGroupMutationVO(group, req.version() + 1);
+                }
+                @Override public OptionGroupMutationVO updateOptionGroup(String entity, String store,
+                        String actor, UpdateOptionGroupReq req, String key) {
+                    scope(entity, store);
+                    assertThat(actor).isEqualTo("staff"); assertThat(key).isEqualTo("original");
+                    return new OptionGroupMutationVO(req.configNo(), req.version() + 1);
                 }
                 @Override public CreateOptionGroupResultVO createOptionGroup(String entity, String store,
                         String actor, CreateOptionGroupReq req, String key) {

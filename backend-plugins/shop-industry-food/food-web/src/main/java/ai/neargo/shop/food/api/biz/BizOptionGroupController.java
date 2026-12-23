@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
+import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
 import org.springframework.web.bind.annotation.PutMapping;
 import ai.neargo.shop.food.dto.OptionGroupConfigVO;
 import ai.neargo.shop.food.dto.OptionGroupResultVO;
@@ -72,6 +73,16 @@ public class BizOptionGroupController {
                 SecurityUtils.currentUserNo(), req, key);
     }
 
+    /** 改名称与可选数量；改完回到草稿，要重新发布才生效。 */
+    @PostMapping("/biz/x/food/option-group/update")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    public OptionGroupMutationVO updateOptionGroup(@Valid @RequestBody UpdateOptionGroupReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = currentStore(request);
+        return service.updateOptionGroup(context.merchantNo(), context.currentStoreNo(),
+                SecurityUtils.currentUserNo(), req, key);
+    }
+
     /** Creates a shared draft through an authorized store without accepting a client-supplied owner or number. */
     @PostMapping("/biz/x/food/stores/{storeNo}/option-groups")
     @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
@@ -102,6 +113,13 @@ public class BizOptionGroupController {
         queryFields(request, Set.of());
         var context = requireStore(storeNo, request);
         return service.getOptionGroup(context.merchantNo(), storeNo, configNo);
+    }
+
+    private BizContext currentStore(HttpServletRequest request) {
+        queryFields(request, Set.of());
+        var store = BizContext.current().currentStoreNo();
+        if (store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return requireStore(store, request);
     }
 
     private static void queryFields(HttpServletRequest request, Set<String> allowed) {
