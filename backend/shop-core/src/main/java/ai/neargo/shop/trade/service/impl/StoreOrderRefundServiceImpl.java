@@ -512,8 +512,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         try {
             storedValue.returnPayment(paymentNo, operator);
             settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
-                    "STORE_COLLECT", STORED_VALUE, paymentNo, STORED_VALUE, legKey, (String) col(leg, "source_no"),
-                    num(leg, "amount_minor"), "REFUND", now(), operator));
+                    OrderPaymentCodes.Source.STORE_COLLECT, STORED_VALUE, paymentNo, STORED_VALUE, legKey,
+                    (String) col(leg, "source_no"), num(leg, "amount_minor"), RefundKind.REFUND, now(), operator));
             mark(id, SUCCEEDED, legKey, null);
         } catch (RuntimeException e) {
             log.warn("[store-order-refund] {} 储值付款 {} 还没退完，对账任务会接着做", sub.getStoreOrderNo(), paymentNo, e);
