@@ -56,6 +56,11 @@ public class InternalOptionGroupController {
         return service.getOptionGroup(query.entityNo(), query.storeNo(), query.configNo());
     }
 
+    @PostMapping(OptionGroupInternalApi.SET_STATUS_PATH)
+    public OptionGroupMutationVO setStatusOptionGroup(@Valid @RequestBody OptionGroupInternalApi.StatusCommand c) {
+        return service.setStatusOptionGroup(c.entityNo(), c.storeNo(), c.actorNo(), c.change(), c.idempotencyKey());
+    }
+
     /** Preserves business failures across the shared HTTP transport without returning query or row contents. */
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Void> businessFailure(BizException failure) {

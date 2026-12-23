@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.mapper.FoodMappers.RecipeMapper;
+import ai.neargo.shop.food.entity.FnbRecipe;
+import ai.neargo.shop.food.policy.ConfigStatusPolicy;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.common.BizException;
@@ -55,6 +58,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -79,6 +83,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
     private final Clock clock;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
+    private RecipeMapper recipes;
 
     public MenuServiceImpl(StoreMenuPort port, StorePolicyMapper policies, ActionLogMapper actions,
             RequestIdempotencyPort idem, OutboxPublisher publisher, ObjectMapper json,
@@ -210,6 +215,7 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
                 var locked = currency.managed() ? composition.readStructure(row)
                         : composition.read(row, currency.currency());
                 if (!previous.equals(locked)) throw BizException.of(ErrorCode.CONFLICT);
+                rejectDisabledRecipes(entity, store, definition);
                 var result = composition.replace(entity, store, number, definition, locked, facts);
                 var after = save(row.edited().withPriceCurrencies(
                         MenuCompositionSource.priceCurrencies(result)), actor).view();
@@ -218,6 +224,24 @@ public class MenuServiceImpl implements MenuService, MenuWorkingDefinitionAccess
             }));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    /** 只用来核对编排里的配方是否停用；没有配方表的部署不注入。 */
+    @Autowired(required = false)
+    public void setRecipes(RecipeMapper recipes) {
+        this.recipes = recipes;
+    }
+
+    /** 停用的配方不能再被新的编排引用。 */
+    private void rejectDisabledRecipes(String entity, String store, MenuCompositionVO definition) {
+        var numbers = definition.categories().stream().flatMap(c -> c.items().stream())
+                .flatMap(i -> i.skuRecipes().stream()).map(r -> r.recipeNo()).distinct().toList();
+        if (numbers.isEmpty() || recipes == null) return;
+        if (recipes.exists(Wrappers.<FnbRecipe>lambdaQuery().eq(FnbRecipe::getEntityNo, entity)
+                .eq(FnbRecipe::getStoreNo, store).in(FnbRecipe::getRecipeNo, numbers)
+                .eq(FnbRecipe::getStatus, ConfigStatusPolicy.DISABLED))) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
         }
     }
 

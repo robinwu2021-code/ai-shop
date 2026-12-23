@@ -10,6 +10,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.CreateModifierReq;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
@@ -78,6 +79,29 @@ class ModifierApiTest {
         });
     }
 
+    @Test void disablesByBodyNumberInTrustedCurrentStore() {
+        runner.run(c -> {
+            var mvc = mvc(c); var auth = token(c, "staff");
+            String path = "/biz/x/food/modifier/status/update";
+            String body = "{\"configNo\":\"MOD\",\"version\":0,\"status\":\"DISABLED\",\"reason\":\"停售\"}";
+            mvc.perform(post(path).header("Authorization", auth).header("Idempotency-Key", "original")
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.data.configNo").value("MOD"));
+            mvc.perform(post(path).header("Authorization", token(c, "cashier"))
+                    .header("Idempotency-Key", "original").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post(path).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                    .content(body)).andExpect(jsonPath("$.code").value(10400));
+            for (String bad : List.of(body.replace("停售", " "), body.replace("\"version\":0,", ""),
+                    body.replace("\"reason\"", "\"storeNo\":\"B\",\"reason\""))) {
+                mvc.perform(post(path).header("Authorization", auth).header("Idempotency-Key", "original")
+                        .contentType(MediaType.APPLICATION_JSON).content(bad))
+                        .andExpect(jsonPath("$.code").value(10400));
+            }
+            assertThat(c.getBean(Calls.class).count).hasValue(1);
+        });
+    }
+
     private String token(WebApplicationContext c, String actor) {
         return "Bearer " + c.getBean(MemoryTokenStore.class)
                 .issue(TokenStore.SessionData.of(LoginUser.merchant(actor, actor)));
@@ -91,6 +115,12 @@ class ModifierApiTest {
         @Bean Calls modifierCalls() { return new Calls(); }
         @Bean ModifierService modifierService(Calls calls) {
             return new ModifierService() {
+                @Override public ModifierMutationVO setStatusModifier(String entity, String store, String actor,
+                        SetConfigStatusReq req, String key) {
+                    assertThat(actor).isEqualTo("staff"); assertThat(req.configNo()).isEqualTo("MOD");
+                    scope(entity, store);
+                    return new ModifierMutationVO(req.configNo(), req.version() + 1);
+                }
                 private void scope(String entity, String store) {
                     assertThat(entity).isEqualTo("E"); assertThat(store).isEqualTo("A");
                     calls.count.incrementAndGet();

@@ -10,6 +10,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
@@ -141,6 +142,29 @@ class OptionGroupApiTest {
         });
     }
 
+    @Test void disablesByBodyNumberInTrustedCurrentStore() {
+        runner.run(c -> {
+            var mvc = mvc(c); var auth = token(c, "staff");
+            String path = "/biz/x/food/option-group/status/update";
+            String body = "{\"configNo\":\"OG\",\"version\":0,\"status\":\"DISABLED\",\"reason\":\"停售\"}";
+            mvc.perform(post(path).header("Authorization", auth).header("Idempotency-Key", "original")
+                    .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.data.configNo").value("OG"));
+            mvc.perform(post(path).header("Authorization", token(c, "cashier"))
+                    .header("Idempotency-Key", "original").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value(70006));
+            mvc.perform(post(path).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                    .content(body)).andExpect(jsonPath("$.code").value(10400));
+            for (String bad : List.of(body.replace("停售", " "), body.replace("\"version\":0,", ""),
+                    body.replace("\"reason\"", "\"storeNo\":\"B\",\"reason\""))) {
+                mvc.perform(post(path).header("Authorization", auth).header("Idempotency-Key", "original")
+                        .contentType(MediaType.APPLICATION_JSON).content(bad))
+                        .andExpect(jsonPath("$.code").value(10400));
+            }
+            assertThat(c.getBean(Calls.class).count).hasValue(1);
+        });
+    }
+
     private String token(WebApplicationContext c, String actor) {
         return "Bearer " + c.getBean(MemoryTokenStore.class)
                 .issue(TokenStore.SessionData.of(LoginUser.merchant(actor, actor)));
@@ -154,6 +178,12 @@ class OptionGroupApiTest {
         @Bean Calls optionGroupCalls() { return new Calls(); }
         @Bean OptionGroupService optionGroupService(Calls calls) {
             return new OptionGroupService() {
+                @Override public OptionGroupMutationVO setStatusOptionGroup(String entity, String store, String actor,
+                        SetConfigStatusReq req, String key) {
+                    assertThat(actor).isEqualTo("staff"); assertThat(req.configNo()).isEqualTo("OG");
+                    scope(entity, store);
+                    return new OptionGroupMutationVO(req.configNo(), req.version() + 1);
+                }
                 private void scope(String entity, String store) {
                     assertThat(entity).isEqualTo("E"); assertThat(store).isEqualTo("A");
                     calls.count.incrementAndGet();

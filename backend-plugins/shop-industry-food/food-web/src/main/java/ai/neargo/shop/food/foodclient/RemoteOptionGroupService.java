@@ -3,6 +3,7 @@ package ai.neargo.shop.food.foodclient;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
 import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
@@ -42,6 +43,14 @@ public class RemoteOptionGroupService implements OptionGroupService {
             UpdateOptionGroupReq req, String key) {
         var result = invoke(() -> api.updateOptionGroup(
                 new OptionGroupInternalApi.UpdateCommand(entity, store, actor, key, req)));
+        return mutation(result, req.configNo(), req.version());
+    }
+
+    @Override
+    public OptionGroupMutationVO setStatusOptionGroup(String entity, String store, String actor,
+            SetConfigStatusReq req, String key) {
+        var result = invoke(() -> api.setStatusOptionGroup(
+                new OptionGroupInternalApi.StatusCommand(entity, store, actor, key, req)));
         return mutation(result, req.configNo(), req.version());
     }
 

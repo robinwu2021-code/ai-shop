@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.spi;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
 import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
@@ -51,4 +52,12 @@ public interface OptionGroupInternalApi {
             @NotBlank @Size(max=32) String configNo) { }
     record Lookup(@NotBlank @Size(max=32) String entityNo, @NotBlank @Size(max=32) String storeNo,
             @Valid ListOptionGroupsQuery query) { }
+
+    String SET_STATUS_PATH = "/internal/food/option-groups/set-status";
+    @PostExchange(SET_STATUS_PATH)
+    OptionGroupMutationVO setStatusOptionGroup(@RequestBody StatusCommand command);
+
+    record StatusCommand(@NotBlank @Size(max = 32) String entityNo, @NotBlank @Size(max = 32) String storeNo,
+            @NotBlank @Size(max = 32) String actorNo, @NotBlank @Size(max = 128) String idempotencyKey,
+            @NotNull @Valid SetConfigStatusReq change) { }
 }

@@ -6,6 +6,7 @@ import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
 import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
@@ -113,6 +114,16 @@ public class BizOptionGroupController {
         queryFields(request, Set.of());
         var context = requireStore(storeNo, request);
         return service.getOptionGroup(context.merchantNo(), storeNo, configNo);
+    }
+
+    /** 停用口味组；目前只接受 DISABLED。 */
+    @PostMapping("/biz/x/food/option-group/status/update")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    public OptionGroupMutationVO setStatusOptionGroup(@Valid @RequestBody SetConfigStatusReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        var context = currentStore(request);
+        return service.setStatusOptionGroup(context.merchantNo(), context.currentStoreNo(),
+                SecurityUtils.currentUserNo(), req, key);
     }
 
     private BizContext currentStore(HttpServletRequest request) {

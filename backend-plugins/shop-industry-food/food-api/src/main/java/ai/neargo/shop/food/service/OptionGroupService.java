@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
 import ai.neargo.shop.food.dto.UpdateOptionGroupReq;
@@ -29,4 +30,8 @@ public interface OptionGroupService {
 
     /** Applies ownership before SQL count and pagination, then batch-loads the page's children. */
     PageData<OptionGroupConfigVO> listOptionGroups(String entityNo, String storeNo, ListOptionGroupsQuery query);
+
+    /** 停用口味组：不再进新草稿与新发布；被引用不拦，已发布的版本和已下的单不受影响。 */
+    OptionGroupMutationVO setStatusOptionGroup(String entityNo, String storeNo, String actorNo, SetConfigStatusReq req,
+            String idempotencyKey);
 }

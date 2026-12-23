@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doReturn;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
 import ai.neargo.shop.food.dto.OptionGroupMutationVO;
@@ -169,5 +170,16 @@ class RemoteOptionGroupServiceTest {
             assertThatThrownBy(() -> service.updateOptionGroup("E", "A", "actor", request, "key"))
                     .isInstanceOf(IllegalStateException.class);
         }
+    }
+
+    @Test void statusChangeSendsTrustedScopeAndRejectsWrongReceipt() {
+        var api = mock(OptionGroupInternalApi.class); var service = new RemoteOptionGroupService(api);
+        var request = new SetConfigStatusReq("OG", 2L, "DISABLED", "停售");
+        when(api.setStatusOptionGroup(new OptionGroupInternalApi.StatusCommand("E", "A", "actor", "key", request)))
+                .thenReturn(new OptionGroupMutationVO("OG", 3));
+        assertThat(service.setStatusOptionGroup("E", "A", "actor", request, "key").version()).isEqualTo(3);
+        when(api.setStatusOptionGroup(any())).thenReturn(new OptionGroupMutationVO("OG", 2));
+        assertThatThrownBy(() -> service.setStatusOptionGroup("E", "A", "actor", request, "key"))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

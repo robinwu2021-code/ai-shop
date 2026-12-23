@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.function.BiFunction;
+import ai.neargo.shop.food.policy.RecipePublicationSource;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.common.BizException;
@@ -210,8 +212,31 @@ class CatalogPublicationServiceTest {
         return new MenuPublicationSnapshot(4,"MENU",number,version,captured,
                 original.skuFacts(),original.goodsFacts(),null);
     }
+    @Test void disabledRecipeHasNoUsableRevisionForNewMenuPublications() {
+        menu(false,false,t -> {
+            var row=t.revisions().findRevision("E","SOURCE");
+            row.setRevisionNo("RECIPE_REV"); row.setConfigKind("RECIPE"); row.setConfigNo("R1");
+            t.revisions().append(row);
+            var seen=new ArrayList<Object>();
+            when(t.menus().capture(anyString(),anyString(),anyString(),anyBoolean(),any(),any(),any()))
+                    .thenAnswer(i -> {
+                        BiFunction<String,String,FnbConfigRevision> selected=i.getArgument(4);
+                        seen.add(selected.apply("RECIPE","R1"));
+                        throw BizException.of(ErrorCode.BAD_REQUEST);
+                    });
+            for(boolean disabled:new boolean[]{false,true}) {
+                when(t.recipes().disabled("E","A","R1")).thenReturn(disabled);
+                assertThatThrownBy(() -> t.service().publishMenu("E","A","MENU","actor",
+                        new PublishConfigReq(1L,ConfigRevisionServiceTest.NOW,null),"recipe-"+disabled))
+                        .isInstanceOf(BizException.class);
+            }
+            assertThat(seen).hasSize(2);
+            assertThat(seen.get(0)).isNotNull(); assertThat(seen.get(1)).isNull();
+        });
+    }
     record HistoricalMenu(ConfigRevisionServiceImpl service,JdbcTemplate sql,AtomicBoolean disableDuringAuthority,
-            ObjectMapper json,ConfigRevisionMapper revisions,MenuPublicationSource menus) { }
+            ObjectMapper json,ConfigRevisionMapper revisions,MenuPublicationSource menus,
+            RecipePublicationSource recipes) { }
     private static RepublishConfigReq restore() {
         return new RepublishConfigReq(1L,ConfigRevisionServiceTest.NOW,"Restore historical menu",null);
     }
@@ -272,7 +297,7 @@ class CatalogPublicationServiceTest {
             String bytes=MenuPublicationDocuments.freeze(json,snapshot);
             MenuPublicationDocuments.validate(json,"MENU",bytes);
             revisions.append(revision(json,"SOURCE","MENU","MENU",4,bytes));
-            var menus=mock(MenuPublicationSource.class);
+            var menus=mock(MenuPublicationSource.class); var recipes=mock(RecipePublicationSource.class);
             when(menus.currentVersion(anyString(),anyString(),anyString(),anyBoolean())).thenReturn(1L);
             var goods=mock(GoodsCatalogQueryPort.class);
             when(goods.getSku(anyString(),anyString(),anyString())).thenAnswer(i -> {
@@ -298,10 +323,10 @@ class CatalogPublicationServiceTest {
                     c.getBean(ActionLogMapper.class),
                     c.getBean(RequestIdempotencyPort.class),c.getBean("foodOutboxPublisher",OutboxPublisher.class),json,
                     c.getBean(PlatformTransactionManager.class),goods,(e,ids) -> List.of(),
-                    Clock.fixed(ConfigRevisionServiceTest.NOW.toInstant(),ZoneOffset.UTC),null,null,null,menus,null,
+                    Clock.fixed(ConfigRevisionServiceTest.NOW.toInstant(),ZoneOffset.UTC),null,recipes,null,menus,null,
                     () -> authority,template.getMapper(MenuChannelBindingMapper.class))
                     .withStoreMenus(ProductTables.menus(template,json));
-            test.accept(new HistoricalMenu(service,f.sql(),disable,json,revisions,menus));
+            test.accept(new HistoricalMenu(service,f.sql(),disable,json,revisions,menus,recipes));
         });
     }
     private static FnbConfigRevision revision(ObjectMapper json,String rev,String kind,String number,int schema,

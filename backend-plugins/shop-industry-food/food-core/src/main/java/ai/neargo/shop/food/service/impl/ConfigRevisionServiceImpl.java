@@ -696,7 +696,10 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
             List<GoodsFact> fullGoods) {
         if ("MENU".equals(kind)) {
             if (menus == null) throw BizException.of(ErrorCode.NOT_FOUND);
-            var value = menus.capture(entity, store, number, lock, (k, n) -> selected(entity, store, k, n, at),
+            // 停用的配方当作没有可用版本，新发布的餐牌因此被拒；已发布的不经过这里
+            var value = menus.capture(entity, store, number, lock, (k, n) ->
+                    "RECIPE".equals(k) && recipes != null && recipes.disabled(entity, store, n) ? null
+                            : selected(entity, store, k, n, at),
                     revision -> revisions.findRevision(entity, revision), fullGoods);
             return new Candidate(value.definition().config().version(), null, null, null, List.of(),
                     menus.skuNos(value), List.of(), null, value, null);

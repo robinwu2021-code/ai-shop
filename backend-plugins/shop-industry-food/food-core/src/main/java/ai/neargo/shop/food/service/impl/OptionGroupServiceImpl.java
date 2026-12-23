@@ -1,6 +1,8 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.food.policy.ConfigStatusPolicy;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.policy.OptionGroupViews;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
@@ -243,6 +245,28 @@ public class OptionGroupServiceImpl implements OptionGroupService {
                         return save(store, actor, key, "UPDATE_OPTION_GROUP", null, before,
                                 new OptionSpecPort.Group(entity, row.groupNo(), normalized.name(),
                                         normalized.minQty(), normalized.maxQty(), "DRAFT", row.selectionRules(),
+                                        row.publishedRevisionNo(), row.version()));
+                    }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    @Override
+    public OptionGroupMutationVO setStatusOptionGroup(String entity, String store, String actor,
+            SetConfigStatusReq req, String key) {
+        context(entity, store, actor, key);
+        ConfigStatusPolicy.require(req, ConfigStatusPolicy.DISABLED);
+        String scope = FoodCommandFingerprint.scope("DISABLE_OPTION_GROUP", entity, store);
+        String hash = FoodCommandFingerprint.hash("disable-option-group:v1", json.writeValueAsString(req));
+        try {
+            return writeTransaction.execute(status -> idempotency.execute(key, scope, actor, hash,
+                    OptionGroupMutationVO.class, () -> {
+                        var row = editable(entity, req.configNo(), req.version());
+                        return save(store, actor, key, "DISABLE_OPTION_GROUP", req.reason(),
+                                views(entity, List.of(row)).getFirst(),
+                                new OptionSpecPort.Group(entity, row.groupNo(), row.name(), row.minQty(),
+                                        row.maxQty(), ConfigStatusPolicy.DISABLED, row.selectionRules(),
                                         row.publishedRevisionNo(), row.version()));
                     }));
         } catch (ConcurrencyFailureException | DuplicateKeyException conflict) {

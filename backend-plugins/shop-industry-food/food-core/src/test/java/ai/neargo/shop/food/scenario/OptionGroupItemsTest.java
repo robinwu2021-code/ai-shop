@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.OptionItemInput;
 import ai.neargo.shop.food.dto.CreateOptionGroupReq;
 import ai.neargo.shop.food.dto.ReplaceOptionGroupItemsReq;
@@ -192,6 +193,32 @@ class OptionGroupItemsTest extends FoodWriteGuardFixture {
             refused(ErrorCode.CONFLICT, () -> s.updateOptionGroup("E", "A", "actor",
                     update(group, 1, "甜度", "0", "2"), "disabled"));
             assertThat(s.getOptionGroup("E", "A", group).config().revision()).isEqualTo(1);
+        });
+    }
+
+    @Test void disableIsFinalForDraftsKeepsPublishedRevisionAndIgnoresExistingReferences() {
+        runner().withUserConfiguration(StorePolicyPublicationTest.Publication.class,
+                OptionGroupServiceTest.Groups.class).run(c -> {
+            var f = fixture(c); var s = c.getBean(OptionGroupService.class); String group = create(s);
+            s.replaceOptionGroupItems("E", "A", group, "actor",
+                    req(0, List.of(SelectionRuleTest.item("A", "V", "0", "1", "0")), List.of("G")), "items");
+            var request = new SetConfigStatusReq(group, 1L, "DISABLED", "换新口味");
+            refused(ErrorCode.NOT_FOUND, () -> s.setStatusOptionGroup("OTHER", "B", "actor", request, "foreign"));
+            refused(ErrorCode.CONFLICT, () -> s.setStatusOptionGroup("E", "A", "actor",
+                    new SetConfigStatusReq(group, 0L, "DISABLED", "换新口味"), "stale"));
+            refused(ErrorCode.BAD_REQUEST, () -> s.setStatusOptionGroup("E", "A", "actor",
+                    new SetConfigStatusReq(group, 1L, "ACTIVE", "换新口味"), "target"));
+            var result = s.setStatusOptionGroup("E", "A", "actor", request, "disable");
+            assertThat(result.version()).isEqualTo(2);
+            assertThat(s.setStatusOptionGroup("E", "A", "actor", request, "disable")).isEqualTo(result);
+            var saved = s.getOptionGroup("E", "A", group).config();
+            assertThat(saved.status()).isEqualTo("DISABLED");
+            assertThat(saved.data().items()).hasSize(1);
+            assertThat(f.sql().queryForObject("SELECT scope_ref FROM prd_spec_usage", String.class)).isEqualTo("G");
+            assertThat(f.sql().queryForObject("SELECT reason FROM fnb_action_log WHERE action='DISABLE_OPTION_GROUP'",
+                    String.class)).isEqualTo("换新口味");
+            refused(ErrorCode.CONFLICT, () -> s.replaceOptionGroupItems("E", "A", group, "actor",
+                    req(2, List.of(), List.of()), "edit"));
         });
     }
 }

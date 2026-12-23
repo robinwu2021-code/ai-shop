@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.policy.ConfigStatusPolicy;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.service.CatalogCurrencyService;
 import ai.neargo.shop.food.policy.CatalogCurrencySession;
 import ai.neargo.shop.common.BizException;
@@ -158,6 +160,33 @@ public class ModifierServiceImpl implements ModifierService {
     }
 
     @Override
+    public ModifierMutationVO setStatusModifier(String entity, String store, String actor,
+            SetConfigStatusReq req, String key) {
+        context(entity, store, actor, key);
+        ConfigStatusPolicy.require(req, ConfigStatusPolicy.DISABLED);
+        String scope = FoodCommandFingerprint.scope("DISABLE_MODIFIER", entity, store);
+        String hash = FoodCommandFingerprint.hash("disable-modifier:v1", json.writeValueAsString(req));
+        try {
+            return write.execute(tx -> idem.execute(key, scope, actor, hash, ModifierMutationVO.class, () -> {
+                var row = heads.selectOne(Wrappers.<FnbModifier>lambdaQuery().eq(FnbModifier::getEntityNo, entity)
+                        .eq(FnbModifier::getModifierNo, req.configNo()).last("FOR UPDATE"));
+                if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+                if (!req.version().equals(row.getVersion()) || !editable(row.getStatus())) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                var before = views(entity, List.of(row)).getFirst();
+                row.setStatus(ConfigStatusPolicy.DISABLED);
+                if (heads.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
+                record(entity, store, actor, key, "DISABLE_MODIFIER", before,
+                        views(entity, List.of(row)).getFirst(), req.reason());
+                return new ModifierMutationVO(row.getModifierNo(), row.getVersion());
+            }));
+        } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+    }
+
+    @Override
     public PageData<ModifierConfigVO> listModifiers(String entity, String store, ListModifiersQuery query) {
         identifier(entity);
         identifier(store);
@@ -225,6 +254,11 @@ public class ModifierServiceImpl implements ModifierService {
 
     private void record(String entity, String store, String actor, String key, String action,
             ModifierConfigVO before, ModifierConfigVO after) {
+        record(entity, store, actor, key, action, before, after, null);
+    }
+
+    private void record(String entity, String store, String actor, String key, String action,
+            ModifierConfigVO before, ModifierConfigVO after, String reason) {
         var audit = new FnbActionLog();
         audit.setEntityNo(entity);
         audit.setStoreNo(store);
@@ -233,6 +267,7 @@ public class ModifierServiceImpl implements ModifierService {
         audit.setObjectNo(after.configNo());
         audit.setAction(action);
         audit.setOperatorNo(actor);
+        audit.setReason(reason);
         audit.setRequestNo(FoodCommandFingerprint.hash(FoodCommandFingerprint.scope(action, entity, store), key));
         if (before != null) audit.setBeforeRef(FoodCommandFingerprint.hash(json.writeValueAsString(before)));
         audit.setAfterRef(FoodCommandFingerprint.hash(json.writeValueAsString(after)));
