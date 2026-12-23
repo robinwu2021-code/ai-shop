@@ -34,6 +34,7 @@ import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
+import ai.neargo.shop.beauty.dto.DayOverviewVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
@@ -41,6 +42,7 @@ import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.DayOverviewService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
@@ -87,6 +89,7 @@ class BeautyNoIdPathTest {
     private final TradeExceptionService tradeExceptions = mock(TradeExceptionService.class);
     private final ScheduleExceptionService scheduleExceptions = mock(ScheduleExceptionService.class);
     private final ScheduleBoardService scheduleBoards = mock(ScheduleBoardService.class);
+    private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -106,6 +109,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("tradeExceptions", tradeExceptions);
         beans.registerSingleton("scheduleExceptions", scheduleExceptions);
         beans.registerSingleton("scheduleBoards", scheduleBoards);
+        beans.registerSingleton("dayOverviews", dayOverviews);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -118,7 +122,8 @@ class BeautyNoIdPathTest {
                         new BizStoreResourceController(beans.getBeanProvider(StoreResourceService.class), stores),
                         new BizScheduleExceptionController(beans.getBeanProvider(ScheduleExceptionService.class),
                                 stores),
-                        new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class), stores),
+                        new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class),
+                                beans.getBeanProvider(DayOverviewService.class), stores),
                         new BizTradeExceptionController(beans.getBeanProvider(TradeExceptionService.class), stores),
                         new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
                         new BizServiceOperationController(beans.getBeanProvider(ServiceOperationQueryService.class),
@@ -334,6 +339,18 @@ class BeautyNoIdPathTest {
         perform(get("/biz/x/beauty/schedule-board/get").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
         verifyNoMoreInteractions(scheduleBoards);
+    }
+
+    /** 当日概览：日期可以不给，别的店 403。 */
+    @Test void day_overview_takes_an_optional_date() throws Exception {
+        var day = LocalDate.parse("2026-12-25");
+        when(dayOverviews.get("E", "S", "U", day)).thenReturn(new DayOverviewVO(day, "Asia/Taipei", 6, 5, 4, 3, 2, 1));
+        String path = "/biz/x/beauty/day-overview/get";
+        perform(get(path).param("date", "2026-12-25")).andExpect(jsonPath("$.date").value("2026-12-25"))
+                .andExpect(jsonPath("$.booked").value(6)).andExpect(jsonPath("$.inService").value(2));
+        perform(get(path)).andExpect(status().isOk());
+        verify(dayOverviews).get("E", "S", "U", null);
+        perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
     }
 
     /** 受影响的预约：三种查法都从查询串取；日期时刻要么四个都给，要么都不给。权限在服务层判。 */

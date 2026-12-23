@@ -143,6 +143,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.settle.StoreTerminalRefundPort;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.trade.port.IndustryStoreOrderPortImpl;
 import ai.neargo.shop.trade.port.StoreTerminalPaymentResultPortImpl;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import ai.neargo.shop.trade.service.impl.StoreTerminalRefundServiceImpl;
@@ -1334,6 +1336,61 @@ class StoreOrderMysqlTest {
         assertNotNull(jdbc.queryForObject("SELECT paid_at FROM ord_store_order WHERE store_order_no=?", Long.class,
                 view.storeOrderNo()));
         assertEquals(3, events(view).size());
+    }
+
+    /** 行业批量读（TDD-美业当日概览与服务历史 AC1、AC3）：每张与单张读相同，别店的读不到，查询次数不随张数增长。 */
+    @Test
+    void industryReadsManyOrdersInAFixedNumberOfQueries() {
+        var port = new IndustryStoreOrderPortImpl(orders, null);
+        var split = create(CLERK, "POS-LIST-1", "K-LIST-1", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
+        pay(split, 400);
+        assertTrue(settlements.attachCollection(collection("PYO-LIST-1", "S1", split.storeOrderNo(), "TWD", 600)));
+        var discounted = create(CLERK, "POS-LIST-2", "K-LIST-2", List.of(sku("SKU-A", 1, 2500), custom(1, 1000, null, null)),
+                List.of(new AdjustmentCmd("DISCOUNT", "整單 9 折", -350)), null);
+        var cancelled = create(CLERK, "POS-LIST-3", "K-LIST-3", List.of(custom(1, 700, "清潔用品", "TAXABLE")), List.of(), null);
+        orders.cancel(CLERK, cancelled.storeOrderNo(), null);
+        var over = create(CLERK, "POS-LIST-4", "K-LIST-4", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
+        pay(over, 1200);
+        var refs = java.util.stream.Stream.of(split, discounted, cancelled, over)
+                .map(v -> new IndustryStoreOrderPort.Ref("E1", "S1", v.storeOrderNo())).toList();
+
+        var one = new java.util.concurrent.atomic.AtomicInteger();
+        var single = counting(one, () -> port.list(refs.subList(0, 1)));
+        var many = new java.util.concurrent.atomic.AtomicInteger();
+        var all = counting(many, () -> port.list(refs));
+
+        assertEquals(java.util.Set.copyOf(refs.stream().map(r -> port.get("E1", "S1", r.storeOrderNo())).toList()),
+                java.util.Set.copyOf(all));
+        assertEquals(1, single.size());
+        assertEquals(3, one.get());
+        assertEquals(one.get(), many.get());
+        assertEquals(List.of(), port.list(List.of(new IndustryStoreOrderPort.Ref("E1", "S2", split.storeOrderNo()),
+                new IndustryStoreOrderPort.Ref("E1", "S1", "OS-NONE"))));
+        assertEquals(List.of(), port.list(List.of()));
+    }
+
+    private <T> T counting(java.util.concurrent.atomic.AtomicInteger queries, java.util.function.Supplier<T> body) {
+        SqlCounter.queries = queries;
+        try {
+            return body.get();
+        } finally {
+            SqlCounter.queries = null;
+        }
+    }
+
+    /** 数一段代码发了几条查询。 */
+    @org.apache.ibatis.plugin.Intercepts(@org.apache.ibatis.plugin.Signature(
+            type = org.apache.ibatis.executor.statement.StatementHandler.class, method = "query",
+            args = {java.sql.Statement.class, org.apache.ibatis.session.ResultHandler.class}))
+    static class SqlCounter implements org.apache.ibatis.plugin.Interceptor {
+        static volatile java.util.concurrent.atomic.AtomicInteger queries;
+
+        @Override
+        public Object intercept(org.apache.ibatis.plugin.Invocation call) throws Throwable {
+            var counter = queries;
+            if (counter != null) counter.incrementAndGet();
+            return call.proceed();
+        }
     }
 
     @Test
@@ -4618,6 +4675,10 @@ class StoreOrderMysqlTest {
         }
 
         @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
+        /** 储值退回由会员营销覆盖，这里的单都不用储值付 */
+        @Bean ai.neargo.shop.spi.marketing.StoredValueReturnPort storedValueReturns() {
+            return mock(ai.neargo.shop.spi.marketing.StoredValueReturnPort.class);
+        }
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
 
         @Bean
@@ -4667,7 +4728,7 @@ class StoreOrderMysqlTest {
             scopes.register("ord_store_order", Map.of(ScopeDim.MERCHANT, "entity_no"));
             interceptor.addInnerInterceptor(new DataPermissionInterceptor(new DataScopeHandler(scopes)));
             interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
-            factory.setPlugins(interceptor);
+            factory.setPlugins(interceptor, new SqlCounter());
             return factory.getObject();
         }
 

@@ -43,6 +43,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,6 +53,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -845,24 +847,46 @@ public final class StoreSaleCheckout {
     }
 
     /**
-     * 只读：预约的付款状态（取最近一代线上付送审行；金额取自零售那张单，零售暂时查不到时只给本地观察值）。没有为 null。
-     * 必须在事务外调用。
+     * 只读：一批预约各自的付款状态（取最近一代线上付送审行；金额取自零售那张单，零售暂时查不到时只给本地观察值），按预约号给；
+     * 没有线上付的不在里面。查询次数与预约数无关。必须在事务外调用。
      */
-    public AppointmentPaymentVO payment(String entityNo, String storeNo, String appointmentNo) {
-        var history = db.read(() -> submissions.selectPrepayHistory(entityNo, storeNo, appointmentNo));
-        return history.isEmpty() ? null : payment(history.getLast());
+    public Map<String, AppointmentPaymentVO> payments(Collection<BtyAppointment> appointments) {
+        if (appointments.isEmpty()) return Map.of();
+        var latest = new LinkedHashMap<String, BtyServiceSubmission>();
+        db.read(() -> submissions.selectList(Wrappers.<BtyServiceSubmission>lambdaQuery()
+                .eq(BtyServiceSubmission::getTenantNo, BeautyTenant.NO)
+                .in(BtyServiceSubmission::getEntityNo, appointments.stream().map(BtyAppointment::getEntityNo).distinct()
+                        .toList())
+                .in(BtyServiceSubmission::getAppointmentNo, appointments.stream()
+                        .map(BtyAppointment::getAppointmentNo).toList())
+                .eq(BtyServiceSubmission::getAction, Action.APPOINTMENT_PREPAY)
+                .orderByAsc(BtyServiceSubmission::getId))).forEach(row -> latest.put(row.getAppointmentNo(), row));
+        var retail = retailOrders(latest.values());
+        return latest.values().stream().collect(Collectors.toMap(BtyServiceSubmission::getAppointmentNo,
+                row -> payment(row, retail)));
+    }
+
+    /** 送审行挂着的零售门店订单，按单号给；还没建单、零售暂时查不到的不在里面。必须在事务外调用。 */
+    Map<String, IndustryStoreOrderPort.View> retailOrders(Collection<BtyServiceSubmission> rows) {
+        var refs = rows.stream().filter(row -> row.getStoreOrderNo() != null).map(row -> new IndustryStoreOrderPort.Ref(
+                row.getEntityNo(), row.getStoreNo(), row.getStoreOrderNo())).toList();
+        if (refs.isEmpty()) return Map.of();
+        try {
+            return storeOrders.getObject().list(refs).stream()
+                    .collect(Collectors.toMap(IndustryStoreOrderPort.View::storeOrderNo, Function.identity()));
+        } catch (RuntimeException unavailable) {
+            log.info("[beauty-store-sale] {} 张门店订单暂时查不到：{}", refs.size(), unavailable.toString());
+            return Map.of();
+        }
     }
 
     private AppointmentPaymentVO payment(BtyServiceSubmission row) {
-        IndustryStoreOrderPort.View order = null;
-        if (row.getStoreOrderNo() != null) {
-            try {
-                order = storeOrders.getObject().get(row.getEntityNo(), row.getStoreNo(), row.getStoreOrderNo());
-            } catch (RuntimeException unavailable) {
-                log.info("[beauty-store-sale] 预约 {} 的门店订单 {} 暂时查不到：{}", row.getAppointmentNo(),
-                        row.getStoreOrderNo(), unavailable.toString());
-            }
-        }
+        return payment(row, retailOrders(List.of(row)));
+    }
+
+    private static AppointmentPaymentVO payment(BtyServiceSubmission row,
+            Map<String, IndustryStoreOrderPort.View> retail) {
+        var order = row.getStoreOrderNo() == null ? null : retail.get(row.getStoreOrderNo());
         return new AppointmentPaymentVO(row.getStoreOrderNo(), row.getTradeState(),
                 order == null ? null : order.currency(), order == null ? null : order.totalMinor(),
                 order == null ? row.getTradePaidMinor() : Long.valueOf(order.paidMinor()));

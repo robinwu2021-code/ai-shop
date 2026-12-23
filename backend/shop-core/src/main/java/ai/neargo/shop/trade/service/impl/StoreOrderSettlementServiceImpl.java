@@ -29,8 +29,11 @@ import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -640,6 +643,15 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         return unscoped(() -> Math.addExact(sumOffline(entityNo, storeNo, subOrderNo, currency),
                 collectionsOf(subOrderNo).stream().filter(r -> currency.equals(r.getCurrency()))
                         .mapToLong(StoreCollection::getPaidMinor).sum()));
+    }
+
+    @Override
+    public Map<String, Long> paidMinor(Collection<OrdSubOrder> orders) {
+        var currencies = orders.stream().collect(Collectors.toMap(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getCurrency));
+        return unscoped(() -> offlinePayments.collected(currencies.keySet())).stream()
+                .filter(sum -> sum.currency().equals(currencies.get(sum.storeOrderNo())))
+                .collect(Collectors.toMap(OfflinePaymentMapper.Collected::storeOrderNo,
+                        OfflinePaymentMapper.Collected::paidMinor));
     }
 
     @Override

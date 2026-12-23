@@ -46,6 +46,16 @@ public interface StoreOrderService {
     StoreSaleView get(Scope scope, String storeOrderNo);
 
     /**
+     * 一次读一批单的状态与金额，与 {@link #get} 同一口径，不带行、发票与退款明细；查询次数不随张数增长。查不到的不在结果里。
+     * 不按门店过滤，归属由调用方核对。
+     */
+    List<SaleAmounts> amounts(java.util.Collection<String> storeOrderNos);
+
+    /** @param lineMinor 各行金额合计；没有行为空 */
+    record SaleAmounts(String entityNo, String storeNo, String storeOrderNo, String clientOrderNo, String status,
+            String currency, long totalMinor, long paidMinor, long refundedMinor, Long lineMinor) {}
+
+    /**
      * 没付款的快捷支付单自动取消（订单领域 N3）：一分没收、没有进行中的收款、{@code idle} 以来也没再发起收款的。收款码、链接只有
      * near-pay 确认关闭后才不算进行中；取消前照店员取消的同一套再作废一次，作废不了的这一轮不取消。返回取消张数。
      */

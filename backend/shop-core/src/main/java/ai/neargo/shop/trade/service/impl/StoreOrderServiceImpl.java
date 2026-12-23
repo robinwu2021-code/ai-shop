@@ -28,6 +28,7 @@ import ai.neargo.shop.trade.entity.OrdInvoiceDataFill;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
@@ -44,10 +45,12 @@ import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
@@ -720,6 +723,22 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 .apply(StoreOrderGate.REFUNDABLE).eq("store_order_no", storeOrderNo)));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return view(scope, sub);
+    }
+
+    @Override
+    public List<SaleAmounts> amounts(Collection<String> storeOrderNos) {
+        if (storeOrderNos.isEmpty()) return List.of();
+        var rows = unscoped(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .in("store_order_no", storeOrderNos).apply(StoreOrderGate.REFUNDABLE)));
+        if (rows.isEmpty()) return List.of();
+        var numbers = rows.stream().map(OrdSubOrder::getStoreOrderNo).toList();
+        var lineMinor = unscoped(() -> items.sums(numbers)).stream()
+                .collect(Collectors.toMap(TradeMappers.LineSum::storeOrderNo, TradeMappers.LineSum::amountMinor));
+        var paid = settlements.paidMinor(rows);
+        return rows.stream().map(sub -> new SaleAmounts(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
+                sub.getClientOrderNo(), status(sub), sub.getCurrency(), sub.getPayAmount(),
+                paid.getOrDefault(sub.getStoreOrderNo(), 0L), sub.getRefundedMinor() == null ? 0 : sub.getRefundedMinor(),
+                lineMinor.get(sub.getStoreOrderNo()))).toList();
     }
 
     private StoreSaleView view(Scope scope, OrdSubOrder sub) {
