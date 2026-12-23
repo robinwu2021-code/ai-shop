@@ -1,5 +1,6 @@
 -- 草稿，未批准，不得执行。审查单：06-审查单.md
 -- 目标库 n_trade_full；只加一个可空列，不改已有数据。
+SET SESSION lock_wait_timeout = 5;
 ALTER TABLE `prd_stock_lock`
     ADD COLUMN `claim_qty` decimal(18,6) DEFAULT NULL
         COMMENT '限量占用的小数数量（称重菜）；空表示数量就是 qty' AFTER `qty`,
