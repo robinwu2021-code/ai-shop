@@ -57773,7 +57773,7 @@
       "host": "IndustrySourceDeclaration",
       "name": "FOOD",
       "type": "IndustrySourceDeclaration",
-      "value": "new IndustrySourceDeclaration(\"FOOD\", \"FOOD\", List.of(\"CART\", \"CHECK\"), Set.of(\"CART\"), Set.of(\"CART\"), Set.of(\"CART\", \"CHANNEL_ORDER\"), Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false)",
+      "value": "new IndustrySourceDeclaration(\"FOOD\", \"FOOD\", List.of(\"CART\", \"CHECK\"), Set.of(\"CART\"), Set.of(\"CART\"), Set.of(\"CART\", \"CHANNEL_ORDER\"), Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false, true)",
       "zh": "餐饮的声明，照抄放开之前写死的范围。",
       "module": "shop-base"
     },

@@ -190,6 +190,7 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
 2. 新增的配置键。
 3. `scripts/check-mapper-schema.py` 对执行后的结构再跑一次。
 4. 新包在补了脚本的结构上试起。
+5. 库存服务（餐饮第四批带进来的）：给还没有库存账本的商家同步商品时，新包会调库存服务新加的 `PUT /api/inventory/v1/system/owners/{externalRef}`（`../inventory` 的 `9b42c5a`）。要先换库存服务，再换这个包；没换的话，那些商家的商品事件会一直重试，补上后自己好。已有账本的商家不受影响。本机打包前先拉 `../inventory` 并 `mvn install`，否则编译不过。
 
 ## 要用户批准的，逐项分开
 
