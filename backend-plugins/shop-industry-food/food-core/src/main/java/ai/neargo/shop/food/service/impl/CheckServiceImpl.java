@@ -28,7 +28,7 @@ import ai.neargo.shop.food.dto.SaveCheckSeatsReq;
 import ai.neargo.shop.food.dto.SeatReq;
 import ai.neargo.shop.food.dto.TableVersionReq;
 import ai.neargo.shop.food.dto.TransferCheckReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheck;
 import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbSeat;
@@ -36,8 +36,9 @@ import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.entity.FnbTableOperation;
 import ai.neargo.shop.food.entity.FoodBusinessOperationRow;
+import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
@@ -120,6 +121,18 @@ public class CheckServiceImpl implements CheckService {
         this.settlements = settlements;
     }
 
+    /** 到店单在主库，且是可关掉的功能；关掉时没有到店单。 */
+    private FoodBusinessOperationsMapper serviceForms;
+
+    @Autowired(required = false)
+    public void setServiceForms(FoodBusinessOperationsMapper serviceForms) {
+        this.serviceForms = serviceForms;
+    }
+
+    private List<String> formNos(FnbCheck row) {
+        return serviceForms == null ? List.of() : serviceForms.formNosForCheck(row.getEntityNo(), row.getCheckNo());
+    }
+
     /**
      * 结帐中的补做：停在结帐中超过 {@code olderThan}、又没有进行中结帐单的预点单退回开着
      * （发起结帐后进程中断，或取消后没来得及退回）。
@@ -144,7 +157,7 @@ public class CheckServiceImpl implements CheckService {
     /** 桌台一侧（占台、翻台、桌台操作记录）只经它动；预点单服务不直接拿桌台的 Mapper（M1）。 */
     private final TableOccupancyOperations tableOps;
     private final SeatMapper seats;
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final StoreOperationService policies;
     private final RequestIdempotencyPort idem;
     private final OutboxPublisher publisher;
@@ -160,12 +173,12 @@ public class CheckServiceImpl implements CheckService {
             SeatMapper seats,
             TableOperationMapper operations,
             GuestSessionMapper sessions,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             StoreOperationService policies,
             RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             FoodIndustryOperationsMapper industry,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
         this(
@@ -196,12 +209,12 @@ public class CheckServiceImpl implements CheckService {
             SeatMapper seats,
             TableOperationMapper operations,
             GuestSessionMapper sessions,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             StoreOperationService policies,
             RequestIdempotencyPort idem,
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             ReservationTableMapper reservationTables,
             FoodIndustryOperationsMapper industry,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
@@ -461,7 +474,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = "transactionManager", readOnly = true)
+    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly = true)
     public PageData<CheckVO> listChecks(String entity, String store, ListChecksQuery query) {
         scope(entity, store);
         int page = page(query == null ? null : query.page());
@@ -491,7 +504,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = "transactionManager", readOnly = true)
+    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly = true)
     public CheckDetailVO getCheck(String entity, String store, String number) {
         scope(entity, store);
         id(number);
@@ -514,7 +527,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = "transactionManager", readOnly = true)
+    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly = true)
     public ai.neargo.shop.food.dto.CheckLinesVO listLines(String entity, String store, String number) {
         scope(entity, store);
         id(number);
@@ -665,11 +678,11 @@ public class CheckServiceImpl implements CheckService {
     /** 订单域日志里已有这个操作号：这次请求已经做完（重放）。 */
     private boolean applied(String entity, String number, String operationNo) {
         return actions.selectCount(
-                        Wrappers.<FnbActionLog>lambdaQuery()
-                                .eq(FnbActionLog::getEntityNo, entity)
-                                .eq(FnbActionLog::getObjectType, "CHECK")
-                                .eq(FnbActionLog::getObjectNo, number)
-                                .eq(FnbActionLog::getActionNo, operationNo))
+                        Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                .eq(FnbOperationReceipt::getEntityNo, entity)
+                                .eq(FnbOperationReceipt::getObjectType, "CHECK")
+                                .eq(FnbOperationReceipt::getObjectNo, number)
+                                .eq(FnbOperationReceipt::getOperationNo, operationNo))
                 > 0;
     }
 
@@ -994,18 +1007,18 @@ public class CheckServiceImpl implements CheckService {
                 () -> {
                     var check = find(entity, store, number, true);
                     if (actions.selectCount(
-                                    Wrappers.<FnbActionLog>lambdaQuery()
-                                            .eq(FnbActionLog::getEntityNo, entity)
-                                            .eq(FnbActionLog::getObjectType, "CHECK")
-                                            .eq(FnbActionLog::getObjectNo, number)
-                                            .eq(FnbActionLog::getActionNo, operationNo))
+                                    Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                            .eq(FnbOperationReceipt::getEntityNo, entity)
+                                            .eq(FnbOperationReceipt::getObjectType, "CHECK")
+                                            .eq(FnbOperationReceipt::getObjectNo, number)
+                                            .eq(FnbOperationReceipt::getOperationNo, operationNo))
                             > 0) return replay.apply(check);
                     return work.apply(check);
                 });
     }
 
     @Override
-    @Transactional(transactionManager = "transactionManager", readOnly = true)
+    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly = true)
     public OperationResultVO getTableOperation(String entity, String store, String operation) {
         scope(entity, store);
         id(operation);
@@ -1034,7 +1047,7 @@ public class CheckServiceImpl implements CheckService {
     }
 
     @Override
-    @Transactional(transactionManager = "transactionManager", readOnly = true)
+    @Transactional(transactionManager = ModuleDataSources.INDUSTRY_TX_MANAGER, readOnly = true)
     public PageData<ActionLogVO> listActions(
             String entity, String store, String number, ListCheckActionsQuery query) {
         scope(entity, store);
@@ -1044,20 +1057,20 @@ public class CheckServiceImpl implements CheckService {
         int size = size(query == null ? null : query.size());
         var result =
                 actions.selectPage(
-                        new Page<FnbActionLog>(page, size),
-                        Wrappers.<FnbActionLog>lambdaQuery()
-                                .eq(FnbActionLog::getEntityNo, entity)
-                                .eq(FnbActionLog::getStoreNo, store)
-                                .eq(FnbActionLog::getObjectType, "CHECK")
-                                .eq(FnbActionLog::getObjectNo, number)
-                                .orderByDesc(FnbActionLog::getCreatedAt)
-                                .orderByDesc(FnbActionLog::getActionNo));
+                        new Page<FnbOperationReceipt>(page, size),
+                        Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                .eq(FnbOperationReceipt::getEntityNo, entity)
+                                .eq(FnbOperationReceipt::getStoreNo, store)
+                                .eq(FnbOperationReceipt::getObjectType, "CHECK")
+                                .eq(FnbOperationReceipt::getObjectNo, number)
+                                .orderByDesc(FnbOperationReceipt::getCreatedAt)
+                                .orderByDesc(FnbOperationReceipt::getOperationNo));
         return PageData.of(
                 result.getRecords().stream()
                         .map(
                                 a ->
                                         new ActionLogVO(
-                                                a.getActionNo(),
+                                                a.getOperationNo(),
                                                 a.getAction(),
                                                 a.getOperatorNo(),
                                                 a.getCreatedAt()
@@ -1176,9 +1189,10 @@ public class CheckServiceImpl implements CheckService {
     /** Empty POSTPAY reception has no receivable; any original trade/unknown fact still blocks release. */
     private void noTradeFacts(FnbCheck row) {
         if (!("PREPAY".equals(row.getPayMode()) || "POSTPAY".equals(row.getPayMode()))
-                || checks.tradeFacts(row.getEntityNo(), row.getCheckNo()) > 0
+                || checks.orderFacts(row.getEntityNo(), row.getCheckNo()) > 0
+                || settlements != null && settlements.checkFacts(row.getEntityNo(), row.getCheckNo()) > 0
                 || industry.buffetEntitlements(
-                                row.getEntityNo(), checks.formNos(row.getEntityNo(), row.getCheckNo()), false)
+                                row.getEntityNo(), formNos(row), false)
                         > 0
                 || tableOps.externalOrPending(row.getEntityNo(), row.getCheckNo()) > 0)
             throw BizException.of(ErrorCode.CONFLICT);
@@ -1387,12 +1401,12 @@ public class CheckServiceImpl implements CheckService {
             List<SeatReq> beforeSeats) {
         var after = view(check);
         var afterSeats = seatViews(check);
-        var row = new FnbActionLog();
+        var row = new FnbOperationReceipt();
         row.setEntityNo(check.getEntityNo());
         row.setStoreNo(check.getStoreNo());
         row.setObjectType("CHECK");
         row.setObjectNo(check.getCheckNo());
-        row.setActionNo(operation);
+        row.setOperationNo(operation);
         row.setAction(action);
         row.setOperatorNo(actor);
         row.setReason(reason);
@@ -1401,13 +1415,13 @@ public class CheckServiceImpl implements CheckService {
                         FoodCommandFingerprint.scope(
                                 action, check.getEntityNo(), check.getStoreNo()),
                         key));
-        row.setBeforeRef(
+        row.setRequestHash(
                 before == null
                         ? null
                         : FoodCommandFingerprint.hash(
                                 json.writeValueAsString(before),
                                 json.writeValueAsString(beforeSeats)));
-        row.setAfterRef(
+        row.setResultHash(
                 FoodCommandFingerprint.hash(
                         json.writeValueAsString(after), json.writeValueAsString(afterSeats)));
         initialize(row, actor);

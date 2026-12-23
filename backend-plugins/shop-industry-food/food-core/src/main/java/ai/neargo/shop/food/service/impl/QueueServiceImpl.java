@@ -15,10 +15,10 @@ import ai.neargo.shop.food.dto.QueueContracts.IssueReq;
 import ai.neargo.shop.food.dto.QueueContracts.Query;
 import ai.neargo.shop.food.dto.QueueContracts.QueueVO;
 import ai.neargo.shop.food.dto.QueueContracts.SeatQueueReq;
-import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbQueueTicket;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.QueueTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
@@ -71,7 +71,7 @@ public class QueueServiceImpl implements QueueService {
     private final QueueTicketMapper tickets;
     private final StorePolicyMapper policyRows;
     private static final Logger log = LoggerFactory.getLogger(QueueServiceImpl.class);
-    private final ActionLogMapper actions;
+    private final OperationReceiptMapper actions;
     private final StoreOperationService policies;
     private final CheckService checks;
     private final StoreCardQueryPort stores;
@@ -90,7 +90,7 @@ public class QueueServiceImpl implements QueueService {
     public QueueServiceImpl(
             QueueTicketMapper tickets,
             StorePolicyMapper policyRows,
-            ActionLogMapper actions,
+            OperationReceiptMapper actions,
             StoreOperationService policies,
             CheckService checks,
             StoreCardQueryPort stores,
@@ -413,12 +413,12 @@ public class QueueServiceImpl implements QueueService {
                 transaction(
                         () ->
                                 actions.selectList(
-                                        Wrappers.<FnbActionLog>lambdaQuery()
-                                                .eq(FnbActionLog::getEntityNo, entity)
-                                                .eq(FnbActionLog::getStoreNo, store)
-                                                .eq(FnbActionLog::getObjectType, "CHECK")
-                                                .eq(FnbActionLog::getAction, "OPEN_CHECK")
-                                                .eq(FnbActionLog::getRequestNo, ownerRequest)));
+                                        Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                                .eq(FnbOperationReceipt::getEntityNo, entity)
+                                                .eq(FnbOperationReceipt::getStoreNo, store)
+                                                .eq(FnbOperationReceipt::getObjectType, "CHECK")
+                                                .eq(FnbOperationReceipt::getAction, "OPEN_CHECK")
+                                                .eq(FnbOperationReceipt::getRequestNo, ownerRequest)));
         if (original.size() > 1
                 || !original.isEmpty()
                         && !row.getSeatActorNo().equals(original.getFirst().getOperatorNo()))
@@ -509,24 +509,24 @@ public class QueueServiceImpl implements QueueService {
         changed(row, actor, action, reason, key, null);
     }
 
-    private FnbActionLog actionReceipt(
+    private FnbOperationReceipt actionReceipt(
             String entity, String store, String actor, String action, String key, String hash) {
         var rows =
                 actions.selectList(
-                        Wrappers.<FnbActionLog>lambdaQuery()
-                                .eq(FnbActionLog::getEntityNo, entity)
-                                .eq(FnbActionLog::getStoreNo, store)
-                                .eq(FnbActionLog::getObjectType, "QUEUE")
-                                .eq(FnbActionLog::getAction, action)
+                        Wrappers.<FnbOperationReceipt>lambdaQuery()
+                                .eq(FnbOperationReceipt::getEntityNo, entity)
+                                .eq(FnbOperationReceipt::getStoreNo, store)
+                                .eq(FnbOperationReceipt::getObjectType, "QUEUE")
+                                .eq(FnbOperationReceipt::getAction, action)
                                 .eq(
-                                        FnbActionLog::getRequestNo,
+                                        FnbOperationReceipt::getRequestNo,
                                         FoodCommandFingerprint.hash(
                                                 FoodCommandFingerprint.scope(action, entity, store),
                                                 key)));
         if (rows.size() > 1) throw conflict();
         if (rows.isEmpty()) return null;
         var row = rows.getFirst();
-        if (!actor.equals(row.getOperatorNo()) || !Objects.equals(hash, row.getBeforeRef()))
+        if (!actor.equals(row.getOperatorNo()) || !Objects.equals(hash, row.getRequestHash()))
             throw conflict();
         return row;
     }
@@ -538,10 +538,10 @@ public class QueueServiceImpl implements QueueService {
             String reason,
             String key,
             String requestHash) {
-        var audit = new FnbActionLog();
+        var audit = new FnbOperationReceipt();
         audit.setEntityNo(row.getEntityNo());
         audit.setStoreNo(row.getStoreNo());
-        audit.setActionNo(BizKey.next("FQAC"));
+        audit.setOperationNo(BizKey.next("FQAC"));
         audit.setObjectType("QUEUE");
         audit.setObjectNo(row.getTicketNo());
         audit.setAction(action);
@@ -551,8 +551,8 @@ public class QueueServiceImpl implements QueueService {
                 FoodCommandFingerprint.hash(
                         FoodCommandFingerprint.scope(action, row.getEntityNo(), row.getStoreNo()),
                         key));
-        audit.setBeforeRef(requestHash);
-        audit.setAfterRef(
+        audit.setRequestHash(requestHash);
+        audit.setResultHash(
                 FoodCommandFingerprint.hash(
                         row.getTicketNo(), row.getStatus(), row.getVersion().toString()));
         audit.setCreatedBy(actor);

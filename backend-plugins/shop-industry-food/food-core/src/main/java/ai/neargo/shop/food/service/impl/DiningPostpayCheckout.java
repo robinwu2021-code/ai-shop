@@ -134,6 +134,8 @@ public class DiningPostpayCheckout {
     private final ObjectMapper json;
     private final Clock clock;
     private final TransactionTemplate write;
+    /** 预点单所在库（行业库）的事务；关单与「预点单变了」一起提交，不和结账表同一个事务 */
+    private TransactionTemplate checkWrite;
     private OutboxPublisher events;
     private UnbilledBatchReceivable unbilled;
     private ReturnMapper returns;
@@ -162,6 +164,7 @@ public class DiningPostpayCheckout {
         this.clock = clock;
         this.write = new TransactionTemplate(manager);
         this.write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.checkWrite = write;
     }
 
     /** 结帐单是不是后付一桌结帐（原有的先付结帐单 quote_ref 是核心报价号） */
@@ -275,7 +278,7 @@ public class DiningPostpayCheckout {
             settlement.setEntityNo(entity);
             settlement.setStoreNo(store);
             settlement.setCurrency(frozen.currency());
-            settlement.setDueMinor(frozen.dueMinor());
+            settlement.setDueAmount(frozen.dueMinor());
             settlement.setStatus("FROZEN");
             settlement.setScopeHash(PricingSnapshotHash.of(frozen));
             settlement.setQuoteRef(QUOTE_PREFIX + checkNo);
@@ -509,7 +512,7 @@ public class DiningPostpayCheckout {
                 item.setPaymentRootNo(part.rootNo() == null ? created.storeOrderNo() : part.rootNo());
                 item.setStoreOrderNo(created.storeOrderNo());
                 item.setAllocationRef(part.subOrderNo());
-                item.setDueMinor(part.dueMinor());
+                item.setDueAmount(part.dueMinor());
                 item.setCoreVersion(String.valueOf(part.sourceVersion()));
                 item.setScopeKey(QUOTE_PREFIX + frozen.checkNo() + ":" + part.batchNo());
                 items.insert(item);
@@ -531,11 +534,18 @@ public class DiningPostpayCheckout {
             return;
         }
         // 关闭和「预点单变更」事件在同一个事务里：入桌一侧收到后撤这张预点单的顾客会话。
-        transaction(() -> {
+        sql(() -> checkWrite.execute(status -> {
             if (checks.close(entity, store, checkNo, actor))
                 checks.publish(entity, store, checkNo, "CLOSE", settlement.getSettlementNo(), "PAID");
             return null;
-        });
+        }));
+    }
+
+    /** 预点单、批次在行业库时给它的事务管理器；要在 {@link #withEvents} 之前装。 */
+    public DiningPostpayCheckout withOrderManager(PlatformTransactionManager orderManager) {
+        this.checkWrite = new TransactionTemplate(orderManager);
+        this.checkWrite.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return this;
     }
 
     /**
@@ -544,7 +554,7 @@ public class DiningPostpayCheckout {
      */
     public DiningPostpayCheckout withEvents(OutboxPublisher publisher) {
         this.events = publisher;
-        checks.withEvents(publisher, write.getTransactionManager());
+        checks.withEvents(publisher, checkWrite.getTransactionManager());
         return this;
     }
 
@@ -632,7 +642,7 @@ public class DiningPostpayCheckout {
     private DiningSettlementVO view(FnbSettlement source, Postpay frozen) {
         String order = source.getCoreCashierRef();
         return new DiningSettlementVO(source.getSettlementNo(), source.getStoreNo(), null, frozen.checkNo(), order,
-                order, source.getStatus(), source.getCurrency(), source.getDueMinor(), source.getScopeHash(),
+                order, source.getStatus(), source.getCurrency(), source.getDueAmount(), source.getScopeHash(),
                 source.getScopeHash(), source.getVersion(), null, null, null, false, order, null,
                 frozen.promotion() == null ? null : frozen.promotion().discounts());
     }

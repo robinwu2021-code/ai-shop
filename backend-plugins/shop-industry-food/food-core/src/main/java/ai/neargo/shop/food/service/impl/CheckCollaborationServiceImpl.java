@@ -329,7 +329,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("RELEASE_CHECK_SERVICE", e, store),
+                                "RELEASE_CHECK_SERVICE", e, store,
                                 actor,
                                 FoodCommandFingerprint.hash(check, Long.toString(expected), reason),
                                 OperationVO.class,
@@ -398,7 +398,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("MOVE_CHECK_BATCHES", entity, store),
+                                "MOVE_CHECK_BATCHES", entity, store,
                                 actor,
                                 FoodCommandFingerprint.hash(json.writeValueAsString(req)),
                                 MoveVO.class,
@@ -504,7 +504,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("MOVE_CHECK_LINES", e, store),
+                                "MOVE_CHECK_LINES", e, store,
                                 actor,
                                 FoodCommandFingerprint.hash(json.writeValueAsString(req)),
                                 LineMoveVO.class,
@@ -609,7 +609,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("FREEZE_CHECK", entity, store),
+                                "FREEZE_CHECK", entity, store,
                                 actor,
                                 FoodCommandFingerprint.hash(check, json.writeValueAsString(req)),
                                 FreezeVO.class,
@@ -660,7 +660,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                 t ->
                         journal.execute(
                                 key,
-                                FoodCommandFingerprint.scope("RELEASE_CHECK_FREEZE", entity, store),
+                                "RELEASE_CHECK_FREEZE", entity, store,
                                 actor,
                                 FoodCommandFingerprint.hash(no, Long.toString(expected), reason),
                                 FreezeVO.class,

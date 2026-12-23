@@ -100,7 +100,7 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                 t ->
                         journal.execute(
                                 key,
-                                command("REGISTER_SERVICE_ORGANIZATION", e, store),
+                                "REGISTER_SERVICE_ORGANIZATION", e, store,
                                 actor,
                                 PricingSnapshotHash.of(request),
                                 OrganizationVO.class,
@@ -143,7 +143,7 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                 t ->
                         journal.execute(
                                 key,
-                                command("BOOK_SERVICE_FORM", e, store),
+                                "BOOK_SERVICE_FORM", e, store,
                                 actor,
                                 PricingSnapshotHash.of(request),
                                 FormVO.class,
@@ -248,7 +248,7 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                 t ->
                         journal.execute(
                                 key,
-                                command("REVISE_SERVICE_FORM", e, store),
+                                "REVISE_SERVICE_FORM", e, store,
                                 actor,
                                 PricingSnapshotHash.of(List.of(no, request)),
                                 FormVO.class,
@@ -324,7 +324,7 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                 t ->
                         journal.execute(
                                 key,
-                                command("ENTER_SERVICE_FORM", e, store),
+                                "ENTER_SERVICE_FORM", e, store,
                                 actor,
                                 PricingSnapshotHash.of(List.of(no, request)),
                                 FormVO.class,
@@ -434,7 +434,7 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                 t ->
                         journal.execute(
                                 key,
-                                command("LEAVE_SERVICE_FORM", e, store),
+                                "LEAVE_SERVICE_FORM", e, store,
                                 actor,
                                 PricingSnapshotHash.of(List.of(no, request)),
                                 FormVO.class,
@@ -486,7 +486,7 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                         t ->
                                 journal.execute(
                                         key,
-                                        command("CANCEL_SERVICE_FORM_" + target, e, store),
+                                        "CANCEL_SERVICE_FORM_" + target, e, store,
                                         actor,
                                         PricingSnapshotHash.of(List.of(no, request)),
                                         FormVO.class,
@@ -584,7 +584,7 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                 t ->
                         journal.execute(
                                 key,
-                                command("BIND_SERVICE_FORM_BATCH", e, store),
+                                "BIND_SERVICE_FORM_BATCH", e, store,
                                 actor,
                                 PricingSnapshotHash.of(List.of(no, request)),
                                 FormVO.class,
@@ -687,12 +687,11 @@ public class ServiceFormServiceImpl implements ServiceFormService {
                 t ->
                         journal.execute(
                                 key,
-                                command(
-                                        enter
+                                enter
                                                 ? "READMIT_SERVICE_ATTENDEE"
                                                 : "EXIT_SERVICE_ATTENDEE",
                                         e,
-                                        store),
+                                        store,
                                 actor,
                                 PricingSnapshotHash.of(List.of(no, guest, req)),
                                 AttendeeVO.class,

@@ -62,9 +62,18 @@ public final class PaidReturnApproval {
     private final TransactionTemplate tx;
     private OutboxPublisher outbox;
 
+    /** 单库：订单表与本模块的表同一个事务管理器。 */
     public PaidReturnApproval(FoodReturnAmendmentMapper intents, ReturnMapper returns, ReturnItemMapper returnItems,
             OrderBatchMapper batches, ReturnKitchenSettlement kitchen, PaidBatchRefunds paid,
             Supplier<IndustryOrderRefundPort> refunds, ObjectMapper json, PlatformTransactionManager manager) {
+        this(intents, returns, returnItems, batches, kitchen, paid, refunds, json, manager, manager);
+    }
+
+    /** @param orderManager 批次、预点单所在库（行业库）的事务管理器；{@code manager} 是本模块表所在库（交易库）的 */
+    public PaidReturnApproval(FoodReturnAmendmentMapper intents, ReturnMapper returns, ReturnItemMapper returnItems,
+            OrderBatchMapper batches, ReturnKitchenSettlement kitchen, PaidBatchRefunds paid,
+            Supplier<IndustryOrderRefundPort> refunds, ObjectMapper json, PlatformTransactionManager manager,
+            PlatformTransactionManager orderManager) {
         this.intents = intents;
         this.returns = returns;
         this.returnItems = returnItems;
@@ -74,7 +83,7 @@ public final class PaidReturnApproval {
         this.refunds = refunds;
         this.records = new ReturnRefundRecords(intents, json);
         this.json = json;
-        batchLock = new OrderBatchLock(batches, manager);
+        batchLock = new OrderBatchLock(batches, orderManager);
         tx = new TransactionTemplate(manager);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -152,7 +161,6 @@ public final class PaidReturnApproval {
                 kitchen.settle(row, frozen, intent.getActorNo(), intent.getApprovalNo(), req.reason(), stopped -> {
                     var current = records.intent(e, s, number, true);
                     records.stopped(current, stopped);
-                    current.setStatus("PREPARED");
                     save(current, intent.getActorNo(), false);
                 });
             }

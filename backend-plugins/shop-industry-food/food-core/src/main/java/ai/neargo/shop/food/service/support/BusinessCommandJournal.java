@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.support;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.entity.FoodBusinessOperationRow;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
@@ -11,11 +12,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import tools.jackson.databind.ObjectMapper;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-/** Permanent business command receipts, independent of the shared short-lived retry cache. */
+/** 门店命令的永久防重：回执在行业库 {@code fnb_operation_receipt}，和业务同一个行业事务。 */
 public final class BusinessCommandJournal {
     private final FoodBusinessOperationsMapper mapper;
     private final ObjectMapper json;
@@ -27,7 +27,9 @@ public final class BusinessCommandJournal {
 
     public <T> T execute(
             String key,
-            String scope,
+            String command,
+            String entity,
+            String store,
             String actor,
             String hash,
             Class<T> type,
@@ -36,30 +38,25 @@ public final class BusinessCommandJournal {
             throw new IllegalStateException("Business command requires primary transaction");
         if (key == null || key.isBlank() || key.length() > 128)
             throw BizException.of(ErrorCode.BAD_REQUEST);
-        String scopeHash = FoodCommandFingerprint.hash(scope),
-                keyHash = FoodCommandFingerprint.hash(key);
+        String keyHash = FoodCommandFingerprint.hash(key);
         // Insert claims the unique key directly. Locking an absent key first can create
         // compatible gap locks that deadlock when different commands subsequently insert.
         try {
-            mapper.commandReceiptInsertBusinessCommand(scopeHash, keyHash, actor, hash);
+            mapper.insertCommandReceipt(
+                    entity, store, BizKey.next("FCOP"), command, keyHash, actor, hash);
         } catch (DuplicateKeyException duplicate) {
-            var found = rows(scopeHash, keyHash);
+            var found = mapper.commandReceipt(entity, store, command, keyHash);
             if (found.isEmpty()) throw BizException.of(ErrorCode.CONFLICT);
             return replay(found.getFirst(), actor, hash, type);
         }
         T result = action.get();
         if (result == null) throw new IllegalStateException("Missing business receipt");
-        mapper.commandReceiptUpdateBusinessCommand(
-                json.writeValueAsString(result), scopeHash, keyHash);
+        mapper.finishCommandReceipt(json.writeValueAsString(result), entity, store, command, keyHash);
         return result;
     }
 
-    private List<FoodBusinessOperationRow> rows(String scope, String key) {
-        return mapper.commandReceiptSelectBusinessCommand(scope, key);
-    }
-
     private <T> T replay(FoodBusinessOperationRow row, String actor, String hash, Class<T> type) {
-        if (!Objects.equals(actor, row.text("actor_no"))
+        if (!Objects.equals(actor, row.text("operator_no"))
                 || !Objects.equals(hash, row.text("request_hash"))
                 || row.text("result_json") == null) throw BizException.of(ErrorCode.CONFLICT);
         return json.readValue((String) row.text("result_json"), type);

@@ -136,6 +136,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
     private final OrderBatchLock batchLock;
     private final PrepaidBatchAcceptance acceptance;
 
+    /** 单库：订单表与本模块的表同一个事务管理器。 */
     public DiningCheckoutServiceImpl(
             CheckCartService carts,
             OrderBatchMapper batches,
@@ -149,6 +150,25 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
             ObjectMapper json,
             Clock clock,
             PlatformTransactionManager manager) {
+        this(carts, batches, bindings, settlements, items, intents, quotas, core, publisher, json, clock, manager,
+                manager);
+    }
+
+    /** @param orderManager 批次、预点单所在库（行业库）的事务管理器；{@code manager} 是本模块表所在库（交易库）的 */
+    public DiningCheckoutServiceImpl(
+            CheckCartService carts,
+            OrderBatchMapper batches,
+            CoreOrderBindingMapper bindings,
+            SettlementMapper settlements,
+            SettlementItemMapper items,
+            ChargeIntentMapper intents,
+            SalesQuotaClaimService quotas,
+            Supplier<IndustryCheckoutPort> core,
+            OutboxPublisher publisher,
+            ObjectMapper json,
+            Clock clock,
+            PlatformTransactionManager manager,
+            PlatformTransactionManager orderManager) {
         this.carts = carts;
         this.batches = batches;
         this.bindings = bindings;
@@ -162,9 +182,8 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         this.clock = clock;
         this.write = new TransactionTemplate(manager);
         this.write.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
-        this.batchLock = new OrderBatchLock(batches, manager);
-        this.acceptance = new PrepaidBatchAcceptance(batches, bindings, settlements, quotas, publisher, clock, manager);
+        this.batchLock = new OrderBatchLock(batches, orderManager);
+        this.acceptance = new PrepaidBatchAcceptance(batches, bindings, settlements, quotas, publisher, clock, orderManager);
     }
 
     private record Frozen(
@@ -261,7 +280,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                             settlement.setEntityNo(batch.getEntityNo());
                             settlement.setStoreNo(batch.getStoreNo());
                             settlement.setCurrency(frozen.currency());
-                            settlement.setDueMinor(frozen.amountMinor());
+                            settlement.setDueAmount(frozen.amountMinor());
                             settlement.setStatus("FROZEN");
                             settlement.setScopeHash(PricingSnapshotHash.of(frozen));
                             settlement.setQuoteRef(frozen.quote());
@@ -284,7 +303,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                             item.setPaymentRootNo(actual.orderNo());
                             item.setStoreOrderNo(actual.subOrderNo());
                             item.setAllocationRef(actual.economicsHash());
-                            item.setDueMinor(actual.amountMinor());
+                            item.setDueAmount(actual.amountMinor());
                             item.setCoreVersion(actual.economicsHash());
                             item.setScopeKey(scope);
                             items.insert(item);
@@ -868,7 +887,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                 frozen.sub(),
                 source.getStatus(),
                 source.getCurrency(),
-                source.getDueMinor(),
+                source.getDueAmount(),
                 source.getScopeHash(),
                 frozen.confirmationDigest(),
                 source.getVersion(),

@@ -6,7 +6,7 @@ import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -93,7 +93,7 @@ class ReservationServiceTest extends FoodWriteGuardFixture {
                     Mockito.mock(TableAreaMapper.class),
                     Mockito.mock(TableMapper.class),
                     Mockito.mock(TableOccupancyMapper.class),
-                    Mockito.mock(ActionLogMapper.class),
+                    Mockito.mock(OperationReceiptMapper.class),
                     Mockito.mock(CheckService.class),
                     Mockito.mock(StoreOperationService.class),
                     Mockito.mock(RequestIdempotencyPort.class),new ObjectMapper(),

@@ -18,7 +18,7 @@ public class FnbSettlementItem extends BaseEntity {
     private String paymentRootNo;
     private String storeOrderNo;
     private String allocationRef;
-    private Long dueMinor;
+    private Long dueAmount;
     private String coreVersion;
     private String scopeKey;
 }

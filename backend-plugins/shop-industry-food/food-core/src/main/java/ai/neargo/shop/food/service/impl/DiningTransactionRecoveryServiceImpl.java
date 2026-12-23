@@ -66,6 +66,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
     private final TransactionTemplate write;
     private final OrderRecoveryLease orderLease;
 
+    /** 单库：订单表与本模块的表同一个事务管理器。 */
     public DiningTransactionRecoveryServiceImpl(
             OrderBatchMapper batches,
             SettlementMapper settlements,
@@ -75,6 +76,20 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             DiningReturnService afterSales,
             Clock clock,
             PlatformTransactionManager manager) {
+        this(batches, settlements, returns, orders, checkout, afterSales, clock, manager, manager);
+    }
+
+    /** @param orderManager 批次、预点单所在库（行业库）的事务管理器；{@code manager} 是本模块表所在库（交易库）的 */
+    public DiningTransactionRecoveryServiceImpl(
+            OrderBatchMapper batches,
+            SettlementMapper settlements,
+            ReturnMapper returns,
+            DiningOrderService orders,
+            DiningCheckoutService checkout,
+            DiningReturnService afterSales,
+            Clock clock,
+            PlatformTransactionManager manager,
+            PlatformTransactionManager orderManager) {
         this.batches = batches;
         this.settlements = settlements;
         this.returns = returns;
@@ -83,8 +98,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         this.afterSales = afterSales;
         this.clock = clock;
         write = new TransactionTemplate(manager);
-        // 批次表还在主库：下单表的事务管理器暂时就是这一个，换库时改成行业库的
-        orderLease = new OrderRecoveryLease(batches, manager);
+        orderLease = new OrderRecoveryLease(batches, orderManager);
     }
 
     private enum Kind {
