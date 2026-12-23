@@ -22,9 +22,6 @@ class FoodPrepayCompletionNativeIT extends FoodPayFlowNativeSupport {
 
     @Override String payPolicy() { return "PREPAY"; }
 
-    /** 整元：台币退款不退零头，有零头时全退也剩几角，那条另见 FoodPrepayFlowNativeIT */
-    @Override long dishPriceMinor() { return 5000; }
-
     @Test
     void servedInTwoRoundsCompletesOnTheLastOne() throws Exception {
         var order = paid();
