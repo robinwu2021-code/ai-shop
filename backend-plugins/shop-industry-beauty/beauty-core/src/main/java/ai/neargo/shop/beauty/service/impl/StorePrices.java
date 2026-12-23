@@ -38,6 +38,15 @@ public final class StorePrices {
         return new Price(quote.goodsNo(), quote.priceMinor());
     }
 
+    /**
+     * 能不能往服务单上加：下架、不是实物、临时停售的现在就拒，不等到结账。限量不在这里判：这张服务单没付的那张单可能正占着，
+     * 由结账时零售统一判。
+     */
+    public void requireAddable(String entity, String store, String sku) {
+        var quote = goods.getObject().get(entity, store, sku);
+        if (quote.salePaused()) throw BizException.of(ErrorCode.GOODS_SALE_PAUSED, quote.title());
+    }
+
     /** 币种取主体所在市场（与零售收银同源）。 */
     public String currency(String entity) {
         return market(entity).currency();

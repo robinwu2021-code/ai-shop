@@ -28,25 +28,34 @@ public interface SaleRestrictionPort {
     /**
      * @param storeNo 哪家店卖的；空 = 没有落到店，规则按店设，这张单不受限
      * @param soldAt  成交时刻：停售与限量按这一刻判；离线单是当时，不是上传时
-     * @param enforce 真 = 停售、不够就拒；假 = 货已经卖出去了，只计数，可以超过限量
      */
-    record Sale(String entityNo, String storeNo, String storeOrderNo, Instant soldAt, boolean enforce,
-                List<Line> lines) {
+    record Sale(String entityNo, String storeNo, String storeOrderNo, Instant soldAt, List<Line> lines) {
 
-        /** 还没成交，拦得住 */
+        /** 还没成交，每一行都拦得住 */
         public static Sale enforced(String entityNo, String storeNo, String storeOrderNo, List<Line> lines) {
-            return new Sale(entityNo, storeNo, storeOrderNo, Instant.now(), true, lines);
+            return new Sale(entityNo, storeNo, storeOrderNo, Instant.now(), lines);
         }
 
-        /** 已经成交，只计数 */
+        /** 已经成交，每一行都只计数 */
         public static Sale counted(String entityNo, String storeNo, String storeOrderNo, Instant soldAt,
                                    List<Line> lines) {
-            return new Sale(entityNo, storeNo, storeOrderNo, soldAt, false, lines);
+            return new Sale(entityNo, storeNo, storeOrderNo, soldAt, lines.stream().map(Line::counted).toList());
         }
     }
 
-    /** @param qty 几件；称重的按一件 */
-    record Line(String skuNo, String title, int qty) {
+    /**
+     * @param qty     几件；称重的按一件
+     * @param enforce 真 = 停售、不够就拒；假 = 已经给出去了（离线卖的、做完的服务），只计数，可以超过限量
+     */
+    record Line(String skuNo, String title, int qty, boolean enforce) {
+
+        public Line(String skuNo, String title, int qty) {
+            this(skuNo, title, qty, true);
+        }
+
+        Line counted() {
+            return new Line(skuNo, title, qty, false);
+        }
     }
 
     /**

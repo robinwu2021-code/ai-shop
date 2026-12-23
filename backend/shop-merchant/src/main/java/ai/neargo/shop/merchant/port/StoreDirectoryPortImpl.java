@@ -184,6 +184,14 @@ public class StoreDirectoryPortImpl implements StoreDirectoryPort {
                 .map(MchStore::state);
     }
 
+    @Override
+    public Optional<String> businessTypeOf(String storeNo) {
+        return Optional.ofNullable(DataScopeContext.executeWithoutScope(() ->
+                        storeMapper.selectOne(Wrappers.<MchStore>lambdaQuery().select(MchStore::getBusinessTypeCode)
+                                .eq(MchStore::getStoreNo, storeNo).last("limit 1"))))
+                .map(MchStore::getBusinessTypeCode).filter(code -> !code.isBlank());
+    }
+
     /** 老链接的落点：默认门店（要 ACTIVE）→ 任一 ACTIVE → 任一门店（门户显示暂停营业） */
     private Optional<StoreCard> frontStoreOf(String entityNo) {
         List<StoreCard> all = storesOf(entityNo);

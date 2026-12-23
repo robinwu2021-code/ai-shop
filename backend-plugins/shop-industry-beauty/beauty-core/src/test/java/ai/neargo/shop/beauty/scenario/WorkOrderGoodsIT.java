@@ -159,6 +159,32 @@ class WorkOrderGoodsIT extends StoreSaleFixture {
         });
     }
 
+    /** AC3：停售的加不上，单上没付的那张不受影响；结账时才停售、卖满的，送审被拒，撤掉商品后服务照常结。 */
+    @Test
+    void pausedOrSoldUpGoodsAreRefusedWithoutBlockingTheServices() {
+        withTechnician().run(context -> {
+            var opened = arrived(context, 1);
+            goods(context, opened, "CREAM", 2, "G1");
+            for (ErrorCode code : List.of(ErrorCode.GOODS_SALE_PAUSED, ErrorCode.GOODS_SALE_LIMIT_SHORT)) {
+                rejectWith = BizException.of(code);
+                var refused = resubmit(context, opened.workOrderNo(), "SALE-" + code, opened.taskNos());
+                assertThat(refused.blockingReasons()).containsExactly(code.name());
+                assertThat(states(context, opened)).containsExactly(WorkOrderGoodsVO.UNBILLED);
+            }
+            rejectWith = null;
+            resubmit(context, opened.workOrderNo(), "SALE-OK", opened.taskNos());
+
+            pausedGoods.add("CREAM");
+            assertThatThrownBy(() -> goods(context, opened, "CREAM", 1, "G2")).isInstanceOfSatisfying(BizException.class,
+                    e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.GOODS_SALE_PAUSED));
+            assertThat(cancels).as("没付的那张还能收").isEmpty();
+            assertThat(states(context, opened)).containsExactly(WorkOrderGoodsVO.UNPAID);
+            goods(context, opened, "CREAM", 0, "G3");
+            assertThat(cancels).hasSize(1);
+            assertThat(resubmit(context, opened.workOrderNo(), "SALE-LAST", opened.taskNos()).storeOrder()).isNotNull();
+        });
+    }
+
     private WorkOrderVO arrived(ApplicationContext context, int items) {
         return arrive(context, book(context, items, CreateMyAppointmentReq.AT_STORE, "BOOK").appointmentNo());
     }

@@ -14,6 +14,9 @@ import java.util.Set;
  * 缺哪一处由 {@code BeautyReasonsTest} 报出来。
  */
 public final class BeautyReasons {
+    /** 当前门店不是服务业门店，用不了美业。 */
+    public static final String STORE_NOT_BEAUTY = "STORE_NOT_BEAUTY";
+
     // 预约与资源
     /** 预留已经不在了（过期或已放掉）。 */
     public static final String HOLD_NOT_LIVE = "HOLD_NOT_LIVE";
@@ -104,7 +107,8 @@ public final class BeautyReasons {
     public static final String CONFLICT = "CONFLICT";
 
     /** 零售拒绝时原样带回的错误码名里，端上要专门说明的那几个；其余由端上的通用提示兜底。 */
-    public static final Set<String> RETAIL = Set.of(ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.SV_PARTIAL_REFUND.name(),
+    public static final Set<String> RETAIL = Set.of(ErrorCode.STOCK_SHORT_ITEMS.name(), ErrorCode.GOODS_SALE_PAUSED.name(),
+            ErrorCode.GOODS_SALE_LIMIT_SHORT.name(), ErrorCode.SV_PARTIAL_REFUND.name(),
             ErrorCode.PAY_REFUND_EXCEEDS.name(), ErrorCode.STORE_ORDER_STATE_INVALID.name(),
             ErrorCode.AFTERSALE_AMOUNT_INVALID.name());
 

@@ -6,6 +6,7 @@
 import { toTraditional } from "@/lib/i18n/zh-tw";
 
 const REASONS: Record<string, [zh: string, en: string]> = {
+  STORE_NOT_BEAUTY: ["这家门店不是美业门店，不能使用美业功能", "This store is not a beauty store, so beauty features are not available"],
   HOLD_NOT_LIVE: ["预留的时间已失效，请重新选时间", "The held time has expired. Please choose a time again"],
   HOLD_NOT_EXPIRED: ["预留还没到期，请稍后再试", "The held time has not expired yet. Please try again later"],
   ACTUAL_OUTSIDE_BOOKING: ["还没到预约时间，不能提前开始", "It is before the booked time, so the service cannot start yet"],
@@ -49,6 +50,8 @@ const REASONS: Record<string, [zh: string, en: string]> = {
   RESOURCE_RELEASE_REQUIRED: ["请先取消这笔预约", "Please cancel this booking first"],
   CONFLICT: ["资料已更新，请刷新后再试", "This was just updated. Please refresh and try again"],
   STOCK_SHORT_ITEMS: ["商品库存不足，请减少数量或撤掉后再试", "Not enough stock. Reduce the quantity or remove the product"],
+  GOODS_SALE_PAUSED: ["有商品暂停销售，请撤掉后再结账", "A product is paused from sale. Remove it before checking out"],
+  GOODS_SALE_LIMIT_SHORT: ["有商品超过今日限量，请减少数量或撤掉后再结账", "A product is over today's limit. Reduce the quantity or remove it before checking out"],
   SV_PARTIAL_REFUND: ["用储值付的不能只退一部分", "Stored-value payments cannot be partly refunded"],
   PAY_REFUND_EXCEEDS: ["超过这张订单还能退的金额", "This is more than can still be refunded on this order"],
   STORE_ORDER_STATE_INVALID: ["订单现在的状态不能这样操作", "The order's current status does not allow this"],

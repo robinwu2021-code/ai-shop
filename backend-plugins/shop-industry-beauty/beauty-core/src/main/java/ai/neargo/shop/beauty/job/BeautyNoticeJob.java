@@ -30,7 +30,10 @@ public final class BeautyNoticeJob implements JobHandler {
     @Override
     public JobResult run(JobInvocation invocation) {
         try {
-            return JobResult.ok("扫到 " + scan.getAsInt() + " 条");
+            int found = scan.getAsInt();
+            var result = JobResult.ok("扫到 " + found + " 条");
+            // 只有收退款异常要人处理完才会消失，其余两种过了点就不再扫到
+            return TRADE_EXCEPTION.equals(name) ? result.withBacklog(found) : result;
         } catch (RuntimeException failure) {
             return JobResult.failed("扫描失败，下次再来", failure.getClass().getSimpleName());
         }

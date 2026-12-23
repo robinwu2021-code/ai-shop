@@ -51,10 +51,10 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
         for (PrdSalesQuota rule : inForce(sale.storeNo(), wanted.keySet(), sale.soldAt())) {
             Line line = wanted.get(rule.getSkuNo());
             if (SaleRestrictions.SOLD_OUT.equals(rule.getMode())) {
-                if (sale.enforce()) {
+                if (line.enforce()) {
                     throw paused(line);
                 }
-            } else if (take(rule, line, sale.enforce())) {
+            } else if (take(rule, line)) {
                 claim(sale, rule, line);
             }
         }
@@ -111,7 +111,8 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
         var out = new TreeMap<String, Line>();
         for (Line line : lines) {
             if (line.skuNo() != null && !line.skuNo().isBlank()) {
-                out.merge(line.skuNo(), line, (a, b) -> new Line(a.skuNo(), a.title(), Math.addExact(a.qty(), b.qty())));
+                out.merge(line.skuNo(), line, (a, b) -> new Line(a.skuNo(), a.title(),
+                        Math.addExact(a.qty(), b.qty()), a.enforce() || b.enforce()));
             }
         }
         return out;
@@ -134,11 +135,11 @@ public class SaleRestrictionBook implements SaleRestrictionPort {
     }
 
     /** @return 计进去了；false = 规则刚被解除，这一单不受限 */
-    private boolean take(PrdSalesQuota rule, Line line, boolean enforce) {
+    private boolean take(PrdSalesQuota rule, Line line) {
         while (scoped(() -> rules.update(null, Wrappers.<PrdSalesQuota>lambdaUpdate()
                 .setSql("consumed_qty = consumed_qty + {0}, version = version + 1", line.qty())
                 .eq(PrdSalesQuota::getId, rule.getId()).eq(PrdSalesQuota::getStatus, SaleRestrictions.ACTIVE)
-                .apply(enforce, "reserved_qty + consumed_qty + {0} <= quota_qty", line.qty()))) == 0) {
+                .apply(line.enforce(), "reserved_qty + consumed_qty + {0} <= quota_qty", line.qty()))) == 0) {
             // 加锁读当前值：快照里的剩余数可能是旧的。锁住之后若又够了，回头再扣一次必成
             PrdSalesQuota current = scoped(() -> rules.selectOne(Wrappers.<PrdSalesQuota>lambdaQuery()
                     .eq(PrdSalesQuota::getId, rule.getId()).last("FOR UPDATE")));

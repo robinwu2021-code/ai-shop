@@ -34,11 +34,11 @@ public final class StoreOrderGate {
             + StoreOrderValues.Admission.MANUAL_OFFLINE + "')";
 
     /**
-     * 能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单与餐饮先付单
-     * （TDD-餐饮付款后退菜退款：批准退菜后由行业端口按菜退）。其余行业先付单的退款走行业售后。
+     * 能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单，以及策略表里
+     * 先付单一律可退的行业（TDD-餐饮付款后退菜退款：批准退菜后由行业端口按菜退）。其余行业先付单的退款走行业售后。
      */
-    public static final String REFUNDABLE = "(" + COLLECTABLE + " OR (" + INDUSTRY_PREPAY + " AND (caller = '"
-            + StoreOrderValues.Caller.FOOD + "' OR fulfillment = '" + Fulfillments.STORE_VERIFY + "')))";
+    public static final String REFUNDABLE = "(" + COLLECTABLE + " OR (" + INDUSTRY_PREPAY + " AND (caller IN ('"
+            + String.join("','", StoreOrderIndustryPolicy.prepayRefundableCallers()) + "') OR fulfillment = '" + Fulfillments.STORE_VERIFY + "')))";
 
     /**
      * 退款流水能记上去的单：店员能退的（{@link #REFUNDABLE}），加上售后替它退的线上单与行业单。

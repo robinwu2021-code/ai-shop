@@ -87,6 +87,11 @@ public interface StoreDirectoryPort {
         return Optional.empty();
     }
 
+    /** 门店的经营类型（{@code mch_store.business_type_code}，如 SERVICE）。没填（存量门店）或查不到 → 空。 */
+    default Optional<String> businessTypeOf(String storeNo) {
+        return Optional.empty();
+    }
+
     /**
      * @param status    {@link #STORE_ACTIVE} / {@link #STORE_READONLY}
      * @param rating    门店评分 0–5（库里存 ×10）；{@code ratingCount = 0} 表示暂无评价，不是 0 分
