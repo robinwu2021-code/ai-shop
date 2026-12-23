@@ -5,6 +5,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
 import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
 import ai.neargo.shop.food.dto.PayDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
@@ -48,9 +49,9 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
         if (result.payment() != null) throw malformed(); return result;
     }
     @Override public DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo,
-            String key, DiningCheckoutBenefit benefit, Long expectedDueMinor) {
+            String key, DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm) {
         var result = invoke(() -> api.staffCheckout(new DiningCheckoutInternalApi.StaffCheckout(entity, store, actor,
-                        checkNo, key, benefit, expectedDueMinor)), null, store, null);
+                        checkNo, key, benefit, confirm)), null, store, null);
         if (!checkNo.equals(result.checkNo()) || result.payment() != null) throw malformed();
         return result;
     }
@@ -63,9 +64,9 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
         return result;
     }
     @Override public DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo,
-            long version, String key, DiningCheckoutBenefit benefit, Long expectedDueMinor) {
+            long version, String key, DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm) {
         var result = invoke(() -> api.staffBatchCheckout(new DiningCheckoutInternalApi.StaffBatchCheckout(entity, store,
-                actor, batchNo, version, key, benefit, expectedDueMinor)), null, store, batchNo);
+                actor, batchNo, version, key, benefit, confirm)), null, store, batchNo);
         if (result.checkNo() != null || result.payment() != null) throw malformed();
         return result;
     }

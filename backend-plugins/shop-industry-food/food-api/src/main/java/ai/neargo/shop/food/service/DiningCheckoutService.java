@@ -3,6 +3,7 @@ package ai.neargo.shop.food.service;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
 import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
 import ai.neargo.shop.food.dto.PayDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
@@ -31,21 +32,21 @@ public interface DiningCheckoutService {
      * 同上，另带会员、活动、券（TDD-行业结账用活动和券 §2.3；空 = 都不用）。应收由零售算好冻结进结帐单，建门店订单时占用；
      * 用不上就整笔拒绝，这桌退回用餐中。这桌已在收款、这次选的又不一样，回 {@code CONFLICT}。
      *
-     * @param expectedDueMinor 店员在试算里确认过的应收，空 = 不核对。算出来不一样回 {@code PRICE_CHANGED}、不落结帐单、这桌退回用餐中；
-     *                         已经在收款的不核对，直接回那一张
+     * @param confirm 店员确认过的应收与店长授权单，可空。应收算出来不一样回 {@code PRICE_CHANGED}、不落结帐单、这桌退回用餐中；
+     *                已经在收款的不核对，直接回那一张
      */
     DiningSettlementVO staffCheckout(String entity, String store, String actor, String checkNo, String key,
-            DiningCheckoutBenefit benefit, Long expectedDueMinor);
+            DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm);
 
     /** 结帐前试算：与结帐同一段算价，只读，不锁桌、不占活动名额和券。这桌已在结帐回 {@code CONFLICT}。 */
     DiningCheckoutQuoteVO staffQuote(String entity, String store, String actor, String checkNo,
             DiningCheckoutBenefit benefit);
     /**
      * 店员后付外带按批次结帐（TDD-餐饮店员代下外带先付后付 §2.1），返回同整桌结帐，{@code batchNo} 有值、{@code checkNo} 为空；
-     * {@code expectedDueMinor} 同整桌结帐。
+     * {@code confirm} 同整桌结帐。
      */
     DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo, long version,
-            String key, DiningCheckoutBenefit benefit, Long expectedDueMinor);
+            String key, DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm);
     /** Backend replay of this persisted source and original consent; no current login or fresh financial command. */
     DiningSettlementVO recoverOriginal(String entity, String store, String number);
 

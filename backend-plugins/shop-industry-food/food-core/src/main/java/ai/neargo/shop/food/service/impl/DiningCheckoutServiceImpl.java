@@ -11,6 +11,7 @@ import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
 import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
 import ai.neargo.shop.food.dto.DiningSettlementVO.PayMethod;
@@ -107,9 +108,9 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
     @Override
     public DiningSettlementVO staffCheckout(
             String entity, String store, String actor, String checkNo, String key, DiningCheckoutBenefit benefit,
-            Long expectedDueMinor) {
+            DiningCheckoutConfirm confirm) {
         if (postpay == null) throw unsupported();
-        return postpay.checkout(entity, store, actor, checkNo, key, benefit, expectedDueMinor);
+        return postpay.checkout(entity, store, actor, checkNo, key, benefit, confirm);
     }
 
     @Override
@@ -121,9 +122,9 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
 
     @Override
     public DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo,
-            long version, String key, DiningCheckoutBenefit benefit, Long expectedDueMinor) {
+            long version, String key, DiningCheckoutBenefit benefit, DiningCheckoutConfirm confirm) {
         if (postpay == null) throw unsupported();
-        return postpay.checkoutBatch(entity, store, actor, batchNo, version, key, benefit, expectedDueMinor);
+        return postpay.checkoutBatch(entity, store, actor, batchNo, version, key, benefit, confirm);
     }
 
     private ReturnOrigins returnOrigins = ReturnOrigins.of(List.of());

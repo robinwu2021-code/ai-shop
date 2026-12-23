@@ -34,7 +34,7 @@ public final class PickupReceipts {
     public static final String CANCEL = "CANCEL_UNPAID";
     /** 已收清：待收清单不用再去交易库问它 */
     public static final String COLLECTED = "COLLECTED";
-    private static final String BATCH = "ORDER_BATCH";
+    static final String BATCH = "ORDER_BATCH";
 
     private final OrderBatchMapper batches;
     private final OperationReceiptMapper receipts;

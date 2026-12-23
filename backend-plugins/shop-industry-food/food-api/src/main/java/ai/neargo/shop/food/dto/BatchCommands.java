@@ -48,11 +48,12 @@ public final class BatchCommands {
             @NotBlank @Size(max = 32) String batchNo, @JsonUnwrapped @Valid @NotNull VerifyPickupReq pickup) {
     }
 
-    /** 店员后付外带按批次收款；优惠字段与核对应收同整桌结帐 */
+    /** 店员后付外带按批次收款；优惠、折扣与核对应收同整桌结帐 */
     public record Checkout(@NotBlank @Size(max = 32) String batchNo, @NotNull @Min(0) Long version,
             @Size(min = 1, max = 32) String memberNo, @Pattern(regexp = "AUTO|EXPLICIT|NONE") String activityMode,
             @Size(max = 20) List<@NotBlank @Size(max = 32) String> activityNos,
-            @Size(min = 1, max = 32) String couponNo, @PositiveOrZero Long expectedDueMinor) {
+            @Size(min = 1, max = 32) String couponNo, @PositiveOrZero Long expectedDueMinor,
+            @Valid DiningManualDiscount manual, @Size(min = 1, max = 32) String grantNo) {
     }
 
     public record UnpaidPickups(@Size(max = 32) String storeNo, @Min(1) @Max(10000) Integer page,

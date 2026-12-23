@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
+import ai.neargo.shop.auth.Realm;
+import ai.neargo.auth.store.SubjectKind;
+import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
@@ -37,6 +42,7 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
     @Autowired PersonPort people;
     /** 取消前要去支付服务作废没收完的款；这里没有支付服务，也没有这样的款 */
     @MockitoBean OpenCollectionPort collections;
+    @Autowired @Qualifier(PlatformJdbcConfiguration.PLATFORM_JDBC_TEMPLATE) JdbcTemplate platform;
     @Autowired @Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberData;
 
     @Override String payPolicy() { return "POSTPAY"; }
@@ -146,6 +152,63 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(refund.path("status").asString()).isEqualTo("SUCCEEDED");
         assertThat(refund.path("amountMinor").asLong()).as("退一道只退它实付的").isEqualTo(3200);
         assertThat(couponStatus(coupon, customer)).as("没退完，券不退").isEqualTo("USED");
+    }
+
+    /** 活动减 5.00 后打八五折：75.00 → 减 11.25 取整成 11.00 → 64.00，与零售柜台一样；店员凭店长授权单打，单只能用一次 */
+    @Test
+    void aClerkDiscountWithAGrantMatchesTheRetailCounter() throws Exception {
+        cut500(); // 自动带出，不点名：两边挑中同一个
+        String check = host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(host.table(staff)), staff,
+                host.key()).path("check").path("checkNo").asString();
+        String batch = staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        var manual = Map.of("kind", "PERCENT", "payableRateBp", 8500, "reason", "等太久");
+        var counter = host.post("/biz/store-order/quote/create", Map.of(
+                "clientOrderNo", "POS-" + System.nanoTime(), "currency", "TWD",
+                "lines", List.of(Map.of("kind", "SKU", "skuNo", menu.skuNo(), "quantity", 2, "unitPriceMinor", 4000)),
+                "activity", Map.of("mode", "AUTO"),
+                "manual", manual), staff, host.key());
+
+        String account = host.post("/biz/staff", Map.of("loginPhone", "138" + String.format("%08d",
+                System.nanoTime() % 100_000_000), "displayName", "native clerk"), staff, host.key())
+                .path("mchAccountNo").asString();
+        String role = host.post("/biz/roles", Map.of("name", "NC_" + host.key().substring(0, 6),
+                "perms", List.of("biz:order:create", "biz:order:view")), staff, host.key()).path("roleCode").asString();
+        host.post("/biz/staff/store", Map.of("mchAccountNo", account, "storeNo", STORE, "role", role, "granted", true),
+                staff, host.key());
+        String clerk = tokens.issue(TokenStore.SessionData.of(new LoginUser(Realm.MERCHANT, SubjectKind.MCH, account,
+                "native clerk", List.of(), List.of(), null, null)));
+        String grant = "MGA" + System.nanoTime();
+        platform.update("INSERT INTO mch_manager_grant(tenant_no,grant_no,entity_no,store_no,perm,requester_no,"
+                + "approver_no,method,approved_at_ms,expires_at_ms) VALUES('MAIN',?,'M0001',?,'biz:order:reprice',?,"
+                + "'BOSS','PASSWORD',?,?)", grant, STORE, account, System.currentTimeMillis(),
+                System.currentTimeMillis() + 300_000);
+
+        var choice = new java.util.HashMap<String, Object>(Map.of("checkNo", check, "activityMode", "AUTO",
+                "manual", manual));
+        var trial = host.post("/biz/x/food/check/quote", choice, clerk, host.key());
+        assertThat(trial.path("dueMinor").asLong()).isEqualTo(6400)
+                .isEqualTo(counter.path("totals").path("receivableMinor").asLong());
+        assertThat(items(trial)).isEqualTo(items(counter));
+        assertThat(host.request("POST", "/biz/x/food/checks/checkout", choice, clerk, host.key()).path("code").asInt())
+                .as("没有授权单").isEqualTo(70006);
+
+        choice.put("grantNo", grant);
+        choice.put("expectedDueMinor", 6400);
+        var settlement = host.post("/biz/x/food/checks/checkout", choice, clerk, host.key());
+        String order = settlement.path("storeOrderNo").asString();
+        assertThat(sql.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", Long.class,
+                order)).isEqualTo(6400);
+        assertThat(platform.queryForObject("SELECT consumed_at_ms IS NOT NULL FROM mch_manager_grant WHERE grant_no=?",
+                Boolean.class, grant)).isTrue();
+        assertThat(sql.queryForObject("SELECT reason FROM " + ind("fnb_operation_receipt")
+                + " WHERE object_no=? AND action='CHECKOUT_DISCOUNT'", String.class, check)).isEqualTo("等太久");
+        collect(order, 6400);
+        assertThat(await("SETTLED", "SELECT status FROM fnb_settlement WHERE settlement_no=?",
+                settlement.path("settlementNo").asString())).isEqualTo("SETTLED");
+        var refund = returnLine(batch, foodLines(batch).getLast(), "CANCEL").path("refund");
+        assertThat(refund.path("amountMinor").asLong()).as("退一道只退它实付的").isEqualTo(3200);
     }
 
     private String cut500() {

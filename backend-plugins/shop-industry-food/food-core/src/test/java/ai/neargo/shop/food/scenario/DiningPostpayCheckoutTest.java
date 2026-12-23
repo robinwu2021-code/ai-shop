@@ -13,7 +13,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
+import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.food.service.impl.DiningPickupVerificationServiceImpl;
@@ -26,7 +28,9 @@ import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.DiningCheckoutBenefit;
+import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
 import ai.neargo.shop.food.dto.DiningCheckoutQuoteVO;
+import ai.neargo.shop.food.dto.DiningManualDiscount;
 import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
@@ -761,7 +765,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(c.settlements().selectCount(null)).isZero();
             verify(c.storeOrders(), never()).create(any());
 
-            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO, chosen.dueMinor()).dueMinor())
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1", AUTO, DiningCheckoutConfirm.due(chosen.dueMinor())).dueMinor())
                     .isEqualTo(4000);
             assertThat(code(() -> c.service().quote("E", "A", "STAFF", "C1", null)))
                     .as("已经在收款").isEqualTo(ErrorCode.CONFLICT);
@@ -783,21 +787,21 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
     /** 店员看完试算后又变了价：不落结帐单、这桌退回用餐中；同一个键按新的应收再送就能结 */
     @Test void aChangedAmountIsNotCollectedWithoutAskingAgain() {
         run(c -> {
-            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", null, 4400L)))
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", null, DiningCheckoutConfirm.due(4400))))
                     .isEqualTo(ErrorCode.PRICE_CHANGED);
             assertThat(c.settlements().selectCount(null)).isZero();
             assertThat(checkStatus(c)).isEqualTo("OPEN");
             verify(c.storeOrders(), never()).create(any());
-            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", null, 4500L);
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", null, DiningCheckoutConfirm.due(4500));
             assertThat(view.dueMinor()).isEqualTo(4500);
-            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k2", null, 4400L).settlementNo())
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k2", null, DiningCheckoutConfirm.due(4400)).settlementNo())
                     .as("已经在收的回原来那张").isEqualTo(view.settlementNo());
         });
         takeaway(t -> {
-            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, 2900L)))
+            assertThat(code(() -> t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, DiningCheckoutConfirm.due(2900))))
                     .isEqualTo(ErrorCode.PRICE_CHANGED);
             assertThat(t.c().settlements().selectCount(null)).isZero();
-            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, 3000L).dueMinor())
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, DiningCheckoutConfirm.due(3000)).dueMinor())
                     .isEqualTo(3000);
         });
     }
@@ -812,7 +816,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             var chosen = new DiningCheckoutBenefit("M1", null, List.of("A1"), null);
             assertThat(c.service().quote("E", "A", "STAFF", "C1", chosen)).isEqualTo(
                     new DiningCheckoutQuoteVO("C1", "CNY", 4800, 200, 800, 4200, List.of(ACTIVITY)));
-            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", chosen, 4200L);
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", chosen, DiningCheckoutConfirm.due(4200));
             var frozen = new ObjectMapper().readTree(row(c, view.settlementNo()).getRequestSnapshot());
             assertThat(frozen.get("dueMinor").asLong()).isEqualTo(4200);
             assertThat(frozen.get("feeMinor").asLong()).isEqualTo(200);
@@ -828,6 +832,178 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
         run(c -> assertThat(row(c, c.service().checkout("E", "A", "STAFF", "C1", "k1").settlementNo())
                 .getRequestSnapshot()).doesNotContain("feeMinor"));
+    }
+
+    // ------------------------------------------------------------------ 人工折扣（TDD-餐饮结帐折扣抹零与会员券 §3）
+
+    private static DiningCheckoutBenefit off(long minor) {
+        return manual(new DiningManualDiscount("AMOUNT", minor, null, "等太久"));
+    }
+
+    private static DiningCheckoutBenefit rate(int payableRateBp) {
+        return manual(new DiningManualDiscount("PERCENT", null, payableRateBp, "熟客"));
+    }
+
+    private static DiningCheckoutBenefit manual(DiningManualDiscount discount) {
+        return new DiningCheckoutBenefit(null, null, null, null, discount);
+    }
+
+    /** 装上人工折扣；授权单 G1 认同一次结帐的重送，别的回无效 */
+    private static ManagerGrantPort discounts(Context c) {
+        var sql = c.sql();
+        if (!sql.getConfiguration().hasMapper(OperationReceiptMapper.class)) {
+            sql.getConfiguration().addMapper(OperationReceiptMapper.class);
+            create(c.f(), FnbOperationReceipt.class);
+        }
+        var used = new AtomicReference<String>();
+        var grants = mock(ManagerGrantPort.class);
+        when(grants.consume(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            String by = call.getArgument(5);
+            if (!"G1".equals(call.getArgument(2)) || !used.compareAndSet(null, by) && !by.equals(used.get()))
+                throw BizException.of(ErrorCode.MANAGER_GRANT_INVALID);
+            return new ManagerGrantPort.Approval("G1", "BOSS");
+        });
+        c.service().withManualDiscounts(new ManualDiscounts(() -> grants, sql.getMapper(OperationReceiptMapper.class),
+                new ObjectMapper(), Clock.systemUTC()));
+        return grants;
+    }
+
+    private static void fee200(Context c) {
+        doReturn(result("O1", "S1", "WAIT_PAY", 3200, null,
+                List.of(allocation("L1", 2, 2000), allocation("L2", 1, 1000)), null))
+                .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+    }
+
+    /** 只减菜钱，服务费照收；活动先减，折扣在后；零售建单带着折后的应收去核对 */
+    @Test void aManualDiscountReducesDishesAfterActivitiesButNotTheFee() {
+        run(c -> {
+            discounts(c);
+            fee200(c);
+            // 菜 4800、批次原有差额 300、服务费 200：菜钱 4500 打九折减 450
+            assertThat(c.service().quote("E", "A", "STAFF", "C1", rate(9000))).isEqualTo(new DiningCheckoutQuoteVO("C1",
+                    "CNY", 4800, 200, 750, 4250, List.of(new Discount("MANUAL", null, "熟客", 450))));
+            assertThat(c.service().quote("E", "A", "STAFF", "C1", off(700)).dueMinor()).isEqualTo(4000);
+
+            quoted(c, 4300, ACTIVITY);
+            var chosen = new DiningCheckoutBenefit("M1", null, List.of("A1"), null,
+                    new DiningManualDiscount("PERCENT", null, 9000, "熟客"));
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", chosen, DiningCheckoutConfirm.due(3890));
+            assertThat(view.dueMinor()).as("(4300 − 200) × 0.9 + 200").isEqualTo(3890);
+            assertThat(view.discounts()).containsExactly(ACTIVITY, new Discount("MANUAL", null, "熟客", 410));
+            var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+            verify(c.storeOrders()).create(command.capture());
+            assertThat(command.getValue().discountMinor()).as("批次原有 300 加人工 410").isEqualTo(710);
+            assertThat(command.getValue().benefit().expectedTotalMinor()).isEqualTo(3890);
+
+            var log = c.f().sql().queryForMap("SELECT * FROM fnb_operation_receipt");
+            assertThat(log).containsEntry("OBJECT_TYPE", "CHECK").containsEntry("OBJECT_NO", "C1")
+                    .containsEntry("ACTION", ManualDiscounts.ACTION).containsEntry("REASON", "熟客")
+                    .containsEntry("OPERATOR_NO", "STAFF");
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k2", chosen, null).settlementNo())
+                    .isEqualTo(view.settlementNo());
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k3", rate(8000), null)))
+                    .as("换折扣要先取消收款").isEqualTo(ErrorCode.CONFLICT);
+        });
+    }
+
+    /** 台币的减额向下取到整元，与零售柜台一样 */
+    @Test void aTaiwanDiscountLandsOnWholeDollars() {
+        run(c -> {
+            discounts(c);
+            c.service().withCashStep(currency -> 100);
+            assertThat(c.service().quote("E", "A", "STAFF", "C1", rate(8500)).dueMinor())
+                    .as("4500 × 15% = 675，减 600").isEqualTo(3900);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1", off(450), null).dueMinor()).isEqualTo(4100);
+        });
+    }
+
+    /** 至少收 1 元；不能减过菜钱；不能和券一起用。都不留下结帐单，这桌退回用餐中 */
+    @Test void aDiscountThatBreaksTheRulesIsRefused() {
+        run(c -> {
+            discounts(c);
+            assertThat(c.service().quote("E", "A", "STAFF", "C1", off(4400)).dueMinor()).isEqualTo(100);
+            for (var bad : List.of(off(4401), off(9000), rate(0)))
+                assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", bad, null)))
+                        .isEqualTo(ErrorCode.STORE_ORDER_TOTAL_INVALID);
+            var withCoupon = new DiningCheckoutBenefit("M1", null, null, "CP-1", off(100).manual());
+            assertThat(code(() -> c.service().quote("E", "A", "STAFF", "C1", withCoupon)))
+                    .isEqualTo(ErrorCode.BAD_REQUEST);
+            fee200(c);
+            assertThat(code(() -> c.service().quote("E", "A", "STAFF", "C1", off(4600))))
+                    .as("服务费不能拿来抵").isEqualTo(ErrorCode.STORE_ORDER_TOTAL_INVALID);
+            assertThat(c.settlements().selectCount(null)).isZero();
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+        });
+    }
+
+    /** 授权单：试算、应收对不上都不核销；核销后记下店长；同一次结帐重送还认，换一次就不认 */
+    @Test void theManagerGrantIsSpentOnlyOnAnAgreedCheckout() {
+        run(c -> {
+            var grants = discounts(c);
+            c.service().quote("E", "A", "STAFF", "C1", off(500));
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", off(500),
+                    new DiningCheckoutConfirm(3999L, "G1", "CLERK")))).isEqualTo(ErrorCode.PRICE_CHANGED);
+            verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", off(500),
+                    new DiningCheckoutConfirm(null, "G2", "CLERK")))).isEqualTo(ErrorCode.MANAGER_GRANT_INVALID);
+            assertThat(checkStatus(c)).isEqualTo("OPEN");
+
+            var confirm = new DiningCheckoutConfirm(4000L, "G1", "CLERK");
+            var view = c.service().checkout("E", "A", "STAFF", "C1", "k1", off(500), confirm);
+            verify(grants).consume(eq("E"), eq("A"), eq("G1"), eq("biz:order:reprice"), eq("CLERK"), anyString());
+            assertThat(row(c, view.settlementNo()).getRequestSnapshot()).contains("BOSS", "G1", "等太久");
+            assertThat(c.f().sql().queryForObject("SELECT result_json FROM fnb_operation_receipt", String.class))
+                    .contains("BOSS");
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "k1", off(500), confirm).settlementNo())
+                    .as("重送").isEqualTo(view.settlementNo());
+
+            c.orderStatus().put(view.storeOrderNo(), "CANCELLED");
+            c.service().recover(row(c, view.settlementNo()));
+            assertThat(code(() -> c.service().checkout("E", "A", "STAFF", "C1", "k2", off(500), confirm)))
+                    .as("取消后再打折要重新授权").isEqualTo(ErrorCode.MANAGER_GRANT_INVALID);
+        });
+    }
+
+    /** 建门店订单时断了：轮询照快照补建，不重新算、不再要授权，操作记录只有一条 */
+    @Test void recoveryReplaysTheFrozenDiscount() {
+        run(c -> {
+            var grants = discounts(c);
+            c.failCreate().set(true);
+            assertThatThrownBy(() -> c.service().checkout("E", "A", "STAFF", "C1", "k1", rate(9000),
+                    new DiningCheckoutConfirm(null, "G1", "CLERK"))).isInstanceOf(BizException.class);
+            var frozen = c.settlements().selectOne(
+                    Wrappers.<FnbSettlement>lambdaQuery().eq(FnbSettlement::getQuoteRef, "CHECK:C1"));
+            c.failCreate().set(false);
+            var view = c.service().recover(frozen);
+            assertThat(view.status()).isEqualTo("COLLECTING");
+            assertThat(view.dueMinor()).isEqualTo(4050);
+            c.service().recover(row(c, view.settlementNo()));
+            verify(grants, times(1)).consume(any(), any(), any(), any(), any(), any());
+            assertThat(c.f().sql().queryForObject("SELECT COUNT(*) FROM fnb_operation_receipt", Long.class)).isOne();
+        });
+    }
+
+    /** 拆成两桌：折扣只减在打折的那一桌，别桌照原来的收 */
+    @Test void aDiscountStaysOnTheTableThatGotIt() {
+        run(c -> {
+            discounts(c);
+            secondCheck(c);
+            moveLine(c, "B1", "FL2", "C2");
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a", rate(8000), null).dueMinor()).isEqualTo(2800);
+            assertThat(c.service().quote("E", "A", "STAFF", "C2", null).dueMinor()).isEqualTo(1000);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C2", "b", off(100), null).dueMinor()).isEqualTo(900);
+        });
+    }
+
+    /** 后付外带按批次结帐也能打折，记在这一批上 */
+    @Test void aTakeawayCanBeDiscounted() {
+        takeaway(t -> {
+            discounts(t.c());
+            assertThat(t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", rate(9000),
+                    DiningCheckoutConfirm.due(2700)).dueMinor()).isEqualTo(2700);
+            assertThat(t.c().f().sql().queryForMap("SELECT object_type,object_no FROM fnb_operation_receipt"))
+                    .containsEntry("OBJECT_TYPE", "ORDER_BATCH").containsEntry("OBJECT_NO", "B1");
+        });
     }
 
     // ------------------------------------------------------------------ 整桌帐单（TDD-餐饮整桌帐单）

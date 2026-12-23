@@ -110,6 +110,7 @@ import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.TableService;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
@@ -382,8 +383,8 @@ public class FoodWebAutoConfiguration {
     BizSettlementController diningCheckoutController(
             DiningCheckoutService service,
             StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope) {
-        return new BizSettlementController(service, stores, scope);
+            FoodRequestScopeValidator scope, ObjectProvider<StaffOperatorPort> operators) {
+        return new BizSettlementController(service, stores, scope, operators::getIfAvailable);
     }
 
     @Bean

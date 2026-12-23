@@ -29,6 +29,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -174,6 +175,27 @@ class FoodRolePermissionTest {
         verify(BizPerms.ORDER_VIEW, List.of(CHECKOUT, QUOTE), NO_PERMISSION);
     }
 
+    private static Call discounted(String path, String target, String manual) {
+        return post(path, "{" + target + ",\"manual\":" + manual + "}");
+    }
+
+    @Test
+    @DisplayName("结账打折：能改价的直接打；店员要带店长授权单；试算不用授权；原因与折扣形状必须对")
+    void manualDiscountNeedsRepriceOrAGrant() {
+        String off = "{\"kind\":\"AMOUNT\",\"amountMinor\":500,\"reason\":\"等太久\"}";
+        String check = "/biz/x/food/checks/checkout", batch = "/biz/x/food/batch/settlement/create";
+        String table = "\"checkNo\":\"C1\"", takeaway = "\"batchNo\":\"B1\",\"version\":0", grant = ",\"grantNo\":\"G1\"";
+        assertThat(seeded("FNB_CASHIER")).doesNotContain(BizPerms.ORDER_REPRICE);
+        verify("FNB_CASHIER", List.of(discounted(check, table, off), discounted(batch, takeaway, off)), NO_PERMISSION);
+        verify("FNB_CASHIER", List.of(discounted("/biz/x/food/check/quote", table, off),
+                discounted(check, table + grant, off), discounted(batch, takeaway + grant, off)), OK);
+        verify("PRICER", List.of(discounted(check, table, off), discounted(batch, takeaway, off)), OK);
+        verify("PRICER", List.of(discounted(check, table, "{\"kind\":\"AMOUNT\",\"amountMinor\":500}"),
+                discounted(check, table, "{\"kind\":\"AMOUNT\",\"payableRateBp\":9000,\"reason\":\"熟客\"}"),
+                discounted(check, table, "{\"kind\":\"PERCENT\",\"payableRateBp\":10000,\"reason\":\"熟客\"}")),
+                BAD_REQUEST);
+    }
+
     /** {@code actor} 是模板码或单个权限码。 */
     private void verify(String actor, List<Call> calls, int expected) {
         runner.run(context -> {
@@ -249,7 +271,8 @@ class FoodRolePermissionTest {
         SecurityFilterChain chain(HttpSecurity http, MemoryTokenStore tokens) throws Exception {
             var context = new BizContextFilter((actor, requested) -> new BizContext("E", Set.of(), Set.of(),
                     Set.of("A"), "A", false, Map.of(),
-                    Map.of("A", actor.startsWith("FNB_") ? seeded(actor) : Set.of(actor))));
+                    Map.of("A", actor.startsWith("FNB_") ? seeded(actor) : actor.equals("PRICER")
+                            ? Set.of(BizPerms.ORDER_CREATE, BizPerms.ORDER_REPRICE) : Set.of(actor))));
             return http.csrf(csrf -> csrf.disable()).authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
                     .addFilterBefore(new MerchantTokenAuthFilter(tokens), UsernamePasswordAuthenticationFilter.class)
                     .addFilterAfter(context, MerchantTokenAuthFilter.class).build();
@@ -261,6 +284,11 @@ class FoodRolePermissionTest {
             when(stores.cards(anyCollection())).thenReturn(Map.of("A", new StoreDirectoryPort.StoreCard("A", "A", "E",
                     "", "ACTIVE", true, "", "", null, null, 0, 0)));
             return stores;
+        }
+
+        @Bean
+        StaffOperatorPort operators() {
+            return (merchantNo, principal, staffSession) -> "MCH-" + principal;
         }
 
         @Bean
