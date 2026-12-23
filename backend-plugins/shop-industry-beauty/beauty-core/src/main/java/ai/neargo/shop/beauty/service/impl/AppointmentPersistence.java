@@ -35,16 +35,19 @@ public final class AppointmentPersistence {
     final BeautyMappers.AppointmentItemMapper items;
     final BeautyBooking booking;
     final ObjectMapper json;
+    /** 店里的关键动作在各自的事务里记到这里。 */
+    final BeautyAudit audit;
     private final TransactionTemplate writes;
 
     public AppointmentPersistence(BeautyMappers.AppointmentMapper roots,
             BeautyMappers.AppointmentArrangementMapper arrangements, BeautyMappers.AppointmentItemMapper items,
-            BeautyBooking booking, ObjectMapper json, PlatformTransactionManager industry) {
+            BeautyBooking booking, ObjectMapper json, BeautyAudit audit, PlatformTransactionManager industry) {
         this.roots = roots;
         this.arrangements = arrangements;
         this.items = items;
         this.booking = booking;
         this.json = json;
+        this.audit = audit;
         writes = new TransactionTemplate(industry);
         writes.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);

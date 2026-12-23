@@ -247,6 +247,8 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 }
                 require(orders.stampAction(entity, store, workOrder, locked.getVersion() + 1, keyHash, requestHash,
                         actor, now) == 1);
+                db.audit.record(BeautyAudit.Action.WORK_ORDER_CLOSE, entity, store, workOrder, null,
+                        BeautyAudit.facts("workOrderNo", workOrder, "appointmentNo", locked.getAppointmentNo()));
                 return null;
             });
         }
@@ -521,6 +523,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
      */
     private void assign(Locked c, String from, TaskReassignment.Assignee to, String reason) {
         reassignment.reassign(c.appointment, c.task, from, to, reason, c.actor, c.now);
+        audit(c, BeautyAudit.Action.TASK_ASSIGN, reason, "fromPersonnelNo", from, "toPersonnelNo", to.personnelNo());
         if (BtyServiceTask.PENDING.equals(c.task.getStatus())) return;
         var done = participations(c).stream().filter(p -> from.equals(p.getPersonnelNo())).toList();
         leave(c, done, reason, true);
@@ -537,6 +540,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         steps.skipUnfinished(c.entity, task.getTaskNo(), c.actor, c.now);
         require(tasks.stop(c.entity, c.store, task.getTaskNo(), task.getVersion(), doneQty, c.now, c.actor) == 1);
         leave(c, participations(c), reason, true);
+        audit(c, BeautyAudit.Action.TASK_STOP, reason, "qty", task.getQty(), "doneQty", doneQty);
         settle(c);
     }
 
@@ -550,6 +554,15 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         }
         completion.booking(c.appointment, (scope, source, target, plan) -> db.booking.prolong(scope, source, target,
                 plan, c.task.getAppointmentItemNo(), endAt, allowOverlap));
+        audit(c, BeautyAudit.Action.TASK_EXTEND, null, "endAt", endAt.toString(), "allowOverlap", allowOverlap);
+    }
+
+    private void audit(Locked c, BeautyAudit.Action action, String reason, Object... more) {
+        var facts = BeautyAudit.facts("workOrderNo", c.order.getWorkOrderNo(),
+                "appointmentNo", c.order.getAppointmentNo(), "taskNo", c.task.getTaskNo(),
+                "skuNo", c.task.getSkuNo());
+        facts.putAll(BeautyAudit.facts(more));
+        db.audit.record(action, c.entity, c.store, c.order.getWorkOrderNo(), reason, facts);
     }
 
     /** 任务了结之后：结束这个项目的占用，剩下的时段立即可约；工单能收尾就收掉整张占用。 */

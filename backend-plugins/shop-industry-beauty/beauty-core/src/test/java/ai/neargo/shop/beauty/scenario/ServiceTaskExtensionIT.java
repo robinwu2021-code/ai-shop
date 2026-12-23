@@ -63,6 +63,7 @@ class ServiceTaskExtensionIT extends StoreSaleFixture {
             assertThat(before.overrun()).isFalse();
             extend(context, opened, task, 45, false, "K1");
             assertThat(read(context, opened, task).expectedEndAt()).isEqualTo(minute(45));
+            assertThat(audits).contains("BEAUTY_TASK_EXTEND|" + opened.workOrderNo() + "|改預計結束時間");
 
             refused(() -> bookWith(context, "P1", minute(30), "NEW"));
             operator();

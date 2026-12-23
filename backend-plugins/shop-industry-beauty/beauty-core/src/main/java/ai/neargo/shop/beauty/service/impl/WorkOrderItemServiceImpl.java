@@ -165,6 +165,9 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
         AppointmentPersistence.require(tasks.insert(WorkOrderCoordinator.pendingTask(db.json, entity,
                 order.getWorkOrderNo(), order.getScopeRevision() + 1, added, ASSIGNED, definition,
                 match.snapshot().assignments())) == 1);
+        db.audit.record(BeautyAudit.Action.WORK_ORDER_ADD_ITEM, entity, store, order.getWorkOrderNo(), null,
+                BeautyAudit.facts("workOrderNo", order.getWorkOrderNo(), "appointmentNo", root.getAppointmentNo(),
+                        "skuNo", added.skuNo(), "priceMinor", added.priceMinor()));
     }
 
     @Override
@@ -209,6 +212,9 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
             var after = orders.selectScopedForUpdate(entity, store, workOrder);
             AppointmentPersistence.require(orders.stampAction(entity, store, workOrder, after.getVersion(), keyHash,
                     requestHash, actor, now()) == 1);
+            db.audit.record(BeautyAudit.Action.WORK_ORDER_CANCEL, entity, store, workOrder, request.reason(),
+                    BeautyAudit.facts("workOrderNo", workOrder, "appointmentNo", order.getAppointmentNo(),
+                            "taskNos", targets, "whole", wanted.isEmpty()));
             return null;
         });
         return query.detail(find(entity, store, workOrder));
@@ -241,6 +247,9 @@ public final class WorkOrderItemServiceImpl implements WorkOrderItemService {
             AppointmentPersistence.require(orders.updateGoods(entity, store, workOrder, locked.getVersion(),
                     lines.isEmpty() ? null : db.json.writeValueAsString(lines), keyHash, requestHash, actor,
                     now()) == 1);
+            db.audit.record(BeautyAudit.Action.WORK_ORDER_GOODS, entity, store, workOrder, null,
+                    BeautyAudit.facts("workOrderNo", workOrder, "skuNo", request.skuNo(),
+                            "quantity", request.quantity()));
             return null;
         });
         return query.detail(find(entity, store, workOrder));

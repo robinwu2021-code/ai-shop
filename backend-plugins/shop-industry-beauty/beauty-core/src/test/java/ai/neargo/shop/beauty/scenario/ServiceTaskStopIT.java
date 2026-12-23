@@ -107,6 +107,8 @@ class ServiceTaskStopIT extends StoreSaleFixture {
             login(LoginUser.merchant("A", "operator"));
             close(context, opened);
             assertThat(workOrderStatus(opened)).isEqualTo("CLOSED");
+            assertThat(audits).contains("BEAUTY_TASK_STOP|" + opened.workOrderNo() + "|提前結束：" + LEFT,
+                    "BEAUTY_WORK_ORDER_CLOSE|" + opened.workOrderNo() + "|關單");
         });
     }
 

@@ -50,7 +50,7 @@ class BeautyStoreOrderEventConsumerTest {
     StoreSaleCheckout checkout() {
         var db = new AppointmentPersistence(mock(BeautyMappers.AppointmentMapper.class),
                 mock(BeautyMappers.AppointmentArrangementMapper.class), mock(BeautyMappers.AppointmentItemMapper.class),
-                mock(BeautyBooking.class), new ObjectMapper(), mock(PlatformTransactionManager.class));
+                mock(BeautyBooking.class), new ObjectMapper(), null, mock(PlatformTransactionManager.class));
         return new StoreSaleCheckout(db, mock(ServiceSubmissionQuery.class), orders, tasks, submissions(), bindings,
                 mock(BeautyMappers.SourceAllocationGuardMapper.class), retail,
                 new StorePrices(mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),

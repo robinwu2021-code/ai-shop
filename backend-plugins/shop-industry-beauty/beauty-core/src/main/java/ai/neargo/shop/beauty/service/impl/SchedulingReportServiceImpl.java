@@ -19,10 +19,13 @@ import java.util.Map;
 public class SchedulingReportServiceImpl implements SchedulingReportService {
     private static final Duration MAX_WINDOW = Duration.ofDays(93);
     private final BeautyMappers.AppointmentMapper appointments;
+    private final BeautyMappers.ServiceParticipationMapper participations;
     private final AppointmentAccess access;
 
-    public SchedulingReportServiceImpl(BeautyMappers.AppointmentMapper appointments, AppointmentAccess access) {
+    public SchedulingReportServiceImpl(BeautyMappers.AppointmentMapper appointments,
+            BeautyMappers.ServiceParticipationMapper participations, AppointmentAccess access) {
         this.appointments = appointments;
+        this.participations = participations;
         this.access = access;
     }
 
@@ -55,9 +58,10 @@ public class SchedulingReportServiceImpl implements SchedulingReportService {
             }
             long expected = booked - cancelled;
             Integer rate = expected <= 0 ? null : (int) (arrived * 10_000 / expected);
-            List<SchedulingReportVO.PersonnelCount> people = appointments
-                    .reportPersonnelCounts(entity, store, from, to).stream()
-                    .map(r -> new SchedulingReportVO.PersonnelCount((String) value(r, "personnel_no"), count(r)))
+            List<SchedulingReportVO.PersonnelCount> people = participations
+                    .reportPersonnelWork(entity, store, from, to).stream()
+                    .map(r -> new SchedulingReportVO.PersonnelCount((String) value(r, "personnel_no"), count(r),
+                            number(r, "designated"), number(r, "seconds")))
                     .toList();
             List<SchedulingReportVO.ServiceCount> services = appointments
                     .reportTopServices(entity, store, from, to).stream()
@@ -77,6 +81,10 @@ public class SchedulingReportServiceImpl implements SchedulingReportService {
     }
 
     private static long count(Map<String, Object> row) {
-        return ((Number) value(row, "n")).longValue();
+        return number(row, "n");
+    }
+
+    private static long number(Map<String, Object> row, String key) {
+        return ((Number) value(row, key)).longValue();
     }
 }

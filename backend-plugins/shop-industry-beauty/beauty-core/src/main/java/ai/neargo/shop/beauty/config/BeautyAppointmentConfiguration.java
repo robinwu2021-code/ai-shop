@@ -16,6 +16,7 @@ import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentPreparation;
 import ai.neargo.shop.beauty.service.impl.AppointmentRecovery;
 import ai.neargo.shop.beauty.service.impl.AppointmentServiceImpl;
+import ai.neargo.shop.beauty.service.impl.BeautyAudit;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
 import ai.neargo.shop.beauty.service.impl.SchedulingReportServiceImpl;
@@ -26,6 +27,7 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
+import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
@@ -51,9 +53,10 @@ public class BeautyAppointmentConfiguration {
     @Bean
     AppointmentPersistence appointmentPersistence(BeautyMappers.AppointmentMapper roots,
             BeautyMappers.AppointmentArrangementMapper arrangements, BeautyMappers.AppointmentItemMapper items,
-            BeautyBooking booking, ObjectMapper json,
+            BeautyBooking booking, ObjectMapper json, ObjectProvider<AuditLogPort> audits,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry) {
-        return new AppointmentPersistence(roots, arrangements, items, booking, json, industry);
+        return new AppointmentPersistence(roots, arrangements, items, booking, json, new BeautyAudit(audits, json),
+                industry);
     }
     @Bean
     AppointmentAccess appointmentAccess(ObjectProvider<MerchantOperatorAccessPort> access,
@@ -87,8 +90,9 @@ public class BeautyAppointmentConfiguration {
     /** BAPI-119 首期子集：服务业报表（TDD-服务业报表） */
     @Bean
     SchedulingReportServiceImpl schedulingReportServiceImpl(
-            BeautyMappers.AppointmentMapper appointments, AppointmentAccess access) {
-        return new SchedulingReportServiceImpl(appointments, access);
+            BeautyMappers.AppointmentMapper appointments,
+            BeautyMappers.ServiceParticipationMapper participations, AppointmentAccess access) {
+        return new SchedulingReportServiceImpl(appointments, participations, access);
     }
     @Bean
     AppointmentServiceImpl appointmentServiceImpl(AppointmentPersistence db, AppointmentAccess access,
