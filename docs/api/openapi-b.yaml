@@ -6054,7 +6054,7 @@ components:
           description: "拿着临时密码、还没改过（「待改密碼」）"
         tempPassword:
           type: "string"
-          description: "只在新建门店型员工那一次响应里有：临时密码原文（4 位数字），之后查不到"
+          description: "只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到"
         tempPasswordExpiresAt:
           type: "string"
           description: "临时密码过期时间（24 小时）"
