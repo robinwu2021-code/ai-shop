@@ -78,7 +78,7 @@ public class InternalCheckController {
             case BAD_REQUEST -> 400;
             case FORBIDDEN -> 403;
             case NOT_FOUND -> 404;
-            case CONFLICT, FOOD_RETURN_PENDING -> 409;
+            case CONFLICT, FOOD_RETURN_PENDING, FOOD_TABLE_RESERVED -> 409;
             default -> 500;
         };
         return ResponseEntity.status(status).build();

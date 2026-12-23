@@ -3,13 +3,18 @@ package ai.neargo.shop.food.scenario;
 import ai.neargo.shop.food.service.impl.TableServiceImpl;
 import ai.neargo.shop.food.dto.TableCommands;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.dto.CombineTablesReq;
 import ai.neargo.shop.food.dto.OpenCheckReq;
+import ai.neargo.shop.food.dto.SaveCheckSeatsReq;
+import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.dto.TableVersionReq;
 import ai.neargo.shop.food.dto.TransferCheckReq;
+import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
@@ -22,11 +27,15 @@ import ai.neargo.shop.food.mapper.ReservationTableMapper;
 import ai.neargo.shop.food.service.CheckService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.CheckServiceImpl;
+import ai.neargo.shop.food.service.support.UpcomingReservations;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import java.time.Duration;
 import java.time.Instant;
-import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.mapper.MapperFactoryBean;
@@ -200,19 +209,100 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
             var f=fixture(c); var first=helper.table(c,"T1"); var target=helper.table(c,"T2"); var s=service(c);
             var check=s.openCheck("E","A","actor",helper.open(first,2,"EXCLUSIVE"),"open").check();
             postpay(f,check.checkNo()); bindOriginalOrder(f,check.checkNo());
-            var reservedAt=Instant.now();
-            f.sql().update("INSERT INTO fnb_reservation(entity_no,store_no,reservation_no,start_at,end_at,status) "
-                    +"VALUES('E','A','RSV',?,?,'CONFIRMED')",Timestamp.from(reservedAt),
-                    Timestamp.from(reservedAt.plusSeconds(3600)));
-            f.sql().update("INSERT INTO fnb_reservation_table(entity_no,store_no,reservation_no,table_no) "
-                    +"VALUES('E','A','RSV',?)",target.tableNo());
+            reserve(f,"RSV",target.tableNo(),Instant.now(),"CONFIRMED");
             var before=s.getCheck("E","A",check.checkNo()); var original=trade(f);
             DiningSessionTest.code(() -> s.transferCheck("E","A",check.checkNo(),"actor",new TransferCheckReq(0L,
                     "目标已预约",null,List.of(target.tableNo()),List.of(new TableVersionReq(first.tableNo(),1L),
-                            new TableVersionReq(target.tableNo(),0L))),"move"),ErrorCode.CONFLICT);
+                            new TableVersionReq(target.tableNo(),0L))),"move"),ErrorCode.FOOD_TABLE_RESERVED);
             assertThat(s.getCheck("E","A",check.checkNo())).isEqualTo(before);
             assertThat(trade(f)).isEqualTo(original);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_operation",Integer.class)).isZero();
+        });
+    }
+
+    /** 没有预约的客人：离下一笔预约正好 2 小时能坐，差 1 分钟就不能；说出是哪张桌、门店当地几点 */
+    @Test void walkInsAreHeldBackOnlyWithinTwoHoursOfTheNearestReservation() {
+        run(c -> {
+            var f=fixture(c); var table=row(helper.table(c,"T1"));
+            f.sql().update("UPDATE ind_store_policy SET timezone='Asia/Taipei'");
+            var upcoming=new UpcomingReservations(c.getBean(ReservationTableMapper.class),c.getBean(ObjectMapper.class));
+            var now=Instant.parse("2026-12-23T08:00:00Z");
+            upcoming.requireFree("E",table,now,null);
+            reserve(f,"T1-WEEK",table.getTableNo(),now.plus(Duration.ofDays(7)),"CONFIRMED");
+            upcoming.requireFree("E",table,now,null);
+            reserve(f,"T1-2H",table.getTableNo(),now.plus(Duration.ofHours(2)),"HELD");
+            upcoming.requireFree("E",table,now,null);
+            reserved(() -> upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(1)),null),"T1","18:00");
+
+            // 同桌多笔：说最近的那一笔；取消的、已到店的不算
+            reserve(f,"T1-OFF",table.getTableNo(),now.plus(Duration.ofMinutes(10)),"CANCELLED");
+            reserve(f,"T1-IN",table.getTableNo(),now.plus(Duration.ofMinutes(20)),"ARRIVED");
+            reserve(f,"T1-NEAR",table.getTableNo(),now.plus(Duration.ofMinutes(45)),"CONFIRMED");
+            reserved(() -> upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(1)),null),"T1","16:45");
+            // 过了时间还没来的那笔，结束前仍替他留着
+            reserved(() -> upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(60)),null),"T1","16:45");
+            // 预约的客人自己到店：只看到自己那笔结束，紧接着的下一笔不挡
+            upcoming.requireFree("E",table,now,now.plus(Duration.ofMinutes(45)));
+            // 门店自己设的时长：30 分钟时离 45 分钟的预约还早；0 是到了预约时间才拦；写坏了按 2 小时
+            hold(f,"RESERVATION_HOLD_MINUTES:30"); upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(15)),null);
+            reserved(() -> upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(16)),null),"T1","16:45");
+            hold(f,"RESERVATION_HOLD_MINUTES:0"); upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(45)),null);
+            reserved(() -> upcoming.requireFree("E",table,now.plus(Duration.ofMinutes(46)),null),"T1","16:45");
+            hold(f,"RESERVATION_HOLD_MINUTES:x"); reserved(() -> upcoming.requireFree("E",table,now,null),"T1","16:45");
+            reserved(() -> upcoming.requireFree("E",table,now,now.plus(Duration.ofMinutes(46))),"T1","16:45");
+        });
+    }
+
+    /** 开台、拼桌、换桌、加桌走同一条规则；已经坐着的客人改人数、退掉一张桌，不受后面的预约影响 */
+    @Test void everyWayOfTakingATableFollowsTheSameRule() {
+        run(c -> {
+            var f=fixture(c); var far=helper.table(c,"T1"); var near=helper.table(c,"T2"); var free=helper.table(c,"T3");
+            var s=service(c); var now=Instant.now();
+            reserve(f,"FAR",far.tableNo(),now.plus(Duration.ofHours(3)),"CONFIRMED");
+            reserve(f,"NEAR",near.tableNo(),now.plus(Duration.ofMinutes(119)),"CONFIRMED");
+            String at=now.plus(Duration.ofMinutes(119)).toString().substring(11,16);
+            reserved(() -> s.openCheck("E","A","actor",helper.open(near,2,"EXCLUSIVE"),"near"),"T2",at);
+            reserved(() -> s.openCheck("E","A","actor",helper.open(near,2,"SHARED"),"near-shared"),"T2",at);
+            assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_check",Integer.class)).isZero();
+
+            var check=s.openCheck("E","A","actor",helper.open(far,2,"EXCLUSIVE"),"far").check();
+            postpay(f,check.checkNo());
+            reserved(() -> s.transferCheck("E","A",check.checkNo(),"actor",new TransferCheckReq(0L,"换桌",null,
+                    List.of(near.tableNo()),List.of(new TableVersionReq(far.tableNo(),1L),
+                            new TableVersionReq(near.tableNo(),0L))),"move"),"T2",at);
+            reserved(() -> s.combineTables("E","A",check.checkNo(),"actor",new CombineTablesReq(0L,
+                    List.of(new TableVersionReq(near.tableNo(),0L)),"加桌"),"combine-near"),"T2",at);
+
+            // 坐着坐着，离自己这桌的预约不到 2 小时了
+            f.sql().update("UPDATE fnb_reservation SET start_at=? WHERE reservation_no='FAR'",
+                    utc(now.plus(Duration.ofMinutes(30))));
+            var seats=s.getCheck("E","A",check.checkNo()).seats();
+            s.saveSeats("E","A",check.checkNo(),"actor",new SaveCheckSeatsReq(0L,3,seats,"多来一位"),"seats");
+            s.combineTables("E","A",check.checkNo(),"actor",new CombineTablesReq(1L,
+                    List.of(new TableVersionReq(free.tableNo(),0L)),"加桌"),"combine-free");
+            assertThat(s.getCheck("E","A",check.checkNo()).check().tableNos())
+                    .containsExactlyInAnyOrder(far.tableNo(),free.tableNo());
+        });
+    }
+
+    private static void hold(Fixture f,String capability) {
+        f.sql().update("UPDATE ind_store_policy SET capabilities=?","[\"GUEST_AUTO_JOIN\",\""+capability+"\"]");
+    }
+    private static FnbTable row(TableVO table) {
+        var row=new FnbTable(); row.setStoreNo("A"); row.setTableNo(table.tableNo());
+        row.setCode(table.code()); row.setName(table.name()); return row;
+    }
+    private static LocalDateTime utc(Instant at) { return LocalDateTime.ofInstant(at,ZoneOffset.UTC); }
+    private static void reserve(Fixture f,String number,String table,Instant start,String status) {
+        f.sql().update("INSERT INTO fnb_reservation(entity_no,store_no,reservation_no,start_at,end_at,status) "
+                +"VALUES('E','A',?,?,?,?)",number,utc(start),utc(start.plus(Duration.ofHours(1))),status);
+        f.sql().update("INSERT INTO fnb_reservation_table(entity_no,store_no,reservation_no,table_no) "
+                +"VALUES('E','A',?,?)",number,table);
+    }
+    private static void reserved(ThrowableAssert.ThrowingCallable call,String table,String clock) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class,e -> {
+            assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_TABLE_RESERVED);
+            assertThat(e.args()).containsExactly(table,clock);
         });
     }
     @Configuration(proxyBeanMethods=false) static class ReservationTables {
