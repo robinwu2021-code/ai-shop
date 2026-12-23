@@ -9,7 +9,8 @@ import java.util.List;
  *
  * <p><b>为什么逐个登记而不是放开兜底</b>：商城路由策略对未登记的受保护路由默认拒绝（commerce-portable-design §164）。
  * 新模型门店上线之后，没登记的老经营接口全部 70006 —— 新店主建完第一家店，商品、订单、主体、收款一个都打不开。
- * 在这里登记，默认拒绝的规矩不变；新增经营接口时同步登记，测试 {@code StoreScopedDailyRoutesFlowTest} 盯着。
+ * 在这里登记，默认拒绝的规矩不变。新增 {@code /biz/} 接口时同步登记；确实不对门店开放的写进
+ * {@code backend/known-biz-admission-closed.txt} 并说明原因，两处都没有的 {@code BizRouteAdmissionCoverageTest} 会红。
  */
 final class ShopStoreMemberRoutes {
 
@@ -29,11 +30,14 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("POST", "/biz/(?:cash-entry|cash-count|day-close)/create"),
             HostRoute.of("GET", "/biz/(?:cash-entry/list|day-close/get|day-close/list)"),
             // 门店端实时通知建连与回执（TDD-实时通知模块SSE §2.10）：门店取 X-Store-No，权限码 biz:receive 由控制器判
-            HostRoute.of("POST", "/biz/realtime/(?:stream|ack)"),
+            HostRoute.of("POST", "/biz/realtime/(?:stream|ack|inbox/claim)"),
             // 连锁门店侧（n_base 四域 WP5，09 §5.2）：所在连锁与同连锁他店、他店库存、总部下发的查看与套用
             HostRoute.of("GET", "/biz/chain/(?:overview|peer|store-dispatches|store-dispatch)"),
             HostRoute.of("POST", "/biz/chain/(?:peer-stock|store-dispatches/apply)"),
             HostRoute.of("GET,POST", "/biz/sku-identity(?:/.*)?"),
+            // 临时停售与限量（TDD-限量与临时停售）：控制器核本店成员与 biz:goods；此前漏登记，新门店 70006（验证 D2）
+            HostRoute.of("GET", "/biz/sale-restriction/list"),
+            HostRoute.of("POST", "/biz/sale-restriction/(?:pause|limit)/(?:update|cancel)"),
             HostRoute.of("GET,POST", "/biz/(?:spec-dims|spec-props|spec-values|spec-templates|spec-override|my-spec-dims)(?:/.*)?"),
             HostRoute.of("GET", "/biz/(?:spu-std|pickable-props|category/tree|freight-template/list)"),
             // 订单与售后
@@ -75,6 +79,8 @@ final class ShopStoreMemberRoutes {
             // 员工号、角色码在请求体（09-API设计 §0.6）；带编号的旧路径留给 pocket，切换后删除（10-pocket接口对照表）
             HostRoute.of("GET,POST", "/biz/staff(?:/logs|/status|/store|/[A-Za-z0-9_-]{1,64}/(?:status|store))?"),
             HostRoute.of("POST", "/biz/staff/(?:password-target|temp-password)"),
+            // 老板重设员工密码（控制器只许主体属主）；员工改自己的密码与联系方式（控制器只认员工会话、只动本人）
+            HostRoute.of("POST", "/biz/staff/(?:password|me/password|me/contact)"),
             // 加员工的建议编号、补手机号 / Email、改登录方式（19 号方案 A9 / A13、09 §6）。staff/login 是「改员工的登录方式」，
             // 不是登录前接口；仅主体属主等限制由控制器与接口动作表判
             HostRoute.of("POST", "/biz/staff/(?:next-employee-code|contact|login)"),
@@ -94,6 +100,8 @@ final class ShopStoreMemberRoutes {
             HostRoute.of("GET", "/biz/geo/(?:tips|reverse)"),
             // 首页看板
             HostRoute.of("GET", "/biz/dashboard/(?:todo|stats)"),
+            // 经营报表：按天、按月、商品排行。权限码 biz:customer 由控制器判，数据范围是当前门店
+            HostRoute.of("GET", "/biz/report/(?:daily|monthly|goods)"),
 
             // —— App 第二批（2026-11-08 台北早餐 166 上 70006；TDD-账户登录与选店校验 §2 第三步）——
             // 门店资料、公告、分享物料。/biz/store 不按族登记：/{门店}/pay-setting 要业务端权益，整族会绕过它

@@ -9926,7 +9926,7 @@ _无字段_
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
 | `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
 | `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
-| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（4 位数字），之后查不到 |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
 | `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 
@@ -9971,7 +9971,7 @@ _无字段_
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
 | `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
 | `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
-| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（4 位数字），之后查不到 |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
 | `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 
@@ -10007,7 +10007,7 @@ _无字段_
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
 | `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
 | `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
-| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（4 位数字），之后查不到 |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
 | `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 
@@ -16211,7 +16211,7 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `roles` | [`StoreRole`](#storerole)\[\] | 是 | 他在各门店的角色。老板为空 —— 不是"没授权"，是"不需要授权" |
 | `accountKind` | `CONTACT` \| `STORE_ONLY` | 否 | 帐号类型（19 号方案 §15）：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（Pocket） |
 | `pwdChangeRequired` | `boolean` | 否 | 拿着临时密码、还没改过（「待改密碼」） |
-| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（4 位数字），之后查不到 |
+| `tempPassword` | `string` | 否 | 只在新建门店型员工那一次响应里有：临时密码原文（10 位），之后查不到 |
 | `tempPasswordExpiresAt` | `string` | 否 | 临时密码过期时间（24 小时） |
 
 ### MerchantStats

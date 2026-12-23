@@ -2,7 +2,6 @@ package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.trade.api.biz.BizHoldController.Claim;
 import ai.neargo.shop.trade.api.biz.BizStoreOrderController.InvoiceBody;
 import ai.neargo.shop.trade.api.biz.BizStoreOrderController.MemberBody;
@@ -17,6 +16,7 @@ import ai.neargo.shop.trade.service.CounterQuoteService.QuoteView;
 import ai.neargo.shop.trade.service.StoreOrderService.BuyerCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
+import ai.neargo.shop.trade.support.CounterOperator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -55,9 +55,11 @@ public class BizStoreOrderQuoteController {
     private static final String NO = "[A-Za-z0-9_.:-]{1,64}";
 
     private final CounterQuoteService quotes;
+    private final CounterOperator operator;
 
-    public BizStoreOrderQuoteController(CounterQuoteService quotes) {
+    public BizStoreOrderQuoteController(CounterQuoteService quotes, CounterOperator operator) {
         this.quotes = quotes;
+        this.operator = operator;
     }
 
     /** 试算：只读，不占券、不扣活动额度、不锁库存。同一端上单号再试算，上一张报价作废。 */
@@ -101,9 +103,9 @@ public class BizStoreOrderQuoteController {
                 body.invoice() == null ? null : body.invoice().timing(), body.replacesStoreOrderNo(), body.remark()));
     }
 
-    private static Scope scope() {
+    private Scope scope() {
         var context = BizContext.current();
-        return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), SecurityUtils.currentUserNo(),
+        return new Scope(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), operator.currentNo(),
                 context.can(BizPerms.ORDER_REPRICE), context.can(BizPerms.INVOICE_TAX_OVERRIDE));
     }
 

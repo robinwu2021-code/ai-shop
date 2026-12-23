@@ -1,7 +1,6 @@
 package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
@@ -15,6 +14,7 @@ import ai.neargo.shop.trade.service.OfflineRecordService.Scope;
 import ai.neargo.shop.trade.service.OfflineRecordService.Summary;
 import ai.neargo.shop.trade.service.OfflineRecordService.VoidCmd;
 
+import ai.neargo.shop.trade.support.CounterOperator;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -60,10 +60,12 @@ import java.util.List;
 public class BizOfflineRecordController {
 
     private final OfflineRecordService records;
+    private final CounterOperator operator;
 
     /** 只依赖 trade 域的记账服务，不碰任何支付端口。 */
-    public BizOfflineRecordController(OfflineRecordService records) {
+    public BizOfflineRecordController(OfflineRecordService records, CounterOperator operator) {
         this.records = records;
+        this.operator = operator;
     }
 
     /** 记一笔；App 每打开一次记账表单生成一个幂等键，重送沿用。 */
@@ -136,9 +138,9 @@ public class BizOfflineRecordController {
         return records.ownCash(scope(), openedAtMs);
     }
 
-    private static Scope scope() {
+    private Scope scope() {
         return new Scope(BizContext.current().requireMerchantNo(), BizContext.requireStoreNo(),
-                SecurityUtils.currentUserNo());
+                operator.currentNo());
     }
 
     /**

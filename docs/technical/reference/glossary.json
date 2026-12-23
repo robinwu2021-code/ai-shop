@@ -33203,6 +33203,36 @@
           "ar": null
         },
         {
+          "key": "orderDiscountKind.ACTIVITY",
+          "zh-CN": "活动",
+          "en": "Promotion",
+          "ar": null
+        },
+        {
+          "key": "orderDiscountKind.COUPON",
+          "zh-CN": "优惠券",
+          "en": "Coupon",
+          "ar": null
+        },
+        {
+          "key": "orderDiscountKind.MANUAL",
+          "zh-CN": "人工优惠",
+          "en": "Manual discount",
+          "ar": null
+        },
+        {
+          "key": "orderDiscountKind.MEMBER_PRICE",
+          "zh-CN": "会员价",
+          "en": "Member price",
+          "ar": null
+        },
+        {
+          "key": "orderDiscountKind.OTHER",
+          "zh-CN": "其他优惠",
+          "en": "Other discount",
+          "ar": null
+        },
+        {
           "key": "orderStatus.CANCELLED",
           "zh-CN": "已取消",
           "en": "Cancelled",
