@@ -345,6 +345,40 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(revoked(sessionNo)).as("关单后顾客手上的桌码会话收回").isTrue();
     }
 
+    /** 分道上菜：排了道次的菜下单后等叫，叫起才能做；没排的照常做 */
+    @Test
+    void aDishInALaterCourseWaitsUntilItIsFired() throws Exception {
+        var table = host.table(staff);
+        String check = host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(table), staff, host.key())
+                .path("check").path("checkNo").asString();
+        var course = host.post("/biz/x/food/course/create", Map.of("checkNo", check, "name", "主菜", "sequenceNo", 2),
+                staff, host.key());
+        String courseNo = course.path("courseNo").asString();
+        courses.put("B", courseNo);
+        String batch = staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        assertThat(taskStatus(batch, "A")).containsOnly("QUEUED");
+        assertThat(taskStatus(batch, "B")).containsOnly("HELD");
+
+        host.post("/biz/x/food/course/status/update", Map.of("courseNo", courseNo, "version",
+                course.path("version").asLong(), "action", "FIRE"), staff, host.key());
+        assertThat(taskStatus(batch, "B")).containsOnly("QUEUED");
+        assertThat(host.post("/biz/x/food/course/list", Map.of("checkNo", check), staff, host.key())
+                .path(0).path("status").asString()).isEqualTo("FIRED");
+        // 叫起之后才加的同道菜直接做，不再等
+        String later = staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(later);
+        assertThat(taskStatus(later, "B")).containsOnly("QUEUED");
+    }
+
+    private List<String> taskStatus(String batch, String ref) {
+        return sql.queryForList("SELECT t.status FROM " + ind("fnb_kitchen_task") + " t JOIN " + ind("fnb_order_line")
+                + " l ON l.food_line_no=t.food_line_no WHERE l.batch_no=? AND l.source_line_ref=?", String.class,
+                batch, ref);
+    }
+
     private boolean revoked(String sessionNo) {
         return sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_guest_session") + " WHERE session_no=? AND revoked_at IS NOT NULL",
                 Long.class, sessionNo) == 1;

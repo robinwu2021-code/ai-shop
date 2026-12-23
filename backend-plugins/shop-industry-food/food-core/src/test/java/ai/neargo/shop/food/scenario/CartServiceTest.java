@@ -67,6 +67,7 @@ import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
 import ai.neargo.shop.food.entity.FnbGuestSession;
+import ai.neargo.shop.food.entity.FnbCourse;
 import ai.neargo.shop.food.entity.FnbSeat;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableArea;
@@ -76,6 +77,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.CheckCartItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.CourseMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SeatMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableAreaMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
@@ -122,11 +124,11 @@ class CartServiceTest extends FoodWriteGuardFixture {
                 .withUserConfiguration(StorePolicyPublicationTest.Publication.class).run(c -> {
             var f = prepare(c); var template = c.getBean(SqlSessionTemplate.class);
             for (var type : List.of(CheckCartMapper.class, CheckCartItemMapper.class, CheckMapper.class,
-                    GuestSessionMapper.class, SeatMapper.class, TableOccupancyMapper.class,
+                    GuestSessionMapper.class, SeatMapper.class, CourseMapper.class, TableOccupancyMapper.class,
                     TableAreaMapper.class, TableMapper.class)) template.getConfiguration().addMapper(type);
             for (var type : List.of(FnbOperationReceipt.class, FnbCheckCart.class, FnbCheckCartItem.class,
                     FnbCheck.class, FnbGuestSession.class,
-                    FnbSeat.class, FnbTableOccupancy.class, FnbTableArea.class, FnbTable.class)) create(f.sql(), type);
+                    FnbSeat.class, FnbCourse.class, FnbTableOccupancy.class, FnbTableArea.class, FnbTable.class)) create(f.sql(), type);
             f.sql().execute("CREATE UNIQUE INDEX ux_cart_no ON fnb_check_cart(cart_no)");
             // 与 V39 同一个生成列与唯一键：同一张桌只能有一辆开着或提交中的先付桌车
             // MySQL 那一路用 V1 原表，桌号列是 V39 加的
@@ -190,6 +192,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
             seating.setCheckReads(template.getMapper(CheckMapper.class),template.getMapper(TableOccupancyMapper.class));
             @SuppressWarnings("unchecked") var seatingProvider=(ObjectProvider<DiningSessionService>)mock(ObjectProvider.class);
             when(seatingProvider.getIfAvailable()).thenReturn(seating);
+            service.setCourses(template.getMapper(CourseMapper.class));
             service.setSessionService(seatingProvider);
             test.accept(new State(f,service,outage,fail,seating,template));
         });
@@ -764,6 +767,25 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(t.f.sql().queryForList("SELECT status FROM fnb_check_cart",String.class)).containsExactly("CLOSED");
             assertThat(t.f.sql().queryForObject("SELECT version FROM fnb_check_cart",Long.class)).isEqualTo(1L);
         });
+    }
+    /** 分道上菜：道次要是这张预点单上还没关的，只有店员能排 */
+    @Test void aLineMayOnlyJoinAnOpenCourseOfItsOwnCheckAndOnlyByStaff() {
+        run(t -> {
+            String cart=cart(t);
+            t.f.sql().update("INSERT INTO fnb_course(entity_no,course_no,check_no,name,sequence_no,status,version,deleted)"
+                    +" VALUES('E','MAIN','CHECK','主菜',2,'HELD',0,0),('E','DONE','CHECK','前菜',1,'CLOSED',0,0),"
+                    +"('E','OTHER','CHECK-2','主菜',2,'HELD',0,0)");
+            assertThat(t.service.replaceLine("E","A",cart,"L1","staff",
+                    new ReplaceCartLineReq(inCourse("MAIN"),0L),"main").version()).isEqualTo(1L);
+            assertThat(t.service.getCart("E","A",cart).cart().lines()).extracting(OrderLineInput::courseNo)
+                    .containsExactly("MAIN");
+            for (String wrong : List.of("DONE","OTHER","NONE"))
+                assertThatThrownBy(() -> t.service.replaceLine("E","A",cart,"L1","staff",
+                        new ReplaceCartLineReq(inCourse(wrong),1L),"to-"+wrong)).isInstanceOf(BizException.class);
+        });
+    }
+    private static OrderLineInput inCourse(String course) {
+        return new OrderLineInput("L1","MENU","ITEM","REV","GOODS","SKU",BigDecimal.ONE,null,course,List.of(),List.of());
     }
     @Test void createsOneSharedCartAndKeepsSameSkuDifferentSourceLines() {
         run(t -> {

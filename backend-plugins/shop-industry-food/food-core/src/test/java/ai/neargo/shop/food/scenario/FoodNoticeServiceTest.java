@@ -6,6 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort.Market;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort.MarketFacts;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort.MarketScope;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
@@ -360,8 +364,8 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
             s.ingest(event("X4", type, body.formatted("F4", "LATER_KIND", "null", "null", "OPENED"), T0));
             assertThat(s.ingest(event("X5", type, body.formatted("F1", late, "null", table, "HANDLED"), T0))).isZero();
             var claimed = s.claim("E", "S", "U1", "OS1");
-            assertThat(claimed).extracting(NoticeVO::text).containsExactly("5 桌缺货的菜没能退款，请处理",
-                    "5 桌的单已在订单中心退款，请处理", "订单异常，请处理");
+            assertThat(claimed).extracting(NoticeVO::text).containsExactly("5 桌有缺货的菜没能退款，请处理",
+                    "5 桌有单已在订单中心退款，请处理", "有订单异常，请处理");
             assertThat(claimed).extracting(NoticeVO::eventType).containsOnly(type);
             var played = claimed.getFirst();
             s.acknowledge("E", "S", "U1", new AckReq(played.deliveryNo(), played.leaseToken(), "PLAYED"));
@@ -370,8 +374,47 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
             s.ingest(event("X7", type, body.formatted("F3", "REFUNDED_ELSEWHERE", "null", table, "HANDLED"), T0));
             assertThat(c.f().sql().queryForList("SELECT status FROM fnb_notice_delivery ORDER BY id", String.class))
                     .containsExactly("EXPIRED", "DONE", "EXPIRED", "CLAIMED");
+            // 后付整单退款只有预点单号，桌也已经离开：没有桌号照样念得通
+            s.ingest(event("X9", type, body.formatted("F6", "REFUNDED_ELSEWHERE", "\"GONE\"", "null", "OPENED"), T0));
+            assertThat(s.claim("E", "S", "U1", "OS1")).extracting(NoticeVO::text)
+                    .containsExactly("有单已在订单中心退款，请处理");
             s.saveRule("E", "S", "U1", rule(type, "OPENED", "CASHIER", null, "{kindText}", false, 0));
             assertThat(s.ingest(event("X8", type, body.formatted("F5", late, "null", table, "OPENED"), T0))).isZero();
+        });
+    }
+
+    /** 台湾的店念繁体；查不到市场时照样提醒，用简体。 */
+    @Test void builtInTextsFollowTheStoreMarket() {
+        run(c -> {
+            var s = c.service();
+            var port = mock(CatalogPriceSourcePort.class);
+            s.setMarkets(() -> port);
+            when(port.market(new MarketScope("E", "S"))).thenReturn(new MarketFacts(1, "CATALOG_MARKET",
+                    new MarketScope("E", "S"), new Market("TW", "TWD", 2), T0, T0.plusSeconds(30), "R"));
+            String call = "{\"entityNo\":\"E\",\"storeNo\":\"S\",\"tableNo\":\"T1\",\"action\":\"BILL\"}";
+            String late = "{\"entityNo\":\"E\",\"storeNo\":\"S\",\"exceptionNo\":\"%s\","
+                    + "\"kind\":\"KITCHEN_OVERDUE\",\"action\":\"OPENED\"}";
+            s.ingest(event("L1", "CUSTOMER_CALL", call, T0));
+            s.ingest(event("L2", "FOOD_ORDER_EXCEPTION", late.formatted("F1"), T0));
+            when(port.market(any())).thenThrow(new IllegalStateException("down"));
+            s.ingest(event("L3", "FOOD_ORDER_EXCEPTION", late.formatted("F2"), T0));
+            assertThat(s.claim("E", "S", "U1", "OS1")).extracting(NoticeVO::text).containsExactly(
+                    "5 桌請求結帳", "有單付款後很久沒進廚房，請處理", "有单付款后很久没进厨房，请处理");
+        });
+    }
+
+    /** 门店自己写的规则，没有桌号时也不留半截的「桌」。 */
+    @Test void savedRulesDropTheTablePhraseWhenThereIsNoTable() {
+        run(c -> {
+            var s = c.service();
+            s.saveRule("E", "S", "U1", rule("DINING_ORDER_CHANGED", "RETURN_REQUEST", "WAITER", null,
+                    "请看 {tableLabel} 桌：要退菜", true, 0));
+            String body = "{\"entityNo\":\"E\",\"storeNo\":\"S\",%s\"action\":\"RETURN_REQUEST\"}";
+            s.ingest(event("N1", "DINING_ORDER_CHANGED", body.formatted("\"tableNo\":\"T1\","), T0));
+            s.ingest(event("N2", "DINING_ORDER_CHANGED", body.formatted(""), T0));
+            assertThat(s.claim("E", "S", "U1", "OS1")).extracting(NoticeVO::text)
+                    .containsExactly("请看 5 桌：要退菜", "请看 要退菜");
+            assertThat(s.rules("E", "S").getFirst().template()).isEqualTo("请看 {tableLabel} 桌：要退菜");
         });
     }
 
