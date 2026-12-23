@@ -838,6 +838,91 @@ POST	/biz/x/food/task/serve	/biz/x/food/tasks/{taskNo}:serve
 POST	/biz/x/food/task/start	/biz/x/food/tasks/{taskNo}:start
 POST	/biz/x/food/task/urge	/biz/x/food/tasks/{taskNo}:urge
 POST	/biz/x/food/task/void	/biz/x/food/tasks/{taskNo}:void
+# 餐饮商家端一律「POST + 固定地址」，查询也用 POST，编号放 body（TDD-餐饮接口网址收口；逐条对照见 docs/technical/餐饮-接口网址对照.md）。
+# 上面餐饮的 GET 行、复数或带 store/ 层级的行是 Pocket 还在调的，等它换完再删；同一个现有端点以这一段的地址为准。
+POST	/biz/x/food/after-sale/get	/biz/x/food/returns/{returnNo}	GET
+POST	/biz/x/food/bottle-custody/get	/biz/x/food/bottle-custody/{custodyNo}	GET
+POST	/biz/x/food/bottle-custody/list	/biz/x/food/bottle-custody	GET
+POST	/biz/x/food/bottle-custody/movement/list	/biz/x/food/bottle-custody/{custodyNo}/movements	GET
+POST	/biz/x/food/bottle-custody/withdraw	/biz/x/food/bottle-custody/{custodyNo}/withdrawals
+POST	/biz/x/food/bundle/create	/biz/x/food/stores/{storeNo}/bundles
+POST	/biz/x/food/bundle/definition/update	/biz/x/food/bundles/{skuNo}/definition	PUT
+POST	/biz/x/food/bundle/get	/biz/x/food/stores/{storeNo}/bundles/{configNo}	GET
+POST	/biz/x/food/bundle/list	/biz/x/food/stores/{storeNo}/bundles	GET
+POST	/biz/x/food/bundle/publish	/biz/x/food/stores/{storeNo}/bundles/{configNo}:publish
+POST	/biz/x/food/calendar/update	/biz/x/food/stores/{storeNo}/calendar/{localDate}	PUT
+POST	/biz/x/food/catalog/get	/biz/x/food/stores/{storeNo}/catalog	GET
+POST	/biz/x/food/check/business-share-plan/create	/biz/x/food/checks/{checkNo}/business-share-plans
+POST	/biz/x/food/check/business-share-plan/get	/biz/x/food/checks/{checkNo}/business-share-plans/{planNo}	GET
+POST	/biz/x/food/check/tender/get	/biz/x/food/checks/{checkNo}/tender	GET
+POST	/biz/x/food/config-revision/list	/biz/x/food/config-revisions	GET
+POST	/biz/x/food/device/list	/biz/x/food/devices	GET
+POST	/biz/x/food/device/station/update	/biz/x/food/devices/{deviceNo}/stations	PUT
+POST	/biz/x/food/device/status/update	/biz/x/food/devices/{deviceNo}:status
+POST	/biz/x/food/dish/get	/biz/x/food/stores/{storeNo}/dishes/{goodsNo}	GET
+POST	/biz/x/food/dish/list	/biz/x/food/stores/{storeNo}/dishes	GET
+POST	/biz/x/food/dish/update	/biz/x/food/stores/{storeNo}/dishes/{goodsNo}	PUT
+POST	/biz/x/food/kitchen/stream	/biz/x/food/kitchen-stream	GET
+POST	/biz/x/food/menu-channel-binding/create	/biz/x/food/stores/{storeNo}/menu-channel-bindings
+POST	/biz/x/food/menu-channel-binding/get	/biz/x/food/menu-channel-bindings/{bindingNo}	GET
+POST	/biz/x/food/menu-channel-binding/list	/biz/x/food/stores/{storeNo}/menu-channel-bindings	GET
+POST	/biz/x/food/menu/create	/biz/x/food/stores/{storeNo}/menus
+POST	/biz/x/food/menu/definition/update	/biz/x/food/menus/{menuNo}/definition	PUT
+POST	/biz/x/food/menu/get	/biz/x/food/stores/{storeNo}/menus/{configNo}	GET
+POST	/biz/x/food/menu/list	/biz/x/food/stores/{storeNo}/menus	GET
+POST	/biz/x/food/menu/publish	/biz/x/food/stores/{storeNo}/menus/{configNo}:publish
+POST	/biz/x/food/menu/update	/biz/x/food/menus/{menuNo}	PUT
+POST	/biz/x/food/modifier/create	/biz/x/food/stores/{storeNo}/modifiers
+POST	/biz/x/food/modifier/list	/biz/x/food/stores/{storeNo}/modifiers	GET
+POST	/biz/x/food/operating-report/export/download	/biz/x/food/operating-reports/exports/{exportNo}/download	GET
+POST	/biz/x/food/operating-report/export/get	/biz/x/food/operating-reports/exports/{exportNo}	GET
+POST	/biz/x/food/operating-report/get	/biz/x/food/operating-reports/{view}	GET
+POST	/biz/x/food/operating-report/inventory-realtime/get	/biz/x/food/operating-reports/inventory/realtime	GET
+POST	/biz/x/food/operating-report/metric/list	/biz/x/food/operating-reports/metrics	GET
+POST	/biz/x/food/operating-report/realtime/get	/biz/x/food/operating-reports/realtime	GET
+POST	/biz/x/food/option-group/create	/biz/x/food/stores/{storeNo}/option-groups
+POST	/biz/x/food/option-group/get	/biz/x/food/stores/{storeNo}/option-groups/{configNo}	GET
+POST	/biz/x/food/option-group/item/update	/biz/x/food/option-groups/{groupNo}/items	PUT
+POST	/biz/x/food/option-group/list	/biz/x/food/stores/{storeNo}/option-groups	GET
+POST	/biz/x/food/option-group/publish	/biz/x/food/stores/{storeNo}/option-groups/{configNo}:publish
+POST	/biz/x/food/production-consumption/list	/biz/x/food/stores/{storeNo}/production-consumptions	GET
+POST	/biz/x/food/production-event/get	/biz/x/food/production-events/{eventNo}	GET
+POST	/biz/x/food/production-pending/list	/biz/x/food/stores/{storeNo}/production-pending	GET
+POST	/biz/x/food/queue-ticket/get	/biz/x/food/queue-tickets/{ticketNo}	GET
+POST	/biz/x/food/queue-ticket/list	/biz/x/food/queue-tickets	GET
+POST	/biz/x/food/queue-ticket/no-show/create	/biz/x/food/queue-tickets/{ticketNo}:no-show
+POST	/biz/x/food/queue-ticket/seating/resume	/biz/x/food/queue-tickets/{ticketNo}:recover-seating
+POST	/biz/x/food/quote/create	/biz/x/food/stores/{storeNo}/quotes
+POST	/biz/x/food/quote/get	/biz/x/food/quotes/{quoteNo}	GET
+POST	/biz/x/food/recipe/create	/biz/x/food/stores/{storeNo}/recipes
+POST	/biz/x/food/recipe/definition/update	/biz/x/food/recipes/{recipeNo}/definition	PUT
+POST	/biz/x/food/recipe/get	/biz/x/food/recipes/{recipeNo}	GET
+POST	/biz/x/food/recipe/list	/biz/x/food/stores/{storeNo}/recipes	GET
+POST	/biz/x/food/reservation/create	/biz/x/food/stores/{storeNo}/reservations
+POST	/biz/x/food/reservation/get	/biz/x/food/reservations/{reservationNo}	GET
+POST	/biz/x/food/reservation/list	/biz/x/food/stores/{storeNo}/reservations	GET
+POST	/biz/x/food/reservation/no-show/create	/biz/x/food/reservations/{reservationNo}:no-show
+POST	/biz/x/food/reservation/update	/biz/x/food/reservations/{reservationNo}:change
+POST	/biz/x/food/return/approval/get	/biz/x/food/business-returns/{returnNo}/approval	GET
+POST	/biz/x/food/return/create	/biz/x/food/batches/{batchNo}/business-returns
+POST	/biz/x/food/return/get	/biz/x/food/business-returns/{returnNo}	GET
+POST	/biz/x/food/return/kitchen/decide	/biz/x/food/returns/{returnNo}/kitchen
+POST	/biz/x/food/return/kitchen/get	/biz/x/food/returns/{returnNo}/kitchen	GET
+POST	/biz/x/food/return/replacement/link	/biz/x/food/business-returns/{returnNo}:link-replacement
+POST	/biz/x/food/sales-restriction/list	/biz/x/food/stores/{storeNo}/sales-restrictions	GET
+POST	/biz/x/food/sales-restriction/update	/biz/x/food/stores/{storeNo}/sales-restrictions
+POST	/biz/x/food/settlement/get	/biz/x/food/settlements/{settlementNo}	GET
+POST	/biz/x/food/sku-route/get	/biz/x/food/stores/{storeNo}/sku-routes/{skuNo}	GET
+POST	/biz/x/food/sku-route/update	/biz/x/food/stores/{storeNo}/sku-routes/{skuNo}	PUT
+POST	/biz/x/food/station/create	/biz/x/food/stores/{storeNo}/stations
+POST	/biz/x/food/station/get	/biz/x/food/stores/{storeNo}/stations/{configNo}	GET
+POST	/biz/x/food/station/list	/biz/x/food/stores/{storeNo}/stations	GET
+POST	/biz/x/food/station/publish	/biz/x/food/stores/{storeNo}/stations/{configNo}:publish
+POST	/biz/x/food/station/update	/biz/x/food/stores/{storeNo}/stations/{configNo}	PUT
+POST	/biz/x/food/task/cancel	/biz/x/food/tasks/{taskNo}:void
+POST	/biz/x/food/task/event/list	/biz/x/food/tasks/{taskNo}/events	GET
+POST	/biz/x/food/task/list	/biz/x/food/stores/{storeNo}/kitchen/tasks	GET
+POST	/biz/x/food/task/loss/create	/biz/x/food/tasks/{taskNo}:loss
 POST	/mp/x/food/batch/settlements	/mp/x/food/batches/{batchNo}/settlements
 GET	/mp/x/food/quote	/mp/x/food/quotes/{quoteNo}
 POST	/mp/x/food/quote/confirm	/mp/x/food/quotes/{quoteNo}:confirm

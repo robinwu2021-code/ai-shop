@@ -32,6 +32,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -50,7 +51,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 别名表第 4 列写现有端点的方法（{@code PUT}、{@code DELETE}…），与新路径不同时连方法一起改写；
  * 现有端点本来就没有路径参数、只是方法不合规的，模板不带 {@code {名}}，这一行只改方法，body 原样往下传；
  * 第 5 列写现有请求体自己也声明的编号字段（逗号隔开），这些字段取到后留在 body 里。
- * POST 改写到 GET 时，body 里剩下的顶层字段变成查询参数（如 {@code refresh}），body 丢弃；应答加
+ * POST 改写到 GET 时，body 里剩下的顶层字段变成查询参数（如 {@code refresh}；普通值的列表用逗号拼成一个），body 丢弃；应答加
  * {@code Cache-Control: no-store}，查询类 POST 不被缓存。
  *
  * <p>改过名的地址另有一张表 {@code biz-legacy-paths.tsv}（旧地址 → 新地址，TDD-美业接口改名 §2.3），给还没升级的 App 用；
@@ -213,12 +214,21 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
         Map<String, String> params = Map.of();
         boolean toGet = "GET".equals(alias.targetMethod()) && !"GET".equals(alias.method());
         if (toGet) {
-            // 查询类 POST：剩下的顶层标量字段当查询参数（查询串里已有同名的，值必然相同，不重复加），body 不往下传
+            // 查询类 POST：剩下的顶层标量字段与普通值列表当查询参数（查询串里已有同名的，值必然相同，不重复加），body 不往下传
             var extra = new LinkedHashMap<String, String>();
             if (body != null) {
                 for (var e : body.properties()) {
-                    if (!e.getValue().isValueNode() || e.getValue().isNull() || !inQuery(req, e.getKey(), form).isEmpty()) continue;
-                    extra.put(e.getKey(), e.getValue().asString());
+                    boolean inQuery = !inQuery(req, e.getKey(), form).isEmpty();
+                    if (e.getValue() instanceof ArrayNode list) {
+                        String joined = inQuery ? null : joined(list);
+                        if (joined == null) {
+                            badRequest(resp);
+                            return;
+                        }
+                        extra.put(e.getKey(), joined);
+                    } else if (e.getValue().isValueNode() && !e.getValue().isNull() && !inQuery) {
+                        extra.put(e.getKey(), e.getValue().asString());
+                    }
                 }
             }
             params = extra;
@@ -234,6 +244,16 @@ public final class NoIdPathAliasFilter extends OncePerRequestFilter {
         rewritten.removeAttribute(UrlPathHelper.PATH_ATTRIBUTE);
         ServletRequestPathUtils.parseAndCache(rewritten);
         chain.doFilter(rewritten, resp);
+    }
+
+    /** 列表拼成一个逗号隔开的查询参数；元素不是普通值、或自己带逗号（会变成两个）时拼不了，返回 null。 */
+    private static String joined(ArrayNode list) {
+        var out = new ArrayList<String>();
+        for (JsonNode item : list) {
+            if (!item.isValueNode() || item.isNull() || item.asString().contains(",")) return null;
+            out.add(item.asString());
+        }
+        return String.join(",", out);
     }
 
     private static java.util.Set<String> variables(String template) {
