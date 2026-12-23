@@ -15,7 +15,7 @@ import java.util.Set;
  * <p>业务拒绝（时段在过去、容量不足、资源不可用、预留已过期）以 {@link Outcome#rejection()} 返回，
  * 由调用方记到修订行；数据自相矛盾（桶与单元对不上、目标版本不符）抛 {@code RESOURCE_DEPENDENCY_UNAVAILABLE}。
  * 拒绝码：{@code PLAN_START_IN_PAST}、{@code CAPACITY_UNAVAILABLE}、{@code RESOURCE_UNAVAILABLE}、{@code HOLD_NOT_LIVE}，
- * 另有平台原样保留的 {@code CURRENT_HOLD_EXISTS}（同来源已有当前占用）、{@code ACTUAL_OUTSIDE_BOOKING}（开始时刻不在预约的任何一段时段内），
+ * 另有平台原样保留的 {@code CURRENT_HOLD_EXISTS}（同来源已有当前占用）、{@code ACTUAL_OUTSIDE_BOOKING}（早于预约的开始），
  * 以及 {@link #expire} 的 {@code HOLD_NOT_EXPIRED}。被拒时引擎没写过任何行。
  */
 public interface BeautyBooking {
@@ -53,7 +53,7 @@ public interface BeautyBooking {
 
     /**
      * 一个预约项目开始使用资源：只消耗这个项目的确认单元、只开它自己的实际使用段，别的项目仍按预约时段占着。
-     * 第一个开始的项目让占用进 IN_USE，此刻须落在预约的任一段内；之后的项目不看时段（前一项超时、提前做完都照常）。
+     * 第一个开始的项目让占用进 IN_USE，此刻不能早于预约的开始，晚了从此刻起按原时长算；之后的项目不看时段（前一项超时、提前做完都照常）。
      * 要用的资源此刻必须空着，提前开始还不能占到别人约好的时段，否则拒绝 {@code CAPACITY_UNAVAILABLE}。
      * 班表只核每周规则：请假、停约不挡已约的客人。
      */

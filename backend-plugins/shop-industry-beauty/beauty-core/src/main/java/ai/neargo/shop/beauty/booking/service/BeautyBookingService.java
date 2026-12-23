@@ -252,8 +252,8 @@ public class BeautyBookingService implements BeautyBooking {
             requireVersion(hold, target);
             var facts = lockRoots(scope, Set.of(), resourcesOf(item), true);
             var now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-            if (first && frozen.demands().stream().flatMap(d -> d.intervals().stream())
-                    .noneMatch(i -> !now.isBefore(i.startAt()) && now.isBefore(i.endAt()))) {
+            // 只拦提前：客人按时到了，被前一位拖过整段时段，也还能开工
+            if (first && frozen.demands().stream().map(BeautyBookingService::startOf).allMatch(now::isBefore)) {
                 throw new Rejected("ACTUAL_OUTSIDE_BOOKING");
             }
             var plan = ResourceDemandNormalizer.normalize(item.demands(), List.copyOf(facts.values()));

@@ -18,12 +18,14 @@ import ai.neargo.shop.beauty.dto.PreviewAppointmentChangeReq;
 import ai.neargo.shop.beauty.dto.PublicAvailabilityQuery;
 import ai.neargo.shop.beauty.dto.ReceiveWalkInReq;
 import ai.neargo.shop.beauty.dto.ScheduleExceptionVO;
+import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.service.AppointmentAvailabilityService;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
+import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.impl.ScheduleExceptionServiceImpl;
@@ -330,6 +332,70 @@ class ScheduleExceptionIT extends StoreSaleFixture {
             finishAt(context, opened.workOrderNo(), taskAt(1), 18);
             startAt(context, opened.workOrderNo(), taskAt(2), 25);
             assertThat(affected(context, PENDING)).isEmpty();
+        });
+    }
+
+    /** 同上 AC5：拖过了下一位的开始就列；前一位做完、提前结束、下一位改约就不列；带条件的查法不看超时。 */
+    @Test
+    void nextCustomerIsListedWhileThePreviousOverruns() {
+        withTechnician().run(context -> {
+            var served = book(context, 1, CreateMyAppointmentReq.ONLINE, "SERVED");
+            paid(context, served.payment().storeOrderNo(), 1000);
+            var next = bookWith(context, "P1", start.plusMinutes(30), "NEXT").appointmentNo();
+            var later = bookWith(context, "P1", start.plusMinutes(60), "LATER").appointmentNo();
+            bookWith(context, "P2", start.plusMinutes(30), "ELSEWHERE");
+            var opened = arrive(context, served.appointmentNo());
+            startAt(context, opened.workOrderNo(), taskAt(1), 1);
+            clockAt = start.toInstant().plusSeconds(24 * 60);
+            assertThat(affected(context, PENDING)).as("超过预计结束、还没碰到下一位").isEmpty();
+
+            clockAt = start.toInstant().plusSeconds(26 * 60);
+            assertThat(affected(context, PENDING)).singleElement().satisfies(value -> {
+                assertThat(value.appointmentNo()).isEqualTo(next);
+                assertThat(value.personnelNo()).isEqualTo("P1");
+                assertThat(value.cause()).isEqualTo(AffectedAppointmentVO.OVERRUN);
+            });
+            assertThat(numbers(affected(context, new AffectedAppointmentQuery("P1", null, null, null, null))))
+                    .containsExactly(next, later);
+            assertThat(affected(context, period("P1", "10:00", "11:00"))).isEmpty();
+
+            var off = leave(context, "P1", day, day, "00:00", "00:00");
+            assertThat(affected(context, PENDING)).extracting(AffectedAppointmentVO::cause)
+                    .containsOnly(AffectedAppointmentVO.STAFF_LEAVE);
+            service(context).cancel("E", "S", off.exceptionNo());
+
+            moveTo(context, next, "P2", start.plusHours(3));
+            assertThat(affected(context, PENDING)).isEmpty();
+            clockAt = start.toInstant().plusSeconds(56 * 60);
+            assertThat(numbers(affected(context, PENDING))).containsExactly(later);
+            finishAt(context, opened.workOrderNo(), taskAt(1), 57);
+            assertThat(affected(context, PENDING)).isEmpty();
+        });
+    }
+
+    /** 同上 AC5、AC10：前一位拖过了下一位的整段，提前结束后下一位照样开得了工，预计结束从此刻按时长算。 */
+    @Test
+    void nextCustomerStartsLateAfterAWholeSlotOverrun() {
+        withTechnician().run(context -> {
+            var served = book(context, 1, CreateMyAppointmentReq.ONLINE, "SERVED");
+            paid(context, served.payment().storeOrderNo(), 1000);
+            var next = book(context, 1, CreateMyAppointmentReq.ONLINE, "NEXT", start.plusMinutes(30));
+            paid(context, next.payment().storeOrderNo(), 1000);
+            var first = arrive(context, served.appointmentNo());
+            String running = first.taskNos().getFirst();
+            startAt(context, first.workOrderNo(), running, 1);
+            clockAt = start.toInstant().plusSeconds(28 * 60);
+            var second = arrive(context, next.appointmentNo());
+            String waiting = second.taskNos().getFirst();
+            conflict(() -> startAt(context, second.workOrderNo(), waiting, 70), "CAPACITY_UNAVAILABLE");
+            assertThat(numbers(affected(context, PENDING))).containsExactly(next.appointmentNo());
+
+            context.getBean(ServiceTaskWorkflowService.class).stopTask("E", "S", "A", first.workOrderNo(), running,
+                    new StopServiceTaskReq(taskRevision(running).expectedTaskRevision(), new java.math.BigDecimal("0.5"), "顧客離開"), "STOP");
+            assertThat(affected(context, PENDING)).isEmpty();
+            startAt(context, second.workOrderNo(), waiting, 71);
+            assertThat(sql.queryForObject("SELECT expected_end_at FROM rsv_booking_segment WHERE actual_end_at IS NULL",
+                    java.time.LocalDateTime.class)).isEqualTo(start.plusMinutes(71 + 24).toLocalDateTime());
         });
     }
 

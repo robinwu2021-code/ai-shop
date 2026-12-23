@@ -157,9 +157,9 @@ class BeautyBookingIT {
         assertThat(booking.hold(S, "H1")).get().extracting(BeautyBooking.Hold::version).isEqualTo(4L);
     }
 
-    /** 同一技师先后做两项：两段互不重叠，落在任一段里都能开始；段前、两段之间、段后都不行。 */
+    /** 同一技师先后做两项，还没开工：早于第一段不行；落在哪一段里都行。被拒的什么都不留下。 */
     @Test
-    void startAcceptsAnyReservedItemWindow() {
+    void firstItemCannotStartBeforeTheBooking() {
         // 每轮换一个时段：上一轮的实际使用段仍占着它那一格
         for (int shift : List.of(0, 60)) {
             int minute = shift == 0 ? 121 : 211;
@@ -180,14 +180,42 @@ class BeautyBookingIT {
         clock.set(NOW);
         String later = twoItems(120);
         var target = confirmed("OUT", later);
-        for (int minute : List.of(239, 260, 265, 290)) {
-            clock.set(at(minute));
-            assertThat(write(() -> booking.start(S, src("OUT"), target, later, "I1")).rejection())
-                    .as("minute %s", minute).isEqualTo("ACTUAL_OUTSIDE_BOOKING");
-        }
+        clock.set(at(239));
+        assertThat(write(() -> booking.start(S, src("OUT"), target, later, "I1")).rejection())
+                .isEqualTo("ACTUAL_OUTSIDE_BOOKING");
         assertThat(booking.hold(S, "OUT")).get().extracting(BeautyBooking.Hold::status).isEqualTo("CONFIRMED");
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM rsv_booking_segment WHERE occupation_no='OUT'",
                 Integer.class)).isZero();
+    }
+
+    /** 晚了仍能开工（TDD-美业全店排程与超时 Q1）：两段之间、整个预约过后都行，预计结束从此刻按原时长算。 */
+    @Test
+    void firstItemStartsAfterItsWindow() {
+        for (int minute : List.of(260, 265, 290)) {
+            clock.set(NOW);
+            String no = "LATE" + minute;
+            String plan = twoItems(120);
+            var target = confirmed(no, plan);
+            clock.set(at(minute));
+            var started = write(() -> booking.start(S, src(no), target, plan, "I1"));
+            assertThat(started.rejection()).as("minute %s", minute).isNull();
+            var live = target(started);
+            assertThat(sql.queryForObject("SELECT expected_end_at FROM rsv_booking_segment WHERE occupation_no=?",
+                    LocalDateTime.class, no)).isEqualTo(local(minute + 20));
+            write(() -> booking.end(S, src(no), live, plan, "I1"));
+            write(() -> booking.releaseItem(S, src(no), live, "I2"));
+            assertThat(write(() -> booking.finish(S, src(no), live)).hold().status())
+                    .isEqualTo("FINISHED");
+        }
+        // 此刻还有别人在用，晚了也开不了
+        clock.set(NOW);
+        var a = confirmed("A", room("ROOM1", 600, 630));
+        var b = confirmed("B", room("ROOM1", 630, 660));
+        clock.set(at(601));
+        write(() -> booking.start(S, src("A"), a, room("ROOM1", 600, 630), "L1"));
+        clock.set(at(670));
+        assertThat(write(() -> booking.start(S, src("B"), b, room("ROOM1", 630, 660), "L1")).rejection())
+                .isEqualTo("CAPACITY_UNAVAILABLE");
     }
 
     /** 开始一个项目只用它自己的资源：后一项的房间在自己时段之前仍归约好的别人。 */

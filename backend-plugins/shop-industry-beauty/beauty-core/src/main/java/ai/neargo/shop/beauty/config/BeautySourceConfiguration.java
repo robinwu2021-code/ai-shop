@@ -118,9 +118,9 @@ public class BeautySourceConfiguration {
     ScheduleExceptionService scheduleExceptionService(AppointmentPersistence db, AppointmentAccess access,
             StoreResourceService schedules, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units,
-            ObjectProvider<StaffEmploymentFactsPort> platform, StorePrices prices,
-            @Qualifier("beautyReceptionClock") Clock clock) {
-        return new ScheduleExceptionServiceImpl(db, access, schedules, rules, resources, units,
+            BookingMappers.SegmentMapper segments, ObjectProvider<StaffEmploymentFactsPort> platform,
+            StorePrices prices, @Qualifier("beautyReceptionClock") Clock clock) {
+        return new ScheduleExceptionServiceImpl(db, access, schedules, rules, resources, units, segments,
                 new RsvPlatformJoin(platform::getObject), prices, clock);
     }
 

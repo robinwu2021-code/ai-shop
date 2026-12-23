@@ -5,6 +5,8 @@ import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.entity.RsvScheduleRule;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
 import ai.neargo.shop.beauty.booking.mapper.HeldSpanRow;
+import ai.neargo.shop.beauty.booking.policy.OverrunProjection;
+import ai.neargo.shop.beauty.booking.policy.OverrunProjection.Use;
 import ai.neargo.shop.beauty.booking.policy.RsvPlatformJoin;
 import ai.neargo.shop.beauty.booking.policy.ScheduleWindowAssembler;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentQuery;
@@ -37,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BinaryOperator;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -51,8 +54,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     /** 「今后一直」的上界，还在数据库日期时间的范围内。 */
     private static final Instant FOREVER = Instant.parse("9999-01-01T00:00:00Z");
     /** 同一笔有几个原因时取排在后面的。 */
-    private static final List<String> CAUSES = List.of(AffectedAppointmentVO.STAFF_LEAVE,
-            AffectedAppointmentVO.STORE_CLOSED, AffectedAppointmentVO.STAFF_LEFT);
+    private static final List<String> CAUSES = List.of(AffectedAppointmentVO.OVERRUN,
+            AffectedAppointmentVO.STAFF_LEAVE, AffectedAppointmentVO.STORE_CLOSED, AffectedAppointmentVO.STAFF_LEFT);
     /** 同一笔预约碰到几段时留哪一条：先比原因，再要有技师的那一条。 */
     private static final Comparator<AffectedAppointmentVO> WEIGHT = Comparator
             .comparingInt((AffectedAppointmentVO value) -> value.cause() == null ? -1 : CAUSES.indexOf(value.cause()))
@@ -64,20 +67,22 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     private final BookingMappers.ScheduleRuleMapper rules;
     private final BookingMappers.ResourceMapper resources;
     private final BookingMappers.UnitMapper units;
+    private final BookingMappers.SegmentMapper segments;
     private final RsvPlatformJoin platform;
     private final StorePrices market;
     private final Clock clock;
 
     public ScheduleExceptionServiceImpl(AppointmentPersistence db, AppointmentAccess access,
             StoreResourceService schedules, BookingMappers.ScheduleRuleMapper rules,
-            BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units, RsvPlatformJoin platform,
-            StorePrices market, Clock clock) {
+            BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units,
+            BookingMappers.SegmentMapper segments, RsvPlatformJoin platform, StorePrices market, Clock clock) {
         this.db = db;
         this.access = access;
         this.schedules = schedules;
         this.rules = rules;
         this.resources = resources;
         this.units = units;
+        this.segments = segments;
         this.platform = platform;
         this.market = market;
         this.clock = clock;
@@ -141,7 +146,9 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         access.merchant(entity, store, actor, false);
         Instant now = clock.instant();
         if (query.startDate() == null && query.personnelNo() == null) {
-            return touched(entity, store, now, pending(entity, store, now));
+            var found = touched(entity, store, now, pending(entity, store, now));
+            overrun(entity, store, now, found);
+            return sorted(found);
         }
         String resourceNo = null;
         if (query.personnelNo() != null) {
@@ -150,10 +157,10 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
             if (staff.isEmpty()) return List.of(); // 没排过班，也就没有预约
             resourceNo = staff.get().getResourceNo();
         }
-        return touched(entity, store, now, query.startDate() == null
+        return sorted(touched(entity, store, now, query.startDate() == null
                 ? List.of(new Block(resourceNo, now, FOREVER, null))
                 : blocks(rule(market.timeZone(entity), resourceNo, query.startDate(), query.endDate(), query.start(),
-                        query.end()), now, null));
+                        query.end()), now, null)));
     }
 
     /** 现在就不可约的各段：请假、停约，以及技师已停用或不在本店任职的时候。 */
@@ -183,7 +190,7 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     }
 
     /** 还没用掉的占用碰到任何一段的预约。停约要看全店，其余只看那几位技师，分两次查。 */
-    private List<AffectedAppointmentVO> touched(String entity, String store, Instant now, List<Block> blocks) {
+    private Map<String, AffectedAppointmentVO> touched(String entity, String store, Instant now, List<Block> blocks) {
         var found = new HashMap<String, AffectedAppointmentVO>();
         blocks.stream().collect(Collectors.partitioningBy(block -> block.resourceNo() == null)).forEach(
                 (whole, group) -> {
@@ -194,6 +201,33 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
                                         BinaryOperator.maxBy(WEIGHT)));
                     }
                 });
+        return found;
+    }
+
+    /** 正在做的拖到此刻，或预计还要做到更晚，压到了下一位：并进 {@code found}，已有别的原因的留别的原因。 */
+    private void overrun(String entity, String store, Instant now, Map<String, AffectedAppointmentVO> found) {
+        var capacities = resources(entity, store).stream()
+                .collect(Collectors.toMap(RsvResource::getResourceNo, RsvResource::getCapacity));
+        if (capacities.isEmpty()) return;
+        var running = db.read(() -> segments.selectUsedSpans(BeautyTenant.NO, entity, store, capacities.keySet(),
+                utc(now), utc(now))).stream().map(used -> {
+                    Instant expected = instant(used.expectedEndAt());
+                    return new Use(used.appointmentNo(), used.resourceNo(), used.qty(), instant(used.actualStartAt()),
+                            expected.isAfter(now) ? expected : now);
+                }).toList();
+        if (running.isEmpty()) return;
+        var held = db.read(() -> units.selectHeldSpans(BeautyTenant.NO, entity, store,
+                running.stream().map(Use::resourceNo).distinct().toList(),
+                utc(running.stream().map(Use::from).min(Comparator.naturalOrder()).orElseThrow()),
+                utc(running.stream().map(Use::to).max(Comparator.naturalOrder()).orElseThrow()))).stream()
+                .collect(Collectors.toMap(span -> new Use(span.appointmentNo(), span.resourceNo(), span.qty(),
+                        instant(span.startAt()), instant(span.endAt())), Function.identity(), (one, same) -> one));
+        for (var use : OverrunProjection.overlapped(running, held.keySet(), capacities)) {
+            found.merge(use.visit(), view(held.get(use), AffectedAppointmentVO.OVERRUN), BinaryOperator.maxBy(WEIGHT));
+        }
+    }
+
+    private static List<AffectedAppointmentVO> sorted(Map<String, AffectedAppointmentVO> found) {
         return found.values().stream().sorted(Comparator.comparing(AffectedAppointmentVO::startAt)
                 .thenComparing(AffectedAppointmentVO::appointmentNo)).limit(LIMIT).toList();
     }
