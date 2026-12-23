@@ -4,9 +4,12 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.realtime.RealtimeSubscriber;
 import ai.neargo.shop.realtime.core.RealtimeAccess;
 import ai.neargo.shop.realtime.core.RealtimeHub;
+import ai.neargo.shop.realtime.core.RealtimeInboxAccess;
 import ai.neargo.shop.realtime.core.RealtimeProperties;
 import ai.neargo.shop.realtime.core.inbox.RealtimeInbox;
 
@@ -19,6 +22,7 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
@@ -41,6 +45,10 @@ public class BizRealtimeController {
     public record StreamRequest(@NotBlank @Size(max = 32) String clientCode, @Size(max = 32) String deviceNo,
                                 @Size(max = 20) List<@NotBlank String> bizCodes) { }
 
+    /** 拉取：同建连，但要写明领哪些业务 */
+    public record ClaimRequest(@NotBlank @Size(max = 32) String clientCode, @Size(max = 32) String deviceNo,
+                               @NotEmpty @Size(max = 20) List<@NotBlank String> bizCodes) { }
+
     public record Ack(@NotBlank @Size(max = 32) String inboxNo,
                       @NotBlank @Pattern(regexp = "PLAYED|SHOWN|SKIPPED_STALE|FAILED") String result) { }
 
@@ -49,13 +57,15 @@ public class BizRealtimeController {
     private final RealtimeHub hub;
     private final RealtimeAccess access;
     private final RealtimeInbox inbox;
+    private final RealtimeInboxAccess messages;
     private final RealtimeProperties properties;
 
     public BizRealtimeController(RealtimeHub hub, RealtimeAccess access, RealtimeInbox inbox,
-                                 RealtimeProperties properties) {
+                                 RealtimeInboxAccess messages, RealtimeProperties properties) {
         this.hub = hub;
         this.access = access;
         this.inbox = inbox;
+        this.messages = messages;
         this.properties = properties;
     }
 
@@ -63,15 +73,33 @@ public class BizRealtimeController {
     @PreAuthorize("@perm.canBiz('" + BizPerms.RECEIVE + "')")
     public SseEmitter stream(@RequestHeader("Authorization") String authorization,
                              @Valid @RequestBody StreamRequest body, HttpServletResponse response) {
-        if (!properties.isEnabled()) throw BizException.of(ErrorCode.NOT_FOUND);
         var user = SecurityUtils.currentUser().orElseThrow();
-        var subscriber = access.subscriber(user, BizContext.current(), body.clientCode(), body.deviceNo())
-                .orElseThrow(() -> BizException.of(ErrorCode.FORBIDDEN));
-        var granted = access.grant(subscriber, body.bizCodes());
-        if (granted.isEmpty()) throw BizException.of(ErrorCode.FORBIDDEN);
+        var subscriber = subscriber(user, body.clientCode(), body.deviceNo());
+        var granted = granted(subscriber, body.bizCodes());
         response.setHeader("Cache-Control", "no-cache, no-transform");
         response.setHeader("X-Accel-Buffering", "no");
         return hub.open(subscriber, user, authorization.substring(7), granted);
+    }
+
+    /** 推送连不上时来领：与推送抢同一个租约，内容同 {@code message} 帧，确认也走 {@code /biz/realtime/ack} */
+    @PostMapping("/biz/realtime/inbox/claim")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.RECEIVE + "')")
+    public Map<String, Object> claim(@Valid @RequestBody ClaimRequest body) {
+        var user = SecurityUtils.currentUser().orElseThrow();
+        var subscriber = subscriber(user, body.clientCode(), body.deviceNo());
+        return Map.of("messages", messages.pull(subscriber, granted(subscriber, body.bizCodes())));
+    }
+
+    private RealtimeSubscriber subscriber(LoginUser user, String clientCode, String deviceNo) {
+        if (!properties.isEnabled()) throw BizException.of(ErrorCode.NOT_FOUND);
+        return access.subscriber(user, BizContext.current(), clientCode, deviceNo)
+                .orElseThrow(() -> BizException.of(ErrorCode.FORBIDDEN));
+    }
+
+    private Set<String> granted(RealtimeSubscriber subscriber, List<String> bizCodes) {
+        var granted = access.grant(subscriber, bizCodes);
+        if (granted.isEmpty()) throw BizException.of(ErrorCode.FORBIDDEN);
+        return granted;
     }
 
     /** 端执行（显示 / 播报）后确认收件箱里的消息；同一结果批内一次写 */

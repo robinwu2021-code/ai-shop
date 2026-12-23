@@ -39173,6 +39173,27 @@
       },
       {
         "host": "RealtimeBiz",
+        "name": "FOOD_REMINDER",
+        "value": "FOOD_REMINDER",
+        "zh": "门店提醒，带内容（FOOD_NOTICE 只是「来领」的信号，给没换版的端）",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_STATION_CALL",
+        "value": "FOOD_STATION_CALL",
+        "zh": "工位呼叫的语音，带内容",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
+        "name": "FOOD_PICKUP_CALL",
+        "value": "FOOD_PICKUP_CALL",
+        "zh": "外带做好，叫顾客来取",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
         "name": "PRINT_JOB",
         "value": "PRINT_JOB",
         "zh": "",
@@ -39357,6 +39378,20 @@
         "host": "RealtimeInbox",
         "name": "PENDING",
         "value": "PENDING",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeInbox",
+        "name": "DELIVERED",
+        "value": "DELIVERED",
+        "zh": "",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeInbox",
+        "name": "ACKED",
+        "value": "ACKED",
         "zh": "",
         "module": "notify-realtime"
       },

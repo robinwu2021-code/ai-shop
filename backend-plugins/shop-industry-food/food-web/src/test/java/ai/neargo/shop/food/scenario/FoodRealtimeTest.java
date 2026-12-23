@@ -153,6 +153,10 @@ class FoodRealtimeTest {
         assertThat(a.allow(kds, RealtimeBiz.FOOD_VOICE)).isTrue();
         assertThat(a.allow(app, RealtimeBiz.FOOD_TABLE)).isTrue();
         assertThat(a.allow(app, RealtimeBiz.STORE_MESSAGE)).isFalse();
+        for (var biz : List.of(RealtimeBiz.FOOD_REMINDER, RealtimeBiz.FOOD_STATION_CALL, RealtimeBiz.FOOD_PICKUP_CALL)) {
+            assertThat(a.allow(kds, biz)).isTrue();
+            assertThat(a.allow(customer, biz)).isFalse();
+        }
     }
 
     @Test

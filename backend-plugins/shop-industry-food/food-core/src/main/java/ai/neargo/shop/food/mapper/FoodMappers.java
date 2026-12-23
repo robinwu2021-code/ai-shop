@@ -600,6 +600,17 @@ public final class FoodMappers {
                 + "AND r.kitchen_status='HANDLED' AND i.deleted=0 AND r.deleted=0 GROUP BY i.food_line_no</script>")
         List<Cancelled> cancelledMainQtys(@Param("entity") String entity, @Param("lines") Collection<String> lines);
         record Cancelled(String foodLineNo, BigDecimal qty) { }
+
+        /**
+         * 做了又退掉（报损）的主菜数量，一次问多行。处理方式在动厨房之前就已写下，不等厨房那边定案：
+         * 报损的出品事件会先到，那时就该当它退掉了。
+         */
+        @Select("<script>SELECT i.food_line_no,SUM(i.qty) AS qty FROM fnb_return_item i "
+                + "WHERE i.tenant_no='MAIN' AND i.entity_no=#{entity} AND i.food_line_no IN "
+                + "<foreach collection='lines' item='line' open='(' separator=',' close=')'>#{line}</foreach> "
+                + "AND i.component_no IS NULL AND i.kitchen_disposition='LOSS' AND i.deleted=0 "
+                + "GROUP BY i.food_line_no</script>")
+        List<Cancelled> lossMainQtys(@Param("entity") String entity, @Param("lines") Collection<String> lines);
     }
 
     public interface CourseMapper extends IndustryTableMapper<FnbCourse> { }

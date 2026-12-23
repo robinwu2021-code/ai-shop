@@ -68,6 +68,13 @@
             <artifactId>mysql-connector-j</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- 收件箱的真实实现：测试看提醒、叫号真的落箱、抢租约；主代码仍只依赖 realtime-api -->
+        <dependency>
+            <groupId>ai.neargo.shop</groupId>
+            <artifactId>realtime-core</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- 商品端口的真实实现：测试经它落到商品表 -->
         <dependency>
             <groupId>ai.neargo.shop</groupId>

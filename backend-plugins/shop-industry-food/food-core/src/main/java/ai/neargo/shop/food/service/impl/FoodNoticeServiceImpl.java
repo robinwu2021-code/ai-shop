@@ -1,9 +1,9 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.NoticeInbox;
 import ai.neargo.shop.food.service.support.NoticeTexts;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
-import ai.neargo.shop.spi.product.CatalogPriceSourcePort.MarketScope;
 import ai.neargo.shop.realtime.RealtimeBiz;
 import ai.neargo.shop.realtime.RealtimeClients;
 import ai.neargo.shop.realtime.RealtimeNotice;
@@ -33,8 +33,6 @@ import ai.neargo.shop.food.service.FoodNoticeService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -53,6 +51,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -69,9 +68,11 @@ import java.util.regex.Pattern;
  *   <li>谁领什么：工位通知给订了这个工位的厨显；收银、服务员通知指定设备号的给那台，
  *       没指定的分别给收银机（{@code OFFLINE_POS}）与点单屏（{@code ORDER_SCREEN}）里先来领的一台。</li>
  * </ul>
+ *
+ * <p>通用收件箱开着时（{@link #setInbox}）新提醒投到收件箱，领取、确认、过期都以它为准；上面这几条是待播表的规则，
+ * 收件箱没开、或独立部署没有收件箱时照旧用它。
  */
 public class FoodNoticeServiceImpl implements FoodNoticeService {
-    private static final Logger LOG = LoggerFactory.getLogger(FoodNoticeServiceImpl.class);
     static final Duration TTL = Duration.ofMinutes(10);
     static final long LEASE_SECONDS = 30;
     private static final int CLAIM_LIMIT = 10;
@@ -95,10 +96,22 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     private final Clock clock;
     private RealtimeNotifier realtime;
     private Supplier<CatalogPriceSourcePort> markets = () -> null;
+    private NoticeInbox inbox = new NoticeInbox(() -> null);
+    private FoodPickupCallServiceImpl pickups;
 
     /** 实时通知（TDD-实时通知模块SSE §9 第二步）：生成待播后唤醒该领的设备来领；不设时只靠设备轮询 */
     public void setRealtime(RealtimeNotifier realtime) {
         this.realtime = realtime;
+    }
+
+    /** 通用收件箱（TDD-餐饮外带叫号与播报改用收件箱）：开着时提醒投到那里，待播表只领完剩下的；不设或没开时只用待播表 */
+    public void setInbox(NoticeInbox inbox) {
+        this.inbox = inbox;
+    }
+
+    /** 外带备齐叫号；不设就不叫 */
+    public void setPickups(FoodPickupCallServiceImpl pickups) {
+        this.pickups = pickups;
     }
 
     /** 自带文案用简体还是繁体，按门店所属主体的市场定；不设时用简体 */
@@ -128,10 +141,11 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
 
     @Override
     public RuleVO saveRule(String entity, String store, String actor, RuleReq req) {
-        if (!NoticeContracts.EVENT_TYPES.contains(req.eventType())
+        if (!NoticeContracts.RULE_TYPES.contains(req.eventType())
                 || !NoticeContracts.TARGET_KINDS.contains(req.targetKind())) bad();
         String ref = req.targetRef() == null ? "" : req.targetRef().trim();
-        if ("STATION".equals(req.targetKind()) && ref.isEmpty()) bad();
+        if ("STATION".equals(req.targetKind())
+                && (ref.isEmpty() || NoticeContracts.PICKUP_CALL.equals(req.eventType()))) bad();
         return write(() -> {
             var current = rules.selectOne(Wrappers.<FnbNoticeRule>lambdaQuery()
                     .eq(FnbNoticeRule::getEntityNo, entity)
@@ -188,6 +202,12 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
     public int ingest(OutboxEnvelope event) {
         if (!NoticeContracts.EVENT_TYPES.contains(event.eventType()) || event.eventNo() == null) return 0;
         JsonNode payload = json.readTree(event.payload());
+        int created = remind(event, payload);
+        if (pickups != null) pickups.onEvent(event, payload);
+        return created;
+    }
+
+    private int remind(OutboxEnvelope event, JsonNode payload) {
         if (EXCEPTION.equals(event.eventType()) && "HANDLED".equals(text(payload, "action"))) withdraw(payload);
         Instant now = clock.instant();
         Instant happened = event.occurredAt() == null ? now : event.occurredAt();
@@ -242,6 +262,13 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             row.setDeleted(0);
             row.setCreatedBy("SYSTEM");
             row.setUpdatedBy("SYSTEM");
+            if (inbox.enabled()) {
+                if (toInbox(row, event.eventType(), action, happened)) {
+                    created++;
+                    wake(row);
+                }
+                continue;
+            }
             try {
                 industry.executeWithoutResult(status -> deliveries.insert(row));
                 created++;
@@ -253,6 +280,20 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         return created;
     }
 
+    private boolean toInbox(FnbNoticeDelivery row, String eventType, String action, Instant happened) {
+        // 打开收件箱之前已经写进待播表的，重投时不再投一份
+        if (deliveries.exists(Wrappers.<FnbNoticeDelivery>lambdaQuery()
+                .eq(FnbNoticeDelivery::getEntityNo, row.getEntityNo())
+                .eq(FnbNoticeDelivery::getStoreNo, row.getStoreNo())
+                .eq(FnbNoticeDelivery::getSourceEventNo, row.getSourceEventNo())
+                .eq(FnbNoticeDelivery::getTargetKind, row.getTargetKind())
+                .eq(FnbNoticeDelivery::getTargetRef, row.getTargetRef()))) return false;
+        return inbox.post(row.getEntityNo(), row.getStoreNo(), row.getSourceEventNo(),
+                new NoticeInbox.Audience(row.getTargetKind(), row.getTargetRef()),
+                new NoticeInbox.Content(row.getText(), Integer.valueOf(1).equals(row.getVoice()), eventType, action),
+                happened);
+    }
+
     /** 异常处理完了，还没播完的提醒不再播；同一异常的两条事件在同一条流里，不会先收到处理后收到打开。 */
     private void withdraw(JsonNode payload) {
         industry.executeWithoutResult(status -> deliveries.update(null, Wrappers.<FnbNoticeDelivery>lambdaUpdate()
@@ -262,6 +303,8 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                 .eq(FnbNoticeDelivery::getStoreNo, text(payload, "storeNo"))
                 .eq(FnbNoticeDelivery::getSourceEventNo, exceptionSource(payload))
                 .in(FnbNoticeDelivery::getStatus, "PENDING", "CLAIMED")));
+        if (inbox.enabled())
+            inbox.withdraw(text(payload, "entityNo"), text(payload, "storeNo"), exceptionSource(payload));
     }
 
     private static String exceptionSource(JsonNode payload) {
@@ -285,16 +328,8 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         return List.of(rule);
     }
 
-    /** 查不到市场就用简体：提醒宁可字体不对，不能不响。 */
     private boolean traditional(String entity, String store) {
-        try {
-            var port = markets.get();
-            return port != null
-                    && NoticeTexts.traditional(port.market(new MarketScope(entity, store)).market().market());
-        } catch (RuntimeException unavailable) {
-            LOG.warn("[餐饮] 查不到门店 {} 的市场，提醒用简体：{}", store, unavailable.toString());
-            return false;
-        }
+        return NoticeTexts.traditional(markets, entity, store);
     }
 
     /** 设备来领时只清它那一家店的；没有设备来领的店靠这里收尾。先取编号再改，不长时间锁表。 */
@@ -341,6 +376,15 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         String anyKind = ANY_DEVICE.entrySet().stream()
                 .filter(e -> e.getValue().equals(device.deviceType())).map(Map.Entry::getKey)
                 .findFirst().orElse(null);
+        var claimed = new ArrayList<>(claimDeliveries(entity, store, actor, deviceNo, anyKind, stations));
+        if (inbox.enabled() && claimed.size() < CLAIM_LIMIT)
+            claimed.addAll(inbox.claim(entity, store, actor, deviceNo, device.deviceType(), Set.copyOf(stations),
+                    CLAIM_LIMIT - claimed.size()));
+        return claimed;
+    }
+
+    private List<NoticeVO> claimDeliveries(String entity, String store, String actor, String deviceNo,
+            String anyKind, List<String> stations) {
         return write(() -> {
             LocalDateTime now = utc(clock.instant());
             deliveries.update(null, Wrappers.<FnbNoticeDelivery>lambdaUpdate()
@@ -391,12 +435,20 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
 
     @Override
     public NoticeVO acknowledge(String entity, String store, String actor, AckReq req) {
+        NoticeVO delivered = acknowledgeDelivery(entity, store, actor, req);
+        if (delivered != null) return delivered;
+        if (!inbox.enabled()) throw BizException.of(ErrorCode.NOT_FOUND);
+        return inbox.acknowledge(entity, store, req);
+    }
+
+    /** 待播表里没有这一条回空 */
+    private NoticeVO acknowledgeDelivery(String entity, String store, String actor, AckReq req) {
         return write(() -> {
             var row = deliveries.selectOne(Wrappers.<FnbNoticeDelivery>lambdaQuery()
                     .eq(FnbNoticeDelivery::getEntityNo, entity)
                     .eq(FnbNoticeDelivery::getStoreNo, store)
                     .eq(FnbNoticeDelivery::getDeliveryNo, req.deliveryNo()));
-            if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
+            if (row == null) return null;
             if (!req.leaseToken().equals(row.getLeaseToken())) conflict();
             if ("DONE".equals(row.getStatus())) {
                 if (!req.result().equals(row.getResult())) conflict();
