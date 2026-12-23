@@ -221,6 +221,11 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             LOG.warn("FOOD overdue batch scan skipped: {}", unavailable.toString());
         }
         try {
+            exceptions.reopenWithdrawn(200);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD exception reopening skipped: {}", unavailable.toString());
+        }
+        try {
             exceptions.recheckRefunds(50);
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD refund recheck skipped: {}", unavailable.toString());

@@ -11,15 +11,18 @@ import ai.neargo.shop.food.entity.FnbOrderException;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
 import ai.neargo.shop.food.policy.OrderedSummary;
+import ai.neargo.shop.food.service.BusinessReturnService.Withdrawal;
 import ai.neargo.shop.food.spi.FoodOrderExceptionChanged;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Set;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -64,24 +67,47 @@ public class OrderExceptionRecords {
      *
      * @param refundedTotal 收到这笔退款时，这张单累计已退
      * @param explainedTotal 有值表示说不清是哪一笔退款，只确定金额；累计退到这个数为止的钱都已经有着落
+     * @param held 没进厨房的，店员开始转退菜之后系统不再自动送厨；只有店员选补送才解除
+     * @param undone 转退菜之后又反悔的，每次一条
      */
     public record Detail(String foodLineNo, BigDecimal qty, String refusal, ShortageFact fact, Long refundMinor,
-            String currency, String storeOrderNo, Long refundedTotal, Long explainedTotal) {
-        public static final Detail NONE = new Detail(null, null, null, null, null, null, null, null, null);
+            String currency, String storeOrderNo, Long refundedTotal, Long explainedTotal, Boolean held,
+            List<Undone> undone) {
+        public static final Detail NONE =
+                new Detail(null, null, null, null, null, null, null, null, null, null, null);
+
+        /** @param on 不让系统自动送厨 */
+        Detail held(boolean on) {
+            return new Detail(foodLineNo, qty, refusal, fact, refundMinor, currency, storeOrderNo, refundedTotal,
+                    explainedTotal, on, undone);
+        }
+
+        Detail undone(Undone more) {
+            var all = new ArrayList<>(undone == null ? List.<Undone>of() : undone);
+            all.add(more);
+            return new Detail(foodLineNo, qty, refusal, fact, refundMinor, currency, storeOrderNo, refundedTotal,
+                    explainedTotal, true, all);
+        }
 
         public static Detail shortage(ShortageFact fact, String foodLineNo, String refusal) {
-            return new Detail(foodLineNo, fact.qty(), refusal, fact, null, null, null, null, null);
+            return new Detail(foodLineNo, fact.qty(), refusal, fact, null, null, null, null, null, null, null);
         }
 
         public static Detail refund(String storeOrderNo, long refundMinor, long refundedTotal, String currency) {
-            return new Detail(null, null, null, null, refundMinor, currency, storeOrderNo, refundedTotal, null);
+            return new Detail(null, null, null, null, refundMinor, currency, storeOrderNo, refundedTotal, null, null,
+                    null);
         }
 
         /** 只确定有这么多钱是直接退的 */
         public Detail unclear(long amount, long explained) {
-            return new Detail(null, null, null, null, amount, currency, storeOrderNo, refundedTotal, explained);
+            return new Detail(null, null, null, null, amount, currency, storeOrderNo, refundedTotal, explained, null,
+                    null);
         }
     }
+
+    /** 一次反悔：谁转的、谁撤回或驳回的、为什么。 */
+    public record Undone(String returnNo, String turnedBy, LocalDateTime turnedAt, String turnedReason,
+            boolean rejected, String undoneBy, Instant undoneAt, String undoneReason) { }
 
     public Detail detail(FnbOrderException row) {
         return json.readValue(row.getDetailJson(), Detail.class);
@@ -214,10 +240,88 @@ public class OrderExceptionRecords {
         });
     }
 
-    /** 这批的菜已经转了退菜，或店员确认已用别的方式送厨：不再建出品单。 */
+    /** 这批的菜已经转了退菜（或正在转、转过又反悔），或店员确认已用别的方式送厨：系统不再建出品单。 */
     public boolean notCooking(String entity, String store, String batchNo) {
-        var row = find(entity, store, OrderExceptionContracts.KITCHEN_OVERDUE, batchNo);
-        return row != null && row.getResolution() != null && NOT_COOKING.contains(row.getResolution());
+        var row = overdue(entity, store, batchNo);
+        return row != null && (row.getResolution() != null && NOT_COOKING.contains(row.getResolution())
+                || heldBack(row));
+    }
+
+    /** 这批没进厨房的异常，没有回空。 */
+    public FnbOrderException overdue(String entity, String store, String batchNo) {
+        return find(entity, store, OrderExceptionContracts.KITCHEN_OVERDUE, batchNo);
+    }
+
+    private boolean heldBack(FnbOrderException row) {
+        return OrderExceptionContracts.OPEN.equals(row.getStatus()) && Boolean.TRUE.equals(detail(row).held());
+    }
+
+    /** 建退菜时在批次锁里再看：店员这时改选补送的，不能再退。 */
+    public boolean heldBack(String entity, String store, String batchNo) {
+        var row = overdue(entity, store, batchNo);
+        return row != null && heldBack(row);
+    }
+
+    /** 转退菜之前先记下不再自动送厨：建好退菜、还没记下结果就断了，迟到的受理事件也不会把菜做出来。 */
+    public boolean holdBack(String entity, String store, String batchNo) {
+        var row = overdue(entity, store, batchNo);
+        return row != null && held(row, true, () -> true);
+    }
+
+    /** 店员选了补送厨房。{@code noReturn} 在批次锁里判断：已经转了退菜的不能又做。 */
+    public boolean letCook(FnbOrderException row, BooleanSupplier noReturn) {
+        return held(row, false, noReturn);
+    }
+
+    private boolean held(FnbOrderException row, boolean on, BooleanSupplier allowed) {
+        return hold(row, () -> allowed.getAsBoolean() && exceptions.update(null,
+                Wrappers.<FnbOrderException>lambdaUpdate()
+                        .eq(FnbOrderException::getId, row.getId())
+                        .eq(FnbOrderException::getVersion, row.getVersion())
+                        .eq(FnbOrderException::getStatus, OrderExceptionContracts.OPEN)
+                        .set(FnbOrderException::getDetailJson, json.writeValueAsString(detail(row).held(on)))) == 1);
+    }
+
+    /** 撤回、驳回之前先碰一下：中途断了，恢复任务只看最近改过的也找得到它。 */
+    public void touch(FnbOrderException row) {
+        scoped(() -> exceptions.update(null, Wrappers.<FnbOrderException>lambdaUpdate()
+                .eq(FnbOrderException::getId, row.getId())
+                .set(FnbOrderException::getUpdatedAt, now())));
+    }
+
+    /** 最近 7 天动过、已经转成退菜的，刚动过的在前。 */
+    public List<FnbOrderException> turnedToReturn(int limit) {
+        return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
+                .eq(FnbOrderException::getStatus, OrderExceptionContracts.HANDLED)
+                .ge(FnbOrderException::getUpdatedAt, now().minusDays(7))
+                .eq(FnbOrderException::getResolution, OrderExceptionContracts.RETURN)
+                .isNotNull(FnbOrderException::getReturnNo)
+                .orderByDesc(FnbOrderException::getUpdatedAt).last("LIMIT " + limit)));
+    }
+
+    /** 转成的退菜撤回、驳回了：重新等店员处理并再提醒一次。已经打开过的什么都不做。 */
+    public boolean reopen(FnbOrderException row, Withdrawal undone) {
+        if (!OrderExceptionContracts.RETURN.equals(row.getResolution()) || !undone.returnNo().equals(row.getReturnNo()))
+            return false;
+        var detail = detail(row).undone(new Undone(row.getReturnNo(), row.getHandledBy(), row.getHandledAt(),
+                row.getHandledReason(), undone.rejected(), undone.actorNo(), undone.at(), undone.reason()));
+        return hold(row, () -> {
+            if (exceptions.update(null, Wrappers.<FnbOrderException>lambdaUpdate()
+                    .eq(FnbOrderException::getId, row.getId())
+                    .eq(FnbOrderException::getVersion, row.getVersion())
+                    .eq(FnbOrderException::getStatus, OrderExceptionContracts.HANDLED)
+                    .set(FnbOrderException::getStatus, OrderExceptionContracts.OPEN)
+                    .set(FnbOrderException::getResolution, null)
+                    .set(FnbOrderException::getReturnNo, null)
+                    .set(FnbOrderException::getHandledBy, null)
+                    .set(FnbOrderException::getHandledAt, null)
+                    .set(FnbOrderException::getHandledReason, null)
+                    .set(FnbOrderException::getDetailJson, json.writeValueAsString(detail))
+                    .set(FnbOrderException::getUpdatedBy, undone.actorNo())
+                    .set(FnbOrderException::getVersion, row.getVersion() + 1)) != 1) return false;
+            publish(row, "OPENED", detail);
+            return true;
+        });
     }
 
     /** 这次缺货已由人结束（例如在别处退过款），不再自动退。 */
@@ -255,8 +359,13 @@ public class OrderExceptionRecords {
     }
 
     private void publish(FnbOrderException row, String action) {
+        publish(row, action, detail(row));
+    }
+
+    private void publish(FnbOrderException row, String action, Detail detail) {
         publisher.publish(new FoodOrderExceptionChanged(row.getEntityNo(), row.getStoreNo(), row.getExceptionNo(),
-                        row.getKind(), row.getBatchNo(), row.getCheckNo(), row.getTableNo(), action),
+                        row.getKind(), row.getBatchNo(), row.getCheckNo(), row.getTableNo(), action,
+                        detail.undone() == null ? 0 : detail.undone().size()),
                 new PublishOptions("FOOD:EXCEPTION:" + row.getExceptionNo(), 1));
     }
 
