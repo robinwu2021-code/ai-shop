@@ -2,6 +2,8 @@ package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashStepPolicy;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.config.PromotionFeatureProperties;
 import ai.neargo.shop.promotion.cost.BrandPromotionCostModels.ActivityFact;
@@ -50,6 +52,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
     private final PmtActivityVersionMapper versions;
     @Autowired private ObjectProvider<BrandActivityOwnershipService> brandOwners;
     @Autowired(required = false) private BrandPromotionCostService costs;
+    @Autowired private CashSteps cashSteps;
     private final PmtActivityBudgetMapper budgets;
     private final PmtActivityParticipantMapper people;
     private final ActivityOrderQuota quota;
@@ -118,7 +121,7 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
                     || !"ORDER".equals(head.getScene())
                     || !participates(head, group.merchantNo(), group.storeNo())) return 0L;
             var snapshot = snapshot(head);
-            long off = discount(snapshot.definition(), group, Instant.now(), currency);
+            long off = posDiscount(snapshot.definition(), group, currency);
             return off > 0 && audience(snapshot, head.getEntityNo(), userNo) && capacity(head, userNo, off) ? off : 0L;
         });
     }
@@ -140,8 +143,10 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
             if (!flags.getActivity().isEnabled() || !"RUNNING".equals(head.getStatus())
                     || head.getArchivedAt()!=null) unavailable();
             if (sub==null || !"WAIT_PAY".equals(sub.status()) || (posCurrency == null ? !Objects.equals(userNo,sub.userNo()) : userNo == null)) unavailable();
-            long off=discount(snapshot.definition(), new CampaignPort.MerchantAmount(selected.merchantNo(),
-                    sub.goodsAmountMinor(),sub.goodsQuantity(),selected.storeNo()),Instant.now(),posCurrency);
+            var group=new CampaignPort.MerchantAmount(selected.merchantNo(),
+                    sub.goodsAmountMinor(),sub.goodsQuantity(),selected.storeNo());
+            long off=posCurrency==null ? discount(snapshot.definition(),group,Instant.now(),null)
+                    : posDiscount(snapshot.definition(),group,posCurrency);
             if (off<=0 || off!=selected.amountMinor() || !audienceMatches) unavailable();
             // Capacity is taken in the member-marketing library under its own transaction and ledger (ActivityOrderQuota);
             // it rolls back with the order when they share a transaction, and is released by completion otherwise.
@@ -205,6 +210,11 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
     private boolean participates(PmtActivity head,String entity,String store){
         if(!"BRAND".equals(head.getOwner()))return Objects.equals(head.getEntityNo(),entity);
         var owner=brandOwners==null?null:brandOwners.getIfAvailable();return owner!=null&&owner.participates(head,entity,store);
+    }
+
+    /** 柜台的减额向下取到币种的步长（台币整元，TDD-试算与报价统一 §3.1）；线上下单还没有换过来 */
+    private long posDiscount(UnifiedActivityDefinition d, CampaignPort.MerchantAmount group, String currency) {
+        return CashStepPolicy.floor(discount(d, group, Instant.now(), currency), cashSteps.of(currency));
     }
 
     static boolean supportsDefinition(UnifiedActivityDefinition definition, String currency) {

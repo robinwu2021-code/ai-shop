@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -98,13 +99,17 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             List<PmtActivityAudience> audience, List<PmtActivityGoods> goodsScopes,
             List<ai.neargo.shop.promotion.dto.ActivityVOs.RuleItem> rules) {}
 
-    /** 商家活动在这一车上减多少：{@link #apply}（扣量）与 {@link #evaluate}（只读）共用。不可用返回 null */
+    /**
+     * 商家活动在这一车上减多少：{@link #apply}（扣量）与 {@link #evaluate}（只读）共用。不可用返回 null。
+     * 减额向下取到币种的步长（台币整元，TDD-试算与报价统一 §3.1）：单品类逐件取，整单类取合计。
+     */
     private PosEval posEvaluate(PmtActivity head, String entity, String store, String userNo, String currency,
             List<Line> lines) {
         String activityNo = head.getActivityNo();
         var market = posMarkets.find(posMerchants.marketOf(entity)).filter(m -> m.enabled() && currency.equals(m.currency()))
                 .orElse(null);
         if (market == null) return null;
+        long step = CashStepPolicy.step(currency, market.currencyScale());
         var audience = scopes.audience(List.of(activityNo));
         if (!entity.equals(head.getEntityNo()) || head.getStoreNo() != null && !store.equals(head.getStoreNo())
                 || !PmtActivity.OWNER_MERCHANT.equals(head.getOwner())
@@ -130,10 +135,10 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             goods.add(new CampaignPort.GoodsLine(l.goodsNo(), amount, l.quantity()));
             weights[i] = switch (head.getBenefitType()) {
                 case "PRICE" -> "GOODS".equals(head.getTriggerType())
-                        ? Math.multiplyExact(Math.max(0L,l.unitPriceMinor()-nz(head.getBenefitAmountMinor())),l.quantity()) : 0;
+                        ? Math.multiplyExact(CashStepPolicy.floor(Math.max(0L,l.unitPriceMinor()-nz(head.getBenefitAmountMinor())),step),l.quantity()) : 0;
                 case "GIFT" -> "QTY".equals(head.getTriggerType()) && (head.getBenefitRef()==null || head.getBenefitRef().equals(l.goodsNo()))
                         && nz(head.getTriggerQty()) > 0 && nz(head.getBenefitQty()) > 0
-                        ? Math.multiplyExact(l.unitPriceMinor(), (long)(l.quantity() /
+                        ? Math.multiplyExact(CashStepPolicy.floor(l.unitPriceMinor(),step), (long)(l.quantity() /
                                 (head.getTriggerQty() + head.getBenefitQty())) * head.getBenefitQty()) : 0;
                 default -> amount;
             };
@@ -147,6 +152,7 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
             var combo = comboHit(head,group);
             off = combo == null || combo.points() != 0 ? 0 : combo.off();
         } else return null;
+        off = CashStepPolicy.floor(off, step);
         // 预算不够这一单减的，等同不可用（建单时期望金额 = off，与原来「预算 < 期望金额」同判）
         if (head.budgetLeft() < off) return null;
         return new PosEval(off, weights, itemOffer, market, audience, goodsScopes, rules);

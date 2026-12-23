@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -150,6 +151,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @Autowired private ObjectProvider<OfflineTableBillPort> tableBills;
 
     @Autowired private OrderLineDelivery lineDelivery;
+    /** 实付、活动摊到行都落在这个币种的步长上，与报价同一摊法（TDD-试算与报价统一 §3.1） */
+    @Autowired private CashSteps cashSteps;
 
     private final OrderMapper orders;
     private final SubOrderMapper subOrders;
@@ -524,7 +527,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         for (var adjustment : cmd.adjustments()) discountMinor = Math.subtractExact(discountMinor, adjustment.amountMinor());
         long total = goodsMinor - discountMinor;
         if (total < 0) throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
-        long[] shares = LineShares.allocate(total, lines.stream().mapToLong(OrdItem::getAmount).toArray());
+        long[] shares = LineShares.allocate(total, lines.stream().mapToLong(OrdItem::getAmount).toArray(),
+                cashSteps.of(cmd.currency()));
         for (int i = 0; i < lines.size(); i++) lines.get(i).setPaidShareMinor(shares[i]);
         return new Plan(lines, goodsMinor, discountMinor, total);
     }
@@ -616,6 +620,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var cart = new BenefitCart(plan.lines().stream().map(l -> new BenefitCart.Item(l.getGoodsNo(),
                 l.getCategoryNo(), l.getQty(), l.getAmount())).toList());
         long[] activityTotals = new long[plan.lines().size()];
+        long cashStep = cashSteps.of(cmd.currency());
         var itemOffers = selected.size()<2 ? java.util.Set.<String>of() :
                 posActivities.itemOffers(TENANT, selected.stream().map(AdjustmentCmd::activityNo).toList());
         var executionOrder=selected.stream().sorted(java.util.Comparator.comparing(a -> !itemOffers.contains(a.activityNo()))).toList();
@@ -630,7 +635,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             if (use.orderOffer() && hasOrderOffer) throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
             hasOrderOffer |= use.orderOffer();
             long[] weights = cart.weights(use.weights());
-            var shares = LineShares.allocate(amount, weights);
+            var shares = LineShares.allocate(amount, weights, cashStep);
             for (int i=0; i<shares.length; i++) {
                 if (shares[i] == 0) continue;
                 var item = plan.lines().get(i);
@@ -644,7 +649,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (!selected.isEmpty()) {
             long[] remaining = new long[plan.lines().size()];
             for (int i=0;i<remaining.length;i++) remaining[i]=plan.lines().get(i).getAmount()-activityTotals[i];
-            long[] paid = LineShares.allocate(plan.totalMinor(), remaining);
+            long[] paid = LineShares.allocate(plan.totalMinor(), remaining, cashStep);
             for (int i = 0; i < paid.length; i++) {
                 var item = plan.lines().get(i);
                 item.setPaidShareMinor(paid[i]);
@@ -672,7 +677,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         }
         if (cmd.activityFactsVersion() != null) {
             PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(),
-                    canonicalShares, activityTotals, couponMinor, quoted);
+                    canonicalShares, activityTotals, couponMinor, quoted, cashStep);
         }
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);
         if (cmd.buyer() != null) requireInvoices().rememberBuyer(invoiceScope(scope), SOURCE_TYPE, subNo.value(),
