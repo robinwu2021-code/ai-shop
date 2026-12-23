@@ -28,6 +28,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -402,6 +403,50 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(retailMoney().since(before)).isEqualTo(new Retail(owed, 0));
     }
 
+    /** 赠菜纪录带桌和姓名；一道菜分到两桌后，退菜要说从哪桌发起，不说就拒绝，不会退到别桌 */
+    @Test
+    void giftsAreNamedAndASharedDishIsReturnedFromItsOwnTable() throws Exception {
+        var from = seat();
+        var to = seat();
+        String cart = staffCart(Map.of("checkNo", from.check()));
+        var twice = line("A");
+        twice.put("qty", 2);
+        host.post("/biz/x/food/cart/replace-line", Map.of("cartNo", cart, "sourceLineRef", "A", "version",
+                sql.queryForObject("SELECT version FROM " + ind("fnb_check_cart") + " WHERE cart_no=?", Long.class,
+                        cart), "line", twice), staff, host.key());
+        String batch = submit(cart, Map.of("buyerNo", from.buyer().userNo())).path("batchNo").asString();
+        toKitchen(batch);
+        String shared = foodLines(batch).getFirst(), given = foodLines(batch).getLast();
+
+        host.post("/biz/x/food/check/gift/create", Map.of("checkNo", from.check(), "version",
+                checkVersion(from.check()), "items", List.of(Map.of("foodLineNo", given)), "reason", "熟客"),
+                staff, host.key());
+        var gifts = host.post("/biz/x/food/gift/list", Map.of("checkNo", from.check()), staff, host.key())
+                .path("records");
+        assertThat(gifts.size()).isEqualTo(1);
+        var gift = gifts.get(0);
+        assertThat(gift.path("operatorName").asString()).as(gift.toString()).isNotBlank()
+                .isNotEqualTo(gift.path("operatorNo").asString());
+        assertThat(gift.path("tableNos").valueStream().map(JsonNode::asString).toList()).containsExactly(
+                sql.queryForObject("SELECT table_no FROM " + ind("fnb_table_occupancy") + " WHERE check_no=?",
+                        String.class, from.check()));
+
+        host.post("/biz/x/food/check/line/split", Map.of(
+                "source", Map.of("checkNo", from.check(), "version", checkVersion(from.check())),
+                "target", Map.of("checkNo", to.check(), "version", checkVersion(to.check())),
+                "items", List.of(Map.of("foodLineNo", shared, "qty", 1)), "reason", "分着吃"), staff, host.key());
+        var body = new HashMap<String, Object>(Map.of("batchNo", batch, "batchVersion", batchVersion(batch),
+                "lines", List.of(Map.of("foodLineNo", shared, "qty", 1)), "reason", "太咸"));
+        assertThat(host.request("POST", "/biz/x/food/return/create", body, staff, host.key()).path("code").asInt())
+                .isEqualTo(ErrorCode.FOOD_LINE_SPLIT.code());
+        body.put("checkNo", to.check());
+        String returnNo = host.post("/biz/x/food/return/create", body, staff, host.key()).path("returnNo").asString();
+        String portion = sql.queryForObject("SELECT portion_no FROM " + ind("fnb_order_line_portion")
+                + " WHERE food_line_no=? AND check_no=? AND status='ACTIVE'", String.class, shared, to.check());
+        assertThat(sql.queryForObject("SELECT request_snapshot FROM fnb_return WHERE return_no=?",
+                String.class, returnNo)).contains(portion);
+    }
+
     /** 整批移到另一桌：只在目标桌结帐，原桌没有欠款、可以关掉 */
     @Test
     void movedBatchIsPaidOnlyAtItsNewTable() throws Exception {
@@ -498,7 +543,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
     }
 
     private void move(String action, Seated from, Seated to, Map<String, Object> what) throws Exception {
-        var request = new java.util.HashMap<String, Object>(what);
+        var request = new HashMap<String, Object>(what);
         request.put("source", Map.of("checkNo", from.check(), "version", checkVersion(from.check())));
         request.put("target", Map.of("checkNo", to.check(), "version", checkVersion(to.check())));
         request.put("reason", "native " + action);

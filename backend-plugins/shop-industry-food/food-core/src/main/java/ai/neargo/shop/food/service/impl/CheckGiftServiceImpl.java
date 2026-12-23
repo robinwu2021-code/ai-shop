@@ -12,9 +12,11 @@ import ai.neargo.shop.food.dto.CheckGiftContracts.Item;
 import ai.neargo.shop.food.dto.CheckGiftContracts.ListReq;
 import ai.neargo.shop.food.dto.CheckGiftContracts.RevokeReq;
 import ai.neargo.shop.food.entity.FnbLineGift;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.CheckGiftService;
 import ai.neargo.shop.food.service.support.BusinessCommandJournal;
@@ -28,6 +30,7 @@ import ai.neargo.shop.food.service.support.GiftCosts;
 import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.support.LinePortions.Portion;
 import ai.neargo.shop.food.service.support.RowTimes;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort.Approval;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
@@ -36,6 +39,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -66,6 +71,7 @@ public class CheckGiftServiceImpl implements CheckGiftService {
     private final DiningPostpayCheckout checkout;
     private final LinePortions portions;
     private final LineGiftMapper gifts;
+    private final TableOccupancyMapper occupancies;
     private final CheckOperationLog log;
     private final FoodBusinessOperationsMapper mapper;
     private final CheckBusinessGuardService guard;
@@ -79,12 +85,13 @@ public class CheckGiftServiceImpl implements CheckGiftService {
     private final TransactionTemplate tx;
 
     public CheckGiftServiceImpl(DiningPostpayCheckout checkout, LinePortions portions, LineGiftMapper gifts,
-            OperationReceiptMapper receipts, FoodBusinessOperationsMapper mapper, CheckBusinessGuardService guard,
-            CheckSettlementState events, Supplier<ManagerGrantPort> grants, Supplier<GoodsCatalogQueryPort> goods,
-            GiftCosts costs, ObjectMapper json, Clock clock, PlatformTransactionManager manager) {
+            TableOccupancyMapper occupancies, OperationReceiptMapper receipts, FoodBusinessOperationsMapper mapper,
+            CheckBusinessGuardService guard, CheckSettlementState events, Supplier<ManagerGrantPort> grants,
+            Supplier<GoodsCatalogQueryPort> goods, GiftCosts costs, ObjectMapper json, Clock clock, PlatformTransactionManager manager) {
         this.checkout = checkout;
         this.portions = portions;
         this.gifts = gifts;
+        this.occupancies = occupancies;
         this.log = new CheckOperationLog(receipts, json, clock);
         this.mapper = mapper;
         this.guard = guard;
@@ -249,7 +256,7 @@ public class CheckGiftServiceImpl implements CheckGiftService {
                 rows.stream().map(r -> new Dish(r.getFoodLineNo(), plain(r.getQty()))).toList()));
         events.publish(entity, store, checkNo, action, operation, reason);
         return new GiftResultVO(operation, checkNo, version + 1,
-                rows.stream().map(r -> view(r, names.get(r.getFoodLineNo()), null)).toList());
+                rows.stream().map(r -> view(r, names.get(r.getFoodLineNo()), null, null)).toList());
     }
 
     /** 核销授权单；操作人自己有权限的回空。动作、帐单、内容、键都相同的重送还认同一张，换了哪样都不认 */
@@ -284,16 +291,39 @@ public class CheckGiftServiceImpl implements CheckGiftService {
         var rows = sql(() -> gifts.selectList(filter.get().orderByDesc(FnbLineGift::getId)
                 .last("LIMIT " + size + " OFFSET " + Math.multiplyExact((long) (page - 1), size))));
         var names = names(rows);
+        var stays = stays(entity, rows);
         return PageData.of(rows.stream().map(r -> view(r, names.get(r.getFoodLineNo()),
-                costs.of(entity, store, actor, r))).toList(), total, page, size);
+                costs.of(entity, store, actor, r), tables(stays.get(r.getCheckNo()), r))).toList(), total, page, size);
     }
 
-    private static GiftVO view(FnbLineGift row, String name, GiftCosts.Cost cost) {
+    private Map<String, List<FnbTableOccupancy>> stays(String entity, List<FnbLineGift> rows) {
+        var checks = rows.stream().map(FnbLineGift::getCheckNo).distinct().toList();
+        if (checks.isEmpty()) return Map.of();
+        return sql(() -> occupancies.selectList(Wrappers.<FnbTableOccupancy>lambdaQuery()
+                .select(FnbTableOccupancy::getCheckNo, FnbTableOccupancy::getTableNo, FnbTableOccupancy::getStartedAt,
+                        FnbTableOccupancy::getEndedAt)
+                .eq(FnbTableOccupancy::getEntityNo, entity)
+                .in(FnbTableOccupancy::getCheckNo, checks)
+                .orderByAsc(FnbTableOccupancy::getId))).stream()
+                .collect(Collectors.groupingBy(FnbTableOccupancy::getCheckNo));
+    }
+
+    /** 赠的那一刻坐的桌；对不上时间就给坐过的最后一张 */
+    private static List<String> tables(List<FnbTableOccupancy> stays, FnbLineGift gift) {
+        if (stays == null) return List.of();
+        var at = LocalDateTime.ofInstant(RowTimes.instant(gift.getCreatedAt()), ZoneOffset.UTC);
+        var then = stays.stream().filter(s -> !s.getStartedAt().isAfter(at)
+                && (s.getEndedAt() == null || s.getEndedAt().isAfter(at))).toList();
+        return TableOccupancyOperations.tableNos(then.isEmpty() ? List.of(stays.getLast()) : then);
+    }
+
+    private static GiftVO view(FnbLineGift row, String name, GiftCosts.Cost cost, List<String> tableNos) {
         return new GiftVO(row.getGiftNo(), row.getCheckNo(), row.getBatchNo(), row.getFoodLineNo(), row.getPortionNo(),
                 name, plain(row.getQty()), row.getGiftAmount(), row.getCurrency(), row.getReason(),
                 row.getOperatorNo(), row.getApproverNo(), RowTimes.instant(row.getCreatedAt()), row.getStatus(),
                 row.getRevokedBy(), row.getRevokedAt() == null ? null : RowTimes.instant(row.getRevokedAt()),
-                row.getRevokeReason(), cost == null ? null : cost.minor(), cost == null ? null : cost.currency());
+                row.getRevokeReason(), cost == null ? null : cost.minor(), cost == null ? null : cost.currency(),
+                tableNos, null, null, null);
     }
 
     private Map<String, String> names(Collection<FnbLineGift> rows) {

@@ -249,8 +249,8 @@ public class FoodWebAutoConfiguration {
     @ConditionalOnBean({CheckGiftService.class, StoreDirectoryPort.class})
     @ConditionalOnMissingBean(BizCheckGiftController.class)
     BizCheckGiftController bizCheckGiftController(CheckGiftService service, StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope, ObjectProvider<StaffOperatorPort> operators) {
-        return new BizCheckGiftController(service, stores, scope, operators::getIfAvailable);
+            FoodRequestScopeValidator scope, ObjectProvider<StaffOperatorPort> operators, FoodStaffNames names) {
+        return new BizCheckGiftController(service, stores, scope, operators::getIfAvailable, names);
     }
 
     @Bean
@@ -876,7 +876,7 @@ public class FoodWebAutoConfiguration {
 
     @Bean
     FoodStaffNames foodStaffNames(ObjectProvider<MerchantQueryPort> merchants,
-            ObjectProvider<MerchantStaffPort> staff) {
-        return new FoodStaffNames(merchants, staff);
+            ObjectProvider<MerchantStaffPort> staff, ObjectProvider<StaffOperatorPort> operators) {
+        return new FoodStaffNames(merchants, staff, operators);
     }
 }

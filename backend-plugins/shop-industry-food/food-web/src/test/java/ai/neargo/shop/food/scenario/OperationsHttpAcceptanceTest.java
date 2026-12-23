@@ -18,6 +18,7 @@ import ai.neargo.shop.food.dto.BusinessCloseContracts.*;
 import ai.neargo.shop.food.dto.BusinessOperationsContracts.*;
 import ai.neargo.shop.food.dto.FoodSupportContracts.ReadinessVO;
 import ai.neargo.shop.food.service.*;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantStaffPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -113,6 +114,16 @@ class OperationsHttpAcceptanceTest {
         });
     }
 
+    /** 记录里存的是老板的员工号，也认得出是店主 */
+    @Test void ownerIsRecognisedByTheirStaffNumberToo() {
+        runner.run(c -> {
+            when(c.getBean(MerchantStaffPort.class).staffUserNos("E",Set.of())).thenReturn(List.of("boss"));
+            when(c.getBean(StaffOperatorPort.class).staffNo("E","boss",false)).thenReturn("SF1");
+            assertThat(c.getBean(FoodStaffNames.class).of("E",List.of("SF1","staff")))
+                    .isEqualTo(Map.of("SF1",Messages.get("auth.identity.role.owner")));
+        });
+    }
+
     @Test void closeSignAndCarryCommandsPreserveTrustedActorOriginalHashAndVersion() {
         runner.run(c -> {
             var owner = c.getBean(BusinessCloseService.class); String hash = "a".repeat(64);
@@ -176,7 +187,8 @@ class OperationsHttpAcceptanceTest {
         }
         @Bean OpsFoodSupportController ops(FoodSupportService s,StoreDirectoryPort d) { return new OpsFoodSupportController(s,d); }
         @Bean MerchantQueryPort merchants() { return mock(MerchantQueryPort.class); }
-        @Bean FoodStaffNames names(ObjectProvider<MerchantQueryPort> p,ObjectProvider<MerchantStaffPort> s) { return new FoodStaffNames(p,s); }
+        @Bean FoodStaffNames names(ObjectProvider<MerchantQueryPort> p,ObjectProvider<MerchantStaffPort> s,ObjectProvider<StaffOperatorPort> o) { return new FoodStaffNames(p,s,o); }
+        @Bean StaffOperatorPort operators() { return mock(StaffOperatorPort.class); }
         @Bean MerchantStaffPort staffPort() { return mock(MerchantStaffPort.class); }
         @Bean BizBusinessCloseController closeController(BusinessCloseService s,StoreDirectoryPort d,FoodRequestScopeValidator v,FoodStaffNames n) { return new BizBusinessCloseController(s,d,v,n); }
         /*
