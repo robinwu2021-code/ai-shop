@@ -83,7 +83,8 @@ class PersonnelFactsPersistenceIT {
         sql.execute("CREATE TABLE mch_entity (id BIGINT PRIMARY KEY AUTO_INCREMENT,tenant_no VARCHAR(32),"
                 + "entity_no VARCHAR(32),status VARCHAR(24),archived_at DATETIME(3),deleted TINYINT)");
         sql.execute("CREATE TABLE mch_store (id BIGINT PRIMARY KEY AUTO_INCREMENT,tenant_no VARCHAR(32),"
-                + "entity_no VARCHAR(32),store_no VARCHAR(32),status VARCHAR(24),deleted TINYINT)");
+                + "entity_no VARCHAR(32),store_no VARCHAR(32),status VARCHAR(24),accepting_orders TINYINT DEFAULT 1,"
+                + "deleted TINYINT)");
         sql.execute("CREATE TABLE mch_account (id BIGINT PRIMARY KEY AUTO_INCREMENT,tenant_no VARCHAR(32),"
                 + "entity_no VARCHAR(32),mch_account_no VARCHAR(32),status VARCHAR(24),deleted TINYINT)");
         sql.execute("CREATE TABLE mch_store_role (mch_account_no VARCHAR(32),store_no VARCHAR(32),role VARCHAR(32))");
@@ -91,6 +92,8 @@ class PersonnelFactsPersistenceIT {
             ScriptUtils.executeSqlScript(connection,
                     new ClassPathResource("db/migration/V592__shared_personnel_foundation.sql"));
         }
+        // V592 之后加的两列：人员直接挂登录号
+        sql.execute("ALTER TABLE mch_personnel ADD COLUMN mch_account_no VARCHAR(32), ADD COLUMN account_linked_at DATETIME(3)");
         sql.execute("INSERT INTO mch_entity(tenant_no,entity_no,status,deleted) VALUES('MAIN','E','ACTIVE',0)");
         sql.execute("INSERT INTO mch_store(tenant_no,entity_no,store_no,status,deleted) "
                 + "VALUES('MAIN','E','S','ACTIVE',0),('MAIN','E','OTHER','ACTIVE',0)");
@@ -105,7 +108,10 @@ class PersonnelFactsPersistenceIT {
                 Mappers.class, required("merchant.config.PersonnelDataScopeRegistration"),
                 required("merchant.port.PersonnelFactsPortImpl")).withBean(AuditMetaObjectHandler.class)
                 .withPropertyValues("spring.datasource.url=" + url, "spring.datasource.username=root",
-                        "spring.datasource.password=");
+                        "spring.datasource.password=",
+                        // 会员营销句柄必须显式绑定（主应用不连支付库）；这里不用它，绑到同一个库
+                        "shop.modules.member-marketing.datasource=mm", "shop.datasources.mm.url=" + url,
+                        "shop.datasources.mm.username=root", "shop.datasources.mm.password=");
     }
 
     private Object query(String entity, String store, Set<String> people, Instant at) {

@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1032 2340" width="1032" height="2340" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" role="img" aria-labelledby="t d">
+<title id="t">SF-01 店员开台点菜到收款清台</title><desc id="d">从上到下共 23 步，按谁来做分成 4 列：服务员、收银员、后厨、系统。方框颜色表示代码现状。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
+<rect width="1032" height="2340" fill="#fff"/>
+<text x="16" y="30" font-size="17" font-weight="600" fill="#1F2933">SF-01 店员开台点菜到收款清台</text>
+<rect x="16" y="46" width="14" height="14" rx="3" fill="#ECFDF5" stroke="#047857"/><text x="36" y="58" font-size="12" fill="#1F2933">代码已在本仓库</text>
+<rect x="144" y="46" width="14" height="14" rx="3" fill="#EFF6FF" stroke="#1D4ED8"/><text x="164" y="58" font-size="12" fill="#1F2933">在开发分支</text>
+<rect x="248" y="46" width="14" height="14" rx="3" fill="#FEF2F2" stroke="#B91C1C"/><text x="268" y="58" font-size="12" fill="#1F2933">断点</text>
+<rect x="16" y="76" width="250" height="2256" fill="#F8FAFC" stroke="#E2E8F0"/><text x="141.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">服务员</text>
+<rect x="266" y="76" width="250" height="2256" fill="#fff" stroke="#E2E8F0"/><text x="391.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">收银员</text>
+<rect x="516" y="76" width="250" height="2256" fill="#F8FAFC" stroke="#E2E8F0"/><text x="641.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">后厨</text>
+<rect x="766" y="76" width="250" height="2256" fill="#fff" stroke="#E2E8F0"/><text x="891.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">系统</text>
+<path d="M141.0 191V202.0H891.0V212" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 297V308.0H141.0V318" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M141.0 386V397.0H141.0V407" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M141.0 489V500.0H141.0V510" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M141.0 592V603.0H141.0V613" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M141.0 695V706.0H141.0V716" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M141.0 801V812.0H891.0V822" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 893V904.0H891.0V914" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 999V1010.0H891.0V1020" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 1105V1116.0H891.0V1126" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 1211V1222.0H641.0V1232" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M641.0 1314V1325.0H891.0V1335" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 1389V1400.0H641.0V1410" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M641.0 1492V1503.0H141.0V1513" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M141.0 1595V1606.0H391.0V1616" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M391.0 1684V1695.0H891.0V1705" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 1759V1770.0H391.0V1780" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M391.0 1848V1859.0H891.0V1869" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 1954V1965.0H891.0V1975" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 2043V2054.0H891.0V2064" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 2132V2143.0H891.0V2153" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M891.0 2221V2232.0H141.0V2242" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="28.0" y="124" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="142" font-size="11.5" font-weight="600" fill="#047857">第 1 步</text>
+<text x="38.0" y="161" font-size="12.5" fill="#1F2933">选空桌、填人数，开台</text>
+<text x="38.0" y="178" font-size="10.5" fill="#52606D">POST /biz/x/food/check/open</text>
+<rect x="778.0" y="213" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="231" font-size="11.5" font-weight="600" fill="#047857">第 1a 步</text>
+<text x="788.0" y="250" font-size="12.5" fill="#1F2933">开台只做了一半时，补结束没有帐单</text>
+<text x="788.0" y="267" font-size="12.5" fill="#1F2933">的占用</text>
+<text x="788.0" y="284" font-size="10.5" fill="#52606D">任务 food-table-recovery</text>
+<rect x="28.0" y="319" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="337" font-size="11.5" font-weight="600" fill="#047857">第 2 步</text>
+<text x="38.0" y="356" font-size="12.5" fill="#1F2933">给这桌建一辆点菜车并放菜</text>
+<text x="38.0" y="373" font-size="10.5" fill="#52606D">POST /biz/x/food/cart/create</text>
+<rect x="28.0" y="408" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="426" font-size="11.5" font-weight="600" fill="#047857">第 3 步</text>
+<text x="38.0" y="445" font-size="12.5" fill="#1F2933">加菜、改数量、写口味备注</text>
+<text x="38.0" y="462" font-size="10.5" fill="#52606D">POST /biz/x/food/cart/replace-lin</text>
+<text x="38.0" y="476" font-size="10.5" fill="#52606D">e</text>
+<rect x="28.0" y="511" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="529" font-size="11.5" font-weight="600" fill="#047857">第 4 步</text>
+<text x="38.0" y="548" font-size="12.5" fill="#1F2933">请系统算出这一批的价钱</text>
+<text x="38.0" y="565" font-size="10.5" fill="#52606D">POST /biz/x/food/stores/{storeNo}</text>
+<text x="38.0" y="579" font-size="10.5" fill="#52606D">/quotes</text>
+<rect x="28.0" y="614" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="632" font-size="11.5" font-weight="600" fill="#047857">第 5 步</text>
+<text x="38.0" y="651" font-size="12.5" fill="#1F2933">确认价钱没变</text>
+<text x="38.0" y="668" font-size="10.5" fill="#52606D">POST /biz/x/food/quotes/{quoteNo}</text>
+<text x="38.0" y="682" font-size="10.5" fill="#52606D">:confirm</text>
+<rect x="28.0" y="717" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="735" font-size="11.5" font-weight="600" fill="#047857">第 6 步</text>
+<text x="38.0" y="754" font-size="12.5" fill="#1F2933">按送厨：锁购物车、落一批点单、占</text>
+<text x="38.0" y="771" font-size="12.5" fill="#1F2933">限量菜名额</text>
+<text x="38.0" y="788" font-size="10.5" fill="#52606D">POST /biz/x/food/batch/place</text>
+<rect x="778.0" y="823" width="226" height="70" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="841" font-size="11.5" font-weight="600" fill="#047857">第 7 步</text>
+<text x="788.0" y="860" font-size="12.5" fill="#1F2933">给这一批建一张未付款的零售订单，</text>
+<text x="788.0" y="877" font-size="12.5" fill="#1F2933">并把批次和菜品挂上去</text>
+<rect x="778.0" y="915" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="933" font-size="11.5" font-weight="600" fill="#047857">第 7a 步</text>
+<text x="788.0" y="952" font-size="12.5" fill="#1F2933">送厨结果不明时补查，收尾购物车和</text>
+<text x="788.0" y="969" font-size="12.5" fill="#1F2933">限量名额</text>
+<text x="788.0" y="986" font-size="10.5" fill="#52606D">任务 food-transaction-recovery</text>
+<rect x="778.0" y="1021" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1039" font-size="11.5" font-weight="600" fill="#047857">第 8 步</text>
+<text x="788.0" y="1058" font-size="12.5" fill="#1F2933">后厨收到这一批，按工位生成出品任</text>
+<text x="788.0" y="1075" font-size="12.5" fill="#1F2933">务</text>
+<text x="788.0" y="1092" font-size="10.5" fill="#52606D">事件 DINING_ORDER_ACCEPTED</text>
+<rect x="778.0" y="1127" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1145" font-size="11.5" font-weight="600" fill="#047857">第 9 步</text>
+<text x="788.0" y="1164" font-size="12.5" fill="#1F2933">打印厨房单（同桌第二批起打加菜单</text>
+<text x="788.0" y="1181" font-size="12.5" fill="#1F2933">）</text>
+<text x="788.0" y="1198" font-size="10.5" fill="#52606D">事件 DINING_ORDER_ACCEPTED</text>
+<rect x="528.0" y="1233" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="538.0" y="1251" font-size="11.5" font-weight="600" fill="#047857">第 10 步</text>
+<text x="538.0" y="1270" font-size="12.5" fill="#1F2933">开始做一道菜</text>
+<text x="538.0" y="1287" font-size="10.5" fill="#52606D">POST /biz/x/food/tasks/{taskNo}:s</text>
+<text x="538.0" y="1301" font-size="10.5" fill="#52606D">tart</text>
+<rect x="778.0" y="1336" width="226" height="53" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1354" font-size="11.5" font-weight="600" fill="#047857">第 11 步</text>
+<text x="788.0" y="1373" font-size="12.5" fill="#1F2933">开工后按配方扣原料</text>
+<rect x="528.0" y="1411" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="538.0" y="1429" font-size="11.5" font-weight="600" fill="#047857">第 12 步</text>
+<text x="538.0" y="1448" font-size="12.5" fill="#1F2933">菜做好，标记可上</text>
+<text x="538.0" y="1465" font-size="10.5" fill="#52606D">POST /biz/x/food/tasks/{taskNo}:r</text>
+<text x="538.0" y="1479" font-size="10.5" fill="#52606D">eady</text>
+<rect x="28.0" y="1514" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="1532" font-size="11.5" font-weight="600" fill="#047857">第 13 步</text>
+<text x="38.0" y="1551" font-size="12.5" fill="#1F2933">把菜端上桌，标记已上</text>
+<text x="38.0" y="1568" font-size="10.5" fill="#52606D">POST /biz/x/food/tasks/{taskNo}:s</text>
+<text x="38.0" y="1582" font-size="10.5" fill="#52606D">erve</text>
+<rect x="278.0" y="1617" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="288.0" y="1635" font-size="11.5" font-weight="600" fill="#047857">第 14 步</text>
+<text x="288.0" y="1654" font-size="12.5" fill="#1F2933">发起结帐：锁住帐单，算出整桌应收</text>
+<text x="288.0" y="1671" font-size="10.5" fill="#52606D">POST /biz/x/food/checks/checkout</text>
+<rect x="778.0" y="1706" width="226" height="53" rx="6" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.2"/><text x="788.0" y="1724" font-size="11.5" font-weight="600" fill="#B91C1C">第 15 步</text>
+<text x="788.0" y="1743" font-size="12.5" fill="#1F2933">把整桌合成一张门店订单，等收款</text>
+<rect x="278.0" y="1781" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="288.0" y="1799" font-size="11.5" font-weight="600" fill="#047857">第 16 步</text>
+<text x="288.0" y="1818" font-size="12.5" fill="#1F2933">收现金并记下这笔钱</text>
+<text x="288.0" y="1835" font-size="10.5" fill="#52606D">POST /biz/payment/offline-records</text>
+<rect x="778.0" y="1870" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1888" font-size="11.5" font-weight="600" fill="#047857">第 17 步</text>
+<text x="788.0" y="1907" font-size="12.5" fill="#1F2933">付清消息回到餐饮，结帐单完成、帐</text>
+<text x="788.0" y="1924" font-size="12.5" fill="#1F2933">单关闭</text>
+<text x="788.0" y="1941" font-size="10.5" fill="#52606D">事件 STORE_ORDER_PAID</text>
+<rect x="778.0" y="1976" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1994" font-size="11.5" font-weight="600" fill="#047857">第 17a 步</text>
+<text x="788.0" y="2013" font-size="12.5" fill="#1F2933">帐单关了，撤掉这桌顾客的扫码会话</text>
+<text x="788.0" y="2030" font-size="10.5" fill="#52606D">事件 FOOD_CHECK_CHANGED</text>
+<rect x="778.0" y="2065" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="2083" font-size="11.5" font-weight="600" fill="#047857">第 17b 步</text>
+<text x="788.0" y="2102" font-size="12.5" fill="#1F2933">付清后备好结帐单小票</text>
+<text x="788.0" y="2119" font-size="10.5" fill="#52606D">事件 DINING_SETTLEMENT_CHANGED</text>
+<rect x="778.0" y="2154" width="226" height="67" rx="6" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.2"/><text x="788.0" y="2172" font-size="11.5" font-weight="600" fill="#B91C1C">第 18 步</text>
+<text x="788.0" y="2191" font-size="12.5" fill="#1F2933">结束桌台占用，桌子变成待清</text>
+<text x="788.0" y="2208" font-size="10.5" fill="#52606D">任务 food-table-recovery</text>
+<rect x="28.0" y="2243" width="226" height="67" rx="6" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.2"/><text x="38.0" y="2261" font-size="11.5" font-weight="600" fill="#1D4ED8">第 19 步</text>
+<text x="38.0" y="2280" font-size="12.5" fill="#1F2933">收拾好桌子，确认清台</text>
+<text x="38.0" y="2297" font-size="10.5" fill="#52606D">POST /biz/x/food/table/clean</text>
+</svg>

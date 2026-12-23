@@ -119,7 +119,7 @@ class PaymentImpactFlowTest {
     void historicalCrossStoreOfflinePaymentCannotBeConfirmedByOneStore() {
         String no = fixtures().payment("WAIT_OFFLINE_PAY");
         Throwable failure = catchThrowable(() -> DataScopeContext.executeWithoutScope(() ->
-                merchants.confirmOfflinePay("M0001", "ST-M0001", no + "A", "STORE-OWNER")));
+                merchants.confirmOfflinePay("M0001", "ST-M0001", no + "A", "STORE-OWNER", null)));
         assertThat(failure).isInstanceOf(BizException.class);
         assertThat(((BizException) failure).errorCode()).isEqualTo(ErrorCode.PAY_MODE_NOT_SUPPORTED);
         assertUnchanged(no, "WAIT_OFFLINE_PAY");

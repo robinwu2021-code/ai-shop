@@ -15,6 +15,7 @@ import ai.neargo.shop.invbridge.IndustryDemandPlans;
 import ai.neargo.shop.invbridge.InvMirrorEvent;
 import ai.neargo.shop.invbridge.InventoryLifecycleCommand;
 import ai.neargo.shop.invbridge.RemoteInventoryLifecycleConsumer;
+import ai.neargo.shop.product.service.PresaleStockService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.StockDispositionContract;
 import ai.neargo.shop.spi.product.StockDispositionPort;
@@ -43,6 +44,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** TDD-进销存独立服务与多业态 §2.30：远程形态 + INVENTORY 的 {@code StockPort}、付款分配命令、原单处置（客户端 mock）。 */
@@ -53,6 +55,7 @@ class RemoteInventoryStockPortTest {
     private InventoryProductPort products;
     private AfterSaleMapper afterSales;
     private OutboxEventBus events;
+    private StockPort storeStock;
     private RemoteInventoryStockPort port;
 
     @BeforeEach
@@ -70,8 +73,21 @@ class RemoteInventoryStockPortTest {
         as.setEntityNo("M1");
         when(afterSales.selectList(any())).thenReturn(List.of(as));
         events = mock(OutboxEventBus.class);
+        storeStock = mock(StockPort.class);
+        var presale = mock(PresaleStockService.class);   // 没有预售的单
+        when(presale.releaseTo(anyString(), any()))
+                .thenAnswer(i -> new PresaleStockService.Split(i.getArgument(1), List.of()));
         port = new RemoteInventoryStockPort(client, products, afterSales, null, events,
-                mock(ObjectProvider.class));
+                mock(ObjectProvider.class), storeStock, mock(ObjectProvider.class), presale,
+                mock(PresaleArrivals.class));
+    }
+
+    @Test
+    @DisplayName("★★ 开门店库存：照旧在门店交易库开那一行，不发给服务")
+    void startingStoreStockStaysInTheTradeDatabase() {
+        port.startStoreStock("M1", "S1", "SKU-A");
+        verify(storeStock).startStoreStock("M1", "S1", "SKU-A");
+        verifyNoMoreInteractions(storeStock, reservations);
     }
 
     @Test

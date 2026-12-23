@@ -16,6 +16,7 @@ import ai.neargo.shop.trade.entity.OrdInvoiceDataFill;
 import ai.neargo.shop.trade.entity.OrdInvoiceRequest;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.entity.OrdPaymentExceptionNotice;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteAllocation;
 import ai.neargo.shop.trade.entity.OrdPriceQuoteLine;
@@ -35,6 +36,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
@@ -116,6 +118,25 @@ public final class TradeMappers {
                     ai.neargo.shop.trade.entity.TrdShippingUpload> {}
 
     public interface ExpressPickupMapper extends BaseMapper<OrdExpressPickup> {}
+
+    /** 多收付款通知（TDD-多收付款通知接收） */
+    public interface PaymentExceptionNoticeMapper extends TradeTableMapper<OrdPaymentExceptionNotice> {
+
+        /** 补上处理结果。已有结果的不动，返回 0 */
+        @Update("""
+                UPDATE ord_payment_exception_notice
+                SET result=#{result},refund_no=#{refundNo},closed_at=#{closedAt},version=version+1
+                WHERE tenant_no='MAIN' AND exception_no=#{exceptionNo} AND result IS NULL AND deleted=0
+                """)
+        int close(@Param("exceptionNo") String exceptionNo, @Param("result") String result,
+                @Param("refundNo") String refundNo, @Param("closedAt") LocalDateTime closedAt);
+
+        @Select("""
+                SELECT DISTINCT pay_order_no FROM ord_payment
+                WHERE tenant_no='MAIN' AND store_order_no=#{storeOrderNo} AND pay_order_no IS NOT NULL AND deleted=0
+                """)
+        List<String> payOrdersOf(String storeOrderNo);
+    }
 
     public interface PriceQuoteMapper extends TradeTableMapper<OrdPriceQuote> {}
 

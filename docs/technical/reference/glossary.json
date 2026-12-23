@@ -34371,6 +34371,36 @@
           "ar": "بيانات المرسل غير مكتملة: أدخل عنوان المتجر في الإعدادات وتأكد من ربط رقم هاتف بحساب المالك"
         },
         {
+          "key": "err.food.dish_station_missing",
+          "zh-CN": "{0} 还没分配出品站，没有送厨。请先在出品站设置里分配，再送单。",
+          "en": "{0} has no kitchen station. The order was not sent. Assign a station first, then send again.",
+          "ar": "لم تُحدَّد محطة تحضير للصنف {0}. لم يُرسل الطلب. حدّد المحطة أولًا ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.dish_stock_short",
+          "zh-CN": "{0} 库存不够，没有送厨。请减少份数、换一道菜，或补库存后再送。",
+          "en": "Not enough stock for {0}. The order was not sent. Reduce the quantity, choose another dish, or restock and send again.",
+          "ar": "المخزون غير كافٍ للصنف {0}. لم يُرسل الطلب. قلّل الكمية أو اختر طبقًا آخر أو أضف مخزونًا ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.dish_stock_unready",
+          "zh-CN": "{0} 还没有库存资料，没有送厨。请到库存里建好，再送单。",
+          "en": "{0} has no stock record. The order was not sent. Set it up in Inventory, then send again.",
+          "ar": "لا يوجد سجل مخزون للصنف {0}. لم يُرسل الطلب. أنشئ السجل في المخزون ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.order_not_placed",
+          "zh-CN": "这一单没有送成，点的菜已退回购物车。请核对菜品和价格后再送。",
+          "en": "The order was not sent and the dishes are back in the cart. Check the dishes and prices, then send again.",
+          "ar": "لم يُرسل الطلب وعادت الأطباق إلى السلة. راجع الأطباق والأسعار ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.quote_expired",
+          "zh-CN": "报价过期了，这一单没有送厨。点的菜还在，请再送一次。",
+          "en": "The quote expired, so the order was not sent. The dishes are still there. Please send again.",
+          "ar": "انتهت صلاحية السعر ولم يُرسل الطلب. الأطباق ما زالت موجودة، أرسل مرة أخرى."
+        },
+        {
           "key": "err.food.return_component_settled",
           "zh-CN": "这桌已经结账，加料或套餐里的单项不能单独退，请退整道菜。",
           "en": "This table is already paid. Add-ons and single set items cannot be returned alone; return the whole dish.",
@@ -34399,6 +34429,12 @@
           "zh-CN": "订单剩下可退的金额不够退这几道菜，请到订单里查看退款记录。",
           "en": "The order no longer has enough refundable amount for these dishes. Check its refund records.",
           "ar": "المبلغ المتبقي القابل للرد في الطلب لا يكفي لهذه الأطباق. راجع سجل المبالغ المردودة للطلب."
+        },
+        {
+          "key": "err.food.store_stock_unready",
+          "zh-CN": "这家店还没有启用库存，没有送厨。请先打开一次库存页，再送单。",
+          "en": "Inventory is not set up for this store. The order was not sent. Open the Inventory page once, then send again.",
+          "ar": "لم يُفعَّل المخزون لهذا الفرع. لم يُرسل الطلب. افتح صفحة المخزون مرة واحدة ثم أرسل مجددًا."
         },
         {
           "key": "err.food.table_code_invalid",
@@ -36219,6 +36255,12 @@
           "ar": "هذا العنوان خارج نطاق توصيل المتجر — غيّر العنوان أو طريقة التوصيل"
         },
         {
+          "key": "err.trade.payment_covers_other_stores",
+          "zh-CN": "这笔付款还包含其他门店的订单，不能在这里取消。请顾客自己取消，或联系平台处理",
+          "en": "This payment also covers orders from other stores, so it can't be cancelled here. Ask the customer to cancel it, or contact the platform",
+          "ar": "تشمل هذه الدفعة أيضًا طلبات من متاجر أخرى، لذلك لا يمكن إلغاؤها من هنا. اطلب من العميل إلغاءها أو تواصل مع المنصة"
+        },
+        {
           "key": "err.trade.pickup_point_none_for_merchant",
           "zh-CN": "{0} 在你这一带没有可用的取货点，换个送货方式或先把它的商品移出本单",
           "en": "{0} has no usable pickup point near you — switch fulfilment or remove its items from this order",
@@ -36235,6 +36277,12 @@
           "zh-CN": "请先选择自提点",
           "en": "Choose a pickup point first",
           "ar": "اختر نقطة الاستلام أولًا"
+        },
+        {
+          "key": "err.trade.presale_not_arrived",
+          "zh-CN": "预售的货还没入库，请先办入库再发货",
+          "en": "Pre-order items have not been received into stock yet. Receive them before shipping.",
+          "ar": "لم يتم إدخال أصناف الطلب المسبق إلى المخزون بعد. أدخلها أولًا ثم اشحن الطلب."
         },
         {
           "key": "err.trade.price_changed",
@@ -37627,6 +37675,13 @@
       "zh": "订单收款记录：线上支付回执、线下记账、门店代收、外部凭证核销，用来源区分 表 ord_payment（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
+    },
+    {
+      "table": "ord_payment_exception_notice",
+      "class": "OrdPaymentExceptionNotice",
+      "zh": "near-pay 告知的一笔多收付款与处理结果（TDD-多收付款通知接收 §4.1）。",
+      "module": "shop-core",
+      "package": "ai.neargo.shop.trade.entity"
     },
     {
       "table": "ord_payment_redemption_item",
@@ -43540,6 +43595,13 @@
         "module": "shop-core"
       },
       {
+        "host": "StockLockStates",
+        "name": "SELLABLE",
+        "value": "SELLABLE",
+        "zh": "prd_stock_lock.lock_type：占的是门店可售量（限量额度见 SaleRestrictions#LOCK_TYPE）",
+        "module": "shop-core"
+      },
+      {
         "host": "StoreCatalogKinds",
         "name": "TYPE_STANDARD",
         "value": "STANDARD",
@@ -45437,6 +45499,34 @@
         "module": "shop-core"
       },
       {
+        "host": "OrdPaymentExceptionNotice",
+        "name": "LATE",
+        "value": "LATE",
+        "zh": "原因：支付单关闭后才到账",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdPaymentExceptionNotice",
+        "name": "DUPLICATE",
+        "value": "DUPLICATE",
+        "zh": "原因：同一支付单又付成一笔",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdPaymentExceptionNotice",
+        "name": "RETURNED",
+        "value": "RETURNED",
+        "zh": "结果：已原路退回。",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdPaymentExceptionNotice",
+        "name": "IGNORED",
+        "value": "IGNORED",
+        "zh": "结果：核对后不退",
+        "module": "shop-core"
+      },
+      {
         "host": "OrdStatusLog",
         "name": "BY_USER",
         "value": "USER",
@@ -46130,6 +46220,41 @@
         "module": "shop-core"
       },
       {
+        "host": "Kind",
+        "name": "ACTIVITY",
+        "value": "ACTIVITY",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Kind",
+        "name": "COUPON",
+        "value": "COUPON",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Kind",
+        "name": "MANUAL",
+        "value": "MANUAL",
+        "zh": "整单人工优惠",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "APPLIED",
+        "value": "APPLIED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Status",
+        "name": "COMMITTED",
+        "value": "COMMITTED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
         "host": "PriceQuoteStatus",
         "name": "ACTIVE",
         "value": "ACTIVE",
@@ -46477,6 +46602,34 @@
         "name": "DELIVERED",
         "value": "DELIVERED",
         "zh": "已送达",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldRefusal",
+        "name": "SETTLED",
+        "value": "SETTLED",
+        "zh": "已建单或已收款",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldRefusal",
+        "name": "HOLD_EXPIRED",
+        "value": "HOLD_EXPIRED",
+        "zh": "整张挂单过了时限，要重新挂",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldRefusal",
+        "name": "TAKEN",
+        "value": "TAKEN",
+        "zh": "此刻有另一次有效的认领：别人，或同一个人用另一个令牌领的",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldRefusal",
+        "name": "LEASE_EXPIRED",
+        "value": "LEASE_EXPIRED",
+        "zh": "这次认领已经不算数（租约到了或已放回），挂单在待取，可以再认领",
         "module": "shop-core"
       },
       {
@@ -48928,6 +49081,7 @@
           "GOODS_KIND_NOT_SELLABLE",
           "GOODS_SALE_PAUSED",
           "GOODS_SALE_LIMIT_SHORT",
+          "PRESALE_NOT_ARRIVED",
           "STORE_ORDER_STATE_INVALID",
           "STORE_ORDER_TOTAL_INVALID",
           "STORE_ORDER_STORE_ITEM_UNAVAILABLE",
@@ -48940,6 +49094,7 @@
           "STORE_ORDER_COLLECTION_IN_PROGRESS",
           "STORE_ORDER_TERMINAL_UNAVAILABLE",
           "STORE_ORDER_COLLECTION_PENDING",
+          "PAYMENT_COVERS_OTHER_STORES",
           "STORE_ORDER_REFUND_REQUIRED",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
@@ -49217,6 +49372,12 @@
           "FOOD_RETURN_REFUND_EXCEEDS",
           "FOOD_TABLE_CODE_INVALID",
           "FOOD_RETURN_DIFFERENT_BILLS",
+          "FOOD_DISH_STOCK_SHORT",
+          "FOOD_DISH_STATION_MISSING",
+          "FOOD_DISH_STOCK_UNREADY",
+          "FOOD_STORE_STOCK_UNREADY",
+          "FOOD_ORDER_NOT_PLACED",
+          "FOOD_QUOTE_EXPIRED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
           "DAY_CLOSE_SHIFT_OPEN",
@@ -60313,7 +60474,7 @@
       "host": "PaymentMachine",
       "name": "MACHINE",
       "type": "StateMachine<PaymentStatus, PaymentEvent, PaymentContext>",
-      "value": "StateMachine.<PaymentStatus, PaymentEvent, PaymentContext>builder(\"payment\") // P1 下单：按支付方式落待付 / 待当面收 .create().on(PLACE).by(BUYER, PLATFORM).when(AUTHORIZED) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() .create().on(POINTS_STAGE).by(BUYER, PLATFORM).when(AUTHORIZED) .to(POINTS_PENDING).emit(\"PaymentPlacementPending\").add() .from(POINTS_PENDING).on(POINTS_READY).by(SYSTEM) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() // P2 通道回调付款成功 .from(WAIT_PAY).on(PAY_SUCCEEDED).by(CHANNEL).when(AMOUNT_MATCHES).to(PAID) .emit(\"PaymentPaid\").add() // P3 商家确认当面收款 .from(WAIT_OFFLINE_PAY).on(OFFLINE_CONFIRMED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P7 门店当面收齐（餐饮点餐 M9 步骤 7c）：店员把待在线付的单当面收足，合并支付单随之已付 .from(WAIT_PAY).on(COUNTER_COLLECTED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P4 买家 / 平台取消 .from(POINTS_PENDING, WAIT_PAY, WAIT_OFFLINE_PAY).on(CANCEL).by(BUYER, PLATFORM).when(AUTHORIZED).to(CANCELLED) .emit(\"PaymentCancelled\").add() // P5 超时关闭（与 P2 并发时由 CAS 决出一方） .from(POINTS_PENDING, WAIT_PAY).on(PAY_TIMEOUT).by(SYSTEM).when(DEADLINE_PASSED).to(CLOSED) .emit(\"PaymentClosed\").add() // P6 关单后才到账：交易不成立，原路退回（售后 TRADE_VOID） .from(CLOSED, CANCELLED).on(LATE_PAY_SUCCEEDED).by(CHANNEL).stay() .emit(\"TradeVoidRefundRequired\").add() .build()",
+      "value": "StateMachine.<PaymentStatus, PaymentEvent, PaymentContext>builder(\"payment\") // P1 下单：按支付方式落待付 / 待当面收 .create().on(PLACE).by(BUYER, PLATFORM).when(AUTHORIZED) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() .create().on(POINTS_STAGE).by(BUYER, PLATFORM).when(AUTHORIZED) .to(POINTS_PENDING).emit(\"PaymentPlacementPending\").add() .from(POINTS_PENDING).on(POINTS_READY).by(SYSTEM) .toOneOf(Set.of(WAIT_PAY, WAIT_OFFLINE_PAY), (f, c) -> c.offlinePay() ? WAIT_OFFLINE_PAY : WAIT_PAY) .emit(\"PaymentPlaced\").add() // P2 通道回调付款成功 .from(WAIT_PAY).on(PAY_SUCCEEDED).by(CHANNEL).when(AMOUNT_MATCHES).to(PAID) .emit(\"PaymentPaid\").add() // P3 商家确认当面收款 .from(WAIT_OFFLINE_PAY).on(OFFLINE_CONFIRMED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P7 门店当面收齐（餐饮点餐 M9 步骤 7c）：店员把待在线付的单当面收足，合并支付单随之已付 .from(WAIT_PAY).on(COUNTER_COLLECTED).by(MERCHANT).when(AUTHORIZED).to(PAID) .emit(\"PaymentPaid\").add() // P4 买家 / 平台 / 商家取消 .from(POINTS_PENDING, WAIT_PAY, WAIT_OFFLINE_PAY).on(CANCEL).by(BUYER, PLATFORM, MERCHANT) .when(AUTHORIZED).to(CANCELLED) .emit(\"PaymentCancelled\").add() // P5 超时关闭（与 P2 并发时由 CAS 决出一方） .from(POINTS_PENDING, WAIT_PAY).on(PAY_TIMEOUT).by(SYSTEM).when(DEADLINE_PASSED).to(CLOSED) .emit(\"PaymentClosed\").add() // P6 关单后才到账：交易不成立，原路退回（售后 TRADE_VOID） .from(CLOSED, CANCELLED).on(LATE_PAY_SUCCEEDED).by(CHANNEL).stay() .emit(\"TradeVoidRefundRequired\").add() .build()",
       "zh": "",
       "module": "shop-core"
     },
@@ -60347,6 +60508,14 @@
       "type": "String",
       "value": "\"UPDATE ord_store_order s SET\" + \" currency = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.currency FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.currency END,\" + \" paid_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.paid_at END,\" + \" pay_deadline_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_deadline_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_deadline_at END,\" + \" payable_sealed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.payable_sealed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.payable_sealed_at END,\" + \" pay_scene = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.pay_scene FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.pay_scene END,\" + \" receipt_provenance = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.receipt_provenance FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.receipt_provenance END,\" + \" offline_confirmed_by = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_by FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_by END,\" + \" offline_confirmed_at = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.offline_confirmed_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.offline_confirmed_at END,\" + \" client_order_no = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.client_order_no FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.client_order_no END,\" + \" invoice_timing = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.invoice_timing FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.invoice_timing END,\" + \" points_integrated = CASE\" + \" WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,\" + \" pay_stage = CASE\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE'\" + \" WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING'\" + \" ELSE 'NONE' END ELSE 'NONE' END,\" + \" pay_state = CASE\" + \" WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'UNPAID'\" + \" WHEN s.status = 'CANCELLED' AND s.refunded_minor = 0 THEN 'CANCELLED'\" + \" WHEN s.status = 'REFUNDED' THEN 'REFUNDED'\" + DINE_BATCH + \" WHEN s.refunded_minor = 0 THEN 'PAID'\" + \" WHEN s.refunded_minor < s.pay_amount THEN 'PARTIAL_REFUNDED' ELSE 'REFUNDED' END,\" + \" progress = CASE\" + \" WHEN s.order_channel = 'STORE' THEN 'NONE'\" + \" WHEN s.status = 'CANCELLED' OR (s.status = 'REFUNDED' AND s.completed_at IS NULL) THEN 'CANCELLED'\" + \" WHEN s.status IN ('COMPLETED','REFUNDED') THEN 'DONE'\" + \" WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN 'NEW'\" + \" WHEN s.status = 'FULFILLING' AND s.fulfillment IN ('EXPRESS','MERCHANT_DELIVERY','CHANNEL_DELIVERY') THEN 'DELIVERING'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment IN ('STORE_PICKUP','NEIGHBOR_PICKUP') THEN 'READY_PICKUP'\" + \" WHEN s.ready_at IS NOT NULL AND s.fulfillment = 'CHANNEL_DELIVERY' THEN 'READY_COURIER'\" + \" WHEN s.ready_at IS NOT NULL THEN 'READY_SHIP' ELSE 'PREPARING' END\"",
       "zh": "编译期常量（注解里要用），所以整段写死。",
+      "module": "shop-core"
+    },
+    {
+      "host": "OfflineReceiptCodes",
+      "name": "METHODS",
+      "type": "String",
+      "value": "\"CASH|BANK_TRANSFER|EXTERNAL_POS|OTHER\"",
+      "zh": "对外的收款方式，入参校验用：现金、银行转账、店里自己的刷卡机、其他",
       "module": "shop-core"
     },
     {
@@ -60470,6 +60639,22 @@
       "module": "shop-core"
     },
     {
+      "host": "CancelReasons",
+      "name": "MAX",
+      "type": "int",
+      "value": "64",
+      "zh": "原样写进流水的入口：等于列宽",
+      "module": "shop-core"
+    },
+    {
+      "host": "CancelReasons",
+      "name": "MAX_WITH_PREFIX",
+      "type": "int",
+      "value": "50",
+      "zh": "会在前面加「平台代客取消：」「商家取消：」的入口：给前缀留出位置",
+      "module": "shop-core"
+    },
+    {
       "host": "InvoiceReadinessPolicy",
       "name": "FIELD_NAME",
       "type": "String",
@@ -60482,6 +60667,38 @@
       "name": "FIELD_TAX_TYPE",
       "type": "String",
       "value": "\"taxType\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "ACTIVITY",
+      "type": "String",
+      "value": "\"'\" + Kind.ACTIVITY + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "COUPON",
+      "type": "String",
+      "value": "\"'\" + Kind.COUPON + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "APPLIED",
+      "type": "String",
+      "value": "\"'\" + Status.APPLIED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "COMMITTED",
+      "type": "String",
+      "value": "\"'\" + Status.COMMITTED + \"'\"",
       "zh": "",
       "module": "shop-core"
     },
@@ -60603,6 +60820,14 @@
       "type": "String",
       "value": "LegacyOrderStatusView.REFUNDED",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "PosHoldRefusal",
+      "name": "REASON",
+      "type": "String",
+      "value": "\"reason\"",
+      "zh": "响应 data 里的键",
       "module": "shop-core"
     },
     {

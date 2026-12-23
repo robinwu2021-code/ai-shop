@@ -849,6 +849,8 @@ POST	/mp/x/food/batch/settlements	/mp/x/food/batches/{batchNo}/settlements
 GET	/mp/x/food/quote	/mp/x/food/quotes/{quoteNo}
 POST	/mp/x/food/quote/confirm	/mp/x/food/quotes/{quoteNo}:confirm
 GET	/mp/x/food/return	/mp/x/food/returns/{returnNo}
+# 会员售后的撤销。/mp/x/food/return/cancel 是扫码退菜的正式接口（MpBusinessReturnController），不能占用；现有端点不收请求体，returnNo 走查询串
+POST	/mp/x/food/after-sale/cancel	/mp/x/food/returns/{returnNo}:cancel
 GET	/mp/x/food/settlement	/mp/x/food/settlements/{settlementNo}
 POST	/mp/x/food/settlement/cancel	/mp/x/food/settlements/{settlementNo}:cancel
 POST	/mp/x/food/settlement/finalize	/mp/x/food/settlements/{settlementNo}:finalize

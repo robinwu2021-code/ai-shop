@@ -2,6 +2,7 @@ package ai.neargo.shop.gateway.biz;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -353,6 +354,37 @@ class NoIdPathAliasFilterTest {
         form.setContentType("multipart/form-data; boundary=x");
         form.setParameter("deviceNo", "D1");
         assertEquals("/biz/devices/D1", run(form).request().getRequestURI());
+    }
+
+    /**
+     * 餐饮有两种顾客退菜单：扫码退菜（MpBusinessReturnController）与会员售后（MpDiningReturnController）。
+     * 扫码退菜的查看、撤销原样放行；会员售后的撤销走 after-sale，改写后不带请求体也不带参数（旧接口带了就拒绝）。
+     */
+    @Test
+    void the_two_dining_return_cancels_do_not_share_an_address() throws Exception {
+        var shipped = new NoIdPathAliasConfiguration().noIdPathAliasFilter(JSON);
+        for (String action : List.of("get", "cancel")) {
+            var scan = json("POST", "/mp/x/food/return/" + action, "{\"sessionNo\":\"SES1\",\"returnNo\":\"R1\"}");
+            var chain = new MockFilterChain();
+            shipped.doFilter(scan, new MockHttpServletResponse(), chain);
+            assertSame(scan, chain.getRequest());
+        }
+
+        var cancel = new MockHttpServletRequest("POST", "/mp/x/food/after-sale/cancel");
+        cancel.setQueryString("returnNo=R1");
+        cancel.setParameter("returnNo", "R1");
+        var chain = new MockFilterChain();
+        shipped.doFilter(cancel, new MockHttpServletResponse(), chain);
+        var out = (HttpServletRequest) chain.getRequest();
+        assertEquals("/mp/x/food/returns/R1:cancel", out.getRequestURI());
+        assertTrue(out.getParameterMap().isEmpty());
+        assertEquals(0, out.getInputStream().readAllBytes().length);
+
+        // 原来的地址不在表里，照旧直达
+        var direct = new MockHttpServletRequest("POST", "/mp/x/food/returns/R1:cancel");
+        var straight = new MockFilterChain();
+        shipped.doFilter(direct, new MockHttpServletResponse(), straight);
+        assertSame(direct, straight.getRequest());
     }
 
     @Test

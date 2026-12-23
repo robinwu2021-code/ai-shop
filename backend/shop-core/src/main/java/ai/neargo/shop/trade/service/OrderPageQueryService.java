@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.dto.PaymentExceptionVO;
 import ai.neargo.shop.trade.dto.ServiceDeliveryVO;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -84,9 +85,13 @@ public interface OrderPageQueryService {
     record OpsEvent(String event, String fromStatus, String status, String label, String operatorType, String operatorNo,
                     Long at) { }
 
-    /** @param deliveries 每行服务做了几份，没有登记过的给空数组 */
+    /**
+     * @param deliveries        每行服务做了几份，没有登记过的给空数组
+     * @param paymentExceptions 多收的付款，只供显示，不算进订单金额与收款；没有的给空数组
+     */
     record OpsDetail(OpsRow order, List<OpsItem> items, List<OpsAttempt> attempts, List<OpsPayment> payments,
-                     List<OpsRefund> refunds, List<OpsEvent> timeline, List<ServiceDeliveryVO> deliveries) { }
+                     List<OpsRefund> refunds, List<OpsEvent> timeline, List<ServiceDeliveryVO> deliveries,
+                     List<PaymentExceptionVO> paymentExceptions) { }
 
     /** 不在数据域里的单与不存在的单一样，抛 NOT_FOUND */
     OpsDetail opsDetail(String storeOrderNo);

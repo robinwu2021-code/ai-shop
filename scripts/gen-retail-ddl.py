@@ -134,6 +134,8 @@ ADD_COLUMNS = {
         "`ready_at` datetime(3) DEFAULT NULL COMMENT '已备好时间（线上订单）；算 progress 的 READY_* 用'",
         # 订单改造 K3（2026-12-15）：单店不再建合并支付单，零售建单去重的操作号搬到门店订单
         "`operation_no` varchar(64) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '建单操作号：零售为建单幂等键的摘要，同一操作只建一张单（订单改造 K3，从 ord_pay_group 搬来）'",
+        # 店内备注（TDD-线上单当面收款与备注取消 §2.3，n_trade V18）；接在 remark 之后
+        "`store_remark` varchar(255) DEFAULT NULL COMMENT '店内备注，商家填写，顾客看不到'",
     ],
     # 连锁第三期 D5、D6：门店商品记来自哪件总部商品、哪次下发；总部商品上记门店能否改价（连锁-交接 §3.2）
     'prd_goods': [

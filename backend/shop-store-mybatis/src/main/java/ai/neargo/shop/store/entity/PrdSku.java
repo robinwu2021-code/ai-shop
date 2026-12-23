@@ -78,7 +78,8 @@ public class PrdSku extends BaseEntity {
     /** 预售额度；0 表示不做预售 */
     private Integer presaleQuota;
 
-    /** 预售期内已售量（锁定即计入，释放即回退） */
+    /** 预售期内已售量（锁定即计入，释放即回退）（只由库存端口写，整行更新不回写） */
+    @TableField(updateStrategy = FieldStrategy.NEVER)
     private Integer soldCount;
 
     /** 预售截单时间；空表示只靠额度封顶 */

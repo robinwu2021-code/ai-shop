@@ -142,6 +142,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.annotation.MapperScan;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1498,6 +1499,16 @@ class StoreOrderMysqlTest {
         assertEquals(1, count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE allocation_kind='ACTIVITY' "
                 + "AND application_ref='USE-Q1' AND rule_version='AV-Q1' AND amount_minor=300"));
         assertEquals("CONSUMED|" + order.storeOrderNo(), quoteState(quote.quoteNo()));
+        // 一张单一套报价：订单指向收银员确认的那张，行写在它下面，会员号也记上了（付清、活动效果要读）
+        assertEquals(1, count("SELECT COUNT(*) FROM ord_price_quote WHERE retained_ref='" + order.storeOrderNo() + "'"));
+        assertEquals(quote.quoteNo(), jdbc.queryForObject("SELECT quote_no FROM ord_store_order WHERE store_order_no=?",
+                String.class, order.storeOrderNo()));
+        assertEquals(2, count("SELECT COUNT(*) FROM ord_price_quote_line WHERE quote_no='" + quote.quoteNo() + "'"));
+        assertEquals(new PosActivitySaleMapper.Facts(1, "M1"),
+                saleFacts.canonicalFacts("MAIN", order.storeOrderNo(), order.storeOrderNo()));
+        assertEquals(1, saleFacts.recordCanonicalMembership("MAIN", order.storeOrderNo(), order.storeOrderNo(), true));
+        assertEquals("1", jdbc.queryForObject("SELECT JSON_VALUE(facts_snapshot,'$.memberAtPayment') FROM ord_price_quote "
+                + "WHERE quote_no=?", String.class, quote.quoteNo()));
         assertEquals(order.storeOrderNo(), counter.get(CLERK, quote.quoteNo()).storeOrderNo());
         // 重送同一张报价：回原单，不再建
         assertEquals(order.storeOrderNo(), quotedOrder(quote, "K-QUOTED").storeOrderNo());
@@ -1537,8 +1548,9 @@ class StoreOrderMysqlTest {
         var first = quotedOrder(one, "K-CP-1");
         assertEquals(2300, first.totalMinor());
         assertEquals(first.storeOrderNo(), coupons.usedBy.get("CP-1"));
-        assertEquals(200L, jdbc.queryForObject("SELECT coupon_discount_minor FROM ord_price_quote "
-                + "WHERE source_type='SUB_ORDER' AND source_no=?", Long.class, first.storeOrderNo()));
+        assertEquals(one.quoteNo() + "|200", jdbc.queryForObject("SELECT CONCAT_WS('|',q.quote_no,q.coupon_discount_minor) "
+                + "FROM ord_price_quote q JOIN ord_store_order s ON s.quote_no=q.quote_no WHERE s.store_order_no=?",
+                String.class, first.storeOrderNo()));
 
         // 第二张单建单时券已被占：整单回滚，报价仍可用（换掉券重新试算即可）
         stock.locked.clear();
@@ -2572,6 +2584,7 @@ class StoreOrderMysqlTest {
                 group, paid ? "PAID" : "WAIT_PAY", paid ? "MANUAL_DECLARATION" : null);
         jdbc.update("UPDATE ord_store_order SET pay_group_no=?,user_no='U-OLD',customer_kind='USER',"
                 + "admission_kind='MANUAL_OFFLINE',caller='BEAUTY',pay_stage='NONE' WHERE store_order_no=?", group, no);
+        if (!paid) stock.locked.add(group); // 旧单建单时按合并支付单号锁过库存，还没结
         if (paid) {
             jdbc.update("UPDATE ord_store_order SET status='FULFILLING' WHERE store_order_no=?", no);
             var needs = List.of(new StockDispositionPort.Need("SKU-OLD", "S1", no, 2));
@@ -4448,6 +4461,13 @@ class StoreOrderMysqlTest {
             try (var hold = StoreOrderMysqlTest.class.getResourceAsStream("/db/n_trade/V7__pos_hold.sql")) {
                 jdbc.execute(new String(hold.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             }
+            // 店内备注列：模板库还没有时按模块迁移补上
+            if (jdbc.queryForList("SHOW COLUMNS FROM ord_store_order LIKE 'store_remark'").isEmpty()) {
+                try (var remark = StoreOrderMysqlTest.class.getResourceAsStream(
+                        "/db/n_trade/V18__store_order_store_remark.sql")) {
+                    jdbc.execute(new String(remark.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
             // 待交付单元（TDD-付清后按商品种类交接 步骤 2）：同上，按设计 DDL 原样建
             var unitDdl = Pattern.compile("CREATE TABLE `ord_fulfillment_unit` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
                     .matcher(design);
@@ -5024,16 +5044,30 @@ class StoreOrderMysqlTest {
             return tools.jackson.databind.json.JsonMapper.builder().build();
         }
 
+        /** 停售与限量有自己的连库测试（SaleRestrictionMysqlTest），这里一律当没设 */
+        @Bean
+        ai.neargo.shop.spi.product.SaleRestrictionPort saleRestrictions() {
+            return mock(ai.neargo.shop.spi.product.SaleRestrictionPort.class);
+        }
         @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
+
+        @Bean
+        ai.neargo.shop.common.CashSteps cashSteps() {
+            var markets = mock(MarketPort.class);
+            when(markets.all()).thenReturn(List.of(
+                    new MarketPort.MarketBrief("TW", "台灣", "TWD", 2, "Asia/Taipei", 1, true)));
+            return new ai.neargo.shop.common.CashSteps(markets);
+        }
 
         @Bean
         ai.neargo.shop.trade.service.CounterQuoteService counterQuotes(
                 ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper quotes, GoodsQueryPort goods,
                 PosActivityPort activities, PosSaleMemberPort members, FakeCoupons coupons, StoreOrderService orders,
-                PosHoldService holds, tools.jackson.databind.ObjectMapper json, PlatformTransactionManager tx) {
+                PosHoldService holds, tools.jackson.databind.ObjectMapper json, ai.neargo.shop.common.CashSteps cashSteps,
+                PlatformTransactionManager tx) {
             return new ai.neargo.shop.trade.service.impl.CounterQuoteServiceImpl(quotes, goods, activities, members,
-                    coupons, orders, holds, json, tx, 300);
+                    coupons, orders, holds, json, cashSteps, tx, 300);
         }
 
         @Bean
@@ -5132,7 +5166,7 @@ class StoreOrderMysqlTest {
                 ai.neargo.shop.trade.mapper.OpsStoreOrderMapper details,
                 ai.neargo.shop.trade.support.StoreCalendars calendars, OrderLineDelivery lineDelivery) {
             return new ai.neargo.shop.trade.service.impl.OrderPageQueryServiceImpl(subs, items, attempts, refundPlans,
-                    details, calendars, lineDelivery);
+                    details, calendars, lineDelivery, org.mockito.Mockito.mock(PaymentExceptionNotices.class));
         }
 
         @Bean

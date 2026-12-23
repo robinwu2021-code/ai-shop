@@ -75,6 +75,9 @@ window with write xor year_month zerofill'''.split())
 # ALWAYS —— 契约允许「清空」，updateById 默认跳过 null 会让删掉的值自己回来。
 FIELD_STRATEGY = {
     ('prd_goods', 'duration_min'): ('NEVER', '只由服务定义发布镜像写入，整行更新不回写'),
+    # 门店库存的数量只由 StockPort 的实现写（TDD-商品域对数量只读）
+    **{key: ('NEVER', '只由库存端口写，整行更新不回写')
+       for key in (('prd_sku', 'sold_count'), ('prd_store_sku', 'sellable_qty'), ('prd_store_sku', 'locked_qty'))},
     **{('prd_sku', c): ('ALWAYS', '允许清空：置 null 也要写进库')
        for c in ('barcode', 'merchant_sku_code', 'sale_unit', 'origin_price', 'cost_price', 'nominal_gram')},
 }

@@ -16,6 +16,7 @@ import ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
+import ai.neargo.shop.trade.service.PaymentExceptionNotices;
 import ai.neargo.shop.trade.support.StoreCalendars;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.nio.charset.StandardCharsets;
@@ -64,10 +65,11 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
     private final OpsStoreOrderMapper details;
     private final StoreCalendars calendars;
     private final OrderLineDelivery lineDelivery;
+    private final PaymentExceptionNotices paymentExceptions;
 
     public OrderPageQueryServiceImpl(SubOrderMapper subOrders, OrderItemMapper items, TerminalPaymentMapper attempts,
             StoreOrderRefundMapper refunds, OpsStoreOrderMapper details, StoreCalendars calendars,
-            OrderLineDelivery lineDelivery) {
+            OrderLineDelivery lineDelivery, PaymentExceptionNotices paymentExceptions) {
         this.subOrders = subOrders;
         this.items = items;
         this.attempts = attempts;
@@ -75,6 +77,7 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         this.details = details;
         this.calendars = calendars;
         this.lineDelivery = lineDelivery;
+        this.paymentExceptions = paymentExceptions;
     }
 
     @Override
@@ -148,6 +151,7 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         OrdSubOrder order = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
                 .eq("store_order_no", no).eq("order_channel", "STORE").eq("deleted", 0));
         if (order == null) throw BizException.of(ErrorCode.NOT_FOUND);
+        var exceptions = paymentExceptions.ofScope(order);
         return unscoped(() -> new OpsDetail(opsRows(List.of(order)).getFirst(),
                 details.items(no).stream().map(m -> new OpsItem(str(m, "line_no"), str(m, "title"), str(m, "sku_no"),
                         nz(lng(m, "qty")), nz(lng(m, "price")), nz(lng(m, "amount")), nz(lng(m, "refunded_qty")),
@@ -168,7 +172,7 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
                         at(m, "created_at"), at(m, "settled_at"))).toList(),
                 details.timeline(no).stream().map(m -> new OpsEvent(str(m, "event"), str(m, "from_status"), str(m, "status"),
                         str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"))).toList(),
-                lineDelivery.progressOf(order)));
+                lineDelivery.progressOf(order), exceptions));
     }
 
     private List<OpsRow> opsRows(List<OrdSubOrder> subs) {
