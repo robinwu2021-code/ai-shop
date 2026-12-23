@@ -1,6 +1,7 @@
-package ai.neargo.shop.paybridge;
+package ai.neargo.shop.paybridge.port;
 
 import ai.neargo.shop.pay.client.PayBizInternalApi;
+import ai.neargo.shop.paybridge.StoreOrderCollectionLookup;
 import ai.neargo.shop.payclient.impl.RemoteBizPaymentAppService;
 import ai.neargo.shop.spi.pay.OpenCollectionPort;
 import java.util.Set;

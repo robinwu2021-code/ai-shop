@@ -1,4 +1,4 @@
-package ai.neargo.shop.trade.payment;
+package ai.neargo.shop.trade.payment.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,13 +18,13 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 /** 订单改造 C7：线上收款统一入口的业务类型、建单与关单回退 */
-class OnlinePaymentServiceTest {
+class OnlinePaymentServiceImplTest {
 
     private final PaymentPort port = mock(PaymentPort.class);
     private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
 
-    private OnlinePaymentService service(boolean unified) {
-        return new OnlinePaymentService(
+    private OnlinePaymentServiceImpl service(boolean unified) {
+        return new OnlinePaymentServiceImpl(
                 new StaticListableBeanFactory(Map.of("p", port)).getBeanProvider(PaymentPort.class),
                 new StaticListableBeanFactory(Map.of("m", merchants)).getBeanProvider(MerchantQueryPort.class), unified);
     }

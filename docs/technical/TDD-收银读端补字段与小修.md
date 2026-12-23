@@ -120,9 +120,12 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | `POST /ops/orders/{orderNo}/proxy-cancel` 平台代客 | `平台代客取消：` + 原因 | 不限 | 50 |
 | `POST /biz/order/cancel` 商家取消线上单 | `商家取消：` + 原因 | 50 | 不变 |
 | `POST /mp/order/{orderNo}/cancel` 顾客 | 固定文字，原因不进流水，只进 `cancel_reason` | 不限 | 64 |
+| `POST /ops/orders/{orderNo}/intervene` 人工干预 | `人工干预（` + 原状态 + ` → ` + 新状态 + `）：` + 备注 | 不限 | 35 |
 | 行业内部接口 | 原因原样 | 先付单 64；其余不限，但调用方传的都是固定文字 | 不变 |
 
 两个数放在 `CancelReasons`：`MAX = 64` 等于列宽，`MAX_WITH_PREFIX = 50` 给前缀留位置。校验用 `@Size`，超长回 10400。顾客那个入口原因最宽能放 255，跟柜台取同一个数，少一种规则；现有的端都不传原因。
+
+人工干预的 35（2026-12-23 补）：固定文字 10 字，状态机只许改到履约中或已完成，最长的一对状态词 `FULFILLING`、`COMPLETED` 共 19 字，64 减去 29。文字与上限放在同一个类 `InterventionLabel`，改了文字就得重算上限。运营端两个输入框同步加了上限：代客取消 50 字，人工干预 35 字。
 
 不加宽列：列在主库，流水只增不改；64 字作为时间线上的一句话够用。
 
@@ -147,7 +150,9 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 新增 | `shop-core/…/trade/service/PosHoldRefusal.java` | 拒绝原因 |
 | 修改 | `shop-core/…/trade/service/PosHoldService.java`、`service/impl/PosHoldServiceImpl.java`、`mapper/PosHoldMapper.java` | §2.5 |
 | 新增 | `shop-core/…/trade/policy/CancelReasons.java` | §2.6 的两个上限 |
+| 新增 | `shop-core/…/trade/policy/InterventionLabel.java` | §2.6 人工干预的文字与上限 |
 | 修改 | `BizStoreOrderController`、`BizOrderController`、`OpsOrderController`、`MpTradeController` | 入参上限 |
+| 修改 | `ops-web/app/orders/proxy-cancel-drawer.tsx`、`intervene-dialog.tsx` | 输入框上限 |
 | 修改 | `PlatformProductServiceImpl`、`SpecLibraryServiceImpl` | §2.7 |
 
 ## §3 没做的，各自先要定什么
@@ -167,14 +172,9 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC5 | `PosHoldOrderTest#theClaimSaysWhyItWasRefused`、`#puttingBackAHoldThatIsNoLongerMineSaysWhy`，试算、建单、旧现金入口的断言在原有各条里 | ✅ |
 | AC6 | `PosHoldOrderTest#ticketsCarryWhenTheHoldAndTheClaimEnd` | ✅ |
 | AC6 的 SQL | `PosHoldSchemaMysqlTest`（要真 MySQL；H2 没有 `DATE_ADD`，跑不了挂单的 SQL） | 只编译，没跑 |
-| AC7 | `CancelReasonLimitTest` 三条 | ✅ |
+| AC7 | `CancelReasonLimitTest` 四条 | ✅ |
 | AC8 | `StaleUpdateConflictTest#presale_settings_saved_over_a_concurrent_sale_are_a_conflict`、`#merging_spec_values_over_a_concurrent_change_is_a_conflict`，修之前这两条是红的 | ✅ |
 
 ## §6 对账二 · 设计 → 实现
 
 改到的文件与 §2 模块设计一致。另外：`SkuIdentityServiceImpl` 的条码转换并到 `SkuBarcodeBook#view`，两个接口的条码才是同一个写法；`counter-quote.openapi.json` 补了 `data.reason` 的说明；`docs/technical/reference/` 下三份对照表随新常量重出。
-
-留意：
-
-- **运营人工干预的备注仍不限长**：`POST /ops/orders/{orderNo}/intervene` 的 `remark` 带前缀写进同一列，超宽时一样会写库失败。不是取消原因，本篇没动。
-- **运营端输入框没有字数限制**：代客取消写超过 50 字，现在回 10400（以前是写库失败）。

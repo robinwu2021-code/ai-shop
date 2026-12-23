@@ -19,8 +19,9 @@
 - AC7：Given 这笔付款还含别的门店的订单 When 商家取消 Then 拒绝，回 20040，什么都不改。
 - AC8：Given 顾客其实已经付成功、订单还没更新，或行业先付单正在当面收款 When 商家取消 Then 回 20034。
 - AC9：Given 别家店的单、柜台单、已付款的单 When 商家取消 Then 依次回 10404、20004、20004。
+- AC10：Given 一笔付款下有几张子单 When 商家看其中一张的完整详情 Then 带出这笔付款共几张子单、整笔应付多少；没有合并支付单的柜台单不带。
 
-不做：Pocket 第 6、7 条（只写做法，§2.6）；柜台单的收款、取消与退款；Pocket 的改动。
+不做：Pocket 第 7 条（只写做法，§2.6）；柜台单的收款、取消与退款；Pocket 的改动。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -31,6 +32,7 @@
 | AC3 | 一笔钱记一次 | 合并支付单行锁 + 状态条件更新 + 唯一键 `(entity_no, source, request_key)` |
 | AC4 | 旧入口不变 | 同一个方法，`method` 传空 |
 | AC5 | 店内备注 | `POST /biz/order/remark/update`；`ord_store_order.store_remark`（n_trade V18） |
+| AC10 | 这笔付款的张数与总额 | `MerchantOrderServiceImpl#full`，`MerchantOrderFullVO.PayGroup` |
 | AC6–AC9 | 商家取消 | `POST /biz/order/cancel`；`MerchantOrderServiceImpl#cancel` → `OrderServiceImpl#cancelByMerchant` → 已有的 `cancelPayment` |
 
 **孤立项**：没有。
@@ -72,7 +74,7 @@
 | `POST /biz/order/offline-pay/confirm` | `subOrderNo`、`method`（必填） | 订单（同旧端点） | `biz:receive` |
 | `POST /biz/order/remark/update` | `subOrderNo`、`remark`（≤255，空表示清掉） | `subOrderNo`、`remark` | `biz:order:create` |
 | `POST /biz/order/cancel` | `subOrderNo`、`reason`（必填，≤50） | 订单 | `biz:order:create` |
-| `GET /biz/order/full` | 不变 | `payments[].paymentMethod` 有值；新增 `storeRemark` | 不变 |
+| `GET /biz/order/full` | 不变 | `payments[].paymentMethod` 有值；新增 `storeRemark`、`payGroup`（§2.8） | 不变 |
 
 `method` 用线下记账已有的四个词：`CASH` 现金、`BANK_TRANSFER` 银行转账、`EXTERNAL_POS` 店里自己的刷卡机、`OTHER` 其他。库里存什么由 `OfflineReceiptCodes` 换，读出来再换回。
 
@@ -169,9 +171,7 @@
 | K3 | 取消原因必填 | 顾客会看到自己的单被店家取消，要有个说法 |
 | K4 | 问不到支付侧时照样取消 | 与顾客取消一致；晚到的钱会自动退 |
 
-### 2.6 这次不做的两条
-
-**第 6 条：订单带出「这笔付款共几张子单、总额多少」。** 做法：在商家完整详情加 `payGroup {orderCount, payAmount}`，不加进 `OrderVO`（顾客端共用）。列表若也要，按页内的合并支付单号一次查出，现成的 `OfflinePaymentMapper#groupOrders` 能数张数。要先定：列表要不要；其他门店的金额能不能让这家店看到，还是只给张数。
+### 2.6 这次不做的
 
 **第 7 条：已收部分款时给单独的错误码。** 现在「正在收款」与「已收了一部分」都回 20034。做法：`PaymentImpactPolicy#counterCollecting` 分成两问，已收部分款回一个新码。要先定：店员看到「已收部分款」后能做什么。现在行业先付单的部分款没有统一的退回入口，只换文案不给出口没有用。
 
@@ -184,6 +184,19 @@
 | 3 | 店内备注 | V18、`OrdSubOrder`、`OrdStoreOrder`、`MerchantOrderFullVO` | `OnlineOrderDeskTest` |
 | 4 | 商家取消 | `PaymentMachine`、`PaymentImpactPolicy`、`OrderService(Impl)`、`DeferredCoreActions` | `MachineTablesTest`、`PaymentImpactPolicyCancelTest`、`OnlineOrderDeskTest` |
 | 5 | 登记 | `ErrorCode`、三份词条、`BizEndpointPermTest`、OpenAPI、设计 DDL、测试建表脚本 | 约束测试与四个检查脚本 |
+
+### 2.8 详情带出整笔付款（2026-12-23 补）
+
+顾客一次付了几张单时，`payments` 里只有这张子单的金额，跟顾客手机上看到的付款对不上。完整详情加 `payGroup`，只加字段，原有字段不变：
+
+| 字段 | 含义 |
+|---|---|
+| `payGroup.orderCount` | 这笔付款共几张子单，含当前这张 |
+| `payGroup.amountMinor` | 整笔应付 `ord_pay_group.pay_amount`；退款后不减 |
+
+- 没有合并支付单的柜台单，`payGroup` 为空。
+- 只加在商家完整详情，不加进 `OrderVO`（顾客端共用），列表也不带。
+- **要用户确认**：线上付款可以跨门店，甚至跨商家。这时张数与总额都含别家的，两张单时一减就知道另一家的金额。不想给看的话，改成跨商家时只给张数。
 
 ## §3 存量与上线
 
@@ -204,6 +217,7 @@
 | AC7 | 20040 | `OnlineOrderDeskTest` |
 | AC8 | 支付侧已付成功 | `OnlineOrderDeskTest`；当面收款中那半由 `PaymentImpactPolicy` 判，`PaymentImpactPolicyCancelTest` |
 | AC9 | 10404、20004 | `OnlineOrderDeskTest`、`PaymentImpactPolicyCancelTest` |
+| AC10 | `full` 的 `payGroup` | `OnlineOrderDeskTest`（两张子单、没有合并支付单） |
 
 ## §6 与设计的偏差
 

@@ -244,6 +244,26 @@
                       "nullable": true,
                       "description": "店内备注（新增）"
                     },
+                    "payGroup": {
+                      "type": "object",
+                      "nullable": true,
+                      "description": "这笔付款整体，可能含别的门店的订单（新增）；没有合并支付单的柜台单为空",
+                      "required": [
+                        "orderCount",
+                        "amountMinor"
+                      ],
+                      "properties": {
+                        "orderCount": {
+                          "type": "integer",
+                          "description": "这笔付款共几张子单，含当前这张"
+                        },
+                        "amountMinor": {
+                          "type": "integer",
+                          "format": "int64",
+                          "description": "整笔应付，最小货币单位；payments 里的金额是这张子单的"
+                        }
+                      }
+                    },
                     "payments": {
                       "type": "array",
                       "items": {

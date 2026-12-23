@@ -1,4 +1,4 @@
-package ai.neargo.shop.product.service.impl;
+package ai.neargo.shop.product.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizDetailedException;

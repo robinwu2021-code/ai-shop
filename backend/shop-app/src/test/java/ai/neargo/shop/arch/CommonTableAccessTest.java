@@ -126,6 +126,8 @@ class CommonTableAccessTest {
     private static final Set<String> COLUMN_NAMED = Set.of("pay_channel");
     private static final Pattern TABLE_REF = Pattern.compile(
             "(?i)\\b(?:from|join|into|update|table)\\s+`?([a-z]+_[a-z_]+)\\b");
+    /** 加锁读的结尾，后面不会再有表名；相邻字面量拼起来看时，会把下一个列名误认成被更新的表 */
+    private static final Pattern FOR_UPDATE = Pattern.compile("(?i)\\bfor\\s+update\\b");
     private static final Pattern LITERAL = Pattern.compile("(?s)\"\"\"(.*?)\"\"\"|\"((?:[^\"\\\\\\n]|\\\\.)*)\"");
     private static final Pattern TABLE_NAME = Pattern.compile("@TableName\\(\\s*(?:value\\s*=\\s*)?\"(\\w+)\"[^)]*\\)");
     private static final Pattern PACKAGE = Pattern.compile("(?m)^package\\s+([\\w.]+);");
@@ -197,7 +199,7 @@ class CommonTableAccessTest {
                 }
                 sql.append(text).append(' ');
             }
-            Matcher ref = TABLE_REF.matcher(sql);
+            Matcher ref = TABLE_REF.matcher(FOR_UPDATE.matcher(sql).replaceAll(" "));
             while (ref.find()) {
                 String group = tableGroup.get(ref.group(1));
                 if (group != null) {
