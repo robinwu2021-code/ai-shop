@@ -45,7 +45,7 @@ public final class TradeExceptionServiceImpl implements TradeExceptionService {
     public List<TradeExceptionVO> list(String entity, String store, String actor) {
         access.authorize(entity, store, actor, false, false);
         var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        var unused = db.read(() -> submissions.selectPaidUnused(entity, store, LIMIT));
+        var unused = db.read(() -> submissions.selectPaidUnused(entity, store, null, LIMIT));
         var unsettled = db.read(() -> submissions.selectRefundUnsettled(entity, store, null, now, LIMIT));
         var unusedNos = unused.stream().map(BtyServiceSubmission::getSubmissionNo).collect(Collectors.toSet());
         return Stream.concat(unused.stream(), unsettled.stream())
@@ -54,13 +54,27 @@ public final class TradeExceptionServiceImpl implements TradeExceptionService {
                 .filter(Objects::nonNull).toList();
     }
 
+    /** 一条要通知店长的异常。 */
+    record Unhandled(BtyServiceSubmission row, boolean unused) { }
+
+    /** 各店现在还没处理的，与 {@link #list} 同一口径；{@code observedBefore}（UTC）之后才核对过的先不算，可能正在收尾。 */
+    List<Unhandled> unhandled(LocalDateTime observedBefore) {
+        var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        var unused = db.read(() -> submissions.selectPaidUnused(null, null, observedBefore, LIMIT));
+        var unsettled = db.read(() -> submissions.selectRefundUnsettled(null, null, observedBefore, now, LIMIT));
+        return Stream.concat(unused.stream().filter(row -> !handled(order(row))).map(row -> new Unhandled(row, true)),
+                unsettled.stream().map(row -> new Unhandled(row, false))).toList();
+    }
+
     /** 零售那边已不是已付、或已退过一部分的不列：门店处理过了。 */
+    private static boolean handled(IndustryStoreOrderPort.View order) {
+        return order != null
+                && (!IndustryStoreOrderPort.View.PAID.equals(order.status()) || order.refundedMinor() > 0);
+    }
+
     private TradeExceptionVO unused(BtyServiceSubmission row) {
         var order = order(row);
-        if (order != null && (!IndustryStoreOrderPort.View.PAID.equals(order.status()) || order.refundedMinor() > 0)) {
-            return null;
-        }
-        return view(TradeExceptionVO.PAID_UNUSED, row, order, null);
+        return handled(order) ? null : view(TradeExceptionVO.PAID_UNUSED, row, order, null);
     }
 
     private TradeExceptionVO unsettled(BtyServiceSubmission row, LocalDateTime now) {

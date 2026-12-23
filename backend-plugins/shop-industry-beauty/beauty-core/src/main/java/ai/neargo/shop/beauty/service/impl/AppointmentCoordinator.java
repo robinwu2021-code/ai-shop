@@ -30,12 +30,14 @@ public final class AppointmentCoordinator {
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final ReceptionAccess receptionAccess;
+    private final BeautyNotices notices;
 
     public AppointmentCoordinator(AppointmentPersistence db, AppointmentAccess access,
-            ReceptionAccess receptionAccess) {
+            ReceptionAccess receptionAccess, BeautyNotices notices) {
         this.db = db;
         this.access = access;
         this.receptionAccess = receptionAccess;
+        this.notices = notices;
     }
 
     /** 读一次变更的结果（重放、恢复入口）：核对调用者对这张预约的权限。变更已在受理时落定，这里不再推进。 */
@@ -75,6 +77,7 @@ public final class AppointmentCoordinator {
                 AppointmentPersistence.require(db.roots.updateById(root) == 1);
             }
         } else {
+            Long replacedRevision = root.getCurrentRevision();
             boolean release = "CANCEL".equals(action) || "NO_SHOW".equals(action);
             String holdNo = release ? root.getHoldNo() : outcome.hold().holdNo();
             AppointmentPersistence.require(db.arrangements.settle(root.getEntityNo(), root.getStoreNo(),
@@ -92,6 +95,7 @@ public final class AppointmentCoordinator {
                 arrange(root, revision, replaced);
             }
             AppointmentPersistence.require(db.roots.updateById(root) == 1);
+            notices.appointmentChanged(root, revision, replacedRevision);
         }
         var result = AppointmentChange.of(db.arrangements.selectByChangeForUpdate(root.getEntityNo(),
                 root.getStoreNo(), revision.getChangeNo()));

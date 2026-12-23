@@ -32,6 +32,14 @@ public interface MerchantStaffPort {
     List<String> staffUserNos(String entityNo, Set<String> roles);
 
     /**
+     * 点名的人员 → 投递用的主体号，口径同 {@link #staffUserNos}（店主是登录号，员工是账号号）。
+     * 行业按「人员」排班派工，不认识登录账号，这一步只在商家域换。
+     *
+     * @return 没关联账号、账号已停用、人员不属于该商家的，不在结果里
+     */
+    List<String> personnelUserNos(String entityNo, Set<String> personnelNos);
+
+    /**
      * 店主本人的手机号 —— **短信专用**（TDD-来单四渠道与商家通知设置 §2.3）。
      *
      * <p>为什么单开一个方法而不是让调用方拿 {@link #staffUserNos} 再去查号：

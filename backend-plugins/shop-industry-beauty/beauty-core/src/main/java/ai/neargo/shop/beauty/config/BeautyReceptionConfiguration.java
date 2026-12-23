@@ -13,6 +13,7 @@ import ai.neargo.shop.beauty.service.impl.AppointmentCoordinator;
 import ai.neargo.shop.beauty.service.impl.AppointmentMatching;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.AppointmentPreparation;
+import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
 import ai.neargo.shop.beauty.service.impl.ReceptionPreparation;
@@ -23,8 +24,11 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
 import ai.neargo.shop.beauty.service.impl.WorkOrderServiceImpl;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.event.EventPublisher;
 import ai.neargo.shop.spi.member.CustomerIdentityPort;
 import ai.neargo.shop.spi.member.GuestRegistrationPort;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 
 import org.springframework.beans.factory.ObjectProvider;
@@ -33,6 +37,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Profile;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.time.Clock;
 
@@ -101,10 +106,18 @@ public class BeautyReceptionConfiguration {
             WorkOrderPreparation preparation, ReceptionReassignment reassignment, AppointmentCoordinator appointments,
             BeautyMappers.ReceptionOperationMapper receptionRows, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.WorkOrderMapper contexts, BeautyMappers.ServiceTaskMapper tasks,
-            BeautyMappers.ServiceSubmissionMapper submissions,
+            BeautyMappers.ServiceSubmissionMapper submissions, BeautyNotices notices,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new WorkOrderCoordinator(db, access, receptionAccess, identities, ownership, operations, preparation,
-                reassignment, appointments, receptionRows, orders, contexts, tasks, submissions, clock);
+                reassignment, appointments, receptionRows, orders, contexts, tasks, submissions, notices, clock);
+    }
+
+    /** 美业所有通知的唯一出口（TDD-美业通知提醒与单据打印）；没有平台事件总线时不发。 */
+    @Bean
+    BeautyNotices beautyNotices(ObjectProvider<EventPublisher> events, ObjectProvider<GoodsCatalogQueryPort> goods,
+            AppointmentPersistence db,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry) {
+        return new BeautyNotices(events, goods, db, industry);
     }
 
     @Bean

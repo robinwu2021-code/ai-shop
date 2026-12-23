@@ -3,6 +3,7 @@ package ai.neargo.shop.beauty.service;
 import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
 import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
+import java.time.OffsetDateTime;
 import java.util.List;
 import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
@@ -16,9 +17,18 @@ import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
  * 返回动作后的工单详情；同一个 {@code Idempotency-Key} 同参重放回当前详情，异参或版本不对 409。
  */
 public interface ServiceTaskWorkflowService {
-    /** @param personnelNo 本人的人员编号，交给别人时作 {@code fromPersonnelNo}（技师角色读不到工单） */
+    /**
+     * @param personnelNo   本人的人员编号，交给别人时作 {@code fromPersonnelNo}（技师角色读不到工单）
+     * @param expectedEndAt 预计几点做完；只有服务中、暂停的有
+     * @param overrun       过了预计结束还没做完
+     * @param handover      别人转给我的；不是转来的为空
+     */
     record MyTask(String workOrderNo, String taskNo, String status, long taskRevision,
-            String activeStepNo, boolean canComplete, String personnelNo) {}
+            String activeStepNo, boolean canComplete, String personnelNo, OffsetDateTime expectedEndAt,
+            boolean overrun, TaskHandover handover) {}
+
+    /** @param fromName 谁转的；已不在本店任职时为空 */
+    record TaskHandover(String fromName, String reason, OffsetDateTime at) {}
 
     List<MyTask> myTasks(String entity, String store, String actor);
 

@@ -2942,8 +2942,8 @@
       "exampleRef": "APPT_CONFIRM"
     },
     {
-      "definitionKey": "SERVICE_START.STANDARD_58",
-      "scene": "SERVICE_START",
+      "definitionKey": "SERVICE_ORDER.STANDARD_58",
+      "scene": "SERVICE_ORDER",
       "variantCode": "STANDARD_58",
       "paperWidthMm": 58,
       "payloadSchemaVersion": 1,
@@ -2963,36 +2963,30 @@
           },
           {
             "type": "keyValue",
-            "label": "来源单号",
+            "label": "工單",
             "binding": "source.no"
           },
           {
             "type": "keyValue",
-            "label": "工单",
-            "binding": "fields.workOrderNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "任务",
-            "binding": "fields.serviceTaskNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "顾客",
+            "label": "顧客",
             "binding": "fields.customerDisplay",
             "format": "plain"
           },
           {
             "type": "keyValue",
-            "label": "执行人员",
+            "label": "服務人員",
             "binding": "fields.personnelDisplay",
             "format": "plain"
           },
           {
             "type": "keyValue",
-            "label": "必要注意事项",
+            "label": "預約時間",
+            "binding": "fields.appointmentAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "keyValue",
+            "label": "注意事項",
             "binding": "fields.safetyNotice",
             "format": "plain"
           },
@@ -3015,7 +3009,179 @@
           },
           {
             "type": "keyValue",
-            "label": "业务时间",
+            "label": "開單時間",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 58,
+          "lineItemLayout": "STACKED",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "COMPACT_V2"
+        }
+      },
+      "exampleRef": "SERVICE_ORDER"
+    },
+    {
+      "definitionKey": "SERVICE_ORDER.STANDARD_80",
+      "scene": "SERVICE_ORDER",
+      "variantCode": "STANDARD_80",
+      "paperWidthMm": 80,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "store.name",
+            "align": "center"
+          },
+          {
+            "type": "keyValue",
+            "label": "工單",
+            "binding": "source.no"
+          },
+          {
+            "type": "keyValue",
+            "label": "顧客",
+            "binding": "fields.customerDisplay",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "服務人員",
+            "binding": "fields.personnelDisplay",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "預約時間",
+            "binding": "fields.appointmentAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "keyValue",
+            "label": "注意事項",
+            "binding": "fields.safetyNotice",
+            "format": "plain"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "quantity",
+              "unit"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "keyValue",
+            "label": "開單時間",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
+          }
+        ],
+        "layout": {
+          "paperWidthMm": 80,
+          "lineItemLayout": "COLUMNS",
+          "wrap": "DEVICE_PROFILE",
+          "cutPolicy": "WHEN_SUPPORTED",
+          "style": "COMPACT_V2"
+        }
+      },
+      "exampleRef": "SERVICE_ORDER"
+    },
+    {
+      "definitionKey": "SERVICE_START.STANDARD_58",
+      "scene": "SERVICE_START",
+      "variantCode": "STANDARD_58",
+      "paperWidthMm": 58,
+      "payloadSchemaVersion": 1,
+      "format": "PRINT_DOC_V1",
+      "schemaVersion": 1,
+      "semanticLayoutVersion": 2,
+      "scope": "PLATFORM",
+      "content": {
+        "blocks": [
+          {
+            "type": "systemMarks"
+          },
+          {
+            "type": "text",
+            "binding": "store.name",
+            "align": "center"
+          },
+          {
+            "type": "keyValue",
+            "label": "工單",
+            "binding": "source.no"
+          },
+          {
+            "type": "keyValue",
+            "label": "任務",
+            "binding": "fields.serviceTaskNo",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "顧客",
+            "binding": "fields.customerDisplay",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "服務人員",
+            "binding": "fields.personnelDisplay",
+            "format": "plain"
+          },
+          {
+            "type": "keyValue",
+            "label": "預計開始",
+            "binding": "fields.plannedStartAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "keyValue",
+            "label": "注意事項",
+            "binding": "fields.safetyNotice",
+            "format": "plain"
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "lineItems",
+            "binding": "lines",
+            "fields": [
+              "lineRef",
+              "title",
+              "quantity",
+              "unit"
+            ],
+            "maxItems": 500
+          },
+          {
+            "type": "separator"
+          },
+          {
+            "type": "keyValue",
+            "label": "開單時間",
             "binding": "source.occurredAt",
             "format": "dateTimeAtStore"
           }
@@ -3052,36 +3218,36 @@
           },
           {
             "type": "keyValue",
-            "label": "来源单号",
+            "label": "工單",
             "binding": "source.no"
           },
           {
             "type": "keyValue",
-            "label": "工单",
-            "binding": "fields.workOrderNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "任务",
+            "label": "任務",
             "binding": "fields.serviceTaskNo",
             "format": "plain"
           },
           {
             "type": "keyValue",
-            "label": "顾客",
+            "label": "顧客",
             "binding": "fields.customerDisplay",
             "format": "plain"
           },
           {
             "type": "keyValue",
-            "label": "执行人员",
+            "label": "服務人員",
             "binding": "fields.personnelDisplay",
             "format": "plain"
           },
           {
             "type": "keyValue",
-            "label": "必要注意事项",
+            "label": "預計開始",
+            "binding": "fields.plannedStartAt",
+            "format": "dateTimeAtStore"
+          },
+          {
+            "type": "keyValue",
+            "label": "注意事項",
             "binding": "fields.safetyNotice",
             "format": "plain"
           },
@@ -3104,7 +3270,7 @@
           },
           {
             "type": "keyValue",
-            "label": "业务时间",
+            "label": "開單時間",
             "binding": "source.occurredAt",
             "format": "dateTimeAtStore"
           }
@@ -3141,30 +3307,18 @@
           },
           {
             "type": "keyValue",
-            "label": "来源单号",
+            "label": "工單",
             "binding": "source.no"
           },
           {
             "type": "keyValue",
-            "label": "工单",
-            "binding": "fields.workOrderNo",
+            "label": "顧客",
+            "binding": "fields.customerDisplay",
             "format": "plain"
           },
           {
             "type": "keyValue",
-            "label": "完成记录",
-            "binding": "fields.completionNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "完成时间",
-            "binding": "fields.completedAt",
-            "format": "dateTimeAtStore"
-          },
-          {
-            "type": "keyValue",
-            "label": "实际服务人员",
+            "label": "服務人員",
             "binding": "fields.personnelDisplay",
             "format": "plain"
           },
@@ -3187,7 +3341,7 @@
           },
           {
             "type": "keyValue",
-            "label": "业务时间",
+            "label": "完成時間",
             "binding": "source.occurredAt",
             "format": "dateTimeAtStore"
           }
@@ -3224,30 +3378,18 @@
           },
           {
             "type": "keyValue",
-            "label": "来源单号",
+            "label": "工單",
             "binding": "source.no"
           },
           {
             "type": "keyValue",
-            "label": "工单",
-            "binding": "fields.workOrderNo",
+            "label": "顧客",
+            "binding": "fields.customerDisplay",
             "format": "plain"
           },
           {
             "type": "keyValue",
-            "label": "完成记录",
-            "binding": "fields.completionNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "完成时间",
-            "binding": "fields.completedAt",
-            "format": "dateTimeAtStore"
-          },
-          {
-            "type": "keyValue",
-            "label": "实际服务人员",
+            "label": "服務人員",
             "binding": "fields.personnelDisplay",
             "format": "plain"
           },
@@ -3270,7 +3412,7 @@
           },
           {
             "type": "keyValue",
-            "label": "业务时间",
+            "label": "完成時間",
             "binding": "source.occurredAt",
             "format": "dateTimeAtStore"
           }

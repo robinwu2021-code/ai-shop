@@ -67,12 +67,13 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
     private final OverrunReader overruns;
     private final RsvPlatformJoin platform;
     private final StorePrices market;
+    private final BeautyNotices notices;
     private final Clock clock;
 
     public ScheduleExceptionServiceImpl(AppointmentPersistence db, AppointmentAccess access,
             StoreResourceService schedules, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.ResourceMapper resources, BookingMappers.UnitMapper units,
-            OverrunReader overruns, RsvPlatformJoin platform, StorePrices market, Clock clock) {
+            OverrunReader overruns, RsvPlatformJoin platform, StorePrices market, BeautyNotices notices, Clock clock) {
         this.db = db;
         this.access = access;
         this.schedules = schedules;
@@ -82,6 +83,7 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         this.overruns = overruns;
         this.platform = platform;
         this.market = market;
+        this.notices = notices;
         this.clock = clock;
     }
 
@@ -120,6 +122,8 @@ public final class ScheduleExceptionServiceImpl implements ScheduleExceptionServ
         var wanted = view(rule, request.personnelNo());
         try {
             db.tx(() -> rules.insert(rule));
+            Instant now = clock.instant();
+            notices.scheduleBlocked(rule, () -> touched(entity, store, now, blocks(rule, now, null)).size());
         } catch (DuplicateKeyException replay) {
             AppointmentPersistence.require(wanted.equals(
                     view(find(entity, store, rule.getRuleNo()), request.personnelNo())));
