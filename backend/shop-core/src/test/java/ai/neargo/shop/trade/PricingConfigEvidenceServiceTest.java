@@ -100,6 +100,8 @@ class PricingConfigEvidenceServiceTest {
         ReflectionTestUtils.invokeMethod(taiwan, "setHomeMarket", "TW");
         assertThat(taiwan.load(scope).capabilities())
                 .isEqualTo(new PricingCapabilities(0, 0, false, false, false));
+        // 储值不参与报价：问了会被拒，行业单就报不出价
+        verify(funding, org.mockito.Mockito.never()).inspect(eq(Family.STORED_VALUE), any());
         verify(funding, atLeastOnce()).inspect(Family.ORDER_COUPON,
                 new PricingFundingCapabilities.Scope("MAIN", "E", "A", "FOOD", "CART", "TWD"));
     }
