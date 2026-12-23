@@ -36,9 +36,9 @@ public class StoreOrderCollectionRefunds implements CollectionRefundPort {
     }
 
     @Override
-    public Result refundOnline(String payOrderNo, long amountMinor, String outRefundNo, String operatorNo,
-                               String reason) {
-        return result(online.getObject().refund(true, payOrderNo, amountMinor, outRefundNo, operatorNo, reason));
+    public Result refundOnline(boolean industry, String payOrderNo, long amountMinor, String outRefundNo,
+                               String operatorNo, String reason) {
+        return result(online.getObject().refund(industry, payOrderNo, amountMinor, outRefundNo, operatorNo, reason));
     }
 
     @Override

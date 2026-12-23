@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "零售任务 G04：后端先行，由 Pocket 接入（TDD-限量与临时停售 §2.7），本仓库的旧 b-app 不接。",
+  "plan": "docs/technical/TDD-限量与临时停售.md",
+  "contract": "docs/api/sale-restriction.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/TDD-限量与临时停售.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/sale-restriction/list",
+      "task": "G04"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/sale-restriction/pause/update",
+      "task": "G04"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/sale-restriction/pause/cancel",
+      "task": "G04"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/sale-restriction/limit/update",
+      "task": "G04"
+    },
+    {
+      "app": "b-app",
+      "method": "POST",
+      "path": "/biz/sale-restriction/limit/cancel",
+      "task": "G04"
+    }
+  ]
+}

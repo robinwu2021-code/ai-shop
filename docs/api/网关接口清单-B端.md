@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1296** 个入口：支付 128、零售 750、餐饮 259、服务业 67、库存 46、平台与通用 46。
+共 **1301** 个入口：支付 128、零售 755、餐饮 259、服务业 67、库存 46、平台与通用 46。
 
 ## 支付（128）
 
@@ -197,9 +197,9 @@
 | GET | `/biz/stored-value/record/get` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 | GET | `/biz/stored-value/record/list` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 
-## 零售（750）
+## 零售（755）
 
-网关判权：能提前判 467、只要求登录 195、留给入口判 88。构建：默认构建 682、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 348。
+网关判权：能提前判 467、只要求登录 195、留给入口判 93。构建：默认构建 687、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 353。
 
 ### activities（6）
 
@@ -1133,6 +1133,16 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/role-templates` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 未部署 | BizRoleTemplateController |
+
+### sale-restriction（5）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/sale-restriction/limit/cancel` | `@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:goods')` | 留给入口判 | 默认构建 | 未部署 | BizSaleRestrictionController |
+| POST | `/biz/sale-restriction/limit/update` | `@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:goods')` | 留给入口判 | 默认构建 | 未部署 | BizSaleRestrictionController |
+| GET | `/biz/sale-restriction/list` | `@perm.memberOfSelectedStore(#store) and @perm.canAnyBiz('biz:goods','biz:stock','biz:order:create')` | 留给入口判 | 默认构建 | 未部署 | BizSaleRestrictionController |
+| POST | `/biz/sale-restriction/pause/cancel` | `@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:goods')` | 留给入口判 | 默认构建 | 未部署 | BizSaleRestrictionController |
+| POST | `/biz/sale-restriction/pause/update` | `@perm.memberOfSelectedStore(#store) and @perm.canBiz('biz:goods')` | 留给入口判 | 默认构建 | 未部署 | BizSaleRestrictionController |
 
 ### sku-identity（8）
 

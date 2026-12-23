@@ -1,6 +1,6 @@
 # TDD-售后退款走统一退款单
 
-状态：草稿。第 1 步已实现，未合并、未部署；第 2 步以后未做，§7 有六项待用户定
+状态：第 1–3 步已实现，开关默认关，未合并、未部署；第 4 步以后未做。§7 第 1 项已定，其余待用户定
 关联：[零售-任务清单](零售-任务清单.md) G33（差距 D49）、T3.18、T8.6；[泛零售-领域对象-订单域](泛零售-领域对象-订单域.md)；[TDD-订单改造C8-统一退款](TDD-订单改造C8-统一退款.md)；[TDD-付清后按商品种类交接](TDD-付清后按商品种类交接.md) 步骤 5；[TDD-退款后归还补全](TDD-退款后归还补全.md)
 创建：2026-12-23 · 最后更新：2026-12-23
 
@@ -11,19 +11,20 @@
 - **线上售后现在退不成钱。** 主应用接独立支付服务之后，售后自己的那套执行缺三样东西，普通线上单一建执行就失败，行业单停在等分账回退（§1.3）。文档早写过「独立部署下不可用」，但没有写进 D49。改走统一退款单，正好把它接通。
 - **D49 说的「执行记在三处」不准。** `ord_refund_execution` 已经没人读写。售后与统一退款记在同一张 `ord_refund_obligation` 上，分裂的是写法、状态、执行器、恢复任务和落帐。
 - **接起来不用改表。** 退款单上本来就有 `after_sale_no` 列，只是统一退款没写它。
-- **分六步**（§2.3）。第 1 步把售后「退款成功」的收尾收成一处，不改行为，已做完。
+- **分六步**（§2.3），前三步已做完。第 3 步带开关 `shop.trade.after-sale.unified-refund`，默认关；关着时售后照旧执行，统一退款有三处小改进（§2.5）。
+- **打开开关之前必须先改一处报表**：线上售后退款会在经营汇总和经营日报里各算两遍（§4 第一行）。那几个文件正由别的会话改，这里没有动。
 
-证据都来自读代码（基线 `02defe2648`），没有连任何库，也没有跑过真实退款。`T/` 指 `backend/shop-core/src/main/java/ai/neargo/shop/trade/`，`GW/` 指 `backend/shop-gateway/src/main/java/ai/neargo/shop/`。
+现状部分的证据都来自读代码（基线 `02defe2648`），没有连任何库，也没有跑过真实退款。`T/` 指 `backend/shop-core/src/main/java/ai/neargo/shop/trade/`，`GW/` 指 `backend/shop-gateway/src/main/java/ai/neargo/shop/`。
 
 ## §0 对账一 · 需求 → 设计
 
 | AC | 要求 | 落点 |
 |---|---|---|
 | AC1 | 售后退款成功只有一处收尾，几条路结果一致 | 第 1 步，`AfterSaleRefundCompletion` |
-| AC2 | 售后同意后生成门店退款单，由它执行和重试 | 第 2、3 步 |
-| AC3 | 售后单看得到执行到哪、为什么失败，接口结构不变 | 第 2 步，§2.2 |
+| AC2 | 售后同意后生成门店退款单，由它执行和重试 | 第 2、3 步，§2.5 |
+| AC3 | 售后单看得到执行到哪、为什么失败，接口结构不变 | 第 2 步，§2.5 |
 | AC4 | 同一笔钱不会被售后与统一退款各退一次 | 第 2 步，可退额只算一份，§1.5 |
-| AC5 | 存量没做完的售后执行有去处 | 第 4 步，§2.5 |
+| AC5 | 存量没做完的售后执行有去处 | 第 4 步，§2.6 |
 | AC6 | 旧路 `POST /biz/payment/refund` 关掉 | 第 5 步 |
 | AC7 | 「退款成功」的路径列全，供付清后交接的步骤 5 用 | §1.4 |
 
@@ -80,7 +81,7 @@
 
 已有的流程测试 `OnlineAfterSaleStockFlowTest` 把这三处都换成了替身，所以没有暴露。统一退款对线上付的钱走 `CollectionRefundPort#refundOnline`，不经过这三处，到账时间缺了就用当前时间。
 
-**推论（要现场核对，§5.2）**：独立支付形态下，这条路没有真正退出过钱。
+**推论（要现场核对，§5.3）**：独立支付形态下，这条路没有真正退出过钱。
 
 ### 1.4 「退款成功」的路径清单
 
@@ -130,9 +131,9 @@
 | 步 | 做什么 | 改表或迁数据 | 现场核对 | 风险 | 怎么退 |
 |---|---|---|---|---|---|
 | **1** 收尾收成一处（**已实现**） | 售后四条成功路径都走 `AfterSaleRefundCompletion` | 无 | 无 | 低，行为不变 | 回退代码 |
-| **2** 退款单认得售后 | 加「按售后退」的内部入口：写 `after_sale_no`、放行线上零售单、按 §2.2 处理库存与收尾、可退额只算一份；`refundOnline` 现在写死按行业单查支付类型，要改成按单子传。**还没有人调** | 无 | 无 | 中，要碰 `applyRefund` | 回退代码 |
-| **3** 新决定走退款单 | 加开关 `shop.trade.after-sale.unified-refund`，默认关。打开后，新的决定生成退款单；已有 `RF-` 执行的不变 | 无 | §5.2 的两条语句；测试商户真退一笔 | 高，线上售后第一次真的退钱 | 关开关。已经生成的退款单由统一退款做完，不受影响 |
-| **4** 存量过渡 | 见 §2.5 | 改数据，由程序逐张做，不写迁移 | 先跑 §5.2，再逐张对 near-pay | 高，做错会重复退 | 已重新发起的不能退回；所以逐张、先核后做 |
+| **2** 退款单认得售后（**已实现**） | 加「按售后退」的内部入口：写 `after_sale_no`、放行线上零售单、按 §2.2 处理库存与收尾、可退额只算一份；`refundOnline` 现在写死按行业单查支付类型，要改成按单子传。细节见 §2.5 | 无 | 无 | 中，要碰 `applyRefund` | 回退代码 |
+| **3** 新决定走退款单（**已实现，开关关着**） | 加开关 `shop.trade.after-sale.unified-refund`，默认关。打开后，新的决定生成退款单；已有 `RF-` 执行的不变 | 无 | 先改 §4 第一行的报表；§5.3 的两条语句；测试商户真退一笔 | 高，线上售后第一次真的退钱 | 关开关。已经生成的退款单由统一退款做完，不受影响 |
+| **4** 存量过渡 | 见 §2.6 | 改数据，由程序逐张做，不写迁移 | 先跑 §5.3，再逐张对 near-pay | 高，做错会重复退 | 已重新发起的不能退回；所以逐张、先核后做 |
 | **5** 关旧路 | Pocket 支付单详情改走预览加统一退款；然后打开 `shop.pay.order-refund-only`；没有门店订单的支付单按 §7 第 5 项定 | 无 | 旧版 Pocket 已经没人用；near-pay 有没有还在退的 | 中，旧版 App 会退不了 | 关开关 |
 | **6** 删旧执行 | 删 `BasicRefundExecution*`、`RefundPreparation*`、`RefundResult*`、`RefundFinancialOwner*`、`CanonicalRefundExecutionJournal`、`OrdRefundExecution` 及 `RF-` 的读写；`RefundRetryJob` 只留积分单；旧表随旧主库退役 | 门店交易库无；旧主库的表另行安排 | 没有未了结的 `RF-` 行 | 中 | 回退代码，历史行不删 |
 
@@ -159,7 +160,61 @@
 
 保留了一处原有差别：订单已不在能转已退款的状态时，积分单跳过、照样收尾；普通单报错、整笔回滚。
 
-### 2.5 存量过渡
+### 2.5 第 2、3 步怎么做
+
+契约：没有动端点、库表、权限码、词条。新增一个配置键，内部端口 `CollectionRefundPort#refundOnline` 多一个参数。
+
+**方案行。** 同意退款的那个事务里，在 `ord_refund_obligation` 写一行，`kind='AFTER_SALE'`，编号 `ASR-` 加售后单号。它冻结退哪几件、退多少、还不还库存，并记已经发起过几次。同一个事务里定好退款单 `SRX…`，提交后才去退钱。
+
+| 方案行状态 | 含义 | 下一步 |
+|---|---|---|
+| `PENDING` | 等钱退成 | 落帐时看各次退款加起来够不够，够了就收尾 |
+| `PROCESSING` | 钱已退，库存与券待归还 | 提交后立刻做；做不成两分钟后由对账任务再做 |
+| `SUCCEEDED` | 都做完了 | 可以再开下一张部分退款 |
+
+- **退款号** 由「售后单号 + 第几次」算出，重放还是同一个，按编号直接查，不扫表。
+- **用哪几笔收款**：只用不要人在场就能退回去的，即线上付的、收款码与付款链接、储值。现金与刷卡不替售后退。
+- **钱不够退时不撤回商家的同意**：留一笔失败的记录，售后停在退款中，进度里看得到原因。
+- **明确失败后停下**，由运营在售后单上点「恢复」，用新的退款号只退还差的部分；有在途的时候点了也不会多发。结果不明的不算失败，由每分钟的对账用原退款号再问。
+- **钱退成了但记账没成**：保持处理中，由对账用原退款号补记，不标失败。原来会标失败，人再点一次就会多退；这一处改在统一退款里，店员退款也受益。
+- **可退额**：两条路都从 `StoreOrderRefundServiceImpl#sources` 算，在同一把订单锁里。售后等钱期间，店员不能再按行退同一张单。
+- **台币**：每次退整元，零头留到最后一次（`BasicRefundPolicy#payable`）。开关开着时，申请那一刻存的就是整元金额。
+- **库存**：还不还照旧规则（`AfterSaleRestock`，从旧执行里原样提出来共用）。落帐处认出是售后退的，就不再整单归还。
+- **事件**：售后来的只发 `AFTER_SALE_REFUNDED`，不发 `STORE_ORDER_REFUNDED`；`SUB_ORDER_REFUNDED` 照发，发票因此能跟着作废或折让。
+- **分账回退**：由支付服务随退款做，方案一建就把售后单的 `split_reversed` 置真，运营的「待回退」列表里不会出现它。
+- **线上零售单能落帐**：落帐处的条件放宽到 `StoreOrderGate#REFUND_RECORDABLE`；店员能不能发起退款仍看 `REFUNDABLE`，没有放宽。
+
+**开关** `shop.trade.after-sale.unified-refund`，默认 `false`，改了要重启。
+
+| 动作 | 结果 |
+|---|---|
+| 打开 | 之后的退款决定走退款单；已有 `RF-` 执行的照旧 |
+| 再关掉 | 新的决定回到旧路；已经建了方案的仍由退款单做完 |
+| 打开前申请、打开后才同意的台币部分退 | 金额带零头的也认，按能退的整元退 |
+| 打开时申请、关掉后才同意的台币部分退 | 存的是整元，旧路按分核对会报金额不符，要买家重新申请 |
+
+**开关关着时也会变的三处**，都在统一退款里：
+
+- 记账没成的退款保持处理中，不再标失败。
+- 线上付的钱按单子是行业单还是零售单去查支付单，原来一律按行业单查。
+- 线上单的退款流水记得进去了，原来报「没有这张单」。
+
+**改动清单**
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `T/order/aftersale/AfterSaleStoreRefunds.java` | 入口：建方案、发起、重试、进度；读开关 |
+| 新增 | `T/order/aftersale/AfterSaleRefundSettlement.java` | 钱退够后记份数、收尾，提交后归还库存与券 |
+| 新增 | `T/order/aftersale/AfterSaleRefundPlan.java`、`T/order/mapper/AfterSaleRefundMapper.java` | 方案的内容与读写 |
+| 新增 | `T/order/aftersale/AfterSaleRestock.java`、`AfterSaleResourceReturn.java` | 还不还库存、怎么还，从旧执行里提出来两边共用 |
+| 修改 | `T/order/refund/service/BasicRefundPolicy.java` | 台币整元；部分退过之后还能再退 |
+| 修改 | `RefundPreparationServiceImpl`、`RefundResourceServiceImpl` | 改用上面提出来的两个类，行为不变 |
+| 修改 | `T/service/StoreOrderRefundService.java` 与实现、`T/mapper/StoreOrderRefundMapper.java` | `planAfterSale`、`executePlanned`；写 `after_sale_no`；对账带上库存补偿；记账没成不标失败 |
+| 修改 | `T/service/impl/StoreOrderSettlementServiceImpl.java`、`StoreOrderGate.java` | 落帐后给售后收尾；售后退的不还库存、不发门店退款事件 |
+| 修改 | `T/service/impl/AfterSaleServiceImpl.java` | 接上入口、进度、恢复；卡单任务不替它建旧执行 |
+| 修改 | `CollectionRefundPort`、`GW/paybridge/StoreOrderCollectionRefunds.java` | 行业单与零售单由调用方传，不再写死按行业单查 |
+
+### 2.6 存量过渡
 
 按执行停在哪里分，**不靠状态名判断钱有没有出去**：
 
@@ -185,11 +240,14 @@
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| 两条路各退一次 | 多退钱 | 第 2 步在同一把订单锁里算可退额，两种执行都扣；near-pay 另有单笔上限 |
-| 没退回的货被加回库存 | 库存虚增 | 带售后单号的退款不走整单归还，单独写测试 |
-| 台币分摊出零头 | 统一退款只收整元，售后按分算 | 第 2 步用统一退款的取整算法算售后金额，见 §7 第 2 项 |
-| 两种事件都发 | 会员、裂变、补贴、次卡四个消费者两种都收，可能处理两次 | 第 2 步带售后单号的不发 `STORE_ORDER_REFUNDED`，见 §7 第 4 项 |
-| near-pay 对线上单的退款成功通知只应答、不落帐 | 到账要等定时回查 | 第 2 步按退款号落帐，回查兜底 |
+| **线上售后退款在报表里算两遍**。现在线上退款只记在售后单上，报表从售后单加；走退款单后还会写负数收款行，报表两边都加 | 打开开关后，经营汇总与经营日报的退款额翻倍、净收偏少 | **没有修，打开开关前必须先改**：`MoneySummaryMapper#onlineRefunds` 与 `MerchantOrderServiceImpl#addRefunds` 里从售后单加的那部分，排除有 `ASR-` 方案行的售后。开关关着时没有影响 |
+| 两条路各退一次 | 多退钱 | 可退额在同一把订单锁里只算一份，两种执行都扣；near-pay 另有单笔上限 |
+| 没退回的货被加回库存 | 库存虚增 | 售后退的不走整单归还，有测试 |
+| 台币分摊出零头 | 统一退款只收整元，售后按分算 | 按整元退，见 §2.5 与 §7 第 2 项 |
+| 两种事件都发 | 会员、裂变、补贴、次卡四个消费者两种都收，可能处理两次 | 按来源只发一种，见 §7 第 4 项 |
+| near-pay 对线上单的退款成功通知只应答、不落帐 | 不能当场退成的，到账最多晚约一分钟才看得到 | 靠每分钟的对账回查，这一步没有改通知 |
+| 美业插件只收 `STORE_ORDER_REFUNDED` | 美业先付单走售后退款，它收不到 | 与现在一样；第 6 步合成一种事件时一起解决 |
+| 用现金或刷卡付的单走售后 | 退不了，停在退款中并写明原因 | 与现在一样，由店员在柜台退 |
 
 ## §5 对账三 · 测试与核对
 
@@ -205,7 +263,26 @@
 
 **没跑，留到统一完整测试**：`OnlineAfterSaleStockFlowTest`、`MemberOrderEventFlowTest`、`StoreOrderMysqlTest`、`ArchitectureTest`、`RetailStatusLiteralGuardTest`，以及其余带 Spring 上下文或真 MySQL 的场景测试。应用没有启动过，新组件的装配只由编译和「依赖与原来相同」推断。
 
-### 5.2 第 3、4 步之前的现场核对（只读，门店交易库）
+### 5.2 第 2、3 步的测试
+
+| AC | 测试 | 覆盖 |
+|---|---|---|
+| AC2 AC3 AC4 | `AfterSaleStoreRefundFlowTest`，12 条，退款表用内存库跑真实 SQL，支付、库存、订单落帐是替身 | 退成收尾；等结果时不多发；明确失败后停下、重试用新号；两笔收款只补没退成的；**记账没成不多退**（先红后绿）；现金不替退；零元；开关关；库存失败只重试库存；发了货不还库存；金额不符拒绝；等钱时不能按行退 |
+| AC2 | `AfterSaleRefundBookkeepingTest`，2 条 | 店员退的还库存、发事件；售后退的两样都不做，并在收尾前先认出来源 |
+| AC2 | `AfterSaleWholeDollarTest`，2 条 | 台币一件件退都是整元、合计一元不差；其他币种保留分 |
+| AC2 | `AfterSaleRefundSuccessPathsTest` 新增 1 条 | 卡单任务不替走新路的售后再建旧执行 |
+| 相邻 | `Refund*Test`、`AfterSale*Test`、`BasicPartialRefundPolicyTest`、`OriginalRefundEvidenceTest`、`IndustryAfterSaleServiceTest`、`PointsRefundStockFailureTest`、`DeferredCoreActionsTest`、`StoreOrderServiceImplIndustryCallerTest`、`NativeChannelAfterSaleServiceTest`、`StoreOrderBenefitReturnConsumerTest` | 全过 |
+| 相邻（主应用） | `CrossDomainWriteConventionTest`、`ModuleTxManagerConventionTest`、`OrderDeliveryGateTest`、`RemoteRefundOutcomeTest` | 全过 |
+
+除「记账没成」那条，新测试是与实现一起写的，没有逐条看着它先红。
+
+`RetailStatusLiteralGuardTest` 是红的，报的 10 处都在这次没有动过的文件里（`TradeStates`、`TransactedOrders`、`StoreOrderProjectionSql`、`DiningPostpayCheckout`）。
+
+**没跑，留到统一完整测试**：`FoodPaidOrderRefundTest`（改了参数，只编译过）、`StoreOrderMysqlTest`、`OnlineAfterSaleStockFlowTest`、`CounterOrderAfterSaleFlowTest`、`MemberOrderEventFlowTest`、`ArchitectureTest` 等带 Spring 上下文或真 MySQL 的测试。
+
+**验证到哪**：`AfterSaleDecisionNotifyTest`、`AfterSaleTimeoutFlowTest` 带 Spring 上下文，用通配符选测试时顺带跑到，全过；所以开关关着时应用能装配起来。开关打开后的整条路没有在应用里跑过；新 SQL 只在内存库上跑过，没有在 MySQL 上跑过；没有真实退款。
+
+### 5.3 第 3、4 步之前的现场核对（只读，门店交易库）
 
 停在退款中的售后，各停在哪：
 
@@ -226,7 +303,9 @@ SELECT COUNT(*) FROM ord_refund_obligation
 WHERE tenant_no = 'MAIN' AND kind = 'CASH' AND execution_no LIKE 'RF-%' AND state = 'SUCCEEDED' AND deleted = 0;
 ```
 
-## §6 对账二 · 设计 → 实现（第 1 步）
+## §6 对账二 · 设计 → 实现
+
+### 第 1 步
 
 `git show --stat` 里的代码与测试，与 §2.4 的表逐行相符：
 
@@ -240,14 +319,45 @@ WHERE tenant_no = 'MAIN' AND kind = 'CASH' AND execution_no LIKE 'RF-%' AND stat
 
 文档侧另有本文、`diagrams/after-sale-unified-refund.svg`、索引，和重出的 `design/旧库调用清单.md`（多了新类一行）。没有迁移。
 
+### 第 2、3 步
+
+`git diff --numstat` 里的代码与测试，与 §2.5 的改动清单逐行相符：
+
+| 文件 | 行数 |
+|---|---|
+| `FoodPaidOrderRefundTest.java` | +5 −4 |
+| `CollectionRefundPort.java` | +7 −3 |
+| `StoreOrderRefundMapper.java` | +16 −1 |
+| `AfterSaleRefundPlan.java` | +38 −0 |
+| `AfterSaleRefundSettlement.java` | +194 −0 |
+| `AfterSaleResourceReturn.java` | +88 −0 |
+| `AfterSaleRestock.java` | +34 −0 |
+| `AfterSaleStoreRefunds.java` | +246 −0 |
+| `AfterSaleRefundMapper.java` | +86 −0 |
+| `BasicRefundPolicy.java` | +24 −0 |
+| `RefundPreparationServiceImpl.java` | +3 −15 |
+| `RefundResourceServiceImpl.java` | +10 −42 |
+| `StoreOrderRefundService.java` | +16 −0 |
+| `AfterSaleServiceImpl.java` | +30 −2 |
+| `StoreOrderGate.java` | +7 −0 |
+| `StoreOrderRefundServiceImpl.java` | +80 −12 |
+| `StoreOrderSettlementServiceImpl.java` | +21 −6 |
+| `AfterSaleRefundSuccessPathsTest.java` | +23 −0 |
+| `AfterSaleStoreRefundFlowTest.java` | +528 −0 |
+| `AfterSaleWholeDollarTest.java` | +55 −0 |
+| `AfterSaleRefundBookkeepingTest.java` | +135 −0 |
+| `StoreOrderCollectionRefunds.java` | +3 −3 |
+
+没有迁移，没有改任何配置文件（开关的默认值写在代码里）。
+
 ## §7 要用户定的
 
 | # | 事项 | 建议 |
 |---|---|---|
-| 1 | 线上售后现在退不成钱，第 2、3 步要不要提前 | 提前。在那之前，商家同意退款后要到 near-pay 后台人工退 |
-| 2 | 台币退款的零头 | 照统一退款：每次退整元，零头留到最后一次，全部退完一元不差 |
-| 3 | 退款明确失败之后 | 停下来，由商家或运营点重试；不自动再退。与统一退款一致 |
-| 4 | 一次退款发几种事件 | 第 2 步先按来源只发一种；第 6 步合成一种「订单已退款」，带上售后单号 |
+| 1 | 线上售后现在退不成钱，第 2、3 步要不要提前 | **已定（用户 2026-12-23）：提前做**。开关打开之前，商家同意退款后仍要到 near-pay 后台人工退 |
+| 2 | 台币退款的零头 | 照统一退款：每次退整元，零头留到最后一次，全部退完一元不差。**已按此实现，待确认** |
+| 3 | 退款明确失败之后 | 停下来，由商家或运营点重试；不自动再退。与统一退款一致。**已按此实现，待确认** |
+| 4 | 一次退款发几种事件 | 先按来源只发一种，**已按此实现，待确认**；第 6 步合成一种「订单已退款」，带上售后单号 |
 | 5 | 没有门店订单的支付单（独立收款码）怎么退 | 旧接口只留给它们，属于门店订单的一律拒绝 |
 | 6 | 积分单 | 不搬。等积分归支付库的方案落地再接；新库上本来就没启用 |
 
@@ -256,5 +366,7 @@ WHERE tenant_no = 'MAIN' AND kind = 'CASH' AND execution_no LIKE 'RF-%' AND stat
 - [x] 三条路重核，成功路径列全（§1）
 - [x] 目标形态、分步、过渡、选型（§2–§4）
 - [x] 第 1 步实现与单元测试
-- [ ] §7 六项待定
-- [ ] 第 2–6 步
+- [x] 第 2、3 步实现与单元测试，开关默认关
+- [ ] 打开开关之前：改报表（§4 第一行）、现场核对（§5.3）、测试商户真退一笔
+- [ ] §7 第 2–6 项待确认
+- [ ] 第 4–6 步

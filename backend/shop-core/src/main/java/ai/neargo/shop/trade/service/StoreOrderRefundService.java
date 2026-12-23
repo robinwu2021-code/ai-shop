@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service;
 
+import ai.neargo.shop.trade.entity.OrdSubOrder;
 import java.util.List;
 
 /**
@@ -98,6 +99,21 @@ public interface StoreOrderRefundService {
 
     /** 查退款进度：给 {@code refundNo} 查那一次，只给订单号查最近一次；在途的终端、原路退顺带回查 */
     RefundResult get(Scope scope, String storeOrderNo, String refundNo);
+
+    /** 售后决定要退的一笔钱：{@code refundNo} 由售后单号与第几次算出 */
+    record AfterSaleRefund(String refundNo, String afterSaleNo, long amountMinor, String operatorNo) { }
+
+    /**
+     * 给售后定退款计划（TDD-售后退款走统一退款单 §2.5）：退哪几笔收款各退多少。调用方持有事务、已锁订单，
+     * 要不要退、退多少由售后定过，这里不再看订单种类与店员权限。
+     *
+     * <p>只用能自动原路退回去的收款；现金与刷卡要人在场，不替售后退。钱不够时不抛错，留一笔失败的记录：
+     * 售后的决定不该因为退不了钱而撤回。
+     */
+    void planAfterSale(OrdSubOrder order, AfterSaleRefund refund);
+
+    /** 执行定好的计划，在事务外调用；重复调用只做还没开始的 */
+    void executePlanned(String storeOrderNo, String refundNo);
 
     /** 补偿：到时间还没结果的逐笔回查；返回查了几笔 */
     int reconcile(int limit);

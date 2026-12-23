@@ -16,6 +16,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
@@ -220,6 +221,12 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private InvoiceRequestMapper invoiceRequests;
 
     private StoreSaleDetail storeSaleDetail;
+    private OrderLineDelivery lineDelivery;
+
+    @Autowired
+    public void setLineDelivery(OrderLineDelivery delivery) {
+        this.lineDelivery = delivery;
+    }
 
     @Autowired
     public void setStoreSaleDetail(StoreSaleDetail detail) {
@@ -251,7 +258,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 门店销售单一单可有多笔收款，付款明细读收款流水，不从合并支付单推
         if (StoreOrderGate.collectable(sub)) {
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source,
-                    storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub));
+                    storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub),
+                    lineDelivery.progressOf(sub));
         }
 
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
@@ -288,7 +296,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         r.getTitle(), r.getInvoiceNo(), r.getIssuedAt(), nz(r.getAmountMinor()));
             }
         }
-        return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source, payments, operations, invoice);
+        return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source, payments, operations, invoice,
+                lineDelivery.progressOf(sub));
     }
 
     /** 物流页（TDD-物流模块 B2）。setter 注入：存量手工构造本类的地方不用跟着改 */
@@ -1603,7 +1612,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @Override
     public OpsOrderVO opsDetail(String subOrderNo) {
         OrdSubOrder sub = requireInScope(subOrderNo);
-        return toOpsVO(sub).withPaymentResolution(paymentResolutionOf(sub));
+        return toOpsVO(sub).withPaymentResolution(paymentResolutionOf(sub))
+                .withDeliveries(lineDelivery.progressOf(sub));
     }
 
     @Override

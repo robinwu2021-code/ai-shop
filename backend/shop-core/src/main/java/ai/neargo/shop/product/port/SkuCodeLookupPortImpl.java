@@ -97,6 +97,7 @@ public class SkuCodeLookupPortImpl implements SkuCodeLookupPort {
                 h == null ? BigDecimal.ONE : h.packQty(), h == null ? null : Integer.valueOf(1).equals(h.isPrimary()),
                 skuNo, g.goodsNo(), g.title(), g.cover(), g.type(), s.optionValues(), s.saleUnit(), g.weighed(),
                 s.storePrice() == null ? s.price() : s.storePrice(), s.stock(),
-                GoodsViewStatuses.ON_SALE.equals(g.status()), g.status()));
+                GoodsViewStatuses.ON_SALE.equals(g.status()), g.status(),
+                Boolean.TRUE.equals(s.salePaused()), s.saleLimitLeft()));
     }
 }
