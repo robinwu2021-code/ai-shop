@@ -112,9 +112,9 @@ class MerchantStockWritesTest {
         seeding.seedInitial("M", null, Map.of("POOL", 4));
         var order = inOrder(stock);
         order.verify(stock).startStoreStock("M", "S", "SKU");
-        order.verify(stock).setOnHand("SKU", "S", 3, "OTHER");
+        order.verify(stock).seedOnHand("SKU", "S", 3, "OTHER");
         order.verify(stock).startStoreStock("M", "", "POOL");
-        order.verify(stock).setOnHand(eq("POOL"), eq(null), eq(4), eq("OTHER"));
+        order.verify(stock).seedOnHand(eq("POOL"), eq(null), eq(4), eq("OTHER"));
 
         var there = new PrdStoreSku();
         there.setStoreNo("S2");

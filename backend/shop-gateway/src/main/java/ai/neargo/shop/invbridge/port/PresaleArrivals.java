@@ -36,8 +36,8 @@ public class PresaleArrivals {
     private final ReservationHoldTtl holdTtl;
 
     public PresaleArrivals(InventoryClient client, PresaleStockService presale, InventoryProductPort products,
-                           ReservationHoldTtl holdTtl) {
-        this.route = new ServiceStockRoute(client.reservations());
+                           ReservationHoldTtl holdTtl, StoreLocations locations) {
+        this.route = new ServiceStockRoute(client.reservations(), locations);
         this.presale = presale;
         this.products = products;
         this.holdTtl = holdTtl;

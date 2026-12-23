@@ -23,9 +23,11 @@ public class ServiceInventoryReservationPort implements InventoryReservationPort
     private static final String ACTOR = "SYSTEM:order";
 
     private final InventoryReservationClient client;
+    private final StoreLocations locations;
 
-    public ServiceInventoryReservationPort(InventoryReservationClient client) {
+    public ServiceInventoryReservationPort(InventoryReservationClient client, StoreLocations locations) {
         this.client = client;
+        this.locations = locations;
     }
 
     @Override
@@ -35,8 +37,11 @@ public class ServiceInventoryReservationPort implements InventoryReservationPort
                 .map(l -> new InventoryReservationApi.Line(null, null, l.skuNo(), l.storeNo(), l.qty(),
                         l.fulfillmentRef()))
                 .toList();
-        return snapshot(scope, translate(() -> client.reserve(owner, ACTOR,
-                new InventoryReservationApi.Reserve(scope.externalRef(), mapped, ttlSeconds, lifecycleVersion))));
+        return snapshot(scope, translate(() -> {
+            lines.forEach(line -> locations.ensure(owner, line.storeNo(), ACTOR));
+            return client.reserve(owner, ACTOR,
+                    new InventoryReservationApi.Reserve(scope.externalRef(), mapped, ttlSeconds, lifecycleVersion));
+        }));
     }
 
     @Override

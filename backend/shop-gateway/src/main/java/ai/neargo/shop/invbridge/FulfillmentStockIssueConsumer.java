@@ -1,6 +1,7 @@
 package ai.neargo.shop.invbridge;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
@@ -11,16 +12,13 @@ import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
-import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
-import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
@@ -35,13 +33,13 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
     private final StoreOrderMapper children;
     private final PaymentMapper parents;
     private final IndustryOrderSourceMapper sources;
-    private final OrderItemMapper items;
     private final ObjectProvider<InventoryReservationPort> inventory;
+    private final IndustryStockHolds holds;
     public FulfillmentStockIssueConsumer(StockPort stock,ObjectMapper json,StoreOrderMapper children,
-            PaymentMapper parents,IndustryOrderSourceMapper sources,OrderItemMapper items,
-            ObjectProvider<InventoryReservationPort> inventory) {
+            PaymentMapper parents,IndustryOrderSourceMapper sources,
+            ObjectProvider<InventoryReservationPort> inventory,IndustryStockHolds holds) {
         this.stock=stock; this.json=json; this.children=children; this.parents=parents;
-        this.sources=sources; this.items=items; this.inventory=inventory;
+        this.sources=sources; this.inventory=inventory; this.holds=holds;
     }
     private IndustryStockOwnerRouter ownerRouting;
     @Autowired
@@ -69,6 +67,7 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
         if(exactSource!=null&&exactSource.getDemandPlanSnapshot()!=null) {
             acknowledgeExact(exactSource,sub);return;
         }
+        if(exactSource!=null&&holds.nothing(exactSource)) return; // 整单都不记库存，没有要出的
         if(!Integer.valueOf(3).equals(sub.getInventoryLifecycleVersion())) {
             if(!OrdOrder.PAID.equals(parent.getStatus())) invalid();
             stock.allocatePaid(orderNo); stock.issue(subNo,orderNo); return;
@@ -82,7 +81,7 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
         var candidates=inventory.orderedStream().limit(2).toList(); if(candidates.size()!=1) invalid();
         var port=candidates.getFirst();
         var scope=new InventoryReservationPort.Scope(sub.getTenantNo(),sub.getEntityNo(),orderNo);
-        var expected=original(scope,sub);
+        var expected=original(source);
         var actual=port.query(scope); verify(scope,expected,actual,paid);
         if(paid) {
             actual=port.allocatePaid(scope); verify(scope,expected,actual,true);
@@ -117,19 +116,10 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
         }
         // Exact fulfillment already owns these deductions. This callback verifies; it never posts a second issue.
     }
-    private List<InventoryReservationPort.ReservedLine> original(InventoryReservationPort.Scope scope,OrdSubOrder sub) {
-        var quantities=new LinkedHashMap<String,Integer>();
-        var rows=DataScopeContext.executeWithoutScope(() -> items.selectList(Wrappers.<OrdItem>lambdaQuery()
-                .eq(OrdItem::getTenantNo,scope.tenantNo()).eq(OrdItem::getPayGroupNo,scope.externalRef())
-                .eq(OrdItem::getStoreOrderNo,sub.getStoreOrderNo())));
-        if(rows.isEmpty()) invalid();
-        for(var row:rows) {
-            if(row.getSkuNo()==null || row.getQty()==null || row.getQty()<=0) invalid();
-            quantities.merge(row.getSkuNo(),row.getQty(),Math::addExact);
-        }
-        return quantities.entrySet().stream().map(e -> new InventoryReservationPort.ReservedLine(e.getKey(),
-                e.getValue(),sub.getStoreOrderNo())).sorted(Comparator.comparing(
-                InventoryReservationPort.ReservedLine::skuNo)).toList();
+    /** 下单时冻结的占用 */
+    private List<InventoryReservationPort.ReservedLine> original(OrdIndustryOrderSource source) {
+        return holds.pieces(source).stream().map(p -> new InventoryReservationPort.ReservedLine(p.skuNo(),p.qty(),
+                p.fulfillmentRef())).sorted(Comparator.comparing(InventoryReservationPort.ReservedLine::skuNo)).toList();
     }
     private void verify(InventoryReservationPort.Scope scope,List<InventoryReservationPort.ReservedLine> expected,
             InventoryReservationPort.Snapshot actual,boolean paid) {

@@ -21,13 +21,12 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Receipt;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
-import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
-import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
 import java.math.BigDecimal;
 import java.util.List;
@@ -42,12 +41,12 @@ class FulfillmentStockIssueConsumerTest {
     private final StoreOrderMapper children=mock(StoreOrderMapper.class);
     private final PaymentMapper parents=mock(PaymentMapper.class);
     private final IndustryOrderSourceMapper sources=mock(IndustryOrderSourceMapper.class);
-    private final OrderItemMapper items=mock(OrderItemMapper.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<InventoryReservationPort> providers=mock(ObjectProvider.class);
     private final InventoryReservationPort inventory=mock(InventoryReservationPort.class);
+    private final IndustryStockHolds holds=mock(IndustryStockHolds.class);
     private final FulfillmentStockIssueConsumer consumer=new FulfillmentStockIssueConsumer(stock,new ObjectMapper(),
-            children,parents,sources,items,providers);
+            children,parents,sources,providers,holds);
     private final InventoryReservationPort.Scope scope=new InventoryReservationPort.Scope("MAIN","E","PAY-1");
     private final SysOutbox event=event();
     private final OrdOrder parent=new OrdOrder();
@@ -63,7 +62,7 @@ class FulfillmentStockIssueConsumerTest {
         if(lifecycle==3) {
             var source=new OrdIndustryOrderSource(); source.setOrderMode("POSTPAY"); source.setStatus("ACCEPTED");
             when(sources.selectOne(any())).thenReturn(source);
-            var item=new OrdItem(); item.setSkuNo("SKU"); item.setQty(2); when(items.selectList(any())).thenReturn(List.of(item));
+            when(holds.pieces(any(OrdIndustryOrderSource.class))).thenReturn(List.of(new StockPort.SkuQty("SKU",2,"S","SUB-1",3)));
             when(providers.orderedStream()).thenAnswer(call -> Stream.of(inventory));
         }
     }
@@ -125,7 +124,7 @@ class FulfillmentStockIssueConsumerTest {
         when(locks.lockFulfillmentCurrent("SUB-1")).thenReturn(List.of());
         var original=new ai.neargo.shop.product.port.StockPortImpl(sku,locks,stores,
                 mock(ai.neargo.shop.product.service.StoreStockReader.class));
-        var bridge=new FulfillmentStockIssueConsumer(original,new ObjectMapper(),children,parents,sources,items,providers);
+        var bridge=new FulfillmentStockIssueConsumer(original,new ObjectMapper(),children,parents,sources,providers,holds);
         bridge.consume(event); bridge.consume(event);
         verify(locks,org.mockito.Mockito.times(2)).lockFulfillmentCurrent("SUB-1");
         verifyNoInteractions(sku,stores,inventory); verify(locks,never()).updateById(any(ai.neargo.shop.store.entity.PrdStockLock.class));
@@ -141,6 +140,13 @@ class FulfillmentStockIssueConsumerTest {
         when(inventory.issue(scope,"SUB-1")).thenReturn(snapshot(InventoryReservationPort.State.ISSUED_UNPAID,false,2));
         consumer.consume(event);
         verify(inventory).issue(scope,"SUB-1"); verify(inventory,never()).allocatePaid(any()); verifyNoInteractions(stock);
+    }
+    /** 整单都不记库存：上完菜没有东西要出库，也没有回执可查；先付、后付一样 */
+    @Test void completionOfAnUntrackedOrderNeverReachesTheInventory() {
+        setup(3,false); when(holds.nothing(any())).thenReturn(true);
+        consumer.consume(event);
+        setup(2,true); consumer.consume(event);
+        verifyNoInteractions(stock,inventory);
     }
     @Test void replayAfterDirectOwnerIssueDoesNotIssueOrAllocateAgain() {
         setup(3,false);
