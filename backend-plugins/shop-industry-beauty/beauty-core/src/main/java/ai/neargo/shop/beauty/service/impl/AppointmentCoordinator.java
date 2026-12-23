@@ -30,12 +30,14 @@ public final class AppointmentCoordinator {
     private final AppointmentPersistence db;
     private final AppointmentAccess access;
     private final ReceptionAccess receptionAccess;
+    private final BeautyNotices notices;
 
     public AppointmentCoordinator(AppointmentPersistence db, AppointmentAccess access,
-            ReceptionAccess receptionAccess) {
+            ReceptionAccess receptionAccess, BeautyNotices notices) {
         this.db = db;
         this.access = access;
         this.receptionAccess = receptionAccess;
+        this.notices = notices;
     }
 
     /** 读一次变更的结果（重放、恢复入口）：核对调用者对这张预约的权限。变更已在受理时落定，这里不再推进。 */
@@ -75,6 +77,7 @@ public final class AppointmentCoordinator {
                 AppointmentPersistence.require(db.roots.updateById(root) == 1);
             }
         } else {
+            Long replacedRevision = root.getCurrentRevision();
             boolean release = "CANCEL".equals(action) || "NO_SHOW".equals(action);
             String holdNo = release ? root.getHoldNo() : outcome.hold().holdNo();
             AppointmentPersistence.require(db.arrangements.settle(root.getEntityNo(), root.getStoreNo(),
@@ -92,6 +95,7 @@ public final class AppointmentCoordinator {
                 arrange(root, revision, replaced);
             }
             AppointmentPersistence.require(db.roots.updateById(root) == 1);
+            notices.appointmentChanged(root, revision, replacedRevision);
         }
         var result = AppointmentChange.of(db.arrangements.selectByChangeForUpdate(root.getEntityNo(),
                 root.getStoreNo(), revision.getChangeNo()));
@@ -126,12 +130,13 @@ public final class AppointmentCoordinator {
     /** 这一版生效：明细按这一版的快照重写，预约单的时间与适用规则跟着这一版。{@code replaced} 是被它取代的明细。 */
     private void arrange(BtyAppointment root, BtyAppointmentArrangement revision, List<BtyAppointmentItem> replaced) {
         var snapshot = db.json.readValue(revision.getSnapshot(), AppointmentMatching.Snapshot.class);
-        // 顾客自己约、自己改，按这一次说的算；店里改约、换技师只是安排，同一项目沿用顾客原来的指定
-        boolean byCustomer = Realm.CONSUMER.name().equals(revision.getActorRealm());
+        // 新约、顾客自己改，按这一次说的算；店里改约、换技师只是安排，同一项目沿用顾客原来的指定
+        boolean asSaid = "CREATE".equals(revision.getAction())
+                || Realm.CONSUMER.name().equals(revision.getActorRealm());
         var earlier = new ArrayList<>(replaced);
         int index = 0;
         for (var item : snapshot.items()) {
-            insertItem(root, item, index++, byCustomer ? snapshot.requestedPersonnelNo()
+            insertItem(root, item, index++, asSaid ? snapshot.requestedPersonnelNo()
                     : takeRequested(earlier, item.skuNo()));
         }
         // 人员安排就在这一版的快照里（snapshot.assignments），不另存安排行

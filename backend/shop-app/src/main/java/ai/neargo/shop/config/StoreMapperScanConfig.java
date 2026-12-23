@@ -3,6 +3,7 @@ package ai.neargo.shop.config;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.common.config.TradeTableMapper;
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.SplitPlanMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.SplitShareMapper;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
@@ -74,6 +75,15 @@ public class StoreMapperScanConfig {
         MapperFactoryBean<TerminalRefundMapper> terminalRefundMapper(
                 @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
             var bean = new MapperFactoryBean<>(TerminalRefundMapper.class);
+            bean.setSqlSessionFactory(factory);
+            return bean;
+        }
+
+        /** 待交付单元（{@code ord_fulfillment_unit}，TDD-付清后按商品种类交接）：付清时登记，同一交易事务，表必须在 */
+        @Bean("ai.neargo.shop.store.mapper.FulfillmentMappers$FulfillmentUnitMapper")
+        MapperFactoryBean<FulfillmentUnitMapper> fulfillmentUnitMapper(
+                @Qualifier(ModuleDataSources.TRADE_SQL_SESSION_FACTORY) SqlSessionFactory factory) {
+            var bean = new MapperFactoryBean<>(FulfillmentUnitMapper.class);
             bean.setSqlSessionFactory(factory);
             return bean;
         }

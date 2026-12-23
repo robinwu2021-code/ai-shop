@@ -2,6 +2,7 @@ package ai.neargo.shop.trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -136,18 +137,18 @@ class FoodPaidOrderRefundTest {
     @DisplayName("线上付的：原路退，记一笔线上退款；没回结果是处理中，退不成只补退失败的那部分")
     void onlinePaymentGoesBackTheSameWay() {
         var o = paid("CNY", new long[] {600, 400}, new int[] {1, 1}, "ONLINE");
-        when(collections.refundOnline(eq("PAY" + o.so()), eq(600L), any(), eq("OP1"), any()))
+        when(collections.refundOnline(eq(true), eq("PAY" + o.so()), eq(600L), any(), eq("OP1"), any()))
                 .thenReturn(new CollectionRefundPort.Result("RF1", "FAILED", null, "CHANNEL_REJECTED", null));
         var failed = refunds.refund(byLine(o, "K1", new Line(o.items().getFirst(), 1)));
         assertThat(failed.status()).isEqualTo("FAILED");
         assertThat(failed.failedMinor()).isEqualTo(600);
         assertThat(refunded(o)).isZero();
 
-        when(collections.refundOnline(eq("PAY" + o.so()), eq(600L), any(), eq("OP1"), any()))
+        when(collections.refundOnline(eq(true), eq("PAY" + o.so()), eq(600L), any(), eq("OP1"), any()))
                 .thenReturn(new CollectionRefundPort.Result("RF2", "PROCESSING", null, null, null));
         var retry = new Command(E, S, "OP1", o.so(), null, 600L, "退菜", "K1:R1");
         assertThat(refunds.refund(retry).status()).isEqualTo("PROCESSING");
-        when(collections.refundOnline(eq("PAY" + o.so()), eq(600L), any(), any(), any()))
+        when(collections.refundOnline(eq(true), eq("PAY" + o.so()), eq(600L), any(), any(), any()))
                 .thenReturn(new CollectionRefundPort.Result("RF2", "SUCCEEDED", System.currentTimeMillis(),
                         null, null));
         var done = refunds.get(E, S, o.so(), refunds.refund(retry).refundNo());
@@ -168,7 +169,7 @@ class FoodPaidOrderRefundTest {
                 + " 'CNY', 600, 'PROCESSING')", "RF-" + o.so(), o.so(), "0".repeat(64));
         assertThat(refunds.refund(byLine(o, "K1", new Line(o.items().getFirst(), 1))).failCode())
                 .isEqualTo("PAY_REFUND_EXCEEDS");
-        verify(collections, times(0)).refundOnline(any(), anyLong(), any(), any(), any());
+        verify(collections, times(0)).refundOnline(anyBoolean(), any(), anyLong(), any(), any(), any());
     }
 
     @Test

@@ -34,6 +34,7 @@ import org.springframework.dao.DuplicateKeyException;
  * 交给 {@link AppointmentCoordinator#apply} 占资源并落定。重放按请求键读原结果，同键不同请求体冲突。
  */
 public final class AppointmentPreparation {
+    private static final String MERCHANT = "MERCHANT";
     private StoreOwnershipWritePort ownershipWrites;
     // Embedded host capability only. Standalone preserves its own original transaction contract;
     // its relink evidence stays incomplete when this capability is absent.
@@ -275,6 +276,15 @@ public final class AppointmentPreparation {
         root.setCancelReason(reason);
         root.setCancelEvidenceRef(evidence);
     }
+    /** 店员替顾客做的才记审计；顾客自己做的，修订行上已经是他本人。 */
+    private static BeautyAudit.Action audited(String action) {
+        return switch (action) {
+            case "CREATE" -> BeautyAudit.Action.APPOINTMENT_CREATE;
+            case "CANCEL" -> BeautyAudit.Action.APPOINTMENT_CANCEL;
+            case "NO_SHOW" -> BeautyAudit.Action.APPOINTMENT_NO_SHOW;
+            default -> BeautyAudit.Action.APPOINTMENT_CHANGE;
+        };
+    }
     /** 预约单已锁：认领这次变更的那一版草稿，交给协调器占资源、落定。 */
     private AppointmentChange prepareLocked(BtyAppointmentArrangement preview, BtyAppointment root,
             String action, String keyHash, String hash, String requestEvidence, String changeNo) {
@@ -289,6 +299,12 @@ public final class AppointmentPreparation {
         var result = coordinator.apply(root, claimed, actor.operatorNo());
         if (result.succeeded() && ("CANCEL".equals(action) || "NO_SHOW".equals(action))) {
             recordCancelReason(root, requestEvidence);
+        }
+        if (result.succeeded() && MERCHANT.equals(actor.realm())) {
+            db.audit.record(audited(action), root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(),
+                    root.getCancelReason(), BeautyAudit.facts("appointmentNo", root.getAppointmentNo(),
+                            "customerRef", root.getCustomerRef(), "guestRef", root.getGuestRef(),
+                            "startAt", claimed.getStartAt().toString()));
         }
         return result;
     }

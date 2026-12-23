@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 public class LightApprovalPortImpl implements LightApprovalPort {
 
     private static final String COLUMNS = "approval_no,subject_type,subject_ref,revision,status,approval_mode,"
-            + "submitted_by,approver_no,decided_at,expires_at,version";
+            + "submitted_by,approver_no,decided_at,expires_at,version,decision_comment";
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
@@ -111,7 +111,7 @@ public class LightApprovalPortImpl implements LightApprovalPort {
         return new Approval(rs.getString("approval_no"), rs.getString("subject_type"), rs.getString("subject_ref"),
                 rs.getLong("revision"), rs.getString("status"), rs.getString("approval_mode"),
                 rs.getString("submitted_by"), rs.getString("approver_no"), instant(rs.getTimestamp("decided_at")),
-                instant(rs.getTimestamp("expires_at")), rs.getLong("version"));
+                instant(rs.getTimestamp("expires_at")), rs.getLong("version"), rs.getString("decision_comment"));
     }
 
     private static Instant instant(Timestamp t) {

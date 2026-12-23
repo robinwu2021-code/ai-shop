@@ -11,11 +11,16 @@ import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StoreSkuMapper;
 import ai.neargo.shop.product.port.DishOfferQueryPortImpl;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.product.mapper.CatalogPriceSqlMapper;
+import ai.neargo.shop.product.service.SkuListPrices;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
+import ai.neargo.shop.store.entity.PrdCatalogItemSku;
+import ai.neargo.shop.store.entity.PrdStoreCatalog;
 import ai.neargo.shop.store.entity.PrdStoreSku;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.time.LocalDateTime;
@@ -51,7 +56,7 @@ class DishOfferQueryPortTest {
             assertThat(c).hasNotFailed();
             var sql = new JdbcTemplate(c.getBean(DataSource.class));
             for (Class<?> type : List.of(PrdGoods.class, PrdSku.class, PrdStoreSku.class,
-                    PrdCatalogItem.class)) createTable(sql, type);
+                    PrdCatalogItem.class, PrdStoreCatalog.class, PrdCatalogItemSku.class)) createTable(sql, type);
             sql.update("INSERT INTO prd_goods(id,goods_no,entity_no,store_no,title,"
                     + "on_sale,audit_status,deleted) VALUES(1,'G','E','S','Dish',TRUE,'APPROVED',0)");
             sql.update("INSERT INTO prd_sku(id,sku_no,goods_no,entity_no,market,price,"
@@ -171,7 +176,8 @@ class DishOfferQueryPortTest {
             sql.update("INSERT INTO prd_sku(id,sku_no,goods_no,entity_no,market,price,"
                     + "deleted) VALUES(2,'SKU','G','E','TW',900,0)");
             var port = new DishOfferQueryPortImpl(c.getBean(SkuMapper.class), c.getBean(GoodsMapper.class),
-                    c.getBean(GoodsQueryPortImpl.class), c.getBean(StoreStockReader.class), "PLATFORM");
+                    c.getBean(GoodsQueryPortImpl.class), c.getBean(SkuListPrices.class),
+                    c.getBean(StoreStockReader.class), "PLATFORM");
             ReflectionTestUtils.invokeMethod(c.getBean(GoodsQueryPortImpl.class), "setHomeMarket", "TW");
             ReflectionTestUtils.invokeMethod(port, "setHomeMarket", "TW");
             assertThatThrownBy(() -> port.getOffers("E", "S", List.of("SKU")))
@@ -190,7 +196,8 @@ class DishOfferQueryPortTest {
         run((c, sql) -> {
             for (String authority : List.of("DUAL", "INVENTORY", "unexpected")) {
                 var port = new DishOfferQueryPortImpl(c.getBean(SkuMapper.class), c.getBean(GoodsMapper.class),
-                        c.getBean(GoodsQueryPortImpl.class), c.getBean(StoreStockReader.class), authority);
+                        c.getBean(GoodsQueryPortImpl.class), c.getBean(SkuListPrices.class),
+                    c.getBean(StoreStockReader.class), authority);
                 var offer = port.getOffers("E", "S", List.of("SKU")).getFirst();
                 assertThat(offer.available()).isNull();
                 assertThat(offer.stockStatus()).isEqualTo("UNKNOWN");
@@ -218,6 +225,13 @@ class DishOfferQueryPortTest {
         @Bean MapperFactoryBean<CatalogItemMapper> storeGoods(SqlSessionTemplate s) {
             return mapper(CatalogItemMapper.class, s);
         }
+        @Bean MapperFactoryBean<StoreCatalogMapper> catalogs(SqlSessionTemplate s) {
+            return mapper(StoreCatalogMapper.class, s);
+        }
+        @Bean MapperFactoryBean<CatalogPriceSqlMapper> catalogPrices(SqlSessionTemplate s) {
+            return mapper(CatalogPriceSqlMapper.class, s);
+        }
+        @Bean SkuListPrices listPrices(StoreSkuMapper p, CatalogPriceSqlMapper c) { return new SkuListPrices(p, c); }
         @Bean CampaignPort campaigns() { return mock(CampaignPort.class); }
         @Bean MapperFactoryBean<ai.neargo.shop.product.mapper.StoreSkuSqlMapper> storeSkuSql(SqlSessionTemplate s) {
             return mapper(ai.neargo.shop.product.mapper.StoreSkuSqlMapper.class, s);
@@ -228,12 +242,13 @@ class DishOfferQueryPortTest {
         @Bean StoreStockReader stocks(ai.neargo.shop.product.mapper.SkuSqlMapper s, ai.neargo.shop.product.mapper.StoreSkuSqlMapper st) {
             return new StoreStockReader(s, st);
         }
-        @Bean GoodsQueryPortImpl original(SkuMapper s, GoodsMapper g, StoreSkuMapper p, CatalogItemMapper sg,
+        @Bean GoodsQueryPortImpl original(SkuMapper s, GoodsMapper g, SkuListPrices p, CatalogItemMapper sg,
                 CampaignPort c, StoreStockReader st) {
             return new GoodsQueryPortImpl(s,g,new ObjectMapper(),p,sg,c,st);
         }
-        @Bean DishOfferQueryPortImpl offers(SkuMapper s, GoodsMapper g, GoodsQueryPortImpl p, StoreStockReader st) {
-            return new DishOfferQueryPortImpl(s, g, p, st, "PLATFORM");
+        @Bean DishOfferQueryPortImpl offers(SkuMapper s, GoodsMapper g, GoodsQueryPortImpl p, SkuListPrices l,
+                StoreStockReader st) {
+            return new DishOfferQueryPortImpl(s, g, p, l, st, "PLATFORM");
         }
     }
 }

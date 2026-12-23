@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 598 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 603 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -23,8 +23,8 @@
 |---|---|---|---|---|---|---|---|---|---|
 | `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 101 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | — | — | ✅ | — | — |
+| `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 51 | ✅ | — | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
-| `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 46 | ✅ | — | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 19 | ✅ | — | — | — | — | — |
@@ -262,6 +262,67 @@
 | —（b-app 未接） | — | `/biz/inventory/food-stock-projections/{}` | — | — |
 | —（b-app 未接） | — | `/biz/inventory/safety-stock/update` | — | — |
 
+### `biz:goods`　建/改商品、上下架、规格模板、识图
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| 读草稿（编辑页回填） | GET | `/biz/goods/:goodsNo/draft` | `mGoodsDraft` | goods-edit |
+| 放弃草稿（线上不动，幂等） | POST | `/biz/goods/:goodsNo/draft/discard` | `mDiscardGoodsDraft` | goods-publish |
+| 单件商品记不记库存（跟随品类 / 记 / 不记） | PUT | `/biz/goods/:goodsNo/inv-mode` | `mGoodsSetInvMode` | goods-edit |
+| 这件商品支持哪几种付款 | GET | `/biz/goods/:goodsNo/pay-mode` | `mGoodsPayMode` | goods-edit |
+| 改商品支持的付款方式（即时生效，不重审） | PUT | `/biz/goods/:goodsNo/pay-mode` | `mSetGoodsPayMode` | goods-edit |
+| 改截单与到货说明 | POST | `/biz/goods/:goodsNo/presale` | `mSavePresale` | — |
+| 发布草稿（原子换版；冲突后带 confirmVersion） | POST | `/biz/goods/:goodsNo/publish` | `mPublishGoods` | goods-publish |
+| 发布预览（字段级差异） | GET | `/biz/goods/:goodsNo/publish-preview` | `mPublishPreview` | goods-publish |
+| 提交历史（每一版：谁存、怎么录、改了哪几项、何时发布） | GET | `/biz/goods/:goodsNo/revisions` | `mGoodsRevisions` | goods-edit、goods-revisions |
+| 某一版详情（对比基版 + 对比此刻线上，两份差异） | GET | `/biz/goods/:goodsNo/revisions/:revisionNo` | `mGoodsRevision` | goods-revision |
+| 以这一版建草稿（不直接改线上，仍需发布） | POST | `/biz/goods/:goodsNo/revisions/:revisionNo/fork` | `mForkRevision` | goods-revision |
+| 改当前门店售价 | POST | `/biz/goods/:goodsNo/store-price` | `mSaveStorePrice` | goods-list |
+| 提交审核（草稿→待审） | POST | `/biz/goods/:goodsNo/submit` | `mSubmitGoods` | goods-edit、goods-list |
+| 上下架 | POST | `/biz/goods/:goodsNo/toggle` | `mToggleGoods` | goods-list |
+| 自动生成图文详情 | POST | `/biz/goods/describe` | `mDescribeGoods` | goods-edit |
+| 文字识别商品信息 | POST | `/biz/goods/parse-text` | `mParseText` | goods-edit |
+| 拍照识别商品 | POST | `/biz/goods/recognize` | `mRecognizeGoods` | goods-edit |
+| 新建/编辑商品 | POST | `/biz/goods/save` | `mSaveGoods` | goods-edit |
+| 压缩包服务端解压（小程序端没有本地解压能力） | POST | `/biz/goods/zip-import` | `mZipImport` | — |
+| 压缩包文件归到主图/详情/文案（模型为主、目录规则兜底） | POST | `/biz/goods/zip-plan` | `mZipPlan` | goods-edit |
+| 拨一个品类记不记库存（有在途拒绝、有库存要确认） | PUT | `/biz/inventory/category-setting/:categoryNo` | `mInvSetCategory` | — |
+| 我建的规格维度（含用量与配额） | GET | `/biz/my-spec-dims` | `mMySpecDims` | my-specs |
+| 停用/启用自建维度 | POST | `/biz/my-spec-dims/{dimNo}/archive` | `mArchiveSpecDim` | — |
+| 给自建维度改名 | POST | `/biz/my-spec-dims/{dimNo}/rename` | `mRenameSpecDim` | — |
+| 还能加进这一类的商品参数（本类目已配 + 平台通用 + 自建） | GET | `/biz/pickable-props` | `mPickableProps` | my-specs |
+| 把条码绑到一件 SKU 上（幂等；本店内唯一） | POST | `/biz/sku-identity/barcode` | `mBindBarcode` | — |
+| 导出本店全部规格行的条码/货号/单位 | GET | `/biz/sku-identity/export` | `mSkuIdentityExport` | sku-identity |
+| 商品编码批量导入 | POST | `/biz/sku-identity/import` | `mSkuIdentityImport` | sku-identity |
+| 商品编码导入试算（不写库） | POST | `/biz/sku-identity/import/plan` | `mSkuIdentityPlan` | sku-identity |
+| 加规格组时能挑的维度（本类目已配 + 平台通用 + 自建） | GET | `/biz/spec-dims` | `mPickableDims` | goods-edit、my-specs |
+| 自建规格维度（只本店可用） | POST | `/biz/spec-dims` | `mAddSpecDim` | goods-edit、my-specs |
+| 某个规格下平台有的全部档位（加档位的候选） | GET | `/biz/spec-dims/{dimNo}/values` | `mDimValues` | goods-edit、my-specs |
+| 本店用哪几个规格、什么顺序、叫什么 | POST | `/biz/spec-override/{categoryNo}` | `mSaveSpecOverride` | goods-edit、my-specs |
+| 这一类的商品参数（产地/保质期/材质，不分 SKU） | GET | `/biz/spec-props` | `mSpecProps` | goods-edit |
+| 规格模板 | GET | `/biz/spec-templates` | `mSpecTemplates` | goods-edit |
+| 存为常用规格 | POST | `/biz/spec-templates` | `mSaveSpecTemplate` | — |
+| 在平台维度下加一个自有规格值 | POST | `/biz/spec-values` | `mAddSpecValue` | goods-edit、my-specs |
+| 标准品搜索（建品用） | GET | `/biz/spu-std` | `mSpuStdSearch` | goods-edit |
+| 本店货架类目各自能用的规格 | GET | `/biz/store-spec-dims` | `mStoreSpecDims` | my-specs |
+| —（b-app 未接） | — | `/biz/store-sales-catalog/versions` | — | — |
+| —（b-app 未接） | — | `/biz/sku-identity/barcode/list` | — | — |
+| —（b-app 未接） | — | `/biz/sku-identity/barcode/delete` | — | — |
+| —（b-app 未接） | — | `/biz/sku-identity/barcode/primary/update` | — | — |
+| —（b-app 未接） | — | `/biz/sale-restriction/list` | — | — |
+| —（b-app 未接） | — | `/biz/sale-restriction/pause/update` | — | — |
+| —（b-app 未接） | — | `/biz/sale-restriction/pause/cancel` | — | — |
+| —（b-app 未接） | — | `/biz/sale-restriction/limit/update` | — | — |
+| —（b-app 未接） | — | `/biz/sale-restriction/limit/cancel` | — | — |
+| —（b-app 未接） | — | `/biz/card-product-presets` | — | — |
+| —（b-app 未接） | — | `/biz/store-sales-catalog` | — | — |
+| —（b-app 未接） | — | `/biz/chain/peer-stock` | — | — |
+| —（b-app 未接） | — | `/biz/chain/store-dispatches` | — | — |
+| —（b-app 未接） | — | `/biz/chain/store-dispatch` | — | — |
+| —（b-app 未接） | — | `/biz/chain/store-dispatches/apply` | — | — |
+
 ### `biz:campaign`　营销活动、开团、报价
 
 **可用角色**：老板
@@ -320,62 +381,6 @@
 | —（b-app 未接） | — | `/biz/unified-activity/update` | — | — |
 | —（b-app 未接） | — | `/biz/unified-activity/status/update` | — | — |
 | —（b-app 未接） | — | `/biz/unified-activity/publish` | — | — |
-
-### `biz:goods`　建/改商品、上下架、规格模板、识图
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| 读草稿（编辑页回填） | GET | `/biz/goods/:goodsNo/draft` | `mGoodsDraft` | goods-edit |
-| 放弃草稿（线上不动，幂等） | POST | `/biz/goods/:goodsNo/draft/discard` | `mDiscardGoodsDraft` | goods-publish |
-| 单件商品记不记库存（跟随品类 / 记 / 不记） | PUT | `/biz/goods/:goodsNo/inv-mode` | `mGoodsSetInvMode` | goods-edit |
-| 这件商品支持哪几种付款 | GET | `/biz/goods/:goodsNo/pay-mode` | `mGoodsPayMode` | goods-edit |
-| 改商品支持的付款方式（即时生效，不重审） | PUT | `/biz/goods/:goodsNo/pay-mode` | `mSetGoodsPayMode` | goods-edit |
-| 改截单与到货说明 | POST | `/biz/goods/:goodsNo/presale` | `mSavePresale` | — |
-| 发布草稿（原子换版；冲突后带 confirmVersion） | POST | `/biz/goods/:goodsNo/publish` | `mPublishGoods` | goods-publish |
-| 发布预览（字段级差异） | GET | `/biz/goods/:goodsNo/publish-preview` | `mPublishPreview` | goods-publish |
-| 提交历史（每一版：谁存、怎么录、改了哪几项、何时发布） | GET | `/biz/goods/:goodsNo/revisions` | `mGoodsRevisions` | goods-edit、goods-revisions |
-| 某一版详情（对比基版 + 对比此刻线上，两份差异） | GET | `/biz/goods/:goodsNo/revisions/:revisionNo` | `mGoodsRevision` | goods-revision |
-| 以这一版建草稿（不直接改线上，仍需发布） | POST | `/biz/goods/:goodsNo/revisions/:revisionNo/fork` | `mForkRevision` | goods-revision |
-| 改当前门店售价 | POST | `/biz/goods/:goodsNo/store-price` | `mSaveStorePrice` | goods-list |
-| 提交审核（草稿→待审） | POST | `/biz/goods/:goodsNo/submit` | `mSubmitGoods` | goods-edit、goods-list |
-| 上下架 | POST | `/biz/goods/:goodsNo/toggle` | `mToggleGoods` | goods-list |
-| 自动生成图文详情 | POST | `/biz/goods/describe` | `mDescribeGoods` | goods-edit |
-| 文字识别商品信息 | POST | `/biz/goods/parse-text` | `mParseText` | goods-edit |
-| 拍照识别商品 | POST | `/biz/goods/recognize` | `mRecognizeGoods` | goods-edit |
-| 新建/编辑商品 | POST | `/biz/goods/save` | `mSaveGoods` | goods-edit |
-| 压缩包服务端解压（小程序端没有本地解压能力） | POST | `/biz/goods/zip-import` | `mZipImport` | — |
-| 压缩包文件归到主图/详情/文案（模型为主、目录规则兜底） | POST | `/biz/goods/zip-plan` | `mZipPlan` | goods-edit |
-| 拨一个品类记不记库存（有在途拒绝、有库存要确认） | PUT | `/biz/inventory/category-setting/:categoryNo` | `mInvSetCategory` | — |
-| 我建的规格维度（含用量与配额） | GET | `/biz/my-spec-dims` | `mMySpecDims` | my-specs |
-| 停用/启用自建维度 | POST | `/biz/my-spec-dims/{dimNo}/archive` | `mArchiveSpecDim` | — |
-| 给自建维度改名 | POST | `/biz/my-spec-dims/{dimNo}/rename` | `mRenameSpecDim` | — |
-| 还能加进这一类的商品参数（本类目已配 + 平台通用 + 自建） | GET | `/biz/pickable-props` | `mPickableProps` | my-specs |
-| 把条码绑到一件 SKU 上（幂等；本店内唯一） | POST | `/biz/sku-identity/barcode` | `mBindBarcode` | — |
-| 导出本店全部规格行的条码/货号/单位 | GET | `/biz/sku-identity/export` | `mSkuIdentityExport` | sku-identity |
-| 商品编码批量导入 | POST | `/biz/sku-identity/import` | `mSkuIdentityImport` | sku-identity |
-| 商品编码导入试算（不写库） | POST | `/biz/sku-identity/import/plan` | `mSkuIdentityPlan` | sku-identity |
-| 加规格组时能挑的维度（本类目已配 + 平台通用 + 自建） | GET | `/biz/spec-dims` | `mPickableDims` | goods-edit、my-specs |
-| 自建规格维度（只本店可用） | POST | `/biz/spec-dims` | `mAddSpecDim` | goods-edit、my-specs |
-| 某个规格下平台有的全部档位（加档位的候选） | GET | `/biz/spec-dims/{dimNo}/values` | `mDimValues` | goods-edit、my-specs |
-| 本店用哪几个规格、什么顺序、叫什么 | POST | `/biz/spec-override/{categoryNo}` | `mSaveSpecOverride` | goods-edit、my-specs |
-| 这一类的商品参数（产地/保质期/材质，不分 SKU） | GET | `/biz/spec-props` | `mSpecProps` | goods-edit |
-| 规格模板 | GET | `/biz/spec-templates` | `mSpecTemplates` | goods-edit |
-| 存为常用规格 | POST | `/biz/spec-templates` | `mSaveSpecTemplate` | — |
-| 在平台维度下加一个自有规格值 | POST | `/biz/spec-values` | `mAddSpecValue` | goods-edit、my-specs |
-| 标准品搜索（建品用） | GET | `/biz/spu-std` | `mSpuStdSearch` | goods-edit |
-| 本店货架类目各自能用的规格 | GET | `/biz/store-spec-dims` | `mStoreSpecDims` | my-specs |
-| —（b-app 未接） | — | `/biz/store-sales-catalog/versions` | — | — |
-| —（b-app 未接） | — | `/biz/sku-identity/barcode/list` | — | — |
-| —（b-app 未接） | — | `/biz/sku-identity/barcode/delete` | — | — |
-| —（b-app 未接） | — | `/biz/sku-identity/barcode/primary/update` | — | — |
-| —（b-app 未接） | — | `/biz/card-product-presets` | — | — |
-| —（b-app 未接） | — | `/biz/store-sales-catalog` | — | — |
-| —（b-app 未接） | — | `/biz/chain/peer-stock` | — | — |
-| —（b-app 未接） | — | `/biz/chain/store-dispatches` | — | — |
-| —（b-app 未接） | — | `/biz/chain/store-dispatch` | — | — |
-| —（b-app 未接） | — | `/biz/chain/store-dispatches/apply` | — | — |
 
 ### `biz:customer`　顾客列表（含累计消费额）、经营数据
 
@@ -1261,6 +1266,11 @@
 | `/biz/role-templates` | `biz:store:admin` | 老板 |
 | `/biz/role/{}` | `biz:store:admin` | 老板 |
 | `/biz/role/{}/delete` | `biz:store:admin` | 老板 |
+| `/biz/sale-restriction/limit/cancel` | `biz:goods` | 老板 |
+| `/biz/sale-restriction/limit/update` | `biz:goods` | 老板 |
+| `/biz/sale-restriction/list` | `biz:goods` | 老板 |
+| `/biz/sale-restriction/pause/cancel` | `biz:goods` | 老板 |
+| `/biz/sale-restriction/pause/update` | `biz:goods` | 老板 |
 | `/biz/sku-identity/barcode/delete` | `biz:goods` | 老板 |
 | `/biz/sku-identity/barcode/list` | `biz:goods` | 老板 |
 | `/biz/sku-identity/barcode/primary/update` | `biz:goods` | 老板 |

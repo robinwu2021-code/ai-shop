@@ -138,6 +138,8 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
                     BtyReceptionOperation.SUCCEEDED, null);
             op.setPhase(BtyReceptionOperation.SUCCEEDED); op.setResult(db.json.writeValueAsString(result));
             steps.save(op);
+            db.audit.record(BeautyAudit.Action.GUEST_CLAIM, op.getEntityNo(), op.getStoreNo(), fact.guestNo(), null,
+                    BeautyAudit.facts("guestNo", fact.guestNo(), "userNo", fact.userNo()));
             return result;
         });
     }

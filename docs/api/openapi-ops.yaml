@@ -1600,6 +1600,13 @@ components:
         - "at"
       additionalProperties: false
       description: "人工干预的留痕。改状态这件事必须留下是谁、为什么。"
+    CancellationBlockedCode:
+      type: "string"
+      enum:
+        - "FORBIDDEN"
+        - "ORDER_STATE_ILLEGAL"
+        - "STORE_ORDER_COLLECTION_PENDING"
+      description: "不能取消的原因，取后端错误码的名字；真去取消时拒绝的是同一个码。 FORBIDDEN 没有整笔付款的权限；ORDER_STATE_ILLEGAL 当前状态不能取消； STORE_ORDER_COLLECTION_PENDING 门店正在收款或已经收到了款。"
     CancellationImpact:
       anyOf:
         - type: "object"
@@ -1608,7 +1615,7 @@ components:
               type: "boolean"
               const: false
             blockedCode:
-              type: "string"
+              "$ref": "#/components/schemas/CancellationBlockedCode"
           required:
             - "canCancel"
             - "blockedCode"

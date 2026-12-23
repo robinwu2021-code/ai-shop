@@ -8,8 +8,13 @@ package ai.neargo.job.api;
  * @param detail <b>写给人看的一句话</b>，运营页面直接显示：「关闭 12 单，释放库存 34 件」。
  *               不要写成代码注释的口气，也不要只写「成功」—— 那一行是运营唯一能看到的东西
  * @param error  失败时的原因。**只放异常类名与简短原因，不要放堆栈、不要放业务数据**
+ * @param backlog 这一轮跑完还没处理完的条数，给告警用；{@code null} = 这个任务没有积压的说法
  */
-public record JobResult(JobStatus status, String detail, String error) {
+public record JobResult(JobStatus status, String detail, String error, Integer backlog) {
+
+    public JobResult(JobStatus status, String detail, String error) {
+        this(status, detail, error, null);
+    }
 
     public JobResult {
         if (status == null) {
@@ -19,6 +24,10 @@ public record JobResult(JobStatus status, String detail, String error) {
             throw new IllegalArgumentException(
                     "业务侧不能返回 " + status + "：那是 worker 在收不到回答时的判断");
         }
+    }
+
+    public JobResult withBacklog(int remaining) {
+        return new JobResult(status, detail, error, remaining);
     }
 
     public static JobResult ok(String detail) {

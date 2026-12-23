@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.booking;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +22,7 @@ import java.util.Set;
 public interface BeautyBooking {
     String SOURCE_APPOINTMENT = "APPOINTMENT";
     /** {@link #prolong} 会压到别人约好的时段。 */
-    String NEXT_BOOKING_OVERLAP = "NEXT_BOOKING_OVERLAP";
+    String NEXT_BOOKING_OVERLAP = BeautyReasons.NEXT_BOOKING_OVERLAP;
 
     /** 新占用：写 HELD（预留 900 秒，到期由恢复任务调 {@link #expire}）。 */
     Outcome reserve(Scope scope, Source source, String holdNo, String frozenPlan);

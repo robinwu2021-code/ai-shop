@@ -149,5 +149,6 @@ abstract class BeautyExecutionFixture {
     void clear() {
         DataScopeContext.clear();
         SecurityContextHolder.clearContext();
+        if (database != null) database.dropDatabases();
     }
 }

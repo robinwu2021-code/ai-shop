@@ -71,7 +71,10 @@ public final class BasicRefundPolicy {
             refundedGoods = Math.addExact(refundedGoods, nz(item.getRefundedMinor()));
         }
         long freight = nz(sub.getFreightAmount());
+        long step = cashStep(sub.getCurrency());
+        // 台币部分退只退整元，订单上的已退额会比各行加起来少一点零头，那不是运费
         long refundedFreight = nz(sub.getRefundedMinor()) - refundedGoods;
+        if (refundedFreight < 0) refundedFreight += refundedGoods % step;
         if (freight < 0 || Math.addExact(originalGoods, freight) != sub.getPayAmount()
                 || refundedFreight < 0 || refundedFreight > freight) throw invalid();
         List<RefundLine> wanted = requested == null || requested.isEmpty() ? items.stream()
@@ -94,6 +97,27 @@ public final class BasicRefundPolicy {
         RefundPlan plan = new RefundPlan(sub.getStoreOrderNo(), lines, all ? freight - refundedFreight : 0);
         if (amount != null && amount != plan.totalMinor()) throw invalid();
         return plan;
+    }
+
+    /** 现金退款的最小单位（分）：台币只退整元 */
+    public static long cashStep(String currency) {
+        return "TWD".equals(currency) ? 100 : 1;
+    }
+
+    /**
+     * 这份方案实际退多少现金。台币按整张订单「退前、退后」各自取整再相减，零头留给后面的行；
+     * 剩下的一次退完时按订单余额退，一元不差。
+     */
+    public static long payable(OrdSubOrder sub, List<OrdItem> items, RefundPlan plan) {
+        long step = cashStep(sub.getCurrency());
+        if (step == 1) return plan.totalMinor();
+        Map<Long, Integer> wanted = new HashMap<>();
+        plan.lines().forEach(l -> wanted.put(l.itemId(), l.qty()));
+        boolean last = items.stream()
+                .allMatch(i -> nz(i.getRefundedQty()) + wanted.getOrDefault(i.getId(), 0) == i.getQty());
+        if (last) return sub.getPayAmount() - nz(sub.getRefundedMinor());
+        long before = items.stream().mapToLong(i -> nz(i.getRefundedMinor())).sum();
+        return (before + plan.goodsMinor()) / step * step - before / step * step + plan.freightMinor();
     }
 
     public static boolean hasOriginalCoupon(OrdSubOrder sub, List<OrdItem> items) {

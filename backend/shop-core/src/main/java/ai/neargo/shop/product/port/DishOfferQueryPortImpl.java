@@ -8,6 +8,7 @@ import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
+import ai.neargo.shop.product.service.SkuListPrices;
 import ai.neargo.shop.product.service.StoreStockReader;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
@@ -57,12 +58,15 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
     private final SkuMapper skus;
     private final GoodsMapper goods;
     private final GoodsQueryPort prices;
+    private final SkuListPrices listPrices;
     private final StoreStockReader stock;
     private final String authority;
 
-    public DishOfferQueryPortImpl(SkuMapper skus, GoodsMapper goods, GoodsQueryPort prices, StoreStockReader stock,
+    public DishOfferQueryPortImpl(SkuMapper skus, GoodsMapper goods, GoodsQueryPort prices,
+            SkuListPrices listPrices, StoreStockReader stock,
             @Value("${shop.inventory.stock-authority:PLATFORM}") String authority) {
-        this.skus = skus; this.goods = goods; this.prices = prices; this.stock = stock; this.authority = authority;
+        this.skus = skus; this.goods = goods; this.prices = prices; this.listPrices = listPrices;
+        this.stock = stock; this.authority = authority;
     }
 
     @Override
@@ -87,8 +91,9 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
         if (bySku.isEmpty()) return List.of();
         var authorized = bySku.keySet().stream().sorted().toList();
         var snapshots = prices.snapshot(authorized, Map.of(entity, store));
-        var configured = prices.storePrices(Map.of(entity, store), authorized);
-        if (snapshots == null || configured == null) throw new IllegalStateException("Missing original offer facts");
+        var listed = listPrices.of(homeMarket, bySku.values(),
+                authorized.stream().collect(Collectors.toMap(Function.identity(), n -> store)));
+        if (snapshots == null) throw new IllegalStateException("Missing original offer facts");
         // Legacy stock readers iterate all markets. Ambiguous identities cannot provide scoped availability.
         var variants = skus.selectList(Wrappers.<PrdSku>lambdaQuery().select(PrdSku::getSkuNo)
                 .in(PrdSku::getSkuNo, authorized)).stream()
@@ -108,8 +113,8 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
                 throw new IllegalStateException("Original offer ownership changed");
             }
             if (!snapshot.onSale()) continue;
-            boolean knownPrice = snapshot.price() >= 0 && (source.getPrice() != null
-                    || configured.containsKey(number) || snapshot.price() > 0);
+            // 三层都没标价时快照给的是 0，不能当成 0 元；标了价才认快照的价（已叠限时特价）
+            boolean knownPrice = snapshot.price() >= 0 && listed.get(number).known();
             Integer available = safeStock.contains(number) ? quantities.get(number) : null;
             if (available != null && available < 0) throw new IllegalStateException("Invalid original stock quantity");
             result.add(new Offer(number, source.getGoodsNo(), entity, store,

@@ -1351,7 +1351,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
     }
 
     private static void item(Context c, long id, String batch, String component, String sku, int qty, long amount) {
-        c.ledger().items.put(id, new IndustryOrderRefundPort.Item(id, batch, component, sku, qty, 0));
+        c.ledger().items.put(id, new IndustryOrderRefundPort.Item(id, batch, component, sku, qty, 0, 0, 0));
         c.ledger().amounts.put(id, amount);
     }
 

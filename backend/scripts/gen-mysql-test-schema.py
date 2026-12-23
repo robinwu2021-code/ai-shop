@@ -8,6 +8,8 @@ H2 版是测试世界的唯一来源（各自由 gen-*-test-schema.py 从迁移 
   H2_JSON_LENGTH(                        → JSON_LENGTH(
   (x IS JSON)                            → JSON_VALID(x)
   CHECK ((CASE c WHEN 'A' THEN TRUE …))  → CHECK (c IN ('A', …))（列为空时两边都放行）
+  ALTER COLUMN c DROP NOT NULL           → 同一张表的合成一次 CALL t_nullable(表, 列…)，照库里现有定义 MODIFY
+  ALTER COLUMN c SET DEFAULT CURRENT_TIMESTAMP → 默认值加括号
   约束 / 索引名超过 64 字符               → 截断 + 短哈希
   DELETE … WHERE … IN (SELECT … FROM 同表) → 子查询包一层派生表（MySQL 1093）
 H2 版头部登记的「只在真 MySQL 上安装」的原生能力（Native capability absent / unavailable / trigger projection）
@@ -84,6 +86,11 @@ CASE_CHECK = re.compile(
 IS_JSON = re.compile(r"\(\s*([\w.]+)\s+IS\s+JSON(?:\s+(OBJECT|ARRAY))?\s*\)", re.I)
 LONG_NAME = re.compile(r"\b(CONSTRAINT|INDEX|KEY)\s+(`?)(\w{65,})\2", re.I)
 ALTER_ADD_IF_ABSENT = re.compile(r"^(ALTER\s+TABLE\s+\w+\s+ADD\s+(?:COLUMN|CONSTRAINT))\s+IF\s+NOT\s+EXISTS\b", re.I)
+CREATE_TABLE = re.compile(r"\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`\"]?(\w+)[`\"]?\s*\((.*)\)", re.I | re.S)
+COLUMN_START = re.compile(r"(?:^|,)\s*[`\"]?(\w+)[`\"]?\s+\w", re.M)
+ADD_COLUMN_IF_ABSENT = re.compile(r"\s*ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+[`\"]?(\w+)", re.I)
+SET_DEFAULT_NOW = re.compile(r"^(ALTER\s+TABLE\s+\w+\s+ALTER\s+COLUMN\s+\w+\s+SET\s+DEFAULT)\s+CURRENT_TIMESTAMP$", re.I)
+DROP_NOT_NULL = re.compile(r"\s*ALTER\s+TABLE\s+(\w+)\s+ALTER\s+COLUMN\s+(\w+)\s+DROP\s+NOT\s+NULL\s*$", re.I)
 ALTER_DROP_IF_EXISTS = re.compile(r"^(ALTER\s+TABLE\s+\w+\s+DROP\s+CONSTRAINT)\s+IF\s+EXISTS\b", re.I)
 SELF_DELETE = re.compile(r"^DELETE\s+FROM\s+(\w+)\s+WHERE\s+(.*)$", re.I | re.S)
 
@@ -170,6 +177,23 @@ END""",
 }
 
 
+# MySQL 改可空要重写整个列定义：类型、字符集、默认值照库里现有的拼
+NULLABLE_PROCEDURE = """CREATE PROCEDURE t_nullable(IN p_table VARCHAR(64), IN p_columns TEXT)
+BEGIN
+  SET SESSION group_concat_max_len = 65535;
+  SELECT CONCAT('ALTER TABLE `', p_table, '` ', GROUP_CONCAT(CONCAT('MODIFY COLUMN `', column_name, '` ', column_type,
+      IF(character_set_name IS NULL, '', CONCAT(' CHARACTER SET ', character_set_name, ' COLLATE ', collation_name)),
+      ' NULL', CASE WHEN column_default IS NULL THEN '' WHEN extra LIKE '%DEFAULT_GENERATED%'
+        THEN CONCAT(' DEFAULT (', column_default, ')') ELSE CONCAT(' DEFAULT ', QUOTE(column_default)) END)
+      SEPARATOR ', ')) INTO @t_nullable_sql
+    FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=p_table
+      AND FIND_IN_SET(column_name, p_columns);
+  PREPARE t_nullable_stmt FROM @t_nullable_sql;
+  EXECUTE t_nullable_stmt;
+  DEALLOCATE PREPARE t_nullable_stmt;
+END"""
+
+
 def short(name):
     return name[:55] + "_" + hashlib.sha1(name.encode()).hexdigest()[:8]
 
@@ -192,6 +216,7 @@ def translate(stmt):
     # 可重放是 H2 那边要的；MySQL 库每次从空建，也不认这个写法
     s = ALTER_ADD_IF_ABSENT.sub(r"\1", s.lstrip())
     s = ALTER_DROP_IF_EXISTS.sub(r"\1", s)
+    s = SET_DEFAULT_NOW.sub(r"\1 (CURRENT_TIMESTAMP)", s)
     m = SELF_DELETE.match(s)
     if m and re.search(r"\bFROM\s+" + m.group(1) + r"\b", m.group(2), re.I):
         t = m.group(1)
@@ -199,15 +224,42 @@ def translate(stmt):
     return s
 
 
+def already_there(stmt, tables):
+    """「没有才加」的列，前面建表时已经有了就不能再加：H2 会跳过，MySQL 会报重复列。顺带记下每张表有哪些列"""
+    created = CREATE_TABLE.match(stmt)
+    if created:
+        # 同一张表写了两次建表时，第二次不生效，以第一次的列为准
+        tables.setdefault(created.group(1).lower(), {c.lower() for c in COLUMN_START.findall(created.group(2))})
+        return False
+    added = ADD_COLUMN_IF_ABSENT.match(stmt)
+    if not added:
+        return False
+    columns = tables.setdefault(added.group(1).lower(), set())
+    if added.group(2).lower() in columns:
+        return True
+    columns.add(added.group(2).lower())
+    return False
+
+
 def render_one(names):
     # 种子里有超出列宽的文案（H2 照收）：建表灌种子这一段放宽严格模式，末尾恢复会话默认
     parts = [HEADER.format(sources=", ".join(names)), "SET SESSION sql_mode = 'NO_ENGINE_SUBSTITUTION'" + SEP]
+    tables, nullable = {}, {}
     for name in names:
         parts.append(f"-- ===== {name}\n")
         for stmt in split_statements((RES / name).read_text(encoding="utf-8")):
+            if already_there(stmt, tables):
+                continue
+            relaxed = DROP_NOT_NULL.match(stmt)
+            if relaxed:
+                nullable.setdefault(relaxed.group(1), []).append(relaxed.group(2))
+                continue
             t = translate(stmt)
             if t:
                 parts.append(t + SEP)
+    if nullable:
+        parts.append(NULLABLE_PROCEDURE + SEP)
+        parts += [f"CALL t_nullable('{table}', '{','.join(columns)}')" + SEP for table, columns in nullable.items()]
     parts.append("SET SESSION sql_mode = DEFAULT" + SEP)
     return "".join(parts)
 

@@ -12,7 +12,7 @@ class BeautyBookingRoutesTest {
                 {"biz.BizAppointmentController", "/biz/x/beauty"},
                 {"mp.MpAppointmentController", "/mp/x/beauty"},
                 {"biz.BizServiceOperationController", "/biz/x/beauty"},
-                {"biz.BizSchedulingReportController", "/biz/x/beauty/reports"},
+                {"biz.BizSchedulingReportController", "/biz/x/beauty/report"},
                 {"biz.BizTradeExceptionController", "/biz/x/beauty/trade-exception"},
                 {"biz.BizScheduleBoardController", "/biz/x/beauty"},
                 {"biz.BizScheduleExceptionController", "/biz/x/beauty"}}) {

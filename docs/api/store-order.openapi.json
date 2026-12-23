@@ -705,6 +705,84 @@
               null
             ],
             "description": "This order's invoice timing; null = follow the store setting"
+          },
+          "deliveries": {
+            "type": "array",
+            "description": "Progress of each service line. Always an array; empty when nothing was registered: orders paid before this feature, industry orders, orders not yet paid, or orders without services.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "orderLineNo": {
+                  "type": "string",
+                  "description": "Order line number (LN…); not the 1-based lines[].lineNo."
+                },
+                "skuNo": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "spec": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dueQty": {
+                  "type": "integer",
+                  "description": "Shares to be performed, refunded ones excluded."
+                },
+                "doneQty": {
+                  "type": "integer",
+                  "description": "Shares already performed."
+                },
+                "units": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "unitNo": {
+                        "type": "string"
+                      },
+                      "ordinal": {
+                        "type": "integer"
+                      },
+                      "state": {
+                        "enum": [
+                          "PENDING",
+                          "DOING",
+                          "DONE",
+                          "VOIDED",
+                          "BLOCKED"
+                        ],
+                        "description": "PENDING not used yet; DOING claimed by an industry module (in progress once startedAt is set); DONE performed; VOIDED refunded or cancelled; BLOCKED reserved, not produced yet."
+                      },
+                      "workOrderNo": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Work order that claimed this share."
+                      },
+                      "startedAt": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "description": "Epoch milliseconds."
+                      },
+                      "finishedAt": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "description": "Epoch milliseconds. May be null even when DONE: whole-order verification does not record a time per share."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },

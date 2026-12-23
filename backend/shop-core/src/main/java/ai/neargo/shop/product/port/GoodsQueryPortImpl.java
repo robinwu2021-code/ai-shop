@@ -4,6 +4,7 @@ import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.service.SkuListPrices;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
@@ -45,8 +46,8 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
     /** 限时特价要覆盖售价。product → marketing 走 Port，不直连（ArchUnit 守着） */
     private final CampaignPort campaignPort;
 
-    /** 门店价：取价入口唯一的覆盖层来源 */
-    private final ai.neargo.shop.store.mapper.CatalogMappers.StoreSkuMapper storePriceMapper;
+    /** 标价：目录内售价、门店价、默认价的先后只在它里面 */
+    private final SkuListPrices listPrices;
 
     /** 门店级上下架：这一列此前在买家链路上**没有任何读者**，见 {@link #storeOffSale} */
     private final ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper;
@@ -54,12 +55,12 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
     private final ai.neargo.shop.product.service.StoreStockReader storeStockReader;
 
     public GoodsQueryPortImpl(SkuMapper skuMapper, GoodsMapper goodsMapper, ObjectMapper json,
-                              ai.neargo.shop.store.mapper.CatalogMappers.StoreSkuMapper storePriceMapper,
+                              SkuListPrices listPrices,
                               ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper storeGoodsMapper,
                               CampaignPort campaignPort,
                               ai.neargo.shop.product.service.StoreStockReader storeStockReader) {
         this.storeStockReader = storeStockReader;
-        this.storePriceMapper = storePriceMapper;
+        this.listPrices = listPrices;
         this.storeGoodsMapper = storeGoodsMapper;
         this.skuMapper = skuMapper;
         this.goodsMapper = goodsMapper;
@@ -178,29 +179,7 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
         if (storeByEntity == null || storeByEntity.isEmpty() || skuNos == null || skuNos.isEmpty()) {
             return Map.of();
         }
-        List<String> storeNos = storeByEntity.values().stream()
-                .filter(no -> no != null && !no.isBlank()).distinct().toList();
-        if (storeNos.isEmpty()) {
-            return Map.of();
-        }
-        /*
-         * 一次查完再按主体过滤，而不是按店逐次查：一单最多几家商家，
-         * 而「多查几行再丢掉」比「多打几次库」便宜得多。
-         */
-        List<ai.neargo.shop.store.entity.PrdStoreSku> rows =
-                DataScopeContext.executeWithoutScope(() -> storePriceMapper.selectList(
-                        Wrappers.<ai.neargo.shop.store.entity.PrdStoreSku>lambdaQuery()
-                                .in(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo, skuNos)
-                                .in(ai.neargo.shop.store.entity.PrdStoreSku::getStoreNo, storeNos)
-                                .eq(ai.neargo.shop.store.entity.PrdStoreSku::getMarket, homeMarket)));
-        Map<String, Long> out = new HashMap<>();
-        for (var r : rows) {
-            // 只认「这家主体这一单要走的那家店」的行：别的店的价不该串进来
-            if (r.getPrice() != null && r.getStoreNo().equals(storeByEntity.get(r.getEntityNo()))) {
-                out.put(r.getSkuNo(), r.getPrice());
-            }
-        }
-        return out;
+        return listPrices.setByStore(homeMarket, storeByEntity, skuNos);
     }
 
     /** 在售商品的 SKU 逐个按门店口径取可售量（{@code StoreStockReader}），数 ≤ 阈值的；规则与进销存问答的低库存清单相同 */
@@ -334,11 +313,8 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
         flash.keySet().removeIf(no -> counts.getOrDefault(no, 1) > 1);
 
         /*
-         * 门店价：**基准价的覆盖层，落在特价之前**（批 C）。
-         *
-         * 顺序不能反 —— 反了就是「活动期间按门店价卖」，而活动是平台承诺给买家的。
-         * 没有门店行的 SKU 保持主体价（fail-back），与库存的「无行视为 0」刻意相反：
-         * 价格视为 0 就是白送。
+         * 标价（{@link SkuListPrices}）落在特价之前，顺序不能反 —— 反了就是「活动期间按门店价卖」，
+         * 而活动是平台承诺给买家的。
          */
         /*
          * ★ 每件货按**它自己的门店**取（V384，ADR-031）：商品只属于一家门店，
@@ -353,7 +329,14 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
                 storeOfGoods.put(g.getGoodsNo(), st);
             }
         }
-        Map<String, Long> storePrice = storePricesAt(skus, storeOfGoods);
+        Map<String, String> storeOfSku = new HashMap<>();
+        for (PrdSku s : skus) {
+            String st = storeOfGoods.get(s.getGoodsNo());
+            if (st != null) {
+                storeOfSku.put(s.getSkuNo(), st);
+            }
+        }
+        Map<String, SkuListPrices.ListPrice> listPrice = listPrices.of(homeMarket, skus, storeOfSku);
 
         /*
          * 门店级下架：与门店价同一个覆盖层，但**方向相反** ——
@@ -369,7 +352,7 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
                 continue;
             }
             int available = availableOf.getOrDefault(sku.getSkuNo(), 0);
-            long basePrice = storePrice.getOrDefault(sku.getSkuNo(), sku.getPrice() == null ? 0L : sku.getPrice());
+            long basePrice = listPrice.get(sku.getSkuNo()).orZero();
             CampaignPort.PriceOffer offer = flash.get(sku.getGoodsNo());
             boolean discounted = offer != null && offer.priceMinor() < basePrice;
             long price = discounted ? offer.priceMinor() : basePrice;
@@ -392,37 +375,6 @@ public class GoodsQueryPortImpl implements GoodsQueryPort {
     private boolean scopedBookingService(PrdGoods goods, BookingScope booking) {
         return goods != null && ai.neargo.shop.product.policy.GoodsKinds.TYPE_SERVICE.equals(goods.getType())
                 && booking.entity().equals(goods.getEntityNo()) && booking.store().equals(goods.getStoreNo());
-    }
-
-    /** 按每件货自己的门店取门店价（{@link #storePrices} 的逐件版：一单里同主体可能有两家店） */
-    private Map<String, Long> storePricesAt(List<PrdSku> skus, Map<String, String> storeOfGoods) {
-        if (storeOfGoods.isEmpty()) {
-            return Map.of();
-        }
-        Map<String, String> storeOfSku = new HashMap<>();
-        for (PrdSku s : skus) {
-            String st = storeOfGoods.get(s.getGoodsNo());
-            if (st != null) {
-                storeOfSku.put(s.getSkuNo(), st);
-            }
-        }
-        if (storeOfSku.isEmpty()) {
-            return Map.of();
-        }
-        List<ai.neargo.shop.store.entity.PrdStoreSku> rows =
-                DataScopeContext.executeWithoutScope(() -> storePriceMapper.selectList(
-                        Wrappers.<ai.neargo.shop.store.entity.PrdStoreSku>lambdaQuery()
-                                .in(ai.neargo.shop.store.entity.PrdStoreSku::getSkuNo, storeOfSku.keySet())
-                                .in(ai.neargo.shop.store.entity.PrdStoreSku::getStoreNo,
-                                        new java.util.HashSet<>(storeOfSku.values()))
-                                .eq(ai.neargo.shop.store.entity.PrdStoreSku::getMarket, homeMarket)));
-        Map<String, Long> out = new HashMap<>();
-        for (var r : rows) {
-            if (r.getPrice() != null && r.getStoreNo().equals(storeOfSku.get(r.getSkuNo()))) {
-                out.put(r.getSkuNo(), r.getPrice());
-            }
-        }
-        return out;
     }
 
     /** 按每件货自己的门店判店级下架（{@link #storeOffSale} 的逐件版，三态语义相同） */

@@ -3,9 +3,11 @@ package ai.neargo.shop.trade.api.biz;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.trade.api.biz.BizHoldController.Claim;
 import ai.neargo.shop.trade.api.biz.BizStoreOrderController.InvoiceBody;
 import ai.neargo.shop.trade.api.biz.BizStoreOrderController.MemberBody;
 import ai.neargo.shop.trade.service.CounterQuoteService;
+import ai.neargo.shop.trade.service.CounterQuoteService.HoldCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.LineCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.ManualCmd;
 import ai.neargo.shop.trade.service.CounterQuoteService.OrderCmd;
@@ -63,14 +65,15 @@ public class BizStoreOrderQuoteController {
     @PostMapping("/biz/store-order/quote/create")
     public QuoteView quote(@RequestBody @Valid QuoteBody body) {
         return quotes.create(scope(), new QuoteCmd(body.clientOrderNo(), body.currency(),
-                body.lines().stream().map(l -> new LineCmd(l.kind(), l.skuNo(), l.quantity(), l.unitPriceMinor(),
-                        l.name(), l.taxType(), l.storeItemNo())).toList(),
+                body.lines() == null ? null : body.lines().stream().map(l -> new LineCmd(l.kind(), l.skuNo(),
+                        l.quantity(), l.unitPriceMinor(), l.name(), l.taxType(), l.storeItemNo())).toList(),
                 body.member() == null ? null : body.member().memberNo(),
                 body.activity() == null ? null : body.activity().mode(),
                 body.activity() == null ? null : body.activity().activityNos(),
                 body.couponNos() == null || body.couponNos().isEmpty() ? null : body.couponNos().getFirst(),
                 body.manual() == null ? null : new ManualCmd(body.manual().kind(), body.manual().amountMinor(),
-                        body.manual().payableRateBp(), body.manual().reason())));
+                        body.manual().payableRateBp(), body.manual().reason()),
+                body.hold() == null ? null : new HoldCmd(body.hold().holdNo(), body.hold().token())));
     }
 
     /** 本店的一张报价（状态、有效期、明细）。 */
@@ -105,17 +108,25 @@ public class BizStoreOrderQuoteController {
     }
 
     /**
+     * @param lines     与 {@code hold} 二选一
+     * @param hold      认领到的挂单与认领令牌：行由服务端从挂单取，按门店现价算（TDD-挂单认领按报价建单）
      * @param couponNos 顾客持有的券（至多一张），须同时给 {@code member}
      * @param activity  不送 = 自动带出本店进行中的活动
      */
     public record QuoteBody(
             @NotBlank @Pattern(regexp = NO) String clientOrderNo,
             @NotNull @Pattern(regexp = "[A-Z]{3}") String currency,
-            @NotEmpty @Size(max = 200) List<@NotNull @Valid QuoteLineBody> lines,
+            @Size(min = 1, max = 200) List<@NotNull @Valid QuoteLineBody> lines,
             @Valid MemberBody member,
             @Valid ActivityBody activity,
             @Size(max = 1) List<@NotBlank @Size(max = 64) String> couponNos,
-            @Valid ManualBody manual) {
+            @Valid ManualBody manual,
+            @Valid Claim hold) {
+        @AssertTrue(message = "exactly one of lines and hold")
+        public boolean isSourceValid() {
+            return (lines == null) != (hold == null);
+        }
+
         @AssertTrue(message = "coupon requires member")
         public boolean isCouponValid() {
             return couponNos == null || couponNos.isEmpty() || member != null && member.memberNo() != null;

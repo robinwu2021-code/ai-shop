@@ -2,6 +2,7 @@ package ai.neargo.shop.product.api.biz;
 
 import ai.neargo.shop.product.dto.GoodsVO;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,7 +19,7 @@ class RegisterProductTest {
         var item = mock(GoodsVO.class);
         when(item.skus()).thenReturn(List.of(sku, standard));
         when(item.type()).thenReturn("SERVICE");
-        var result = BizRegisterController.RegisterProduct.from(item);
+        var result = BizRegisterController.RegisterProduct.from(item, Map.of());
         assertThat(result.type()).isEqualTo("SERVICE");
         assertThat(result.skus().getFirst().price()).isEqualTo(125L);
         assertThat(result.skus().get(1).price()).isEqualTo(200L);
@@ -27,5 +28,8 @@ class RegisterProductTest {
         assertThat(result.skus().getFirst().getClass().getRecordComponents())
                 .extracting(java.lang.reflect.RecordComponent::getName)
                 .containsExactly("skuNo", "optionValues", "barcode", "price", "stock");
+        // 目录内售价在门店价与默认价之前，标 0 就是卖 0 元
+        assertThat(BizRegisterController.RegisterProduct.from(item, Map.of("S1", 90L, "S2", 0L)).skus())
+                .extracting(BizRegisterController.RegisterSku::price).containsExactly(90L, 0L);
     }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
+import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
@@ -13,6 +14,7 @@ import ai.neargo.shop.beauty.dto.UpdateServiceTaskExtensionReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.entity.BtyServiceSubmission.TradeState;
+import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.SchedulingReportService;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
@@ -184,6 +186,7 @@ class WorkOrderItemIT extends StoreSaleFixture {
             service.addItem("E", "S", "A", opened.workOrderNo(), request, "ADD");
             var replay = service.addItem("E", "S", "A", opened.workOrderNo(), request, "ADD");
             assertThat(replay.tasks()).hasSize(2);
+            assertThat(audits).filteredOn(entry -> entry.startsWith("BEAUTY_WORK_ORDER_ADD_ITEM")).hasSize(1);
             assertThatThrownBy(() -> service.addItem("E", "S", "A", opened.workOrderNo(),
                     new AddWorkOrderItemReq(request.expectedRevision(), "SKU", "P1", null), "ADD"))
                     .isInstanceOf(BizException.class);
@@ -193,11 +196,12 @@ class WorkOrderItemIT extends StoreSaleFixture {
         });
     }
 
-    /** 没有预约的现场单没有占用可加；没有权限的不能加。 */
+    /** 以前不经预约开的工单（已不能再开）没有占用可加；没有权限的不能加。 */
     @Test
     void workOrderWithoutAppointmentCannotTakeMoreItems() {
         business().run(context -> {
             var opened = open(context, 1, "OPEN");
+            sql.update("UPDATE bty_work_order SET appointment_no=NULL");
             conflict(() -> add(context, opened, null, null, "ADD"), WorkOrderItemServiceImpl.RESOURCE_PLAN_REQUIRED);
             allowed = false;
             assertThatThrownBy(() -> add(context, opened, null, null, "ADD-2"))
@@ -232,12 +236,32 @@ class WorkOrderItemIT extends StoreSaleFixture {
             long revision = workOrderRevision(opened);
             service.cancel("E", "S", "A", opened.workOrderNo(), request, "CANCEL");
             assertThat(workOrderRevision(opened)).isEqualTo(revision);
+            // 审计只记一条，重放不多记
+            assertThat(audits).filteredOn(entry -> entry.startsWith("BEAUTY_WORK_ORDER_CANCEL"))
+                    .containsExactly("BEAUTY_WORK_ORDER_CANCEL|" + opened.workOrderNo() + "|撤單：顾客临时有事|!");
 
             var report = context.getBean(SchedulingReportService.class).scheduling("E", "S", "A",
                     new SchedulingReportQuery(start.minusHours(1), start.plusHours(1)));
             assertThat(report.arrivals()).isOne();
             assertThat(report.cancellations()).isZero();
             assertThat(book(context, 1, CreateMyAppointmentReq.AT_STORE, "NEXT").status()).isEqualTo("CONFIRMED");
+        });
+    }
+
+    /** TDD-美业关键动作审计 AC2：顾客自己预约不记，店员代客取消记一条，同键重放不多记。 */
+    @Test
+    void onlyStaffActionsOnAppointmentsAreAudited() {
+        withTechnician().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.AT_STORE, "BOOK");
+            assertThat(audits).isEmpty();
+            login(LoginUser.merchant("A", "operator"));
+            var request = new CancelAppointmentReq(appointmentRevision(booked.appointmentNo()), "客人改期");
+            for (int i = 0; i < 2; i++) {
+                context.getBean(AppointmentService.class).cancelAppointment("E", "S", "A", booked.appointmentNo(),
+                        request, "CANCEL");
+            }
+            assertThat(audits).containsExactly(
+                    "BEAUTY_APPOINTMENT_CANCEL|" + booked.appointmentNo() + "|代客取消預約：客人改期");
         });
     }
 
@@ -322,6 +346,24 @@ class WorkOrderItemIT extends StoreSaleFixture {
     }
 
     // ------------------------------------------------------------------ 共用
+
+    /** 加项时标明是顾客指定的：只写在新加的那一项；没另说由谁做就排这一位。 */
+    @Test
+    void addedItemCanBeTheCustomersChoice() {
+        withTechnician().run(context -> {
+            var opened = arrived(context, 1);
+            sql.update("UPDATE bty_appointment_item SET requested_personnel_no=NULL");
+            login(LoginUser.merchant("A", "operator"));
+            var request = new AddWorkOrderItemReq(workOrderRevision(opened), "SKU", null, null, "P1");
+            context.getBean(WorkOrderItemService.class).addItem("E", "S", "A", opened.workOrderNo(), request, "ADD");
+            assertThat(sql.queryForList("SELECT requested_personnel_no FROM bty_appointment_item ORDER BY sequence_no",
+                    String.class)).containsExactly(null, "P1");
+            // 同一个键换了指定就不是同一次请求
+            assertThatThrownBy(() -> context.getBean(WorkOrderItemService.class).addItem("E", "S", "A",
+                    opened.workOrderNo(), new AddWorkOrderItemReq(request.expectedRevision(), "SKU", null, null), "ADD"))
+                    .isInstanceOf(BizException.class);
+        });
+    }
 
     private WorkOrderVO arrived(ApplicationContext context, int items) {
         return arrive(context, book(context, items, CreateMyAppointmentReq.AT_STORE, "BOOK").appointmentNo());

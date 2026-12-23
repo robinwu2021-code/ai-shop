@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.store.entity.OrdTerminalPayment;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalPaymentMapper;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OpsStoreOrderMapper;
@@ -12,9 +13,10 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
-import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.trade.support.StoreCalendars;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -60,14 +62,19 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
     private final TerminalPaymentMapper attempts;
     private final StoreOrderRefundMapper refunds;
     private final OpsStoreOrderMapper details;
+    private final StoreCalendars calendars;
+    private final OrderLineDelivery lineDelivery;
 
     public OrderPageQueryServiceImpl(SubOrderMapper subOrders, OrderItemMapper items, TerminalPaymentMapper attempts,
-            StoreOrderRefundMapper refunds, OpsStoreOrderMapper details) {
+            StoreOrderRefundMapper refunds, OpsStoreOrderMapper details, StoreCalendars calendars,
+            OrderLineDelivery lineDelivery) {
         this.subOrders = subOrders;
         this.items = items;
         this.attempts = attempts;
         this.refunds = refunds;
         this.details = details;
+        this.calendars = calendars;
+        this.lineDelivery = lineDelivery;
     }
 
     @Override
@@ -154,13 +161,14 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
                 details.payments(no).stream().map(m -> new OpsPayment(str(m, "record_no"), str(m, "purpose"), str(m, "source"),
                         str(m, "method"), str(m, "pay_entry"), nz(lng(m, "amount_minor")), str(m, "currency"), str(m, "status"),
                         str(m, "pay_order_no"), str(m, "pay_channel"), str(m, "exception_reason"), str(m, "corrects_record_no"),
-                        str(m, "refund_no"), str(m, "note"), str(m, "recorded_by"), at(m, "received_at"))).toList(),
+                        str(m, "refund_no"), str(m, "note"), str(m, "recorded_by"), receivedAt(m))).toList(),
                 details.refunds(no).stream().map(m -> new OpsRefund(str(m, "no"), str(m, "kind"), str(m, "status"),
                         nz(lng(m, "amount_minor")), str(m, "currency"), str(m, "reason"), str(m, "pay_order_no"),
                         str(m, "refund_no"), str(m, "operator_no"), str(m, "approver_no"), str(m, "fail_code"),
                         at(m, "created_at"), at(m, "settled_at"))).toList(),
                 details.timeline(no).stream().map(m -> new OpsEvent(str(m, "event"), str(m, "from_status"), str(m, "status"),
-                        str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"))).toList()));
+                        str(m, "label"), str(m, "operator_type"), str(m, "operator_no"), lng(m, "at"))).toList(),
+                lineDelivery.progressOf(order)));
     }
 
     private List<OpsRow> opsRows(List<OrdSubOrder> subs) {
@@ -178,10 +186,20 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
     }
 
     private static Long at(Map<String, Object> m, String key) {
+        return millis(time(m, key));
+    }
+
+    /** 收款记录的实收时间：各种行存的时区不一样，见 {@link OrderPaymentTimes} */
+    private static Long receivedAt(Map<String, Object> m) {
+        LocalDateTime t = time(m, "received_at");
+        return t == null ? null : OrderPaymentTimes.instant(t, nz(lng(m, "stored_utc")) == 1).toEpochMilli();
+    }
+
+    private static LocalDateTime time(Map<String, Object> m, String key) {
         return switch (m.get(key)) {
             case null -> null;
-            case LocalDateTime t -> millis(t);
-            case Timestamp t -> t.getTime();
+            case LocalDateTime t -> t;
+            case Timestamp t -> t.toLocalDateTime();
             case Object o -> throw new IllegalStateException(key + " 不是时间：" + o.getClass());
         };
     }
@@ -228,8 +246,11 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         }
         if (q.entries() != null && !q.entries().isEmpty()) entries(w, q.entries());
         if (q.q() != null && !q.q().isBlank()) search(w, q.q().trim());
-        if (q.from() != null) w.ge(time, BusinessCalendar.current().dayStartLocal(q.from()));
-        if (q.to() != null) w.lt(time, BusinessCalendar.current().dayStartLocal(q.to().plusDays(1)));
+        if (q.from() != null || q.to() != null) {
+            var calendar = calendars.of(merchantNo);
+            if (q.from() != null) w.ge(time, calendar.dayStartLocal(q.from()));
+            if (q.to() != null) w.lt(time, calendar.dayStartLocal(q.to().plusDays(1)));
+        }
         return w;
     }
 

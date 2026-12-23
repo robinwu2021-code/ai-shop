@@ -8,6 +8,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.pricing.MerchantTaxSnapshot;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.product.policy.GoodsKinds;
+import ai.neargo.shop.product.service.SkuListPrices;
 import ai.neargo.shop.store.entity.PrdGoods;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
@@ -48,6 +49,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
     private final SkuMapper skus;
     private final GoodsMapper goods;
     private final StoreSkuMapper prices;
+    private final SkuListPrices listPrices;
     private final CatalogItemMapper visibility;
     private final StoreDirectoryPort stores;
     private final MerchantQueryPort merchants;
@@ -61,6 +63,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
             SkuMapper skus,
             GoodsMapper goods,
             StoreSkuMapper prices,
+            SkuListPrices listPrices,
             CatalogItemMapper visibility,
             StoreDirectoryPort stores,
             MerchantQueryPort merchants,
@@ -71,6 +74,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
                 skus,
                 goods,
                 prices,
+                listPrices,
                 visibility,
                 stores,
                 merchants,
@@ -84,6 +88,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
             SkuMapper skus,
             GoodsMapper goods,
             StoreSkuMapper prices,
+            SkuListPrices listPrices,
             CatalogItemMapper visibility,
             StoreDirectoryPort stores,
             MerchantQueryPort merchants,
@@ -94,6 +99,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
         this.skus = skus;
         this.goods = goods;
         this.prices = prices;
+        this.listPrices = listPrices;
         this.visibility = visibility;
         this.stores = stores;
         this.merchants = merchants;
@@ -296,6 +302,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
             if (byPrice.putIfAbsent(price.getSkuNo(), price) != null)
                 throw new IllegalStateException("Ambiguous original store price facts");
         }
+        var catalogPrices = listPrices.catalogPrices(q.storeNo(), q.skuNos());
         var result = new ArrayList<Price>();
         for (String number : q.skuNos()) {
             var sku = bySku.get(number);
@@ -305,8 +312,11 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
                     && (localVisibility == null
                             || !Integer.valueOf(1).equals(localVisibility.getEnabled()))) throw notFound();
             var storePrice = byPrice.get(number);
-            boolean override = storePrice != null && storePrice.getPrice() != null;
-            Long amount = override ? storePrice.getPrice() : sku.getPrice();
+            var listed =
+                    SkuListPrices.pick(
+                            catalogPrices.get(number),
+                            storePrice == null ? null : storePrice.getPrice(),
+                            sku.getPrice());
             var versions =
                     new Versions(
                             rowVersion(head),
@@ -317,9 +327,9 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
                     new Price(
                             number,
                             head.getGoodsNo(),
-                            amount == null ? "UNAVAILABLE" : "KNOWN",
-                            amount,
-                            override ? "STORE_PRICE" : "ENTITY_SKU",
+                            listed.known() ? "KNOWN" : "UNAVAILABLE",
+                            listed.amount(),
+                            listed.source().name(),
                             versions,
                             null);
             result.add(
@@ -327,7 +337,7 @@ public class CatalogPriceSourcePortImpl implements CatalogPriceSourcePort {
                             row.skuNo(),
                             row.goodsNo(),
                             row.status(),
-                            amount,
+                            row.amountMinor(),
                             row.sourceKind(),
                             versions,
                             CatalogPriceSourceFacts.revision(q, market, row)));

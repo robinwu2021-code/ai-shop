@@ -44,8 +44,8 @@ public class BizServiceOperationController {
         this.directories = directories;
     }
 
-    /** 操作结果：{@code GET /operation?operationNo=}。 */
-    @GetMapping("/operation")
+    /** 操作结果：{@code GET /operation/get?operationNo=}。 */
+    @GetMapping("/operation/get")
     public OperationVO getOperation(
             @RequestParam @NotBlank @Size(max = 32) String operationNo,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
@@ -55,7 +55,7 @@ public class BizServiceOperationController {
     }
 
     /** 恢复操作：body {@code {operationNo}}。 */
-    @PostMapping("/operation/recoveries")
+    @PostMapping("/operation/resume")
     public OperationVO recoverOperation(@Valid @RequestBody OperationRef req,
             @RequestHeader(value = STORE, required = false) String requestedStore) {
         return recover(req.operationNo(), requestedStore);

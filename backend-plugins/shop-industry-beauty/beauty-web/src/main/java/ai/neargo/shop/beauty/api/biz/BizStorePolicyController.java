@@ -32,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @ConditionalOnBeautyWebEnabled
 @Profile("api")
-@RequestMapping("/biz/x/beauty/store-policies")
+@RequestMapping("/biz/x/beauty/store-policy")
 public class BizStorePolicyController {
     private final ObjectProvider<StorePolicyService> services;
     private final ObjectProvider<StoreDirectoryPort> directories;
@@ -53,7 +53,7 @@ public class BizStorePolicyController {
     }
 
     /** Durable keys and current head revisions protect publication from retries and concurrent edits. */
-    @PostMapping("/versions")
+    @PostMapping("/publish")
     @PreAuthorize("@perm.canBiz('biz:store')")
     public PolicyVersionVO publishPolicyVersion(@Valid @RequestBody PublishStorePolicyVersionReq req,
             @RequestHeader("Idempotency-Key") String idempotencyKey,

@@ -59,7 +59,10 @@ class BeautyPolicyPublicationIT {
     }
 
     @AfterEach
-    void clear() { SecurityContextHolder.clearContext(); }
+    void clear() {
+        SecurityContextHolder.clearContext();
+        fixture.dropDatabases();
+    }
 
     private ApplicationContextRunner runner() {
         return new ApplicationContextRunner().withUserConfiguration(PrimaryPersistenceConfiguration.class, BeautyModuleHandles.class,

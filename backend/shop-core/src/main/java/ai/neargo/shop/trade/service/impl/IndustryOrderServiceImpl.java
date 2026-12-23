@@ -11,7 +11,6 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.PayScenes;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
-import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
@@ -24,6 +23,7 @@ import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
@@ -51,6 +51,8 @@ import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.spi.user.UserScopeFactsPort;
+import ai.neargo.shop.trade.delivery.SellableKinds;
+import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
@@ -139,6 +141,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private StoreOwnershipWritePort ownershipWrites;
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) { this.ownershipWrites=ownershipWrites; }
+
+    /** 临时停售与限量（TDD-限量与临时停售 §2.4）；手工构造的测试里没有 */
+    private SaleRestrictionPort saleRestrictions;
+
+    @Autowired
+    public void setSaleRestrictions(SaleRestrictionPort saleRestrictions) {
+        this.saleRestrictions = saleRestrictions;
+    }
 
     private ai.neargo.shop.trade.stock.IndustryStockOwnerRouter stockOwners;
     @Autowired(required=false)
@@ -1026,6 +1036,15 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             "price",
                             priceEvidence));
         }
+        if (saleRestrictions != null)
+            saleRestrictions.sell(
+                    SaleRestrictionPort.Sale.enforced(
+                            identity.entityNo(), identity.storeNo(), sub.getStoreOrderNo(),
+                            prepared.source().composition().stream()
+                                    .map(c -> c.unit())
+                                    .map(u -> new SaleRestrictionPort.Line(u.skuNo(),
+                                            guard.skus().get(u.skuNo()).title(), billingQuantity(u.quantity())))
+                                    .toList()));
         // Existing quote service joins this transaction: quote retain + original rows + binding
         // commit atomically.
         var retained =
@@ -1136,7 +1155,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         units.stream().map(u -> u.skuNo()).distinct().toList(),
                         Map.of(identity.entityNo(), identity.storeNo()));
         // 到店服务单只装服务，其余履约方式只装实物：服务不占库存，两类不混在一张单里
-        var goodsTypes = stocked(fulfillment) ? Set.of("NORMAL", "FRESH") : Set.of(GoodsKinds.TYPE_SERVICE);
+        var route = stocked(fulfillment) ? Route.INDUSTRY_GOODS : Route.INDUSTRY_SERVICE;
         var quantities = new HashMap<String, Integer>();
         var limits = new HashMap<String, Integer>();
         for (var unit : units) {
@@ -1151,7 +1170,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                     || sku.fulfillments() == null
                     || !sku.fulfillments().contains(fulfillment)
                     || sku.activityOnly()
-                    || !goodsTypes.contains(Objects.toString(sku.categoryType(), ""))
+                    || !SellableKinds.sellable(route, sku.categoryType())
                     || sku.saleMode() != null && !"NORMAL".equals(sku.saleMode()))
                 throw unsupported();
             quantities.merge(unit.goodsNo(), qty, Math::addExact);

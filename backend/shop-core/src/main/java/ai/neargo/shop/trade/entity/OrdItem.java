@@ -23,6 +23,8 @@ public class OrdItem extends BaseEntity {
     private String storeOrderNo;
     @JsonProperty("orderNo") // D1b：字段已改名，JSON 名保留到所有端切换
     private String payGroupNo;
+    /** 行号，付清登记待交付时才补（{@code OrderLineDelivery}）；没登记过的行为空，认行仍用 id */
+    private String lineNo;
 
     private String goodsNo;
     private String skuNo;

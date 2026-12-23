@@ -1,11 +1,11 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.OperationVO;
 import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
-
 
 /** Pure original-number progress read. GET never creates or executes a new command. */
 public final class ServiceOperationQueryServiceImpl implements ServiceOperationQueryService {
@@ -51,8 +51,8 @@ public final class ServiceOperationQueryServiceImpl implements ServiceOperationQ
         String state = BtyReceptionOperation.SUCCEEDED.equals(op.getPhase()) || BtyReceptionOperation.REJECTED.equals(op.getPhase())
                 ? op.getPhase() : "PENDING";
         String recovery = !"PENDING".equals(state) ? null
-                : "RESOURCE_RELEASE_REQUIRED".equals(op.getFailureCode()) ? "AUTHENTICATED_CANCEL"
-                : "ARRIVAL_REQUIRES_RESCHEDULE".equals(op.getFailureCode()) ? "REQUEST_RESCHEDULE"
+                : BeautyReasons.RESOURCE_RELEASE_REQUIRED.equals(op.getFailureCode()) ? "AUTHENTICATED_CANCEL"
+                : BeautyReasons.ARRIVAL_REQUIRES_RESCHEDULE.equals(op.getFailureCode()) ? "REQUEST_RESCHEDULE"
                 : "CLAIM_GUEST".equals(op.getAction()) ? "AUTHENTICATED_CLAIM_RECOVERY"
                 : "CHECK_IN".equals(op.getAction()) || "RECEPTION_EXCEPTION".equals(op.getAction())
                         ? "REQUIRES_FRESH_IDENTITY_PROOF" : "AUTHENTICATED_OPERATION_RECOVERY";

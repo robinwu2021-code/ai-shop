@@ -176,6 +176,37 @@ describe("代客取消抽屉基于服务端完整影响集合", () => {
     expect(dialog.textContent).toContain("S2");
   });
 
+  it("门店正在收款或已收到款时说明原因，不说「这单还没付款」；收款有结果后能在原处重新检查", async () => {
+    mock.impact.mockResolvedValueOnce({ canCancel: false, blockedCode: "STORE_ORDER_COLLECTION_PENDING" });
+    const dialog = await render();
+    await enterReason(dialog);
+    expect(dialog.textContent).toContain(copy.cancelImpactCollecting);
+    expect(dialog.textContent).not.toContain(copy.cancelUnpaidHint);
+    expect(confirmButton(dialog).disabled).toBe(true);
+
+    mock.impact.mockResolvedValue({ canCancel: true, payOrderNo: "P1", requestedOrderNo: "S1",
+      totalPayableMinor: 1000, currency: "CNY", affectedOrders: [] });
+    const retry = Array.from(dialog.querySelectorAll("button")).find((node) => node.textContent === copy.cancelImpactRetry)!;
+    await act(async () => { retry.click(); });
+    await flush();
+    expect(dialog.textContent).toContain(copy.cancelUnpaidHint);
+    expect(confirmButton(dialog).disabled).toBe(false);
+  });
+
+  it("预览后门店才开始收款：取消被拒后重新预览，抽屉改成不能取消的原因", async () => {
+    mock.impact.mockResolvedValueOnce({ canCancel: true, payOrderNo: "P1", requestedOrderNo: "S1",
+      totalPayableMinor: 1000, currency: "CNY", affectedOrders: [] });
+    mock.impact.mockResolvedValue({ canCancel: false, blockedCode: "STORE_ORDER_COLLECTION_PENDING" });
+    mock.cancel.mockRejectedValue(new Error("20034"));
+    const dialog = await render();
+    await enterReason(dialog);
+    await act(async () => { confirmButton(dialog).click(); });
+    await flush();
+    expect(mock.impact).toHaveBeenCalledTimes(2);
+    expect(dialog.textContent).toContain(copy.cancelImpactCollecting);
+    expect(confirmButton(dialog).disabled).toBe(true);
+  });
+
   it("缺少完整授权时不显示隐藏明细，并禁用取消", async () => {
     mock.impact.mockResolvedValue({ canCancel: false, blockedCode: "FORBIDDEN" });
     const dialog = await render();

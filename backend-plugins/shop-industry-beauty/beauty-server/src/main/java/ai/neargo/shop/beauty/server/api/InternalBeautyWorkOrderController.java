@@ -5,8 +5,6 @@ import ai.neargo.shop.beauty.config.ConditionalOnBeautyEnabled;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.beauty.spi.BeautyReceptionInternalApi;
-import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.security.InternalCall;
 import ai.neargo.shop.svc.InternalHttp;
 
@@ -57,31 +55,6 @@ public class InternalBeautyWorkOrderController {
                             request.binding().storeNo(),
                             request.binding().identity().actorNo(),
                             request.request().appointmentNo(),
-                            request.request().req(),
-                            request.request().idempotencyKey());
-                });
-    }
-
-    /** The fixed route chooses OPEN_WORK_ORDER; the caller cannot dispatch another action. */
-    @PostMapping("/internal/beauty/reception/openWorkOrder")
-    public ResponseEntity<?> openWorkOrder(
-            @RequestBody InternalCall<BeautyReceptionInternalApi.OpenWorkOrder> request,
-            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String token) {
-        return calls.invoke(
-                token,
-                request,
-                "BAPI-054",
-                "OPEN_WORK_ORDER",
-                BoundDelegatedCalls.Mode.MERCHANT,
-                request.request().req().appointmentNo(),
-                () -> {
-                    if (!request.binding().storeNo().equals(request.request().req().storeNo())) {
-                        throw BizException.of(ErrorCode.BAD_REQUEST);
-                    }
-                    return workOrderService.openWorkOrder(
-                            request.binding().entityNo(),
-                            request.binding().storeNo(),
-                            request.binding().identity().actorNo(),
                             request.request().req(),
                             request.request().idempotencyKey());
                 });

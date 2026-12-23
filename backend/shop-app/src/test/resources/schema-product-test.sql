@@ -596,6 +596,7 @@ CREATE TABLE IF NOT EXISTS prd_sales_quota (
   fulfillment varchar(32) DEFAULT NULL,
   status varchar(10) NOT NULL,
   reason varchar(255) NOT NULL,
+  active_key varchar(160) GENERATED ALWAYS AS (CASE WHEN status = 'ACTIVE' AND deleted = 0 THEN CONCAT_WS('|', mode, store_no, sku_no, COALESCE(CONCAT(business_date, ''), ''), COALESCE(order_source, ''), COALESCE(fulfillment, '')) END),
   deleted tinyint NOT NULL DEFAULT 0,
   version bigint NOT NULL DEFAULT 0,
   created_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -603,7 +604,8 @@ CREATE TABLE IF NOT EXISTS prd_sales_quota (
   updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(64) DEFAULT NULL,
   PRIMARY KEY (id),
-  CONSTRAINT prd_sales_quota__uk_food_1 UNIQUE (restriction_no)
+  CONSTRAINT prd_sales_quota__uk_food_1 UNIQUE (restriction_no),
+  CONSTRAINT prd_sales_quota__uk_prd_sales_quota_active_key UNIQUE (active_key)
 );
 
 CREATE TABLE IF NOT EXISTS prd_sellable_rule (

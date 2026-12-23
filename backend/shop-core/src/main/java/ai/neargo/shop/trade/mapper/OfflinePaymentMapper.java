@@ -18,6 +18,7 @@ import ai.neargo.shop.trade.payment.StoreCollection;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
@@ -155,7 +156,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
 
     /** {@link #sumRecorded} 里属于储值充值的部分：是预收，不是营业额 */
     @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE" + SCOPE + OWNED
-            + " AND status='CONFIRMED' AND biz_type='SV_RECHARGE' AND received_at>=#{from} AND received_at<#{to}")
+            + " AND status=" + CONFIRMED + " AND biz_type='SV_RECHARGE' AND received_at>=#{from} AND received_at<#{to}")
     long sumRecharged(String tenant, String entity, String store, LocalDateTime from, LocalDateTime to);
 
     @Select("SELECT COALESCE(SUM(amount_minor),0) FROM ord_payment WHERE" + SCOPE + OWNED
@@ -205,6 +206,17 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " WHERE p.tenant_no='MAIN' AND p.store_order_no=#{sub} AND p.source=" + STORE_COLLECT
             + " AND p.purpose=" + PAY + " AND p.status=" + CONFIRMED + " AND p.deleted=0 ")
     List<StoreCollection> collections(String sub);
+
+    /** 一批订单各收了多少：{@link #sumRecordedOfOrder} 加 {@link #collections}，按订单与币别合计。 */
+    @Select("<script>SELECT store_order_no,currency,SUM(amount_minor) AS paid_minor FROM ord_payment"
+            + " WHERE tenant_no='MAIN' AND store_order_no IN"
+            + " <foreach collection='orderNos' item='no' open='(' separator=',' close=')'>#{no}</foreach>"
+            + " AND status=" + CONFIRMED + " AND deleted=0"
+            + " AND ((source=" + STORE_COLLECT + " AND purpose=" + PAY + ") OR (" + SCOPE + "))"
+            + " GROUP BY store_order_no,currency</script>")
+    List<Collected> collected(@Param("orderNos") Collection<String> orderNos);
+
+    record Collected(String storeOrderNo, String currency, long paidMinor) {}
 
     @Select("SELECT COUNT(*) FROM ord_payment"
             + " WHERE tenant_no='MAIN' AND pay_order_no=#{no} AND source=" + STORE_COLLECT + " AND deleted=0 ")

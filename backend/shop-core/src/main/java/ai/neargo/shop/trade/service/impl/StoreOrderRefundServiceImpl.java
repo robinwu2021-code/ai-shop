@@ -15,12 +15,15 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
+import ai.neargo.shop.trade.order.aftersale.AfterSaleRefundSettlement;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.StoreOrderRefundService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
@@ -79,6 +82,13 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
     @Autowired
     private StoredValueReturnPort storedValue;
     private TimesCardSalePort timesCards;
+    private AfterSaleRefundSettlement afterSales;
+
+    /** 手工构造的测试里没有它，那时没有售后要顾 */
+    @Autowired(required = false)
+    public void setAfterSales(AfterSaleRefundSettlement afterSales) {
+        this.afterSales = afterSales;
+    }
 
     /** 手工构造的测试里没有它，退款其余行为不变 */
     @Autowired(required = false)
@@ -203,9 +213,56 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         for (var d : due) {
             var scope = new Scope(d.entityNo(), d.storeNo(), d.operatorNo(), false, false, false);
             unscoped(() -> plans.legs(d.executionNo())).stream().filter(x -> num(x, "id") == d.id()).findFirst()
-                    .ifPresent(leg -> refresh(scope, unscoped(() -> requireOrder(scope, d.storeOrderNo(), false)), leg));
+                    .ifPresent(leg -> refresh(scope, orderOf(d.storeOrderNo()), leg));
         }
-        return due.size();
+        int resources = afterSales == null ? 0 : afterSales.recoverResources(Math.max(1, limit));
+        return due.size() + resources;
+    }
+
+    // ------------------------------------------------------------------ 替售后退
+
+    @Override
+    public void planAfterSale(OrdSubOrder sub, AfterSaleRefund refund) {
+        unscoped(() -> {
+            try {
+                var returnable = sources(sub).stream().filter(StoreOrderRefundServiceImpl::returnsItself).toList();
+                for (var take : allocate(sub, returnable, refund.amountMinor())) {
+                    plans.insertLeg(refund.refundNo(), sub.getStoreOrderNo(), take.kind(),
+                            (String) col(take.row(), "record_no"), sub.getCurrency(), take.amount(),
+                            (String) col(take.row(), "pay_order_no"),
+                            hash(refund.afterSaleNo(), String.valueOf(refund.amountMinor())), refund.operatorNo(),
+                            clock.millis() + FIRST_CHECK_MILLIS);
+                }
+            } catch (BizException refused) {
+                log.error("[store-order-refund] 售后 {} 要退 {}，订单 {} 上没有够退的收款：{}", refund.afterSaleNo(),
+                        refund.amountMinor(), sub.getStoreOrderNo(), refused.errorCode());
+                plans.insertRefused(refund.refundNo(), sub.getStoreOrderNo(), refund.afterSaleNo(), sub.getCurrency(),
+                        refund.amountMinor(), refused.errorCode().name(), refund.operatorNo(), clock.millis());
+            }
+            return plans.linkAfterSale(refund.refundNo(), refund.afterSaleNo());
+        });
+    }
+
+    @Override
+    public void executePlanned(String storeOrderNo, String refundNo) {
+        var sub = orderOf(storeOrderNo);
+        for (var leg : unscoped(() -> plans.legs(refundNo))) {
+            if (!PENDING.equals(col(leg, "state"))) continue;
+            // 退款人记在计划上；要不要退由售后定过，这里不看权限
+            var scope = new Scope(sub.getEntityNo(), sub.getStoreNo(), (String) col(leg, "operator_no"), false, false);
+            execute(scope, sub, leg, "售后退款");
+        }
+    }
+
+    /** 不用人在场就能退回去的收款：收款码、付款链接、线上付的、储值。没有支付单号的退不了 */
+    private static boolean returnsItself(Source source) {
+        return routeOf(kindOf(source.row())) == Route.ORIGINAL && col(source.row(), "pay_order_no") != null;
+    }
+
+    /** 已经有计划的单：定计划时核过能不能退，这里只按单号取 */
+    private OrdSubOrder orderOf(String storeOrderNo) {
+        return unscoped(() -> subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", "MAIN")
+                .eq("store_order_no", storeOrderNo).last("LIMIT 1")));
     }
 
     // ------------------------------------------------------------------ 计划
@@ -221,6 +278,10 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             return false;
         }
         if (!PAID_STATES.contains(sub.getStatus())) throw BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+        // 售后正在退的那几件，到账才记份数；这时按行退会把同几件再退一次
+        if (!lines.isEmpty() && afterSales != null && afterSales.waitingCash(sub)) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
         // 用过的次卡不自动折算；商家自己填金额的放行，那就是人工处理
         if (timesCards != null && (amountMinor == null || !lines.isEmpty())) {
             timesCards.requireRefundable(storeOrderNo, lines.stream()
@@ -298,7 +359,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             claims.put(item.getId(), new long[] {line.qty(), minor});
             after = Math.addExact(after, minor);
         }
-        long step = "TWD".equals(sub.getCurrency()) ? 100 : 1;
+        long step = BasicRefundPolicy.cashStep(sub.getCurrency());
         return new LineRefund(after / step * step - before / step * step, claims);
     }
 
@@ -333,7 +394,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         long total = left(sources);
         long want = amountMinor == null ? total : amountMinor;
         if (want <= 0 || want > total) throw BizException.of(ErrorCode.PAY_REFUND_EXCEEDS, total);
-        if ("TWD".equals(sub.getCurrency()) && want % 100 != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
+        if (want % BasicRefundPolicy.cashStep(sub.getCurrency()) != 0) throw BizException.of(ErrorCode.BAD_REQUEST);
         var takes = new ArrayList<Take>();
         for (var source : sources) {
             long amount = Math.min(want, source.left());
@@ -400,7 +461,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                     mark(id, PROCESSING, legKey, null);
                     settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
                             OrderPaymentCodes.Source.OFFLINE, CASH, null, null, legKey, source, amount,
-                            RefundKind.CASH, now(), scope.operatorNo()));
+                            RefundKind.CASH, OrderPaymentTimes.utc(clock.instant()), scope.operatorNo()));
                     mark(id, SUCCEEDED, legKey, null);
                 }
                 case STORED_VALUE -> returnStoredValue(sub, leg, legKey, scope.operatorNo());
@@ -419,7 +480,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                     CollectionRefundPort.Result r;
                     try {
                         r = online
-                                ? port.refundOnline(payOrderNo, amount, legKey, scope.operatorNo(), reason)
+                                ? port.refundOnline(StoreOrderIndustryPolicy.industry(sub.getCaller()), payOrderNo,
+                                        amount, legKey, scope.operatorNo(), reason)
                                 : port.refund(scope.storeNo(), scope.operatorNo(), payOrderNo, amount, reason, legKey);
                     } catch (BizException refused) {
                         throw refused;
@@ -451,8 +513,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         try {
             storedValue.returnPayment(paymentNo, operator);
             settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
-                    "STORE_COLLECT", STORED_VALUE, paymentNo, STORED_VALUE, legKey, (String) col(leg, "source_no"),
-                    num(leg, "amount_minor"), "REFUND", now(), operator));
+                    OrderPaymentCodes.Source.STORE_COLLECT, STORED_VALUE, paymentNo, STORED_VALUE, legKey,
+                    (String) col(leg, "source_no"), num(leg, "amount_minor"), RefundKind.REFUND, now(), operator));
             mark(id, SUCCEEDED, legKey, null);
         } catch (RuntimeException e) {
             log.warn("[store-order-refund] {} 储值付款 {} 还没退完，对账任务会接着做", sub.getStoreOrderNo(), paymentNo, e);
@@ -469,13 +531,20 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                     : LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(r.succeededAt()), clock.getZone());
             // 退款号先记上：记流水的同一个事务里就能认出这一笔已退成
             mark(id, PROCESSING, r.refundNo(), null);
-            if (OrderPaymentCodes.Source.ONLINE.equals(col(leg, "pay_source"))) {
-                settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
-                        OrderPaymentCodes.Source.ONLINE,
-                        null, payOrderNo, (String) col(leg, "pay_channel"), r.refundNo(),
-                        (String) col(leg, "source_no"), amount, RefundKind.REFUND, at, operator));
-            } else {
-                settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount, at, operator);
+            try {
+                if (OrderPaymentCodes.Source.ONLINE.equals(col(leg, "pay_source"))) {
+                    settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
+                            OrderPaymentCodes.Source.ONLINE,
+                            null, payOrderNo, (String) col(leg, "pay_channel"), r.refundNo(),
+                            (String) col(leg, "source_no"), amount, RefundKind.REFUND, at, operator));
+                } else {
+                    settlements.recordCollectionRefund(payOrderNo, r.refundNo(), amount, at, operator);
+                }
+            } catch (BizException unrecorded) {
+                // 钱已经退出去了，不能算退失败（再退一次就多退了）：留在处理中，对账任务用同一个退款号再问、再记
+                log.error("[store-order-refund] {} 退款 {} 已成功，记账没成：{}", sub.getStoreOrderNo(), r.refundNo(),
+                        unrecorded.errorCode());
+                return;
             }
         }
         mark(id, state, r.refundNo(), switch (state) {

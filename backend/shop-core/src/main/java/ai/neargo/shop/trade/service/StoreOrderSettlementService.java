@@ -57,6 +57,9 @@ public interface StoreOrderSettlementService {
     /** 已挂收款合计（与订单同币别）：现金记录 + 收款码 / 付款链接。 */
     long paidMinor(String entityNo, String storeNo, String subOrderNo, String currency);
 
+    /** 同上，一次算一批：门店订单号 → 已收；没收过的不在里面。 */
+    java.util.Map<String, Long> paidMinor(java.util.Collection<ai.neargo.shop.trade.entity.OrdSubOrder> orders);
+
     /** 这张子单的终端退款（P3 刷卡 T-10）：按入账顺序，金额为正 */
     java.util.List<TerminalRefundLine> terminalRefunds(String entityNo, String subOrderNo);
 
@@ -108,6 +111,7 @@ public interface StoreOrderSettlementService {
      * @param source           OFFLINE（现金退款）或 STORE_COLLECT（收款单原路退）
      * @param requestKey       去重键：现金退款是退款计划给的键，收款单是 near-pay 退款单号
      * @param correctsRecordNo 退的是哪一行收款
+     * @param refundedAt       原样写进流水；现金退款给 UTC，其余给 JVM 时区，见 {@code OrderPaymentTimes}
      */
     record OrderRefund(String subOrderNo, String source, String method, String payOrderNo, String payChannel,
                        String requestKey, String correctsRecordNo, long refundMinor, String kind,

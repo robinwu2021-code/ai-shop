@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.state.TradeStates;
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.DayRange;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -15,6 +16,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
@@ -31,6 +33,7 @@ import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.order.OrderStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
+import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -219,6 +222,12 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     private InvoiceRequestMapper invoiceRequests;
 
     private StoreSaleDetail storeSaleDetail;
+    private OrderLineDelivery lineDelivery;
+
+    @Autowired
+    public void setLineDelivery(OrderLineDelivery delivery) {
+        this.lineDelivery = delivery;
+    }
 
     @Autowired
     public void setStoreSaleDetail(StoreSaleDetail detail) {
@@ -250,7 +259,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 门店销售单一单可有多笔收款，付款明细读收款流水，不从合并支付单推
         if (StoreOrderGate.collectable(sub)) {
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source,
-                    storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub));
+                    storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub),
+                    lineDelivery.progressOf(sub));
         }
 
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
@@ -287,7 +297,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         r.getTitle(), r.getInvoiceNo(), r.getIssuedAt(), nz(r.getAmountMinor()));
             }
         }
-        return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source, payments, operations, invoice);
+        return new MerchantOrderFullVO(order, currency, sub.getRemark(), customer, source, payments, operations, invoice,
+                lineDelivery.progressOf(sub));
     }
 
     /** 物流页（TDD-物流模块 B2）。setter 注入：存量手工构造本类的地方不用跟着改 */
@@ -1207,15 +1218,15 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @Override
     public java.util.List<DailyAgg> dailyStoreAggregates(java.time.LocalDate from,
                                                          java.time.LocalDate to) {
-        java.time.LocalDateTime fromTs = BusinessCalendar.current().dayStartLocal(from);
-        // 左闭右开：用 to 的 23:59:59 会漏掉那一秒里的单，而那种漏法只在跨年对账时被发现
-        java.time.LocalDateTime toTs = BusinessCalendar.current().dayStartLocal(to.plusDays(1));
+        // 左闭右开：用 to 的 23:59:59 会漏掉那一秒里的单，而那种漏法只在跨年对账时被发现。
+        // 全商户一次扫完，所以按平台的业务时区切日，不按各家门店的
+        DayRange days = BusinessCalendar.current().range(from, to);
 
         // ── ① 成交侧：口径与 stats() 共用 TRANSACTED
         List<OrdSubOrder> sold = DataScopeContext.executeWithoutScope(() ->
                 subOrderMapper.selectList(TransactedOrders.where(Wrappers.lambdaQuery())
-                        .ge(OrdSubOrder::getCreatedAt, fromTs)
-                        .lt(OrdSubOrder::getCreatedAt, toTs)));
+                        .ge(OrdSubOrder::getCreatedAt, days.startLocal())
+                        .lt(OrdSubOrder::getCreatedAt, days.endLocal())));
 
         java.util.Map<String, Acc> acc = new java.util.LinkedHashMap<>();
         for (OrdSubOrder o : sold) {
@@ -1244,7 +1255,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         }
 
         // ── ② 退款侧：按 refundedAt 那一天归属，**不回冲原单那天**
-        addRefunds(acc, fromTs, toTs);
+        addRefunds(acc, days);
 
         // ── ③ 首单判定
         markNewBuyers(acc);
@@ -1267,20 +1278,19 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ai.neargo.shop.trade.mapper.MoneySummaryMapper moneySummaries;
 
-    private void addRefunds(java.util.Map<String, Acc> acc,
-                            java.time.LocalDateTime fromTs, java.time.LocalDateTime toTs) {
-        long fromMs = fromTs.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-        long toMs = toTs.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+    private void addRefunds(java.util.Map<String, Acc> acc, DayRange days) {
         List<ai.neargo.shop.trade.entity.OrdAfterSale> refunds =
                 DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectList(
                         Wrappers.<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
                                 .isNotNull(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt)
-                                .ge(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, fromMs)
-                                .lt(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, toMs)));
-        // 门店单的退款（现金、刷卡、原路退）记在收款记录里；售后单只管线上单
+                                .ge(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, days.startMillis())
+                                .lt(ai.neargo.shop.trade.entity.OrdAfterSale::getRefundedAt, days.endMillis())
+                                // 由统一退款单退的，下面从收款记录里算
+                                .apply(moneySummaries != null, "NOT " + AfterSaleRefundMapper.REFUND_IN_PAYMENTS)));
+        // 门店单的退款（现金、刷卡、原路退）、统一退款单替售后退的，都在收款记录里；售后单只剩线上单的旧执行
         if (moneySummaries != null) {
-            for (var r : DataScopeContext.executeWithoutScope(() -> moneySummaries.storeRefunds(fromTs, toTs))) {
-                java.time.LocalDate day = BusinessCalendar.current().dateOfLocal(r.refundedAt());
+            for (var r : DataScopeContext.executeWithoutScope(() -> moneySummaries.storeRefunds(days))) {
+                java.time.LocalDate day = r.day(BusinessCalendar.current());
                 Acc a = acc.computeIfAbsent(key(day, r.entityNo(), r.storeNo()),
                         k -> new Acc(day, r.entityNo(), r.storeNo()));
                 a.refundOrders++;
@@ -1304,8 +1314,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             if (sub == null || sub.getStoreNo() == null || "STORE".equals(sub.getOrderChannel())) {
                 continue;
             }
-            java.time.LocalDate day = java.time.Instant.ofEpochMilli(r.getRefundedAt())
-                    .atZone(BusinessCalendar.current().zone()).toLocalDate();
+            java.time.LocalDate day = BusinessCalendar.current().dateOfMillis(r.getRefundedAt());
             /*
              * 退款那天这家店**可能一单都没有**（前天的单今天退），
              * 所以这里要 computeIfAbsent 而不是只往已有的格子里加 ——
@@ -1606,7 +1615,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
     @Override
     public OpsOrderVO opsDetail(String subOrderNo) {
         OrdSubOrder sub = requireInScope(subOrderNo);
-        return toOpsVO(sub).withPaymentResolution(paymentResolutionOf(sub));
+        return toOpsVO(sub).withPaymentResolution(paymentResolutionOf(sub))
+                .withDeliveries(lineDelivery.progressOf(sub));
     }
 
     @Override

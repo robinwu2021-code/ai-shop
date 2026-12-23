@@ -501,6 +501,32 @@ public final class BookingMappers {
                 @Param("resources") Collection<String> resources, @Param("start") LocalDateTime start,
                 @Param("end") LocalDateTime end);
 
+        /** 各店技师还没做完、预计结束落在 {@code (from, to]}（UTC）的各段，拖得最短的在前。 */
+        @Select("""
+                SELECT a.entity_no, a.store_no, a.appointment_no, i.appointment_item_no AS item_no,
+                       JSON_UNQUOTE(JSON_EXTRACT(i.execution_snapshot,'$.goodsNo')) AS goods_no,
+                       r.personnel_no, s.expected_end_at
+                FROM rsv_booking_segment s
+                JOIN rsv_resource r ON r.tenant_no=s.tenant_no AND r.entity_no=s.entity_no AND r.resource_no=s.resource_no
+                  AND r.personnel_no IS NOT NULL AND r.deleted=0
+                JOIN rsv_booking b ON b.tenant_no=s.tenant_no AND b.entity_no=s.entity_no AND b.hold_no=s.occupation_no
+                  AND b.deleted=0 AND b.source_type='${@ai.neargo.shop.beauty.booking.BeautyBooking@SOURCE_APPOINTMENT}'
+                JOIN bty_appointment a ON a.tenant_no=b.tenant_no AND a.entity_no=b.entity_no
+                  AND a.appointment_no=b.source_no AND a.deleted=0
+                JOIN bty_appointment_item i ON i.tenant_no=a.tenant_no AND i.entity_no=a.entity_no
+                  AND i.appointment_item_no=SUBSTRING_INDEX(s.source_group_ref,':',1) AND i.deleted=0
+                WHERE s.tenant_no=#{tenant} AND s.deleted=0 AND s.actual_start_at IS NOT NULL AND s.actual_end_at IS NULL
+                  AND s.expected_end_at>#{from} AND s.expected_end_at<=#{to}
+                ORDER BY s.expected_end_at DESC, s.id LIMIT #{limit}
+                """)
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<OverdueSpanRow> selectOverdueSpans(@Param("tenant") String tenant, @Param("from") LocalDateTime from,
+                @Param("to") LocalDateTime to, @Param("limit") int limit);
+
+        /** 一位技师还没做完的一段；{@code itemNo} 是预约项目号。 */
+        record OverdueSpanRow(String entityNo, String storeNo, String appointmentNo, String itemNo, String goodsNo,
+                String personnelNo, LocalDateTime expectedEndAt) { }
+
         /** 本店开了工的各段，与 {@code [from, to)} 相交的；还没做完的不看预计结束，由调用方算占到哪里。 */
         @Select("""
                 <script>

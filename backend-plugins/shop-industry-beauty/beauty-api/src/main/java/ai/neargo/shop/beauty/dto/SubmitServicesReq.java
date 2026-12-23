@@ -19,7 +19,7 @@ import java.util.Set;
 
 /**
  * Explicit selected scope and original source reference; no caller buyer, money or consumer
- * authority.
+ * authority. 随单买的商品不在这里选：工单上没出账的一律带上，所以 {@code tasks} 可以为空（TDD-美业随单买商品）。
  */
 public record SubmitServicesReq(
         @JsonProperty(required = true) @JsonSetter(nulls = Nulls.FAIL) long expectedRevision,
@@ -44,7 +44,7 @@ public record SubmitServicesReq(
             quantity = Math.addExact(quantity, item.quantity());
             require(refs.add(item.clientItemRef()));
         }
-        require(source != null && quantity > 0 && quantity <= 10);
+        require(source != null && quantity <= 10);
     }
 
     @JsonAnySetter

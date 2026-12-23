@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.booking.BeautyBooking;
 import ai.neargo.shop.beauty.dto.AppointmentPreviewVO;
 import ai.neargo.shop.beauty.dto.AvailabilityQuery;
 import ai.neargo.shop.beauty.dto.AvailabilityVO;
@@ -17,35 +18,50 @@ import java.util.List;
 
 /** Bounded nonbinding candidate search; previews with durable identities are created by the authenticated service. */
 public final class AppointmentAvailabilityServiceImpl implements AppointmentAvailabilityService {
+    private final AppointmentPersistence db;
     private final AppointmentMatching matching;
     private final AppointmentAccess access;
-    public AppointmentAvailabilityServiceImpl(AppointmentMatching matching, AppointmentAccess access) {
-        this.matching = matching; this.access = access;
+    private final AppointmentCoordinator coordinator;
+    public AppointmentAvailabilityServiceImpl(AppointmentPersistence db, AppointmentMatching matching,
+            AppointmentAccess access, AppointmentCoordinator coordinator) {
+        this.db = db; this.matching = matching; this.access = access; this.coordinator = coordinator;
     }
     @Override
     public AvailabilityVO queryAvailability(String entity, String store, String actor, AvailabilityQuery q) {
         access.merchant(entity, store, actor, false);
         AppointmentPersistence.require(store.equals(q.storeNo()) && entity.equals(matching.scope(store).entityNo()));
-        return search(q, false);
+        // 改约：让出它自己的占用，权限与状态同改约试算
+        var own = q.appointmentNo() == null ? null
+                : coordinator.replacement(db.root(entity, store, q.appointmentNo()));
+        return search(q, false, own);
     }
     @Override
     public PublicAvailabilityVO queryPublicAvailability(PublicAvailabilityQuery q) {
-        var result = search(new AvailabilityQuery(q.storeNo(), q.items(), q.from(), q.to(), null), true);
+        var result = search(new AvailabilityQuery(q.storeNo(), q.items(), q.from(), q.to(), null, null, null),
+                true, null);
         return new PublicAvailabilityVO(result.candidates(), result.expiresAt(), result.complete());
     }
-    private AvailabilityVO search(AvailabilityQuery q, boolean publicOnly) {
+    private AvailabilityVO search(AvailabilityQuery q, boolean publicOnly, BeautyBooking.Target own) {
         if (q.from() == null || q.to() == null || !q.to().isAfter(q.from())
                 || Duration.between(q.from(), q.to()).compareTo(Duration.ofDays(1)) > 0) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         var scope = matching.scope(q.storeNo());
+        AppointmentMatching.Search search;
+        try {
+            search = matching.search(scope, publicOnly, q.items(), q.requestedPersonnelNo(), own);
+        } catch (BizException unsaleable) {
+            if (unsaleable.errorCode() != ErrorCode.CONFLICT) { throw unsaleable; }
+            return new AvailabilityVO(List.of(), OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1), true);
+        }
         List<AppointmentPreviewVO> result = new ArrayList<>();
         OffsetDateTime at = q.from();
         boolean complete = true;
         int checked = 0;
-        for (; at.isBefore(q.to()) && checked < 48; at = at.plusMinutes(5), checked++) {
+        for (; at.isBefore(q.to()) && checked < 48; at = at.plusMinutes(q.stepMinutes()), checked++) {
+            if (!search.open(at)) { continue; }
             try {
-                var match = matching.match(scope, publicOnly, q.items(), List.of(), q.requestedPersonnelNo(), at);
+                var match = search.match(at);
                 complete &= match.complete();
                 result.add(new AppointmentPreviewVO(null, OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(1),
                         match.policyVersionNo(), match.startAt(), match.endAt(), match.snapshot().items(),

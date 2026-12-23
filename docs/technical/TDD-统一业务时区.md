@@ -45,7 +45,8 @@
 ### 2.2 关键接口
 ```java
 BusinessCalendar cal;               // 注入
-cal.zone();                         // ZoneOffset
+cal.zone();                         // ZoneId
+cal.range(from, to) / cal.in(zone)  // 一段日期的三种边界 / 换成门店时区，见 TDD-汇总切日不随时区变.md
 cal.today();                        // 业务今天
 cal.dateOf(Instant) / cal.dateOfUtc(LocalDateTime utc)   // 某时刻属于哪个业务日
 cal.startOf(LocalDate) -> Instant;  // 业务日开始时刻

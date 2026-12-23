@@ -14,9 +14,11 @@ import java.util.List;
  * @param payments 这单的付款，一条一笔：线上（渠道、渠道交易号）或线下（确认人）
  * @param operations 状态流水，按时间正序
  * @param invoice  顾客申请过发票才有
+ * @param deliveries 每行服务做了几份，没有登记过的给空数组
  */
 public record MerchantOrderFullVO(OrderVO order, String currency, String remark, Customer customer, Source source,
-                                  List<Payment> payments, List<Operation> operations, Invoice invoice) {
+                                  List<Payment> payments, List<Operation> operations, Invoice invoice,
+                                  List<ServiceDeliveryVO> deliveries) {
 
     /** @param phone 口径同 OrderVO.receiver：自送 / 快递给全号，其余后四位 */
     public record Customer(String nickname, String receiverName, String phone, String salutation) {

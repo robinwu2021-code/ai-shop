@@ -373,12 +373,7 @@ class NoIdPathAliasFilterTest {
      */
     @Test
     void every_alias_lands_on_a_real_endpoint() throws Exception {
-        var catalog = java.nio.file.Path.of("../../docs/technical/交易开发清单/60-API到数据库/endpoints.tsv");
-        java.util.Set<String> endpoints = new java.util.HashSet<>();
-        for (String line : java.nio.file.Files.readAllLines(catalog)) {
-            String[] c = line.split("\t");
-            if (c.length > 2) endpoints.add(c[1] + " " + c[2].replaceAll("\\{[^}]+}", "{}"));
-        }
+        java.util.Set<String> endpoints = endpoints();
         List<String> missing = new java.util.ArrayList<>();
         // 新路径本身已有真处理器的行不准留：过滤器排在前面，会把请求改写到（可能已删的）旧路径上
         List<String> shadowing = new java.util.ArrayList<>();
@@ -391,5 +386,68 @@ class NoIdPathAliasFilterTest {
         }
         assertEquals(List.of(), missing);
         assertEquals(List.of(), shadowing);
+    }
+
+    private static java.util.Set<String> endpoints() throws Exception {
+        var catalog = java.nio.file.Path.of("../../docs/technical/交易开发清单/60-API到数据库/endpoints.tsv");
+        java.util.Set<String> endpoints = new java.util.HashSet<>();
+        for (String line : java.nio.file.Files.readAllLines(catalog)) {
+            String[] c = line.split("\t");
+            if (c.length > 2) endpoints.add(c[1] + " " + c[2].replaceAll("\\{[^}]+}", "{}"));
+        }
+        return endpoints;
+    }
+
+    private static List<NoIdPathAliasFilter.Alias> legacyRows() throws Exception {
+        try (var in = new ClassPathResource(NoIdPathAliasConfiguration.LEGACY_TABLE).getInputStream()) {
+            return NoIdPathAliasFilter.loadLegacy(in);
+        }
+    }
+
+    /** TDD-美业接口改名 AC4：旧地址只换路径，方法、请求体、查询串原样往下传。 */
+    @Test
+    void a_renamed_path_only_changes_the_path() throws Exception {
+        var filter = new NoIdPathAliasFilter(legacyRows(), JSON);
+        var chain = new MockFilterChain();
+        String body = "{\"appointmentNo\":\"A1\", \"expectedRevision\":3,\"price\":1.10}";
+        filter.doFilter(json("POST", "/biz/x/beauty/appointment/cancellations", body), new MockHttpServletResponse(), chain);
+        var out = (HttpServletRequest) chain.getRequest();
+        assertEquals("POST", out.getMethod());
+        assertEquals("/biz/x/beauty/appointment/cancel", out.getRequestURI());
+        assertEquals("/biz/x/beauty/appointment/cancel", out.getServletPath());
+        assertEquals(body, new String(out.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+
+        // 同一个旧地址按方法分到两个新地址；查询串留着
+        var read = new MockHttpServletRequest("GET", "/biz/x/beauty/appointments");
+        read.setQueryString("storeNo=S1&page=1");
+        var next = new MockFilterChain();
+        filter.doFilter(read, new MockHttpServletResponse(), next);
+        assertEquals("/biz/x/beauty/appointment/list", ((HttpServletRequest) next.getRequest()).getRequestURI());
+        assertEquals("storeNo=S1&page=1", ((HttpServletRequest) next.getRequest()).getQueryString());
+
+        for (String row : new String[] {"POST\t/biz/a\n", "POST\t/biz/a\t/biz/a\n", "GET\t/biz/a/{no}\t/biz/a/get\n"}) {
+            assertThrows(IllegalStateException.class, () -> NoIdPathAliasFilter.loadLegacy(
+                    new ByteArrayInputStream(row.getBytes(StandardCharsets.UTF_8))), row);
+        }
+    }
+
+    /** 每个旧地址改写到真实存在的接口，并且旧地址自己已经没有接口；两张表合起来不重复。 */
+    @Test
+    void every_renamed_path_lands_on_a_real_endpoint() throws Exception {
+        var endpoints = endpoints();
+        var rows = legacyRows();
+        assertEquals(List.of(), rows.stream().map(a -> a.method() + " " + a.template())
+                .filter(key -> !endpoints.contains(key)).toList());
+        assertEquals(List.of(), rows.stream().map(a -> a.method() + " " + a.path()).filter(endpoints::contains).toList());
+        // 美业的门店准入拦的是 /biz/x/beauty/**：旧地址改写后仍在这一族里，照常经过它
+        assertTrue(rows.stream().filter(a -> a.path().startsWith("/biz/x/beauty/"))
+                .allMatch(a -> a.template().startsWith("/biz/x/beauty/")));
+        assertEquals(rows.size() + tableSize(), new NoIdPathAliasConfiguration().noIdPathAliasFilter(JSON).aliases().size());
+    }
+
+    private static int tableSize() throws Exception {
+        try (var in = new ClassPathResource(NoIdPathAliasConfiguration.TABLE).getInputStream()) {
+            return NoIdPathAliasFilter.load(in).size();
+        }
     }
 }

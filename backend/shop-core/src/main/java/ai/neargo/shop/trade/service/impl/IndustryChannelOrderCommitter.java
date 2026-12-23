@@ -5,6 +5,7 @@ import ai.neargo.shop.common.pricing.PricingSnapshotHash;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Receipt;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderFacts;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Acceptance;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Allocation;
@@ -13,6 +14,7 @@ import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.CollectionFacts;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.Data;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderSourcePort.PlatformAcceptance;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdChannelImport;
 import ai.neargo.shop.trade.entity.OrdChannelQuote;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
@@ -28,6 +30,7 @@ import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -49,6 +52,23 @@ public final class IndustryChannelOrderCommitter {
     public void setProjection(StoreOrderProjection projection) {
         this.projection = projection;
     }
+
+    /** 接单时登记待交付（渠道只收实物，由送达表达，眼下不会写出东西） */
+    private OrderLineDelivery deliveries;
+
+    @Autowired
+    public void setDeliveries(OrderLineDelivery deliveries) {
+        this.deliveries = deliveries;
+    }
+
+    /** 临时停售与限量（TDD-限量与临时停售 §2.4）；手工构造的测试里没有 */
+    private SaleRestrictionPort saleRestrictions;
+
+    @Autowired
+    public void setSaleRestrictions(SaleRestrictionPort saleRestrictions) {
+        this.saleRestrictions = saleRestrictions;
+    }
+
     private final IndustryChannelOrderStore store;
     private final PaymentMapper orders;
     private final StoreOrderMapper subOrders;
@@ -234,6 +254,13 @@ public final class IndustryChannelOrderCommitter {
                                         component.physicalQuantity(),
                                         component.unit()));
                     }
+                    // 平台已经成交，只计数不拦
+                    if (saleRestrictions != null)
+                        saleRestrictions.sell(
+                                SaleRestrictionPort.Sale.counted(row.getEntityNo(), row.getStoreNo(),
+                                        row.getSubOrderNo(), data.orderedAt(), saleLines(data)));
+                    // 渠道单没有付清这一步，接单就可以交付
+                    deliveries.sync(sub);
                     var originalStock=store.preparation(row,false);
                     IndustryChannelOrderStore.require(originalStock!=null);
                     var binding = new OrdIndustryOrderSource();
@@ -334,6 +361,15 @@ public final class IndustryChannelOrderCommitter {
                 store.json
                         .readValue(row.getAllocationsJson(), StoredAcceptance.class)
                         .allocations());
+    }
+
+    /** 每个组件各算几件；按重量卖的算一件，与行业单同一口径 */
+    static List<SaleRestrictionPort.Line> saleLines(Data data) {
+        return data.components().stream()
+                .map(c -> new SaleRestrictionPort.Line(c.skuNo(), c.title(),
+                        c.physicalQuantity().stripTrailingZeros().scale() > 0
+                                ? 1 : c.physicalQuantity().intValueExact()))
+                .toList();
     }
 
     static String fulfillment(Data data) {

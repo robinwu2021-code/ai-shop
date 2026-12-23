@@ -36159,6 +36159,24 @@
           "ar": "نوع كيان هذا التاجر لا يسمح بطريقة التوصيل هذه. يرجى اختيار الاستلام أو الشحن."
         },
         {
+          "key": "err.trade.goods_kind_not_sellable",
+          "zh-CN": "「{0}」这类商品暂时没有交付方式，不能卖",
+          "en": "\"{0}\" cannot be sold yet: this type of item has no way to be delivered",
+          "ar": "لا يمكن بيع «{0}» حاليًا: لا توجد طريقة لتسليم هذا النوع من المنتجات"
+        },
+        {
+          "key": "err.trade.goods_sale_limit_short",
+          "zh-CN": "「{0}」限量供应，还剩 {1} 件",
+          "en": "\"{0}\" is limited today: {1} left",
+          "ar": "«{0}» متوفر بكمية محدودة: المتبقي {1}"
+        },
+        {
+          "key": "err.trade.goods_sale_paused",
+          "zh-CN": "「{0}」暂时停售",
+          "en": "\"{0}\" is temporarily not for sale",
+          "ar": "«{0}» غير متاح للبيع مؤقتًا"
+        },
+        {
           "key": "err.trade.invoice_data_frozen",
           "zh-CN": "这项开票资料已确定，不能修改；只能补填空着的项目",
           "en": "This invoice field is already fixed and cannot be changed; only empty fields can be filled",
@@ -36274,9 +36292,9 @@
         },
         {
           "key": "err.trade.store_order_collection_pending",
-          "zh-CN": "这张订单的收款码或付款链接还有付款在确认中，请稍后再取消",
-          "en": "A QR code or pay link payment for this order is still being confirmed; try cancelling again later",
-          "ar": "لا يزال يجري تأكيد دفعة عبر رمز QR أو رابط الدفع لهذا الطلب؛ حاول الإلغاء لاحقًا"
+          "zh-CN": "门店正在为这张订单收款，或已经收到了款，现在不能取消。请等收款出结果；已收的款先由门店处理",
+          "en": "The store is collecting payment for this order or has already received money, so it can't be cancelled now. Wait for the payment result; money already received must be handled by the store first",
+          "ar": "يقوم المتجر بتحصيل دفعة لهذا الطلب أو استلم مبلغًا بالفعل، لذلك لا يمكن إلغاؤه الآن. انتظر نتيجة الدفع، ويجب أن يعالج المتجر أولًا أي مبلغ تم استلامه"
         },
         {
           "key": "err.trade.store_order_currency_mismatch",
@@ -39295,6 +39313,13 @@
       },
       {
         "host": "BizKey",
+        "name": "SALE_RESTRICTION",
+        "value": "SRL",
+        "zh": "门店的临时停售与限量规则（prd_sales_quota.restriction_no，TDD-限量与临时停售）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
         "name": "CASH_SHIFT",
         "value": "CSH",
         "zh": "收银班次（ord_cash_shift.shift_no，TDD-班次钱箱日结上服务端）",
@@ -40624,6 +40649,41 @@
         "module": "shop-base"
       },
       {
+        "host": "BusinessNotice",
+        "name": "SERVICE_APPOINTMENT",
+        "value": "SERVICE_APPOINTMENT_NOTICE",
+        "zh": "服务预约约好、改约、取消与到店提醒（顾客）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BusinessNotice",
+        "name": "SERVICE_PAYMENT",
+        "value": "SERVICE_PAYMENT_NOTICE",
+        "zh": "服务收款、退款结果（顾客）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BusinessNotice",
+        "name": "SERVICE_TASK",
+        "value": "SERVICE_TASK_NOTICE",
+        "zh": "派工、改时间、换人、超时（做这项服务的人）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BusinessNotice",
+        "name": "SERVICE_SCHEDULE",
+        "value": "SERVICE_SCHEDULE_NOTICE",
+        "zh": "顾客自己约或改、超时压到下一位、请假影响到预约（前台与店长）。",
+        "module": "shop-base"
+      },
+      {
+        "host": "BusinessNotice",
+        "name": "SERVICE_TRADE_EXCEPTION",
+        "value": "SERVICE_TRADE_EXCEPTION",
+        "zh": "收了款没用上、退了款没收尾（店长）。",
+        "module": "shop-base"
+      },
+      {
         "host": "NotifyBizType",
         "name": "OTP",
         "value": "OTP",
@@ -40879,6 +40939,41 @@
         "host": "Cert",
         "name": "UNKNOWN",
         "value": "UNKNOWN",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "GoodsTypes",
+        "name": "NORMAL",
+        "value": "NORMAL",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "GoodsTypes",
+        "name": "FRESH",
+        "value": "FRESH",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "GoodsTypes",
+        "name": "SERVICE",
+        "value": "SERVICE",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "GoodsTypes",
+        "name": "VIRTUAL",
+        "value": "VIRTUAL",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "GoodsTypes",
+        "name": "CARD",
+        "value": "CARD",
         "zh": "",
         "module": "shop-base"
       },
@@ -42942,41 +43037,6 @@
       },
       {
         "host": "GoodsKinds",
-        "name": "TYPE_NORMAL",
-        "value": "NORMAL",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
-        "name": "TYPE_FRESH",
-        "value": "FRESH",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
-        "name": "TYPE_SERVICE",
-        "value": "SERVICE",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
-        "name": "TYPE_VIRTUAL",
-        "value": "VIRTUAL",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
-        "name": "TYPE_CARD",
-        "value": "CARD",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "GoodsKinds",
         "name": "INV_INHERIT",
         "value": "INHERIT",
         "zh": "库存管控：跟随门店 / 强制开 / 强制关",
@@ -43183,6 +43243,41 @@
         "name": "SRC_IMAGE",
         "value": "IMAGE",
         "zh": "图片识别",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "SOLD_OUT",
+        "value": "SOLD_OUT",
+        "zh": "方式 mode：临时停售 / 限量",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "QUOTA",
+        "value": "QUOTA",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "状态 status：生效 / 已解除。",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "CLEARED",
+        "value": "CLEARED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "LOCK_TYPE",
+        "value": "QUOTA",
+        "zh": "prd_stock_lock.lock_type：这一行占的是限量，不是库存",
         "module": "shop-core"
       },
       {
@@ -43442,6 +43537,20 @@
         "name": "ALLOCATED",
         "value": "ALLOCATED",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoreCatalogKinds",
+        "name": "TYPE_STANDARD",
+        "value": "STANDARD",
+        "zh": "类型：常规目录，全天有效。",
+        "module": "shop-core"
+      },
+      {
+        "host": "StoreCatalogKinds",
+        "name": "STATUS_ENABLED",
+        "value": "ENABLED",
+        "zh": "启停：启用",
         "module": "shop-core"
       },
       {
@@ -46386,9 +46495,16 @@
       },
       {
         "host": "PosHoldStatus",
+        "name": "ORDERED",
+        "value": "ORDERED",
+        "zh": "已建单：按报价建了门店订单，收没收钱看那张订单（TDD-挂单认领按报价建单）",
+        "module": "shop-core"
+      },
+      {
+        "host": "PosHoldStatus",
         "name": "PAID",
         "value": "PAID",
-        "zh": "已收款：已建门店订单并记了现金",
+        "zh": "已收款：旧现金入口建了门店订单并记了现金",
         "module": "shop-core"
       },
       {
@@ -48533,6 +48649,18 @@
         "module": "notify-realtime"
       },
       {
+        "name": "DeliveryUnitState",
+        "values": [
+          "PENDING",
+          "DOING",
+          "DONE",
+          "VOIDED",
+          "BLOCKED"
+        ],
+        "zh": "待交付单元 ord_fulfillment_unit.state 的取值，库里存枚举名。",
+        "module": "shop-core"
+      },
+      {
         "name": "Deployment",
         "values": [
           "EMBEDDED",
@@ -48797,6 +48925,9 @@
           "CHECKOUT_RECEIPT_EVIDENCE_INVALID",
           "CHECKOUT_PAYMENT_PARAMS_UNAVAILABLE",
           "MANAGED_SERVICE_COMPLETION_BLOCKED",
+          "GOODS_KIND_NOT_SELLABLE",
+          "GOODS_SALE_PAUSED",
+          "GOODS_SALE_LIMIT_SHORT",
           "STORE_ORDER_STATE_INVALID",
           "STORE_ORDER_TOTAL_INVALID",
           "STORE_ORDER_STORE_ITEM_UNAVAILABLE",
@@ -50656,6 +50787,19 @@
       {
         "name": "Route",
         "values": [
+          "ONLINE",
+          "COUNTER",
+          "OFFLINE",
+          "INDUSTRY_GOODS",
+          "INDUSTRY_SERVICE",
+          "CHANNEL"
+        ],
+        "zh": "订单从哪里来",
+        "module": "shop-core"
+      },
+      {
+        "name": "Route",
+        "values": [
           "CASH",
           "TERMINAL",
           "ORIGINAL"
@@ -50769,6 +50913,16 @@
         ],
         "zh": "",
         "module": "print"
+      },
+      {
+        "name": "SkuPriceSource",
+        "values": [
+          "CATALOG_PRICE",
+          "STORE_PRICE",
+          "ENTITY_SKU"
+        ],
+        "zh": "一个 SKU 在一家店的标价取自哪一层（TDD-取价顺序统一）。",
+        "module": "shop-base"
       },
       {
         "name": "Slot",
@@ -51826,6 +51980,16 @@
           "BUY_GIFT"
         ],
         "zh": "商家营销活动。"
+      },
+      {
+        "name": "CancellationBlockedCode",
+        "client": "ops-web",
+        "values": [
+          "FORBIDDEN",
+          "ORDER_STATE_ILLEGAL",
+          "STORE_ORDER_COLLECTION_PENDING"
+        ],
+        "zh": "不能取消的原因，取后端错误码的名字。"
       },
       {
         "name": "Carrier",
@@ -59571,9 +59735,49 @@
     },
     {
       "host": "NotifyScene",
+      "name": "SERVICE_APPOINTMENT_NOTICE",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_APPOINTMENT",
+      "zh": "行业服务的五个场景（C 端两个、B 端三个）：文案与收件人由行业给，见 BusinessNotice",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "SERVICE_PAYMENT_NOTICE",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_PAYMENT",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "SERVICE_TASK_NOTICE",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_TASK",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "SERVICE_SCHEDULE_NOTICE",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_SCHEDULE",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "SERVICE_TRADE_EXCEPTION",
+      "type": "String",
+      "value": "BusinessNotice.SERVICE_TRADE_EXCEPTION",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
       "name": "ALL",
       "type": "Set<String>",
-      "value": "Set.of( ORDER_PAID, ORDER_ARRIVED, SUB_ORDER_COMPLETED, AFTER_SALE_REFUNDED, SUB_ORDER_PAID, AFTER_SALE_APPLIED, REVIEW_CREATED, NEW_GOODS_ON_SALE, SUB_ORDER_SHIPPED, SUB_ORDER_FULFILLMENT_CHANGED, GROUP_FORMED, GROUP_FAILED, AFTER_SALE_REJECTED, AFTER_SALE_RETURN_WAIT, WAYBILL_PROGRESSED, WAYBILL_SIGNED)",
+      "value": "Set.of( ORDER_PAID, ORDER_ARRIVED, SUB_ORDER_COMPLETED, AFTER_SALE_REFUNDED, SUB_ORDER_PAID, AFTER_SALE_APPLIED, REVIEW_CREATED, NEW_GOODS_ON_SALE, SUB_ORDER_SHIPPED, SUB_ORDER_FULFILLMENT_CHANGED, GROUP_FORMED, GROUP_FAILED, AFTER_SALE_REJECTED, AFTER_SALE_RETURN_WAIT, WAYBILL_PROGRESSED, WAYBILL_SIGNED, SERVICE_APPOINTMENT_NOTICE, SERVICE_PAYMENT_NOTICE, SERVICE_TASK_NOTICE, SERVICE_SCHEDULE_NOTICE, SERVICE_TRADE_EXCEPTION)",
       "zh": "全部场景码。",
       "module": "shop-core"
     },
@@ -59719,6 +59923,46 @@
       "type": "String",
       "value": "\"\"",
       "zh": "主体级行的门店号与目录号",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_NORMAL",
+      "type": "String",
+      "value": "GoodsTypes.NORMAL",
+      "zh": "商品种类，取值以 GoodsTypes 为准（交易域也要用，放在 spi）",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_FRESH",
+      "type": "String",
+      "value": "GoodsTypes.FRESH",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_SERVICE",
+      "type": "String",
+      "value": "GoodsTypes.SERVICE",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_VIRTUAL",
+      "type": "String",
+      "value": "GoodsTypes.VIRTUAL",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "GoodsKinds",
+      "name": "TYPE_CARD",
+      "type": "String",
+      "value": "GoodsTypes.CARD",
+      "zh": "",
       "module": "shop-core"
     },
     {
@@ -60210,6 +60454,22 @@
       "module": "shop-core"
     },
     {
+      "host": "OrderPaymentTimes",
+      "name": "STORED_UTC",
+      "type": "String",
+      "value": "\"(COALESCE(p.source,'')=\" + OFFLINE + \" AND COALESCE(p.purpose,'') IN (\" + PAY + \",\" + REFUND + \") AND NOT COALESCE(p.biz_type,'')='ORDER')\"",
+      "zh": "这一行的 received_at 按 UTC 存。",
+      "module": "shop-core"
+    },
+    {
+      "host": "OrderPaymentTimes",
+      "name": "RECEIVED_IN_DAYS",
+      "type": "String",
+      "value": "\"((\" + STORED_UTC + \" AND p.received_at >= #{days.startUtc} AND #{days.endUtc} > p.received_at) OR (NOT \" + STORED_UTC + \" AND p.received_at >= #{days.startLocal} AND #{days.endLocal} > p.received_at))\"",
+      "zh": "实收时间落在 days 里",
+      "module": "shop-core"
+    },
+    {
       "host": "InvoiceReadinessPolicy",
       "name": "FIELD_NAME",
       "type": "String",
@@ -60390,7 +60650,7 @@
       "name": "COLLECTABLE",
       "type": "String",
       "value": "\"(admission_kind = 'STORE_SALE' OR (admission_kind = 'MANUAL_OFFLINE' AND pay_stage = 'NONE'))\"",
-      "zh": "SQL 片段：零售自己的门店订单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，只供历史单读取与退款）。",
+      "zh": "SQL 片段：零售自己的门店订单 —— 门店零售单，以及旧柜台结帐建的人工收款单（ADR-072：不再新建，收到结清为止）。",
       "module": "shop-core"
     },
     {
@@ -60406,15 +60666,23 @@
       "name": "ATTACHABLE",
       "type": "String",
       "value": "\"(\" + COLLECTABLE + \" OR \" + INDUSTRY_PREPAY + \")\"",
-      "zh": "到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单，加旧人工收款单 —— 停收之前出的码还可能到账，钱不能丢",
+      "zh": "到账能挂上去的单（入帐、收款对帐）：门店零售单、行业先付单、旧人工收款单",
+      "module": "shop-core"
+    },
+    {
+      "host": "StoreOrderGate",
+      "name": "COUNTER_KNOWN",
+      "type": "String",
+      "value": "\"(\" + ATTACHABLE + \" OR admission_kind = '\" + StoreOrderValues.Admission.MANUAL_OFFLINE + \"')\"",
+      "zh": "更早的旧柜台单（合并支付单 WAIT_OFFLINE_PAY 起步）也认出来：它不能收款，入口要明确拒绝，不能当成不认识的单号把钱记成无主的",
       "module": "shop-core"
     },
     {
       "host": "StoreOrderGate",
       "name": "REFUNDABLE",
       "type": "String",
-      "value": "\"(\" + COLLECTABLE + \" OR (\" + INDUSTRY_PREPAY + \" AND (caller = '\" + StoreOrderValues.Caller.FOOD + \"' OR fulfillment = '\" + Fulfillments.STORE_VERIFY + \"')))\"",
-      "zh": "能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单与餐饮先付单 （TDD-餐饮付款后退菜退款：批准退菜后由行业端口按菜退）。",
+      "value": "\"(\" + COLLECTABLE + \" OR (\" + INDUSTRY_PREPAY + \" AND (caller IN ('\" + String.join(\"','\", StoreOrderIndustryPolicy.prepayRefundableCallers()) + \"') OR fulfillment = '\" + Fulfillments.STORE_VERIFY + \"')))\"",
+      "zh": "能查收款明细、能走统一退款的单：零售自己的门店订单，加到店服务的行业先付单，以及策略表里 先付单一律可退的行业（TDD-餐饮付款后退菜退款：批准退菜后由行业端口按菜退）。",
       "module": "shop-core"
     },
     {

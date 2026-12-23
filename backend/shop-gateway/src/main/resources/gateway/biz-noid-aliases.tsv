@@ -504,9 +504,6 @@ POST	/ops/merchant-plan-purchase/cash-refund/payout	/ops/merchant-plan-purchases
 POST	/ops/payout-account/audit	/ops/payout-accounts/{accountNo}/audit
 
 # ── 美业
-GET	/mp/x/beauty/service	/mp/x/beauty/services/{skuNo}
-GET	/mp/x/beauty/store	/mp/x/beauty/stores/{storeNo}
-GET	/mp/x/beauty/work-order	/mp/x/beauty/work-orders/{workOrderNo}
 
 # ── 营销活动
 GET	/biz/activity	/biz/activities/{activityNo}

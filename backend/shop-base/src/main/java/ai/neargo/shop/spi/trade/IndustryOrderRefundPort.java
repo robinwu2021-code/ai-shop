@@ -13,13 +13,22 @@ public interface IndustryOrderRefundPort {
     String FAILED = "FAILED";
     String REFUSED = "REFUSED";
 
-    /** 门店订单的一行；{@code sourceBatchNo} 只有结帐单的行才有，{@code sourceComponentRef} 只有行业端口建的单才有 */
+    /**
+     * 门店订单的一行；{@code sourceBatchNo} 只有结帐单的行才有，{@code sourceComponentRef} 只有行业端口建的单才有。
+     *
+     * @param paidMinor     这一行实付（整行合计，优惠已摊）
+     * @param refundedMinor 这一行按份退掉的钱；整单只按金额退的分不到行上，不在里面
+     */
     record Item(long orderItemId, String sourceBatchNo, String sourceComponentRef, String skuNo, int quantity,
-                int refundedQuantity) { }
+                int refundedQuantity, long paidMinor, long refundedMinor) { }
 
     record Line(long orderItemId, int quantity) { }
 
-    /** {@code lines} 与 {@code amountMinor} 二选一：首次按行退；补退失败的那部分只按金额，行上的已退数不再动 */
+    /**
+     * 按行退给 {@code lines}，按金额退给 {@code amountMinor}；补退失败的那部分只按金额，行上的已退数不再动。
+     * 到店服务单、零售门店单可以两样一起给：按行算出的金额与 {@code amountMinor} 不一致就抛
+     * {@code AFTERSALE_AMOUNT_INVALID}，一分不退。
+     */
     record Command(String entityNo, String storeNo, String operatorNo, String storeOrderNo, List<Line> lines,
                    Long amountMinor, String reason, String requestKey) { }
 

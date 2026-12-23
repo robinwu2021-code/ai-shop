@@ -14342,6 +14342,16 @@ App 版本策略的一行（`GET /ops/app-versions`；TDD-商户App问题回报�
 | `payableMinor` | `number` | 是 | Amount payable for this child order in the order currency's minor units. |
 | `status` | [`OrderStatus`](#orderstatus) | 是 | Current business state of the affected child order. |
 
+### CancellationBlockedCode
+
+不能取消的原因，取后端错误码的名字；真去取消时拒绝的是同一个码。 FORBIDDEN 没有整笔付款的权限；ORDER_STATE_ILLEGAL 当前状态不能取消； STORE_ORDER_COLLECTION_PENDING 门店正在收款或已经收到了款。
+
+枚举取值：
+
+- `FORBIDDEN`
+- `ORDER_STATE_ILLEGAL`
+- `STORE_ORDER_COLLECTION_PENDING`
+
 ### CancellationImpact
 
 只有完整授权且可取消时才含主单金额和影响明细。
