@@ -116,7 +116,7 @@
 第一件（2026-12-23，MySQL 9.7，三库合一的整链环境）：
 
 - `FoodPrepayCompletionNativeIT` 8 条、`FoodPostpayCompletionNativeIT` 3 条（各含 1 条启动检查），全部通过。
-- `FoodPrepayFlowNativeIT#everyDishReturnedButTheCentsLeftKeepsTheOrderOpen` 1 条通过。
+- `FoodPrepayCentsNativeIT#everyDishReturnedButTheCentsLeftKeepsTheOrderOpen` 1 条通过。
 - 停在 `WAIT_FULFILL` 的几条断言的是现状，零售改好后要翻过来。
 - 外带核销那条是原有测试，这次没有重跑。
 
@@ -129,6 +129,8 @@
   `TableConfigurationApiTest`、`FoodTableSyncTest`、`FoodPrintStandaloneTest`、`DiningBatchQueryApiTest`、`InternalTableConfigurationApiTest`、
   `FoodServerProducerOutboxTest`、`BackendI18nParityTest` 通过。
 - 并入 `claude/food-flow-tasks-2a1c55`（ee5a13f334）后以上全部重跑，结果相同：整链 8/8、回归 14/14，单元 237 条 0 失败（14 条原本就标记跳过）。
+- 再并入 fcae420891（测试菜价默认改为整元）后重跑：换桌 8/8、先付回归 13/13、先付完成 8/8、后付完成 3/3、零头 2/2，单元 237 条 0 失败。
+  零头那条改成单独一个类；整店菜价 49.80 时仍收 9960、退 9900、停在 `WAIT_FULFILL`，零售的缺口还在。
 - 没有验证：三库分开时的整链；餐饮独立部署只验了接口形状与错误码往返，没有起两个进程跑整链；真机上的推送与出纸。
 
 | AC | 测试 |

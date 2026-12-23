@@ -6,13 +6,13 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 
-/** 台币菜价带角分的先付单。 */
-class FoodPrepayCentPriceNativeIT extends FoodPayFlowNativeSupport {
+/** 菜价有零头（49.80）的先付单。菜价在发布餐牌时定下，所以单独一个类开店。 */
+class FoodPrepayCentsNativeIT extends FoodPayFlowNativeSupport {
     @Override String payPolicy() { return "PREPAY"; }
 
     @Override long dishPriceMinor() { return 4980; }
 
-    /** 现状：菜价有零头（49.80）时两道分开全退，合计只退整元，剩下的几角让单停在待履约，转不到已退款 */
+    /** 现状：两道分开全退，合计只退整元，剩下的几角让单停在待履约，转不到已退款；等零售补（X12） */
     @Test
     void everyDishReturnedButTheCentsLeftKeepsTheOrderOpen() throws Exception {
         var placed = staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(),
