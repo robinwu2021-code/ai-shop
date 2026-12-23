@@ -226,7 +226,14 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
         outside();
         keys(e, s, actor, number);
         var row = read(() -> intent(e, s, number, true));
-        return execute(row);
+        try {
+            return execute(row);
+        } catch (BizException stuck) {
+            // 读的时候顺便往下做一步；做不成也要能看到停在哪，才能续做或撤回
+            var frozen = read(() -> paidReturn(head(e, s, number, false)));
+            if (frozen == null) throw stuck;
+            return paid.view(read(() -> intent(e, s, number, true)), frozen);
+        }
     }
 
     @Override

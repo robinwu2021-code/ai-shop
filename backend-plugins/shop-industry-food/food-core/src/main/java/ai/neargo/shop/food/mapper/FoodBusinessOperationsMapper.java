@@ -290,10 +290,11 @@ public class FoodBusinessOperationsMapper {
                         check));
     }
 
+    /** 还没有结果的送单；被拒的（FAILED）没有送成，不算 */
     public Long checkCollaborationCountOrderBatch(String e, String store, String check) {
         return db.queryForObject(
                 "SELECT COUNT(*) FROM fnb_order_batch WHERE entity_no=? AND store_no=? AND"
-                        + " check_no=? AND deleted=0 AND status NOT IN ('ACCEPTED','CANCELLED')",
+                        + " check_no=? AND deleted=0 AND status NOT IN ('ACCEPTED','CANCELLED','FAILED')",
                 Long.class,
                 e,
                 store,
