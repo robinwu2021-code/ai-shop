@@ -2,6 +2,8 @@ package ai.neargo.shop.beauty.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -16,6 +18,7 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.beauty.api.biz.BizAppointmentController;
+import ai.neargo.shop.beauty.api.biz.BizScheduleBoardController;
 import ai.neargo.shop.beauty.api.biz.BizScheduleExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
 import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
@@ -32,11 +35,13 @@ import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
+import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
@@ -52,6 +57,7 @@ import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.time.Instant;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +86,7 @@ class BeautyNoIdPathTest {
     private final StoreResourceService resources = mock(StoreResourceService.class);
     private final TradeExceptionService tradeExceptions = mock(TradeExceptionService.class);
     private final ScheduleExceptionService scheduleExceptions = mock(ScheduleExceptionService.class);
+    private final ScheduleBoardService scheduleBoards = mock(ScheduleBoardService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -98,6 +105,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("resources", resources);
         beans.registerSingleton("tradeExceptions", tradeExceptions);
         beans.registerSingleton("scheduleExceptions", scheduleExceptions);
+        beans.registerSingleton("scheduleBoards", scheduleBoards);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -110,6 +118,7 @@ class BeautyNoIdPathTest {
                         new BizStoreResourceController(beans.getBeanProvider(StoreResourceService.class), stores),
                         new BizScheduleExceptionController(beans.getBeanProvider(ScheduleExceptionService.class),
                                 stores),
+                        new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class), stores),
                         new BizTradeExceptionController(beans.getBeanProvider(TradeExceptionService.class), stores),
                         new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
                         new BizServiceOperationController(beans.getBeanProvider(ServiceOperationQueryService.class),
@@ -226,6 +235,30 @@ class BeautyNoIdPathTest {
         verifyNoMoreInteractions(workflows);
     }
 
+    /** 延长：先看、再改；allowOverlap 可以不给，几点做完一定要给。 */
+    @Test void service_tasks_are_extended_through_flat_bodies() throws Exception {
+        var end = OffsetDateTime.parse("2026-12-25T05:40:00Z");
+        when(workflows.getExtension("E", "S", "U", "W1", "T1"))
+                .thenReturn(new ServiceTaskExtensionVO(end.minusMinutes(40), true, null));
+        perform(get("/biz/x/beauty/service-task/extension/get").param("workOrderNo", "W1").param("taskNo", "T1"))
+                .andExpect(jsonPath("$.overrun").value(true));
+        verify(workflows).getExtension("E", "S", "U", "W1", "T1");
+        String update = "/biz/x/beauty/service-task/extension/update";
+        String task = "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"expectedTaskRevision\":3";
+        String until = task + ",\"endAt\":\"2026-12-25T13:40:00+08:00\"";
+        perform(json(update, until + "}")).andExpect(status().isOk());
+        perform(json(update, until + ",\"allowOverlap\":true}")).andExpect(status().isOk());
+        for (var allow : new Boolean[] {null, true}) {
+            verify(workflows).updateExtension(eq("E"), eq("S"), eq("U"), eq("W1"), eq("T1"), argThat(req ->
+                    req.expectedTaskRevision() == 3 && req.endAt().isEqual(end) && allow == req.allowOverlap()),
+                    eq("K1"));
+        }
+        perform(json(update, task + "}")).andExpect(jsonPath("$.code").value(10400));
+        perform(json(update, until + "}").header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
+        verifyNoMoreInteractions(workflows);
+    }
+
     /** 房间、班表、技能的维护（同上）。 */
     @Test void store_resources_are_maintained_by_store_managers() throws Exception {
         assertThat(BizStoreResourceController.class.getAnnotation(PreAuthorize.class).value())
@@ -288,6 +321,19 @@ class BeautyNoIdPathTest {
                 .header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
         verifyNoMoreInteractions(scheduleExceptions);
+    }
+
+    /** 全店排程：日期可以不给；写错的日期 400，别的店 403。权限在服务层判。 */
+    @Test void schedule_board_takes_an_optional_date() throws Exception {
+        perform(get("/biz/x/beauty/schedule-board/get")).andExpect(status().isOk());
+        verify(scheduleBoards).board("E", "S", "U", null);
+        perform(get("/biz/x/beauty/schedule-board/get").param("date", "2026-12-25")).andExpect(status().isOk());
+        verify(scheduleBoards).board("E", "S", "U", LocalDate.parse("2026-12-25"));
+        perform(get("/biz/x/beauty/schedule-board/get").param("date", "25/12"))
+                .andExpect(jsonPath("$.code").value(10400));
+        perform(get("/biz/x/beauty/schedule-board/get").header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
+        verifyNoMoreInteractions(scheduleBoards);
     }
 
     /** 受影响的预约：三种查法都从查询串取；日期时刻要么四个都给，要么都不给。权限在服务层判。 */
