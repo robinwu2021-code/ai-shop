@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="700" viewBox="0 0 1080 700" role="img" aria-labelledby="t d">
+  <title id="t">付清后按商品种类交接</title>
+  <desc id="d">线上付清、柜台付清、行业先付单付清和渠道接单，都在自己的交易事务里调用同一个交付登记组件。组件按订单行写交付单元，提交后由付清事件触发接收方。服务由零售凭码核销，或由行业认领后执行；卡由会员营销按订单现状发放；虚拟商品交发放方，没有发放方就不许卖。接收方把结果回报给交付登记组件，全部交付后订单完成。退款从同一个组件收回没交付的部分。补做任务扫描超时没交付的单元，再叫一次接收方。</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#53657f"/></marker>
+    <style>
+      .bg{fill:#ffffff}
+      .b{fill:#f5f8ff;stroke:#8093b1;stroke-width:1.5}
+      .core{fill:#eaf1ff;stroke:#3f66a8;stroke-width:2}
+      .g{fill:#ecf8f2;stroke:#6baf8e;stroke-width:1.5}
+      .w{fill:#fff4e8;stroke:#d79857;stroke-width:1.5}
+      .band{fill:none;stroke:#c6d0de;stroke-width:1;stroke-dasharray:5 4}
+      .l{fill:none;stroke:#53657f;stroke-width:2;marker-end:url(#a)}
+      .r{fill:none;stroke:#4d9270;stroke-width:2;stroke-dasharray:6 4;marker-end:url(#a)}
+      .h{font:600 15px sans-serif;fill:#1d3049;text-anchor:middle}
+      .s{font:12.5px sans-serif;fill:#495b70;text-anchor:middle}
+      .n{font:12.5px sans-serif;fill:#495b70}
+      .c{font:600 13px sans-serif;fill:#6a7a90}
+    </style>
+  </defs>
+  <rect class="bg" width="1080" height="700"/>
+
+  <text class="c" x="20" y="24">一、四条路径</text>
+  <rect class="b" x="20" y="36" width="235" height="62" rx="8"/><text class="h" x="137" y="62">线上付清</text><text class="s" x="137" y="83">OrderServiceImpl#markPaidSource</text>
+  <rect class="b" x="285" y="36" width="235" height="62" rx="8"/><text class="h" x="402" y="62">柜台付清</text><text class="s" x="402" y="83">StoreOrderSettlement#settle</text>
+  <rect class="b" x="550" y="36" width="235" height="62" rx="8"/><text class="h" x="667" y="62">行业先付单付清</text><text class="s" x="667" y="83">走左边两处之一</text>
+  <rect class="b" x="815" y="36" width="245" height="62" rx="8"/><text class="h" x="937" y="62">渠道接单</text><text class="s" x="937" y="83">只收实物，钱由平台收</text>
+  <path class="l" d="M137 98V160"/><path class="l" d="M402 98V160"/><path class="l" d="M667 98V160"/><path class="l" d="M937 98V160"/>
+
+  <text class="c" x="150" y="142">二、同一个交易事务里登记</text>
+  <rect class="core" x="20" y="162" width="1040" height="86" rx="10"/>
+  <text class="h" x="540" y="190">交付登记（订单域，唯一写交付单元的地方）</text>
+  <text class="s" x="540" y="212">每一行该交多少 = 数量 − 已退数量；多了作废，少了补建。写 ord_fulfillment_unit，状态 PENDING</text>
+  <text class="s" x="540" y="233">有没交付的单元：订单停在「履约中」；都交付了：订单完成</text>
+
+  <path class="l" d="M540 248V296"/>
+  <text class="n" x="552" y="276">提交后：STORE_ORDER_PAID（已有事件，只当触发）</text>
+
+  <text class="c" x="20" y="288">三、按种类交给接收方</text>
+  <path class="l" d="M540 296H152V330"/><path class="l" d="M540 296H414V330"/><path class="l" d="M540 296H670V330"/><path class="l" d="M540 296H932V330"/>
+  <rect class="g" x="30" y="332" width="245" height="112" rx="8"/><text class="h" x="152" y="358">服务：零售出凭据</text><text class="s" x="152" y="382">订单带 6 位核销码</text><text class="s" x="152" y="402">散客看小票，会员看订单</text><text class="s" x="152" y="422">店员核销 = 交付</text>
+  <rect class="g" x="292" y="332" width="245" height="112" rx="8"/><text class="h" x="414" y="358">服务：行业认领</text><text class="s" x="414" y="382">行业开工单时认领这一份</text><text class="s" x="414" y="402">排期、执行、授权在行业库</text><text class="s" x="414" y="422">完工 = 交付，撤单 = 放回</text>
+  <rect class="g" x="554" y="332" width="235" height="112" rx="8"/><text class="h" x="671" y="358">卡：会员营销</text><text class="s" x="671" y="382">按订单现状发卡、收卡</text><text class="s" x="671" y="402">写 ent_grant、ent_instance</text><text class="s" x="671" y="422">卡到名下 = 交付</text>
+  <rect class="w" x="806" y="332" width="254" height="112" rx="8"/><text class="h" x="933" y="358">虚拟商品：发放方</text><text class="s" x="933" y="382">现在一个都没有</text><text class="s" x="933" y="402">没有发放方：建单时就拒绝</text><text class="s" x="933" y="422">有了再按同一个约定接</text>
+  <path class="l" d="M275 388H291"/>
+
+  <path class="r" d="M152 444V500"/><path class="r" d="M414 444V500"/><path class="r" d="M671 444V500"/><path class="r" d="M933 444V500"/>
+  <text class="c" x="20" y="482">四、回报结果</text>
+  <rect class="core" x="20" y="502" width="1040" height="62" rx="10"/>
+  <text class="h" x="540" y="528">交付登记：单元改为已交付</text>
+  <text class="s" x="540" y="549">重复回报不多记；全部了结后订单转已完成</text>
+
+  <rect class="band" x="20" y="590" width="510" height="90" rx="8"/><text class="h" x="275" y="617">退款成功</text><text class="s" x="275" y="640">同一个组件重算「该交多少」，没交付的单元作废</text><text class="s" x="275" y="661">已核销、已用过的：退款前就拒绝，改走按金额退</text>
+  <rect class="band" x="550" y="590" width="510" height="90" rx="8"/><text class="h" x="805" y="617">补做任务</text><text class="s" x="805" y="640">扫超过 5 分钟还没交付的卡，再叫一次接收方</text><text class="s" x="805" y="661">一直不成的记原因，运营端和订单详情看得到</text>
+  <path class="l" d="M275 590V566"/><path class="l" d="M805 590V566"/>
+</svg>
