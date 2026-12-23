@@ -574,7 +574,7 @@ void release(String entityNo, String taskNo);
 | **4** 只有卡的单付清即完成 | 状态机 `PAY_CONFIRMED` 加去向 `COMPLETED`；`#markPaidSource` 按「整单都是卡」判；列单号的读方法 | `OrderMachine`、`#markPaidSource`、`TimesCardOrderPort` 的实现 | 中。线上单第一次出现付清即完成，要核结算起算、自动确认收货、完成后能不能申请售后 | 回退代码。已完成的单不用动 |
 | **5** 退款收回服务 | `requireRefundable` 收口；退款成功后 `sync` | `StoreOrderRefundServiceImpl`、`#applyRefund`、`#refundCash`、`AfterSaleServiceImpl` | 中 | 与步骤 3 一起用同一个开关 |
 | **6** 行业认领端口（已实现，2026-12-23，提交 `479e2259e1`） | `SoldServicePort` 及实现；只改单元，不改订单 | `spi/trade/SoldServicePort`、`core/trade/port/SoldServicePortImpl`、`OrderLineDelivery#services`、迁移 V17 | 低。没人调就不起作用。V17 要求 `ord_fulfillment_unit` 表已在，与步骤 2 上线前的核对是同一件 | 回退代码，索引留着无害 |
-| **7** 查看（接口已实现，2026-12-23；页面未做） | 四个订单详情带服务的交付进度，见 §5.1 | `OrderLineDelivery#progressOf`、`ServiceDeliveryVO`、四个详情的组装处 | 低。只加字段，每次看详情多一到两次按索引的查询。读 `ord_fulfillment_unit`，与步骤 2 上线前的核对是同一件 | 回退代码 |
+| **7** 查看（接口已实现，2026-12-23，提交 `9f50165499`；页面未做） | 四个订单详情带服务的交付进度，见 §5.1 | `OrderLineDelivery#progressOf`、`ServiceDeliveryVO`、四个详情的组装处 | 低。只加字段，每次看详情多一到两次按索引的查询。读 `ord_fulfillment_unit`，与步骤 2 上线前的核对是同一件 | 回退代码 |
 | **8** 线上服务单与混合单 | 线上服务单付清也先到待履约；工作台计数、备货发货按钮排除服务。混合单：实物行也建单元，送达、核销、确认收货只了结实物行，还有没交付的就不完成 | `#markPaidSource`、`MerchantOrderServiceImpl`、`TradeStatusWriter#order`（订单状态迁移的统一入口，在这一处加判断） | 高，碰到自动确认收货和结算起算 | 单独发布，单独回退 |
 | **9** 文案去掉「履约」 | §2.9 的替换表，三语一起改 | 运营端词条与菜单、两处操作记录 | 低。只改字 | 回退代码 |
 
