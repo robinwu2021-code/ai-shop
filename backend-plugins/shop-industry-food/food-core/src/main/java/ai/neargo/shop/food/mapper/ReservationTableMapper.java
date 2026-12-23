@@ -29,4 +29,18 @@ public interface ReservationTableMapper extends IndustryTableMapper<FnbReservati
             + "AND r.status IN ('HELD','CONFIRMED') AND r.end_at > #{now}")
     long pending(@Param("entity") String entity,@Param("store") String store,@Param("table") String table,
             @Param("now") LocalDateTime now);
+
+    /** 这段时间里桌上还没到店的预约，最早一笔几点开始（UTC）；没有回空 */
+    @Select("SELECT MIN(r.start_at) FROM fnb_reservation_table t JOIN fnb_reservation r "
+            + "ON r.tenant_no=t.tenant_no AND r.entity_no=t.entity_no AND r.store_no=t.store_no "
+            + "AND r.reservation_no=t.reservation_no WHERE t.tenant_no='MAIN' AND t.entity_no=#{entity} "
+            + "AND t.store_no=#{store} AND t.table_no=#{table} AND t.deleted=0 AND r.deleted=0 "
+            + "AND r.status IN ('HELD','CONFIRMED') AND r.start_at < #{end} AND r.end_at > #{start}")
+    LocalDateTime nearest(@Param("entity") String entity,@Param("store") String store,@Param("table") String table,
+            @Param("start") LocalDateTime start,@Param("end") LocalDateTime end);
+
+    /** 门店时区，给店员看预约几点用 */
+    @Select("SELECT timezone FROM ind_store_policy WHERE entity_no=#{entity} AND store_no=#{store} "
+            + "AND industry_code='FNB' AND deleted=0 LIMIT 1")
+    String storeTimezone(@Param("entity") String entity,@Param("store") String store);
 }

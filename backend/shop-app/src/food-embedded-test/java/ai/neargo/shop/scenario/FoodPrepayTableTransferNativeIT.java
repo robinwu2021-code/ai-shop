@@ -142,6 +142,35 @@ class FoodPrepayTableTransferNativeIT extends FoodPayFlowNativeSupport {
         assertThat(movedEvents(party.table())).isEmpty();
     }
 
+    /** 离预约不到 2 小时的桌：先付的客人换不过去，也不能直接在那桌下单；已经坐着的可以再点 */
+    @Test
+    void aTableReservedSoonTakesNoWalkInsButKeepsServingItsGuests() throws Exception {
+        var party = paidParty();
+        String soon = freeTable();
+        reserve(soon, 90);
+        String later = freeTable();
+        reserve(later, 180);
+        assertThat(code(party.table(), soon)).isEqualTo(80139);
+        assertThat(turnover(party.table())).as("原桌不动").isEqualTo("IN_USE");
+        String cart = staffCart(Map.of());
+        assertThat(host.request("POST", "/biz/x/food/batch/place", quoted(cart, Map.of("buyerNo", buyer().userNo(),
+                "tableNo", soon)), staff, host.key()).path("code").asInt()).isEqualTo(80139);
+
+        assertThat(transfer(party.table(), later).path("status").asString()).isEqualTo("SUCCEEDED");
+        sql.update("UPDATE " + ind("fnb_reservation") + " r JOIN " + ind("fnb_reservation_table")
+                + " t ON t.reservation_no=r.reservation_no SET r.start_at=TIMESTAMPADD(MINUTE,30,UTC_TIMESTAMP(3))"
+                + " WHERE t.table_no=?", later);
+        assertThat(customerPlace(party.session(), party.buyer()).placed().path("tableNo").asString())
+                .as("坐着的客人加点").isEqualTo(later);
+    }
+
+    private void reserve(String table, int minutes) throws Exception {
+        var start = Instant.now().plus(minutes, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MILLIS);
+        host.post("/biz/x/food/stores/" + STORE + "/reservations", Map.of("partySize", 2, "startAt", start.toString(),
+                "endAt", start.plus(1, ChronoUnit.HOURS).toString(), "contactRef", "guest", "tables",
+                List.of(Map.of("tableNo", table, "version", version(table)))), staff, host.key());
+    }
+
     @Test
     void onlyOneOfTwoSimultaneousTransfersWins() throws Exception {
         var party = party();

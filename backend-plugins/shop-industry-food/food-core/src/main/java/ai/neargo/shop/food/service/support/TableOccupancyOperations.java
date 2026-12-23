@@ -78,7 +78,7 @@ public final class TableOccupancyOperations {
     private final TableMapper tables;
     private final TableOccupancyMapper occupancies;
     private final TableOperationMapper operations;
-    private final ReservationTableMapper reservationTables;
+    private final UpcomingReservations reservations;
     private final FoodIndustryOperationsMapper industry;
     private final TableResourceLocks locks;
     private final TransactionTemplate industryTx;
@@ -102,7 +102,7 @@ public final class TableOccupancyOperations {
         this.tables = tables;
         this.occupancies = occupancies;
         this.operations = operations;
-        this.reservationTables = reservationTables;
+        this.reservations = reservationTables == null ? null : new UpcomingReservations(reservationTables);
         this.industry = industry;
         this.locks = new TableResourceLocks(areas, tables);
         this.industryTx = new TransactionTemplate(industryManager);
@@ -149,11 +149,20 @@ public final class TableOccupancyOperations {
                 .in(FnbTable::getTableNo, numbers));
     }
 
-    /** 待清的桌子还没准备好，不接新客人（扫码、先付下单）；开台、入座在分配座位时挡。 */
+    /**
+     * 先付下单前：待清的桌子不接新客人；桌上还没人坐的，后面的预约也不能太近。已经坐着的客人加点不受预约影响。
+     * 开台、入座在分配座位时挡。
+     */
     public void requireReady(String entity, String store, String tableNo) {
         var rows = tableRows(entity, store, List.of(tableNo));
-        if (rows.size() == 1 && FnbTable.TO_CLEAN.equals(rows.getFirst().getTurnoverState())) {
+        if (rows.size() != 1) {
+            return;
+        }
+        if (FnbTable.TO_CLEAN.equals(rows.getFirst().getTurnoverState())) {
             throw BizException.of(ErrorCode.CONFLICT);
+        }
+        if (reservations != null && occupancies.activeForTable(entity, tableNo).isEmpty()) {
+            reservations.requireFree(entity, rows.getFirst(), Instant.now(), null);
         }
     }
 
@@ -593,9 +602,11 @@ public final class TableOccupancyOperations {
             }
             var target = locked.stream().filter(row -> row.getTableNo().equals(to)).findFirst().orElseThrow();
             if (!"ACTIVE".equals(target.getStatus()) || !IDLE.equals(target.getTurnoverState())
-                    || target.getResourceNo() != null || !occupancies.activeForTable(entity, to).isEmpty()
-                    || reservationTables != null && reservationTables.pending(entity, store, to, now()) > 0) {
+                    || target.getResourceNo() != null || !occupancies.activeForTable(entity, to).isEmpty()) {
                 throw BizException.of(ErrorCode.FOOD_TABLE_TARGET_BUSY);
+            }
+            if (reservations != null) {
+                reservations.requireFree(entity, target, Instant.now(), null);
             }
             admit.run();
             var old = open.getFirst();
@@ -815,20 +826,15 @@ public final class TableOccupancyOperations {
         if (reservedUntil != null && !reservedUntil.isAfter(at)) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        if (reservationTables != null) {
-            for (var table : targets) {
-                long conflicts = reservedUntil == null
-                        ? reservationTables.pending(entity, table.getStoreNo(), table.getTableNo(), local(at))
-                        : reservationTables.overlaps(entity, table.getStoreNo(), table.getTableNo(), local(at),
-                                local(reservedUntil), null);
-                if (conflicts > 0) {
-                    throw BizException.of(ErrorCode.CONFLICT);
-                }
-            }
-        }
         var active = new LinkedHashMap<String, List<FnbTableOccupancy>>();
         for (var table : targets) {
-            active.put(table.getTableNo(), occupancies.activeForTable(entity, table.getTableNo()));
+            var seated = occupancies.activeForTable(entity, table.getTableNo());
+            active.put(table.getTableNo(), seated);
+            // 自己已经坐着的桌不再问预约：改人数、部分清台、加桌都不是新占一张桌
+            if (reservations != null
+                    && seated.stream().noneMatch(row -> own != null && own.equals(row.getCheckNo()))) {
+                reservations.requireFree(entity, table, at, reservedUntil);
+            }
         }
         return TableOccupancyPolicy.allocate(targets, active, party, mode, own);
     }

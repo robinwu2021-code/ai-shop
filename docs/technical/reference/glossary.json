@@ -34629,6 +34629,12 @@
           "ar": "لا يزال على هذه الطاولة طلب غير مدفوع. حصّل المبلغ أو ألغِ الطلب أولًا."
         },
         {
+          "key": "err.food.table_reserved",
+          "zh-CN": "{0} 在 {1} 有预约，现在不能安排别的客人，请换一张桌。",
+          "en": "{0} is reserved for {1}. Seat this party at another table.",
+          "ar": "الطاولة {0} محجوزة للساعة {1}. اختر طاولة أخرى لهؤلاء الضيوف."
+        },
+        {
           "key": "err.food.table_target_busy",
           "zh-CN": "目标桌不是空桌，请换一张。",
           "en": "The target table is not free. Choose another one.",
@@ -49757,6 +49763,7 @@
           "FOOD_CHECK_NOT_MERGEABLE",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
+          "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
           "DAY_CLOSE_SHIFT_OPEN",

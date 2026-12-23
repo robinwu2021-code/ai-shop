@@ -42,7 +42,7 @@ public class InternalReservationController {
             case BAD_REQUEST -> 400;
             case FORBIDDEN -> 403;
             case NOT_FOUND -> 404;
-            case CONFLICT -> 409;
+            case CONFLICT, FOOD_TABLE_RESERVED -> 409;
             default -> 500;
         };
         return ResponseEntity.status(status).build();
