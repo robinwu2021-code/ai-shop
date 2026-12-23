@@ -104,4 +104,23 @@ class DiningReportFactsServiceTest {
         var result=service.affectedDays(new ai.neargo.shop.spi.report.ReportAffectedDaysPort.Change("MAIN","P1","SO1",java.time.Instant.parse("2020-01-02T01:00:00Z")));
         assertThat(result.stream().map(ai.neargo.shop.spi.report.ReportAffectedDaysPort.AffectedDay::businessDate)).containsExactly(LocalDate.of(2020,1,1),LocalDate.of(2020,1,2));
     }
+    /** 不建零售订单的后付批次没有零售单号可交：交批次号，零售不认得就报错，不能当天完整却少一批成交 */
+    @Test void aBatchWithoutRetailOrderIsHandedOverByItsOwnNumber() {
+        var days=mock(BusinessDayMapper.class);var policies=mock(StorePolicyMapper.class);var batches=mock(OrderBatchMapper.class);
+        var bindings=mock(CoreOrderBindingMapper.class);var lines=mock(OrderLineMapper.class);var stores=mock(StoreCardQueryPort.class);
+        var manager=mock(PlatformTransactionManager.class);when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
+        when(days.selectList(any())).thenReturn(List.of());when(bindings.selectList(any())).thenReturn(List.of());
+        when(lines.selectList(any())).thenReturn(List.of());
+        var policy=new FnbStorePolicy();policy.setPolicyNo("P1");policy.setTimezone("UTC");policy.setCutoverMinute(0);
+        when(policies.current(any(),any())).thenReturn(policy);
+        when(stores.cards(any())).thenReturn(Map.of("S1",new StoreCard("S1","Store","E1","","ACTIVE",true,"","",null,null,0,0)));
+        var service=new DiningReportFactsPortAdapter(days,policies,batches,bindings,lines,mock(SettlementItemMapper.class),stores,manager);
+        var scope=new Scope("MAIN","E1","S1");var date=LocalDate.of(2020,1,1);var day=service.day(scope,date);
+        var batch=new FnbOrderBatch();batch.setBatchNo("B1");batch.setStatus("ACCEPTED");batch.setPayMode("POSTPAY");
+        batch.setFulfillment("DINE_IN");batch.setCheckNo("C1");batch.setAcceptedAt(date.atStartOfDay());
+        when(batches.selectList(any())).thenReturn(List.of(batch));
+        var snapshot=service.readSnapshot(new SourceQuery(new Partition(scope,date,1),day,"ACTOR",List.of(),100));
+        assertThat(snapshot.coverage()).isEqualTo(Coverage.COMPLETE);
+        assertThat(snapshot.sourceRefs()).containsExactly("BATCH:B1");
+    }
 }

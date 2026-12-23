@@ -13,6 +13,9 @@ public interface IndustryBatchCollectionPort {
     /** 一次最多问几批 */
     int MAX_BATCHES = 200;
 
+    /** 报表来源编号：没有零售订单的批次写成「前缀 + 批次号」，零售见到就按批次号来问，不当成零售单号查 */
+    String REPORT_REF_PREFIX = "BATCH:";
+
     /**
      * 不是先吃后付的堂食批次、本店没有的批次都不在结果里，调用方照原来的规则处理。
      *
