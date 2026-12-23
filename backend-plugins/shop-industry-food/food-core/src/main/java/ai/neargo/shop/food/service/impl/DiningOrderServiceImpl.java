@@ -886,6 +886,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 || !List.of("PICKUP", "DINE_IN", "DELIVERY").contains(cart.getFulfillment())
                 || access.buyerNo() == null && !"POSTPAY".equals(req.payMode()))
             throw unsupported();
+        // 后付堂食要挂在开着的台帐上；没开台就在这里拒绝，不留下零售单
+        if ("DINE_IN".equals(cart.getFulfillment()) && cart.getCheckNo() == null
+                && "POSTPAY".equals(req.payMode()))
+            throw unsupported();
         String principal = access.buyerNo() == null ? access.sessionNo() : access.buyerNo();
         if ("POSTPAY".equals(req.payMode()) && (publisher == null || kitchen == null))
             throw unsupported();

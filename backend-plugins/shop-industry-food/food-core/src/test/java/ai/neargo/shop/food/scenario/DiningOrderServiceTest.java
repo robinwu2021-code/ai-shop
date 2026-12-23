@@ -2726,6 +2726,19 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                 });
     }
 
+    /** 先吃后付的堂食只能记在开着的台上：没开台就在建零售单之前拒，不留一张绑不上的待付单。 */
+    @Test
+    void customerDineInWithoutAnOpenCheckIsRefusedBeforeRetailPlacement() {
+        run(true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET fulfillment='DINE_IN',check_no=NULL");
+            assertThatThrownBy(() -> c.service.customerPlace("A", BUYER, postpayRequest(), "DINE-NO-CHECK"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.coreCalls).hasValue(0);
+            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class))
+                    .isZero();
+        });
+    }
+
     @Test
     void postpayAcceptsRealUnpaidOwnerProofAndPublishesQuotaAndDispatchInOneTransaction() {
         run(
