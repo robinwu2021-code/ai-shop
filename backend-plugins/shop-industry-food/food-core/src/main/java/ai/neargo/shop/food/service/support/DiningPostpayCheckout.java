@@ -1286,8 +1286,9 @@ public class DiningPostpayCheckout {
     }
 
     /**
-     * 活动用不上时，在错误里带上是哪几个（{@code unavailableActivityNos}），店员去掉它们就能接着结。零售只回「有活动用不上」，
-     * 所以选了几个时逐个试算；单个都能用、只是不能一起用，或这时试算不了，就不带，照原来的错误回。
+     * 活动用不上时，在错误里带上是哪几个（{@code unavailableActivityNos}），店员去掉它们就能接着结。零售给的原因与差多少
+     * （{@code reason}、{@code unusable} 等）原样留着；它也列「不能一起用」的，那种不必都去掉，所以选了几个时仍逐个试算。
+     * 单个都能用、只是不能一起用，或这时试算不了，就不带，照原来的错误回。
      */
     private BizException named(BizException refused, String entity, String store, Postpay frozen, String memberNo,
             List<String> activityNos) {
@@ -1304,8 +1305,11 @@ public class DiningPostpayCheckout {
                 gone.add(no);
             }
         }
-        return gone.isEmpty() ? refused
-                : new BizDetailedException(refused.errorCode(), Map.of("unavailableActivityNos", List.copyOf(gone)));
+        if (gone.isEmpty()) return refused;
+        var details = new LinkedHashMap<String, Object>();
+        if (refused instanceof BizDetailedException detailed) details.putAll(detailed.details());
+        details.put("unavailableActivityNos", List.copyOf(gone));
+        return new BizDetailedException(refused.errorCode(), details);
     }
 
     private static IndustryStoreOrderPort.CreateCommand command(String entity, String store, String number,

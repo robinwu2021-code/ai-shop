@@ -706,6 +706,31 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         throw new AssertionError("expected BizDetailedException");
     }
 
+    /** 用不上的活动：零售给的原因、差多少都留着，再加上去掉哪几个；只是不能一起用的那个不列进去 */
+    @Test void aRefusedActivityKeepsTheReasonAndHowMuchIsMissing() {
+        run(c -> {
+            var small = Map.<String, Object>of("activityNo", "A1", "reason", "THRESHOLD_NOT_MET", "shortMinor", 1500L);
+            var exclusive = Map.<String, Object>of("activityNo", "A2", "reason", "EXCLUSIVE");
+            var said = new java.util.HashMap<>(small);
+            said.put("unusable", List.of(small, exclusive));
+            when(c.storeOrders().quote(any())).thenAnswer(call -> {
+                IndustryStoreOrderPort.CreateCommand command = call.getArgument(0);
+                if (command.benefit().activityNos().contains("A1"))
+                    throw new BizDetailedException(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE, said);
+                return new IndustryStoreOrderPort.Quote(4500, 4300, List.of());
+            });
+            for (var chosen : List.of(List.of("A1"), List.of("A1", "A2"))) {
+                var expected = new java.util.HashMap<>(said);
+                expected.put("unavailableActivityNos", List.of("A1"));
+                assertThatThrownBy(() -> c.service().checkout("E", "A", "STAFF", "C1", "k" + chosen.size(),
+                        new DiningCheckoutBenefit("M1", null, chosen, null), null))
+                        .isInstanceOfSatisfying(BizDetailedException.class,
+                                e -> assertThat(e.details()).isEqualTo(expected));
+                assertThat(checkStatus(c)).isEqualTo("OPEN");
+            }
+        });
+    }
+
     /** 改单重结：原单占的是活动最后一份名额，取消后活动也不恢复。店员看得到是哪个活动，去掉它再结，收款前就有新金额 */
     @Test void checkingOutAgainAfterTheActivityEndedNamesItAndWorksWithoutIt() {
         run(c -> {
