@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.config.BeautyDefinitionConfiguration;
 import ai.neargo.shop.beauty.dto.AppointmentAssignmentReq;
 import ai.neargo.shop.beauty.dto.AppointmentItemReq;
@@ -18,7 +19,9 @@ import ai.neargo.shop.beauty.dto.MyCheckInReq;
 import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.PublishServiceDefinitionVersionReq;
 import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
+import ai.neargo.shop.beauty.dto.ReceptionExceptionVO;
 import ai.neargo.shop.beauty.dto.ReceptionIdentityProof;
+import ai.neargo.shop.beauty.dto.ResolveReceptionExceptionReq;
 import ai.neargo.shop.beauty.entity.BtyAppointmentArrangement;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
@@ -128,6 +131,50 @@ class ReceptionBusinessIT extends ReceptionFixture {
             assertThat(result.status()).isEqualTo("ARRIVED");
         });
     }
+    /** 第二批 AC7、AC8：没了结的列得出；了结记下怎么办、谁、几时，重复提交不改；别人换个说法再了结要说清。 */
+    @Test void exceptionIsListedAndResolvedOnce() {
+        business().run(c -> {
+            var root = create(c);
+            login(LoginUser.merchant("A", "operator"));
+            var reception = c.getBean(ReceptionService.class);
+            var asked = new ReceptionExceptionReq(root.appointmentNo(), "LATE", "REQUEST_RESCHEDULE", "塞车",
+                    root.revision());
+            var raised = reception.coordinateReceptionException("E", "S", "A", asked, "EX");
+            assertThat(reception.listReceptionExceptions("E", "S", "A", true, null)).singleElement().satisfies(row -> {
+                assertThat(row.exception()).isEqualTo(raised);
+                assertThat(row.kind()).isEqualTo("LATE");
+                assertThat(row.proposal()).isEqualTo("REQUEST_RESCHEDULE");
+                assertThat(row.reason()).isEqualTo("塞车");
+                assertThat(row.createdBy()).isEqualTo("A");
+                assertThat(row.createdAt()).isNotNull();
+                assertThat(row.appointmentStatus()).isEqualTo("CONFIRMED");
+            });
+            assertThat(reception.listReceptionExceptions("E", "OTHER-S", "A", true, null)).isEmpty();
+
+            var kept = new ResolveReceptionExceptionReq(raised.requestNo(), ResolveReceptionExceptionReq.KEPT, "等了十分钟");
+            var done = reception.resolveReceptionException("E", "S", "A", kept);
+            assertThat(done.state()).isEqualTo(ReceptionExceptionVO.RESOLVED);
+            assertThat(done.resolvedBy()).isEqualTo("A");
+            assertThat(done.resolvedAt()).isNotNull();
+            assertThat(reception.resolveReceptionException("E", "S", "A", kept)).isEqualTo(done);
+            assertThatThrownBy(() -> reception.resolveReceptionException("E", "S", "A",
+                    new ResolveReceptionExceptionReq(raised.requestNo(), ResolveReceptionExceptionReq.CANCELLED, null)))
+                    .isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.args()).contains(BeautyReasons.EXCEPTION_RESOLVED));
+            assertThat(reception.listReceptionExceptions("E", "S", "A", true, null)).isEmpty();
+            assertThat(reception.listReceptionExceptions("E", "S", "A", false, root.appointmentNo()))
+                    .singleElement().satisfies(row -> assertThat(row.exception()).isEqualTo(done));
+            assertThat(reception.coordinateReceptionException("E", "S", "A", asked, "EX")).isEqualTo(done);
+            assertThatThrownBy(() -> reception.resolveReceptionException("E", "S", "A",
+                    new ResolveReceptionExceptionReq("NONE", ResolveReceptionExceptionReq.KEPT, null)))
+                    .isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+            allowed = false;
+            assertThatThrownBy(() -> reception.resolveReceptionException("E", "S", "A", kept))
+                    .isInstanceOf(BizException.class);
+        });
+    }
+
     @Test void exceptionReplayIsAtomicWithAction() {
         business().run(c -> {
             var appointments = c.getBean(AppointmentService.class);

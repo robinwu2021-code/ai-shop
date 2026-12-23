@@ -50,6 +50,7 @@ const REASONS: Record<string, [zh: string, en: string]> = {
   APPOINTMENT_CHANGED: ["这笔预约刚被别人改过，请重新打开再试", "Someone just changed this booking. Please open it again and retry"],
   APPOINTMENT_CUSTOMER_SET: ["这笔预约已经登记了别的顾客", "This booking already has another customer"],
   WORK_ORDER_OPENED: ["已经开了服务单，不能再改预约的顾客", "A service order is already open, so the booking's customer cannot be changed"],
+  EXCEPTION_RESOLVED: ["这条异常已经由别人处理了，请刷新查看", "Someone else already handled this. Please refresh"],
   APPOINTMENT_NOT_STARTED: ["还没到约定的时间", "The booked time has not come yet"],
   SEARCH_INCOMPLETE: ["可约时间没能查全，请缩小范围再试", "Not all available times could be checked. Please narrow the search and try again"],
   DEPENDENCY_UNAVAILABLE: ["系统暂时不可用，请稍后再试", "The system is temporarily unavailable. Please try again later"],

@@ -79,7 +79,8 @@ final class BeautyReceptionResponses {
                 same(target, value.appointmentNo());
                 text(value.requestNo());
                 text(value.operationNo());
-                check("PENDING_REVIEW".equals(value.state()) && value.affectedTaskNos() != null);
+                check(Set.of(ReceptionExceptionVO.PENDING_REVIEW, ReceptionExceptionVO.RESOLVED).contains(value.state())
+                        && value.affectedTaskNos() != null);
             }
             case WorkOrderVO value -> {
                 workOrder(value);

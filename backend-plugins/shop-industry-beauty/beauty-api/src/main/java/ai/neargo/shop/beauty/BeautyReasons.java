@@ -41,6 +41,8 @@ public final class BeautyReasons {
     public static final String APPOINTMENT_CUSTOMER_SET = "APPOINTMENT_CUSTOMER_SET";
     /** 已经开了服务单，不能再改预约上的。 */
     public static final String WORK_ORDER_OPENED = "WORK_ORDER_OPENED";
+    /** 这条接待异常已经用别的方式了结。 */
+    public static final String EXCEPTION_RESOLVED = "EXCEPTION_RESOLVED";
     /** 还没到约定的开始时间，不能记爽约。 */
     public static final String APPOINTMENT_NOT_STARTED = "APPOINTMENT_NOT_STARTED";
     /** 可约的时间没能查全，不能说没有。 */

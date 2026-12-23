@@ -23,6 +23,7 @@ public final class BeautyAudit {
         APPOINTMENT_CANCEL("代客取消預約", false),
         APPOINTMENT_CUSTOMER("預約補登記顧客", false),
         APPOINTMENT_CHECK_IN("代客簽到", false),
+        RECEPTION_EXCEPTION_RESOLVE("了結接待異常", false),
         APPOINTMENT_NO_SHOW("記爽約", false),
         GUEST_CLAIM("散客認成會員", true),
         TASK_ASSIGN("換技師", false),

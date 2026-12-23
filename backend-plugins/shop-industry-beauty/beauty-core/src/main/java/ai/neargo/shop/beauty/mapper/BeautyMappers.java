@@ -2010,6 +2010,25 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
                 @Param("storeNo") String storeNo,
                 @Param("operationNo") String operationNo);
 
+        /** 本店的接待异常，新的在前；{@code open} 只要没了结的。 */
+        @Select(
+                """
+                SELECT * FROM bty_reception_operation WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
+                AND store_no=#{storeNo} AND deleted=0
+                AND action='${@ai.neargo.shop.beauty.entity.BtyReceptionOperation@RECEPTION_EXCEPTION}'
+                AND phase='${@ai.neargo.shop.beauty.entity.BtyReceptionOperation@SUCCEEDED}'
+                AND (#{appointmentNo} IS NULL OR appointment_no=#{appointmentNo})
+                AND (#{open}=FALSE OR JSON_UNQUOTE(JSON_EXTRACT(result,'$.state'))
+                    ='${@ai.neargo.shop.beauty.dto.ReceptionExceptionVO@PENDING_REVIEW}')
+                ORDER BY id DESC LIMIT #{limit}
+                """)
+        List<BtyReceptionOperation> selectExceptions(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("appointmentNo") String appointmentNo,
+                @Param("open") boolean open,
+                @Param("limit") int limit);
+
         /**
          * Eligibility is filtered before LIMIT; Java still verifies the authoritative binding and
          * intent.

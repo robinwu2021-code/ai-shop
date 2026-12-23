@@ -2,8 +2,11 @@ package ai.neargo.shop.beauty.scenario;
 
 import ai.neargo.shop.beauty.dto.AppointmentQuery;
 import ai.neargo.shop.beauty.dto.RegisterAppointmentCustomerReq;
+import ai.neargo.shop.beauty.dto.ResolveReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.StaffBriefVO;
+import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.StaffDirectoryService;
+import ai.neargo.shop.beauty.api.biz.BizReceptionController;
 import ai.neargo.shop.beauty.api.biz.BizStaffController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -111,6 +114,7 @@ class BeautyNoIdPathTest {
     private final StaffDirectoryService staffDirectory = mock(StaffDirectoryService.class);
     private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
+    private final ReceptionService receptions = mock(ReceptionService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -134,6 +138,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("dayOverviews", dayOverviews);
         beans.registerSingleton("histories", histories);
         beans.registerSingleton("staffDirectory", staffDirectory);
+        beans.registerSingleton("receptions", receptions);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -148,6 +153,7 @@ class BeautyNoIdPathTest {
                                 stores),
                         new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class),
                                 beans.getBeanProvider(DayOverviewService.class), stores),
+                        new BizReceptionController(beans.getBeanProvider(ReceptionService.class), stores),
                         new BizStaffController(beans.getBeanProvider(StaffDirectoryService.class), stores),
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
@@ -398,6 +404,25 @@ class BeautyNoIdPathTest {
         verify(staffDirectory).list("E", "S", "U", false);
         verify(staffDirectory).list("E", "S", "U", true);
         verifyNoMoreInteractions(staffDirectory);
+    }
+
+    /** 接待异常：默认只列没了结的；了结选「其他」要写备注。 */
+    @Test void reception_exceptions_are_listed_and_resolved() throws Exception {
+        perform(get("/biz/x/beauty/reception-exception/list")).andExpect(status().isOk());
+        verify(receptions).listReceptionExceptions("E", "S", "U", true, null);
+        perform(get("/biz/x/beauty/reception-exception/list").param("open", "false").param("appointmentNo", "BA1"))
+                .andExpect(status().isOk());
+        verify(receptions).listReceptionExceptions("E", "S", "U", false, "BA1");
+        perform(json("/biz/x/beauty/reception-exception/resolve", "{\"requestNo\":\"R1\",\"resolution\":\"KEPT\"}"))
+                .andExpect(status().isOk());
+        verify(receptions).resolveReceptionException("E", "S", "U",
+                new ResolveReceptionExceptionReq("R1", "KEPT", null));
+        for (String body : List.of("{\"requestNo\":\"R1\",\"resolution\":\"OTHER\"}",
+                "{\"requestNo\":\"R1\",\"resolution\":\"DONE\"}", "{\"resolution\":\"KEPT\"}")) {
+            perform(json("/biz/x/beauty/reception-exception/resolve", body))
+                    .andExpect(jsonPath("$.code").value(10400));
+        }
+        verifyNoMoreInteractions(receptions);
     }
 
     /** 补登记顾客：会员号与散客登记号恰好给一个。 */
