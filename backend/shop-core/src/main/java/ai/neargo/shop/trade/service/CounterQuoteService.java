@@ -42,16 +42,27 @@ public interface CounterQuoteService {
      * 带报价号建单：金额、优惠取库里的报价，端上只送行用来核对。
      * 报价不是本店的回 {@code NOT_FOUND}，端上单号对不上回 {@code CONFLICT}，过期 / 已作废 / 摘要或行对不上回
      * {@code CHECKOUT_QUOTE_STALE}，门店现价变了回 {@code PRICE_CHANGED}；活动、券、库存在建单事务里各自再判。
-     * 同一张报价已经建过单，返回那一单。
+     * 同一张报价已经建过单，返回那一单。来自挂单的报价另核那次认领还在（见 {@link PosHoldService#order}），
+     * 并在同一事务里把挂单标成已建单。
      */
     StoreSaleView createOrder(Scope scope, OrderCmd cmd);
 
     /**
+     * @param lines        给了 {@code hold} 就为空：行从挂单取，按门店现价
      * @param activityMode 空 = {@link #ACTIVITY_AUTO}
      * @param couponNo     顾客持有的那张券的号，须同时给会员号；一单至多一张
+     * @param hold         认领到的挂单（TDD-挂单认领按报价建单）；普通柜台单为空
      */
     record QuoteCmd(String clientOrderNo, String currency, List<LineCmd> lines, String memberNo,
-            String activityMode, List<String> activityNos, String couponNo, ManualCmd manual) {}
+            String activityMode, List<String> activityNos, String couponNo, ManualCmd manual, HoldCmd hold) {
+        public QuoteCmd(String clientOrderNo, String currency, List<LineCmd> lines, String memberNo,
+                String activityMode, List<String> activityNos, String couponNo, ManualCmd manual) {
+            this(clientOrderNo, currency, lines, memberNo, activityMode, activityNos, couponNo, manual, null);
+        }
+    }
+
+    /** @param token 认领时收银机给的令牌 */
+    record HoldCmd(String holdNo, String token) {}
 
     /** @param unitPriceMinor SKU 行不填 = 门店现价；填了且不同 = 改价，要 {@code biz:order:reprice}。自订行必填 */
     record LineCmd(String kind, String skuNo, int quantity, Long unitPriceMinor, String name, String taxType,
@@ -76,19 +87,28 @@ public interface CounterQuoteService {
      * @param expiresAt          UTC 时刻（ISO-8601）
      * @param confirmationDigest 建单时原样带回
      * @param storeOrderNo       已建单时是那一单的号
+     * @param holdNo             来自哪张挂单；普通柜台单为空
      */
     record QuoteView(String quoteNo, String status, String expiresAt, String confirmationDigest, String currency,
             String clientOrderNo, String memberNo, List<LineView> lines, List<DiscountView> discounts,
-            List<UnavailableView> unavailable, Totals totals, String storeOrderNo) {}
+            List<UnavailableView> unavailable, Totals totals, String storeOrderNo, String holdNo) {}
 
     /**
      * @param listPriceMinor 门店现价（自订行为空）
      * @param unitPriceMinor 成交单价；与现价不同就是改过价
      * @param discountMinor  这一行分到的优惠合计；{@code payableMinor = amountMinor - discountMinor}
+     * @param heldUnitPriceMinor 挂单时的单价，与 {@code listPriceMinor} 不同就是之后门店改过价；不是挂单来的为空
      */
     record LineView(int lineNo, String kind, String skuNo, String name, int quantity, Long listPriceMinor,
             long unitPriceMinor, long amountMinor, long discountMinor, long payableMinor, String taxType,
-            String storeItemNo) {}
+            String storeItemNo, Long heldUnitPriceMinor) {
+        public LineView(int lineNo, String kind, String skuNo, String name, int quantity, Long listPriceMinor,
+                long unitPriceMinor, long amountMinor, long discountMinor, long payableMinor, String taxType,
+                String storeItemNo) {
+            this(lineNo, kind, skuNo, name, quantity, listPriceMinor, unitPriceMinor, amountMinor, discountMinor,
+                    payableMinor, taxType, storeItemNo, null);
+        }
+    }
 
     /** @param refNo 活动号 / 券号；人工优惠为空 */
     record DiscountView(String kind, String refNo, String name, long amountMinor) {}

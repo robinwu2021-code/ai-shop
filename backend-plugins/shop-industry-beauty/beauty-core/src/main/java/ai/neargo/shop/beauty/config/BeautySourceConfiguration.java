@@ -6,6 +6,7 @@ import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
 import ai.neargo.shop.beauty.job.BeautyStoreSaleRecoveryJob;
 import ai.neargo.job.api.JobDeclaration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import ai.neargo.shop.spi.member.GuestRegistrationPort;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
 import ai.neargo.shop.spi.personnel.StaffEmploymentFactsPort;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
@@ -15,14 +16,18 @@ import ai.neargo.shop.beauty.policy.AppointmentAccess;
 import ai.neargo.shop.beauty.policy.ReceptionIdentity;
 import ai.neargo.shop.beauty.policy.ServiceSubmissionAccess;
 import ai.neargo.shop.beauty.port.BeautyPricingSourceFactsPort;
+import ai.neargo.shop.beauty.service.DayOverviewService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
+import ai.neargo.shop.beauty.service.ServiceHistoryService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.OverrunReader;
+import ai.neargo.shop.beauty.service.impl.DayOverviewServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleBoardServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ScheduleExceptionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceAftersaleServiceImpl;
+import ai.neargo.shop.beauty.service.impl.ServiceHistoryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.PricedCheckout;
@@ -117,10 +122,29 @@ public class BeautySourceConfiguration {
     /** 全店排程（TDD-美业全店排程与超时）。 */
     @Bean
     ScheduleBoardService scheduleBoardService(AppointmentPersistence db, AppointmentAccess access,
+            ServiceExecutionAccess execution,
             BookingMappers.ResourceMapper resources, BookingMappers.ScheduleRuleMapper rules,
             BookingMappers.UnitMapper units, BookingMappers.SegmentMapper segments, StorePrices prices,
             @Qualifier("beautyReceptionClock") Clock clock) {
-        return new ScheduleBoardServiceImpl(db, access, resources, rules, units, segments, prices, clock);
+        return new ScheduleBoardServiceImpl(db, access, execution, resources, rules, units, segments, prices, clock);
+    }
+
+    /** 当日概览（TDD-美业当日概览与服务历史）。 */
+    @Bean
+    DayOverviewService dayOverviewService(AppointmentPersistence db, AppointmentAccess access, StorePrices prices,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new DayOverviewServiceImpl(db, access, prices, clock);
+    }
+
+    /** 会员与顾客本人的服务历史（TDD-美业当日概览与服务历史）。 */
+    @Bean
+    ServiceHistoryService serviceHistoryService(AppointmentPersistence db, AppointmentAccess access,
+            ReceptionIdentity identities, ObjectProvider<GuestRegistrationPort> guests,
+            BeautyMappers.WorkOrderMapper orders, BeautyMappers.ServiceTaskMapper tasks,
+            BeautyMappers.ServiceParticipationMapper participations,
+            BeautyMappers.ServiceSubmissionMapper submissions, StoreSaleCheckout checkout) {
+        return new ServiceHistoryServiceImpl(db, access, identities, guests, orders, tasks, participations,
+                submissions, checkout);
     }
 
     /** 请假、停约与受影响的预约（TDD-美业请假与停用技师）。 */

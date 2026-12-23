@@ -16,6 +16,7 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.trade.OrderEvents;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -29,8 +30,11 @@ import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -85,6 +89,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setProjection(StoreOrderProjection projection) {
         this.projection = projection;
+    }
+
+    /** 付清时登记每一份待交付 */
+    private OrderLineDelivery deliveries;
+
+    @Autowired
+    public void setDeliveries(OrderLineDelivery deliveries) {
+        this.deliveries = deliveries;
     }
 
     /** 餐饮点餐 M9 步骤 6：收款挂单后记到分帐份额（分帐服务反过来读本服务的已收合计，所以按需取） */
@@ -643,6 +655,15 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     @Override
+    public Map<String, Long> paidMinor(Collection<OrdSubOrder> orders) {
+        var currencies = orders.stream().collect(Collectors.toMap(OrdSubOrder::getStoreOrderNo, OrdSubOrder::getCurrency));
+        return unscoped(() -> offlinePayments.collected(currencies.keySet())).stream()
+                .filter(sum -> sum.currency().equals(currencies.get(sum.storeOrderNo())))
+                .collect(Collectors.toMap(OfflinePaymentMapper.Collected::storeOrderNo,
+                        OfflinePaymentMapper.Collected::paidMinor));
+    }
+
+    @Override
     public List<TerminalRefundLine> terminalRefunds(String entityNo, String subOrderNo) {
         return unscoped(() -> offlinePayments.terminalRefunds(entityNo, subOrderNo)).stream().map(r -> {
             Object at = col(r, "refunded_at");
@@ -704,6 +725,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
                 return posFacts.decideAllocations(tenant, subNo, orderNo, "COMMITTED");
             });
         }
+        deliveries.sync(sub);
         // P1 付清（订单状态机 D2：原来直接写 WAIT_PAY → COMPLETED、不看行数）。门店销售单结帐即交付 → 已完成；行业单按行业策略表
         if (prepay) {
             boolean service = StoreOrderGate.servicePrepay(sub);

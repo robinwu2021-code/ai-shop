@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
@@ -26,9 +27,12 @@ import ai.neargo.shop.spi.pay.PaidCollectionPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
+import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
@@ -45,6 +49,7 @@ import ai.neargo.shop.trade.order.machine.order.OrderStatus;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.statemachine.Fired;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.LineCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
@@ -205,7 +210,7 @@ class StoreOrderServiceImplIndustryCallerTest {
     @Test
     void foodUnchanged() {
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-A", new SkuSnapshot("SKU-A", "G-A", "E1",
-                "Test Tissue", null, null, "PHYSICAL", null, 2500, 10, true, List.of(), null, null, null, null, null, "S1")));
+                "Test Tissue", null, null, GoodsTypes.NORMAL, null, 2500, 10, true, List.of(), null, null, null, null, null, "S1")));
         var view = service.create(SCOPE, industry("FSET-1", FOOD, Fulfillments.DINE_IN, null, null,
                 line("B1", "SKU-A", 2, 1800), new LineCmd(OrdItem.LINE_SKU, "SKU-GONE", 1, 500, "牛肉麵", null, null, "B2", 500L)));
         // 行业报价照收（不按商品现价比）、查不到的货号按行业品名收
@@ -221,6 +226,31 @@ class StoreOrderServiceImplIndustryCallerTest {
         assertCode(() -> service.create(SCOPE, industry("BTSU-7", BEAUTY, Fulfillments.DINE_IN, null, null,
                 line("B1", "SKU-A", 1, 900))), ErrorCode.BAD_REQUEST);
         assertThat(inserted).isNull();
+    }
+
+    /** 虚拟商品没人能发：柜台收银、行业门店单、离线补传建单时就拒绝，不落单 */
+    @Test
+    void virtualGoodsAreRefusedBeforeAnyOrderIsWritten() {
+        when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-V", virtual("SKU-V", 2500)));
+        when(goods.bookingSnapshot("E1", "S1", "SKU-V")).thenReturn(virtual("SKU-V", 2500));
+        assertCode(() -> service.create(SCOPE, new CreateCmd("K-V", "POS-V", "POS", "TWD",
+                List.of(new LineCmd(OrdItem.LINE_SKU, "SKU-V", 1, 2500, null, null, null)), List.of(), null, null, null,
+                null, null, new Source(null, null, null, null, null), null)), ErrorCode.GOODS_KIND_NOT_SELLABLE);
+        assertCode(() -> service.create(SCOPE, industry("FSET-V", FOOD, Fulfillments.DINE_IN, null, null,
+                line("B1", "SKU-V", 1, 2500))), ErrorCode.GOODS_KIND_NOT_SELLABLE);
+        assertCode(() -> service.create(SCOPE, industry("BTSU-V", BEAUTY, Fulfillments.STORE_VERIFY, null, null,
+                line("BTSL-V", "SKU-V", 1, 2500))), ErrorCode.GOODS_KIND_NOT_SELLABLE);
+        assertThatThrownBy(() -> service.importOffline(SCOPE, new StoreOrderService.OfflineImportCmd("K-OV", "OFF-V",
+                "L-V", "DEV-1", "STAFF-9", Instant.now(), "TWD", 2500, null, false, null,
+                List.of(new StoreOrderService.OfflineLine("SKU-V", "話費", 1, 2500, 0, false, null)))))
+                .isInstanceOfSatisfying(BizDetailedException.class,
+                        e -> assertThat(e.details()).containsEntry("reason", "OFFLINE_ORDER_LINE_UNSUPPORTED"));
+        assertThat(inserted).isNull();
+    }
+
+    private static SkuSnapshot virtual(String sku, long price) {
+        return new SkuSnapshot(sku, "G-" + sku, "E1", "話費", null, null, GoodsTypes.VIRTUAL, null, price, 10, true,
+                List.of(), null, null, null, null, null, "S1");
     }
 
     @Test
@@ -249,6 +279,9 @@ class StoreOrderServiceImplIndustryCallerTest {
         var settlement = new StoreOrderSettlementServiceImpl(orders, subOrders, offline, events,
                 none(PaidCollectionPort.class), none(InvoicePort.class), tx);
         settlement.setStatusWriter(writer);
+        var units = mock(FulfillmentUnitMapper.class);
+        settlement.setDeliveries(new OrderLineDelivery(
+                mock(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class), units));
         ReflectionTestUtils.setField(settlement, "posMembers", members);
         ReflectionTestUtils.setField(settlement, "posFacts", mock(PosActivitySaleMapper.class));
         ReflectionTestUtils.setField(settlement, "stock", stock);
@@ -285,5 +318,6 @@ class StoreOrderServiceImplIndustryCallerTest {
                 OrderEvents.SubOrderPaid.class, OrderEvents.StoreOrderPaid.class);
         assertThat(published.getAllValues()).filteredOn(OrderEvents.StoreOrderPaid.class::isInstance)
                 .singleElement().extracting(e -> ((OrderEvents.StoreOrderPaid) e).caller()).isEqualTo(BEAUTY);
+        org.mockito.Mockito.verifyNoInteractions(units); // 行业的单由行业库记交付
     }
 }

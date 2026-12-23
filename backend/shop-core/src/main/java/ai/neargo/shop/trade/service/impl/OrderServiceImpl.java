@@ -40,6 +40,9 @@ import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PickupQueryPort;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
+import ai.neargo.shop.trade.delivery.SellableKinds;
+import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.dto.OrderPayMethodVO;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
@@ -130,6 +133,9 @@ public class OrderServiceImpl implements OrderService {
         this.projection = projection;
     }
     private StoreOwnershipWritePort ownershipWrites;
+    /** 付清时登记每一份待交付 */
+    @Autowired private OrderLineDelivery deliveries;
+
     @Autowired
     public void setOwnershipWrites(StoreOwnershipWritePort ownershipWrites) {
         this.ownershipWrites = ownershipWrites;
@@ -2698,6 +2704,7 @@ public class OrderServiceImpl implements OrderService {
             }
             boolean managed = OrdSubOrder.SERVICE_EXECUTION.equals(sub.getFulfillmentAuthority());
             boolean serviceLike = Fulfillments.SERVICE_LIKE.contains(sub.getFulfillment());
+            deliveries.sync(sub);
             statusWriter.order(sub, OrderEvent.PAY_CONFIRMED, Actor.SYSTEM, null,
                     managed ? "支付成功，待服务" : serviceLike ? "支付成功，凭码到店使用" : "支付成功，待备货",
                     OrderContext.authorizedOnly().withServiceClass(serviceLike));
@@ -3064,9 +3071,9 @@ public class OrderServiceImpl implements OrderService {
          * 代客取消（TDD-订单状态机 AC15）。此前走通用人工干预，只把**子单**改成 CANCELLED：
          * 支付单仍是 WAIT_PAY（买家还能付）、库存 / 券 / 积分都没释放。现在与买家取消同一条路，执行者记平台。
          */
-        var impact = paymentImpact.requireCancellable(orderNo);
+        OrdOrder order = paymentImpact.requireAuthorized(orderNo);
         DataScopeContext.executeWithoutScope(() -> {
-            cancelPayment(impact.payment(), reason, Actor.PLATFORM, operatorNo, "平台代客取消：" + reason);
+            cancelPayment(order, reason, Actor.PLATFORM, operatorNo, "平台代客取消：" + reason);
             return null;
         });
     }
@@ -3077,25 +3084,18 @@ public class OrderServiceImpl implements OrderService {
         return paymentImpact.preview(orderNo);
     }
 
-    /** 取消一次支付（未付款 / 待当面收款）：支付单 CANCELLED + 其下订单 CANCELLED + 释放占用 */
-    /** 不返回详情：详情按买家身份取，平台调用会 NOT_FOUND 并把整个取消回滚掉 */
-    private void cancelPayment(OrdOrder order, String reason, Actor actor, String operatorNo, String label) {
-        if(subOrders(order.getPayGroupNo()).stream().anyMatch(sub -> Integer.valueOf(3)
-                .equals(sub.getInventoryLifecycleVersion()))) throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
-        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
-            var current = manualReceipts.lockParent(order.getPayGroupNo());
-            manualReceipts.lockChildren(order.getPayGroupNo());
-            if (current == null
-                    || !OrdOrder.WAIT_OFFLINE_PAY.equals(current.getStatus())
-                    || current.getReceiptProvenance() != null) {
-                throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
-            }
-            order = current;
-        }
-        // 与逾期关单同一个判断；那边跳过等下一轮，这里有人在等结果，要明确拒绝
-        if (OrdOrder.WAIT_PAY.equals(order.getStatus()) && counterCollecting(order)) {
-            throw BizException.of(ErrorCode.STORE_ORDER_COLLECTION_PENDING);
-        }
+    /**
+     * 取消一次支付（未付款 / 待当面收款）：支付单 CANCELLED + 其下订单 CANCELLED + 释放占用。
+     * 能不能取消与运营端预览同一个判断（{@link PaymentImpactPolicy#cancelRefusal}）。
+     *
+     * <p>不返回详情：详情按买家身份取，平台调用会 NOT_FOUND 并把整个取消回滚掉。
+     */
+    private void cancelPayment(OrdOrder requested, String reason, Actor actor, String operatorNo, String label) {
+        PaymentImpactPolicy.PaymentSet current = lockForCancel(requested);
+        paymentImpact.cancelRefusal(current, actor).ifPresent(code -> {
+            throw BizException.of(code);
+        });
+        OrdOrder order = current.payment();
         boolean pointsIntegrated = Boolean.TRUE.equals(order.getPointsIntegrated());
         boolean offlinePay = OrdOrder.WAIT_OFFLINE_PAY.equals(order.getStatus());
         statusWriter.payment(order, PaymentEvent.CANCEL, actor, operatorNo, label,
@@ -3219,12 +3219,11 @@ public class OrderServiceImpl implements OrderService {
 
     /** @param operatorNo 主动取消的操作人；空 = 到点或对账关单 */
     private boolean closeOne(OrdOrder order, String reason, String operatorNo) {
-        if(subOrders(order.getPayGroupNo()).stream().anyMatch(sub -> Integer.valueOf(3)
-                .equals(sub.getInventoryLifecycleVersion()))) return false;
+        if (PaymentImpactPolicy.postpay(subOrders(order.getPayGroupNo()))) return false;
         if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
             return false;
         }
-        if (counterCollecting(order)) {
+        if (paymentImpact.counterCollecting(lockForCancel(order).orders())) {
             log.info("[close] {} 有当面收款进行中或已收部分款，这一轮不关", order.getPayGroupNo());
             return false;
         }
@@ -3284,27 +3283,29 @@ public class OrderServiceImpl implements OrderService {
         return true;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private ObjectProvider<ai.neargo.shop.trade.service.StoreTerminalPaymentService> counterAttempts;
-
     /**
-     * 行业先付单（餐饮点餐 M9 步骤 7c；美业）正在当面收款（出码、终端收款未了结）或已当面收了部分款，到点不关，买家、平台也不能取消 ——
-     * 关了会把收到的钱晾在已取消的单上。等收齐（转已付）或店员处理；逾期关单下一轮再看。
+     * 取消、关单之前取这次支付的单。当面收得了款的单（行业先付单、旧人工收款单）按收款的锁序锁住：
+     * 看完之后才记上的款会留在已取消的单上，没有出口可退。线上单不锁，与付款的先后由状态门决出。
+     *
+     * <p>锁之前不要先查收款：同一事务里 MyBatis 会把那次的结果缓存下来，锁住后看到的还是旧数。
      */
-    private boolean counterCollecting(OrdOrder order) {
-        var subs = subOrders(order.getPayGroupNo()).stream().filter(StoreOrderGate::industryPrepay).toList();
-        if (subs.isEmpty()) return false;
-        // 先按收款的锁序锁住再看：看完之后才记上的部分款会留在已取消的单上，没有出口可退。
-        // 锁之前不要先查一遍：同一事务里 MyBatis 会把那次的结果缓存下来，锁住后看到的还是旧数
-        orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery().eq(OrdOrder::getTenantNo, order.getTenantNo())
-                .eq(OrdOrder::getPayGroupNo, order.getPayGroupNo()).last("LIMIT 1 FOR UPDATE"));
-        subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getTenantNo, order.getTenantNo())
-                .eq(OrdSubOrder::getPayGroupNo, order.getPayGroupNo()).orderByAsc(OrdSubOrder::getId).last("FOR UPDATE"));
-        var attempts = counterAttempts == null ? null : counterAttempts.getIfAvailable();
-        var settled = storeSettlements == null ? null : storeSettlements.getIfAvailable();
-        return subs.stream().anyMatch(sub -> attempts != null && attempts.hasActive(sub.getStoreOrderNo())
-                || settled != null && settled.paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
-                        sub.getCurrency()) > 0);
+    private PaymentImpactPolicy.PaymentSet lockForCancel(OrdOrder order) {
+        String no = order.getPayGroupNo();
+        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
+            OrdOrder parent = manualReceipts.lockParent(no);
+            if (parent == null) throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+            return new PaymentImpactPolicy.PaymentSet(parent, manualReceipts.lockChildren(no));
+        }
+        List<OrdSubOrder> subs = subOrders(no);
+        if (subs.stream().noneMatch(StoreOrderGate::industryPrepay)) {
+            return new PaymentImpactPolicy.PaymentSet(order, subs);
+        }
+        OrdOrder parent = orderMapper.selectOne(Wrappers.<OrdOrder>lambdaQuery()
+                .eq(OrdOrder::getTenantNo, order.getTenantNo()).eq(OrdOrder::getPayGroupNo, no)
+                .last("LIMIT 1 FOR UPDATE"));
+        return new PaymentImpactPolicy.PaymentSet(parent, subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
+                .eq(OrdSubOrder::getTenantNo, order.getTenantNo()).eq(OrdSubOrder::getPayGroupNo, no)
+                .orderByAsc(OrdSubOrder::getId).last("FOR UPDATE")));
     }
 
     /** 按单号关一笔待支付的单。已经不是待支付就当没事发生 —— 对账每轮都可能再撞到它 */
@@ -3521,6 +3522,7 @@ public class OrderServiceImpl implements OrderService {
             lines.add(new Line(s, item.qty()));
         }
         for (Line line : lines) {
+            SellableKinds.require(Route.ONLINE, line.snapshot.categoryType(), line.snapshot.title());
             if (timesCards != null && TimesCardSalePort.GOODS_TYPE.equals(line.snapshot.categoryType())) {
                 // 线上下单一定有买家
                 timesCards.requireSellable(line.snapshot.merchantNo(), List.of(line.skuNo()), true);

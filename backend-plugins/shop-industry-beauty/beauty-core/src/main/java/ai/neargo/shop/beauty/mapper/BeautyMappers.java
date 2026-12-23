@@ -149,6 +149,40 @@ public final class BeautyMappers {
                 @Param("from") LocalDateTime from,
                 @Param("to") LocalDateTime to);
 
+        /**
+         * 一天的概览（TDD-美业当日概览与服务历史）：预约按开始时间算当天，来客按到店时间算当天。到店不会晚于预约结束，
+         * 所以按开始时间往前多看一天就够，走 {@code idx_bty_appointment_1}。预约要到关单才是 {@code COMPLETED}，
+         * 做没做完看服务单。
+         */
+        @Select(
+                """
+                SELECT
+                  COUNT(CASE WHEN ap.start_at>=#{from} AND ap.start_at<#{to} AND ap.status NOT IN
+                    ('${@ai.neargo.shop.beauty.entity.BtyAppointment@HELD}','${@ai.neargo.shop.beauty.entity.BtyAppointment@CANCELLED}') THEN 1 END) AS booked,
+                  COUNT(CASE WHEN ap.start_at>=#{from} AND ap.start_at<#{to}
+                    AND ap.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}' THEN 1 END) AS expected,
+                  COUNT(CASE WHEN ap.checked_in_at>=#{from} AND ap.checked_in_at<#{to} THEN 1 END) AS visitors,
+                  COUNT(CASE WHEN ap.checked_in_at>=#{from} AND ap.checked_in_at<#{to}
+                    AND ap.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}' THEN 1 END) AS waiting,
+                  COUNT(CASE WHEN ap.checked_in_at>=#{from} AND ap.checked_in_at<#{to}
+                    AND ap.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}'
+                    AND (w.status IS NULL OR w.status<>'${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}') THEN 1 END) AS in_service,
+                  COUNT(CASE WHEN ap.checked_in_at>=#{from} AND ap.checked_in_at<#{to}
+                    AND (ap.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@COMPLETED}'
+                    OR ap.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@IN_SERVICE}' AND w.status='${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}') THEN 1 END) AS finished
+                FROM bty_appointment ap LEFT JOIN bty_work_order w ON w.tenant_no=ap.tenant_no
+                  AND w.entity_no=ap.entity_no AND w.work_order_no=ap.work_order_no AND w.deleted=0
+                WHERE ap.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND ap.entity_no=#{entityNo} AND ap.store_no=#{storeNo}
+                AND ap.deleted=0 AND ap.start_at>=#{from} - INTERVAL 1 DAY
+                """)
+        DayCounts selectDayCounts(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("from") LocalDateTime from,
+                @Param("to") LocalDateTime to);
+
+        record DayCounts(long booked, long expected, long visitors, long waiting, long inService, long finished) {}
+
         /** Conversion advances the revision and records the work order number; execution still has not started. */
         @Update(
                 """

@@ -24,10 +24,13 @@ import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
+import ai.neargo.shop.trade.delivery.SellableKinds;
+import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.entity.OrdInvoiceDataFill;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.mapper.TradeMappers.InvoiceDataFillMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
@@ -44,10 +47,12 @@ import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DuplicateKeyException;
@@ -261,11 +266,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     private static final java.time.Duration OFFLINE_WINDOW = java.time.Duration.ofDays(30);
     private static final java.time.Duration OFFLINE_SKEW = java.time.Duration.ofMinutes(5);
 
-    /** 卡要服务端开，离线卖不了 */
+    /** 卡要服务端开，虚拟商品没人能发，离线都卖不了 */
     private void requireOfflineSellable(Scope scope, OfflineImportCmd cmd) {
         var skuNos = cmd.lines().stream().map(OfflineLine::skuNo).filter(java.util.Objects::nonNull).distinct().toList();
         if (!skuNos.isEmpty() && goods.snapshot(skuNos, Map.of(scope.entityNo(), scope.storeNo())).values().stream()
-                .anyMatch(sku -> "CARD".equals(sku.categoryType()))) {
+                .anyMatch(sku -> !SellableKinds.sellable(Route.OFFLINE, sku.categoryType()))) {
             throw offlineRefused("OFFLINE_ORDER_LINE_UNSUPPORTED");
         }
     }
@@ -499,6 +504,9 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             goodsMinor = Math.addExact(goodsMinor, item.getAmount());
             lines.add(item);
         }
+        for (var item : lines) {
+            SellableKinds.require(offline ? Route.OFFLINE : Route.COUNTER, item.getCategoryType(), item.getTitle());
+        }
         var cardSkus = lines.stream().filter(l -> TimesCardSalePort.GOODS_TYPE.equals(l.getCategoryType()))
                 .map(OrdItem::getSkuNo).distinct().toList();
         if (timesCards != null && !cardSkus.isEmpty()) {
@@ -720,6 +728,22 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 .apply(StoreOrderGate.REFUNDABLE).eq("store_order_no", storeOrderNo)));
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return view(scope, sub);
+    }
+
+    @Override
+    public List<SaleAmounts> amounts(Collection<String> storeOrderNos) {
+        if (storeOrderNos.isEmpty()) return List.of();
+        var rows = unscoped(() -> subOrders.selectList(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .in("store_order_no", storeOrderNos).apply(StoreOrderGate.REFUNDABLE)));
+        if (rows.isEmpty()) return List.of();
+        var numbers = rows.stream().map(OrdSubOrder::getStoreOrderNo).toList();
+        var lineMinor = unscoped(() -> items.sums(numbers)).stream()
+                .collect(Collectors.toMap(TradeMappers.LineSum::storeOrderNo, TradeMappers.LineSum::amountMinor));
+        var paid = settlements.paidMinor(rows);
+        return rows.stream().map(sub -> new SaleAmounts(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(),
+                sub.getClientOrderNo(), status(sub), sub.getCurrency(), sub.getPayAmount(),
+                paid.getOrDefault(sub.getStoreOrderNo(), 0L), sub.getRefundedMinor() == null ? 0 : sub.getRefundedMinor(),
+                lineMinor.get(sub.getStoreOrderNo()))).toList();
     }
 
     private StoreSaleView view(Scope scope, OrdSubOrder sub) {

@@ -235,7 +235,7 @@ def main():
     consumers = find_consumers(mappers, texts)
 
     legacy_refs = subprocess.run(
-        ["git", "grep", "-l", "-E",
+        ["git", "-c", "core.quotepath=false", "grep", "-l", "-E",
          r"ai_shop_ume|SPRING_DATASOURCE_(URL|USERNAME|PASSWORD)|SHOP_DB_(USER|PASS)|spring\.datasource\.url",
          "--", ":!docs/", ":!*.md", ":!**/src/test/**", ":!scripts/gen-legacy-db-usage.py",
          ":!backend/shop-store-mybatis/src/main/java/ai/neargo/shop/common/config/ModuleDataSources.java"],

@@ -279,11 +279,16 @@ N908	看我的任务	命名	合规	GET /biz/x/beauty/work-order/my-tasks：命�
 N909	看排班报表	接口	GET /biz/x/beauty/reports/scheduling	有	一致	
 N909	看排班报表	读表	bty_appointment	bty_appointment	一致	
 N909	看排班报表	命名	合规	GET /biz/x/beauty/reports/scheduling：命名登记为不合规	不符	Q07
-N910	看顾客资料与来店记录	接口	平台 GET /biz/members	有	一致	
-N910	看顾客资料与来店记录	规则	见问题	见问题	缺	Q21
-N911	看当日概览	接口	要有	没有	缺	Q21
+N910	看顾客资料与服务历史	接口	平台 GET /biz/members；GET /biz/x/beauty/service-history/list；GET /mp/x/beauty/service-history/list	有	一致	
+N910	看顾客资料与服务历史	读表	bty_service_submission bty_service_task bty_work_order	bty_service_submission bty_service_task bty_work_order	一致	
+N910	看顾客资料与服务历史	零售或平台接口	IndustryStoreOrderPort.list	IndustryStoreOrderPort.list	一致	
+N910	看顾客资料与服务历史	H5	GET /mp/x/beauty/service-history/list	没有页面在调	未接	Q15
+N911	看当日概览	接口	GET /biz/x/beauty/day-overview/get	有	一致	
+N911	看当日概览	读表	bty_appointment bty_work_order	bty_appointment bty_work_order	一致	
 N912	看收退款待办	接口	GET /biz/x/beauty/trade-exception/list	有	一致	
 N912	看收退款待办	读表	bty_appointment bty_service_submission bty_service_task bty_trade_binding bty_work_order rsv_booking_unit	bty_appointment bty_service_submission bty_service_task bty_trade_binding bty_work_order rsv_booking_unit	一致	
 N912	看收退款待办	零售或平台接口	IndustryStoreOrderPort.get	IndustryStoreOrderPort.get	一致	
 N913	看全店排程	接口	GET /biz/x/beauty/schedule-board/get	有	一致	
 N913	看全店排程	读表	rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource rsv_schedule_rule	rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource rsv_schedule_rule	一致	
+N914	看本人的一天	接口	GET /biz/x/beauty/my-schedule/get	有	一致	
+N914	看本人的一天	读表	rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource rsv_schedule_rule	rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource rsv_schedule_rule	一致	

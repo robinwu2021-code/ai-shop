@@ -35,6 +35,9 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.util.Collection;
+import java.util.List;
+
 /** trade 域的 Mapper 集合。 */
 public final class TradeMappers {
 
@@ -81,7 +84,19 @@ public final class TradeMappers {
         int markAppointmentReleased(@Param("subOrderNo") String subOrderNo, @Param("at") long at);
     }
 
-    public interface OrderItemMapper extends TradeTableMapper<OrdItem> {}
+    public interface OrderItemMapper extends TradeTableMapper<OrdItem> {
+        /** 一批订单各自的行金额合计。 */
+        @Select("""
+                <script>
+                SELECT store_order_no, SUM(amount) AS amount_minor FROM ord_item WHERE deleted = 0 AND store_order_no IN
+                <foreach collection="orderNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+                GROUP BY store_order_no
+                </script>
+                """)
+        List<LineSum> sums(@Param("orderNos") Collection<String> orderNos);
+    }
+
+    public record LineSum(String storeOrderNo, long amountMinor) {}
 
     public interface InvoiceDataFillMapper extends BaseMapper<OrdInvoiceDataFill> {}
 

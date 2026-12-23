@@ -15,6 +15,7 @@ import ai.neargo.shop.beauty.dto.CompleteServiceStepReq;
 import ai.neargo.shop.beauty.dto.ServiceTaskActionReq;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.spi.personnel.PersonnelOperatorFactsPort;
+import java.sql.Statement;
 import java.time.Instant;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.TriggerType;
@@ -29,6 +30,7 @@ import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
@@ -42,6 +44,13 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 
+import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.plugin.Intercepts;
+import org.apache.ibatis.plugin.Invocation;
+import org.apache.ibatis.plugin.Signature;
+import org.apache.ibatis.session.ResultHandler;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 
@@ -51,6 +60,7 @@ import java.lang.reflect.Proxy;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,6 +80,8 @@ abstract class StoreSaleFixture extends SourceFixture {
     String linkedPersonnel = "P1";
     /** 向零售读单时先跑一下（开工前刷新期间权限变化等）。 */
     Runnable onRetailRead = () -> {};
+    /** 向零售批量读单的次数。 */
+    final AtomicInteger retailLists = new AtomicInteger();
     /** 门店价（最小货币单位）。 */
     volatile long storePrice = 1000;
     /** 零售试算、按试算建单与记履约；默认没启用，走门店现价。 */
@@ -121,6 +133,27 @@ abstract class StoreSaleFixture extends SourceFixture {
                             return Optional.of(new MarketPort.MarketBrief("TW", "台灣", "TWD", 0, "Asia/Taipei", 1, true))
                                     .filter(m -> m.market().equals(args[0]));
                         }));
+    }
+
+    /** 跑一段代码，数它在行业库上发了几条查询。 */
+    static int queries(ApplicationContext context, Runnable body) {
+        var counter = new QueryCounter();
+        context.getBean(ModuleDataSources.INDUSTRY_SQL_SESSION_FACTORY, SqlSessionFactory.class).getConfiguration()
+                .addInterceptor(counter);
+        body.run();
+        return counter.count.get();
+    }
+
+    @Intercepts(@Signature(type = StatementHandler.class, method = "query",
+            args = {Statement.class, ResultHandler.class}))
+    static final class QueryCounter implements Interceptor {
+        final AtomicInteger count = new AtomicInteger();
+
+        @Override
+        public Object intercept(Invocation call) throws Throwable {
+            count.incrementAndGet();
+            return call.proceed();
+        }
     }
 
     /** 假零售一个对象实现三个端口；登记成 bean 时各露一个，像真实零售那样按类型取得到唯一一个。 */
@@ -178,6 +211,15 @@ abstract class StoreSaleFixture extends SourceFixture {
                 onRetailRead.run();
                 return retail.values().stream().filter(v -> v.storeOrderNo().equals(storeOrderNo)).findFirst()
                         .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
+            }
+
+            @Override
+            public List<View> list(Collection<Ref> refs) {
+                outside();
+                retailLists.incrementAndGet();
+                onRetailRead.run();
+                return retail.values().stream()
+                        .filter(v -> refs.contains(new Ref("E", "S", v.storeOrderNo()))).toList();
             }
 
             @Override

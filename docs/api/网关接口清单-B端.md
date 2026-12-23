@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1293** 个入口：支付 128、零售 750、餐饮 259、服务业 64、库存 46、平台与通用 46。
+共 **1296** 个入口：支付 128、零售 750、餐饮 259、服务业 67、库存 46、平台与通用 46。
 
 ## 支付（128）
 
@@ -2049,9 +2049,9 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（64）
+## 服务业（67）
 
-网关判权：只要求登录 49、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 64。生产：未部署 64。
+网关判权：只要求登录 52、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 67。生产：未部署 67。
 
 ### x/beauty/affected-appointment（1）
 
@@ -2096,6 +2096,12 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/availability/queries` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizAvailabilityController |
 
+### x/beauty/day-overview（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/day-overview/get` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizScheduleBoardController |
+
 ### x/beauty/guest-registration（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
@@ -2107,6 +2113,12 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/guest-registrations` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizGuestRegistrationController |
+
+### x/beauty/my-schedule（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/my-schedule/get` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizScheduleBoardController |
 
 ### x/beauty/operation（2）
 
@@ -2181,6 +2193,12 @@
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/service-definitions` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizServiceDefinitionController |
 | POST | `/biz/x/beauty/service-definitions/versions` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-beauty | 未部署 | BizServiceDefinitionController |
+
+### x/beauty/service-history（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/service-history/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizServiceHistoryController |
 
 ### x/beauty/service-submission（1）
 

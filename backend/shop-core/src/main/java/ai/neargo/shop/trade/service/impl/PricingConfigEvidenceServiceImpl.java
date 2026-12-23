@@ -118,7 +118,8 @@ public class PricingConfigEvidenceServiceImpl implements PricingConfigEvidenceSe
         var ownerScope = new PricingFundingCapabilities.Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo(),
                 owned.source().sourceSystem(), owned.source().primaryPricingType(), market.currency());
         var coupons = unsupported(Family.ORDER_COUPON, ownerScope);
-        var stored = unsupported(Family.STORED_VALUE, ownerScope);
+        // 储值是付款方式、不参与报价，没有来源可问；行业来源的结论一直是「来源不支持」，凭证内容不变
+        var stored = PricingFundingCapabilities.freeze(Family.STORED_VALUE, ownerScope, Status.SOURCE_UNSUPPORTED);
         var tax = taxes.resolve(new PricingTaxSettingPort.Scope(scope.tenantNo(), scope.entityNo(), scope.storeNo()));
         if (tax == null || !scope.tenantNo().equals(tax.tenantNo()) || !scope.entityNo().equals(tax.entityNo())
                 || !scope.storeNo().equals(tax.storeNo())) throw blocked();

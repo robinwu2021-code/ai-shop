@@ -21,11 +21,13 @@ import ai.neargo.shop.beauty.api.biz.BizAppointmentController;
 import ai.neargo.shop.beauty.api.biz.BizScheduleBoardController;
 import ai.neargo.shop.beauty.api.biz.BizScheduleExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizServiceAftersaleController;
+import ai.neargo.shop.beauty.api.biz.BizServiceHistoryController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
 import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
 import ai.neargo.shop.beauty.api.biz.BizStoreResourceController;
 import ai.neargo.shop.beauty.api.biz.BizTradeExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderController;
+import ai.neargo.shop.beauty.api.mp.MpServiceHistoryController;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentQuery;
 import ai.neargo.shop.beauty.dto.AffectedAppointmentVO;
@@ -37,18 +39,22 @@ import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
+import ai.neargo.shop.beauty.dto.DayOverviewVO;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleActionReq;
+import ai.neargo.shop.beauty.dto.ServiceHistoryVO;
 import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.DayOverviewService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.ServiceAftersaleService;
+import ai.neargo.shop.beauty.service.ServiceHistoryService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
@@ -58,6 +64,7 @@ import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.GlobalExceptionHandler;
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.spi.security.DelegatedIdentity;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.time.Instant;
@@ -94,6 +101,8 @@ class BeautyNoIdPathTest {
     private final ScheduleExceptionService scheduleExceptions = mock(ScheduleExceptionService.class);
     private final ScheduleBoardService scheduleBoards = mock(ScheduleBoardService.class);
     private final ServiceAftersaleService aftersales = mock(ServiceAftersaleService.class);
+    private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
+    private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() throws Exception {
@@ -114,6 +123,8 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("scheduleExceptions", scheduleExceptions);
         beans.registerSingleton("scheduleBoards", scheduleBoards);
         beans.registerSingleton("aftersales", aftersales);
+        beans.registerSingleton("dayOverviews", dayOverviews);
+        beans.registerSingleton("histories", histories);
         var stores = beans.getBeanProvider(StoreDirectoryPort.class);
         var workOrderController = new BizWorkOrderController(beans.getBeanProvider(WorkOrderService.class), stores);
         ReflectionTestUtils.invokeMethod(workOrderController, "setItems",
@@ -126,7 +137,10 @@ class BeautyNoIdPathTest {
                         new BizStoreResourceController(beans.getBeanProvider(StoreResourceService.class), stores),
                         new BizScheduleExceptionController(beans.getBeanProvider(ScheduleExceptionService.class),
                                 stores),
-                        new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class), stores),
+                        new BizScheduleBoardController(beans.getBeanProvider(ScheduleBoardService.class),
+                                beans.getBeanProvider(DayOverviewService.class), stores),
+                        new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
+                        new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
                         new BizServiceAftersaleController(beans.getBeanProvider(ServiceAftersaleService.class), stores),
                         new BizTradeExceptionController(beans.getBeanProvider(TradeExceptionService.class), stores),
                         new BizServiceSubmissionController(beans.getBeanProvider(ServiceSubmissionService.class), stores),
@@ -343,6 +357,44 @@ class BeautyNoIdPathTest {
         perform(get("/biz/x/beauty/schedule-board/get").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
         verifyNoMoreInteractions(scheduleBoards);
+    }
+
+    /** 当日概览：日期可以不给，别的店 403。 */
+    @Test void day_overview_takes_an_optional_date() throws Exception {
+        var day = LocalDate.parse("2026-12-25");
+        when(dayOverviews.get("E", "S", "U", day)).thenReturn(new DayOverviewVO(day, "Asia/Taipei", 6, 5, 4, 3, 2, 1));
+        String path = "/biz/x/beauty/day-overview/get";
+        perform(get(path).param("date", "2026-12-25")).andExpect(jsonPath("$.date").value("2026-12-25"))
+                .andExpect(jsonPath("$.booked").value(6)).andExpect(jsonPath("$.inService").value(2));
+        perform(get(path)).andExpect(status().isOk());
+        verify(dayOverviews).get("E", "S", "U", null);
+        perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
+    }
+
+    /** 技师本人的一天：日期可以不给，不收人员号；别的店 403。 */
+    @Test void my_schedule_takes_only_a_date() throws Exception {
+        String path = "/biz/x/beauty/my-schedule/get";
+        perform(get(path).param("date", "2026-12-25")).andExpect(status().isOk());
+        verify(scheduleBoards).mine("E", "S", "U", LocalDate.parse("2026-12-25"));
+        perform(get(path)).andExpect(status().isOk());
+        verify(scheduleBoards).mine("E", "S", "U", null);
+        perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
+    }
+
+    /** 服务历史：商家按会员号查本店，顾客只查自己；一页最多 50。 */
+    @Test void service_history_is_paged_per_member_or_self() throws Exception {
+        when(histories.ofMember("E", "S", "U", "M1", 1, 20)).thenReturn(new PageData<>(List.of(new ServiceHistoryVO(
+                "W1", "A1", "S", "FINISHED", Instant.parse("2026-12-25T10:00:00Z"), null, null, List.of(), null)),
+                1, 1, 20));
+        String path = "/biz/x/beauty/service-history/list";
+        perform(get(path).param("memberNo", "M1")).andExpect(jsonPath("$.records[0].workOrderNo").value("W1"))
+                .andExpect(jsonPath("$.records[0].openedAt").value("2026-12-25T10:00:00Z"));
+        perform(get(path).param("memberNo", "M1").param("size", "51")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).param("memberNo", " ")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).param("memberNo", "M1").header("X-Store-No", "FOREIGN"))
+                .andExpect(jsonPath("$.code").value(10403));
+        perform(get("/mp/x/beauty/service-history/list").param("page", "2")).andExpect(status().isOk());
+        verify(histories).mine("U", 2, 20);
     }
 
     /** 受影响的预约：三种查法都从查询串取；日期时刻要么四个都给，要么都不给。权限在服务层判。 */
