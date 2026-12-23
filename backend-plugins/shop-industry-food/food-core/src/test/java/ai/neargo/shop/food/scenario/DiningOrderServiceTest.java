@@ -2203,6 +2203,75 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 报价过期：核对时或零售下单时被拒，都说「过期」，车没锁住，重新报价就能送成。 */
+    @Test
+    void expiredQuoteSaysSoAndTheSameCartIsSentWithANewQuote() {
+        for (boolean atRetail : List.of(false, true)) run(false, true, c -> {
+            var fresh = c.pricing.revalidateStaff(null, "STAFF", null, "Q", DIGEST);
+            // 夹具的钟停在 12:00:00；零售把不足一秒的也算过期
+            var late = new PricingCheckoutPort.QuoteVO(fresh.quoteNo(), fresh.status(), "2026-10-23T12:00:01Z",
+                    fresh.sourceVersion(), fresh.sourceHash(), fresh.currency(), fresh.lines(), fresh.totals(),
+                    fresh.confirmationDigest());
+            if (atRetail) {
+                doReturn(late).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+                refuse(c, ErrorCode.CONFLICT);
+                doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core).queryForStore(any(), anyString());
+            } else {
+                doThrow(BizException.of(ErrorCode.CONFLICT)).when(c.pricing)
+                        .revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+                doReturn(late).when(c.pricing).getStaff(any(), anyString(), any(), anyString());
+            }
+            assertRefused(c, "LATE", ErrorCode.FOOD_QUOTE_EXPIRED);
+            var db = c.fixture.sql();
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+            if (atRetail) assertFailedAndReleased(c);
+            else {
+                assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Long.class)).isZero();
+                doReturn(fresh).when(c.pricing).getStaff(any(), anyString(), any(), anyString());
+                assertRefused(c, "CHANGED", ErrorCode.CONFLICT);
+            }
+
+            // 夹具里的报价、来源都按 0 版写死
+            db.update("UPDATE fnb_check_cart SET version=0");
+            doReturn(fresh).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+            doAnswer(call -> c.receipt.get()).when(c.core).placeForStore(any(), anyString());
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "AGAIN").status())
+                    .isEqualTo("BOUND");
+        });
+    }
+
+    private static void assertRefused(Context c, String key, ErrorCode code) {
+        assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), key))
+                .isInstanceOfSatisfying(BizException.class,
+                        refused -> assertThat(refused.errorCode()).isEqualTo(code));
+    }
+
+    /** 结果不明的送单，别的机器一来就补查：零售放回了就作废退车；还没结论、还有请求在途的不动。 */
+    @Test
+    void anotherDeviceSettlesAnUnknownPlacementWithoutWaitingForTheTask() {
+        run(true, true, true, c -> {
+            var db = c.fixture.sql();
+            refuse(c, ErrorCode.CONFLICT);
+            doReturn(intentOnly("PREPARED")).when(c.core).queryForStore(any(), anyString());
+            doThrow(BizException.of(ErrorCode.CONFLICT)).when(c.core)
+                    .cancelForStore(any(), anyString(), anyString());
+            var request = new CreateStaffDiningOrderReq("BUYER", "C", 0, "Q", DIGEST, "POSTPAY");
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", request, "STUCK"))
+                    .isInstanceOf(BizException.class);
+            c.service.recheckPlacement("E", "A", "CHECK");
+            assertThat(status(c)).isEqualTo("UNKNOWN");
+
+            doReturn(intentOnly("RELEASED")).when(c.core).queryForStore(any(), anyString());
+            db.update("UPDATE fnb_order_batch SET next_recovery_at='2026-10-23 12:05:00'");
+            c.service.recheckPlacement("E", "A", "CHECK");
+            assertThat(status(c)).as("还有请求在途").isEqualTo("UNKNOWN");
+            db.update("UPDATE fnb_order_batch SET next_recovery_at=NULL");
+            c.service.recheckPlacement("E", "A", "CHECK");
+            assertThat(status(c)).isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+        });
+    }
+
     private static IndustryOrderPort.Result intentOnly(String status) {
         return new IndustryOrderPort.Result("ORDER", "SUB", "Q", status, null, null, 0, 3, List.of(), "POSTPAY",
                 null, false);

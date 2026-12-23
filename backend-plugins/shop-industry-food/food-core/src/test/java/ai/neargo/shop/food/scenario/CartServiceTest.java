@@ -28,8 +28,11 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.BizException;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -65,6 +68,8 @@ import ai.neargo.shop.food.dto.SessionCommands;
 import ai.neargo.shop.food.dto.StoreOperationPolicyResultVO;
 import ai.neargo.shop.food.dto.StoreTradingOptions;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.DiningOrderService;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
@@ -328,6 +333,24 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(status(t,cart)).isEqualTo("CLOSED");
         });
     }
+    /** 桌上的车锁在上一次送单里：再建车时先补查，收了场就把这辆车交出来 */
+    @Test void creatingACartRechecksThePlacementThatStillHoldsIt() {
+        run(t -> {
+            var req=new CreateCartReq("CHECK",null,null,"POS","DINE_IN",null);
+            var orders=mock(DiningOrderService.class);
+            ((CheckCartServiceImpl) t.service).setOrders(new StaticListableBeanFactory(Map.of("orders",orders))
+                    .getBeanProvider(DiningOrderService.class));
+            String cart=t.service.createCart("E","A","staff",req,"open-1").cart().cartNo();
+            verify(orders,never()).recheckPlacement(anyString(),anyString(),anyString());
+            t.service.lockForPlacement("E","A",cart,0L,"staff","place-1");
+            assertThatThrownBy(() -> t.service.createCart("E","A","other",req,"open-2"))
+                    .isInstanceOf(BizException.class);
+            doAnswer(call -> t.service.reopenPlacement("E","A",cart,"SYSTEM"))
+                    .when(orders).recheckPlacement("E","A","CHECK");
+            assertThat(t.service.createCart("E","A","other",req,"open-3").cart().cartNo()).isEqualTo(cart);
+        });
+    }
+
     /** 改车先拿到行、下单后到：下单等它提交，随后按版本不符拒绝，不会拿旧内容去送厨 */
     @Test void editHoldingTheCartRowWinsOverAPlacementOfTheOldVersion() {
         run(t -> {

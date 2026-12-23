@@ -219,6 +219,11 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 按车现在的版本报价、送单；被拒过的车可以再送 */
     JsonNode submit(String cartNo, Map<String, Object> place) throws Exception {
+        return host.post("/biz/x/food/batch/place", quoted(cartNo, place), staff, host.key());
+    }
+
+    /** 报价，回送单要的内容 */
+    Map<String, Object> quoted(String cartNo, Map<String, Object> place) throws Exception {
         long version = sql.queryForObject("SELECT version FROM " + ind("fnb_check_cart") + " WHERE cart_no=?",
                 Long.class, cartNo);
         clearOfQuoteCutoff();
@@ -228,7 +233,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "quoteNo", quote.path("quoteNo").asString(),
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payPolicy()));
         body.putAll(place);
-        return host.post("/biz/x/food/batch/place", body, staff, host.key());
+        return body;
     }
 
     /**

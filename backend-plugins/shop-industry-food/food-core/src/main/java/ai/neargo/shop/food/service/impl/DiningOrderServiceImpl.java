@@ -99,6 +99,7 @@ import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -502,14 +503,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                             evidence, new Scope("MAIN", entity, store), source, null);
             IndustryOrderCompositionFacts.require(
                     projection, IndustryOrderPort.Mode.valueOf(req.payMode()));
-            var quote =
-                    pricing()
-                            .revalidateStaff(
-                                    new Scope("MAIN", entity, store),
-                                    actor,
-                                    source,
-                                    req.quoteNo(),
-                                    req.confirmationDigest());
+            var scope = new Scope("MAIN", entity, store);
+            var quote = confirmed(
+                    () -> pricing().revalidateStaff(scope, actor, source, req.quoteNo(), req.confirmationDigest()),
+                    () -> pricing().getStaff(scope, actor, source, req.quoteNo()));
             if (!quote.sourceHash().equals(projection.prices().sourceSnapshotHash()))
                 throw conflict();
             var policy = policies.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
@@ -887,13 +884,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             var source = source(req.cartNo(), req.version());
             var sourceFacts = facts.customer(req.cartNo(), access, req.version());
             saleableUnits(sourceFacts, req.payMode());
-            var quote =
-                    pricing()
-                            .revalidateCustomer(
-                                    source,
-                                    credentials(access),
-                                    req.quoteNo(),
-                                    req.confirmationDigest());
+            var quote = confirmed(
+                    () -> pricing().revalidateCustomer(source, credentials(access), req.quoteNo(),
+                            req.confirmationDigest()),
+                    () -> pricing().getCustomer(source, credentials(access), req.quoteNo()));
             var projection =
                     DiningPricingSourcePolicy.project(
                             sourceFacts,
@@ -1910,9 +1904,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     private RuntimeException unplaced(FnbOrderBatch batch, Command command, boolean sole, RuntimeException failure) {
         boolean answered = failure instanceof BizException refused && !INDETERMINATE.contains(refused.errorCode());
         if (answered && sole && settled(batch, command, (BizException) failure)) {
-            var reason = explained(command, (BizException) failure);
+            var reason = explained(batch, command, (BizException) failure);
             if (fail(batch, locked -> "PLACING".equals(locked.getStatus()))) return reason;
         }
+        log.warn("[food] 批次 {} 送单结果不明，留给补查", batch.getBatchNo(), failure);
         unknown(batch, answered);
         return failure;
     }
@@ -1954,7 +1949,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     }
 
     /** 已经作废的送单，把笼统的、带内部编号的原因换成菜名和怎么办；本来就说得清的不动 */
-    private BizException explained(Command command, BizException refused) {
+    private BizException explained(FnbOrderBatch batch, Command command, BizException refused) {
         if (refused.errorCode() == ErrorCode.STOCK_SHORT_ITEMS) {
             String dishes = shortDishes(command, refused.args());
             if (!dishes.isEmpty()) return BizException.of(ErrorCode.FOOD_DISH_STOCK_SHORT, dishes);
@@ -1962,7 +1957,33 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         if (!VAGUE.contains(refused.errorCode())) return refused;
         // 换成通用说法之后，原来的原因只剩日志里有
         log.warn("[food] 购物车 {} 送单被拒，原因不明确", command.source().sourceNo(), refused);
+        if (refused.errorCode() == ErrorCode.CONFLICT && !deferred(batch)
+                && expired(json.readValue(batch.getFrozenRequest(), Frozen.class).quote()))
+            return BizException.of(ErrorCode.FOOD_QUOTE_EXPIRED);
         return BizException.of(ErrorCode.FOOD_ORDER_NOT_PLACED);
+    }
+
+    /** 核对报价；因为过期没过的，说成过期 */
+    private QuoteVO confirmed(Supplier<QuoteVO> revalidate, Supplier<QuoteVO> read) {
+        try {
+            return revalidate.get();
+        } catch (BizException refused) {
+            if (refused.errorCode() != ErrorCode.CONFLICT) throw refused;
+            log.warn("[food] 送单时报价没有通过核对", refused);
+            boolean late;
+            try {
+                late = expired(read.get());
+            } catch (RuntimeException unavailable) {
+                throw refused;
+            }
+            throw late ? BizException.of(ErrorCode.FOOD_QUOTE_EXPIRED) : refused;
+        }
+    }
+
+    /** 零售把剩余时间按整秒舍去，不足一秒就当过期 */
+    private boolean expired(QuoteVO quote) {
+        return quote != null && quote.expiresAt() != null
+                && !clock.instant().plusSeconds(1).isBefore(Instant.parse(quote.expiresAt()));
     }
 
     private String shortDishes(Command command, Object[] items) {
@@ -2036,6 +2057,32 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 || batch.getCreatedAt().isAfter(now.minus(IN_FLIGHT.minus(RECOVERY_LEASE)))) return false;
         return absentAtRetail(batch) && fail(batch, locked -> UNSETTLED.contains(locked.getStatus())
                 && Objects.equals(seen, locked.getNextRecoveryAt()));
+    }
+
+    @Override
+    public void recheckPlacement(String entity, String store, String checkNo) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(checkNo);
+        var now = utcNow();
+        var held = sql(() -> batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
+                .eq(FnbOrderBatch::getTenantNo, "MAIN")
+                .eq(FnbOrderBatch::getEntityNo, entity)
+                .eq(FnbOrderBatch::getStoreNo, store)
+                .eq(FnbOrderBatch::getCheckNo, checkNo)
+                .isNotNull(FnbOrderBatch::getFrozenRequest)
+                // 其余状态可能有请求正在走，由恢复任务收尾
+                .in(FnbOrderBatch::getStatus, "UNKNOWN", FnbReturn.CANCEL_PENDING)
+                .and(q -> q.isNull(FnbOrderBatch::getNextRecoveryAt)
+                        .or().le(FnbOrderBatch::getNextRecoveryAt, now))));
+        for (var batch : held) {
+            try {
+                FoodStuckOrderServiceImpl.recoverOrder(this, entity, store, batch.getBatchNo());
+            } catch (RuntimeException still) {
+                log.info("[food] 批次 {} 补查后仍没有结果：{}", batch.getBatchNo(), still.getMessage());
+            }
+        }
     }
 
     private boolean fail(FnbOrderBatch batch, Predicate<FnbOrderBatch> still) {
@@ -2182,7 +2229,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     json.readValue(batch.getFrozenRequest(), Frozen.class).withInventory(plan)));
         } catch (RuntimeException refused) {
             // 先找菜名再作废：作废后购物车就能改了
-            var reason = refused instanceof BizException known ? explained(command, known) : refused;
+            var reason = refused instanceof BizException known ? explained(batch, command, known) : refused;
             voidPrepared(batch);
             throw reason;
         }

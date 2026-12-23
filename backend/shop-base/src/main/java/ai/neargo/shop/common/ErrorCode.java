@@ -1629,6 +1629,8 @@ public enum ErrorCode {
     FOOD_STORE_STOCK_UNREADY(80133, "err.food.store_stock_unready"),
     /** 送厨没成，批次已作废、购物车已退回；拒绝方没有说出更具体的原因 */
     FOOD_ORDER_NOT_PLACED(80134, "err.food.order_not_placed"),
+    /** 送厨没成：报价过期，没有下单。重新报价就能再送 */
+    FOOD_QUOTE_EXPIRED(80135, "err.food.quote_expired"),
 
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**

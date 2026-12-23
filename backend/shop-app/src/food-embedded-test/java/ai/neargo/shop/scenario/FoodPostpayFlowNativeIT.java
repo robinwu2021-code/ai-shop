@@ -1,6 +1,7 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -49,6 +50,20 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
     }
 
     /** 菜全退光：没有欠款，取消开台收掉这桌，桌台待清 */
+    /** 报价过期被拒：说清是过期，菜还在车里，重新报价就能送成 */
+    @Test
+    void expiredQuoteIsNamedAndTheSameCartIsSentWithANewQuote() throws Exception {
+        var table = seat();
+        var place = Map.<String, Object>of("buyerNo", table.buyer().userNo());
+        String cart = staffCart(Map.of("checkNo", table.check()));
+        var late = quoted(cart, place);
+        assertThat(tradeSql().update("UPDATE ord_price_quote SET expires_at=created_at WHERE quote_no=?",
+                late.get("quoteNo"))).isOne();
+        assertThatThrownBy(() -> host.post("/biz/x/food/batch/place", late, staff, host.key()))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("80135");
+        assertThat(submit(cart, place).path("status").asString()).isEqualTo("ACCEPTED");
+    }
+
     @Test
     void tableWithEveryDishReturnedCanBeCleared() throws Exception {
         var seated = seat();
