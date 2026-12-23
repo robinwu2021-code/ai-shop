@@ -160,6 +160,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         move("moveLines", first, second, Map.of("foodLineNos", List.of(moved)));
         assertThat(billed(first)).containsExactly(foodLines(batch).getFirst());
         assertThat(billed(second)).containsExactly(moved);
+        movedDishShowsWhereItCameFrom(first, second);
 
         long traded = 0;
         for (var table : List.of(first, second)) {
@@ -340,6 +341,27 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                         start.plusSeconds(86400)), "ACTOR", List.of(root), 100)).facts();
         return facts.stream().filter(f -> "ORDER_TRANSACTED_AMOUNT".equals(f.metricCode()))
                 .mapToLong(f -> f.value().amountMinor()).sum();
+    }
+
+    /** 操作记录跟着菜走：在第二桌看得到它在第一桌下的单、移来的那一次，时间都落在刚才（两种时区口径都换对了） */
+    private void movedDishShowsWhereItCameFrom(Seated first, Seated second) throws Exception {
+        var page = host.post("/biz/x/food/table/record/list", Map.of("checkNo", second.check(), "size", 100), staff,
+                host.key());
+        var records = page.path("records").valueStream().toList();
+        var latest = records.getFirst();
+        assertThat(latest.path("action").asString()).as(page.toString()).isEqualTo("CHECK_LINE_MOVE");
+        assertThat(latest.path("fromCheckNo").asString()).isEqualTo(first.check());
+        assertThat(latest.path("reason").asString()).isEqualTo("native moveLines");
+        assertThat(latest.path("items")).hasSize(1);
+        assertThat(latest.path("fromTable").asString()).isNotEqualTo(latest.path("toTable").asString());
+        assertThat(records).anySatisfy(row -> {
+            assertThat(row.path("action").asString()).isEqualTo("PLACE_ORDER");
+            assertThat(row.path("fromCheckNo").asString()).isEqualTo(first.check());
+        });
+        assertThat(records).extracting(row -> row.path("action").asString()).contains("OPEN_CHECK", "CHECK_BATCH_MOVE");
+        assertThat(records).allSatisfy(row -> assertThat(Instant.parse(row.path("occurredAt").asString()))
+                .as(row.toString()).isBetween(Instant.now().minusSeconds(1800), Instant.now().plusSeconds(60)));
+        assertThat(records).extracting(row -> row.path("recordNo").asString()).doesNotHaveDuplicates();
     }
 
     private void move(String action, Seated from, Seated to, Map<String, Object> what) throws Exception {

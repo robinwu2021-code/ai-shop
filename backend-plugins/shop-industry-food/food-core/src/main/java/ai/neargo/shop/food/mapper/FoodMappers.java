@@ -362,6 +362,27 @@ public final class FoodMappers {
         String CHECKS="<foreach collection='checks' item='no' open='(' separator=',' close=')'>#{no}</foreach>";
         record CheckLine(String checkNo,String batchNo,String foodLineNo) { }
 
+        String ATTACHED="SELECT operation_no,check_no,batch_no,NULL AS food_line_no,attached_at,created_by FROM"
+                +" fnb_check_batch_membership WHERE entity_no=#{entity} AND deleted=0 AND ";
+        String ATTACHED_LINES=" UNION ALL SELECT operation_no,check_no,batch_no,food_line_no,attached_at,created_by FROM"
+                +" fnb_check_line_membership WHERE entity_no=#{entity} AND deleted=0 AND ";
+
+        /** 移进这张帐单、以及这些批次和菜历次移动的归属记录（移走了的也算）；整批移动的菜号为空。时间是 UTC。 */
+        @Select("<script>"+ATTACHED+"(check_no=#{check}<if test='batches.size()>0'> OR batch_no IN <foreach"
+                +" collection='batches' item='no' open='(' separator=',' close=')'>#{no}</foreach></if>)"+ATTACHED_LINES
+                +"(check_no=#{check}<if test='lines.size()>0'> OR food_line_no IN <foreach collection='lines' item='no'"
+                +" open='(' separator=',' close=')'>#{no}</foreach></if>)</script>")
+        List<Attachment> attachments(@Param("entity") String entity,@Param("check") String check,
+                @Param("batches") java.util.Collection<String> batches,@Param("lines") java.util.Collection<String> lines);
+
+        /** 这几次移动各移了什么。 */
+        @Select("<script>"+ATTACHED+"operation_no IN "+OPERATIONS+ATTACHED_LINES+"operation_no IN "+OPERATIONS+"</script>")
+        List<Attachment> attachmentsOf(@Param("entity") String entity,
+                @Param("operations") java.util.Collection<String> operations);
+        String OPERATIONS="<foreach collection='operations' item='no' open='(' separator=',' close=')'>#{no}</foreach>";
+        record Attachment(String operationNo,String checkNo,String batchNo,String foodLineNo,LocalDateTime attachedAt,
+                String createdBy) { }
+
         @Select(
                 "SELECT membership_no AS membershipNo,check_no AS checkNo,batch_no AS"
                         + " batchNo,version,attached_at AS attachedAt,operation_no AS operationNo FROM"

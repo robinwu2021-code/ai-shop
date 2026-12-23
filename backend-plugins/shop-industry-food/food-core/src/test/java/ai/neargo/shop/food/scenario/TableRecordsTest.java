@@ -1,0 +1,357 @@
+package ai.neargo.shop.food.scenario;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.dto.TableCommands.RecordList;
+import ai.neargo.shop.food.dto.TableRecordVO;
+import ai.neargo.shop.food.entity.*;
+import ai.neargo.shop.food.mapper.FoodIndustryOperationsMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.*;
+import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
+import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.food.service.support.TableRecords;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import tools.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TimeZone;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * 整桌操作记录（TDD-餐饮整桌操作记录与取消结帐提醒 §2），真实的查询与表（H2）。固定在台北时区跑：
+ * 有的表按本机时区写、有的按 UTC 写，换算漏一处就会错开 8 小时。
+ */
+class TableRecordsTest extends FoodWriteGuardFixture {
+    private static final Instant T0 = Instant.parse("2026-12-23T04:00:00Z");
+    private static final ZoneId HERE = ZoneId.of("Asia/Taipei");
+    private TimeZone machine;
+
+    @BeforeEach void outsideUtc() {
+        machine = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone(HERE));
+    }
+
+    @AfterEach void restore() {
+        TimeZone.setDefault(machine);
+    }
+
+    private record Context(TableRecords records, JdbcTemplate sql) {
+        List<TableRecordVO> check(String no) {
+            return records.list("E", "S", new RecordList(no, null, null, 1, 100)).records();
+        }
+
+        List<TableRecordVO> batch(String no) {
+            return records.list("E", "S", new RecordList(null, no, null, 1, 100)).records();
+        }
+
+        void insert(String table, String columns, Object... values) {
+            sql.update("INSERT INTO " + table + "(entity_no," + columns + ") VALUES('E',"
+                    + Stream.of(values).map(v -> "?").collect(Collectors.joining(",")) + ")", values);
+        }
+
+        void receipt(String no, String type, String object, String action, String actor, String reason,
+                LocalDateTime at) {
+            insert("fnb_operation_receipt", "store_no,operation_no,object_type,object_no,action,operator_no,reason,"
+                    + "created_at", "S", no, type, object, action, actor, reason, at);
+        }
+
+        void check(String no, String table, int minute) {
+            insert("fnb_check", "check_no,store_no,status", no, "S", "OPEN");
+            stay("O" + no, table, "CHECK", null, no, minute, null);
+        }
+
+        void stay(String no, String table, String kind, String source, String check, int from, Integer to) {
+            insert("fnb_table_occupancy", "occupancy_no,table_no,source_kind,source_no,check_no,started_at,ended_at",
+                    no, table, kind, source, check, utc(from), to == null ? null : utc(to));
+        }
+
+        void order(String batch, String check, String mode, String table, int minute, String... dishes) {
+            var lines = Stream.of(dishes).map(d -> "{\"sourceLineRef\":\"R" + d + "\",\"menuNo\":\"M\",\"menuItemNo\":\""
+                    + d + "\",\"qty\":1}").collect(Collectors.joining(","));
+            var names = Stream.of(dishes).map(d -> "{\"menuNo\":\"M\",\"menuItemNo\":\"" + d + "\",\"title\":\"菜" + d
+                    + "\"}").collect(Collectors.joining(","));
+            insert("fnb_order_batch", "batch_no,store_no,check_no,table_no,status,pay_mode,fulfillment,actor_realm,"
+                            + "operator_no,buyer_no,cart_no,created_at,accepted_at,frozen_request",
+                    batch, "S", check, table, "ACCEPTED", mode, "DINE_IN", "MERCHANT", "U1", "BUYER", "CART" + batch,
+                    utc(minute), utc(minute + 1),
+                    "{\"quote\":{\"currency\":\"TWD\",\"totals\":{\"receivableMinor\":5000}},\"facts\":{\"payload\":"
+                            + "{\"cart\":{\"lines\":[" + lines + "]},\"composition\":{\"items\":[" + names + "]}}}}");
+            for (var dish : dishes)
+                insert("fnb_order_line", "food_line_no,batch_no,source_line_ref,qty", dish, batch, "R" + dish,
+                        BigDecimal.ONE);
+        }
+
+        void cooked(String dish, String action, String actor, int minute) {
+            if (sql.queryForObject("SELECT COUNT(*) FROM fnb_kitchen_task WHERE task_no=?", Long.class, "K" + dish) == 0)
+                insert("fnb_kitchen_task", "task_no,food_line_no", "K" + dish, dish);
+            insert("fnb_kitchen_event", "event_no,task_no,event_type,qty,created_by,created_at", "KE" + dish + action,
+                    "K" + dish, action, BigDecimal.ONE, actor, utc(minute));
+        }
+
+        void movedLine(String op, String batch, String dish, String to, boolean active, int minute) {
+            insert("fnb_check_line_membership", "store_no,membership_no,check_no,batch_no,food_line_no,active_line_no,"
+                            + "qty,unit,operation_no,attached_at,detached_at,created_by", "S", "M" + op + dish, to, batch,
+                    dish, active ? dish : null, BigDecimal.ONE, "PIECE", op, utc(minute), active ? null : utc(minute + 1),
+                    "U2");
+        }
+    }
+
+    private static Instant at(int minute) {
+        return T0.plusSeconds(60L * minute);
+    }
+
+    private static LocalDateTime utc(int minute) {
+        return LocalDateTime.ofInstant(at(minute), ZoneOffset.UTC);
+    }
+
+    private static LocalDateTime local(int minute) {
+        return LocalDateTime.ofInstant(at(minute), HERE);
+    }
+
+    private void run(Consumer<Context> test) {
+        runner().run(context -> {
+            var f = prepare(context);
+            var sql = context.getBean(SqlSessionTemplate.class);
+            for (var type : List.of(CheckMapper.class, TableMapper.class, TableOccupancyMapper.class,
+                    TableOperationMapper.class, OperationReceiptMapper.class, OrderBatchMapper.class,
+                    OrderLineMapper.class, CoreOrderBindingMapper.class, CheckCartMapper.class,
+                    GuestSessionMapper.class, KitchenTaskMapper.class, KitchenEventMapper.class, ReturnMapper.class,
+                    ReturnItemMapper.class, ReturnActionMapper.class, FoodReturnAmendmentMapper.class,
+                    SettlementMapper.class))
+                if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+            for (var entity : List.of(FnbCheck.class, FnbTable.class, FnbTableOccupancy.class, FnbTableOperation.class,
+                    FnbOperationReceipt.class, FnbOrderBatch.class, FnbOrderLine.class, FnbCoreOrderBinding.class,
+                    FnbCheckCart.class, FnbGuestSession.class, FnbKitchenTask.class, FnbKitchenEvent.class,
+                    FnbReturn.class, FnbReturnItem.class, FnbReturnAction.class, FnbReturnAmendment.class,
+                    FnbSettlement.class)) create(f, entity);
+            IndustrySchema.create(f.source(), "fnb_check_batch_membership", "fnb_check_line_membership");
+            var json = new ObjectMapper();
+            var ops = new TableOccupancyOperations(null, sql.getMapper(TableMapper.class),
+                    sql.getMapper(TableOccupancyMapper.class), sql.getMapper(TableOperationMapper.class), null,
+                    new FoodIndustryOperationsMapper(f.source()),
+                    context.getBean(PlatformTransactionManager.class), json, (e, s, t, a) -> { });
+            var records = new TableRecords(new TableRecords.Orders(sql.getMapper(CheckMapper.class),
+                    sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class),
+                    sql.getMapper(TableOperationMapper.class), sql.getMapper(OperationReceiptMapper.class),
+                    sql.getMapper(OrderBatchMapper.class), sql.getMapper(OrderLineMapper.class),
+                    sql.getMapper(CoreOrderBindingMapper.class), sql.getMapper(CheckCartMapper.class),
+                    sql.getMapper(GuestSessionMapper.class)),
+                    new TableRecords.Followups(sql.getMapper(KitchenTaskMapper.class),
+                            sql.getMapper(KitchenEventMapper.class), sql.getMapper(ReturnMapper.class),
+                            sql.getMapper(ReturnItemMapper.class), sql.getMapper(ReturnActionMapper.class),
+                            sql.getMapper(FoodReturnAmendmentMapper.class), sql.getMapper(SettlementMapper.class)),
+                    ops, json);
+            var c = new Context(records, f.sql());
+            for (int i = 1; i <= 3; i++) c.insert("fnb_table", "table_no,store_no,code", "T" + i, "S", "" + i);
+            test.accept(c);
+        });
+    }
+
+    private static void create(Fixture f, Class<?> entity) {
+        var table = TableInfoHelper.getTableInfo(entity);
+        var columns = new StringBuilder("id BIGINT AUTO_INCREMENT PRIMARY KEY");
+        for (var field : table.getFieldList()) {
+            Class<?> type = field.getPropertyType();
+            String column = field.getColumn();
+            columns.append(',').append(column).append(' ').append(type == Long.class || type == Integer.class ? "BIGINT"
+                    : type == BigDecimal.class ? "DECIMAL(18,6)" : type == LocalDateTime.class ? "DATETIME(3)"
+                    : "VARCHAR(4000)").append("tenant_no".equals(column) ? " DEFAULT 'MAIN'"
+                    : "deleted".equals(column) || "version".equals(column) ? " DEFAULT 0" : "");
+        }
+        f.sql().execute("CREATE TABLE " + table.getTableName() + " (" + columns + ")");
+    }
+
+    /** 每种来源各一条，时刻逐条核对；购物车要了才带；收款、取消不知道是谁就留空。 */
+    @Test void everySourceIsPlacedAtItsOwnInstant() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.receipt("R1", "CHECK", "C1", "OPEN_CHECK", "U1", null, local(0));
+            c.insert("fnb_guest_session", "session_no,store_no,check_no,buyer_no", "GS", "S", "C1", "GUEST");
+            c.receipt("R2", "GUEST_SESSION", "GS", "START_BUYER_SESSION", "GUEST", null, local(1));
+            c.insert("fnb_check_cart", "cart_no,store_no,check_no", "CARTB1", "S", "C1");
+            c.receipt("R3", "CHECK_CART", "CARTB1", "REPLACE_CART_LINE", "GUEST", null, local(2));
+            c.order("B1", "C1", "POSTPAY", null, 3, "L1", "L2");
+            c.receipt("R4", "ORDER_BATCH", "B1", "CANCEL_PLACEMENT", "U1", "点错", utc(4));
+            c.receipt("R5", "ORDER_BATCH", "B1", "COLLECTED", "U1", null, utc(4));
+            c.cooked("L1", "SERVE", "U3", 5);
+            c.insert("fnb_return", "return_no,store_no,batch_no,reason,created_by,created_at", "RT", "S", "B1", "太咸",
+                    "GUEST", utc(6));
+            c.insert("fnb_return_item", "return_item_no,return_no,food_line_no,qty", "RI", "RT", "L2", BigDecimal.ONE);
+            c.insert("fnb_return_action", "operation_no,store_no,return_no,action,operator_no,created_at", "RA1", "S",
+                    "RT", "HANDLED", "U3", local(7));
+            c.insert("fnb_return_amendment", "approval_no,store_no,return_no,actor_no,request_snapshot,created_at", "AP",
+                    "S", "RT", "BOSS", "{\"version\":1,\"reason\":\"同意\"}", local(8));
+            c.insert("fnb_return_action", "operation_no,store_no,return_no,action,operator_no,created_at", "RA2", "S",
+                    "RT", "REJECT", "BOSS", utc(9));
+            c.insert("fnb_settlement", "settlement_no,store_no,quote_ref,status,due_amount,currency,created_by,"
+                    + "created_at,updated_at", "FS1", "S", "CHECK:C1", "CANCELLED", 5000, "TWD", "U1", utc(10), local(11));
+            c.insert("fnb_settlement", "settlement_no,store_no,quote_ref,status,due_amount,currency,created_by,"
+                    + "created_at,updated_at", "FS2", "S", "CHECK:C1", "SETTLED", 5000, "TWD", "U1", utc(12), local(20));
+            c.sql().update("UPDATE fnb_check SET status='CLOSED',closed_at=? WHERE check_no='C1'", utc(13));
+
+            assertThat(c.check("C1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
+                    TableRecordVO::actorKind, TableRecordVO::actorNo, TableRecordVO::reason).containsExactly(
+                    tuple("PAID", at(13), null, null, null),
+                    tuple("CHECKOUT_START", at(12), "STAFF", "U1", null),
+                    tuple("CHECKOUT_CANCEL", at(11), null, null, null),
+                    tuple("CHECKOUT_START", at(10), "STAFF", "U1", null),
+                    tuple("RETURN_REJECT", at(9), "STAFF", "BOSS", null),
+                    tuple("RETURN_APPROVE", at(8), "STAFF", "BOSS", "同意"),
+                    tuple("RETURN_HANDLED", at(7), "STAFF", "U3", null),
+                    tuple("RETURN_REQUEST", at(6), "CUSTOMER", null, "太咸"),
+                    tuple("SERVE", at(5), "STAFF", "U3", null),
+                    tuple("CANCEL_PLACEMENT", at(4), "STAFF", "U1", "点错"),
+                    tuple("PLACE_ORDER", at(3), "STAFF", "U1", null),
+                    tuple("START_BUYER_SESSION", at(1), "CUSTOMER", null, null),
+                    tuple("OPEN_CHECK", at(0), "STAFF", "U1", null));
+            assertThat(named(c.check("C1"), "RETURN_REQUEST").items()).extracting(TableRecordVO.Item::name)
+                    .containsExactly("菜L2");
+            assertThat(named(c.check("C1"), "PLACE_ORDER").amountMinor()).isEqualTo(5000);
+            assertThat(c.records().list("E", "S", new RecordList("C1", null, true, 1, 100)).records())
+                    .filteredOn(r -> "REPLACE_CART_LINE".equals(r.action())).singleElement()
+                    .extracting(TableRecordVO::occurredAt, TableRecordVO::actorKind).containsExactly(at(2), "CUSTOMER");
+        });
+    }
+
+    /** 菜从 1 桌移到 2 桌再到 3 桌：历史跟到 3 桌，看得出原来的单、当时的桌和每次移动；留在 1 桌的菜不跟。 */
+    @Test void movedDishesBringTheirHistoryToTheTableTheyAreOnNow() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.check("C2", "T2", 0);
+            c.check("C3", "T3", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1", "L2");
+            c.cooked("L1", "SERVE", "U3", 2);
+            c.cooked("L2", "SERVE", "U3", 2);
+            c.movedLine("OP1", "B1", "L1", "C2", false, 5);
+            c.movedLine("OP2", "B1", "L1", "C3", true, 6);
+            c.receipt("OP1", "CHECK", "C1", "CHECK_LINE_MOVE", "U2", "拆桌", local(5));
+            c.receipt("OP2", "CHECK", "C2", "CHECK_LINE_MOVE", "U2", "再移", local(6));
+            // 1 桌之后换到了别的桌，不影响当时是 1 桌
+            c.sql().update("UPDATE fnb_table_occupancy SET ended_at=? WHERE occupancy_no='OC1'", utc(9));
+            c.stay("OC1B", "T3", "CHECK", null, "C1", 9, null);
+
+            assertThat(c.check("C3")).extracting(TableRecordVO::action, TableRecordVO::fromCheckNo,
+                    TableRecordVO::fromTable, TableRecordVO::toTable, TableRecordVO::reason).containsExactly(
+                    tuple("CHECK_LINE_MOVE", "C2", "2", "3", "再移"),
+                    tuple("CHECK_LINE_MOVE", "C1", "1", "2", "拆桌"),
+                    tuple("SERVE", "C1", "1", null, null),
+                    tuple("PLACE_ORDER", "C1", "1", null, null));
+            assertThat(named(c.check("C3"), "PLACE_ORDER")).satisfies(r -> {
+                assertThat(r.items()).extracting(TableRecordVO.Item::name).containsExactly("菜L1");
+                assertThat(r.amountMinor()).as("整批的金额不能算到一道菜头上").isNull();
+            });
+            assertThat(c.check("C1")).extracting(TableRecordVO::action, TableRecordVO::fromCheckNo,
+                    r -> r.items().getFirst().name()).containsExactly(
+                    tuple("CHECK_LINE_MOVE", null, "菜L1"), tuple("SERVE", null, "菜L2"),
+                    tuple("PLACE_ORDER", null, "菜L2"));
+            assertThat(c.check("C2")).extracting(TableRecordVO::recordNo).containsExactly("MOVE:OP2", "MOVE:OP1");
+        });
+    }
+
+    /** 整批移桌也跟；换桌、并桌写明前后是哪几张桌。 */
+    @Test void movedBatchesFollowAndTableMovesNameBothEnds() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.check("C2", "T2", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1");
+            c.insert("fnb_check_batch_membership", "membership_no,check_no,batch_no,operation_no,attached_at,created_by",
+                    "M1", "C2", "B1", "OP1", utc(3), "U2");
+            c.receipt("OP1", "CHECK", "C1", "CHECK_BATCH_MOVE", "U2", "并单", local(3));
+            c.insert("fnb_table_operation", "operation_no,store_no,kind,check_no,target_scope,status,reason,created_at",
+                    "TO1", "S", "COMBINE_TABLES", "C2", "{\"tableNos\":[\"T2\",\"T3\"]}", "APPLIED", "人多", local(4));
+            c.receipt("TO1", "CHECK", "C2", "COMBINE_TABLES", "U1", "人多", local(4));
+            assertThat(c.check("C2")).extracting(TableRecordVO::action, TableRecordVO::fromTable,
+                    TableRecordVO::toTable).containsExactly(tuple("COMBINE_TABLES", "2", "2+3"),
+                    tuple("CHECK_BATCH_MOVE", "1", "2"), tuple("PLACE_ORDER", "1", null));
+            assertThat(c.check("C1")).extracting(TableRecordVO::action).containsExactly("CHECK_BATCH_MOVE");
+        });
+    }
+
+    /** 同一时刻的行次序固定，一页一页翻完不重不漏。 */
+    @Test void pagesNeitherRepeatNorSkipRowsOfTheSameInstant() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            for (int i = 0; i < 7; i++)
+                c.receipt("R" + (i * 5 % 7), "CHECK", "C1", "SAVE_SEATS", "U1", null, local(1));
+            var seen = new ArrayList<String>();
+            for (int page = 1; page <= 4; page++) {
+                var got = c.records().list("E", "S", new RecordList("C1", null, null, page, 2));
+                assertThat(got.total()).isEqualTo(7);
+                got.records().forEach(r -> seen.add(r.recordNo()));
+            }
+            assertThat(seen).containsExactly("OP:R6", "OP:R5", "OP:R4", "OP:R3", "OP:R2", "OP:R1", "OP:R0");
+        });
+    }
+
+    /** 两个编号都给、都不给回 10400；别的主体、别的门店查不到。 */
+    @Test void exactlyOneNumberAndOnlyTheCurrentStore() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.order("B1", null, "PREPAY", "T1", 1, "L1");
+            c.order("B2", "C1", "POSTPAY", null, 1, "L2");
+            refused(ErrorCode.BAD_REQUEST, () -> c.records().list("E", "S", new RecordList("C1", "B1", null, 1, 20)));
+            refused(ErrorCode.BAD_REQUEST, () -> c.records().list("E", "S", new RecordList(null, " ", null, 1, 20)));
+            for (var query : List.of(new RecordList("C1", null, null, 1, 20), new RecordList(null, "B1", null, 1, 20))) {
+                refused(ErrorCode.NOT_FOUND, () -> c.records().list("OTHER", "S", query));
+                refused(ErrorCode.NOT_FOUND, () -> c.records().list("E", "S2", query));
+            }
+            refused(ErrorCode.NOT_FOUND, () -> c.batch("B2"));
+        });
+    }
+
+    /** 先付桌：给任一批都返回同一桌客人的全部；换过的桌看得出；同一张桌前后两桌客人不混。 */
+    @Test void prepaidPartyIsReadAsOneTableAcrossATransfer() {
+        run(c -> {
+            c.stay("P0", "T2", "PREPAY", "OLD", null, 0, 5);
+            c.order("OLD", null, "PREPAY", "T2", 0, "L0");
+            c.stay("P1", "T1", "PREPAY", "B1", null, 2, 10);
+            c.stay("P2", "T2", "PREPAY", "B1", null, 2, null);
+            c.order("B1", null, "PREPAY", "T2", 1, "L1");
+            c.order("B2", null, "PREPAY", "T2", 12, "L2");
+            c.insert("fnb_table_operation", "operation_no,store_no,kind,check_no,target_check_no,target_scope,status,"
+                            + "reason,created_at", "TX", "S", "PREPAY_TRANSFER", "P1", "P2",
+                    "{\"fromTableNo\":\"T1\",\"toTableNo\":\"T2\",\"movedAt\":\"" + utc(10)
+                            + "\",\"operatorNo\":\"U2\",\"batchNos\":[\"B1\"],\"resultVersion\":0}", "APPLIED", "太吵",
+                    local(10));
+            var expected = List.of(tuple("PAID", at(13), null), tuple("PLACE_ORDER", at(12), null),
+                    tuple("TRANSFER", at(10), "太吵"), tuple("SEATED", at(2), null), tuple("PAID", at(2), null),
+                    tuple("PLACE_ORDER", at(1), null));
+            for (var no : List.of("B1", "B2"))
+                assertThat(c.batch(no)).as(no).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
+                        TableRecordVO::reason).containsExactlyElementsOf(expected);
+            assertThat(named(c.batch("B1"), "TRANSFER")).extracting(TableRecordVO::fromTable, TableRecordVO::toTable,
+                    TableRecordVO::actorNo).containsExactly("1", "2", "U2");
+            assertThat(c.batch("OLD")).extracting(TableRecordVO::action)
+                    .containsExactly("PAID", "SEATED", "PLACE_ORDER");
+        });
+    }
+
+    private static TableRecordVO named(List<TableRecordVO> rows, String action) {
+        return rows.stream().filter(r -> action.equals(r.action())).findFirst().orElseThrow();
+    }
+
+    private static void refused(ErrorCode code, Runnable call) {
+        assertThatThrownBy(call::run).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(code));
+    }
+}
