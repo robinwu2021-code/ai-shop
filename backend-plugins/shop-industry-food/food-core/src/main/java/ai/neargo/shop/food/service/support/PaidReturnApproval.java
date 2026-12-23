@@ -109,6 +109,10 @@ public final class PaidReturnApproval {
         var intent = sql(() -> batchLock.hold(e, s, source.getBatchNo(), null, batch -> tx.execute(status -> {
             var row = head(e, s, number, true);
             var prior = records.intent(e, s, number, true);
+            // 上次厨房没做成、停在批准中：再点一次同意就接着做，仍算第一次批的那个人
+            if (prior != null && ReturnRefundRecords.stalled(row, prior) && req.version().equals(row.getVersion())) {
+                return prior;
+            }
             if (prior != null && !reopened(prior, operation)) {
                 if (!operation.equals(prior.getOperationKey()) || !hash.equals(prior.getRequestHash())) {
                     throw conflict();

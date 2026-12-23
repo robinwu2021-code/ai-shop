@@ -160,6 +160,34 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .map(line -> line.path("kitchenStatus").asString()).toList();
     }
 
+    /** 整批都上完、付清之后还能退：钱从结帐单退，后厨记报损 */
+    @Test
+    void aDishCanBeReturnedAfterEverythingWasServedAndPaid() throws Exception {
+        var seated = seat();
+        String batch = staffPlace(Map.of("checkNo", seated.check()), Map.of("buyerNo", seated.buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+        var dishes = foodLines(batch);
+        for (String dish : dishes) cook(dish, batch);
+        serve(batch, dishes.toArray(String[]::new));
+        String order = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", seated.check()), staff, host.key())
+                .path("storeOrderNo").asString();
+        collect(order, 2 * dishPrice());
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
+                .isEqualTo("CLOSED");
+
+        for (String dish : dishes) {
+            var refund = stopAndReturn(batch, dish).path("refund");
+            assertThat(refund.path("status").asString()).as(refund.toString()).isEqualTo("SUCCEEDED");
+            assertThat(refund.path("storeOrderNo").asString()).isEqualTo(order);
+            assertThat(refund.path("amountMinor").asLong()).isEqualTo(dishPrice() / 100 * 100);
+        }
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_kitchen_event") + " e JOIN "
+                + ind("fnb_kitchen_task") + " t ON t.task_no=e.task_no JOIN " + ind("fnb_order_line")
+                + " l ON l.food_line_no=t.food_line_no WHERE l.batch_no=? AND e.event_type='RETURN_LOSS'", Long.class,
+                batch)).as("上过的菜记报损").isPositive();
+    }
+
     /** 客人走了没付：放台后要写明按坏帐作废，欠款留在操作记录里 */
     @Test
     void releasedTableWithMoneyOwedIsWrittenOffWithTheAmount() throws Exception {
