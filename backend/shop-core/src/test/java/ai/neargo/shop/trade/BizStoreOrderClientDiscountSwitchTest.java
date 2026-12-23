@@ -17,6 +17,7 @@ import ai.neargo.shop.trade.api.biz.BizStoreOrderController.CreateBody;
 import ai.neargo.shop.trade.api.biz.BizStoreOrderController.LineBody;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
+import ai.neargo.shop.trade.support.CounterOperator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,6 +32,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * 关掉后只拒带优惠的单，不带优惠的照收。
  */
 class BizStoreOrderClientDiscountSwitchTest {
+    private static final CounterOperator OPERATOR = new CounterOperator((entity, principal, staff) -> principal);
     private final StoreOrderService orders = mock(StoreOrderService.class);
 
     @BeforeEach
@@ -53,7 +55,7 @@ class BizStoreOrderClientDiscountSwitchTest {
 
     @Test
     void clientDiscountIsAcceptedByDefault() {
-        new BizStoreOrderController(orders, "ALLOW").create("K-1", body(List.of(new AdjustmentBody("DISCOUNT", "折", -100, null))));
+        new BizStoreOrderController(orders, OPERATOR, "ALLOW").create("K-1", body(List.of(new AdjustmentBody("DISCOUNT", "折", -100, null))));
 
         var sent = ArgumentCaptor.forClass(CreateCmd.class);
         verify(orders).create(any(), sent.capture());
@@ -64,7 +66,7 @@ class BizStoreOrderClientDiscountSwitchTest {
 
     @Test
     void clientDiscountRefusedOnlyWhenSwitchedOff() {
-        var closed = new BizStoreOrderController(orders, "DENY");
+        var closed = new BizStoreOrderController(orders, OPERATOR, "DENY");
 
         assertThatThrownBy(() -> closed.create("K-1", body(List.of(new AdjustmentBody("DISCOUNT", "折", -100, null)))))
                 .isInstanceOfSatisfying(BizDetailedException.class, e -> {

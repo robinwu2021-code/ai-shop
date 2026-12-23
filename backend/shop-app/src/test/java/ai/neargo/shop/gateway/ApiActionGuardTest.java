@@ -56,7 +56,7 @@ class ApiActionGuardTest {
         request.addHeader("X-Store-No", "S1");
         request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/biz/payment/offline-records");
         request.setAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE, new HandlerMethod(
-                new BizOfflineRecordController(null), "record", String.class, RecordBody.class));
+                new BizOfflineRecordController(null, null), "record", String.class, RecordBody.class));
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 

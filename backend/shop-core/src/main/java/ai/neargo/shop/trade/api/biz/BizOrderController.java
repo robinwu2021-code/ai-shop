@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.api.biz;
 
 import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.trade.support.CounterOperator;
 import org.springframework.security.access.prepost.PreAuthorize;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -40,12 +41,14 @@ public class BizOrderController {
     private final MerchantOrderService merchantOrderService;
     private final LogisticsPort logisticsPort;
     private final FulfillmentChangeService fulfillmentChanges;
+    private final CounterOperator operator;
 
     public BizOrderController(MerchantOrderService merchantOrderService, LogisticsPort logisticsPort,
-                              FulfillmentChangeService fulfillmentChanges) {
+                              FulfillmentChangeService fulfillmentChanges, CounterOperator operator) {
         this.merchantOrderService = merchantOrderService;
         this.logisticsPort = logisticsPort;
         this.fulfillmentChanges = fulfillmentChanges;
+        this.operator = operator;
     }
 
     /**
@@ -351,7 +354,7 @@ public class BizOrderController {
     public OrderVO confirmOfflinePayWithMethod(@Valid @RequestBody ConfirmOfflinePayReq req) {
         var ctx = BizContext.current();
         return merchantOrderService.confirmOfflinePay(ctx.requireMerchantNo(), ctx.currentStoreNo(),
-                req.subOrderNo(), SecurityUtils.currentUserNo(), req.method());
+                req.subOrderNo(), operator.currentNo(), req.method());
     }
 
     /** 改店内备注；顾客看不到，也不动顾客自己的留言。空 = 清掉 */
@@ -369,7 +372,7 @@ public class BizOrderController {
     public OrderVO cancel(@Valid @RequestBody CancelReq req) {
         var ctx = BizContext.current();
         return merchantOrderService.cancel(ctx.requireMerchantNo(), ctx.currentStoreNo(), req.subOrderNo(),
-                req.reason(), SecurityUtils.currentUserNo());
+                req.reason(), operator.currentNo());
     }
 
     /** @param method 收款方式，取值见 {@link OfflineReceiptCodes#METHODS} */
