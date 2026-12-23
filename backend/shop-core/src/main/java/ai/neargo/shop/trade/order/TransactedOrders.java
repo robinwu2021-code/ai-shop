@@ -12,8 +12,9 @@ import java.util.stream.Stream;
 public final class TransactedOrders {
 
     /** 注解 SQL 用的同一条件，订单表别名为 {@code o}；写在 {@code <script>} 里，所以不等号要转义 */
-    public static final String SQL_SCRIPT = "o.status IN ('WAIT_FULFILL','FULFILLING','COMPLETED','REFUNDED')"
-            + " AND o.order_kind &lt;&gt; 'DINE_BATCH'";
+    public static final String SQL_SCRIPT = "o.status IN ('" + OrdSubOrder.WAIT_FULFILL + "','"
+            + OrdSubOrder.FULFILLING + "','" + OrdSubOrder.COMPLETED + "','" + OrdSubOrder.REFUNDED + "')"
+            + " AND o.order_kind &lt;&gt; '" + OrdSubOrder.DINE_BATCH + "'";
 
     private TransactedOrders() {
     }

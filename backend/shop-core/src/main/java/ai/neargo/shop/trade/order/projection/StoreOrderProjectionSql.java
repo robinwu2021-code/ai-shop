@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.order.projection;
 
+import ai.neargo.shop.trade.entity.OrdOrder;
+
 /**
  * 门店订单的投影列与从合并支付单抄来的列（订单改造 D2，TDD-订单改造D2-门店订单加列与双写 §4）。
  *
@@ -47,8 +49,9 @@ public final class StoreOrderProjectionSql {
             + " WHEN EXISTS (SELECT 1 FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) THEN (SELECT g.points_integrated FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) ELSE s.points_integrated END,"
             + " pay_stage = CASE"
             + " WHEN s.status IN ('WAIT_PAY','TO_PAY') THEN CASE"
-            + " WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('WAIT_OFFLINE_PAY','TO_OFF_PAY') THEN 'OFFLINE'"
-            + " WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('POINTS_PENDING','TO_POINTS') THEN 'POINTS_PENDING'"
+            + " WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('" + OrdOrder.WAIT_OFFLINE_PAY + "','TO_OFF_PAY') THEN 'OFFLINE'"
+            + " WHEN (SELECT g.status FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IN ('" + OrdOrder.POINTS_PENDING
+            + "','TO_POINTS') THEN '" + OrdOrder.POINTS_PENDING + "'"
             + " ELSE 'NONE' END ELSE 'NONE' END,"
             + " pay_state = CASE"
             + " WHEN s.order_channel = 'PLATFORM' AND s.status NOT IN ('CANCELLED','REFUNDED') THEN 'PLATFORM_PAID'"
