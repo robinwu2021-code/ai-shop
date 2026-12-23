@@ -1,5 +1,15 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
+import ai.neargo.shop.food.service.support.CheckSettlementState;
+import ai.neargo.shop.food.service.support.LinePortions;
+import ai.neargo.shop.food.service.support.GiftCosts;
+import ai.neargo.shop.food.service.impl.CheckGiftServiceImpl;
+import ai.neargo.shop.food.service.ProductionConsumptionService;
+import ai.neargo.shop.food.service.CheckBusinessGuardService;
+import ai.neargo.shop.food.service.CheckGiftService;
 import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.PickupReceipts;
@@ -583,6 +593,30 @@ public class FoodAutoConfiguration {
         return service;
     }
 
+    /** 一道菜分成的份：赠菜、按份拆 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    LinePortions linePortions(OrderLinePortionMapper portions, LineGiftMapper gifts, ReturnMapper returns,
+            ObjectMapper json) {
+        return new LinePortions(portions, gifts, returns, json);
+    }
+
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    @ConditionalOnMissingBean(CheckGiftService.class)
+    CheckGiftService checkGiftService(DiningPostpayCheckout checkout, LinePortions portions, LineGiftMapper gifts,
+            OperationReceiptMapper receipts, FoodBusinessOperationsMapper mapper, CheckBusinessGuardService guard,
+            CheckMapper checks, @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
+            ObjectProvider<ManagerGrantPort> grants, ObjectProvider<GoodsCatalogQueryPort> goods,
+            OrderLineMapper lines, KitchenTaskMapper tasks, KitchenEventMapper events,
+            ObjectProvider<ProductionConsumptionService> consumption, ObjectMapper json,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new CheckGiftServiceImpl(checkout, portions, gifts, receipts, mapper, guard,
+                new CheckSettlementState(checks).withEvents(publisher.getIfAvailable(), manager),
+                grants::getIfUnique, goods::getIfAvailable,
+                new GiftCosts(lines, tasks, events, consumption::getIfAvailable), json, Clock.systemUTC(), manager);
+    }
+
     /** 订单改造 V2：后付一桌结帐建一张门店订单 */
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
@@ -595,7 +629,7 @@ public class FoodAutoConfiguration {
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
             OrderComponentMapper components, ReturnMapper returns, ReturnItemMapper returnItems,
             PickupReceipts pickups, OperationReceiptMapper receipts, ObjectProvider<ManagerGrantPort> grants,
-            ObjectProvider<CashSteps> cashSteps) {
+            ObjectProvider<CashSteps> cashSteps, LinePortions portions) {
         var steps = cashSteps.getIfAvailable();
         return new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
                 roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager)
@@ -603,6 +637,7 @@ public class FoodAutoConfiguration {
                 .withReturns(components, returns, returnItems)
                 .withCashStep(steps == null ? currency -> 1 : steps::of)
                 .withPickups(pickups)
+                .withPortions(portions)
                 .withManualDiscounts(new ManualDiscounts(grants::getIfUnique, receipts, json, Clock.systemUTC()));
     }
 

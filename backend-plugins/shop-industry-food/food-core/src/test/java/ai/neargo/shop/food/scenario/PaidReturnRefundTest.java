@@ -7,6 +7,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.service.support.LinePortions;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import ai.neargo.shop.food.entity.FnbOrderLinePortion;
+import ai.neargo.shop.food.entity.FnbLineGift;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApprovalVO;
@@ -124,13 +129,13 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             FnbOrderComponent.class, FnbKitchenTicket.class, FnbKitchenTask.class, FnbKitchenEvent.class,
             FnbCourse.class, FnbCoreOrderBinding.class, FnbCoreLineAllocation.class, FnbReturn.class,
             FnbReturnItem.class, FnbReturnAmendment.class, FnbSettlement.class, FnbSettlementItem.class,
-            FnbReturnAction.class);
+            FnbReturnAction.class, FnbOrderLinePortion.class, FnbLineGift.class);
     private static final List<Class<?>> MAPPERS = List.of(CheckMapper.class, OrderBatchMapper.class,
             OrderLineMapper.class, OrderComponentMapper.class, KitchenTicketMapper.class, KitchenTaskMapper.class,
             KitchenEventMapper.class, CourseMapper.class, CoreOrderBindingMapper.class,
             CoreLineAllocationMapper.class, ReturnMapper.class, ReturnItemMapper.class,
             FoodReturnAmendmentMapper.class, SettlementMapper.class, SettlementItemMapper.class,
-            ReturnActionMapper.class, OrderExceptionMapper.class);
+            ReturnActionMapper.class, OrderExceptionMapper.class, OrderLinePortionMapper.class, LineGiftMapper.class);
 
     /** 交易那边：每行的单价与件数，退过的记账 */
     private static final class Ledger implements IndustryOrderRefundPort {
@@ -432,7 +437,9 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                     sql.getMapper(KitchenEventMapper.class), sql.getMapper(CourseMapper.class),
                     sql.getMapper(CheckMapper.class), items, new Receipts(), json, manager, (event, options) -> null);
             var paid = new PaidBatchRefunds(lines, bindings, allocations, sql.getMapper(SettlementMapper.class),
-                    sql.getMapper(SettlementItemMapper.class), returns, () -> ledger, json);
+                    sql.getMapper(SettlementItemMapper.class), returns, () -> ledger, json)
+                    .withPortions(new LinePortions(sql.getMapper(OrderLinePortionMapper.class),
+                            sql.getMapper(LineGiftMapper.class), returns, json));
             var service = new BusinessReturnServiceImpl(batches, bindings, lines, allocations, components, returns,
                     items, actions, () -> mock(IndustryOrderPort.class), json, Clock.systemUTC(), manager);
             service.paidRefunds(paid, new ReturnRefundRecords(intents, json));
@@ -1574,6 +1581,48 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         c.ledger().releases.getLast().forEach(r ->
                 result.put(r.sourceComponentRef(), r.cancelled().stripTrailingZeros().toPlainString()));
         return result;
+    }
+
+    /** 已结帐的 2 份里，P1 是赠的、P2 收了 1000 */
+    private void halfGifted(Consumer<Context> test) {
+        settled(false, c -> {
+            for (String portion : List.of("P1", "P2"))
+                c.db().update("INSERT INTO fnb_order_line_portion(entity_no,store_no,portion_no,batch_no,food_line_no,"
+                        + "check_no,qty,line_amount,currency,status) VALUES('E','S',?,'B','L','C1',1,1000,'CNY','ACTIVE')",
+                        portion);
+            c.db().update("INSERT INTO fnb_line_gift(entity_no,store_no,gift_no,portion_no,active_portion_no,batch_no,"
+                    + "food_line_no,check_no,status) VALUES('E','S','G1','P1','P1','B','L','C1','ACTIVE')");
+            c.db().update("UPDATE fnb_settlement SET request_snapshot=?", c.json().writeValueAsString(Map.of(
+                    "lines", List.of(snapshotLine("B0", "SKU"), snapshotLine("B", "SKU"), snapshotLine("B", null)),
+                    "foodLineNos", List.of("L0", "L", ""), "portionNos", List.of("", "P2", ""))));
+            item(c, 21, "B", null, "SKU", 1, 1000);
+            test.accept(c);
+        });
+    }
+
+    /** 没指定就先退收过钱的那份；再退的是赠的，菜停做、不退钱，也不惊动零售 */
+    @Test
+    void aGiftedPortionIsReturnedWithoutARefund() {
+        halfGifted(c -> {
+            assertThat(c.approve(c.request("k1", "1"), "a1").refund().amountMinor()).isEqualTo(1000);
+            assertThat(c.ledger().executed).hasSize(1);
+
+            var given = c.approve(c.request("k2", "1"), "a2");
+            assertThat(given.status()).isEqualTo("CONFIRMED");
+            assertThat(given.refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(given.refund().amountMinor()).isZero();
+            assertThat(c.ledger().executed).as("没有第二笔退款").hasSize(1);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("2");
+            assertThat(code(() -> c.request("k3", "1"))).isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+        });
+        // 指明退赠的那份，就不会退到收过钱的
+        halfGifted(c -> {
+            var asked = c.returns().create("E", "S", "CLERK", "B", new CreateReq(0L,
+                    List.of(new Line("L", BigDecimal.ONE, null, "P1")), "太咸"), "k1");
+            assertThat(c.approve(asked, "a1").refund().amountMinor()).isZero();
+            assertThat(c.ledger().executed).isEmpty();
+            assertThat(c.approve(c.request("k2", "1"), "a2").refund().amountMinor()).isEqualTo(1000);
+        });
     }
 
     private static Map<String, Object> snapshotLine(String batchNo, String skuNo) {

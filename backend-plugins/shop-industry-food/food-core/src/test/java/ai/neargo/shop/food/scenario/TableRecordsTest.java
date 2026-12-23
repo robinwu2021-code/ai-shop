@@ -472,4 +472,34 @@ class TableRecordsTest extends FoodWriteGuardFixture {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(code));
     }
+
+    /** 赠菜、撤销带菜名、份数、免掉的金额与原因；菜移走后，两桌都查得到 */
+    @Test void giftsNameTheDishesAndFollowThemToAnotherTable() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.check("C2", "T2", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1", "L2");
+            c.receipt("G1", "CHECK", "C1", "CHECK_LINE_GIFT", "U1", "等太久", local(2));
+            c.receipt("G2", "CHECK", "C1", "CHECK_LINE_GIFT_REVOKE", "BOSS", "点错了", local(3));
+            c.sql().update("UPDATE fnb_operation_receipt SET result_json='{\"giftMinor\":800,\"currency\":\"TWD\","
+                    + "\"items\":[{\"foodLineNo\":\"L1\",\"qty\":1}]}'");
+            var gift = named(c.check("C1"), "CHECK_LINE_GIFT");
+            assertThat(gift.amountMinor()).isEqualTo(800);
+            assertThat(gift.reason()).isEqualTo("等太久");
+            assertThat(gift.actorNo()).isEqualTo("U1");
+            assertThat(gift.items()).singleElement().satisfies(item -> {
+                assertThat(item.name()).isEqualTo("菜L1");
+                assertThat(item.quantity()).isEqualByComparingTo("1");
+            });
+            assertThat(named(c.check("C1"), "CHECK_LINE_GIFT_REVOKE").actorNo()).isEqualTo("BOSS");
+
+            c.movedLine("OP1", "B1", "L1", "C2", true, 5);
+            c.receipt("OP1", "CHECK", "C1", "CHECK_LINE_MOVE", "U2", "换座", local(5));
+            var here = named(c.check("C2"), "CHECK_LINE_GIFT");
+            assertThat(here.fromCheckNo()).isEqualTo("C1");
+            assertThat(here.fromTable()).isEqualTo("1");
+            assertThat(here.items()).hasSize(1);
+            assertThat(c.check("C1")).extracting(TableRecordVO::action).contains("CHECK_LINE_GIFT");
+        });
+    }
 }

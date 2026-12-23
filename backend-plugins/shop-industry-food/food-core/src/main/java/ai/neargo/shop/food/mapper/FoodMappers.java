@@ -24,6 +24,8 @@ import ai.neargo.shop.food.entity.FnbChargeIntent;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderException;
 import ai.neargo.shop.food.entity.FnbOrderLine;
+import ai.neargo.shop.food.entity.FnbOrderLinePortion;
+import ai.neargo.shop.food.entity.FnbLineGift;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbStation;
@@ -493,6 +495,10 @@ public final class FoodMappers {
 
     /** 要店员处理的点单异常。 */
     public interface OrderExceptionMapper extends IndustryTableMapper<FnbOrderException> { }
+    /** 菜品行分出的份（V46）；规则与金额都在 {@code LinePortions}。 */
+    public interface OrderLinePortionMapper extends IndustryTableMapper<FnbOrderLinePortion> { }
+    /** 赠菜记录（V46）。 */
+    public interface LineGiftMapper extends IndustryTableMapper<FnbLineGift> { }
 
     /** 退菜操作记录：和退菜单写在同一个交易事务。 */
     public interface ReturnActionMapper extends TradeTableMapper<FnbReturnAction> { }

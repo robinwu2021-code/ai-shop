@@ -56,6 +56,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -225,7 +226,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         bill.fields().put("paidAmount", due);
         var payment = new TreeMap<String, Object>();
         payment.put("paymentNo", Objects.requireNonNullElse(settlement.getCoreCashierRef(), settlementNo));
-        payment.put("methodLabel", "门店订单");
+        // 没有门店订单的是整桌全赠
+        payment.put("methodLabel", settlement.getCoreCashierRef() == null ? "赠送" : "门店订单");
         payment.put("receivedAmount", due);
         bill.rest().put("payments", List.of(payment));
         // 结帐单没有记付清时刻的 UTC 栏位（更新时间按审计填充的本地时间），按收到付清事件的时刻记
@@ -434,17 +436,22 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         String currency = settlement.getCurrency();
         var sold = new ArrayList<IndustryStoreOrderPort.Line>();
         for (var node : frozen.path("lines")) sold.add(json.treeToValue(node, IndustryStoreOrderPort.Line.class));
+        var given = new ArrayList<DiningPostpayCheckout.Gift>();
+        for (var node : frozen.path("gifts")) given.add(json.treeToValue(node, DiningPostpayCheckout.Gift.class));
+        var dishes = new HashMap<String, FnbOrderLine>();
         var sources = new HashMap<String, FnbOrderLine>();
         // 同一批里同一商品选得不一样时，合并后分不清是哪一份，选项就不印
         var variants = new HashMap<String, Set<String>>();
         for (var line : orderLines(settlement.getEntityNo(),
-                sold.stream().map(IndustryStoreOrderPort.Line::sourceBatchNo).distinct().toList())) {
+                Stream.concat(sold.stream().map(IndustryStoreOrderPort.Line::sourceBatchNo),
+                        given.stream().map(DiningPostpayCheckout.Gift::batchNo)).distinct().toList())) {
+            dishes.put(line.getFoodLineNo(), line);
             String key = line.getBatchNo() + "|" + line.getSkuNo();
             sources.putIfAbsent(key, line);
             variants.computeIfAbsent(key, ignored -> new HashSet<>()).add(display(line).optionText());
         }
         var titles = titles(settlement.getEntityNo(), settlement.getStoreNo(),
-                sources.values().stream().map(FnbOrderLine::getGoodsNo).toList());
+                dishes.values().stream().map(FnbOrderLine::getGoodsNo).toList());
         var printed = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < sold.size(); i++) {
             var line = sold.get(i);
@@ -457,6 +464,17 @@ public class FoodPrintServiceImpl implements FoodPrintService {
             if (variants.getOrDefault(key(line), Set.of()).size() == 1)
                 putText(item, "variant", variants.get(key(line)).iterator().next());
             item.put("lineAmount", money(line.amountMinor(), currency));
+            printed.add(item);
+        }
+        for (var gift : given) {
+            var source = dishes.get(gift.foodLineNo());
+            var item = new TreeMap<String, Object>();
+            item.put("lineRef", gift.batchNo() + ":" + (printed.size() + 1));
+            item.put("title", title(source, titles) + "（赠送）");
+            item.put("quantity", String.valueOf(gift.quantity()));
+            item.put("unit", unit(source));
+            if (source != null) putText(item, "variant", display(source).optionText());
+            item.put("lineAmount", money(0L, currency));
             printed.add(item);
         }
         var fields = new TreeMap<String, Object>();

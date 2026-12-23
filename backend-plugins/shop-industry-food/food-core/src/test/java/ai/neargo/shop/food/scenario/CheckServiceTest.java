@@ -2,9 +2,11 @@ package ai.neargo.shop.food.scenario;
 
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.test.util.AopTestUtils;
+import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.impl.TableServiceImpl;
 import ai.neargo.shop.food.dto.CheckLinesVO;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -51,6 +53,7 @@ import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -964,6 +967,27 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(lines.get(1).tasks()).isEmpty();
             assertThat(lines.get(1).kitchenStatus()).isEqualTo("NOT_SENT");
         });
+    }
+    /** 分过份的菜：这桌只列这桌的份与份数，带赠菜编号；没分过为空 */
+    @Test void linesListThePortionsOnThisTable() {
+        runWithGoods(c -> {
+            var f=fixture(c);lineTables(f);var t=table(c,"T1");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            batch(f,"B1",check.checkNo(),"ACCEPTED",3);line(f,"L1","B1","G1","3");line(f,"L2","B1","G1","1");
+            var portions=org.mockito.Mockito.mock(LinePortions.class);
+            org.mockito.Mockito.when(portions.load(any(),any())).thenReturn(new LinePortions.Loaded(List.of(
+                    portion("P1",check.checkNo(),"G9"),portion("P2",check.checkNo(),null),portion("P3","OTHER",null))));
+            ((CheckServiceImpl)org.springframework.test.util.AopTestUtils.getTargetObject(s)).setPortions(portions);
+            var lines=s.listLines("E","A",check.checkNo()).lines();
+            assertThat(lines.getFirst().qty()).as("第三份在别桌").isEqualByComparingTo("2");
+            assertThat(lines.getFirst().portions()).extracting(CheckLinesVO.PortionVO::portionNo,CheckLinesVO.PortionVO::giftNo)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("P1","G9"),org.assertj.core.groups.Tuple.tuple("P2",null));
+            assertThat(lines.get(1).qty()).isEqualByComparingTo("1");
+            assertThat(lines.get(1).portions()).isEmpty();
+        });
+    }
+    private static LinePortions.Portion portion(String no,String check,String gift) {
+        return new LinePortions.Portion(1,no,"B1","L1",check,BigDecimal.ONE,1000,"CNY",BigDecimal.ZERO,BigDecimal.ZERO,gift);
     }
     /** AC-2：按当前归属——转走的行不在原帐单，整批转入的批次算在新帐单。 */
     @Test void linesFollowCurrentMembership() {

@@ -621,7 +621,7 @@ public class OrderOperationsAcceptanceTest {
             var item = new ai.neargo.shop.food.dto.BusinessReturnContracts.SourceItem("L1","LINE","ALLOC",7L,new BigDecimal("0.25"),BigDecimal.ONE,0L,List.of(component));
             original.setRequestSnapshot(json.writeValueAsString(new ai.neargo.shop.food.dto.BusinessReturnContracts.Frozen(
                     "BUSINESS_RETURN_V1",1,"E","S","B1",0L,"CART1",0L,"BIND",0L,"BUYER","A",
-                    "return one portion",HASH,ownerRead,List.of(item),null)));
+                    "return one portion",HASH,ownerRead,List.of(item),null,null)));
         }
         IndustryOrderAmendmentPort.Receipt receipt() {
             return new IndustryOrderAmendmentPort.Receipt("AMEND1",ref,"CONFIRMED",false,"CNY",-100L,900L,1,List.of(),null);

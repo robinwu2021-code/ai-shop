@@ -105,7 +105,7 @@
 | `portion_no` | 编号，唯一 |
 | `store_no`、`batch_no`、`food_line_no` | 哪道菜 |
 | `check_no` | 现在归哪张预点单 |
-| `qty`、`amount`、`currency` | 份数、分份时冻结的应收 |
+| `qty`、`line_amount`、`currency` | 份数、分份时冻结的应收 |
 | `status` | `ACTIVE` 在用 / `REPLACED` 又拆过、已换成新的份 |
 | `from_portion_no` | 从哪份拆出来的 |
 | `operation_no` | 哪次操作建的 |
@@ -117,7 +117,8 @@
 | `gift_no` | 编号，唯一 |
 | `store_no`、`check_no`、`batch_no`、`food_line_no`、`portion_no` | 赠的是哪一份；`check_no` 是赠的时候那桌 |
 | `business_date` | 营业日，日结与查询用 |
-| `qty`、`amount`、`currency` | 免了几份、多少钱 |
+| `qty`、`gift_amount`、`currency` | 免了几份、多少钱 |
+| `operation_no` | 哪次操作，对应操作记录 |
 | `reason`、`operator_no`、`approver_no`、`grant_no` | 原因、谁赠的、哪位店长授权、授权单 |
 | `status`、`active_portion_no` | `ACTIVE` / `REVOKED`；在用时等于 `portion_no`，唯一键保证一份只赠一次 |
 | `revoked_by`、`revoked_at`、`revoke_reason`、`revoke_approver_no` | 撤销 |
@@ -137,7 +138,7 @@
 
 | 路径 | 权限 | 请求 | 回 |
 |---|---|---|---|
-| `/biz/x/food/check/gift` | `biz:verify`；没有 `biz:order:reprice` 的要带 `grantNo` | `checkNo`、`version`、`items[{foodLineNo, portionNo?, qty?}]`（1–100）、`reason`、`grantNo?` | `GiftResultVO` |
+| `/biz/x/food/check/gift/create` | `biz:verify`；没有 `biz:order:reprice` 的要带 `grantNo` | `checkNo`、`version`、`items[{foodLineNo, portionNo?, qty?}]`（1–100）、`reason`、`grantNo?` | `GiftResultVO` |
 | `/biz/x/food/check/gift/revoke` | 同上 | `checkNo`、`version`、`giftNos[]`（1–100）、`reason`、`grantNo?` | `GiftResultVO` |
 | `/biz/x/food/gift/list` | `biz:order:view` | `checkNo?` 或 `from`、`to`（营业日，含头不含尾，最多 31 天）、`page`、`size` | 分页 `GiftVO` |
 | `/biz/x/food/check/merge` | `biz:verify` | `source{checkNo,version}`、`target{checkNo,version}`、`reason` | `CheckMergeVO` |
@@ -164,7 +165,7 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | `checks/checkout` | 整桌全赠时直接回 `status=SETTLED`、`dueMinor=0`、没有 `storeOrderNo`，前端不进收款页 |
 | 整桌帐单（顾客看） | 每行 `giftQty`，没有不带 |
 | 退菜申请的行 | 可带 `portionNo`；一道菜分成几份、又没带时按规则 14 自动选 |
-| 日结报告 | `gifts: {count, amountMinor}`，按币种，没有不带 |
+| 日结报告 | `gifts: {count, amountMinor}`，按币种；`count` 是几笔，没有不带 |
 | 整桌操作记录 | 新动作见 3.7 |
 
 ### 3.5 错误码（独立部署带回同名）
@@ -229,3 +230,21 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 
 | AC | 测试方法 | 结果 |
 |---|---|---|
+| G1 | `DiningPostpayCheckoutTest#aGiftedPortionIsServedButNotCharged`、`#aDiscountIgnoresGiftedDishes` | 过 |
+| G2 | `DiningPostpayCheckoutTest#aRevokedGiftIsChargedAgain`（查询）；成本换算没有单独的用例 | 过 |
+| G3 | `DiningPostpayCheckoutTest#aClerkNeedsTheManagersGrantForAGift`、`CheckGiftApiTest` | 过 |
+| G4 | `DiningPostpayCheckoutTest#aRevokedGiftIsChargedAgain` | 过 |
+| G5 | `PaidReturnRefundTest#aGiftedPortionIsReturnedWithoutARefund` | 过 |
+| G6 | `DiningPostpayCheckoutTest#aFullyGiftedTableClosesWithoutAStoreOrder` | 过 |
+| G7 | `BusinessCloseEvidenceTest#giftedDishesAreReportedApartFromMoney` | 过 |
+| G8 | `CheckServiceTest#linesListThePortionsOnThisTable`、`FoodPrintServiceTest#giftedDishesArePrintedAtZero` | 过 |
+| C1（赠菜） | `DiningPostpayCheckoutTest#aRepeatedOrOversizedGiftChangesNothing` | 过 |
+| C2（赠菜） | `TableRecordsTest#giftsNameTheDishesAndFollowThemToAnotherTable` | 过 |
+| 移桌 | `DiningPostpayCheckoutTest#aGiftFollowsItsDishToAnotherTable` | 过 |
+
+库表：V46 与脚本 13 在本机 MySQL 9.7.4 上建出来的结构逐字一致；零份、重复赠送、撤销缺人缺时间都被约束拒绝；空表能回退，有数据时回退会跳过。没有在共享库执行。
+
+## §6 实现后的偏差
+
+- 分过份的帐单先不能建分帐方案（按人分摊），回 `FOOD_LINE_SPLIT`。分帐按整道菜的零售分摊额算，认不出赠掉、拆走的份。
+- 赠菜路径从 `check/gift` 改成 `check/gift/create`：网址规范要求最后一段是动作词。

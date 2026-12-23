@@ -88,6 +88,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -181,6 +182,14 @@ public class CheckServiceImpl implements CheckService {
 
     /** 菜品行的菜名取商品标题（G-1）；没装配时菜名为空。 */
     private ai.neargo.shop.spi.product.GoodsCatalogQueryPort goods;
+
+    private ai.neargo.shop.food.service.support.LinePortions portions;
+
+    /** 装上后，菜品行带上这桌有哪几份、赠了哪份 */
+    @Autowired(required = false)
+    public void setPortions(ai.neargo.shop.food.service.support.LinePortions portions) {
+        this.portions = portions;
+    }
 
     @Autowired(required = false)
     public void setGoods(ai.neargo.shop.spi.product.GoodsCatalogQueryPort goods) {
@@ -673,6 +682,8 @@ public class CheckServiceImpl implements CheckService {
         var goodsNos = rows.stream().map(CheckMapper.LineRow::goodsNo).filter(java.util.Objects::nonNull).distinct().toList();
         if (goods != null && !goodsNos.isEmpty())
             for (var item : goods.getGoodsBatch(entity, store, goodsNos)) names.put(item.goodsNo(), item.title());
+        var split = portions == null ? List.<ai.neargo.shop.food.service.support.LinePortions.Portion>of()
+                : portions.load(entity, rows.stream().map(CheckMapper.LineRow::batchNo).distinct().toList()).all();
         return new ai.neargo.shop.food.dto.CheckLinesVO(
                 number,
                 check.getVersion(),
@@ -680,6 +691,9 @@ public class CheckServiceImpl implements CheckService {
                         .map(
                                 row -> {
                                         var display = OrderLineDisplay.read(json, row.displaySnapshot());
+                                        var all = split.stream()
+                                                .filter(p -> p.foodLineNo().equals(row.foodLineNo())).toList();
+                                        var own = all.stream().filter(p -> p.checkNo().equals(number)).toList();
                                         return new ai.neargo.shop.food.dto.CheckLinesVO.CheckLineVO(
                                                 row.foodLineNo(),
                                                 row.batchNo(),
@@ -687,7 +701,9 @@ public class CheckServiceImpl implements CheckService {
                                                 row.goodsNo(),
                                                 row.skuNo(),
                                                 names.get(row.goodsNo()),
-                                                row.qty(),
+                                                own.size() == all.size() ? row.qty() : own.stream()
+                                                        .map(ai.neargo.shop.food.service.support.LinePortions.Portion::qty)
+                                                        .reduce(BigDecimal.ZERO, BigDecimal::add),
                                                 row.unit(),
                                                 row.seatNo(),
                                                 row.courseNo(),
@@ -701,7 +717,9 @@ public class CheckServiceImpl implements CheckService {
                                                 lineTasks(tasks, row.foodLineNo()),
                                                 display.options(),
                                                 display.note(),
-                                                display.orderNote());
+                                                display.orderNote(),
+                                                own.stream().map(p -> new ai.neargo.shop.food.dto.CheckLinesVO.PortionVO(
+                                                        p.portionNo(), p.qty(), p.returned(), p.giftNo())).toList());
                                 })
                         .toList());
     }

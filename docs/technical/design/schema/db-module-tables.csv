@@ -231,6 +231,8 @@ module,usage,database_cn,database,table,name_cn
 餐饮堂食,主用,行业库,n_industry,fnb_banquet_attendance_confirmation,宴会到场确认
 餐饮堂食,主用,行业库,n_industry,fnb_operation_receipt,餐饮操作的防重记录
 餐饮堂食,主用,行业库,n_industry,fnb_order_exception,要店员处理的点单异常
+餐饮堂食,主用,行业库,n_industry,fnb_order_line_portion,一道菜分出的几份：各自归一桌、各自能赠送
+餐饮堂食,主用,行业库,n_industry,fnb_line_gift,赠菜：赠了哪一份、谁赠谁授权、原因、撤销
 餐饮堂食,主用,行业库,n_industry,fnb_notice_rule,门店通知规则
 餐饮堂食,主用,行业库,n_industry,fnb_notice_delivery,门店待播通知
 餐饮堂食,主用,行业库,n_industry,fnb_print_fact,打印事实
