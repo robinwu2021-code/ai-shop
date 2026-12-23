@@ -509,7 +509,7 @@ class StoreOrderOneQuoteTest {
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote_line WHERE goods_minor<>activity_discount_minor"
                 + "+coupon_discount_minor+manual_discount_minor+receivable_minor")).isZero();
         var order = db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
-        assertThat(new StoreSaleDiscounts(db.quotes, JsonMapper.builder().build()).of(order))
+        assertThat(new StoreSaleDiscounts(db.quotes, db.facts, JsonMapper.builder().build()).of(order))
                 .extracting(d -> d.kind() + " " + d.name() + " " + d.amountMinor())
                 .containsExactly("MEMBER_PRICE 金卡 1080", "COUPON 七元券 700", "MANUAL 熟客 100");
     }
@@ -588,7 +588,7 @@ class StoreOrderOneQuoteTest {
         var order = db.orders.selectOne(new QueryWrapper<OrdSubOrder>().eq("store_order_no", placed.orderNo()));
         var lines = db.items.selectList(new QueryWrapper<OrdItem>().eq("store_order_no", placed.orderNo()).orderByAsc("id"));
         PosSaleQuote.record(db.facts, order, "M1", 1, lines, List.of(new Occupied(Kind.ORDER_ACTIVITY, "ORDER-13",
-                "USE-ORDER-13", "V-1", List.of(7500L, 1700L), List.of(1087L, 246L))), null, 1);
+                "USE-ORDER-13", "V-1", List.of(7500L, 1700L), List.of(1087L, 246L))), List.of(), null, 1);
         assertThat(count("SELECT COUNT(*) FROM ord_price_quote WHERE retained_ref=?", placed.orderNo())).isEqualTo(2);
         return placed;
     }
@@ -800,7 +800,7 @@ class StoreOrderOneQuoteTest {
                 mock(ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper.class),
                 mock(ai.neargo.shop.spi.user.UserQueryPort.class), null, null);
         detail.setStoreSaleDetail(mock(StoreSaleDetail.class));
-        detail.setStoreSaleDiscounts(new StoreSaleDiscounts(db.quotes, JsonMapper.builder().build()));
+        detail.setStoreSaleDiscounts(new StoreSaleDiscounts(db.quotes, db.facts, JsonMapper.builder().build()));
         detail.setLineDelivery(mock(OrderLineDelivery.class));
         detail.setPaymentExceptions(mock(ai.neargo.shop.trade.service.PaymentExceptionNotices.class));
         return detail.full("E1", "S1", placed.orderNo());
@@ -853,5 +853,124 @@ class StoreOrderOneQuoteTest {
         assertThat(view.discountMinor()).isEqualTo(stored(placed).getDiscountAmount());
         assertThat(view.lines()).allMatch(l -> l.discountMinor() == null && l.payableMinor() == null);
         assertThat(JsonMapper.builder().build().writeValueAsString(order.items().getFirst())).doesNotContain("payableMinor");
+    }
+
+    // ------------------------------------------------------------------ 名称进分摊表（TDD-试算与报价统一 §6.11）
+
+    private List<String> discounts(Placed placed) {
+        return full(placed).order().discountLines().stream()
+                .map(d -> d.kind() + "|" + d.name() + "|" + d.amountMinor() + "|" + d.funder()).toList();
+    }
+
+    /** 正文里的字改掉：明细跟着变就是读的正文，不变就是读的分摊 */
+    private void renameInBody(String from, String to) {
+        assertThat(db.sql.update("UPDATE ord_price_quote SET result_snapshot=REPLACE(result_snapshot,?,?)"
+                + " WHERE result_snapshot LIKE ?", from, to, "%" + from + "%")).isPositive();
+    }
+
+    private static final String[] EVERYTHING_TWD = {"ACTIVITY|活动 ITEM-10|700|MERCHANT", "ACTIVITY|活动 ORDER-13|1300|MERCHANT",
+            "COUPON|七元券|700|MERCHANT", "MANUAL|熟客|500|MERCHANT"};
+
+    /** 新单：名称与原因都在分摊里，不再翻正文 */
+    @Test
+    void newOrdersReadTheirDiscountsFromTheAllocations() {
+        currency = "TWD";
+        var placed = place(Sale.EVERYTHING);
+        db.sql.update("UPDATE ord_price_quote SET result_snapshot=NULL");
+        assertThat(discounts(placed)).containsExactly(EVERYTHING_TWD);
+        assertThat(db.sql.queryForList("SELECT DISTINCT CONCAT_WS('|',step_order,COALESCE(benefit_name,'-'),COALESCE(reason,'-')) k"
+                + " FROM ord_price_quote_allocation ORDER BY k", String.class))
+                .containsExactly("0|活动 ITEM-10|-", "1|活动 ORDER-13|-", "2|七元券|-", "3|-|熟客");
+    }
+
+    @Test
+    void theGradeNameIsReadFromTheAllocations() {
+        gold(9000);
+        var placed = counter(List.of(line("SKU-A", 3)), "M1", null, null);
+        db.sql.update("UPDATE ord_price_quote SET result_snapshot=NULL");
+        assertThat(discounts(placed)).containsExactly("MEMBER_PRICE|金卡|750|MERCHANT");
+    }
+
+    /** 行业门店单与柜台同一条路；活动、券、批次优惠都说得出 */
+    @Test
+    void industryOrdersReadTheAllocationsToo() {
+        currency = "TWD";
+        var placed = place(Sale.FOOD);
+        var before = discounts(placed);
+        assertThat(before).hasSize(3).contains("MANUAL|批次优惠|300|MERCHANT");
+        db.sql.update("UPDATE ord_price_quote SET result_snapshot=NULL");
+        assertThat(discounts(placed)).isEqualTo(before);
+    }
+
+    /** 减额与取整各是一组，各带各的原因；每行加起来还是报价行上那个数 */
+    @Test
+    void eachManualItemIsItsOwnAllocation() {
+        currency = "TWD";
+        var placed = place(Sale.REPRICED_AND_CUSTOM);
+        assertThat(db.sql.queryForList("SELECT CONCAT_WS('|',step_order,allocation_kind,reason,SUM(amount_minor)) k"
+                + " FROM ord_price_quote_allocation GROUP BY step_order,allocation_kind,reason ORDER BY k", String.class))
+                .containsExactly("1|MANUAL|抹零|100", "2|MANUAL|取整|77");
+        assertThat(count("SELECT COUNT(*) FROM ord_price_quote_line l WHERE l.manual_discount_minor<>(SELECT COALESCE(SUM("
+                + "a.amount_minor),0) FROM ord_price_quote_allocation a WHERE a.quote_line_no=l.quote_line_no)")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE actor_no IS NOT NULL OR reason_code IS NOT NULL"))
+                .as("操作人、原因码还没定，不写").isZero();
+        db.sql.update("UPDATE ord_price_quote SET result_snapshot=NULL");
+        assertThat(discounts(placed)).containsExactly("MANUAL|抹零|100|MERCHANT", "MANUAL|取整|77|MERCHANT");
+    }
+
+    /** 没有名称的旧单照旧读正文，一条不差 */
+    @Test
+    void ordersWithoutNamesStillReadTheBody() {
+        currency = "TWD";
+        var placed = place(Sale.EVERYTHING);
+        db.sql.update("UPDATE ord_price_quote_allocation SET benefit_name=NULL,reason=NULL");
+        assertThat(discounts(placed)).containsExactly(EVERYTHING_TWD);
+        renameInBody("七元券", "正文里的券");
+        assertThat(discounts(placed)).contains("COUPON|正文里的券|700|MERCHANT");
+    }
+
+    /** 几项人工优惠合成一条、不带原因的旧单：合计对得上也不能用，否则原因就丢了 */
+    @Test
+    void aMergedManualAllocationIsNotEnough() {
+        currency = "TWD";
+        var placed = place(Sale.REPRICED_AND_CUSTOM);
+        db.sql.update("UPDATE ord_price_quote_allocation SET reason=NULL,step_order=1");
+        assertThat(discounts(placed)).containsExactly("MANUAL|抹零|100|MERCHANT", "MANUAL|取整|77|MERCHANT");
+    }
+
+    /** 名称都在，但合计对不上订单优惠：整单退回正文，不拼半份 */
+    @Test
+    void allocationsThatDoNotAddUpFallBackToTheBody() {
+        currency = "TWD";
+        var placed = place(Sale.EVERYTHING);
+        renameInBody("七元券", "正文里的券");
+        assertThat(discounts(placed)).containsExactly(EVERYTHING_TWD);
+        db.sql.update("DELETE FROM ord_price_quote_allocation WHERE allocation_kind='MANUAL'");
+        assertThat(discounts(placed)).hasSize(4).contains("COUPON|正文里的券|700|MERCHANT", "MANUAL|熟客|500|MERCHANT");
+    }
+
+    /** 换包前的两套报价：订单指向的那套只有没名称的活动，名称在另一套的正文里 */
+    @Test
+    void ordersWithTwoQuotesReadTheOtherBody() {
+        assertThat(discounts(twoQuotes())).containsExactly("ACTIVITY|活动 ORDER-13|1333|MERCHANT");
+    }
+
+    /** 券没有标题：单照建，名称留空，从正文读出来也是空的 */
+    @Test
+    void aCouponWithoutATitleStillPlacesTheOrder() {
+        when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(700, true,
+                List.of(new CouponPort.MerchantDiscount("E1", 700, "S1")), null));
+        assertThat(discounts(place(Sale.COUPON))).containsExactly("COUPON|null|700|MERCHANT");
+    }
+
+    /** 没填原因照旧收，名称照旧是空的；太长放不下的不截断，仍从正文读全 */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 300})
+    void reasonsTheColumnCannotHoldComeFromTheBody(int length) {
+        String reason = length == 0 ? null : "长".repeat(length);
+        var placed = counter(List.of(line("SKU-A", 1)), null, null,
+                new ManualCmd(CounterQuoteService.MANUAL_AMOUNT, 100L, null, reason));
+        assertThat(count("SELECT COUNT(*) FROM ord_price_quote_allocation WHERE reason IS NOT NULL")).isZero();
+        assertThat(discounts(placed)).containsExactly("MANUAL|" + reason + "|100|MERCHANT");
     }
 }

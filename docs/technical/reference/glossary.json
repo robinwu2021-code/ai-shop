@@ -47474,6 +47474,27 @@
         "module": "shop-merchant"
       },
       {
+        "host": "PersonnelChangeVO",
+        "name": "ACCOUNT_NONE",
+        "value": "NONE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelChangeVO",
+        "name": "ACCOUNT_DISABLED",
+        "value": "DISABLED",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelChangeVO",
+        "name": "OWNER_ACCOUNT_KEPT",
+        "value": "OWNER_KEPT",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
         "host": "StoreVO",
         "name": "OTHER",
         "value": "OTHER",
@@ -47625,6 +47646,27 @@
         "name": "PASSWORD",
         "value": "PASSWORD",
         "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchPersonnel",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "在职：可排班、可预约。",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchPersonnel",
+        "name": "SUSPENDED",
+        "value": "SUSPENDED",
+        "zh": "停用：可以恢复。",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchPersonnel",
+        "name": "LEFT",
+        "value": "LEFT",
+        "zh": "离职：不能恢复。",
         "module": "shop-merchant"
       },
       {
@@ -48164,6 +48206,48 @@
         "name": "PREFIX",
         "value": "MLG",
         "zh": "商家登录人号前缀",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "ACCOUNT_NOT_FOUND",
+        "value": "ACCOUNT_NOT_FOUND",
+        "zh": "拒绝原因（错误响应的 data.reason），码本身不变（TDD-店主兼任技师绑定 §2）。",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "ACCOUNT_DISABLED",
+        "value": "ACCOUNT_DISABLED",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "ACCOUNT_LINKED_ELSEWHERE",
+        "value": "ACCOUNT_LINKED_ELSEWHERE",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "PERSONNEL_SUSPENDED",
+        "value": "PERSONNEL_SUSPENDED",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "PERSONNEL_LEFT",
+        "value": "PERSONNEL_LEFT",
+        "zh": "",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "PersonnelServiceImpl",
+        "name": "REVISION_CHANGED",
+        "value": "REVISION_CHANGED",
+        "zh": "",
         "module": "shop-merchant"
       },
       {

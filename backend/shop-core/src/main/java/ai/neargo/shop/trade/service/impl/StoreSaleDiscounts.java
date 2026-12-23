@@ -6,6 +6,7 @@ import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdPriceQuote;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper;
 import ai.neargo.shop.trade.policy.PriceQuoteStatus;
 import ai.neargo.shop.trade.service.CounterQuoteService;
@@ -21,19 +22,24 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class StoreSaleDiscounts {
     private final PriceQuoteMapper quotes;
+    private final PosActivitySaleMapper facts;
     private final ObjectMapper json;
 
-    public StoreSaleDiscounts(PriceQuoteMapper quotes, ObjectMapper json) {
+    public StoreSaleDiscounts(PriceQuoteMapper quotes, PosActivitySaleMapper facts, ObjectMapper json) {
         this.quotes = quotes;
+        this.facts = facts;
         this.json = json;
     }
 
     /**
-     * 收银员确认的那张报价上的优惠，按算的先后。没有按报价建的单（旧建单、离线补传、以前的单）没记名称，给空表。
-     * 门店单只收商家出资的活动与券，人工优惠也是商家让的，所以出资方都是商家。
+     * 用上的优惠，按算的先后：分摊表说得全就读它（{@link QuotedDiscounts}），说不全的读收银员确认的那张报价的正文。
+     * 没有按报价建的单（旧建单、离线补传、以前的单）两处都没记名称，给空表。
+     * 正文里没有出资方：门店单只收商家出资的活动与券，人工优惠也是商家让的，所以都是商家。
      */
     public List<OrderVO.DiscountLine> of(OrdSubOrder order) {
         if (order.getDiscountAmount() == null || order.getDiscountAmount() <= 0) return List.of();
+        var recorded = QuotedDiscounts.of(facts, order);
+        if (!recorded.isEmpty()) return recorded;
         var quote = DataScopeContext.executeWithoutScope(() -> quotes.selectOne(new QueryWrapper<OrdPriceQuote>()
                 .eq("tenant_no", order.getTenantNo()).eq("entity_no", order.getEntityNo())
                 .eq("store_no", order.getStoreNo()).eq("source_type", CounterQuoteService.SOURCE_TYPE)

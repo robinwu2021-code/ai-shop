@@ -43,10 +43,10 @@ public class BtyServiceSubmission extends BaseEntity {
 
     /**
      * 送审行的交易进度（{@code trade_state}，零售订单的观察值；资金事实在零售）。只前进不后退，允许的前进见
-     * {@link #canAdvance}；库表约束 {@code ck_bty_service_submission_trade} 与这里同一组取值。
+     * {@link #canAdvance}；只有结果不明的再调一次零售时认领回 {@link #PLACING}（{@code beginPlacing}）。库表约束 {@code ck_bty_service_submission_trade} 与这里同一组取值。
      */
     public static final class TradeState {
-        /** 已写送审行，事务外正在调零售建单。 */
+        /** 已写送审行，事务外正在调零售建单；带着 {@code failure_code} 的是在收场。 */
         public static final String PLACING = "PLACING";
         /** 建单或查询结果不明（超时、5xx、连接失败），等恢复任务。 */
         public static final String UNKNOWN = "UNKNOWN";

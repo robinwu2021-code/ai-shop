@@ -297,10 +297,11 @@ public final class MerchantMappers {
                 @Param("expected") long expected, @Param("account") String account,
                 @Param("linkedAt") LocalDateTime linkedAt, @Param("actor") String actor, @Param("at") LocalDateTime at);
 
-        /** 账号已关联到别的人员（新库没有账号唯一键，一个账号只关联一个人员靠这里守） */
-        @Select("SELECT COUNT(*) FROM mch_personnel WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+        /** 账号已关联到的别的人员（新库没有账号唯一键，一个账号只关联一个人员靠这里守） */
+        @Select("SELECT * FROM mch_personnel WHERE tenant_no='MAIN' AND entity_no=#{entity} "
                 + "AND mch_account_no=#{account} AND personnel_no<>#{personnel} AND deleted=0 FOR UPDATE")
-        int countAccountLinkedElsewhere(@Param("entity") String entity, @Param("account") String account,
+        @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+        List<MchPersonnel> lockAccountLinkedElsewhere(@Param("entity") String entity, @Param("account") String account,
                 @Param("personnel") String personnel);
 
         /**

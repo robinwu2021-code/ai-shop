@@ -6,6 +6,7 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.event.AfterCommit;
+import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.shop.trade.dto.AfterSaleVO.RefundExecutionProgress;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -95,6 +96,25 @@ public class AfterSaleStoreRefunds {
                 : plan.totalMinor();
     }
 
+    /**
+     * 这张单能不能按商品行退一部分（§2.9）：只放开零售的线上单，钱只认下单时落的行实付。
+     * 两种单不行：有没花钱的行（赠品）的，只退付了钱的会把赠品留在单上；
+     * 占着货没出库、库存又在本地的，本地放不了一部分占用，退了钱货会一直占着。
+     */
+    public boolean refundsLines(OrdSubOrder order, List<OrdItem> orderItems) {
+        return enabled && StoreOrderValues.Caller.RETAIL.equals(order.getCaller())
+                && StoreOrderValues.Admission.LEGACY_FUNDED.equals(order.getAdmissionKind())
+                && orderItems.stream().allMatch(i -> i.getPaidShareMinor() != null && i.getPaidShareMinor() > 0)
+                && (!AfterSaleRestock.holdsUntilShipped(order)
+                        || ServiceName.INVENTORY.equals(unscoped(() -> stockAuthority(order))));
+    }
+
+    private String stockAuthority(OrdSubOrder order) {
+        var intent = intents.selectOne(Wrappers.<OrdCreateIntent>lambdaQuery()
+                .eq(OrdCreateIntent::getPayNo, order.getPayGroupNo()));
+        return intent == null ? null : intent.getStockAuthority();
+    }
+
     /** 这张售后的退款是不是由统一退款单执行 */
     public boolean owns(String afterSaleNo) {
         return find(afterSaleNo) != null;
@@ -168,7 +188,8 @@ public class AfterSaleStoreRefunds {
             var orderItems = items.lockItems(order);
             var saved = lines.lines(afterSale.getAfterSaleNo());
             long step = cashSteps.of(order.getCurrency());
-            var plan = BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null, step);
+            var plan = BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null, step,
+                    refundsLines(order, orderItems));
             long cash = BasicRefundPolicy.payable(order, orderItems, plan, step);
             long approved = afterSale.getApprovedMinor() == null ? afterSale.getRefundMinor()
                     : afterSale.getApprovedMinor();
@@ -180,12 +201,16 @@ public class AfterSaleStoreRefunds {
                     || OrdAfterSale.EXCHANGE.equals(afterSale.getType())) {
                 throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
             }
-            var intent = intents.selectOne(Wrappers.<OrdCreateIntent>lambdaQuery()
-                    .eq(OrdCreateIntent::getPayNo, order.getPayGroupNo()));
-            return new AfterSaleRefundPlan(order.getPayGroupNo(), evidence.freeze(order, orderItems, plan), cash,
+            var frozen = evidence.freeze(order, orderItems, plan);
+            if (frozen.allocationReleaseTargets().isEmpty()) {
+                // 空的会被当成「整张单的占用都放掉」，退一部分时要写明放到第几件
+                frozen = new RefundPlan(frozen.subOrderNo(), frozen.lines(), frozen.freightMinor(),
+                        frozen.originalPortions(), AfterSaleRestock.releaseTargets(order, orderItems, plan));
+            }
+            return new AfterSaleRefundPlan(order.getPayGroupNo(), frozen, cash,
                     AfterSaleRestock.required(afterSale, order, orderItems)
                             ? AfterSaleRestock.needs(order, orderItems, plan) : List.of(),
-                    intent == null ? null : intent.getStockAuthority());
+                    stockAuthority(order));
         });
     }
 

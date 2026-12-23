@@ -66,7 +66,7 @@ class PosSaleCanonicalMysqlTest {
         String version = "0123456789abcdef".repeat(4);
         PosSaleQuote.record(facts, order, "M1", 1, List.of(item(1, 2, 125, 230), item(2, 1, 50, 50)),
                 List.of(new OrderBenefitPort.Occupied(OrderBenefitPort.Kind.ORDER_ACTIVITY, "ACT1", "AP1", version,
-                        List.of(250L, 0L), List.of(20L, 0L))), null, 1);
+                        List.of(250L, 0L), List.of(20L, 0L))), List.of(), null, 1);
 
         assertThat(facts.canonicalFacts("MAIN", "S01", "S01")).isEqualTo(new PosActivitySaleMapper.Facts(1, "M1"));
         assertThat(db.queryForObject("""

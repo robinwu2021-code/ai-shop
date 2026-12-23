@@ -22,23 +22,36 @@ public record StaffVO(String mchAccountNo, String displayName, String loginPhone
                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
                       String tempPassword,
                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                      java.time.LocalDateTime tempPasswordExpiresAt) {
+                      java.time.LocalDateTime tempPasswordExpiresAt,
+                      @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                      LinkedPersonnel linkedPersonnel) {
     /*
      * accountKind：CONTACT 有手机或 Email / STORE_ONLY 门店型，只能门店代码登录（19 号方案 §15.5 A6）；
      * pwdChangeRequired：拿着临时密码还没改过（「待改密碼」标签）；
      * tempPassword / tempPasswordExpiresAt：只在新建门店型员工（A7）那一次响应里有，其余一律为空、不出现在 JSON 里。
+     * linkedPersonnel：这个账号绑给了哪位业务人员，只有员工列表给；没绑为空（TDD-店主兼任技师绑定）。
      */
     public StaffVO(String mchAccountNo, String displayName, String loginPhone, boolean isOwner,
                    String status, List<StoreRoleVO> roles, String loginEmail, String employeeCode,
                    boolean emailVerified, String accountKind, boolean pwdChangeRequired) {
         this(mchAccountNo, displayName, loginPhone, isOwner, status, roles, loginEmail, employeeCode, emailVerified,
-                accountKind, pwdChangeRequired, null, null);
+                accountKind, pwdChangeRequired, null, null, null);
+    }
+
+    /** {@code revision} 解绑时要带。 */
+    public record LinkedPersonnel(String personnelNo, String displayName, String status, long revision) {
+    }
+
+    /** 员工列表：带上绑定的业务人员；没绑传空 */
+    public StaffVO withLinkedPersonnel(LinkedPersonnel linked) {
+        return new StaffVO(mchAccountNo, displayName, loginPhone, isOwner, status, roles, loginEmail, employeeCode,
+                emailVerified, accountKind, pwdChangeRequired, tempPassword, tempPasswordExpiresAt, linked);
     }
 
     /** A7 新建门店型员工：带上只此一次的临时密码 */
     public StaffVO withTempPassword(String password, java.time.LocalDateTime expiresAt) {
         return new StaffVO(mchAccountNo, displayName, loginPhone, isOwner, status, roles, loginEmail, employeeCode,
-                emailVerified, accountKind, pwdChangeRequired, password, expiresAt);
+                emailVerified, accountKind, pwdChangeRequired, password, expiresAt, linkedPersonnel);
     }
 
     @Override

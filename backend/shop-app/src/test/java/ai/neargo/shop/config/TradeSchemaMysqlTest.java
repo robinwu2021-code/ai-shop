@@ -135,6 +135,9 @@ class TradeSchemaMysqlTest {
             // V18（线上单店内备注）：另加一列，顾客留言那一列不动
             assertThat(column(root, fresh, "ord_store_order", "store_remark")).as("V18").isEqualTo(1);
             assertThat(column(root, existing, "ord_store_order", "store_remark")).as("V18").isEqualTo(1);
+            assertThat(shape(root, existing, "ord_price_quote_allocation")).as("V21").isNotEmpty()
+                    .isEqualTo(shape(root, fresh, "ord_price_quote_allocation"));
+            assertThat(column(root, existing, "ord_price_quote_allocation", "benefit_name")).as("V21").isEqualTo(1);
             // 表已在时 V7 什么都不做：数据还在；空库里 V7 建出的表与部署脚本建的列、键逐项相同（注释除外）
             assertThat(old.queryForObject("SELECT hold_no FROM ord_pos_hold", String.class)).isEqualTo("H1");
             assertThat(shape(root, fresh, "ord_pos_hold")).hasSize(30).isEqualTo(shape(root, existing, "ord_pos_hold"));

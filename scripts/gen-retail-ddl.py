@@ -147,6 +147,8 @@ ADD_COLUMNS = {
     # 连锁第四期 D8：优惠由哪个主体承担（连锁-交接 §3.3）
     'ord_price_quote_allocation': [
         "`bearer_entity_no` varchar(32) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '承担这笔优惠的主体；跨主体时清分直接取'",
+        # TDD-试算与报价统一 §6.11
+        "`benefit_name` varchar(128) DEFAULT NULL COMMENT '下单时的优惠名称快照：活动名、券名、等级名，活动改名不跟着变；人工优惠为空，原因在 reason'",
     ],
     # 服务的要求挂服务定义版本，非服务留空；revision_no 仍只表示商品修订号（用户 2026-11-28 定，TDD-美业域迁移新库 §2.8）
     'prd_fulfillment_requirement': [
