@@ -229,7 +229,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         host.deliver(event(number, "FOOD_ORDER_EXCEPTION"), "food-notice-v1");
         String notice = " FROM " + ind("fnb_notice_delivery") + " WHERE source_event_no=?";
         String source = "FOOD_ORDER_EXCEPTION:" + number;
-        assertThat(sql.queryForObject("SELECT text" + notice, String.class, source)).contains("已在订单中心退款");
+        assertThat(sql.queryForObject("SELECT text" + notice, String.class, source)).contains("已在訂單中心退款");
 
         host.post("/biz/x/food/order-exception/resolve", Map.of("exceptionNo", number, "version",
                 row.path("version").asLong(), "action", "CLOSE", "reason", "native close"), staff, host.key());

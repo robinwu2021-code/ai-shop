@@ -48,6 +48,7 @@
 | `SHORTAGE_UNREFUNDED` 缺货没退钱 | 厨房停做事件号 | `RETRY`、`CLOSE` |
 | `REFUNDED_ELSEWHERE` 在别处退了款 | 退款单号 | `CLOSE` |
 
+状态有三个：`CHECKING` 还分不清是不是直接退款，由系统再认，店员看不到（见 §2.3b）；`OPEN` 待处理；`HANDLED` 已处理。
 系统发现已经解决时记 `AUTO`。有批次的，记录和处理都先锁批次，和厨房受理排同一条队。
 后付整单被退款的没有批次号，也就没有批次锁：记录靠唯一键、处理靠版本号，各只成功一次。
 `detail_json` 不放顾客姓名、电话。
@@ -77,13 +78,33 @@
 
 ### 2.3b 在别处退了款
 
-收零售的 `STORE_ORDER_REFUNDED`，只认 `caller=FOOD`，必达、失败重投。
+收零售的 `STORE_ORDER_REFUNDED`，只认 `caller=FOOD`，必达、失败重投。批次已作废的跳过：没成的单把钱退回去是正常收场。
 
-- 事件里的退款单号是渠道的，餐饮记的是零售的退款单号，对不上，所以按金额认：这张单累计已退，减去餐饮退菜发起的、
-  再减去已记过的异常，没有剩余就跳过；有剩余才记，金额就是剩余的部分。事件先后颠倒时少记的，下一笔事件会补上。
-- 有退款发出去还没拿到结果时分不清，回 `CONFLICT` 等重投。
-- 批次已作废的跳过：没成的单把钱退回去是正常收场。
-- 其余记异常。先付的带批次；后付的是整张结账单，只带预点单号。
+**怎么认。** 事件里的退款单号是渠道的，餐饮记的是零售的退款单号，对不上，所以按金额认。每个事件正好是一笔退款。
+先向零售问这张单上餐饮退菜发起的每一笔现在怎样，再按下表：
+
+| 这笔金额 | 结论 |
+|---|---|
+| 和退菜的哪一笔都不同 | 是直接退的，马上记，写退款单号 |
+| 和通道还在处理的一笔相同 | 分不清，存成 `CHECKING` |
+| 和已退成的一笔相同，累计已退减去退菜退成的、记过的，没有剩余 | 是退菜自己的，不记 |
+| 同上，剩余正好是这个金额（或几笔同金额的） | 有一笔是直接退的，说不清哪一笔：记金额，不写退款单号 |
+| 同上，剩余是别的数 | 另有事件没到，存成 `CHECKING`；满 2 小时按剩余金额记，不写单号 |
+| 退菜的退款发出去了还没拿到结果，或零售问不到 | 存成 `CHECKING` |
+
+没退成的不算退菜的；要去终端刷卡退、还没去的也不算，不会是它。
+
+**`CHECKING` 怎么收口。** 店员看不到，也不提醒。恢复任务每 2 分钟再认一次，不限时间，一次最多 50 条，最久没看的在前。
+每次都直接问零售，所以退菜退款一有最终结果，下一轮就有结论，不必等餐饮自己刷新。
+有结论后变成 `OPEN` 并提醒；不是直接退款的逻辑删除。不能只靠发件箱重投：它约 72 分钟后停。
+
+**只记一条。** 同一退款单号一行，靠唯一键。不写单号的那条记下「累计退到多少为止都有着落」，之后补投的旧事件不再记。
+认的时候没有锁，落库前再看一次这张单记过的，变了就重来。
+
+**其他。**
+
+- 先付的带批次；后付的是整张结账单，只带预点单号。
+- 问零售会调支付渠道，所以先挂起发件箱的事务。
 - 不自动停厨房：事件里只有金额，菜也可能已经上了。`CLOSE` 必填原因，要停做先到厨房停。
 
 ### 2.4 被拒的单
@@ -127,7 +148,7 @@
 | `occurredAt` | 没进厨房的是受理时间，其余是记录时间 |
 | `items[]` | `foodLineNo`、`skuNo`、`title`、`qty` |
 | `refusal` | 缺货退不了钱的错误码名，其余为空 |
-| `refundNo`、`refundMinor`、`currency` | 在别处退的那笔款，其余为空；单号是渠道退款单号，不是零售的退款单号 |
+| `refundNo`、`refundMinor`、`currency` | 在别处退的那笔款，其余为空；单号是渠道退款单号，不是零售的退款单号；说不清是哪一笔时单号为空，只有金额 |
 | `actions[]` | 现在能做的处理；处理过的为空 |
 | `resolution`、`handledBy`、`handledAt`、`reason`、`returnNo` | 处理结果 |
 
@@ -206,7 +227,7 @@ public interface IndustryRefundGuardPort {
 | AC7 | `DiningOrderServiceTest.unavailableOrHalfDoneRetailNeverFailsTheOrder`、`lostReplyIsFailedOnlyAfterRetailProvesItAbsent`、`DiningTransactionRecoveryServiceTest.orderRetailNeverHadIsFinishedNotRetried` |
 | AC8 | `DiningIdentityServiceTest.retriedRegistrationReturnsAUsableCredential` |
 | AC9 | `OpsFoodSupportScopeTest.stuckOrdersStayInsideTheOperatorScopeAndLeaveAnAuditTrail`、`DiningTransactionRecoveryServiceTest.platformRetriesStuckOrdersButNeverEndsUndecidedMoney` |
-| AC10 | `PaidReturnRefundTest.refundMadeInTheOrderCentreWaitsForAPersonAndNeverStopsTheKitchen`、`refundStartedByAReturnIsNotAnException`、`DirectRefundEventConsumerTest` |
+| AC10 | `PaidReturnRefundTest.refundMadeInTheOrderCentreWaitsForAPersonAndNeverStopsTheKitchen`、`refundStartedByAReturnIsNotAnException`、`directRefundIsNotHiddenByAReturnStillBeingRefunded`、`sameAmountWaitsForTheTerminalAndIsRecordedWhenItFails`、`sameAmountIsRecordedWithoutANumberWhenTheTerminalSucceeds`、`directRefundKeepsItsOwnNumberWhateverArrivesFirst`、`moneyWithoutItsEventIsStillRecordedOnce`、`onlyTheRefundedPartOfAFailedReturnIsItsOwn`、`DirectRefundEventConsumerTest` |
 
 ## 6 实现记录
 
@@ -216,6 +237,7 @@ public interface IndustryRefundGuardPort {
 
 - 异常从防重表改到单独一张表；没进厨房的去掉 `CLOSE`，换成 `COOKED`。来自「餐飲全功能」会话的意见。
 - 加了 §2.3b，同一会话要求。
+- 直接退款原来把还在处理的退菜退款也当成已退，它后来失败时会漏记。改成只扣退成的，分不清的存成 `CHECKING` 再认，V42 因此多了一个状态和一个索引。
 
 测试：
 
@@ -225,12 +247,22 @@ public interface IndustryRefundGuardPort {
 | MySQL 9.7 本机：`PaidReturnRefundTest` | 28 个通过 |
 | MySQL 9.7 本机：`FoodPrimaryDatabaseTest`（V42 迁移与启动校验） | 24 个里 23 个通过 |
 
-没通过的都不是这次改动引起的：
+直接退款改判断规则后又跑了一轮：
+
+| 范围 | 结果 |
+|---|---|
+| H2：`PaidReturnRefundTest` 34、`DirectRefundEventConsumerTest` 2、恢复任务、退菜、装配、写边界、平台范围、独立服务发件箱 | 全部通过，恢复任务跳过 1 个 |
+| MySQL 9.7 本机：`PaidReturnRefundTest` 里和直接退款有关的 | 8 个通过 |
+| MySQL 9.7 本机：V42 迁移与启动校验（`explicitPublishMigratesOnlyFood`） | 通过 |
+| 整个应用：`FoodPrepayFlowNativeIT.refundMadeInTheOrderCenterIsShownToTheStaff` | 通过 |
+| `07` 脚本在临时库建表、约束、回滚 | 通过 |
+
+第一轮没通过的都不是这次改动引起的：
 
 - `FoodWebIsolationTest`：多出 `/mp/x/food/service/call` 这条路由。
 - `FoodDeploymentContractTest`：启动要求显式绑定 `member-marketing` 数据源。
 - `FoodPrimaryDatabaseTest.nativeKitchenUsesOriginalFrozenRoutes…`：换库后批次在行业库，夹具没有建 `fnb_order_batch`。
 
-表结构已由「餐饮流程节点清单」会话审查通过，补了一处约束。
+表结构第一版已由「餐饮流程节点清单」会话审查通过，补了一处约束；之后加的 `CHECKING` 与索引还没审。
 
-没有验证：整个应用启动后的流程；三个库分开时的流程。
+没有验证：真实终端刷卡退款；三个库分开时的流程；`CHECKING` 在整个应用里由定时任务收口（只在场景测试里直接调用过）。

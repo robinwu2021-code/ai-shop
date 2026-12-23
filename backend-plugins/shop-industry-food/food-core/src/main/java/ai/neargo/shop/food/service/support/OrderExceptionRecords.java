@@ -12,12 +12,14 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
 import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.spi.FoodOrderExceptionChanged;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Set;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.springframework.dao.DuplicateKeyException;
@@ -53,17 +55,27 @@ public class OrderExceptionRecords {
         tx = new TransactionTemplate(manager);
     }
 
-    /** 缺货的带停做的那一行、事件原文和退不了的原因；直接退款的带金额。 */
+    /**
+     * 缺货的带停做的那一行、事件原文和退不了的原因；直接退款的带金额。
+     *
+     * @param refundedTotal 收到这笔退款时，这张单累计已退
+     * @param explainedTotal 有值表示说不清是哪一笔退款，只确定金额；累计退到这个数为止的钱都已经有着落
+     */
     public record Detail(String foodLineNo, BigDecimal qty, String refusal, ShortageFact fact, Long refundMinor,
-            String currency, String storeOrderNo) {
-        public static final Detail NONE = new Detail(null, null, null, null, null, null, null);
+            String currency, String storeOrderNo, Long refundedTotal, Long explainedTotal) {
+        public static final Detail NONE = new Detail(null, null, null, null, null, null, null, null, null);
 
         public static Detail shortage(ShortageFact fact, String foodLineNo, String refusal) {
-            return new Detail(foodLineNo, fact.qty(), refusal, fact, null, null, null);
+            return new Detail(foodLineNo, fact.qty(), refusal, fact, null, null, null, null, null);
         }
 
-        public static Detail refund(String storeOrderNo, long refundMinor, String currency) {
-            return new Detail(null, null, null, null, refundMinor, currency, storeOrderNo);
+        public static Detail refund(String storeOrderNo, long refundMinor, long refundedTotal, String currency) {
+            return new Detail(null, null, null, null, refundMinor, currency, storeOrderNo, refundedTotal, null);
+        }
+
+        /** 只确定有这么多钱是直接退的 */
+        public Detail unclear(long amount, long explained) {
+            return new Detail(null, null, null, null, amount, currency, storeOrderNo, refundedTotal, explained);
         }
     }
 
@@ -73,6 +85,12 @@ public class OrderExceptionRecords {
 
     /** 某个批次的异常。{@code still} 在批次锁里再确认一次。同一来源已经记过就什么都不做。 */
     public boolean open(FnbOrderBatch batch, String kind, String source, Detail detail, BooleanSupplier still) {
+        return open(batch, kind, source, detail, false, still);
+    }
+
+    /** @param checking 还分不清，先存着不给店员看，也不提醒 */
+    public boolean open(FnbOrderBatch batch, String kind, String source, Detail detail, boolean checking,
+            BooleanSupplier still) {
         var row = new FnbOrderException();
         row.setEntityNo(batch.getEntityNo());
         row.setStoreNo(batch.getStoreNo());
@@ -80,20 +98,54 @@ public class OrderExceptionRecords {
         row.setCheckNo(batch.getCheckNo());
         row.setTableNo(batch.getTableNo() != null ? batch.getTableNo()
                 : OrderedSummary.read(batch.getFrozenRequest()).tableNo());
-        return open(row, kind, source, detail, still);
+        return insert(row, kind, source, detail, checking, still);
     }
 
     /** 说不出是哪一批的：后付整张结账单被退款。 */
     public boolean openForCheck(String entity, String store, String checkNo, String kind, String source,
-            Detail detail) {
+            Detail detail, boolean checking, BooleanSupplier still) {
         var row = new FnbOrderException();
         row.setEntityNo(entity);
         row.setStoreNo(store);
         row.setCheckNo(checkNo);
-        return open(row, kind, source, detail, () -> true);
+        return insert(row, kind, source, detail, checking, still);
     }
 
-    private boolean open(FnbOrderException row, String kind, String source, Detail detail, BooleanSupplier still) {
+    /** 核对中的有了结论：给店员看，或（{@code detail} 为空）不是直接退款，不留。已经有人改过就不动。 */
+    public boolean concluded(FnbOrderException row, Detail detail, BooleanSupplier still) {
+        return hold(row, () -> {
+            if (!still.getAsBoolean() || exceptions.update(null, checking(row)
+                    .set(FnbOrderException::getVersion, row.getVersion() + 1)
+                    .set(detail == null, FnbOrderException::getDeleted, 1)
+                    .set(detail != null, FnbOrderException::getStatus, OrderExceptionContracts.OPEN)
+                    .set(detail != null, FnbOrderException::getDetailJson,
+                            detail == null ? null : json.writeValueAsString(detail))) != 1) return false;
+            if (detail != null) publish(row, "OPENED");
+            return true;
+        });
+    }
+
+    /** 还分不清：排到后面，别挡住别的。 */
+    public void postpone(FnbOrderException row) {
+        scoped(() -> exceptions.update(null, checking(row).set(FnbOrderException::getUpdatedAt, now())));
+    }
+
+    private static LambdaUpdateWrapper<FnbOrderException> checking(FnbOrderException row) {
+        return Wrappers.<FnbOrderException>lambdaUpdate()
+                .eq(FnbOrderException::getId, row.getId())
+                .eq(FnbOrderException::getVersion, row.getVersion())
+                .eq(FnbOrderException::getStatus, OrderExceptionContracts.CHECKING);
+    }
+
+    /** 核对中的直接退款，最久没看的在前。 */
+    public List<FnbOrderException> checking(int limit) {
+        return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
+                .eq(FnbOrderException::getStatus, OrderExceptionContracts.CHECKING)
+                .orderByAsc(FnbOrderException::getUpdatedAt).last("LIMIT " + limit)));
+    }
+
+    private boolean insert(FnbOrderException row, String kind, String source, Detail detail, boolean checking,
+            BooleanSupplier still) {
         try {
             return hold(row, () -> {
                 if (find(row.getEntityNo(), row.getStoreNo(), kind, source) != null || !still.getAsBoolean())
@@ -102,15 +154,16 @@ public class OrderExceptionRecords {
                 row.setVersion(0L);
                 row.setDeleted(0);
                 row.setCreatedAt(now());
+                row.setUpdatedAt(now());
                 row.setCreatedBy("SYSTEM");
                 row.setUpdatedBy("SYSTEM");
                 row.setExceptionNo(BizKey.next("FEXC"));
                 row.setKind(kind);
                 row.setSourceNo(source);
-                row.setStatus(OrderExceptionContracts.OPEN);
+                row.setStatus(checking ? OrderExceptionContracts.CHECKING : OrderExceptionContracts.OPEN);
                 row.setDetailJson(json.writeValueAsString(detail));
                 exceptions.insert(row);
-                publish(row, "OPENED");
+                if (!checking) publish(row, "OPENED");
                 return true;
             });
         } catch (DuplicateKeyException recorded) {
@@ -154,16 +207,17 @@ public class OrderExceptionRecords {
         return row != null && OrderExceptionContracts.CLOSE.equals(row.getResolution());
     }
 
-    /** 这张门店订单已经记成「在别处退了款」的总额，处理过的也算。批次与预点单给一个。 */
-    public long refundsRecorded(String entity, String store, String storeOrderNo, String batchNo, String checkNo) {
+    /** 这张门店订单记过的直接退款，核对中、处理过的都在。批次与预点单给一个。 */
+    public List<FnbOrderException> refunds(String entity, String store, String storeOrderNo, String batchNo,
+            String checkNo) {
         return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
                         .eq(FnbOrderException::getEntityNo, entity)
                         .eq(FnbOrderException::getStoreNo, store)
                         .eq(FnbOrderException::getKind, OrderExceptionContracts.REFUNDED_ELSEWHERE)
                         .eq(batchNo != null, FnbOrderException::getBatchNo, batchNo)
-                        .eq(batchNo == null, FnbOrderException::getCheckNo, checkNo))).stream()
-                .map(this::detail).filter(d -> storeOrderNo.equals(d.storeOrderNo()))
-                .mapToLong(Detail::refundMinor).sum();
+                        .eq(batchNo == null, FnbOrderException::getCheckNo, checkNo)
+                        .orderByAsc(FnbOrderException::getId))).stream()
+                .filter(row -> storeOrderNo.equals(detail(row).storeOrderNo())).toList();
     }
 
     private FnbOrderException find(String entity, String store, String kind, String source) {

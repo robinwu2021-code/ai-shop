@@ -151,7 +151,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         settleCarts();
         settleQuotas();
         dispatchMissingTickets(now);
-        recordOverdue();
+        orderExceptions();
         // Complete counts source projections, never full-batch refund or kitchen completion.
         return new Report(claimed, complete, pending, failed);
     }
@@ -207,18 +207,23 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
 
     private OrderExceptionService exceptions;
 
-    /** 装上后，每轮恢复顺带把受理超过一小时还没进厨房的批次记成异常，提醒店员处理。 */
+    /** 装上后，每轮恢复顺带把受理超过一小时还没进厨房的批次记成异常，提醒店员处理；还分不清的直接退款再认一次。 */
     public DiningTransactionRecoveryServiceImpl withOrderExceptions(OrderExceptionService exceptions) {
         this.exceptions = exceptions;
         return this;
     }
 
-    private void recordOverdue() {
+    private void orderExceptions() {
         if (exceptions == null) return;
         try {
             exceptions.recordOverdue(50);
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD overdue batch scan skipped: {}", unavailable.toString());
+        }
+        try {
+            exceptions.recheckRefunds(50);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD refund recheck skipped: {}", unavailable.toString());
         }
     }
 

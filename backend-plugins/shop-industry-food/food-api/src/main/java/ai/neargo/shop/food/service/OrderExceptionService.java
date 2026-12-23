@@ -16,10 +16,16 @@ public interface OrderExceptionService {
     int recordOverdue(int limit);
 
     /**
-     * 门店订单退了一笔款：不是餐饮退菜发起的，就记一条给店员决定停做还是照做；不自动停厨房。
-     * 事件里的单号是渠道的，和餐饮记的退款单号对不上，所以按金额认：{@code refundedTotal}（这张单累计已退）
-     * 减去餐饮发起的和已记过的，还有剩才算。分不清时回冲突，由事件重投再认一次。
+     * 门店订单退成了一笔款：不是餐饮退菜发起的，就记一条给店员决定停做还是照做；不自动停厨房。
+     * 事件里的单号是渠道的，和餐饮记的退款单号对不上，所以按金额认。还分不清的先存下来，由 {@link #recheckRefunds} 再认。
+     * 会向零售查询，不能在事务里调。
+     *
+     * @param refundMinor 这一笔的金额
+     * @param refundedTotal 这张单累计已退，含这一笔
      */
-    void recordRefund(String entity, String store, String storeOrderNo, String refundNo, long refundedTotal,
-            String currency);
+    void recordRefund(String entity, String store, String storeOrderNo, String refundNo, long refundMinor,
+            long refundedTotal, String currency);
+
+    /** 恢复任务每轮调用：把还分不清的直接退款再认一次，返回有了结论的条数。不限时间，直到分清。 */
+    int recheckRefunds(int limit);
 }

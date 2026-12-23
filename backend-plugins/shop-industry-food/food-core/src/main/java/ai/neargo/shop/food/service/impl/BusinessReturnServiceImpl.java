@@ -62,6 +62,7 @@ import ai.neargo.shop.food.service.support.PaidBatchRefunds;
 import ai.neargo.shop.food.service.support.ReturnKitchenClaims;
 import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -537,29 +538,31 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     }
 
     @Override
-    public long refundsStarted(String entity, String store, String storeOrderNo, List<String> batchNos,
+    public OwnRefunds ownRefunds(String entity, String store, String storeOrderNo, List<String> batchNos,
             String checkNo) {
-        if (refundRecords == null) return 0;
-        return read(() -> {
-            var rows = returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
-                    .eq(FnbReturn::getTenantNo, "MAIN")
-                    .eq(FnbReturn::getEntityNo, entity)
-                    .eq(FnbReturn::getStoreNo, store)
-                    .and(q -> q.in(!batchNos.isEmpty(), FnbReturn::getBatchNo, batchNos)
-                            .or(checkNo != null, w -> w.eq(FnbReturn::getCheckNo, checkNo))));
-            long total = 0;
-            for (var row : rows) {
-                var intent = refundRecords.intent(entity, store, row.getReturnNo(), false);
-                if (intent == null || ReturnRefundRecords.REFUND_REFUSED.equals(intent.getStatus())) continue;
-                for (var attempt : refundRecords.progress(intent).attempts()) {
-                    // 有一笔退款发出去了还没拿到结果：可能就是它，等记下再认
-                    if (attempt.view() == null) throw conflict();
-                    if (storeOrderNo.equals(attempt.view().storeOrderNo())) total = Math.addExact(total,
-                            Math.subtractExact(attempt.view().amountMinor(), attempt.view().failedMinor()));
+        if (refundRecords == null) return new OwnRefunds(false, List.of(), List.of());
+        outside();
+        var attempts = read(() -> returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                        .eq(FnbReturn::getTenantNo, "MAIN")
+                        .eq(FnbReturn::getEntityNo, entity)
+                        .eq(FnbReturn::getStoreNo, store)
+                        .and(q -> q.in(!batchNos.isEmpty(), FnbReturn::getBatchNo, batchNos)
+                                .or(checkNo != null, w -> w.eq(FnbReturn::getCheckNo, checkNo)))).stream()
+                .map(row -> refundRecords.intent(entity, store, row.getReturnNo(), false))
+                .filter(intent -> intent != null && !ReturnRefundRecords.REFUND_REFUSED.equals(intent.getStatus()))
+                .flatMap(intent -> refundRecords.progress(intent).attempts().stream()).toList());
+        boolean unknown = false;
+        List<Long> done = new ArrayList<>(), processing = new ArrayList<>();
+        for (var attempt : attempts) {
+            if (attempt.view() == null) unknown = true;
+            else if (storeOrderNo.equals(attempt.view().storeOrderNo())) {
+                for (var leg : paidRefunds.latest(entity, store, attempt.view()).legs()) {
+                    if (PaidBatchRefunds.DONE.contains(leg.outcome())) done.add(leg.amountMinor());
+                    else if (IndustryOrderRefundPort.PROCESSING.equals(leg.outcome())) processing.add(leg.amountMinor());
                 }
             }
-            return total;
-        });
+        }
+        return new OwnRefunds(unknown, done, processing);
     }
 
     /** 停做的那个任务。{@code componentNo} 只有停的是加料、套餐里的一项时才有：退主菜是退整行。 */
