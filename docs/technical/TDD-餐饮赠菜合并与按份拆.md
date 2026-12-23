@@ -250,6 +250,7 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 | S1 | `DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`、`#portionsCanBeSplitAgainAndMergedBack` | 过 |
 | S2 | 各结各的：`DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`；退款：`PaidReturnRefundTest#aPortionIsRefundedOnTheTableThatPaidForIt`、`#aCustomerReturnsOnlyThePortionOnTheirTable`；关掉的桌只挡自己的份：`CheckAmendmentGuardTest#aClosedTableDoesNotBlockAPortionOnAnotherTable` | 过 |
 | S3 | 拆份不写出品任务（`FoodModuleWriteBoundaryTest` 限定只写帐单模块的表）；没有单独的出单用例 | 过 |
+| 退菜批准了但厨房没做成 | `PaidReturnRefundTest#aPortionStuckAtTheKitchenContinuesOrIsWithdrawn`：赠送的份、收过钱的份各走一次续做与撤回 | 过 |
 | C1（按份拆） | `DiningPostpayCheckoutTest#aDishIsSharedByTwoTables`（重送）、`#portionsThatCannotBeSplitAreLeftAlone` | 过 |
 | C2（按份拆） | `TableRecordsTest#aSplitIsSeenFromBothTables` | 过 |
 | 权限、独立部署 | `CheckRegroupApiTest`（合并两条通道都测；拆份测了权限，内部转发没有单独用例） | 过 |
@@ -269,5 +270,6 @@ LineSplitVO   { operationNo, sourceCheckNo, targetCheckNo, sourceVersion, target
 - 按份拆不动两桌的购物车：两张预点单都还开着。
 - 这一批正在另一桌结帐时不能拆，回 `CONFLICT`，结完再拆。
 - 顾客自己申请退菜，只能退留在自己桌的份。
+- 退菜「批准了但厨房没做成」（`ReturnRefundRecords#stalled`）时仍算没定案：那份被占住，不能再退、再赠、再拆，也不能合并；续做照原来选的那份退，撤回后放出来。
 - 拆出去的份再移到第三桌，第三桌的操作记录里看不到更早那次拆份，原来两桌都看得到。
 - 网址动词表登记了 `split`。

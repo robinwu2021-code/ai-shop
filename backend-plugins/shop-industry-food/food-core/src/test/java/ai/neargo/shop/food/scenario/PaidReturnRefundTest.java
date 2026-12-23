@@ -1674,6 +1674,48 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 批准了但厨房没做成：赠的、收过钱的那份都能接着做，也能撤回；停着时那份被占住，撤回后放出来 */
+    @Test
+    void aPortionStuckAtTheKitchenContinuesOrIsWithdrawn() {
+        for (boolean gifted : List.of(true, false)) {
+            Consumer<Consumer<Context>> dish = gifted ? this::halfGifted : this::onTwoTables;
+            long money = gifted ? 0 : 1000;
+            int refunds = gifted ? 0 : 1;
+            var ask = new CreateReq(0L, List.of(new Line("L", BigDecimal.ONE, null, "P1")), "太咸");
+            dish.accept(c -> {
+                var asked = c.returns().create("E", "S", "CLERK", "B", ask, "k1");
+                c.fault().refused = true;
+                assertThatThrownBy(() -> c.approve(asked, "a1")).isInstanceOf(IllegalStateException.class);
+                assertThat(c.ledger().executed).isEmpty();
+                assertThat(code(() -> c.returns().create("E", "S", "CLERK", "B", ask, "k2")))
+                        .as("停着时这份被占住").isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+                c.fault().heal();
+
+                var done = c.approve(c.returns().get("E", "S", asked.returnNo()), "a2");
+                assertThat(done.status()).isEqualTo("CONFIRMED");
+                assertThat(done.refund().amountMinor()).isEqualTo(money);
+                c.approvals().recover(10);
+                assertThat(c.ledger().executed).hasSize(refunds);
+                assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("1");
+            });
+            dish.accept(c -> {
+                var asked = c.returns().create("E", "S", "CLERK", "B", ask, "k1");
+                c.fault().refused = true;
+                assertThatThrownBy(() -> c.approve(asked, "a1")).isInstanceOf(IllegalStateException.class);
+                c.fault().heal();
+
+                assertThat(c.cancel(c.returns().get("E", "S", asked.returnNo()), "c1").status()).isEqualTo("CANCELLED");
+                c.approvals().recover(10);
+                assertThat(c.ledger().executed).isEmpty();
+                assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("0");
+
+                var again = c.returns().create("E", "S", "CLERK", "B", ask, "k2");
+                assertThat(c.approve(again, "a2").refund().amountMinor()).isEqualTo(money);
+                assertThat(c.ledger().executed).hasSize(refunds);
+            });
+        }
+    }
+
     /** 顾客只能退自己这桌的那份，别桌的没结帐也不会替他退 */
     @Test
     void aCustomerReturnsOnlyThePortionOnTheirTable() {
