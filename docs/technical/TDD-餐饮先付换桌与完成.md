@@ -128,6 +128,7 @@
   `FoodMaintenanceServiceImplTest`、`FoodPrintServiceTest`、`FoodNoticeServiceTest`、`DiningBatchQueryServiceTest`、`RemoteTableServiceTest`、
   `TableConfigurationApiTest`、`FoodTableSyncTest`、`FoodPrintStandaloneTest`、`DiningBatchQueryApiTest`、`InternalTableConfigurationApiTest`、
   `FoodServerProducerOutboxTest`、`BackendI18nParityTest` 通过。
+- 并入 `claude/food-flow-tasks-2a1c55`（ee5a13f334）后以上全部重跑，结果相同：整链 8/8、回归 14/14，单元 237 条 0 失败（14 条原本就标记跳过）。
 - 没有验证：三库分开时的整链；餐饮独立部署只验了接口形状与错误码往返，没有起两个进程跑整链；真机上的推送与出纸。
 
 | AC | 测试 |

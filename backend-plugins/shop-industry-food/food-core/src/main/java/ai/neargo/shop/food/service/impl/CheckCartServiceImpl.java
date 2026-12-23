@@ -46,6 +46,7 @@ import ai.neargo.shop.food.policy.TableResourceLocks;
 import ai.neargo.shop.food.service.CatalogService;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
+import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.service.DiningSessionService;
@@ -111,6 +112,14 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     }
 
     private GuestSessionRenewal renewal;
+
+    /** 下单服务依赖购物车，这里只能用到时再取 */
+    private Supplier<DiningOrderService> orders = () -> null;
+
+    @Autowired(required = false)
+    public void setOrders(ObjectProvider<DiningOrderService> orders) {
+        this.orders = orders::getIfAvailable;
+    }
 
     @Autowired(required = false)
     public void setSessionRenewal(GuestSessionRenewal renewal) {
@@ -211,6 +220,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         boolean counterPrepay = req.checkNo() == null && req.sessionNo() == null;
         if (counterPrepay) counterPrepay(entity, store, req.fulfillment());
         else createInput(req.checkNo(), req.sessionNo(), req.fulfillment());
+        if (req.checkNo() != null) recheckSubmitted(entity, store, req.checkNo());
         return scoped(
                 () ->
                         command(
@@ -242,6 +252,15 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                                             key),
                                                     false));
                                 }));
+    }
+
+    /** 桌上的车还锁在上一次送单里：先补查那一单，收了场这台机器就能接着点 */
+    private void recheckSubmitted(String entity, String store, String check) {
+        var service = orders.get();
+        if (service != null && scoped(() -> carts.selectCount(Wrappers.<FnbCheckCart>lambdaQuery()
+                .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
+                .eq(FnbCheckCart::getCheckNo, check).eq(FnbCheckCart::getStatus, "SUBMITTING"))) != 0)
+            service.recheckPlacement(entity, store, check);
     }
 
     @Override
@@ -322,12 +341,22 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
 
     @Override
     public int unlockPlacement(String entity, String store, String number, String actor) {
+        return reopen(entity, store, number, actor, 0);
+    }
+
+    @Override
+    public int reopenPlacement(String entity, String store, String number, String actor) {
+        return reopen(entity, store, number, actor, 1);
+    }
+
+    private int reopen(String entity, String store, String number, String actor, int versions) {
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
         CartInputPolicy.key(number);
         return scoped(() -> carts.update(null, Wrappers.<FnbCheckCart>lambdaUpdate()
                 .eq(FnbCheckCart::getEntityNo, entity).eq(FnbCheckCart::getStoreNo, store)
                 .eq(FnbCheckCart::getCartNo, number).eq(FnbCheckCart::getStatus, "SUBMITTING")
+                .setSql("version=version+" + versions)
                 .set(FnbCheckCart::getStatus, "OPEN").set(FnbCheckCart::getSubmitRequestKey, null)
                 .set(FnbCheckCart::getUpdatedBy, actor).set(FnbCheckCart::getUpdatedAt, touched())));
     }
@@ -431,7 +460,10 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
                                 OperationResultVO.class,
                                 () -> {
                                     var row = locked(entity, store, number, null);
-                                    editable(row, req.version());
+                                    // 端上手里是送单时的版本；车只因为那次作废才加了一，内容没变
+                                    boolean refused = row.getVersion() == req.version() + 1
+                                            && carts.voidedPlacementCount(entity, number, req.version()) != 0;
+                                    editable(row, refused ? row.getVersion() : req.version());
                                     advance(row, actor, "CLOSED");
                                     if (row.getScheduledAt() != null) {
                                         if (serviceSlots == null) conflict();

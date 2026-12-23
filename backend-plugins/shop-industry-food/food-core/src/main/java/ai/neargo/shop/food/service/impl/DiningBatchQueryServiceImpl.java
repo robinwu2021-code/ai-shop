@@ -81,7 +81,8 @@ public class DiningBatchQueryServiceImpl implements DiningBatchQueryService {
                     row.membershipAuthoritative(),row.status(),row.orderSource(),row.businessDate(),row.fulfillment(),
                     row.payMode(),row.quoteNo(),row.quoteHash(),instant(row.createdAt()),instant(row.acceptedAt()),
                     instant(row.scheduledAt()),row.version(),original.getOrDefault(row.batchNo(),List.of()),
-                    table(row.tableNo(),ordered.tableNo()),ordered.quotedAmountMinor(),ordered.currency(),ordered.items()); }).toList();
+                    table(row.tableNo(),ordered.tableNo()),ordered.quotedAmountMinor(),ordered.currency(),ordered.items(),
+                    ordered.partyName()); }).toList();
             return PageData.of(records,total,page,size);
         });
     }

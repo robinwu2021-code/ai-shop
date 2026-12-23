@@ -22,6 +22,7 @@ import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.observability.FoodRecoveryLog;
 import ai.neargo.shop.food.policy.BusinessReturnDocuments;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.FoodMaintenanceService.Report;
@@ -72,6 +73,14 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
     @Autowired(required = false)
     public void orderChangePublisher(@Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
         outbox = publisher;
+    }
+
+    private BatchStock stock;
+
+    /** 没有零售单的批次，核准后由它把没做的放回库存 */
+    @Autowired(required = false)
+    public void batchStock(BatchStock stock) {
+        this.stock = stock;
     }
 
     private PaidReturnApproval paid;
@@ -279,7 +288,9 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
             if (binding == null) {
                 // 没有零售订单的后付堂食批次：不调零售改单，直接核准；应收到结帐时按核准的退菜扣。
                 if (!unbilled(e, batch)) throw conflict();
-                return view(guarded(() -> {
+                // 核准在交易库，和批次不在同一个事务：前一次保证中途断掉也有人补，后一次保证补做看得到这张
+                if (stock != null) stock.changed(batch);
+                var approved = guarded(() -> {
                     var current = intent(e, s, number, true);
                     if ("CONFIRMED".equals(current.getStatus())) return current;
                     current.setStatus("CONFIRMED");
@@ -295,7 +306,12 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                         checkGuard.invalidateBatchShares(e, s, row.getBatchNo(), initial.getActorNo(),
                                 "RETURN_CONFIRMED");
                     return current;
-                }));
+                });
+                if (stock != null) {
+                    stock.changed(batch);
+                    stock.sync(batch);
+                }
+                return view(approved);
             }
             var ref =
                     new Reference(
@@ -443,9 +459,11 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                                                     FnbCoreOrderBinding::getBatchNo,
                                                     replacement.getBatchNo())
                                             .eq(FnbCoreOrderBinding::getStatus, "BOUND"));
-                    if (binding == null || binding.getPaymentRootNo() == null) throw conflict();
+                    // 新的一批没有零售单时只记批次号，零售单号留空
+                    if (binding == null ? !unbilled(e, replacement) : binding.getPaymentRootNo() == null)
+                        throw conflict();
                     intent.setReplacementBatchNo(replacement.getBatchNo());
-                    intent.setReplacementOrderNo(binding.getPaymentRootNo());
+                    intent.setReplacementOrderNo(binding == null ? null : binding.getPaymentRootNo());
                     intent.setReplacementKey(operation);
                     intent.setReplacementHash(hash);
                     intent.setUpdatedBy(actor);

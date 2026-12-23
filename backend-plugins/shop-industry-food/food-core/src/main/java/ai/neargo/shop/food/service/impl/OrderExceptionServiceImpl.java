@@ -51,6 +51,7 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -165,6 +166,22 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
             }
         }
         return concluded;
+    }
+
+    @Override
+    public int reopenWithdrawn(int limit) {
+        var rows = records.turnedToReturn(limit);
+        if (rows.isEmpty()) return 0;
+        var byReturn = rows.stream().collect(Collectors.toMap(FnbOrderException::getReturnNo, Function.identity()));
+        int reopened = 0;
+        for (var undone : returns.get().withdrawals(List.copyOf(byReturn.keySet()))) {
+            try {
+                if (records.reopen(byReturn.get(undone.returnNo()), undone)) reopened++;
+            } catch (RuntimeException later) {
+                LOG.warn("FOOD exception not reopened: {} {}", undone.returnNo(), later.toString());
+            }
+        }
+        return reopened;
     }
 
     @Override
@@ -292,6 +309,7 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         String returnNo = null;
         switch (action) {
             case SEND_KITCHEN -> {
+                if (!records.letCook(row, () -> notTurned(row))) throw conflict();
                 var ticket = kitchen.get().accepted(entity, store, row.getBatchNo(), row.getExceptionNo());
                 if (ticket.ticketNo() == null) throw conflict();
             }
@@ -300,9 +318,15 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
             case RETRY -> returns.get().retryShortage(records.detail(row).fact());
             default -> { }
         }
-        // 说「已用别的方式送厨」的，锁里再看一次：刚建了出品单的会做两份
-        boolean done = records.finish(row, action, actor, reason, returnNo,
-                () -> !COOKED.equals(action) || ticketMissing(entity, row.getBatchNo()));
+        String turned = returnNo;
+        // 锁里再看一次。说「已用别的方式送厨」的：刚建了出品单的会做两份，已经转了退菜的会又退又做；
+        // 转退菜的：那张退菜可能刚被撤回
+        boolean done = records.finish(row, action, actor, reason, returnNo, () -> switch (action) {
+            case COOKED -> ticketMissing(entity, row.getBatchNo()) && notTurned(row);
+            case RETURN -> turned == null
+                    || turned.equals(returns.get().uncookedReturn(entity, store, row.getExceptionNo()));
+            default -> true;
+        });
         var after = row(entity, store, request.exceptionNo());
         if (!done && !action.equals(after.getResolution())) throw conflict();
         return scoped(() -> view(after));
@@ -332,6 +356,11 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         var batch = batch(row);
         return batch == null || !"ACCEPTED".equals(batch.getStatus())
                 || !ticketMissing(row.getEntityNo(), row.getBatchNo());
+    }
+
+    /** 没有转成的退菜，或都撤回、驳回了。 */
+    private boolean notTurned(FnbOrderException row) {
+        return returns.get().uncookedReturn(row.getEntityNo(), row.getStoreNo(), row.getExceptionNo()) == null;
     }
 
     private boolean ticketMissing(String entity, String batchNo) {

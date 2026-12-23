@@ -40,7 +40,8 @@ public class FoodMaintenanceConfiguration {
             ObjectProvider<ai.neargo.shop.food.service.QueueService> queues,
             ObjectProvider<KitchenReturnService> kitchenReturns,
             ObjectProvider<PrepayTableOccupancy> prepayTables,
-            ObjectProvider<PrepayTableTransfer> prepayTransfers) {
+            ObjectProvider<PrepayTableTransfer> prepayTransfers,
+            ObjectProvider<ai.neargo.shop.food.service.support.BatchStock> stock) {
         return new FoodMaintenanceServiceImpl(dispatch::getIfAvailable, notices::getIfAvailable,
                 production::getIfAvailable, amendments::getIfAvailable)
                 .withTables(checks::getIfAvailable)
@@ -49,6 +50,7 @@ public class FoodMaintenanceConfiguration {
                 .withQueues(queues::getIfAvailable)
                 .withKitchenReturns(kitchenReturns::getIfAvailable)
                 .withPrepayTables(prepayTables::getIfAvailable)
-                .withPrepayTransfers(prepayTransfers::getIfAvailable);
+                .withPrepayTransfers(prepayTransfers::getIfAvailable)
+                .withBatchStock(stock::getIfAvailable);
     }
 }

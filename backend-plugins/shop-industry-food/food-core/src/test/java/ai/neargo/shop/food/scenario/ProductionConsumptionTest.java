@@ -443,6 +443,24 @@ class ProductionConsumptionTest {
         verifyNoInteractions(fixture.inventory, fixture.revisions);
     }
 
+    /** 不建零售单的批次没有用料清单，是因为菜都不记库存：开工不扣料，也不停在「缺配方」。 */
+    @Test
+    void untrackedDishOfAnUnbilledBatchNeedsNoMaterials() {
+        var fixture = new NewEventFixture();
+        fixture.batch.setPayMode("POSTPAY");
+        fixture.batch.setFulfillment("DINE_IN");
+        fixture.batch.setCheckNo("CHECK");
+        var frozen = (tools.jackson.databind.node.ObjectNode) fixture.json.readTree(fixture.batch.getFrozenRequest());
+        frozen.putObject("policy").putArray("capabilities").add("POSTPAY_DEFER_RETAIL_ORDER");
+        fixture.batch.setFrozenRequest(fixture.json.writeValueAsString(frozen));
+        var used = fixture.service.consume("E", "S", "A", "EVENT");
+        assertThat(used.status()).isEqualTo("NOT_REQUIRED");
+        assertThat(used.lines()).isEmpty();
+        assertThat(used.consumptionPending()).isFalse();
+        assertThat(fixture.service.consume("E", "S", "A", "EVENT").consumptionNo()).isEqualTo(used.consumptionNo());
+        verifyNoInteractions(fixture.inventory);
+    }
+
     @Test
     void validMultipleMakeRoutesRetainReasonWithoutInventingDuplicateMaterialLines() {
         var fixture = new NewEventFixture();

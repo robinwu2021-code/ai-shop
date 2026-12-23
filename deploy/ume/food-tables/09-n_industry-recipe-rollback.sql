@@ -1,4 +1,4 @@
--- 草稿，未批准，不得执行。08 的回退，目标库 n_industry。
+-- 草稿，未批准，不得执行。09 的回退，目标库 n_industry。
 -- 先关掉 shop.food.recipes.enabled 再退。任何一张有数据就整份跳过，不删；要删先导出，再由人决定。
 SET NAMES utf8mb4;
 SELECT DATABASE() AS db;

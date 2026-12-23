@@ -1629,6 +1629,18 @@ public enum ErrorCode {
     FOOD_TABLE_TARGET_ORDERING(80118, "err.food.table_target_ordering"),
     /** 两张桌里有一张上一次换桌还没做完，过一会儿再试 */
     FOOD_TABLE_MOVING(80119, "err.food.table_moving"),
+    /** 送厨被拒：这几道菜（或它们用的原料）库存不够。不复用 STOCK_SHORT_ITEMS：那个带的是内部物料号 */
+    FOOD_DISH_STOCK_SHORT(80130, "err.food.dish_stock_short"),
+    /** 送厨被拒：这几道菜（或加料）没分配出品站。不复用 CONFLICT：下一步是去分站，不是重试 */
+    FOOD_DISH_STATION_MISSING(80131, "err.food.dish_station_missing"),
+    /** 送厨被拒：这道菜在库存里还没有资料。不复用 FORBIDDEN：换谁来送都一样 */
+    FOOD_DISH_STOCK_UNREADY(80132, "err.food.dish_stock_unready"),
+    /** 送厨被拒：门店还没有启用库存。不复用 FORBIDDEN，同上 */
+    FOOD_STORE_STOCK_UNREADY(80133, "err.food.store_stock_unready"),
+    /** 送厨没成，批次已作废、购物车已退回；拒绝方没有说出更具体的原因 */
+    FOOD_ORDER_NOT_PLACED(80134, "err.food.order_not_placed"),
+    /** 送厨没成：报价过期，没有下单。重新报价就能再送 */
+    FOOD_QUOTE_EXPIRED(80135, "err.food.quote_expired"),
 
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**

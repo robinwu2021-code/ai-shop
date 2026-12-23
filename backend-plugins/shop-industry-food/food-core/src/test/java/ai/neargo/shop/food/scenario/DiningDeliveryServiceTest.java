@@ -77,7 +77,8 @@ class DiningDeliveryServiceTest {
                     + " VARCHAR(32),entity_no VARCHAR(32),store_no VARCHAR(32),created_at"
                     + " TIMESTAMP,created_by VARCHAR(32),updated_at TIMESTAMP,updated_by"
                     + " VARCHAR(32),version BIGINT,deleted INT,cart_no VARCHAR(32),table_no VARCHAR(64),check_no"
-                    + " VARCHAR(32),session_no VARCHAR(32),buyer_no VARCHAR(32),status"
+                    + " VARCHAR(32),session_no VARCHAR(32),submit_request_key VARCHAR(64),"
+                    + "buyer_no VARCHAR(32),status"
                     + " VARCHAR(16),order_source VARCHAR(16),fulfillment VARCHAR(16),scheduled_at"
                     + " TIMESTAMP)");
         jdbc.update(

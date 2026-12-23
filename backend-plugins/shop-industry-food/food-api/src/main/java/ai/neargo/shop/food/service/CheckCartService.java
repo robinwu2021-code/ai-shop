@@ -46,6 +46,14 @@ public interface CheckCartService {
     }
 
     /**
+     * 送去零售之后又作废的：退回「开着」，版本加一。零售按车号加版本只认一次送单，版本不动的话，
+     * 一样的菜再送会被拒。端上拿送单时的版本仍可以归档这辆车。
+     */
+    default int reopenPlacement(String entity, String store, String cart, String actor) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /**
      * 补做：停在「提交中」超过给定时刻的车，按它名下批次的情况收尾——已受理的关掉，还在途的不动，
      * 一个批次都没有的退回「开着」。返回处理了几辆。
      */

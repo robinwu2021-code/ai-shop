@@ -77,6 +77,11 @@ public final class FoodMappers {
                 + "AND cart_no=#{cart} AND deleted=0 AND status IN "
                 + "('PREPARED','PLACING','UNKNOWN','BOUND','ACCEPTED','" + FnbReturn.CANCEL_PENDING + "')")
         long activePlacementCount(@Param("entity") String entity, @Param("cart") String cart);
+        /** 拿这个版本的车送单、后来作废的批次数 */
+        @Select("SELECT COUNT(*) FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=#{entity} "
+                + "AND cart_no=#{cart} AND cart_version=#{version} AND deleted=0 AND status IN ('FAILED','CANCELLED')")
+        long voidedPlacementCount(@Param("entity") String entity, @Param("cart") String cart,
+                @Param("version") long version);
         /** 这辆车名下已下单、还没付的先付批次数 */
         @Select("SELECT COUNT(*) FROM fnb_order_batch WHERE tenant_no='MAIN' AND entity_no=#{entity} "
                 + "AND cart_no=#{cart} AND deleted=0 AND status='BOUND' AND pay_mode='PREPAY'")

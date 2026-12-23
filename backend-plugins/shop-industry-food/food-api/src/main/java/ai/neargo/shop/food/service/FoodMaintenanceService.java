@@ -18,7 +18,9 @@ public interface FoodMaintenanceService {
         /** 退菜改单恢复（原改单意图）。 */
         RETURN_AMENDMENT_RECOVERY,
         /** 开台补偿与清台补做：先占了桌、账单没建成的占台超时后结束；账单已结束、占台还在的结束（ADR-068 修订二，订单域为准）。 */
-        TABLE_RECOVERY
+        TABLE_RECOVERY,
+        /** 没有零售单的后付堂食批次：没做完的出库、放回接着做。 */
+        BATCH_STOCK_RECOVERY
     }
 
     /**

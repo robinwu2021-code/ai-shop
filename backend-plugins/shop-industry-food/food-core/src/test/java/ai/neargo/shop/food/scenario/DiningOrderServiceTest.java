@@ -81,6 +81,7 @@ import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
+import ai.neargo.shop.food.service.DiningOrderAuthorityService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.DiningOrderServiceImpl;
@@ -320,6 +321,12 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                         + "WHERE cart_no=? AND status='SUBMITTING'", cart);
                             })
                                     .when(carts).unlockPlacement(anyString(), anyString(), anyString(), anyString());
+                            doAnswer(call -> {
+                                String cart = call.getArgument(2);
+                                return f.sql().update("UPDATE fnb_check_cart SET status='OPEN',version=version+1 "
+                                        + "WHERE cart_no=? AND status='SUBMITTING'", cart);
+                            })
+                                    .when(carts).reopenPlacement(anyString(), anyString(), anyString(), anyString());
                             CartVO publicCart =
                                     new CartVO(
                                             "C",
@@ -576,8 +583,12 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                         }
                                                     });
                             var kitchen = mock(KitchenTaskService.class);
-                            when(kitchen.freezeRoutes(anyString(), anyString(), any()))
-                                    .thenReturn(new FrozenRoutes(List.of()));
+                            when(kitchen.freezeRoutes(anyString(), anyString(), any())).thenAnswer(call -> {
+                                List<String> skus = call.getArgument(2);
+                                if (stationMissing)
+                                    throw BizException.of(ErrorCode.FOOD_DISH_STATION_MISSING, skus.toArray());
+                                return new FrozenRoutes(List.of());
+                            });
                             var publisher = mock(OutboxPublisher.class);
                             when(publisher.publish(any(), any()))
                                     .thenAnswer(
@@ -1256,6 +1267,128 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    private ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan ownPlan = BatchStockTest.plan();
+
+    /** 不建零售单的批次由餐饮自己占库存 */
+    private void holding(java.util.function.BiConsumer<Context, FakeDemandPlans> test) {
+        capabilities = List.of(StoreTradingOptions.POSTPAY_DEFER_RETAIL_ORDER);
+        run(true, true, true, c -> {
+            var db = c.fixture.sql();
+            doAnswer(call -> db.update("UPDATE fnb_check_cart SET status='SUBMITTING'")).when(c.carts)
+                    .lockForPlacement(anyString(), anyString(), anyString(), anyLong(), anyString(), anyString());
+            var inventory = new FakeDemandPlans();
+            var plans = mock(ai.neargo.shop.food.service.DiningOrderAuthorityService.class);
+            when(plans.ownPlan(any(), anyString())).thenAnswer(call -> ownPlan);
+            var stock = new ai.neargo.shop.food.service.support.BatchStock(c.session.getMapper(OrderBatchMapper.class),
+                    c.session.getMapper(OrderLineMapper.class), null, null, () -> null, () -> plans, () -> inventory,
+                    new ObjectMapper(), CLOCK);
+            ((DiningOrderServiceImpl) c.service).batchStock(stock);
+            test.accept(c, inventory);
+        });
+    }
+
+    private static String batchColumn(Context c, String column) {
+        return c.fixture.sql().queryForObject("SELECT " + column + " FROM fnb_order_batch", String.class);
+    }
+
+    /** 送厨没成：批次作废，购物车退回可以改 */
+    private static void assertVoided(Context c, String stockStatus) {
+        assertThat(batchColumn(c, "status")).isEqualTo("CANCELLED");
+        assertThat(batchColumn(c, "stock_status")).isEqualTo(stockStatus);
+        assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class))
+                .isEqualTo("OPEN");
+        assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_order_line", Long.class)).isZero();
+    }
+
+    @Test
+    void unbilledBatchHoldsItsOwnStockOnceBeforeItIsAccepted() {
+        holding((c, inventory) -> {
+            var placed = c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-1");
+            assertThat(placed.status()).isEqualTo("ACCEPTED");
+            assertThat(batchColumn(c, "stock_status")).isEqualTo("ACCEPTED");
+            assertThat(inventory.status).as("受理后不会到期").isEqualTo("ACCEPTED_UNPAID");
+            // 用料清单冻结在批次里，开工按它扣料；金额不受影响
+            var frozen = batchColumn(c, "frozen_request");
+            assertThat(new ObjectMapper().readTree(frozen).path("inventoryPlan").path("planHash").asString())
+                    .isEqualTo(BatchStockTest.plan().planHash());
+            assertThat(FrozenQuoteLines.receivableBySourceLine(new ObjectMapper(), frozen).values().stream()
+                    .mapToLong(Long::longValue).sum()).isEqualTo(1010L);
+            c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-1");
+            assertThat(inventory.calls).containsExactly("reserve", "accept");
+        });
+    }
+
+    @Test
+    void shortStockVoidsTheUnbilledBatchAndReopensTheCart() {
+        holding((c, inventory) -> {
+            inventory.shortage = true;
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-2"))
+                    .isInstanceOf(BizException.class);
+            assertVoided(c, "WITHDRAWN");
+        });
+    }
+
+    /** 点的菜都不记库存：不问库存，照常受理；限量仍占 */
+    @Test
+    void unbilledBatchOfUntrackedDishesNeverAsksTheInventory() {
+        ownPlan = null;
+        holding((c, inventory) -> {
+            inventory.down = true;
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-7").status())
+                    .isEqualTo("ACCEPTED");
+            assertThat(inventory.calls).isEmpty();
+            assertThat(batchColumn(c, "stock_status")).isNull();
+            assertThat(c.fixture.sql().queryForObject("SELECT reserved_qty + consumed_qty FROM prd_sales_quota",
+                    BigDecimal.class)).isEqualByComparingTo("2");
+        });
+    }
+
+    /** 占到了、回话丢了：分别停在占用和转成不到期这两步，都要放回 */
+    @Test
+    void lostInventoryRepliesNeverLeaveStockHeld() {
+        holding((c, inventory) -> {
+            inventory.lostReply = "reserve";
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-3"))
+                    .hasMessage("reply lost");
+            assertVoided(c, "WITHDRAWN");
+            assertThat(inventory.status).isEqualTo("WITHDRAWN");
+        });
+        holding((c, inventory) -> {
+            inventory.lostReply = "accept";
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-4"))
+                    .hasMessage("reply lost");
+            assertVoided(c, "WITHDRAWN");
+            assertThat(inventory.released("beer")).isEqualByComparingTo("3");
+            assertThat(inventory.released("rice")).isEqualByComparingTo("1");
+        });
+    }
+
+    @Test
+    void stockThatCouldNotBeWithdrawnStaysDue() {
+        holding((c, inventory) -> {
+            inventory.down = true;
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-5"))
+                    .hasMessage("inventory down");
+            assertVoided(c, "WITHDRAWING");
+            assertThat(batchColumn(c, "stock_next_at")).isNotNull();
+        });
+    }
+
+    /** 占到之后、受理之前断掉：恢复作业作废批次并放回，不多占 */
+    @Test
+    void crashBetweenHoldingAndAcceptanceIsReleasedByRecovery() {
+        holding((c, inventory) -> {
+            doThrow(new IllegalStateException("crash")).when(c.publisher).publish(any(), any());
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffRequest(), "HOLD-6"))
+                    .hasMessage("crash");
+            assertThat(batchColumn(c, "status")).isEqualTo("PREPARED");
+            assertThat(batchColumn(c, "stock_status")).isEqualTo("ACCEPTED");
+            c.service.recoverOriginal("E", "A", batchColumn(c, "batch_no"));
+            assertVoided(c, "WITHDRAWN");
+            assertThat(inventory.released("beer")).isEqualByComparingTo("3");
+        });
+    }
+
     @Test
     void theSwitchOnlyCoversDineInOnACheck() {
         capabilities = List.of(StoreTradingOptions.POSTPAY_DEFER_RETAIL_ORDER);
@@ -1800,7 +1933,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             // 重跑不再动：批次已不是 BOUND，也不再去问零售
             assertThat(c.service.expirePrepaid("E", "A", batch, "EXPIRED")).isFalse();
             assertThat(c.service.unpaidPrepay("E", "A", batch)).isNull();
-            verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
+            verify(c.carts).reopenPlacement("E", "A", "C", "SYSTEM");
         });
     }
 
@@ -1970,7 +2103,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core).queryForStore(any(), anyString());
             assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "REFUSED"))
                     .isInstanceOfSatisfying(BizException.class,
-                            refused -> assertThat(refused.errorCode()).isEqualTo(ErrorCode.CONFLICT));
+                            refused -> assertThat(refused.errorCode()).isEqualTo(ErrorCode.FOOD_ORDER_NOT_PLACED));
             assertFailedAndReleased(c);
             assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "REFUSED").status())
                     .isEqualTo("FAILED");
@@ -1997,6 +2130,153 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    private boolean stationMissing;
+
+    /** 没分配出品站：说出菜名，不给规格号；还没写批次，车没锁 */
+    @Test
+    void dishWithoutAStationIsNamedAndLeavesTheCartOpen() {
+        stationMissing = true;
+        run(false, true, c -> {
+            var facts = c.facts.staff("E", "A", "C", 0).payload();
+            String dish = facts.composition().items().getFirst().title();
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "NO-STATION"))
+                    .isInstanceOfSatisfying(BizException.class, refused -> {
+                        assertThat(refused.errorCode()).isEqualTo(ErrorCode.FOOD_DISH_STATION_MISSING);
+                        assertThat(refused.args()).hasSize(1);
+                        assertThat((String) refused.args()[0]).startsWith(dish)
+                                .doesNotContain(facts.units().getFirst().skuNo());
+                    });
+            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Long.class)).isZero();
+            assertThat(c.fixture.sql().queryForObject("SELECT status FROM fnb_check_cart", String.class))
+                    .isEqualTo("OPEN");
+        });
+    }
+
+    /** 零售占库存之前先记了建单意图。没占到的，当场作废、说清原因，同一辆车接着能送。 */
+    @Test
+    void everyClearRefusalReopensTheCartEvenWhenRetailKeptItsIntent() {
+        var refusals = java.util.Map.of(
+                ErrorCode.STOCK_SHORT_ITEMS, ErrorCode.FOOD_DISH_STOCK_SHORT,
+                ErrorCode.STOCK_NOT_ENOUGH, ErrorCode.FOOD_ORDER_NOT_PLACED,
+                ErrorCode.FORBIDDEN, ErrorCode.FOOD_ORDER_NOT_PLACED,
+                ErrorCode.FOOD_DISH_STOCK_UNREADY, ErrorCode.FOOD_DISH_STOCK_UNREADY,
+                ErrorCode.FOOD_STORE_STOCK_UNREADY, ErrorCode.FOOD_STORE_STOCK_UNREADY);
+        refusals.forEach((code, shown) -> run(false, true, c -> {
+            var authority = mock(DiningOrderAuthorityService.class);
+            when(authority.dishesUsing(any(), eq(List.of("ITEM-1", "ITEM-2")))).thenReturn("Noodles");
+            ((DiningOrderServiceImpl) c.service).orderAuthority(authority);
+            refuse(c, code, "ITEM-1,ITEM-2");
+            doReturn(intentOnly("PREPARED")).when(c.core).queryForStore(any(), anyString());
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "SHORT"))
+                    .isInstanceOfSatisfying(BizException.class, refused -> {
+                        assertThat(refused.errorCode()).isEqualTo(shown);
+                        if (shown == ErrorCode.FOOD_DISH_STOCK_SHORT)
+                            assertThat(refused.args()).containsExactly("Noodles");
+                    });
+            assertFailedAndReleased(c);
+            assertThat(c.fixture.sql().queryForObject("SELECT version FROM fnb_check_cart", Long.class))
+                    .as("零售按车的版本认送单，换了版本才能再送").isOne();
+
+            // 夹具里的报价、来源都按 0 版写死
+            c.fixture.sql().update("UPDATE fnb_check_cart SET version=0");
+            doAnswer(call -> c.receipt.get()).when(c.core).placeForStore(any(), anyString());
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "AGAIN").status())
+                    .isEqualTo("BOUND");
+        }));
+    }
+
+    /** 原因说不清有没有占到库存：零售取消得了才作废，取消不了的留给恢复任务。 */
+    @Test
+    void ambiguousRefusalIsVoidedOnlyAfterRetailCancelsItsIntent() {
+        for (boolean cancels : List.of(true, false)) run(true, true, c -> {
+            refuse(c, ErrorCode.CONFLICT);
+            doReturn(intentOnly("PREPARED")).when(c.core).queryForStore(any(), anyString());
+            if (cancels) doReturn(intentOnly("RELEASED")).when(c.core).cancelForStore(any(), anyString(), anyString());
+            else doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core)
+                    .cancelForStore(any(), anyString(), anyString());
+            var request = new CreateStaffDiningOrderReq("BUYER", "C", 0, "Q", DIGEST, "POSTPAY");
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", request, "VAGUE"))
+                    .isInstanceOfSatisfying(BizException.class, refused -> assertThat(refused.errorCode())
+                            .isEqualTo(cancels ? ErrorCode.FOOD_ORDER_NOT_PLACED : ErrorCode.CONFLICT));
+            if (cancels) assertFailedAndReleased(c);
+            else assertThat(status(c)).isEqualTo("UNKNOWN");
+        });
+    }
+
+    /** 报价过期：核对时或零售下单时被拒，都说「过期」，车没锁住，重新报价就能送成。 */
+    @Test
+    void expiredQuoteSaysSoAndTheSameCartIsSentWithANewQuote() {
+        for (boolean atRetail : List.of(false, true)) run(false, true, c -> {
+            var fresh = c.pricing.revalidateStaff(null, "STAFF", null, "Q", DIGEST);
+            // 夹具的钟停在 12:00:00；零售把不足一秒的也算过期
+            var late = new PricingCheckoutPort.QuoteVO(fresh.quoteNo(), fresh.status(), "2026-10-23T12:00:01Z",
+                    fresh.sourceVersion(), fresh.sourceHash(), fresh.currency(), fresh.lines(), fresh.totals(),
+                    fresh.confirmationDigest());
+            if (atRetail) {
+                doReturn(late).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+                refuse(c, ErrorCode.CONFLICT);
+                doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core).queryForStore(any(), anyString());
+            } else {
+                doThrow(BizException.of(ErrorCode.CONFLICT)).when(c.pricing)
+                        .revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+                doReturn(late).when(c.pricing).getStaff(any(), anyString(), any(), anyString());
+            }
+            assertRefused(c, "LATE", ErrorCode.FOOD_QUOTE_EXPIRED);
+            var db = c.fixture.sql();
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+            if (atRetail) assertFailedAndReleased(c);
+            else {
+                assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Long.class)).isZero();
+                doReturn(fresh).when(c.pricing).getStaff(any(), anyString(), any(), anyString());
+                assertRefused(c, "CHANGED", ErrorCode.CONFLICT);
+            }
+
+            // 夹具里的报价、来源都按 0 版写死
+            db.update("UPDATE fnb_check_cart SET version=0");
+            doReturn(fresh).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+            doAnswer(call -> c.receipt.get()).when(c.core).placeForStore(any(), anyString());
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "AGAIN").status())
+                    .isEqualTo("BOUND");
+        });
+    }
+
+    private static void assertRefused(Context c, String key, ErrorCode code) {
+        assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), key))
+                .isInstanceOfSatisfying(BizException.class,
+                        refused -> assertThat(refused.errorCode()).isEqualTo(code));
+    }
+
+    /** 结果不明的送单，别的机器一来就补查：零售放回了就作废退车；还没结论、还有请求在途的不动。 */
+    @Test
+    void anotherDeviceSettlesAnUnknownPlacementWithoutWaitingForTheTask() {
+        run(true, true, true, c -> {
+            var db = c.fixture.sql();
+            refuse(c, ErrorCode.CONFLICT);
+            doReturn(intentOnly("PREPARED")).when(c.core).queryForStore(any(), anyString());
+            doThrow(BizException.of(ErrorCode.CONFLICT)).when(c.core)
+                    .cancelForStore(any(), anyString(), anyString());
+            var request = new CreateStaffDiningOrderReq("BUYER", "C", 0, "Q", DIGEST, "POSTPAY");
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", request, "STUCK"))
+                    .isInstanceOf(BizException.class);
+            c.service.recheckPlacement("E", "A", "CHECK");
+            assertThat(status(c)).isEqualTo("UNKNOWN");
+
+            doReturn(intentOnly("RELEASED")).when(c.core).queryForStore(any(), anyString());
+            db.update("UPDATE fnb_order_batch SET next_recovery_at='2026-10-23 12:05:00'");
+            c.service.recheckPlacement("E", "A", "CHECK");
+            assertThat(status(c)).as("还有请求在途").isEqualTo("UNKNOWN");
+            db.update("UPDATE fnb_order_batch SET next_recovery_at=NULL");
+            c.service.recheckPlacement("E", "A", "CHECK");
+            assertThat(status(c)).isEqualTo("CANCELLED");
+            assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
+        });
+    }
+
+    private static IndustryOrderPort.Result intentOnly(String status) {
+        return new IndustryOrderPort.Result("ORDER", "SUB", "Q", status, null, null, 0, 3, List.of(), "POSTPAY",
+                null, false);
+    }
+
     /** 回应丢了：请求可能还在途，五分钟内不下结论；之后零售仍说没有，才算失败。 */
     @Test
     void lostReplyIsFailedOnlyAfterRetailProvesItAbsent() {
@@ -2016,9 +2296,9 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
-    private static void refuse(Context c, ErrorCode code) {
-        doThrow(BizException.of(code)).when(c.core).placeForStore(any(), anyString());
-        doThrow(BizException.of(code)).when(c.core).placeForService(any(), anyString(), anyString(), anyBoolean());
+    private static void refuse(Context c, ErrorCode code, Object... args) {
+        doThrow(BizException.of(code, args)).when(c.core).placeForStore(any(), anyString());
+        doThrow(BizException.of(code, args)).when(c.core).placeForService(any(), anyString(), anyString(), anyBoolean());
     }
 
     private static String status(Context c) {
@@ -2108,7 +2388,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             var db = c.fixture.sql();
             assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
-            verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
+            verify(c.carts).reopenPlacement("E", "A", "C", "SYSTEM");
             // 重试原样返回，不再去零售
             assertThat(c.service.customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
             verify(c.core, times(1)).cancelUnpaid(any(), anyString(), anyString());
@@ -2225,7 +2505,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             verify(c.core).cancelUnpaidForStore(eq(new PricingSourceFactsPort.Scope("MAIN", "E", "A")), eq("STAFF"),
                     eq("ORDER"), eq("FOOD_STAFF_CANCEL"));
             verify(c.core, never()).cancelUnpaid(any(), anyString(), anyString());
-            verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
+            verify(c.carts).reopenPlacement("E", "A", "C", "SYSTEM");
         });
     }
 
@@ -2368,7 +2648,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(c.service().customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
             assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
-            verify(c.carts()).unlockPlacement("E", "A", "C", "SYSTEM");
+            verify(c.carts()).reopenPlacement("E", "A", "C", "SYSTEM");
 
             // 2 零售关单发回来的「门店订单已取消」：批次已不是待付，什么都不动
             assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", "FOOD_CUSTOMER_CANCEL")).isZero();

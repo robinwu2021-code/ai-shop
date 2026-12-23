@@ -1,7 +1,5 @@
 package ai.neargo.shop.scenario;
 
-import ai.neargo.shop.auth.LoginUser;
-import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.spi.trade.PricingFeeFacts;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
@@ -62,17 +60,5 @@ class FoodPostpayFeeNativeIT extends FoodPayFlowNativeSupport {
         var settlement = host.post("/biz/x/food/checks/checkout", Map.of("checkNo", table.check()), staff, host.key());
         assertThat(settlement.path("dueMinor").asLong()).as("结帐与顾客看到的一致").isEqualTo(shown);
         return shown - 6 * dishPrice();
-    }
-
-    private void deferRetailOrder(boolean on) throws Exception {
-        String ops = tokens.issue(TokenStore.SessionData.of(
-                LoginUser.operator("NATIVE-OPS", "native ops", List.of("SUPER_ADMIN"), List.of("*"))));
-        var before = host.post("/ops/x/food/store-capability/get", Map.of("entityNo", "M0001", "storeNo", STORE),
-                ops, host.key());
-        var after = host.post("/ops/x/food/store-capability/update", Map.of("entityNo", "M0001", "storeNo", STORE,
-                "prepayDineIn", before.path("prepayDineIn").asBoolean(),
-                "prepayDiningMinutes", before.path("prepayDiningMinutes").asInt(), "postpayDeferRetailOrder", on,
-                "version", before.path("version").asLong()), ops, host.key());
-        assertThat(after.path("postpayDeferRetailOrder").asBoolean()).isEqualTo(on);
     }
 }

@@ -40,6 +40,9 @@ public interface DiningOrderService {
         throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
     }
 
+    /** 马上补查这张预点单上结果不明的送单，不等恢复任务。还有请求在途的不碰；补查不出结果也不报错。 */
+    default void recheckPlacement(String entity, String store, String checkNo) { }
+
     /** 待付的先付堂食批次在零售的状态（TDD-餐饮先付堂食 第 3a、5 步）。{@code retailStatus} 是零售订单状态原值。 */
     record UnpaidPrepay(String retailStatus, String paymentRootNo, String storeOrderNo) {
         /** 没付就关了：到期自动关单或被取消。 */

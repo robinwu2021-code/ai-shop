@@ -32,6 +32,7 @@
 - AC6 被拒的单标 `FAILED`，限量放回、车解锁；同键重试回同一张失败单，不再送零售。
 - AC7 结果不明（超时、依赖不可用）的不标失败；恢复任务查到零售确实没有才标。还在途的不动。
 - AC8 设备登记重试拿到新凭证；已经用凭证建过会话的不重发；已注销或换代的回 `CONFLICT`。
+- AC11 转成的退菜批准前可以撤回、驳回，异常重新打开并再提醒；系统不自己送厨；可以改补送，也可以再转，只退一次、不会又退又做；批准过的不能反悔。
 - AC10 订单中心直接退款记一条异常，不自动停厨房；餐饮退菜自己发起的退款不记；同一笔只记一次。
 - AC9 平台只能操作数据范围内的门店；结帐、退款结果不明的单不能人工结束。
 
@@ -61,11 +62,31 @@
 - `SEND_KITCHEN`：调厨房的受理，按批次防重。
 - `COOKED`：店员确认已用别的方式送厨，例如口头通知。
 - `RETURN`：在批次锁里确认没有出品单，把每行剩余数量建成一张退菜，厨房状态直接是「已处理」，等人批准才退钱。
-  厨房已处理的退菜不能撤回或驳回（回 `CONFLICT`），只能批准，所以不会变成没退钱又没做，异常也不用重新打开。
-  代价：店员误点转退菜后没有反悔的路，只能退款后重新下单。只有先付、后付的单有这一项，外卖平台的没有。
+  只有先付、后付的单有这一项，外卖平台的没有。批准前可以反悔，见 §2.2b。
   同一批还有没处理的退菜，或退过加料、套餐里的一项时，回 `CONFLICT`，先把那张处理完。
 
-`RETURN`、`COOKED` 之后厨房的受理不再建出品单。读列表时，已有出品单或批次不再是已受理的，自动记为 `AUTO`。
+开始转退菜时，先在异常上记下「不再自动送厨」（`detail_json.held`），再建退菜。中途断了，迟到的受理事件也不会把菜做出来。
+`SEND_KITCHEN`、`COOKED` 都在批次锁里确认没有还算数的转来的退菜，有就回 `CONFLICT`，不会又退又做。
+
+`RETURN`、`COOKED` 之后，以及记着「不再自动送厨」时，厨房的受理不再建出品单。读列表时，已有出品单或批次不再是已受理的，自动记为 `AUTO`。
+
+### 2.2b 转退菜之后反悔
+
+2026-12-23 用户确认：批准前可以撤回或驳回。沿用退菜单现有的撤回、驳回接口与权限，没有新接口、新字段，不改表。
+
+- **哪些可以**：`RETURN` 转来的退菜，还没批准过的。请求键以 `BRU_` 开头，列表里 `origin=UNCOOKED`。其他退菜的规则不变。
+- **不可以**：批准过的一律回 `CONFLICT`。退款没受理而回到待批准的也不行：那时库存可能已经放回。
+- **退菜单**：作废，厨房状态改回 `PENDING`、各行改回 `KEEP`，之后算停做数量、放回库存都不再带上它。
+- **异常单**：回到 `OPEN`，处理方式、退菜单号、处理人、时间、原因清空，再提醒一次。
+- **留痕**：撤回、驳回照旧记在退菜操作记录里；异常的 `detail_json.undone` 另记谁转的、谁反悔的、时间与原因，每次一条。
+- **不自动送厨**：反悔后仍记着「不再自动送厨」，只有店员选 `SEND_KITCHEN` 才解除。
+- **再转**：请求键接着上一张算，是新的一张；上一张还算数时回同一张。
+- **同时批准与撤回**：都先锁批次、再核对状态与版本，只成一个。
+
+**中断后补做。** 退菜单在交易库、异常在行业库，分两步做：先作废退菜，再重新打开异常。
+作废之前先碰一下异常的 `updated_at`；恢复任务每轮看最近 7 天动过、转成退菜的异常，退菜已经作废的就补着打开。
+
+**再提醒。** 待播提醒按异常编号去重，所以事件加 `round`（重新打开过几次，首次为 0），大于 0 时编号后面加轮次。
 
 ### 2.3 缺货没退钱
 
@@ -185,7 +206,7 @@
 
 ### 2.7 事件
 
-`FOOD_ORDER_EXCEPTION`：`entityNo`、`storeNo`、`exceptionNo`、`kind`、`batchNo`、`checkNo`、`tableNo`、`action`（`OPENED`、`HANDLED`）。
+`FOOD_ORDER_EXCEPTION`：`entityNo`、`storeNo`、`exceptionNo`、`kind`、`batchNo`、`checkNo`、`tableNo`、`action`（`OPENED`、`HANDLED`）、`round`（重新打开过几次，首次为 0）。
 与异常同一事务发。提醒与投递登记在「打印与推送」的分支（`82af792673`），两种部署都投给 `food-notice-v1`；没合它之前没有消费者，两边要一起上。
 
 ### 2.8 改动文件
@@ -236,6 +257,7 @@ public interface IndustryRefundGuardPort {
 | AC7 | `DiningOrderServiceTest.unavailableOrHalfDoneRetailNeverFailsTheOrder`、`lostReplyIsFailedOnlyAfterRetailProvesItAbsent`、`DiningTransactionRecoveryServiceTest.orderRetailNeverHadIsFinishedNotRetried` |
 | AC8 | `DiningIdentityServiceTest.retriedRegistrationReturnsAUsableCredential` |
 | AC9 | `OpsFoodSupportScopeTest.stuckOrdersStayInsideTheOperatorScopeAndLeaveAnAuditTrail`、`DiningTransactionRecoveryServiceTest.platformRetriesStuckOrdersButNeverEndsUndecidedMoney` |
+| AC11 | `PaidReturnRefundTest.withdrawnReturnReopensTheExceptionAndOnlyAPersonSendsItToTheKitchen`、`rejectedReturnCanBeTurnedAgainAndIsRefundedOnce`、`halfTurnedReturnBlocksTheKitchenUntilItIsRejected`、`interruptedReopeningIsFinishedByTheRecovery`、`approvedOnceCannotBeUndoneEvenWhenTheRefundIsRefused`、`approvalAndWithdrawalTogetherOnlyOneWins`、`FoodNoticeServiceTest.orderExceptionsRemindByDefaultAndAreClearedOnceHandled` |
 | AC10 | `PaidReturnRefundTest.refundMadeInTheOrderCentreWaitsForAPersonAndNeverStopsTheKitchen`、`refundStartedByAReturnIsNotAnException`、`directRefundIsNotHiddenByAReturnStillBeingRefunded`、`sameAmountWaitsForTheTerminalAndIsRecordedWhenItFails`、`sameAmountIsRecordedWithoutANumberWhenTheTerminalSucceeds`、`directRefundKeepsItsOwnNumberWhateverArrivesFirst`、`moneyWithoutItsEventIsStillRecordedOnce`、`longCheckingAsksLessOftenAndShowsUpForThePlatform`、`onlyTheRefundedPartOfAFailedReturnIsItsOwn`、`DirectRefundEventConsumerTest` |
 
 ## 6 实现记录
@@ -247,6 +269,7 @@ public interface IndustryRefundGuardPort {
 - 异常从防重表改到单独一张表；没进厨房的去掉 `CLOSE`，换成 `COOKED`。来自「餐飲全功能」会话的意见。
 - 加了 §2.3b，同一会话要求。
 - 直接退款原来把还在处理的退菜退款也当成已退，它后来失败时会漏记。改成只扣退成的，分不清的存成 `CHECKING` 再认，V42 因此多了一个状态和一个索引。
+- 转退菜原来没有反悔的路，用户确认要有，见 §2.2b。
 
 测试：
 
@@ -265,6 +288,14 @@ public interface IndustryRefundGuardPort {
 | MySQL 9.7 本机：V42 迁移与启动校验（`explicitPublishMigratesOnlyFood`） | 通过 |
 | 整个应用：`FoodPrepayFlowNativeIT.refundMadeInTheOrderCenterIsShownToTheStaff` | 通过 |
 | `07` 脚本在临时库建表、约束、回滚 | 通过 |
+
+反悔（§2.2b）做完后：
+
+| 范围 | 结果 |
+|---|---|
+| H2：退菜退款、通知、退菜申请、恢复任务、装配、写边界、平台范围、Pocket 契约、独立服务发件箱 | 130 个，没有失败，跳过 1 个 |
+| MySQL 9.7 本机：`PaidReturnRefundTest` 里没进厨房与反悔的，含批准与撤回并发 | 12 个通过 |
+| 整个应用：`FoodPrepayFlowNativeIT.refundMadeInTheOrderCenterIsShownToTheStaff` | 通过；反悔本身没有整链用例 |
 
 第一轮没通过的都不是这次改动引起的：
 

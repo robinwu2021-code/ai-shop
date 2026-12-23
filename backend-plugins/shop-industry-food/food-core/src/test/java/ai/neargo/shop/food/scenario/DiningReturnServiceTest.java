@@ -56,7 +56,8 @@ class DiningReturnServiceTest extends FoodWriteGuardFixture {
                     + "operator_no VARCHAR(32),status VARCHAR(24),frozen_request TEXT,accepted_at DATETIME(3),cart_no VARCHAR(32),"
                     + "cart_version BIGINT,quote_ref VARCHAR(32),quote_hash VARCHAR(64),business_date DATE,policy_no VARCHAR(32),"
                     + "fulfillment VARCHAR(32),pay_mode VARCHAR(16),scheduled_at DATETIME(3),actor_realm VARCHAR(32),"
-                    + "payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3))");
+                    + "payer_ref VARCHAR(32),quota_claim_refs TEXT,next_recovery_at DATETIME(3),"
+                    + "stock_status VARCHAR(16),stock_change_no BIGINT DEFAULT 0,stock_next_at DATETIME(3))");
             f.sql().execute("CREATE TABLE fnb_order_line (" + common + "unit_amount BIGINT,receivable_amount BIGINT,currency VARCHAR(8),food_line_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "goods_no VARCHAR(32),sku_no VARCHAR(32),qty DECIMAL(18,6),seat_no VARCHAR(32),course_no VARCHAR(32),"
                     + "selection_version BIGINT,display_snapshot TEXT,source_line_ref VARCHAR(32),config_revision_nos TEXT,unit VARCHAR(16))");

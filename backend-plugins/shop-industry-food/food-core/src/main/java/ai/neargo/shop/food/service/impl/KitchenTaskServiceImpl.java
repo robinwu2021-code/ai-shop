@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.food.policy.OrderLineDisplay;
+import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.DiningChannelSourceStore;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -156,6 +157,14 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         this.slots = slots;
     }
 
+    private BatchStock stock;
+
+    /** 没有零售单的批次，上菜后由它出库 */
+    @Autowired(required = false)
+    public void batchStock(BatchStock stock) {
+        this.stock = stock;
+    }
+
     private ObjectProvider<IndustryFulfillmentPort> fulfillment;
 
     @Autowired
@@ -272,8 +281,11 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                                 revision.getContentHash()));
                             }
                     }
-                    for (String sku : skus)
-                        if (found.stream().noneMatch(r -> r.skuNo().equals(sku))) throw conflict();
+                    var missing = skus.stream()
+                            .filter(sku -> found.stream().noneMatch(r -> r.skuNo().equals(sku))).toList();
+                    // 这里只有规格号；下单那边换成菜名再给人看
+                    if (!missing.isEmpty())
+                        throw BizException.of(ErrorCode.FOOD_DISH_STATION_MISSING, missing.toArray());
                     return new FrozenRoutes(found);
                 });
     }
@@ -1083,6 +1095,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                             req.recipientRef(),
                                             false,
                                             key);
+                            if (stock != null) stock.changed(batch);
                             return new HandoverVO(
                                     receipt.operationNo(),
                                     batchNo,
@@ -1095,6 +1108,11 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         if ("PICKUP".equals(req.kind())) return local;
         var batch =
                 DataScopeContext.executeWithoutScope(() -> batch(entity, store, batchNo, false));
+        if (batch.getStockStatus() != null) {
+            // 库存由餐饮自己占的批次：直接按累计交接数出库，没做成的由补做接着做，不挡上菜
+            if (stock != null) stock.sync(batch);
+            return local;
+        }
         var node = json.readTree(batch.getFrozenRequest()).get("inventoryPlan");
         if (node == null || node.isNull()) return local;
         if (fulfillment == null) throw conflict();
