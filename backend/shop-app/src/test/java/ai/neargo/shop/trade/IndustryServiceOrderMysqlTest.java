@@ -293,7 +293,7 @@ class IndustryServiceOrderMysqlTest {
                 String.class, pending.refundNo());
         for (int i = 0; i < 2; i++) {
             settlements.recordCollectionRefund("PYO-PENDING", refundNo, pending.amountMinor(),
-                    java.time.LocalDateTime.now(), "U1");
+                    java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1");
         }
         assertEquals("2|6700", refundedLine(a));
         assertEquals("FULFILLING", state(order).split("\\|")[0]);
@@ -332,7 +332,7 @@ class IndustryServiceOrderMysqlTest {
             assertTrue(settlements.attachCollection(link(order, payOrderNo, TOTAL)));
             long a = item(order, "SKU-S1");
             collectionRefunds.arrives = (pay, refundNo, amount) -> settlements.recordCollectionRefund(pay, refundNo, amount,
-                    java.time.LocalDateTime.now(), "U1");
+                    java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1");
             collectionRefunds.status = "TIMEOUT".equals(reply) ? "SUCCEEDED" : reply;
             collectionRefunds.fails = "TIMEOUT".equals(reply) ? new IllegalStateException("read timed out") : null;
 
@@ -363,7 +363,7 @@ class IndustryServiceOrderMysqlTest {
         assertEquals("3|10000", refundedLine(a));
         assertEquals(10_000, refundedMinor(order));
 
-        settlements.recordCollectionRefund("PYO-GROW", failedProof(two), 4_700, java.time.LocalDateTime.now(), "U1");
+        settlements.recordCollectionRefund("PYO-GROW", failedProof(two), 4_700, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1");
         assertEquals("3|10000", refundedLine(a), "上一次的份数已算在后一次里");
         assertEquals("0|0", refundedLine(b));
         assertEquals(TOTAL - 14_700, preview(order, new LineQty(b, 1)));
@@ -389,7 +389,7 @@ class IndustryServiceOrderMysqlTest {
             collectionRefunds.status = outcome;
             collectionRefunds.failCode = "FAILED".equals(outcome) ? "CHANNEL_REJECTED" : null;
             if ("SUCCEEDED".equals(outcome)) {
-                settlements.recordCollectionRefund(pay, proof(second.refundNo()), 1_300, java.time.LocalDateTime.now(), "U1");
+                settlements.recordCollectionRefund(pay, proof(second.refundNo()), 1_300, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1");
                 assertEquals("2|6700", refundedLine(a));
                 assertEquals(6_700, refundedMinor(order));
             } else {
@@ -472,7 +472,7 @@ class IndustryServiceOrderMysqlTest {
 
         // 前一次：40 元退成，160 元失败
         settlements.recordCollectionRefund("PYO-BOTH-2", first.legs().getFirst().refundNo(), 4_000,
-                java.time.LocalDateTime.now(), "U1");
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1");
         jdbc.update("UPDATE ord_refund_obligation SET next_attempt_at=0 WHERE execution_no=? AND state='PROCESSING'",
                 first.refundNo());
         refunds.reconcile(10);
@@ -493,7 +493,7 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(4_700, again.amountMinor());
         assertEquals("0|0", refundedLine(a));
 
-        settlements.recordCollectionRefund("PYO-COVER", failedProof(first), 4_700, java.time.LocalDateTime.now(), "U1");
+        settlements.recordCollectionRefund("PYO-COVER", failedProof(first), 4_700, java.time.LocalDateTime.now(java.time.ZoneOffset.UTC), "U1");
         assertEquals("2|6700", refundedLine(a), "两次要退的是同样 2 份，只记一次");
         assertEquals(6_700, refundedMinor(order));
         collectionRefunds.status = "SUCCEEDED";

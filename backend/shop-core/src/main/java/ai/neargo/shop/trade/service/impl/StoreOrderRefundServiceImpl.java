@@ -517,7 +517,8 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
             storedValue.returnPayment(paymentNo, operator);
             settlements.recordOrderRefund(new StoreOrderSettlementService.OrderRefund(sub.getStoreOrderNo(),
                     OrderPaymentCodes.Source.STORE_COLLECT, STORED_VALUE, paymentNo, STORED_VALUE, legKey,
-                    (String) col(leg, "source_no"), num(leg, "amount_minor"), RefundKind.REFUND, now(), operator));
+                    (String) col(leg, "source_no"), num(leg, "amount_minor"), RefundKind.REFUND,
+                    OrderPaymentTimes.utc(clock.instant()), operator));
             mark(id, SUCCEEDED, legKey, null);
         } catch (RuntimeException e) {
             log.warn("[store-order-refund] {} 储值付款 {} 还没退完，对账任务会接着做", sub.getStoreOrderNo(), paymentNo, e);
@@ -530,8 +531,7 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         String payOrderNo = (String) col(leg, "pay_order_no");
         String state = SUCCEEDED.equals(r.status()) ? SUCCEEDED : FAILED.equals(r.status()) ? FAILED : PROCESSING;
         if (SUCCEEDED.equals(state)) {
-            LocalDateTime at = r.succeededAt() == null ? now()
-                    : LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(r.succeededAt()), clock.getZone());
+            LocalDateTime at = OrderPaymentTimes.utc(r.succeededAt(), clock);
             // 退款号先记上：记流水的同一个事务里就能认出这一笔已退成
             mark(id, PROCESSING, r.refundNo(), null);
             try {
@@ -651,10 +651,6 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
         OrdSubOrder sub = subOrders.selectOne(q);
         if (sub == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return sub;
-    }
-
-    private LocalDateTime now() {
-        return LocalDateTime.now(clock);
     }
 
     private static String hash(String... parts) {

@@ -399,7 +399,7 @@ class RetailTicketPrintFlowTest {
         String cashRecord = jdbc.queryForObject(
                 "select record_no from ord_payment where store_order_no=? and purpose='PAY'", String.class, order);
         ledger.insertOrderRefund(owner.entity(), owner.store(), "RF-" + refundNo, -amountMinor, currency(owner), "CASH",
-                order, "OFFLINE", null, null, refundNo, cashRecord, "REFUND", LocalDateTime.now(), "T4-CLERK");
+                order, "OFFLINE", null, null, refundNo, cashRecord, "REFUND", LocalDateTime.now(java.time.ZoneOffset.UTC), "T4-CLERK");
         events.publish(new OrderEvents.StoreOrderRefunded(order, null, "POS", owner.entity(), owner.store(), refundNo,
                 amountMinor, refundedTotal, full, null, "CNY", 0L, null));
     }

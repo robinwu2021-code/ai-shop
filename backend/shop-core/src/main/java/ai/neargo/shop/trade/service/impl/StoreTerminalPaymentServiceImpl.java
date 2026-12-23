@@ -33,6 +33,7 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.order.machine.collection.CollectionAttemptStatus;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.CollectionAttempts;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
@@ -613,9 +614,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     .setSql("version=version+1"));
             settlements.recordTerminalRefund(new StoreOrderSettlementService.TerminalRefund(locked.getStoreOrderNo(),
                     locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), f.refundMinor(), next, next == paid,
-                    f.kind(), f.refundedAt() == null ? now()
-                            : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
-                    f.operator()));
+                    f.kind(), OrderPaymentTimes.utc(f.refundedAt(), clock), f.operator()));
             return Outcome.APPLIED;
         }));
     }
@@ -656,9 +655,7 @@ public class StoreTerminalPaymentServiceImpl implements StoreTerminalPaymentServ
                     && offlinePayments.countRefund(locked.getEntityNo(), f.refundNo()) == 0) {
                 settlements.recordTerminalReturn(new StoreOrderSettlementService.TerminalRefund(locked.getStoreOrderNo(),
                         locked.getPayOrderNo(), locked.getPayChannel(), f.refundNo(), paid, paid, true, f.kind(),
-                        f.refundedAt() == null ? now()
-                                : LocalDateTime.ofInstant(Instant.ofEpochMilli(f.refundedAt()), clock.getZone()),
-                        f.operator()));
+                        OrderPaymentTimes.utc(f.refundedAt(), clock), f.operator()));
             }
             // fail_code 保留原异常原因，运营端已退回列表据此对账
             attempts.update(null, CollectionAttemptStatus.move(TENANT, locked.getAttemptNo(), Set.of(EXCEPTION),

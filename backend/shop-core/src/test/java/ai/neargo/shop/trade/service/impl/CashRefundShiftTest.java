@@ -123,10 +123,10 @@ class CashRefundShiftTest {
 
         String refundNo = db.queryForObject("SELECT request_key FROM ord_payment", String.class);
         var row = session.getMapper(StoreRefundReceiptMapper.class).refundRow("MAIN", "E1", "SO1", refundNo);
-        assertThat(OrderPaymentTimes.instant(row.receivedAt(), row.storedUtc())).isEqualTo(REFUNDED);
+        assertThat(OrderPaymentTimes.instant(row.receivedAt())).isEqualTo(REFUNDED);
     }
 
-    /** 运营端订单详情的收款记录：按这一行怎么存换算，两种存法都对 */
+    /** 运营端订单详情的收款记录 */
     @Test
     void theOpsDetailShowsTheSameMoment() {
         var order = new OrdSubOrder();
@@ -136,16 +136,14 @@ class CashRefundShiftTest {
         when(orders.selectOne(any())).thenReturn(order);
         var details = mock(OpsStoreOrderMapper.class);
         when(details.payments("SO1")).thenReturn(List.of(
-                Map.of("record_no", "R2", "received_at", utc(REFUNDED), "stored_utc", 1L),
-                Map.of("record_no", "R3", "stored_utc", 0L,
-                        "received_at", LocalDateTime.ofInstant(REFUNDED, ZoneId.systemDefault()))));
+                Map.of("record_no", "R2", "received_at", utc(REFUNDED))));
         var service = new OrderPageQueryServiceImpl(orders, mock(TradeMappers.OrderItemMapper.class),
                 mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class), details,
                 mock(StoreCalendars.class), mock(OrderLineDelivery.class),
                 mock(ai.neargo.shop.trade.service.PaymentExceptionNotices.class));
 
         assertThat(service.opsDetail("SO1").payments()).extracting(OrderPageQueryService.OpsPayment::receivedAt)
-                .containsExactly(REFUNDED.toEpochMilli(), REFUNDED.toEpochMilli());
+                .containsExactly(REFUNDED.toEpochMilli());
     }
 
     // ------------------------------------------------------------------ 夹具

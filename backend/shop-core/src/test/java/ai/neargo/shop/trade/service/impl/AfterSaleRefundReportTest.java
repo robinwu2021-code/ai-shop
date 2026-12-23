@@ -19,6 +19,7 @@ import ai.neargo.shop.trade.payment.OrderPaymentCodes.Purpose;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Status;
+import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.MerchantOrderService.DailyAgg;
 import ai.neargo.shop.trade.service.MoneySummaryService.Money;
 import ai.neargo.shop.trade.service.OrderService;
@@ -29,7 +30,6 @@ import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
@@ -176,7 +176,7 @@ class AfterSaleRefundReportTest {
     }
 
     private void paidBack(long amount) {
-        var at = LocalDateTime.ofInstant(NOON, ZoneId.systemDefault());
+        var at = OrderPaymentTimes.utc(NOON);
         db.update("INSERT INTO ord_payment VALUES('MAIN','E1','S1','SO1',?,'TWD',NULL,'SUB_ORDER',?,?,?,?,?,?,0)",
                 -amount, Source.ONLINE, Purpose.REFUND, RefundKind.REFUND, at, Status.CONFIRMED, at);
     }

@@ -464,13 +464,14 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             String method, String subOrderNo, String source, String payOrderNo, String payChannel, String requestKey,
             String correctsRecordNo, String kind, LocalDateTime refundedAt, String operator);
 
+    /** 一笔挂到门店订单上的收款；{@code paidAt} 是 UTC，不能为空（空了数据库不会替它填） */
     @Insert("INSERT INTO ord_payment(tenant_no,entity_no,store_no,record_no,amount_minor,currency,pay_group_no,"
             + " store_order_no,biz_type,biz_no,source,purpose,status,pay_order_no,pay_channel,method,pay_entry,"
             + "received_at)"
             + " VALUES('MAIN',#{row.entityNo},#{row.storeNo},#{recordNo},#{row.paidMinor},#{row.currency},"
             + " #{row.orderNo},#{row.subOrderNo},'SUB_ORDER',"
             + "#{row.subOrderNo}," + STORE_COLLECT + "," + PAY + "," + CONFIRMED + ","
-            + " #{row.payOrderNo},#{row.payChannel},#{row.method},#{row.payEntry},COALESCE(#{paidAt},NOW(3))) ")
+            + " #{row.payOrderNo},#{row.payChannel},#{row.method},#{row.payEntry},#{paidAt}) ")
     int insertCollection(StoreCollection row, String recordNo, LocalDateTime paidAt);
 
     /** 餐饮点餐 M9 步骤 6：收款只落在一个分帐份额上时，记下份额编号 */
@@ -496,13 +497,13 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
                                 @org.apache.ibatis.annotations.Param("reason") String reason);
 
     /**
-     * 门店销售单的交易流水一行。{@code note} 区分退款方式（RETURN = 退回异常收款）；{@code attemptStatus} 是收款行
+     * 门店销售单的交易流水一行。{@code receivedAt} 是 UTC，旧行可能没有，这时用 {@code createdAt}（服务端本地时间）。{@code note} 区分退款方式（RETURN = 退回异常收款）；{@code attemptStatus} 是收款行
      * 对应终端收款尝试的状态（EXCEPTION / RETURNED 的收款是挂上但核对不过的异常收款，不显示成收款成功）。
      */
-    record SaleEvent(String purpose, long amountMinor, LocalDateTime atTime, String actor, String note,
-            String attemptStatus) {}
+    record SaleEvent(String purpose, long amountMinor, LocalDateTime receivedAt, LocalDateTime createdAt, String actor,
+            String note, String attemptStatus) {}
 
-    @Select("SELECT p.purpose, p.amount_minor, COALESCE(p.received_at, p.created_at) AS at_time,"
+    @Select("SELECT p.purpose, p.amount_minor, p.received_at, p.created_at,"
             + " p.recorded_by AS actor, p.note,"
             + " (SELECT t.status FROM ord_terminal_payment t WHERE p.pay_order_no IS NOT NULL"
             + " AND t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no ORDER BY t.id DESC LIMIT 1)"
@@ -511,11 +512,11 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " WHERE p.tenant_no=#{tenant} AND p.entity_no=#{entity} AND p.store_no=#{store}"
             + " AND p.store_order_no=#{sub} AND p.deleted=0 AND p.status=" + CONFIRMED
             + " AND p.purpose IN (" + PAY + "," + REFUND + ")"
-            + " ORDER BY at_time, p.id ")
+            + " ORDER BY p.id ")
     List<SaleEvent> storeSaleEvents(@Param("tenant") String tenant, @Param("entity") String entity,
             @Param("store") String store, @Param("sub") String sub);
 
-    /** 没挂进流水的异常收款（核对不过的那 7 种原因）：钱在 near-pay、不在订单上，详情仍要看得到 */
+    /** 没挂进流水的异常收款（核对不过的那 7 种原因）：钱在 near-pay、不在订单上，详情仍要看得到。时间都是服务端本地时间 */
     record SaleException(long paidMinor, LocalDateTime paidAt, String status, String failCode,
             LocalDateTime settledAt) {}
 
@@ -530,12 +531,16 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     List<SaleException> storeSaleExceptions(@Param("tenant") String tenant, @Param("entity") String entity,
             @Param("store") String store, @Param("sub") String sub);
 
-    /** 门店销售单已入账的一笔收款（订单详情的付款明细）；终端收款连尝试表取实际付款方式与渠道交易号 */
-    record SalePayment(String payOrderNo, String payChannel, long amountMinor, LocalDateTime atTime, String actor,
-            String paymentMethod, String channelTradeNo, String payEntry, String refundRoute) {}
+    /**
+     * 门店销售单已入账的一笔收款（订单详情的付款明细）；终端收款连尝试表取实际付款方式与渠道交易号。
+     * 付款时间依次取 {@code attemptPaidAt}（尝试表，服务端本地时间）、{@code receivedAt}（UTC）、{@code createdAt}（服务端本地时间）
+     */
+    record SalePayment(String payOrderNo, String payChannel, long amountMinor, LocalDateTime attemptPaidAt,
+            LocalDateTime receivedAt, LocalDateTime createdAt, String actor, String paymentMethod, String channelTradeNo,
+            String payEntry, String refundRoute) {}
 
-    @Select("SELECT p.pay_order_no, p.pay_channel, p.amount_minor, COALESCE(t.paid_at, p.received_at, p.created_at)"
-            + " AS at_time,"
+    @Select("SELECT p.pay_order_no, p.pay_channel, p.amount_minor, t.paid_at AS attempt_paid_at,"
+            + " p.received_at, p.created_at,"
             + " p.recorded_by AS actor, COALESCE(t.payment_method, p.method) AS payment_method, t.channel_trade_no,"
             + " CASE WHEN p.pay_entry='SCAN_CUSTOMER' THEN p.pay_entry"
             + " ELSE COALESCE(t.entry, p.pay_entry) END AS pay_entry,"
@@ -546,7 +551,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " WHERE p.tenant_no=#{tenant} AND p.entity_no=#{entity} AND p.store_no=#{store}"
             + " AND p.store_order_no=#{sub} AND p.deleted=0 AND p.status=" + CONFIRMED + " AND p.purpose=" + PAY
             + " AND (t.status IS NULL OR t.status NOT IN ('EXCEPTION','RETURNED'))"
-            + " ORDER BY at_time, p.id ")
+            + " ORDER BY p.id ")
     List<SalePayment> storeSalePayments(@Param("tenant") String tenant, @Param("entity") String entity,
             @Param("store") String store, @Param("sub") String sub);
 }
