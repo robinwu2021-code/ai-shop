@@ -23,8 +23,8 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 /**
- * 点餐业务的跨表查询与写入。预点单、批次、归属、桌车在行业库，结账、退菜、分开付在交易库；
- * 服务费、服务单、预点、个案、叫号通知还没定去处，留在主库，功能没打开时表不存在，读一律当作没有。
+ * 点餐业务的跨表查询与写入。预点单、批次、归属、桌车、预约的预点菜在行业库，结账、退菜、分开付在交易库；
+ * 服务费、服务单、个案、叫号通知还没定去处，留在主库，功能没打开时表不存在，读一律当作没有。
  * 一条 SQL 只碰一个库：跨库的判断先按预点单取号，再到另一个库按号查。
  */
 public class FoodBusinessOperationsMapper {
@@ -96,7 +96,7 @@ public class FoodBusinessOperationsMapper {
         }
         if ("PREORDER".equals(kind) && !features.reservationPreorders()) return List.of();
         return rows(
-                ("PREORDER".equals(kind) ? main : db).queryForList(
+                db.queryForList(
                         "SELECT * FROM "
                                 + table
                                 + " WHERE tenant_no='MAIN' AND deleted=0 AND entity_no=? AND"
@@ -681,7 +681,7 @@ public class FoodBusinessOperationsMapper {
 
     public Long reservationPreorderCountReservationPreorder(
             String e, String s, String reservation) {
-        return main.queryForObject(
+        return db.queryForObject(
                 "SELECT COUNT(*) FROM fnb_reservation_preorder WHERE entity_no=? AND store_no=? AND"
                         + " active_reservation_no=?",
                 Long.class,
@@ -700,7 +700,7 @@ public class FoodBusinessOperationsMapper {
             String value7,
             String a,
             String a2) {
-        return main.update(
+        return db.update(
                 "INSERT INTO fnb_reservation_preorder"
                     + " (entity_no,store_no,preorder_no,reservation_no,active_reservation_no,status,cutoff_at,selection_snapshot,created_at,updated_at,created_by,updated_by)"
                     + " VALUES (?,?,?,?,?,'DRAFT',?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3),?,?)",
@@ -717,7 +717,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder(
             String a, String a2, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='PREPARING',prepare_actor=?,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
                     + " WHERE entity_no=? AND preorder_no=?",
@@ -729,7 +729,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder2(
             String cartNo, String a, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='READY',cart_no=?,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
                     + " WHERE entity_no=? AND preorder_no=? AND status='PREPARING'",
@@ -741,7 +741,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder3(
             String hash, String value2, String a, String a2, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='CONVERTING',conversion_hash=?,conversion_request=?,convert_actor=?,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
                     + " WHERE entity_no=? AND preorder_no=?",
@@ -755,7 +755,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder4(
             String state, String batchNo, String state2, String a, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET status=?,batch_no=?,active_reservation_no=CASE"
                         + " WHEN ?='CONVERTED' THEN NULL ELSE active_reservation_no"
                         + " END,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3) WHERE"
@@ -770,7 +770,7 @@ public class FoodBusinessOperationsMapper {
 
     public int reservationPreorderUpdateReservationPreorder5(
             String reason, String a, String e, String no) {
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='CANCELLED',active_reservation_no=NULL,cancellation_reason=?,version=version+1,updated_by=?,updated_at=UTC_TIMESTAMP(3)"
                     + " WHERE entity_no=? AND preorder_no=?",
@@ -783,7 +783,7 @@ public class FoodBusinessOperationsMapper {
     public List<FoodBusinessOperationRow> reservationPreorderSelectReservationPreorder(
             String e, String s, String reservation, String no, boolean lock) {
         return rows(
-                main.queryForList(
+                db.queryForList(
                         "SELECT * FROM fnb_reservation_preorder WHERE entity_no=? AND store_no=?"
                                 + " AND reservation_no=? AND preorder_no=? AND deleted=0"
                                 + (lock ? " FOR UPDATE" : ""),
@@ -972,7 +972,7 @@ public class FoodBusinessOperationsMapper {
             String entity, String store, String reservation) {
         if (!features.reservationPreorders()) return List.of();
         return rows(
-                main.queryForList(
+                db.queryForList(
                         "SELECT * FROM fnb_reservation_preorder WHERE entity_no=? AND store_no=?"
                                 + " AND active_reservation_no=? ORDER BY preorder_no FOR UPDATE",
                         entity,
@@ -983,7 +983,7 @@ public class FoodBusinessOperationsMapper {
     public int cancelReservationPreorder(
             String entity, String preorder, String reason, String actor) {
         if (!features.reservationPreorders()) return 0;
-        return main.update(
+        return db.update(
                 "UPDATE fnb_reservation_preorder SET"
                     + " status='CANCELLED',active_reservation_no=NULL,cancellation_reason=?,version=version+1,updated_at=UTC_TIMESTAMP(3),updated_by=?"
                     + " WHERE entity_no=? AND preorder_no=? AND status IN ('DRAFT','READY')",
@@ -1390,7 +1390,7 @@ public class FoodBusinessOperationsMapper {
     /** 购物车是不是已取消预点单的购物车。 */
     public boolean cartOfCancelledPreorder(String e, String store, String cart) {
         if (!features.reservationPreorders()) return false;
-        return main.queryForObject(
+        return db.queryForObject(
                         "SELECT COUNT(*) FROM fnb_reservation_preorder WHERE entity_no=? AND store_no=? AND cart_no=?"
                                 + " AND status='CANCELLED'",
                         Integer.class,

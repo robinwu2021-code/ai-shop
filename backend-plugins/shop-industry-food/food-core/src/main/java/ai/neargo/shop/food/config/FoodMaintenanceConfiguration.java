@@ -9,6 +9,7 @@ import ai.neargo.shop.food.service.impl.FoodMaintenanceServiceImpl;
 import ai.neargo.shop.food.service.impl.QueueNotificationServiceImpl;
 import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.service.support.PrepayTableTransfer;
+import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -41,7 +42,8 @@ public class FoodMaintenanceConfiguration {
             ObjectProvider<KitchenReturnService> kitchenReturns,
             ObjectProvider<PrepayTableOccupancy> prepayTables,
             ObjectProvider<PrepayTableTransfer> prepayTransfers,
-            ObjectProvider<ai.neargo.shop.food.service.support.BatchStock> stock) {
+            ObjectProvider<ai.neargo.shop.food.service.support.BatchStock> stock,
+            ObjectProvider<ReservationPreorderDispatch> preorders) {
         return new FoodMaintenanceServiceImpl(dispatch::getIfAvailable, notices::getIfAvailable,
                 production::getIfAvailable, amendments::getIfAvailable)
                 .withTables(checks::getIfAvailable)
@@ -51,6 +53,7 @@ public class FoodMaintenanceConfiguration {
                 .withKitchenReturns(kitchenReturns::getIfAvailable)
                 .withPrepayTables(prepayTables::getIfAvailable)
                 .withPrepayTransfers(prepayTransfers::getIfAvailable)
-                .withBatchStock(stock::getIfAvailable);
+                .withBatchStock(stock::getIfAvailable)
+                .withPreorders(preorders::getIfAvailable);
     }
 }

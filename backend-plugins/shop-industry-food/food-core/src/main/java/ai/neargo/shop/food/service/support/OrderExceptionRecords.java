@@ -96,6 +96,11 @@ public class OrderExceptionRecords {
             return new Detail(foodLineNo, fact.qty(), refusal, fact, null, null, null, null, null, null, null);
         }
 
+        /** 没送成的原因，只有错误码名 */
+        public static Detail refused(String refusal) {
+            return new Detail(null, null, refusal, null, null, null, null, null, null, null, null);
+        }
+
         public static Detail refund(String storeOrderNo, long refundMinor, long refundedTotal, String currency) {
             return new Detail(null, null, null, null, refundMinor, currency, storeOrderNo, refundedTotal, null, null,
                     null);

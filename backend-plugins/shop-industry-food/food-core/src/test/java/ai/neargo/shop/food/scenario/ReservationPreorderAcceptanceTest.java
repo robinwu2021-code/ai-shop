@@ -26,6 +26,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
 /** Real preorder service + JDBC; strict cart/order boundary fakes. This is not CORE end-to-end acceptance. */
@@ -198,6 +199,8 @@ public class ReservationPreorderAcceptanceTest {
         }
         final CheckCartService port = mock(CheckCartService.class, call -> {
             Object[] args = call.getArguments();
+            // 真的购物车服务自己开事务，在别人的事务里调会直接报错
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return switch (call.getMethod().getName()) {
                 case "createCart" -> {
                     scope(args, true); assertThat(status()).isIn("PREPARING", "READY");

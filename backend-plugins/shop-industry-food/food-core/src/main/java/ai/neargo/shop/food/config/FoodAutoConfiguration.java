@@ -27,6 +27,7 @@ import ai.neargo.shop.food.service.support.DirectRefundEventConsumer;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.PrepayBatchTables;
 import ai.neargo.shop.food.service.support.PrepayTableTransfer;
+import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.policy.DishProfiles;
@@ -546,9 +547,10 @@ public class FoodAutoConfiguration {
     OrderExceptionService orderExceptionService(OrderExceptionMapper exceptions, OrderBatchMapper batches,
             OrderLineMapper lines, CoreOrderBindingMapper bindings, SettlementMapper settlements,
             SettlementItemMapper settlementItems, OrderExceptionRecords records, ObjectProvider<KitchenTaskService> kitchen,
-            ObjectProvider<BusinessReturnService> returns) {
+            ObjectProvider<BusinessReturnService> returns, ObjectProvider<ReservationPreorderDispatch> preorders) {
         return new OrderExceptionServiceImpl(exceptions, batches, lines, bindings, settlements, settlementItems,
-                records, kitchen::getObject, returns::getObject, Clock.systemUTC());
+                records, kitchen::getObject, returns::getObject, Clock.systemUTC())
+                .withPreorders(preorders::getIfAvailable);
     }
 
     @Bean

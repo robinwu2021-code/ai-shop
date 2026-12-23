@@ -133,6 +133,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         sql.update("UPDATE mch_store SET pay_merchant_no='PM-NATIVE' WHERE store_no=?", STORE);
         if ("PREPAY".equals(payPolicy())) openPrepayDineIn();
         fixture.contexts = List.of(Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
+                Map.of("orderSource", "WAITER", "fulfillment", "DINE_IN"),
                 Map.of("orderSource", "QR", "fulfillment", "DINE_IN"),
                 Map.of("orderSource", "POS", "fulfillment", "PICKUP"),
                 Map.of("orderSource", "H5", "fulfillment", "PICKUP"));

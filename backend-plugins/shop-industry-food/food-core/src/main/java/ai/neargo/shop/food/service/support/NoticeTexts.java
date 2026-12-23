@@ -31,7 +31,8 @@ public final class NoticeTexts {
     private static final Map<String, Text> EXCEPTIONS = Map.of(
             "KITCHEN_OVERDUE", new Text("有单付款后很久没进厨房", "有單付款後很久沒進廚房"),
             "SHORTAGE_UNREFUNDED", new Text("有缺货的菜没能退款", "有缺貨的菜沒能退款"),
-            "REFUNDED_ELSEWHERE", new Text("有单已在订单中心退款", "有單已在訂單中心退款"));
+            "REFUNDED_ELSEWHERE", new Text("有单已在订单中心退款", "有單已在訂單中心退款"),
+            "PREORDER_NOT_SENT", new Text("预点的菜没能送到厨房", "預點的菜沒能送到廚房"));
     private static final Text OTHER_EXCEPTION = new Text("有订单异常", "有訂單異常");
 
     private NoticeTexts() {}

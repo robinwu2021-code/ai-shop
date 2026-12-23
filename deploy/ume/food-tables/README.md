@@ -19,6 +19,7 @@
 | `10-n_industry-day-close.sql` | `n_industry` | 建 5 张：日结 `fnb_business_day`、`fnb_close_run`、`fnb_close_balance`、`fnb_close_exception`、`fnb_close_adjustment`（12-23 新增，本机建、回退、重建过） | 打开 `business-close` 或经营报表之前；都不开就不用建 |
 | `11-n_industry-queue-short-no.sql` | `n_industry` | `fnb_queue_ticket` 加 2 列（叫号次数、最近叫号时间）和短号的唯一键（12-23 新增，本机建、回退、重建过） | 换包之前；启动校验要求有这 2 列和唯一键 |
 | `13-n_industry-line-portion.sql` | `n_industry` | 建 2 张：菜品行分出的份 `fnb_order_line_portion`、赠菜记录 `fnb_line_gift`（12-23 新增） | 换包之前；启动校验要求有这两张表 |
+| `15-n_industry-reservation-preorder.sql` | `n_industry` | 建 1 张：预约单预点的菜 `fnb_reservation_preorder`（12-23 新增，本机建、重复建、回退、重建、有数据回退都试过） | 打开 `reservation-preorders` 之前；不开就不用建 |
 
 每份都有同名的 `-rollback.sql`。改过任何一份，先在本机跑 `verify-local.sh`：从零建库、全部执行、逐份回退、重建，每步比对结构。建表都不带 `IF NOT EXISTS`：表已经存在就停下，不会悄悄跳过。
 

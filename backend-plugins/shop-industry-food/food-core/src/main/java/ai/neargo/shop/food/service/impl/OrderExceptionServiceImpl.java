@@ -7,6 +7,7 @@ import static ai.neargo.shop.food.dto.OrderExceptionContracts.COOKED;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.HANDLED;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.KITCHEN_OVERDUE;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.OPEN;
+import static ai.neargo.shop.food.dto.OrderExceptionContracts.PREORDER_NOT_SENT;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.REFUNDED_ELSEWHERE;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.RETRY;
 import static ai.neargo.shop.food.dto.OrderExceptionContracts.RETURN;
@@ -40,6 +41,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords.Detail;
+import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.Clock;
@@ -75,6 +77,7 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
     private final Supplier<KitchenTaskService> kitchen;
     private final Supplier<BusinessReturnService> returns;
     private final Clock clock;
+    private Supplier<ReservationPreorderDispatch> preorders = () -> null;
 
     public OrderExceptionServiceImpl(OrderExceptionMapper exceptions, OrderBatchMapper batches, OrderLineMapper lines,
             CoreOrderBindingMapper bindings, SettlementMapper settlements, SettlementItemMapper settlementItems,
@@ -90,6 +93,17 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         this.kitchen = kitchen;
         this.returns = returns;
         this.clock = clock;
+    }
+
+    public OrderExceptionServiceImpl withPreorders(Supplier<ReservationPreorderDispatch> preorders) {
+        this.preorders = preorders;
+        return this;
+    }
+
+    private ReservationPreorderDispatch preorders() {
+        var dispatch = preorders.get();
+        if (dispatch == null) throw conflict();
+        return dispatch;
     }
 
     @Override
@@ -323,7 +337,13 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
             }
             case RETURN -> returnNo = returns.get().returnUncooked(entity, store, actor, row.getBatchNo(),
                     row.getExceptionNo(), reason == null ? "没有送到厨房" : reason);
-            case RETRY -> returns.get().retryShortage(records.detail(row).fact());
+            case RETRY -> {
+                if (PREORDER_NOT_SENT.equals(row.getKind())) preorders().retry(entity, store, row.getSourceNo());
+                else returns.get().retryShortage(records.detail(row).fact());
+            }
+            case CLOSE -> {
+                if (PREORDER_NOT_SENT.equals(row.getKind())) preorders().abandon(entity, store, actor, row.getSourceNo());
+            }
             default -> { }
         }
         String turned = returnNo;
@@ -359,6 +379,8 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
 
     private boolean resolved(FnbOrderException row) {
         if (REFUNDED_ELSEWHERE.equals(row.getKind())) return false;
+        if (PREORDER_NOT_SENT.equals(row.getKind()))
+            return preorders().settled(row.getEntityNo(), row.getStoreNo(), row.getSourceNo());
         if (SHORTAGE_UNREFUNDED.equals(row.getKind()))
             return returns.get().shortageSettled(records.detail(row).fact());
         var batch = batch(row);
@@ -379,7 +401,7 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         if (!OPEN.equals(row.getStatus())) return List.of();
         // 钱已经退了，这里不能再退一次：要停做就到厨房停，然后结束
         if (REFUNDED_ELSEWHERE.equals(row.getKind())) return List.of(CLOSE);
-        if (SHORTAGE_UNREFUNDED.equals(row.getKind())) return List.of(RETRY, CLOSE);
+        if (List.of(SHORTAGE_UNREFUNDED, PREORDER_NOT_SENT).contains(row.getKind())) return List.of(RETRY, CLOSE);
         // 外卖平台的退款由平台发起，这里不能转退菜
         return batch != null && List.of("PREPAY", "POSTPAY").contains(String.valueOf(batch.getPayMode()))
                 ? List.of(SEND_KITCHEN, COOKED, RETURN) : List.of(SEND_KITCHEN, COOKED);
