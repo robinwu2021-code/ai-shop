@@ -11,12 +11,14 @@ import ai.neargo.shop.auth.*;
 import ai.neargo.shop.auth.store.MemoryTokenStore;
 import ai.neargo.shop.common.*;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
+import ai.neargo.shop.food.api.FoodStaffNames;
 import ai.neargo.shop.food.api.biz.*;
 import ai.neargo.shop.food.api.ops.OpsFoodSupportController;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.*;
 import ai.neargo.shop.food.dto.BusinessOperationsContracts.*;
 import ai.neargo.shop.food.dto.FoodSupportContracts.ReadinessVO;
 import ai.neargo.shop.food.service.*;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.time.*;
 import java.util.*;
@@ -81,21 +83,24 @@ class OperationsHttpAcceptanceTest {
     @Test void closeSignAndCarryCommandsPreserveTrustedActorOriginalHashAndVersion() {
         runner.run(c -> {
             var owner = c.getBean(BusinessCloseService.class); String hash = "a".repeat(64);
-            when(owner.sign("E","A","staff",new SignReq("CL1",hash),"sign-key"))
-                    .thenReturn(new CloseVO("CL1","D1","CNY",1,"SIGNED",hash,null,"staff",LocalDateTime.of(2026,10,25,10,0),null,4));
+            when(owner.sign("E","A","staff",new SignReq("CL1",hash,null),"sign-key"))
+                    .thenReturn(new CloseVO("CL1","D1","CNY",1,"SIGNED",hash,null,"former","staff",LocalDateTime.of(2026,10,25,10,0),null,4,null,null));
+            when(c.getBean(MerchantQueryPort.class).staffDisplayNames("E",Set.of("former","staff"))).thenReturn(Map.of("staff","王小明"));
             when(owner.proposeCarry(eq("E"),eq("A"),eq("staff"),eq("CL1"),eq("EX1"),any(),eq("carry-key")))
                     .thenReturn(new ExceptionVO("EX1","CL1","SYNC","B1","PROPOSED","owner","D2","retry tomorrow","staff",null,null,null,5));
-            mvc(c).perform(post("/biz/x/food/closes:sign").header("Authorization",biz(c,"staff")).header("Idempotency-Key","sign-key")
+            mvc(c).perform(post("/biz/x/food/business-day/close/confirm").header("Authorization",biz(c,"staff")).header("Idempotency-Key","sign-key")
                             .contentType("application/json").content("{\"closeNo\":\"CL1\",\"snapshotHash\":\""+hash+"\"}"))
-                    .andExpect(jsonPath("$.data.snapshotHash").value(hash)).andExpect(jsonPath("$.data.signedBy").value("staff"));
-            mvc(c).perform(post("/biz/x/food/closes/CL1/exceptions/EX1:propose-carry").header("Authorization",biz(c,"staff")).header("Idempotency-Key","carry-key")
-                            .contentType("application/json").content("{\"version\":4,\"ownerNo\":\"owner\",\"nextDayNo\":\"D2\",\"reason\":\"retry tomorrow\"}"))
+                    .andExpect(jsonPath("$.data.snapshotHash").value(hash)).andExpect(jsonPath("$.data.signedBy").value("staff"))
+                    .andExpect(jsonPath("$.data.signedByName").value("王小明"))
+                    .andExpect(jsonPath("$.data.previewedBy").value("former")).andExpect(jsonPath("$.data.previewedByName").doesNotExist());
+            mvc(c).perform(post("/biz/x/food/business-day/carry/create").header("Authorization",biz(c,"staff")).header("Idempotency-Key","carry-key")
+                            .contentType("application/json").content("{\"closeNo\":\"CL1\",\"exceptionNo\":\"EX1\",\"version\":4,\"ownerNo\":\"owner\",\"nextDayNo\":\"D2\",\"reason\":\"retry tomorrow\"}"))
                     .andExpect(jsonPath("$.data.kind").value("SYNC")).andExpect(jsonPath("$.data.status").value("PROPOSED"));
             verify(owner).proposeCarry("E","A","staff","CL1","EX1",new ProposeCarryReq(4L,"owner","D2","retry tomorrow"),"carry-key");
             when(owner.approveCarry("E","A","reviewer","CL1","EX1",new ApproveCarryReq(5L),"approve-key"))
                     .thenReturn(new ExceptionVO("EX1","CL1","SYNC","B1","CARRIED","owner","D2","retry tomorrow","staff","reviewer",LocalDateTime.of(2026,10,25,11,0),"approval",6));
-            mvc(c).perform(post("/biz/x/food/closes/CL1/exceptions/EX1:approve-carry").header("Authorization",biz(c,"reviewer")).header("Idempotency-Key","approve-key")
-                            .contentType("application/json").content("{\"version\":5}"))
+            mvc(c).perform(post("/biz/x/food/business-day/carry/approve").header("Authorization",biz(c,"reviewer")).header("Idempotency-Key","approve-key")
+                            .contentType("application/json").content("{\"closeNo\":\"CL1\",\"exceptionNo\":\"EX1\",\"version\":5}"))
                     .andExpect(jsonPath("$.data.status").value("CARRIED")).andExpect(jsonPath("$.data.approvedBy").value("reviewer"));
             verify(owner).approveCarry("E","A","reviewer","CL1","EX1",new ApproveCarryReq(5L),"approve-key");
         });
@@ -104,13 +109,13 @@ class OperationsHttpAcceptanceTest {
     @Test void closeRejectsInvalidHashMissingKeyRoleAndStoreBeforeOwner() {
         runner.run(c -> {
             var mvc = mvc(c); String body = "{\"closeNo\":\"CL1\",\"snapshotHash\":\""+"a".repeat(64)+"\"}";
-            mvc.perform(post("/biz/x/food/closes:sign").header("Authorization",biz(c,"staff")).header("Idempotency-Key","key").contentType("application/json").content(body.replace("a".repeat(64),"bad")))
+            mvc.perform(post("/biz/x/food/business-day/close/confirm").header("Authorization",biz(c,"staff")).header("Idempotency-Key","key").contentType("application/json").content(body.replace("a".repeat(64),"bad")))
                     .andExpect(jsonPath("$.code").value(10400));
-            mvc.perform(post("/biz/x/food/closes:sign").header("Authorization",biz(c,"staff")).contentType("application/json").content(body))
+            mvc.perform(post("/biz/x/food/business-day/close/confirm").header("Authorization",biz(c,"staff")).contentType("application/json").content(body))
                     .andExpect(jsonPath("$.code").value(10400));
-            mvc.perform(post("/biz/x/food/closes:sign").header("Authorization",biz(c,"cashier")).header("Idempotency-Key","key").contentType("application/json").content(body))
+            mvc.perform(post("/biz/x/food/business-day/close/confirm").header("Authorization",biz(c,"cashier")).header("Idempotency-Key","key").contentType("application/json").content(body))
                     .andExpect(jsonPath("$.code").value(70006));
-            mvc.perform(post("/biz/x/food/closes:sign").header("Authorization",biz(c,"staff")).header("X-Store-No","B").header("Idempotency-Key","key").contentType("application/json").content(body))
+            mvc.perform(post("/biz/x/food/business-day/close/confirm").header("Authorization",biz(c,"staff")).header("X-Store-No","B").header("Idempotency-Key","key").contentType("application/json").content(body))
                     .andExpect(jsonPath("$.code").value(10403));
             verifyNoInteractions(c.getBean(BusinessCloseService.class));
         });
@@ -137,7 +142,9 @@ class OperationsHttpAcceptanceTest {
             return stores;
         }
         @Bean OpsFoodSupportController ops(FoodSupportService s,StoreDirectoryPort d) { return new OpsFoodSupportController(s,d); }
-        @Bean BizBusinessCloseController closeController(BusinessCloseService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessCloseController(s,d,v); }
+        @Bean MerchantQueryPort merchants() { return mock(MerchantQueryPort.class); }
+        @Bean FoodStaffNames names(ObjectProvider<MerchantQueryPort> p) { return new FoodStaffNames(p); }
+        @Bean BizBusinessCloseController closeController(BusinessCloseService s,StoreDirectoryPort d,FoodRequestScopeValidator v,FoodStaffNames n) { return new BizBusinessCloseController(s,d,v,n); }
         /*
          * 与生产 SecurityConfig 一致分两条链：BizContextFilter 只挂在 /biz/** 商家链上
          * （它对非 /biz 路径一律 400 NONCANONICAL_MERCHANT_PATH），运营端走 /ops/** 自己的链。
