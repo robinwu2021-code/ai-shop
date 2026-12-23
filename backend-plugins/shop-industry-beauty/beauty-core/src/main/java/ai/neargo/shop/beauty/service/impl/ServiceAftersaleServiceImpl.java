@@ -595,7 +595,7 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
 
     private LightApprovalPort approvalPort() {
         var port = approvals.getIfAvailable();
-        if (port == null) throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+        if (port == null) throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
         return port;
     }
 

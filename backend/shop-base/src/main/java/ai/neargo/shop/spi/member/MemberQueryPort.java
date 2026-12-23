@@ -93,6 +93,12 @@ public interface MemberQueryPort {
      */
     MemberSnapshot judge(String entityNo, String userNo);
 
+    /** 这些账号里哪些是这家主体的会员（口径同 {@link #judge} 的 {@code member}）；清单页用，免得逐人问。 */
+    default Set<String> membersAmong(String entityNo, Set<String> userNos) {
+        return userNos.stream().filter(no -> judge(entityNo, no).member())
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     /**
      * @param member     是不是这家主体的会员（{@code ACTIVE}，线索不算）
      * @param level      NEW / REGULAR / LOYAL / SLEEPING

@@ -101,6 +101,7 @@ public record SubmitServicesReq(
      * @param mode 只有 {@link #STORE_SALE}
      * @param activityChoices 兼容已发布的端：可以不带，带了必须为空
      * @param lines 同上
+     * @param counterCustomer 不带就由后端按服务单上的顾客认；带了的照旧核对
      * @param quote 改价、免单后零售给的试算单；不带就由美业自己试算（TDD-美业接零售试算与记履约 §2.1）
      * @param benefit 用哪些活动、哪张券（TDD-行业结账用活动和券 §2.4）；不带就按门店现价。带券要是会员
      * @param manual 店员改价，排在活动和券之后（TDD-美业优惠券与改价 §2.3）
@@ -110,7 +111,7 @@ public record SubmitServicesReq(
             String mode,
             Map<String, String> activityChoices,
             List<Object> lines,
-            CounterCustomerRef counterCustomer,
+            @JsonInclude(JsonInclude.Include.NON_NULL) CounterCustomerRef counterCustomer,
             @JsonInclude(JsonInclude.Include.NON_NULL) QuoteRef quote,
             @JsonInclude(JsonInclude.Include.NON_NULL) BenefitChoice benefit,
             @JsonInclude(JsonInclude.Include.NON_NULL) Reprice manual,
@@ -120,11 +121,11 @@ public record SubmitServicesReq(
         public SourceSelection {
             require(
                     STORE_SALE.equals(mode)
-                            && counterCustomer != null
                             && (activityChoices == null || activityChoices.isEmpty())
                             && (lines == null || lines.isEmpty())
                             && (benefit == null
                                     || benefit.couponNo() == null
+                                    || counterCustomer == null
                                     || CounterCustomerRef.USER.equals(counterCustomer.kind()))
                             && (expectedTotalMinor == null || expectedTotalMinor >= 0));
         }

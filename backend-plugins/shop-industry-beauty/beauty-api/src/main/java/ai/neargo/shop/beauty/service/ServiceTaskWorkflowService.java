@@ -22,10 +22,14 @@ public interface ServiceTaskWorkflowService {
      * @param expectedEndAt 预计几点做完；只有服务中、暂停的有
      * @param overrun       过了预计结束还没做完
      * @param handover      别人转给我的；不是转来的为空
+     * @param serviceName    做什么；暂时查不到为空
+     * @param plannedStartAt 这一项约好几点开始、几点结束；没有安排为空
+     * @param customerName   顾客称呼；没有顾客资料权限的只看得到首字，没登记过为空
      */
     record MyTask(String workOrderNo, String taskNo, String status, long taskRevision,
             String activeStepNo, boolean canComplete, String personnelNo, OffsetDateTime expectedEndAt,
-            boolean overrun, TaskHandover handover) {}
+            boolean overrun, TaskHandover handover, String serviceName, OffsetDateTime plannedStartAt,
+            OffsetDateTime plannedEndAt, String customerName) {}
 
     /** @param fromName 谁转的；已不在本店任职时为空 */
     record TaskHandover(String fromName, String reason, OffsetDateTime at) {}

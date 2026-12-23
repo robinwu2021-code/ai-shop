@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.port;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -69,7 +70,7 @@ public final class RemotePersonnelOperatorFactsPort implements PersonnelOperator
             return new Observation(result.state(), result.observedAt(), result.personnel());
         } catch (ServiceCallException failure) {
             var code = business(failure, digest);
-            throw BizException.of(code == null ? ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE : code);
+            throw BeautyReasons.of(code == null ? ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE : code);
         } catch (RuntimeException malformed) {
             throw unavailable();
         }
@@ -109,6 +110,6 @@ public final class RemotePersonnelOperatorFactsPort implements PersonnelOperator
     }
 
     private static BizException unavailable() {
-        return BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+        return BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
     }
 }

@@ -69,6 +69,22 @@ public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
     }
 
     @Override
+    public java.util.Set<String> membersAmong(String entityNo, java.util.Set<String> userNos) {
+        // 绕开数据域的理由同 judge
+        return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(() -> {
+            var byPerson = personPort.findByUsers(userNos).stream()
+                    .collect(java.util.stream.Collectors.toMap(PersonPort.PersonView::personNo,
+                            PersonPort.PersonView::userNo));
+            if (byPerson.isEmpty()) {
+                return java.util.Set.<String>of();
+            }
+            return memberMapper.selectList(MemberRows.ofEntity(entityNo).eq(MbrMember::getStatus, MbrMember.ACTIVE)
+                            .in(MbrMember::getPersonNo, byPerson.keySet())).stream()
+                    .map(row -> byPerson.get(row.getPersonNo())).collect(java.util.stream.Collectors.toSet());
+        });
+    }
+
+    @Override
     public MemberSnapshot judge(String entityNo, String userNo) {
         if (entityNo == null || userNo == null || userNo.isBlank()) {
             return MemberSnapshot.notMember();

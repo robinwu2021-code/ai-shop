@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.beauty.booking.BeautyBooking;
@@ -76,7 +77,7 @@ public final class AppointmentMatching {
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,
             BeautyBooking.Target replacement) {
         try { return matchComplete(scope, publicOnly, requested, specified, requestedPerson, startAt, replacement); }
-        catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+        catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
     }
     /** 同一批服务连着试多个开始时间（可约查询）：门店规则与服务资料只读一次，占用逐个时段算。 */
     public Search search(Scope scope, boolean publicOnly, List<AppointmentItemReq> requested, String requestedPerson,
@@ -115,7 +116,7 @@ public final class AppointmentMatching {
             try {
                 return allocatePlan(scope, publicOnly, inputs, List.of(), requestedPerson, startAt, replacement,
                         store.policyVersionNo(), store.policy().cancelRule(), false, false);
-            } catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+            } catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
         }
     }
 
@@ -206,7 +207,7 @@ public final class AppointmentMatching {
         try {
             return allocatePlan(scope, false, inputs, specified, personnelNo, startAt, null,
                     store.policyVersionNo(), store.policy().cancelRule(), false, true);
-        } catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+        } catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
     }
 
     /** 逐项排下去，最早用到资源的时刻严格晚于 {@code at} 的第一个五分钟格。 */
@@ -256,7 +257,7 @@ public final class AppointmentMatching {
         }
         try { return allocatePlan(scope, false, inputs, List.copyOf(specified), null, startAt, replacement,
                 frozen.policyVersionNo(), frozen.cancelRule(), true, true); }
-        catch (IncompleteSearch incomplete) { throw BizException.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
+        catch (IncompleteSearch incomplete) { throw BeautyReasons.of(ErrorCode.BEAUTY_SEARCH_INCOMPLETE); }
     }
     private Matched allocatePlan(Scope scope, boolean publicOnly, List<MatchItem> inputs,
             List<AppointmentAssignmentReq> specified, String requestedPerson, OffsetDateTime startAt,

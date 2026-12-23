@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.policy;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.common.BizException;
@@ -30,7 +31,7 @@ public final class ServiceExecutionAccess {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
         var owner = personnel.getIfAvailable();
-        if (owner == null) throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+        if (owner == null) throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
         var query = new MerchantOperatorAccessPort.Query(BeautyTenant.NO, entityNo, storeNo,
                 identity.actorNo(), identity.realm(), identity.subjectKind(), "biz:service:task:self");
         var observed = owner.current(new PersonnelOperatorFactsPort.Query(query));

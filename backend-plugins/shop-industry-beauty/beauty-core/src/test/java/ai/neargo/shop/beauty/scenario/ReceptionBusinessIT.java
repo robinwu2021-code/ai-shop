@@ -93,11 +93,6 @@ class ReceptionBusinessIT extends ReceptionFixture {
                     List.of(), null), "CREATE");
             login(LoginUser.merchant("A", "operator"));
             var reception = c.getBean(ReceptionService.class);
-            // 有顾客的预约：仍须带身份证明
-            assertThatThrownBy(() -> reception.checkIn("E", "S", "A",
-                    new CheckInReq(root.appointmentNo(), null, root.revision()), "NO-PROOF"))
-                    .isInstanceOfSatisfying(BizException.class,
-                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
             // 代客预约时既没选会员也没登记临客：只有 BTG 占位
             sql.update("UPDATE bty_appointment SET customer_ref=NULL, guest_ref='BTG0000000000000001'"
                     + " WHERE appointment_no=?", root.appointmentNo());

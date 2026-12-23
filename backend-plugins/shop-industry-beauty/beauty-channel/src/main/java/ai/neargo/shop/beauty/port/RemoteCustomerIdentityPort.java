@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.port;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.spi.entitlement.EntitlementContext;
 import ai.neargo.shop.spi.member.CustomerIdentityInternalApi;
@@ -65,7 +66,7 @@ public final class RemoteCustomerIdentityPort implements CustomerIdentityPort {
             }
             return result.customer();
         } catch (RuntimeException unavailable) {
-            throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+            throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
         }
     }
 

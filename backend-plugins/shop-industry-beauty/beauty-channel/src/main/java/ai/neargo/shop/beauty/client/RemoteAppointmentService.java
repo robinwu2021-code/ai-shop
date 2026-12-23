@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.client;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.beauty.dto.AppointmentChangePreviewVO;
 import ai.neargo.shop.beauty.dto.AppointmentDetailVO;
@@ -196,6 +197,6 @@ public final class RemoteAppointmentService implements AppointmentService {
     @Override
     public ai.neargo.shop.beauty.dto.AppointmentPaymentLinkVO payMyAppointment(String userNo, String appointmentNo,
             String idempotencyKey) {
-        throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+        throw BeautyReasons.of(ai.neargo.shop.common.ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
     }
 }

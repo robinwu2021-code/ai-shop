@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.client;
 
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -44,7 +45,7 @@ final class BeautyReceptionCalls {
         try {
             digest = bindings.digest(call);
         } catch (RuntimeException failure) {
-            throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+            throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
         }
         try {
             var reply = ServiceCalls.call(ServiceName.BEAUTY, () -> invoke.apply(call));
@@ -52,9 +53,9 @@ final class BeautyReceptionCalls {
             return BeautyReceptionResponses.require(call, reply.result());
         } catch (ServiceCallException failure) {
             ErrorCode code = business(failure, digest);
-            throw BizException.of(code == null ? ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE : code);
+            throw BeautyReasons.of(code == null ? ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE : code);
         } catch (RuntimeException failure) {
-            throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+            throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
         }
     }
 

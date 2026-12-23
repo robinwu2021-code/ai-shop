@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -60,13 +61,14 @@ public final class AppointmentServiceImpl implements AppointmentService {
     private final AppointmentCoordinator coordinator;
     private final ReceptionAccess receptionAccess;
     private final WorkOrderCoordinator workOrders;
+    private final AppointmentBoardReader board;
     public AppointmentServiceImpl(AppointmentPersistence db, AppointmentAccess access, AppointmentMatching matching,
             AppointmentPreparation preparations, AppointmentCoordinator coordinator,
                     ReceptionAccess receptionAccess,
-            WorkOrderCoordinator workOrders) {
+            WorkOrderCoordinator workOrders, AppointmentBoardReader board) {
         this.db = db; this.access = access; this.matching = matching;
         this.preparations = preparations; this.coordinator = coordinator; this.receptionAccess = receptionAccess;
-        this.workOrders = workOrders;
+        this.workOrders = workOrders; this.board = board;
     }
     /** 预约线上付（TDD-美业结账改走零售门店订单 S10）：零售门店订单可用时才有；没有时预约只能到店付。 */
     private StoreSaleCheckout storeSales;
@@ -84,7 +86,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
         AppointmentPersistence.require(store.equals(req.storeNo()));
         var scope = matching.scope(store); AppointmentPersistence.require(entity.equals(scope.entityNo()));
         return preparations.save(matching.match(scope, false, req.items(), req.requestedAssignments(),
-                req.requestedPersonnelNo(), req.startAt()), req.customerRef(), req.guestNo(), null, 0);
+                req.requestedPersonnelNo(), req.startAt()), req.customerRef(), req.guestNo(), req.memberNo(), null, 0);
     }
     @Override
     public AppointmentPreviewVO previewMyAppointment(String user, PreviewMyAppointmentReq req) {
@@ -99,13 +101,13 @@ public final class AppointmentServiceImpl implements AppointmentService {
         var p = db.preview(req.previewNo());
         AppointmentPersistence.require(entity.equals(p.getEntityNo()) && store.equals(p.getStoreNo()));
         preparations.own(p);
-        if (req.guestNo() != null) { receptionAccess.customer(entity, store, actor); }
+        if (req.guestNo() != null || req.memberNo() != null) { receptionAccess.customer(entity, store, actor); }
         financial(req.sourceRefs(), req.consentRef());
         String request = db.json.writeValueAsString(req);
         var prior = preparations.find(entity, store, "CREATE", key, IdempotencyScope.requestHash("CREATE", request));
         if (prior != null) { return outcome(coordinator.advance(prior.operationNo())); }
         // Only a new request may bind the preview to the currently observed guest/customer identity.
-        preparations.customer(p, req.customerRef(), req.guestNo());
+        preparations.customer(p, req.customerRef(), req.guestNo(), req.memberNo());
         return create(req.previewNo(), req.sourceRefs(), req.consentRef(), key, request);
     }
     @Override
@@ -129,7 +131,7 @@ public final class AppointmentServiceImpl implements AppointmentService {
     @Override
     public AppointmentPaymentLinkVO payMyAppointment(String user, String number, String key) {
         access.consumer(user); var root = owned(number, true);
-        if (storeSales == null) { throw BizException.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE); }
+        if (storeSales == null) { throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE); }
         return storeSales.link(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo(), user, key);
     }
     /** 只读：预约挂着的门店订单（最近一代线上付送审行）；没有为 null。 */
@@ -241,7 +243,9 @@ public final class AppointmentServiceImpl implements AppointmentService {
     public NoShowVO recordNoShow(String entity, String store, String actor, String number,
             RecordNoShowReq req, String key) {
         var root = merchantRoot(entity, store, actor, number, true);
-        AppointmentPersistence.require(!root.getStartAt().isAfter(AppointmentPersistence.now()));
+        if (root.getStartAt().isAfter(AppointmentPersistence.now())) {
+            throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_NOT_STARTED);
+        }
         var result = cancel(root, new CancelAppointmentReq(req.expectedRevision(), req.reason()), key, true,
                 db.json.writeValueAsString(req));
         return new NoShowVO(result.appointmentNo(), result.revision(), result.status(), result.operationNo(),
@@ -318,7 +322,8 @@ public final class AppointmentServiceImpl implements AppointmentService {
             AppointmentQuery q) {
         access.merchant(entity, store, actor, false);
         if (q.storeNo() != null && !store.equals(q.storeNo())) { throw BizException.of(ErrorCode.FORBIDDEN); }
-        var query = query(q.from(), q.to(), q.status()).eq(BtyAppointment::getEntityNo, entity)
+        var query = query(q.from(), q.to(), q.status(), AppointmentQuery.START_ASC.equals(q.sort()))
+                .eq(BtyAppointment::getEntityNo, entity)
                 .eq(BtyAppointment::getStoreNo, store);
         if (q.personnelNo() != null) {
             // 人员安排在当前那一版修订的快照里（TDD §2.6 第 7 项）。不用 JSON_TABLE：分页与数据范围拦截器的 SQL 解析不认它
@@ -336,15 +341,14 @@ public final class AppointmentServiceImpl implements AppointmentService {
                     : "current_revision > 0");
         }
         var page = page(query, q.page(), q.size());
-        return new PageData<>(page.getRecords().stream().map(root -> summary(root, revision(root.getCurrentRevision())))
-                .toList(), page.getTotal(),
-                page.getCurrent(), page.getSize());
+        return new PageData<>(board.summaries(entity, store, page.getRecords(),
+                access.can(entity, store, actor, BizPerms.CUSTOMER)), page.getTotal(), page.getCurrent(), page.getSize());
     }
     @Override
     public PageData<MyAppointmentVO> listMyAppointments(String user, MyAppointmentQuery q) {
         access.consumer(user);
         var mine = access.ownership().appointmentPredicate(user);
-        var page = page(query(q.from(), q.to(), q.status()).apply(mine.sql(), mine.params()),
+        var page = page(query(q.from(), q.to(), q.status(), false).apply(mine.sql(), mine.params()),
                 q.page(),
                 q.size());
         var payments = payments(page.getRecords());
@@ -352,29 +356,25 @@ public final class AppointmentServiceImpl implements AppointmentService {
                 root.getVersion(), root.getStatus(), null, null, payments.get(root.getAppointmentNo()))).toList(),
                 page.getTotal(), page.getCurrent(), page.getSize());
     }
-    private LambdaQueryWrapper<BtyAppointment> query(OffsetDateTime from, OffsetDateTime to, String status) {
+    private LambdaQueryWrapper<BtyAppointment> query(OffsetDateTime from, OffsetDateTime to, String status,
+            boolean ascending) {
         var q = Wrappers.<BtyAppointment>lambdaQuery().eq(BtyAppointment::getTenantNo, BeautyTenant.NO);
         if (from != null) { q.ge(BtyAppointment::getStartAt,
                 from.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime()); }
         if (to != null) { q.lt(BtyAppointment::getStartAt,
                 to.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime()); }
         if (status != null) { q.eq(BtyAppointment::getStatus, status); }
-        return q.orderByDesc(BtyAppointment::getStartAt, BtyAppointment::getId);
+        return q.orderBy(true, ascending, BtyAppointment::getStartAt, BtyAppointment::getId);
     }
     private Page<BtyAppointment> page(LambdaQueryWrapper<BtyAppointment> query, Integer page, Integer size) {
         int p = page == null ? 1 : page; int n = size == null ? 20 : size;
         AppointmentPersistence.require(p > 0 && p <= 10000 && n > 0 && n <= 100);
         return db.read(() -> db.roots.selectPage(new Page<>(p, n), query));
     }
-    /** 没排定过的预约修订号是 0，对外给空。 */
-    private static Long revision(Long current) {
-        return current == null || current == 0 ? null : current;
-    }
-    private AppointmentSummaryVO summary(BtyAppointment root) { return summary(root, db.currentRevision(root)); }
-    private static AppointmentSummaryVO summary(BtyAppointment root, Long revision) {
+    private AppointmentSummaryVO summary(BtyAppointment root) {
         return new AppointmentSummaryVO(root.getAppointmentNo(), root.getStoreNo(), root.getVersion(), root.getStatus(),
                 root.getStartAt().atOffset(ZoneOffset.UTC), root.getEndAt().atOffset(ZoneOffset.UTC),
-                revision);
+                db.currentRevision(root));
     }
     private BtyAppointment merchantRoot(String entity, String store, String actor, String number, boolean write) {
         // 权限只查一次；按主体+门店取单，别的门店的预约与不存在的一样回 404
@@ -387,7 +387,9 @@ public final class AppointmentServiceImpl implements AppointmentService {
         var root = db.root(number); access.root(root, write); return root;
     }
     private void revision(BtyAppointment root, Long expected) {
-        AppointmentPersistence.require(expected != null && Objects.equals(root.getVersion(), expected));
+        if (!Objects.equals(root.getVersion(), expected)) {
+            throw BeautyReasons.conflict(BeautyReasons.APPOINTMENT_CHANGED);
+        }
     }
     private void financial(List<String> refs, String consent) {
         if (refs != null && !refs.isEmpty() || consent != null) { throw BizException.of(ErrorCode.BAD_REQUEST); }

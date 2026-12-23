@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.policy;
 
+import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.beauty.dto.CounterCustomerRef;
 import ai.neargo.shop.auth.BizPerms;
@@ -52,6 +53,13 @@ public final class ServiceSubmissionAccess {
                 ? new ReceptionIdentity.VerifiedIdentity(CounterCustomerRef.USER,
                         identities.customerMember(entity, store, customer.memberNo()))
                 : identities.verifyGuest(entity, store, customer.guestNo(), customer.claimToken());
+    }
+
+    /** 服务单上的顾客：会员原样，散客被认领了就换成账号，没认领的没有账号。必须在事务外调用。 */
+    public ReceptionIdentity.VerifiedIdentity customer(BtyWorkOrder order) {
+        return CounterCustomerRef.USER.equals(order.getIdentityKind())
+                ? new ReceptionIdentity.VerifiedIdentity(order.getIdentityKind(), order.getIdentityRef())
+                : identities.recorded(order.getEntityNo(), order.getStoreNo(), order.getIdentityRef());
     }
 
     private void requireGrant(LoginUser user, String entity, String store, String permission) {

@@ -1,5 +1,8 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import java.time.OffsetDateTime;
+import ai.neargo.shop.auth.BizPerms;
+import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
 import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.shop.auth.DelegatedIdentityContext;
@@ -85,6 +88,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
     private final OverrunReader overruns;
     private final BeautyNotices notices;
     private final ObjectProvider<PersonnelFactsPort> personnel;
+    private final DisplayNames displayNames;
     private final ServiceCompletion completion;
 
     public ServiceTaskWorkflowServiceImpl(AppointmentPersistence db, ServiceExecutionAccess execution,
@@ -92,7 +96,8 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
             BeautyMappers.ServiceStepMapper steps, BeautyMappers.ServiceParticipationMapper participations,
             WorkOrderQuery query, TaskTradeAdmission admission,
             StoreSaleCheckout checkout, TaskReassignment reassignment, OverrunReader overruns,
-            BeautyNotices notices, ObjectProvider<PersonnelFactsPort> personnel, Clock clock) {
+            BeautyNotices notices, ObjectProvider<PersonnelFactsPort> personnel, DisplayNames displayNames,
+            Clock clock) {
         this.db = db;
         this.execution = execution;
         this.access = access;
@@ -107,6 +112,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         this.overruns = overruns;
         this.notices = notices;
         this.personnel = personnel;
+        this.displayNames = displayNames;
         this.clock = clock;
         this.completion = new ServiceCompletion(db, orders, tasks);
     }
@@ -126,11 +132,35 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
         }
         var names = names(entity, store, received.values().stream()
                 .map(WorkOrderCoordinator.Handover::fromPersonnelNo).collect(Collectors.toSet()));
+        var services = displayNames.services(entity, store, mine.stream()
+                .map(task -> snapshot(task).taskSnapshot().goodsNo()).toList());
+        var customers = customers(entity, store, actor, mine);
         return mine.stream().map(task -> project(task, BtyServiceTask.IN_SERVICE.equals(task.getStatus())
                 ? db.read(() -> steps.selectForTask(entity, store, task.getWorkOrderNo(), task.getTaskNo())) : List.of(),
                 me, RUNNING.contains(task.getStatus()) ? expectedEnd(task, store) : null, clock.instant(),
-                received.containsKey(task.getTaskNo()) ? handover(received.get(task.getTaskNo()), names) : null))
+                received.containsKey(task.getTaskNo()) ? handover(received.get(task.getTaskNo()), names) : null,
+                shown(snapshot(task), services, customers.get(task.getWorkOrderNo()))))
                 .toList();
+    }
+
+    /** 服务单号 → 顾客称呼；没有顾客资料权限的只给首字。电话一律不给。 */
+    private Map<String, String> customers(String entity, String store, String actor, List<BtyServiceTask> mine) {
+        if (mine.isEmpty()) return Map.of();
+        var identities = db.read(() -> orders.selectList(Wrappers.<BtyWorkOrder>lambdaQuery()
+                        .eq(BtyWorkOrder::getTenantNo, BeautyTenant.NO).eq(BtyWorkOrder::getEntityNo, entity)
+                        .in(BtyWorkOrder::getWorkOrderNo, mine.stream().map(BtyServiceTask::getWorkOrderNo)
+                                .collect(Collectors.toSet()))
+                        .isNotNull(BtyWorkOrder::getIdentityKind))).stream()
+                .collect(Collectors.toMap(BtyWorkOrder::getWorkOrderNo,
+                        order -> new VerifiedIdentity(order.getIdentityKind(), order.getIdentityRef())));
+        var briefs = displayNames.customers(entity, store, identities.values());
+        boolean full = access.can(entity, store, actor, BizPerms.CUSTOMER);
+        var shown = new HashMap<String, String>();
+        identities.forEach((order, who) -> {
+            var brief = briefs.get(who);
+            if (brief != null) shown.put(order, full ? brief.name() : DisplayNames.maskedName(brief.name()));
+        });
+        return shown;
     }
 
     private static TaskHandover handover(WorkOrderCoordinator.Handover handover, Map<String, String> names) {
@@ -156,15 +186,25 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 .map(BeautyBooking.InUse::expectedEndAt).max(Comparator.naturalOrder()).orElse(null);
     }
 
+    /** 给技师看的：做什么、约好几点、给谁做。 */
+    record Shown(String serviceName, OffsetDateTime startAt, OffsetDateTime endAt, String customerName) { }
+
+    private static Shown shown(WorkOrderCoordinator.TaskExecutionSnapshot plan, Map<String, String> services,
+            String customer) {
+        return new Shown(services.get(plan.taskSnapshot().goodsNo()), plan.plannedStartAt(), plan.plannedEndAt(),
+                customer);
+    }
+
     static MyTask project(BtyServiceTask task, List<BtyServiceStep> rows, String personnelNo, Instant expectedEndAt,
-            Instant now, TaskHandover handover) {
+            Instant now, TaskHandover handover, Shown shown) {
         boolean running = BtyServiceTask.IN_SERVICE.equals(task.getStatus());
         String active = running ? rows.stream().filter(row -> BtyServiceStep.IN_PROGRESS.equals(row.getStatus()))
                 .map(BtyServiceStep::getStepNo).findFirst().orElse(null) : null;
         boolean complete = running && rows.stream().allMatch(ServiceTaskWorkflowServiceImpl::finished);
         return new MyTask(task.getWorkOrderNo(), task.getTaskNo(), task.getStatus(), task.getVersion(),
                 active, complete, personnelNo, expectedEndAt == null ? null : expectedEndAt.atOffset(ZoneOffset.UTC),
-                expectedEndAt != null && expectedEndAt.isBefore(now), handover);
+                expectedEndAt != null && expectedEndAt.isBefore(now), handover,
+                shown.serviceName(), shown.startAt(), shown.endAt(), shown.customerName());
     }
 
     private static boolean finished(BtyServiceStep step) {

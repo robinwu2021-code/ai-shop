@@ -318,15 +318,18 @@ abstract class StoreSaleFixture extends SourceFixture {
         context.getBean(BeautyStoreOrderEventConsumer.class).consume(event);
     }
 
+    /** 付款、退款事件都带的顾客与币种（{@code OrderEvents.StoreOrderPaid / StoreOrderRefunded}）。 */
+    static final String BUYER = ",\"userNo\":\"USR1\",\"currency\":\"TWD\"";
+
     void paid(ApplicationContext context, String storeOrderNo, long amount) {
         retailMoves(storeOrderNo, View.PAID, amount);
-        deliver(context, "STORE_ORDER_PAID", storeOrderNo, ",\"payAmount\":" + amount + ",\"payChannel\":\"CASH\"");
+        deliver(context, "STORE_ORDER_PAID", storeOrderNo, ",\"payAmount\":" + amount + ",\"payChannel\":\"CASH\"" + BUYER);
     }
 
     void refundedInFull(ApplicationContext context, String storeOrderNo, long amount) {
         retailMoves(storeOrderNo, View.REFUNDED, amount);
         deliver(context, "STORE_ORDER_REFUNDED", storeOrderNo, ",\"refundNo\":\"R1\",\"refundMinor\":" + amount
-                + ",\"refundedMinorTotal\":" + amount + ",\"full\":true");
+                + ",\"refundedMinorTotal\":" + amount + ",\"full\":true" + BUYER);
     }
 
     /** 零售按行退成了这项任务所在行的一份，还没通知。 */
@@ -341,7 +344,7 @@ abstract class StoreSaleFixture extends SourceFixture {
     void partRefundNotice(ApplicationContext context, String storeOrderNo, long amount) {
         retailMoves(storeOrderNo, View.PAID, amount);
         deliver(context, "STORE_ORDER_REFUNDED", storeOrderNo,
-                ",\"refundNo\":\"R1\",\"refundMinor\":1000,\"refundedMinorTotal\":1000,\"full\":false");
+                ",\"refundNo\":\"R1\",\"refundMinor\":1000,\"refundedMinorTotal\":1000,\"full\":false" + BUYER);
     }
 
     String tradeState(String storeOrderNo) {

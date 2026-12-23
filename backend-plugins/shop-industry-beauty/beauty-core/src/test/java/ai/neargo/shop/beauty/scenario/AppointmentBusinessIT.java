@@ -566,7 +566,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             var root = service.createAppointment("E", "S", "OWNER_USER",
                     new CreateAppointmentReq(p.previewNo(), "MEMBER_TICKET", List.of(), null), "STAFF_CREATE");
             assertThat(service.listAppointments("E", "S", "OWNER_USER", new AppointmentQuery("S", null, null,
-                    "CONFIRMED", "P1", 1, 20, "ASSIGNED")).total()).isEqualTo(1);
+                    "CONFIRMED", "P1", 1, 20, "ASSIGNED", null)).total()).isEqualTo(1);
             allowed = false;
             assertThatThrownBy(() -> service.cancelAppointment("E", "S", "OWNER_USER", root.appointmentNo(),
                     new CancelAppointmentReq(root.revision(), "revoked"), "REVOKED")).isInstanceOf(BizException.class);

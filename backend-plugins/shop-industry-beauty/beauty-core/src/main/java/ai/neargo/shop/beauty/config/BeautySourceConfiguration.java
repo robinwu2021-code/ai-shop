@@ -1,5 +1,8 @@
 package ai.neargo.shop.beauty.config;
 
+import ai.neargo.shop.beauty.service.impl.DisplayNames;
+import ai.neargo.shop.beauty.service.impl.StaffDirectoryServiceImpl;
+import ai.neargo.shop.beauty.service.StaffDirectoryService;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.beauty.job.BeautyStoreOrderEventConsumer;
@@ -99,12 +102,12 @@ public class BeautySourceConfiguration {
             StoreSaleCheckout checkout,
             BookingMappers.ResourceMapper resources,
             ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel, OverrunReader overruns,
-            BeautyNotices notices,
+            BeautyNotices notices, DisplayNames displayNames,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.ServiceTaskWorkflowServiceImpl(db, execution, access, orders,
                 tasks, steps, participations, query, admission, checkout,
                 new ai.neargo.shop.beauty.service.impl.TaskReassignment(db, access, orders, tasks, resources, personnel,
-                        clock), overruns, notices, personnel, clock);
+                        clock), overruns, notices, personnel, displayNames, clock);
     }
 
     /** 房间、每周班表、技师技能的维护（TDD-美业加项撤单与排班维护）。 */
@@ -133,6 +136,15 @@ public class BeautySourceConfiguration {
             BookingMappers.UnitMapper units, BookingMappers.SegmentMapper segments, StorePrices prices,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ScheduleBoardServiceImpl(db, access, execution, resources, rules, units, segments, prices, clock);
+    }
+
+    /** 本店技师简表（TDD-美业核心流程补齐）。 */
+    @Bean
+    StaffDirectoryService staffDirectoryService(AppointmentPersistence db, AppointmentAccess access,
+            BookingMappers.ResourceMapper resources, BookingMappers.PersonnelSkillMapper skills,
+            ObjectProvider<ai.neargo.shop.spi.personnel.PersonnelFactsPort> personnel,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new StaffDirectoryServiceImpl(db, access, resources, skills, personnel, clock);
     }
 
     /** 当日概览（TDD-美业当日概览与服务历史）。 */
@@ -353,8 +365,9 @@ public class BeautySourceConfiguration {
             ServiceSubmissionAccess access,
             BeautyMappers.ServiceSubmissionMapper submissions,
             ObjectProvider<IndustryStoreOrderPort> storeOrders,
+            ObjectProvider<IndustryOrderRefundPort> refunds,
             @Qualifier("beautyReceptionClock") Clock clock) {
-        return new TradeExceptionServiceImpl(db, access, submissions, storeOrders, clock);
+        return new TradeExceptionServiceImpl(db, access, submissions, storeOrders, refunds, clock);
     }
 
     @Bean
