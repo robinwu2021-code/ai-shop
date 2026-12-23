@@ -27,6 +27,7 @@ class StoreSaleFullDetailTest {
         sub.setStoreNo("S1");
         sub.setAdmissionKind("STORE_SALE");
         sub.setStatus("REFUNDED");
+        sub.setPayState("REFUNDED");
         when(subs.selectOne(any())).thenReturn(sub);
         var orders = mock(OrderService.class);
         var service = new MerchantOrderServiceImpl(subs, mock(OrderItemMapper.class),
@@ -45,6 +46,7 @@ class StoreSaleFullDetailTest {
         service.setStoreSaleDiscounts(mock(ai.neargo.shop.trade.service.impl.StoreSaleDiscounts.class));
         var detail = service.full("E1", "S1", "OS1");
         assertEquals("OS1", detail.order().orderNo());
+        assertEquals("REFUNDED", detail.payState());
         assertEquals("REFUND_SUCCEEDED", detail.operations().getFirst().event());
         verify(orders, never()).returnedOf(sub);
         verifyNoInteractions(logs, requests);

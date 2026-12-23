@@ -33,6 +33,7 @@ import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreAvailability;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -170,7 +171,7 @@ class StoreSalePlacementTest {
                 benefits, "posFacts", db.facts, "counterQuotes", db.quotes, "saleRestrictions",
                 restrictions, "storeDirectory", stores, "cashSteps", STEPS)
                 .forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
-        held = new PosHoldServiceImpl(holds, goods, orders, records, json);
+        held = new PosHoldServiceImpl(holds, goods, orders, records, json, mock(MerchantQueryPort.class));
         counter = new CounterQuoteServiceImpl(db.quotes, goods, restrictions, benefits, members, orders, held, json, STEPS,
                 db.tx, 300);
         industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, benefits, members, orders, ownership,
@@ -224,7 +225,7 @@ class StoreSalePlacementTest {
         var row = new PosHoldMapper.Row(HOLD, "digest", "TWD", 9200, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2500},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
                 + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
-                0, 0L);
+                0, 0L, "U1", 0);
         when(holds.find(any(), eq(HOLD))).thenReturn(row);
         when(holds.lock(any(), eq(HOLD))).thenAnswer(a -> {
             trace.add("锁挂单" + inTransaction());

@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.mapper.PosHoldMapper;
 import ai.neargo.shop.trade.mapper.PosHoldMapper.Row;
 import ai.neargo.shop.trade.order.service.create.CheckoutDigests;
@@ -15,7 +16,10 @@ import ai.neargo.shop.trade.service.PosHoldStatus;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.stereotype.Service;
@@ -25,19 +29,23 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER)
 public class PosHoldServiceImpl implements PosHoldService {
+    private static final int SHORT_NO_LENGTH = 4;
+
     private final PosHoldMapper holds;
     private final GoodsQueryPort goods;
     private final StoreOrderService orders;
     private final OfflineRecordService records;
     private final ObjectMapper json;
+    private final MerchantQueryPort merchants;
 
     public PosHoldServiceImpl(PosHoldMapper holds, GoodsQueryPort goods, StoreOrderService orders,
-                              OfflineRecordService records, ObjectMapper json) {
+                              OfflineRecordService records, ObjectMapper json, MerchantQueryPort merchants) {
         this.holds = holds;
         this.goods = goods;
         this.orders = orders;
         this.records = records;
         this.json = json;
+        this.merchants = merchants;
     }
 
     @Override
@@ -49,7 +57,7 @@ public class PosHoldServiceImpl implements PosHoldService {
         var prior = holds.find(c, no);
         if (prior != null) {
             if (!hash.equals(prior.requestHash()) || prior.live() != 1) throw BizException.of(ErrorCode.CONFLICT);
-            return ticket(prior);
+            return ticket(c, prior);
         }
         var prices = goods.snapshot(ids, Map.of(c.entity(), c.store()));
         var lines = items.stream().map(i -> {
@@ -66,12 +74,14 @@ public class PosHoldServiceImpl implements PosHoldService {
         holds.insert(c, no, hash, currency, total, json.writeValueAsString(lines));
         Row row = lock(c, no);
         if (!hash.equals(row.requestHash()) || row.live() != 1) throw BizException.of(ErrorCode.CONFLICT);
-        return ticket(row);
+        return ticket(c, row);
     }
 
     @Override
     public List<Ticket> list(Counter c) {
-        return holds.list(c).stream().map(this::ticket).toList();
+        var rows = holds.list(c);
+        var names = names(c, rows);
+        return rows.stream().map(r -> ticket(r, names)).toList();
     }
 
     private Row lock(Counter c, String no) {
@@ -80,9 +90,28 @@ public class PosHoldServiceImpl implements PosHoldService {
         return found;
     }
 
-    private Ticket ticket(Row r) {
-        return new Ticket(r.holdNo(), r.currency(), r.amountMinor(), List.of(json.readValue(r.items(), Line[].class)), r.status(),
-                Instant.ofEpochMilli(r.expiresAtMs()), r.leaseEndMs() == null ? null : Instant.ofEpochMilli(r.leaseEndMs()));
+    private Ticket ticket(Counter c, Row r) {
+        return ticket(r, names(c, List.of(r)));
+    }
+
+    private Ticket ticket(Row r, Map<String, String> names) {
+        return new Ticket(r.holdNo(), r.currency(), r.amountMinor(), lines(r), r.status(),
+                Instant.ofEpochMilli(r.expiresAtMs()), r.leaseEndMs() == null ? null : Instant.ofEpochMilli(r.leaseEndMs()),
+                r.createdBy(), names.get(r.createdBy()), Instant.ofEpochMilli(r.createdAtMs()), shortNo(r.holdNo()));
+    }
+
+    private List<Line> lines(Row r) {
+        return List.of(json.readValue(r.items(), Line[].class));
+    }
+
+    /** 挂单的人 → 店里的显示名；挂单只在本店看，所以都是同一个主体的人 */
+    private Map<String, String> names(Counter c, List<Row> rows) {
+        var actors = rows.stream().map(Row::createdBy).filter(Objects::nonNull).collect(Collectors.toSet());
+        return actors.isEmpty() ? Map.of() : merchants.staffDisplayNames(c.entity(), actors);
+    }
+
+    private static String shortNo(String holdNo) {
+        return holdNo.substring(Math.max(0, holdNo.length() - SHORT_NO_LENGTH)).toUpperCase(Locale.ROOT);
     }
 
     @Override
@@ -94,7 +123,7 @@ public class PosHoldServiceImpl implements PosHoldService {
             r = lock(c, no);   // 没领到的原因也从这一行看
         }
         checkLease(r, c, hash, active(r));
-        return ticket(r);
+        return ticket(c, r);
     }
 
     private boolean active(Row r) {
@@ -136,7 +165,7 @@ public class PosHoldServiceImpl implements PosHoldService {
         String hash = CheckoutDigests.hash(token);
         checkLease(r, c, hash, active(r));
         if (!r.currency().equals(currency)) throw BizException.of(ErrorCode.CONFLICT);
-        return new Claimed(new Claim(no, hash), ticket(r).lines());
+        return new Claimed(new Claim(no, hash), lines(r));
     }
 
     @Override
@@ -175,7 +204,7 @@ public class PosHoldServiceImpl implements PosHoldService {
         String hash = CheckoutDigests.hash(token);
         validatePayment(c, prior, hash, amount, currency);
         if (PosHoldStatus.PAID.equals(prior.status())) return new Receipt(prior.storeOrderNo(), prior.recordNo(), amount);
-        var lines = ticket(prior).lines().stream().map(l -> new StoreOrderService.LineCmd("SKU", l.skuNo(),
+        var lines = lines(prior).stream().map(l -> new StoreOrderService.LineCmd("SKU", l.skuNo(),
                 l.quantity(), l.unitPriceMinor(), null, null, null)).toList();
         var scope = new StoreOrderService.Scope(c.entity(), c.store(), c.actor(), false, false);
         String client = "POS-" + no;
