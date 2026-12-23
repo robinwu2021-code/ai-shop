@@ -2236,8 +2236,11 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "k6")))
                     .isEqualTo(ErrorCode.FOOD_RETURN_PENDING);
             db.update("DELETE FROM fnb_return");
-            db.update("UPDATE fnb_check SET status='SETTLING' WHERE check_no='C2'");
-            assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "k7"))).isNotNull();
+            for (String settling : List.of("C2", "C1")) {
+                db.update("UPDATE fnb_check SET status=CASE WHEN check_no=? THEN 'SETTLING' ELSE 'OPEN' END", settling);
+                assertThat(code(() -> g.regroup().split("E", "A", "STAFF", split(g, "FL1", null, "1"), "k7" + settling)))
+                        .as(settling).isEqualTo(ErrorCode.CONFLICT);
+            }
             assertThat(g.count("fnb_order_line_portion")).isEqualTo(portions);
             assertThat(g.count("fnb_operation_receipt WHERE action='CHECK_LINE_SPLIT'")).isZero();
         });
