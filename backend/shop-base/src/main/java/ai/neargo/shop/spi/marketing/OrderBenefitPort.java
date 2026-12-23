@@ -103,13 +103,14 @@ public interface OrderBenefitPort {
      * 能减多少。只读：不加锁、不占名额、不占券。
      *
      * @return 按算的先后排列
-     * @throws ai.neargo.shop.common.BizException 点名的活动或券用不上；带了券却没有顾客
+     * @throws ai.neargo.shop.common.BizException 点名的活动或券用不上；带了券却没有顾客。
+     *         活动用不上时 {@code data} 带每一个的原因，取值见 {@link ActivityRefusal.Reason}
      */
     Result evaluate(Cart cart, Choice choice);
 
     /**
      * 占用。在建单的事务里调，订单要已经写进去：事务没提交成，占用会放开。
-     * 活动按现在的规则重算一遍，与 {@code amountMinor} 差一分就拒绝。
+     * 活动按现在的规则重算一遍，与 {@code amountMinor} 差一分就拒绝，{@code data} 同 {@link #evaluate}。
      *
      * @param picks 次序不限，至多一张券
      * @return 按执行的先后：单品活动、整单活动、券

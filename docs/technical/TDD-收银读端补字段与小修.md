@@ -1,6 +1,6 @@
 # TDD-收银读端补字段与小修
 
-状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10 同日补，未合入）
+状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10、§2.11 同日补，未合入）
 关联需求：[零售-任务清单](./零售-任务清单.md)；Pocket 仓库的 `docs/NearShop-Pocket按码找商品-2026-12-23.md` §10、`NearShop-Pocket停售与限量-2026-12-23.md` §11、`NearShop-Pocket挂单按报价建单-2026-12-23.md` §10
 创建：2026-12-23 · 最后更新：2026-12-23
 
@@ -24,6 +24,9 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - AC14：Given 柜台单用了活动、券和人工优惠 When 读 `/biz/order/full` Then `order.discountLines` 逐条给出种类、名称、金额，合计等于优惠总额；每行带行优惠与行实付，实付合计等于应付。
 - AC15：When 查 `/biz/store-order` Then 带优惠总额，每行带行优惠与行实付。
 - AC16：Given 没走报价建的单，或没存过行实付的旧单 When 读这两个接口 Then 明细为空表、行上的两个数不给，其余照旧，不报错。
+- AC17：Given 店员点名的活动用不上 When 柜台试算 Then 仍回 40035，`data` 列出每一个用不上的活动与原因；差门槛的带差多少；分不清的是 `UNKNOWN`。
+- AC18：Given 试算之后名额被别人用完，或活动规则改了 When 按报价建单 Then 仍回 40035，`data` 与试算被拒时同一个结构。
+- AC19：When 自动带出 Then 用不上的活动照旧跳过，返回与以前相同，也不多查一次。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -38,6 +41,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC9 | §2.8 `BizRegisterController` |
 | AC10 到 AC13 | §2.9 `SaleRestrictionBook`、`CounterQuoteServiceImpl#create` |
 | AC14 到 AC16 | §2.10 `StoreSaleDiscounts`、`MerchantOrderServiceImpl`、`StoreOrderServiceImpl#view` |
+| AC17 到 AC19 | §2.11 `ActivityRefusal`、`OrderBenefitPortImpl` |
 
 **孤立项**：没有。
 
@@ -54,6 +58,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 7 | 两处都用 `updateById`，带版本条件，但不看返回的行数 |
 | 8 | 柜台试算不看停售与限量，建单时才由 `SaleRestrictionBook#sell` 拒，而且只说第一件，见 §2.9 |
 | 9 | `/biz/order/full` 的柜台单有优惠总额，`discountLines` 恒为空（它按合并支付单号查，柜台单没有），行上只有原金额；`/biz/store-order` 连优惠总额也没有，见 §2.10 |
+| 10 | 点名的活动用不上，一律回不带 `data` 的 40035。会员营销内部判了十几种情况，都折成「空」，见 §2.11 |
 
 不受影响的：挂单的状态机与租约长度、限量怎么扣、金额怎么算、b-app 与 H5 的请求。
 
@@ -235,11 +240,71 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - 行实付合计对不上应付（旧单库里是 0）就整单不给，不现算一份来凑。
 - 行业门店单（美业、餐饮）用的不是柜台报价，`discountLines` 仍为空表，行上的两个数照给。
 
+### 2.11 点名的活动用不上时说清原因
+
+**谁给原因**：会员营销。它判「能不能用」的那一段顺手给出原因，零售只透传，不重判。取值只登记在 `ActivityRefusal.Reason` 一处。
+
+| `reason` | 什么时候 | 店员怎么办 |
+|---|---|---|
+| `ENDED` | 已结束或下架 | 去掉 |
+| `NOT_RUNNING` | 暂停了，或还没发布 | 去掉 |
+| `NOT_IN_PERIOD` | 还没开始，或不在每周的那几个时段里 | 去掉 |
+| `QUOTA_USED_UP` | 名额用完。活动因此自动结束的也说这个 | 去掉 |
+| `BUDGET_SHORT` | 预算不够这一单减的 | 去掉 |
+| `MEMBER_REQUIRED` | 单上没有顾客，活动要看是谁 | 带上会员再试 |
+| `CUSTOMER_NOT_ELIGIBLE` | 顾客不在活动的人群里 | 去掉 |
+| `CUSTOMER_LIMIT_REACHED` | 顾客用满了每人的次数 | 去掉 |
+| `STORE_NOT_INCLUDED` | 本店不参加 | 去掉 |
+| `GOODS_NOT_ELIGIBLE` | 车里没有参加的货 | 去掉或加货 |
+| `THRESHOLD_NOT_MET` | 没到门槛；带 `shortMinor` 或 `shortQty` | 告诉顾客还差多少 |
+| `NO_REDUCTION` | 价已经不高于活动价，或减不到能收的最小一笔 | 去掉 |
+| `LINES_REPRICED` | 参加的行店员都改过价（[TDD-试算与报价统一](./TDD-试算与报价统一.md) §9 Q10） | 去掉，或改回标价 |
+| `LINES_HAVE_ITEM_OFFER` | 参加的行已享别的单品优惠；没到门槛时带还差多少 | 二选一 |
+| `EXCLUSIVE` | 点了几个整单活动，只用减得最多的 | 二选一 |
+| `AMOUNT_CHANGED` | 建单时：活动还能用，减的金额与报价时不同 | 重新试算 |
+| `UNKNOWN` | 分不清 | 去掉再试 |
+
+**错误里带什么**：错误码与文案不变。写法与 §2.9 相同，顶层说第一个，`unusable` 列全：
+
+```json
+{
+  "code": 40035,
+  "data": {
+    "activityNo": "A1",
+    "reason": "THRESHOLD_NOT_MET",
+    "shortMinor": 1500,
+    "unusable": [
+      { "activityNo": "A1", "reason": "THRESHOLD_NOT_MET", "shortMinor": 1500 },
+      { "activityNo": "A2", "reason": "EXCLUSIVE" }
+    ]
+  }
+}
+```
+
+- 几种原因同时成立时只说一个：先说活动自己（名额、预算、状态），再说人，最后说货与门槛。新模型的整单活动先说货与门槛，再说人与名额。
+- 不读 `data` 的端与现在一样。端上遇到不认识的取值按 `UNKNOWN` 处理。
+- 名字叫 `unusable`，不叫 `unavailable`：报价出参里已经有一个 `unavailable[]`，字段不同。
+
+**怎么保证与判定一致**：原因和「能不能用」出自同一段判断：`evaluate` 与 `refusal` 走同一个方法，前者取能减多少，后者取原因。平时只调 `evaluate`，店员点名被拒时才多问一次 `refusal`，自动带出不多查。
+
+**建单时**：占用被拒后再问一次原因。问不出来（此刻看还能用）时，金额与报价不同就是 `AMOUNT_CHANGED`，金额也相同就是 `UNKNOWN`，多半是最后一份刚被别人抢走，不猜。
+
+**说不清的（回 `UNKNOWN`）**：活动号不存在、不是商家活动、币种与门店对不上、送积分的组合、成团价、规则版本读不到、占名额时与别人撞上。
+
+**没有一起做的**
+
+| 哪一处 | 现状 |
+|---|---|
+| 线上下单（`CampaignPort`） | 仍是不带 `data` 的 40035，这一件不动线上 |
+| 餐饮桌单 | 餐饮自己逐个试算，把用不上的活动号放进 `unavailableActivityNos`，会盖掉这里的原因。要带原因得改餐饮插件 |
+| 餐饮渠道单（跨服务） | 内部接口只传错误码的名字，原因过不去 |
+| 券用不上（40002） | 仍不带原因 |
+
 ### 契约变更
 
-- **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；两个取消入口的 `reason` 上限变小。
+- **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
 - **库表、迁移、权限码、词条、配置项**：没有。
-- **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改；`unsellable` 的结构登记在 `sale-restriction.openapi.json` 的 `SaleRefusal`，`counter-quote.openapi.json` 的试算与确认引用它；§2.10 的字段在 `online-order.openapi.json`（完整详情）与 `store-order.openapi.json`（`StoreSaleView`）。
+- **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改；`unsellable` 的结构登记在 `sale-restriction.openapi.json` 的 `SaleRefusal`，`counter-quote.openapi.json` 的试算与确认引用它；§2.10 的字段在 `online-order.openapi.json`（完整详情）与 `store-order.openapi.json`（`StoreSaleView`）；§2.11 的结构在 `counter-quote.openapi.json` 的 `ActivityRefusal`。
 
 ### 模块设计
 
@@ -258,6 +323,9 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 修改 | `shop-core/…/trade/service/impl/CounterQuoteServiceImpl.java` | §2.9 试算时问 |
 | 新增 | `shop-core/…/trade/service/impl/StoreSaleDiscounts.java` | §2.10 读优惠明细与行实付，两个读端共用 |
 | 修改 | `OrderVO.java`、`StoreOrderService.java`、`MerchantOrderServiceImpl.java`、`StoreOrderServiceImpl.java` | §2.10 加字段 |
+| 新增 | `shop-base/…/spi/marketing/ActivityRefusal.java` | §2.11 原因与差多少，取值只在这里登记 |
+| 修改 | `PosActivityPort.java`、`ActivityPricingServiceImpl.java`、`UnifiedOrderActivityPricingServiceImpl.java`、`PmtActivity.java` | §2.11 判断的同时给原因 |
+| 修改 | `shop-core/…/promotion/port/OrderBenefitPortImpl.java` | §2.11 收齐原因，组成 `data` |
 
 ## §3 没做的，各自先要定什么
 
@@ -286,6 +354,9 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC14 | `StoreOrderOneQuoteTest#theFullDetailListsEveryDiscountAndWhatEachLinePaid`、`#anOrderWithoutDiscountsHasNoDiscountLines` | ✅ |
 | AC15 | `StoreOrderOneQuoteTest#theStoreOrderCarriesItsDiscountTotalAndLines` | ✅ |
 | AC16 | `StoreOrderOneQuoteTest#ordersFromBeforeLeaveTheNewFieldsEmpty` | ✅ |
+| AC17 | `ActivityRefusalTest` 七条（每条都核对给原因时求值为空）；`OrderBenefitPortTest#everyNamedActivityThatFailsSaysWhy`、`#theSmallerOrderActivityIsExclusive`、`#linesTakenByAnItemOffer`、`#repricedLinesAreNamedAsTheReason` | ✅ |
+| AC18 | `OrderBenefitPortTest#occupyingSaysWhyToo`、`StoreOrderOneQuoteTest#theLastPieceGoneBetweenQuoteAndOrderIsRefused` | ✅ |
+| AC19 | `OrderBenefitPortTest#theSmallerOrderActivityIsExclusive` | ✅ |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -293,4 +364,4 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 §2.9（2026-12-23）改到的文件与模块设计一致。`StoreOrderOneQuoteTest`、`StoreSalePlacementTest` 只跟着改了构造参数，钉住的金额一个没变。没有验证：真 MySQL 上两台收银机同时抢最后一件时清单是否列全（`SaleRestrictionMysqlTest` 没跑）、经 HTTP 的真实响应、与 Pocket 联调。
 
-§2.10（2026-12-23）改到的文件与模块设计一致。没有验证：经 HTTP 的真实响应、真 MySQL、与 Pocket 联调。
+§2.10、§2.11（2026-12-23）改到的文件与模块设计一致。没有验证：两台收银机同时抢最后一份时 40035 的原因、经 HTTP 的真实响应、真 MySQL、与 Pocket 联调。

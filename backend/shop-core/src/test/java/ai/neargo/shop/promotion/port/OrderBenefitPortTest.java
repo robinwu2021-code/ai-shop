@@ -29,6 +29,7 @@ import ai.neargo.shop.spi.marketing.OrderBenefitPort.Kind;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Line;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Pick;
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import ai.neargo.shop.spi.marketing.PosActivityPort;
 import java.util.ArrayList;
 import java.util.List;
@@ -411,5 +412,97 @@ class OrderBenefitPortTest {
         item("FLASH", true, java.util.Map.of("G1", 500L));
         when(activities.running(any(), any(), any())).thenReturn(List.of("FLASH"));
         assertThat(takenOff(port.evaluate(shelf(new Line("G1", "C1", 2, 9500)), AUTO))).containsExactly("FLASH[1000]");
+    }
+
+    // ------------------------------------------------------------------ 用不上的原因（TDD-收银读端补字段与小修 §2.11）
+
+    private static java.util.Map<String, Object> refused(Runnable action) {
+        var data = new java.util.HashMap<String, Object>();
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(ai.neargo.shop.common.BizDetailedException.class, e -> {
+            assertThat(e.errorCode()).isEqualTo(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
+            data.putAll(e.details());
+        });
+        return data;
+    }
+
+    private java.util.Map<String, Object> named(Cart cart, String... nos) {
+        return refused(() -> port.evaluate(cart, new Choice(ActivityMode.EXPLICIT, List.of(nos), null)));
+    }
+
+    private static java.util.Map<String, Object> entry(String no, String reason) {
+        return java.util.Map.of("activityNo", no, "reason", reason);
+    }
+
+    private void refusing(String no, ActivityRefusal why) {
+        when(activities.refusal(any(), any(), any(), any(), any(), eq(no), anyList())).thenReturn(why);
+    }
+
+    @Test
+    @DisplayName("★★ 点名的用不上：每一个都列出原因与差多少；说不出原因的是 UNKNOWN，不猜")
+    void everyNamedActivityThatFailsSaysWhy() {
+        running("A1", 1000);
+        refusing("B-SHORT", ActivityRefusal.amountShort(1500));
+        var data = named(member(), "A1", "B-SHORT", "C-GONE");
+        assertThat(data).containsEntry("activityNo", "B-SHORT").containsEntry("reason", "THRESHOLD_NOT_MET")
+                .containsEntry("shortMinor", 1500L).doesNotContainKey("shortQty");
+        assertThat(data.get("unusable")).isEqualTo(List.of(java.util.Map.of("activityNo", "B-SHORT",
+                "reason", "THRESHOLD_NOT_MET", "shortMinor", 1500L), entry("C-GONE", "UNKNOWN")));
+    }
+
+    @Test
+    @DisplayName("★★ 两个整单活动只用减得多的，另一个是不同用；自动带出时照旧只列出来，不问原因")
+    void theSmallerOrderActivityIsExclusive() {
+        running("A1", 1000);
+        running("A2", 2000);
+        assertThat(named(member(), "A1", "A2").get("unusable")).isEqualTo(List.of(entry("A1", "EXCLUSIVE")));
+        when(activities.running(any(), any(), any())).thenReturn(List.of("A1", "A2", "GONE"));
+        org.mockito.Mockito.clearInvocations(activities);
+        assertThat(port.evaluate(member(), AUTO).unused()).containsExactly("A1");
+        verify(activities, never()).refusal(any(), any(), any(), any(), any(), any(), anyList());
+    }
+
+    @Test
+    @DisplayName("★★★ 单品优惠占走了行，剩下的不够整单活动：说行已享单品优惠，并带还差多少")
+    void linesTakenByAnItemOffer() {
+        item("FLASH", true, java.util.Map.of("G1", 500L));
+        // 滿 100 元：整车 128 元够，让出特价那一行剩 33 元
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("ORDER"), anyList())).thenAnswer(a -> {
+            long[] weights = weights("ORDER", a.getArgument(6));
+            return java.util.Arrays.stream(weights).sum() < 10000 ? null
+                    : new PosActivityPort.Offer("ORDER", "滿百折", 1000, weights, true, "V");
+        });
+        refusing("ORDER", ActivityRefusal.amountShort(6700));
+        var cart = shelf(new Line("G1", "C1", 1, 9500, true), new Line("G2", "C1", 1, 3300, true));
+        assertThat(named(cart, "FLASH", "ORDER").get("unusable")).isEqualTo(List.of(java.util.Map.of(
+                "activityNo", "ORDER", "reason", "LINES_HAVE_ITEM_OFFER", "shortMinor", 6700L)));
+
+        // 两个特价抢同一行，减得少的没分到行
+        item("FLASH-2", true, java.util.Map.of("G1", 300L));
+        assertThat(named(cart, "FLASH", "FLASH-2").get("unusable"))
+                .isEqualTo(List.of(entry("FLASH-2", "LINES_HAVE_ITEM_OFFER")));
+    }
+
+    @Test
+    @DisplayName("★★ 只差在店员改过价：说改过价；没改价也用不上的，说它自己的原因")
+    void repricedLinesAreNamedAsTheReason() {
+        item("FLASH", true, java.util.Map.of("G1", 500L));
+        assertThat(named(shelf(repriced("G1", 1, 9500)), "FLASH")).containsEntry("reason", "LINES_REPRICED");
+        refusing("FLASH", ActivityRefusal.of(ActivityRefusal.Reason.GOODS_NOT_ELIGIBLE));
+        assertThat(named(shelf(repriced("G2", 1, 9500)), "FLASH")).containsEntry("reason", "GOODS_NOT_ELIGIBLE");
+    }
+
+    @Test
+    @DisplayName("★★ 占用时才用不上：名额用完、金额变了、分不清，各说各的")
+    void occupyingSaysWhyToo() {
+        running("A1", 1000);
+        org.mockito.Mockito.doThrow(BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE)).when(activities).apply(any(), any(), any(), any(),
+                any(), any(), any(), eq("A1"), anyLong(), anyList());
+        assertThat(refused(() -> port.occupy("SO-1", member(), List.of(Pick.activity("A1", 900)))))
+                .containsEntry("reason", "AMOUNT_CHANGED");
+        assertThat(refused(() -> port.occupy("SO-1", member(), List.of(Pick.activity("A1", 1000)))))
+                .containsEntry("reason", "UNKNOWN");
+        refusing("A1", ActivityRefusal.of(ActivityRefusal.Reason.QUOTA_USED_UP));
+        assertThat(refused(() -> port.occupy("SO-1", member(), List.of(Pick.activity("A1", 1000)))))
+                .containsEntry("activityNo", "A1").containsEntry("reason", "QUOTA_USED_UP");
     }
 }

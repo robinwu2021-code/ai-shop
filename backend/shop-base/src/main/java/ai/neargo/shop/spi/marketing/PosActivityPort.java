@@ -43,6 +43,16 @@ public interface PosActivityPort {
     Offer evaluate(String tenant, String entity, String store, String userNo, String currency, String activityNo,
             List<Line> lines);
 
+    /**
+     * {@link #evaluate} 给空时，为什么用不上：同一段判断，只在要告诉店员原因时再问一次。
+     *
+     * @return 此刻其实用得上时为 null
+     */
+    default ActivityRefusal refusal(String tenant, String entity, String store, String userNo, String currency,
+            String activityNo, List<Line> lines) {
+        return null;
+    }
+
     /** 本店此刻进行中的活动号，柜台试算自动带出时逐个 {@link #evaluate} */
     List<String> running(String tenant, String entity, String store);
 

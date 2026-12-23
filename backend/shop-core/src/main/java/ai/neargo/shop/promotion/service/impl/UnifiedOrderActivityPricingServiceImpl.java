@@ -21,6 +21,8 @@ import ai.neargo.shop.promotion.mapper.PmtActivityVersionMapper;
 import ai.neargo.shop.promotion.mapper.PromotionMappers.ActivityMapper;
 import ai.neargo.shop.promotion.service.UnifiedOrderActivityPricingService;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
+import ai.neargo.shop.spi.marketing.ActivityRefusal;
+import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -113,17 +115,29 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
     }
 
     @Override
-    public long quotePos(String userNo, String activityNo, CampaignPort.MerchantAmount group, String currency) {
+    public PosQuote quotePos(String userNo, String activityNo, CampaignPort.MerchantAmount group, String currency) {
         return DataScopeContext.executeWithoutScope(() -> {
             var head = head(activityNo, false);
-            if (head == null || head.getDraftSnapshot() == null || userNo == null || !flags.getActivity().isEnabled()
-                    || !"RUNNING".equals(head.getStatus()) || head.getArchivedAt() != null
-                    || !"ORDER".equals(head.getScene())
-                    || !participates(head, group.merchantNo(), group.storeNo())) return 0L;
+            if (head == null || head.getDraftSnapshot() == null || !flags.getActivity().isEnabled()
+                    || !"ORDER".equals(head.getScene())) return refused(Reason.UNKNOWN);
+            if (PmtActivity.ENDED.equals(head.getStatus()) || head.getArchivedAt() != null) return refused(Reason.ENDED);
+            if (!PmtActivity.RUNNING.equals(head.getStatus())) return refused(Reason.NOT_RUNNING);
+            if (!participates(head, group.merchantNo(), group.storeNo())) return refused(Reason.STORE_NOT_INCLUDED);
+            if (userNo == null) return refused(Reason.MEMBER_REQUIRED);
             var snapshot = snapshot(head);
             long off = posDiscount(snapshot.definition(), group, currency);
-            return off > 0 && audience(snapshot, head.getEntityNo(), userNo) && capacity(head, userNo, off) ? off : 0L;
+            if (off <= 0) {
+                var why = refusal(snapshot.definition(), group, Instant.now(), currency);
+                return why == null ? refused(Reason.NO_REDUCTION) : new PosQuote(0, why);
+            }
+            if (!audience(snapshot, head.getEntityNo(), userNo)) return refused(Reason.CUSTOMER_NOT_ELIGIBLE);
+            var full = full(head, userNo, off);
+            return full == null ? new PosQuote(off, null) : refused(full);
         });
+    }
+
+    private static PosQuote refused(Reason reason) {
+        return new PosQuote(0, ActivityRefusal.of(reason));
     }
 
     private String commit(String userNo, String orderNo, CampaignPort.AppliedActivity selected, String posCurrency) {
@@ -195,17 +209,20 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
     private boolean audience(ActivityVersionServiceImpl.PublishedSnapshot snapshot,String entity,String user) {
         return snapshot.audienceRuleSnapshot()==null || members.matchesRule(entity,user,snapshot.audienceRuleSnapshot());
     }
-    private boolean capacity(PmtActivity head,String user,long off) {
+    private boolean capacity(PmtActivity head,String user,long off) { return full(head,user,off)==null; }
+    /** 名额、预算、每人次数哪一样不够；都够为空 */
+    private Reason full(PmtActivity head,String user,long off) {
         var b=budgets.selectOne(Wrappers.<PmtActivityBudget>lambdaQuery()
                 .eq(PmtActivityBudget::getTenantNo,head.getTenantNo()).eq(PmtActivityBudget::getTargetNo,head.getActivityNo())
                 .eq(PmtActivityBudget::getTargetType,"ACTIVITY").eq(PmtActivityBudget::getQuotaDimension,"TOTAL"));
-        if (b==null || (b.getQuotaLimit()!=null && b.getQuotaLimit()-b.getQuotaHeld()-b.getQuotaUsed()<1)
-                || (b.getBudgetLimitMinor()!=null && b.getBudgetLimitMinor()-b.getBudgetHeldMinor()-b.getBudgetUsedMinor()<off)) return false;
+        if (b==null) return Reason.UNKNOWN;
+        if (b.getQuotaLimit()!=null && b.getQuotaLimit()-b.getQuotaHeld()-b.getQuotaUsed()<1) return Reason.QUOTA_USED_UP;
+        if (b.getBudgetLimitMinor()!=null && b.getBudgetLimitMinor()-b.getBudgetHeldMinor()-b.getBudgetUsedMinor()<off) return Reason.BUDGET_SHORT;
         var p=people.selectOne(Wrappers.<PmtActivityParticipant>lambdaQuery()
                 .eq(PmtActivityParticipant::getTenantNo,head.getTenantNo()).eq(PmtActivityParticipant::getTargetNo,head.getActivityNo())
                 .eq(PmtActivityParticipant::getTargetType,"ACTIVITY").eq(PmtActivityParticipant::getQuotaDimension,"PER_USER")
                 .eq(PmtActivityParticipant::getUserNo,user));
-        return p==null || b.getPerUserLimit()-p.getQuotaHeld()-p.getQuotaUsed()>0;
+        return p==null || b.getPerUserLimit()-p.getQuotaHeld()-p.getQuotaUsed()>0 ? null : Reason.CUSTOMER_LIMIT_REACHED;
     }
     private boolean participates(PmtActivity head,String entity,String store){
         if(!"BRAND".equals(head.getOwner()))return Objects.equals(head.getEntityNo(),entity);
@@ -231,28 +248,38 @@ public class UnifiedOrderActivityPricingServiceImpl implements UnifiedOrderActiv
      *                     2026-12-22 之前发布的一律标成 CNY，按标签拦会让它们全部停掉
      */
     static long discount(UnifiedActivityDefinition d, CampaignPort.MerchantAmount group, Instant now, String saleCurrency) {
-        if (!supportsDefinition(d, saleCurrency == null ? d.currency() : saleCurrency) || group.goodsAmount()<=0 || group.storeNo()==null) return 0;
+        if (refusal(d, group, now, saleCurrency) != null) return 0;
+        long off=0;
+        for (var b:d.rule().benefits()) off=Math.addExact(off,Objects.requireNonNull(b.amountMinor()));
+        return Math.min(off,group.goodsAmount());
+    }
+
+    /** 这一组为什么够不上这一版规则；够得上为空。只看规则与货，不看人、名额 */
+    private static ActivityRefusal refusal(UnifiedActivityDefinition d, CampaignPort.MerchantAmount group, Instant now, String saleCurrency) {
+        if (!supportsDefinition(d, saleCurrency == null ? d.currency() : saleCurrency) || group.storeNo()==null) return ActivityRefusal.of(Reason.UNKNOWN);
+        if (group.goodsAmount()<=0) return ActivityRefusal.of(Reason.GOODS_NOT_ELIGIBLE);
         var scope=d.storeParticipationScope();
-        if (!"ALL".equals(scope.mode()) && !("STORES".equals(scope.mode()) && scope.refs().contains(group.storeNo()))) return 0;
+        if (!"ALL".equals(scope.mode()) && !("STORES".equals(scope.mode()) && scope.refs().contains(group.storeNo()))) return ActivityRefusal.of(Reason.STORE_NOT_INCLUDED);
         var schedule=d.schedule();
-        if (now.isBefore(schedule.startAt()) || (schedule.endAt()!=null && !now.isBefore(schedule.endAt()))) return 0;
+        if (now.isBefore(schedule.startAt())) return ActivityRefusal.of(Reason.NOT_IN_PERIOD);
+        if (schedule.endAt()!=null && !now.isBefore(schedule.endAt())) return ActivityRefusal.of(Reason.ENDED);
         if ("RECURRING".equals(schedule.type())) {
             var local=now.atZone(ZoneId.of(schedule.zone()));
             if (!schedule.weekdays().contains(local.getDayOfWeek().getValue())
                     || local.toLocalTime().isBefore(LocalTime.parse(schedule.from()))
-                    || !local.toLocalTime().isBefore(LocalTime.parse(schedule.to()))) return 0;
+                    || !local.toLocalTime().isBefore(LocalTime.parse(schedule.to()))) return ActivityRefusal.of(Reason.NOT_IN_PERIOD);
         }
         var trigger=d.rule().trigger();
-        boolean matches=switch(trigger.type()) {
-            case "NONE" -> true;
-            case "AMOUNT" -> trigger.amountMinor()!=null && group.goodsAmount()>=trigger.amountMinor();
-            case "QTY" -> trigger.quantity()!=null && group.goodsQty()>=trigger.quantity();
-            default -> false;
+        return switch(trigger.type()) {
+            case "NONE" -> null;
+            case "AMOUNT" -> trigger.amountMinor()==null ? ActivityRefusal.of(Reason.UNKNOWN)
+                    : group.goodsAmount()>=trigger.amountMinor() ? null
+                    : ActivityRefusal.amountShort(trigger.amountMinor()-group.goodsAmount());
+            case "QTY" -> trigger.quantity()==null ? ActivityRefusal.of(Reason.UNKNOWN)
+                    : group.goodsQty()>=trigger.quantity() ? null
+                    : ActivityRefusal.quantityShort(trigger.quantity()-group.goodsQty());
+            default -> ActivityRefusal.of(Reason.UNKNOWN);
         };
-        if (!matches) return 0;
-        long off=0;
-        for (var b:d.rule().benefits()) off=Math.addExact(off,Objects.requireNonNull(b.amountMinor()));
-        return Math.min(off,group.goodsAmount());
     }
     private static void changed(int count) { if(count!=1) unavailable(); }
     private static void unavailable() { throw BizException.of(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE); }

@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.entity;
 
 import ai.neargo.shop.common.BaseEntity;
+import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
@@ -184,19 +185,22 @@ public class PmtActivity extends BaseEntity {
      * 混在一起会让「他不在受众里」和「活动已经过期」共用一条排查路径。
      */
     public boolean isActiveAt(long now, java.time.ZoneId zone) {
+        return inactiveReason(now, zone) == null;
+    }
+
+    /** 此刻为什么不生效；生效为空 */
+    public Reason inactiveReason(long now, java.time.ZoneId zone) {
         if (!RUNNING.equals(status)) {
-            return false;
+            return ENDED.equals(status) ? Reason.ENDED : Reason.NOT_RUNNING;
         }
         if (startAt != null && startAt > now) {
-            return false;
+            return Reason.NOT_IN_PERIOD;
         }
         if (endAt != null && endAt < now) {
-            return false;
+            return Reason.ENDED;
         }
-        if (!RECURRING.equals(scheduleType)) {
-            return true;
-        }
-        return RecurringRule.parse(scheduleRule).matches(now, zone);
+        return !RECURRING.equals(scheduleType) || RecurringRule.parse(scheduleRule).matches(now, zone)
+                ? null : Reason.NOT_IN_PERIOD;
     }
 
     /** 还有没有量。限量为空 = 不限 */

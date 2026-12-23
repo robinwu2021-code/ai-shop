@@ -253,6 +253,13 @@ class StoreOrderOneQuoteTest {
         }
 
         @Override
+        public ai.neargo.shop.spi.marketing.ActivityRefusal refusal(String tenant, String entity, String store,
+                String userNo, String currency, String no, List<Line> lines) {
+            return !"FLASH".equals(no) || flashLeft != 0 ? null : ai.neargo.shop.spi.marketing.ActivityRefusal.of(
+                    ai.neargo.shop.spi.marketing.ActivityRefusal.Reason.QUOTA_USED_UP);
+        }
+
+        @Override
         public Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo, String userNo,
                 String currency, String no, long expectedMinor, List<Line> lines) {
             var offer = evaluate(tenant, entity, store, userNo, currency, no, lines);
@@ -660,9 +667,15 @@ class StoreOrderOneQuoteTest {
         activities.flashLeft = 0;
         assertThatThrownBy(() -> counter.createOrder(MANAGER, new OrderCmd("K-1", quote.quoteNo(), quote.confirmationDigest(),
                 "C-1", List.of(new OrderLine(OrdItem.LINE_SKU, "SKU-A", 1, 2500)), null, null, null, null)))
-                .isInstanceOfSatisfying(ai.neargo.shop.common.BizException.class, e -> assertThat(e.errorCode())
-                        .isEqualTo(ai.neargo.shop.common.ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE));
+                .isInstanceOfSatisfying(ai.neargo.shop.common.BizDetailedException.class, e -> {
+                    assertThat(e.errorCode()).isEqualTo(ai.neargo.shop.common.ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE);
+                    // 原因是会员营销给的，零售原样带出
+                    assertThat(e.details()).containsEntry("activityNo", "FLASH").containsEntry("reason", "QUOTA_USED_UP");
+                });
         assertThat(count("SELECT COUNT(*) FROM ord_store_order")).isZero();
+        assertThatThrownBy(() -> counter.create(MANAGER, new QuoteCmd("C-1", currency, List.of(line("SKU-A", 1)), null,
+                CounterQuoteService.ACTIVITY_EXPLICIT, List.of("FLASH"), null, null))).isInstanceOfSatisfying(ai.neargo.shop.common.BizDetailedException.class,
+                e -> assertThat(e.details()).containsEntry("reason", "QUOTA_USED_UP"));
         // 重新试算就是标价
         assertThat(counter.create(MANAGER, new QuoteCmd("C-1", currency, List.of(line("SKU-A", 1)), null, null, null, null,
                 null)).totals().receivableMinor()).isEqualTo(2500);
