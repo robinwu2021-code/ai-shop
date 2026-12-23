@@ -318,6 +318,12 @@ export const zhTW: Messages = {
     reveal: "顯示",
     hide: "隱藏",
     submitFailed: "提交失敗：{msg}",
+    outcomeUnknown: "結果還沒確認，表單已鎖定。請先查詢原記錄。",
+    outcomeAbsent: "沒有查到這筆已生效。可以用原來的內容原樣重試。",
+    outcomeLookup: "查詢原記錄",
+    outcomeRetry: "原樣重試",
+    outcomeDone: "原記錄已生效",
+    lookupFailed: "查詢失敗：{msg}",
   },
   payKit: {
     approvalRequired: "這項修改需要審批，提交後由審核人在「審核待辦」處理",

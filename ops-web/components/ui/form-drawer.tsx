@@ -176,7 +176,7 @@ function FieldRow({
 }
 
 export function FormDrawer({
-  open, onOpenChange, titleNew, titleEdit, isEdit, fields, value, onChange, onSubmit, submitting, width, inDrawer, inDrawerActive = true,
+  open, onOpenChange, titleNew, titleEdit, isEdit, fields, value, onChange, onSubmit, submitting, locked, width, inDrawer, inDrawerActive = true,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -188,6 +188,8 @@ export function FormDrawer({
   onChange: (v: FormValue) => void;
   onSubmit: () => void;
   submitting?: boolean;
+  /** 资金命令提交中或结果未明：字段与「取消 / 保存」全部锁住，由调用方给出收尾入口 */
+  locked?: boolean;
   width?: string;
   /**
    * 已经在一个打开的抽屉里：字段原地渲染，取消/保存进外层抽屉的底栏（`DrawerFooter`），
@@ -234,18 +236,18 @@ export function FormDrawer({
 
   const actions = (
     <>
-      <Button variant="outline" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
+      <Button variant="outline" disabled={submitting || locked} onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
       {/*
         保存按钮**不因校验错误而禁用**：新建时字段全空必然有错，若禁用则用户
         看到灰按钮却不知道为什么，且 submit() 里的校验分支永远执行不到。
         改为「可点 → 点击后标记 submitted → 红字暴露全部错误 → 不提交」。
         仅 submitting 时禁用（防重复提交）。
       */}
-      <Button disabled={submitting} onClick={submit} aria-invalid={hasError || undefined}>{t("common.save")}</Button>
+      <Button disabled={submitting || locked} onClick={submit} aria-invalid={hasError || undefined}>{t("common.save")}</Button>
     </>
   );
   const formBody = (
-    <>
+    <fieldset disabled={locked} className="contents">
       {segments.map((seg, si) => (
         <div key={seg.section ?? `seg${si}`} className={cn(seg.section && si > 0 && "mt-1")}>
           {seg.section && (
@@ -266,7 +268,7 @@ export function FormDrawer({
           ))}
         </div>
       ))}
-    </>
+    </fieldset>
   );
 
   if (inDrawer) {
