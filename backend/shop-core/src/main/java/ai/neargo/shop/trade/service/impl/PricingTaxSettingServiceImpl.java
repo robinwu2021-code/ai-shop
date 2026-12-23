@@ -17,6 +17,7 @@ import ai.neargo.shop.trade.dto.PricingTaxSettingCommands.SaveReq;
 import ai.neargo.shop.trade.dto.PricingTaxSettingCommands.SettingVO;
 import ai.neargo.shop.trade.dto.PricingTaxSettingCommands.Snapshot;
 import ai.neargo.shop.trade.dto.PricingTaxSettingCommands.Source;
+import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 import ai.neargo.shop.trade.service.PricingTaxSettingService;
 
 import org.slf4j.Logger;
@@ -55,6 +56,7 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
     private final TransactionTemplate transactions;
     private final TransactionTemplate auditTransactions;
     private final ObjectMapper json;
+    private final PricingMarketPolicy markets;
     private OutboxEventBus sourceEvents;
 
     @Autowired
@@ -67,7 +69,8 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
             AuditLogPort audit,
             RequestIdempotencyPort idempotency,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
-            ObjectMapper json) {
+            ObjectMapper json,
+            PricingMarketPolicy markets) {
         this.settings = settings;
         this.audit = audit;
         this.idempotency = idempotency;
@@ -76,6 +79,7 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
         this.auditTransactions.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.json = json;
+        this.markets = markets;
     }
 
     @Override
@@ -117,6 +121,7 @@ public class PricingTaxSettingServiceImpl implements PricingTaxSettingService {
     public SettingVO saveMerchant(Context context, SaveReq request, String key) {
         authorize(context, false);
         var value = custom(request);
+        if (!markets.acceptsTax(context.entityNo(), value.rateBp(), value.priceTaxMode())) throw bad();
         return write(
                 context,
                 "SAVE_MERCHANT",

@@ -62,6 +62,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
@@ -812,7 +813,10 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                             facts.source().getSourceHash(),
                             facts.source().getSourceVersion());
             var shares = feeShares(fee, invoice, amount);
-            var taxShares = CouponCalculation.allocate(invoice.tax().minor(), shares);
+            var taxShares =
+                    tax.algorithm() == null
+                            ? CouponCalculation.allocate(invoice.tax().minor(), shares)
+                            : feeTaxInLines(fee, result.get("lines"));
             for (int i = 0; i < fee.entries().size(); i++) {
                 var entry = fee.entries().get(i);
                 var allocation =
@@ -837,6 +841,25 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
             }
         }
         return totals;
+    }
+
+    /** 按整张单算税的（台湾），行上的税是摊来的，单独拿费用再算一次会对不上；费用占这一行多少，就占这一行的税多少 */
+    private List<Long> feeTaxInLines(PricingFeeFacts.Resolved fee, JsonNode lines) {
+        var result = new ArrayList<Long>();
+        for (var entry : fee.entries()) {
+            long tax = 0;
+            for (var line : lines) {
+                if (!PricingPortion.from(json.treeToValue(line.get("source"), PricingUnit.class))
+                        .equals(entry.portion())) continue;
+                long receivable = line.path("amounts").path("receivableMinor").asLong();
+                if (receivable > 0)
+                    tax = BigDecimal.valueOf(line.path("amounts").path("taxMinor").asLong())
+                            .multiply(BigDecimal.valueOf(entry.amountMinor()))
+                            .divide(BigDecimal.valueOf(receivable), 0, RoundingMode.FLOOR).longValueExact();
+            }
+            result.add(tax);
+        }
+        return result;
     }
 
     @Override

@@ -1,5 +1,6 @@
 package ai.neargo.shop.common.pricing;
 
+import ai.neargo.shop.common.ProportionalShares;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -30,8 +31,28 @@ public final class TaxEngine {
         rates.put(TaxClass.ZERO_RATED, 0);
         rates.put(TaxClass.EXEMPT, null);
         rates.put(TaxClass.OUT_OF_SCOPE, null);
-        return new ConfiguredTaxResult(snapshot, currency, calculateLines(lines, currency,
-                snapshot.priceTaxMode(), rates, sourceHash, sourceVersion));
+        var result = calculateLines(lines, currency, snapshot.priceTaxMode(), rates, sourceHash, sourceVersion);
+        return new ConfiguredTaxResult(snapshot, currency,
+                snapshot.algorithm() == null ? result : taxedOnce(result, snapshot, currency));
+    }
+
+    /** 台湾：应税合计只算一次税，再摊回各行。摊到行的只给统计与部分退款用，合计才是这张单的税额 */
+    private static List<TaxLineResult> taxedOnce(List<TaxLineResult> lines, MerchantTaxSnapshot snapshot,
+            String currency) {
+        if (!TwInvoiceTax.CURRENCY.equals(currency)) throw failure("TAX_CURRENCY_MISMATCH");
+        long[] taxable = lines.stream()
+                .mapToLong(l -> l.taxClass() == TaxClass.STANDARD ? l.price().minor() : 0).toArray();
+        long total = 0;
+        for (long amount : taxable) total = Math.addExact(total, amount);
+        long[] taxes = ProportionalShares.allocate(
+                TwInvoiceTax.taxIn(total, snapshot.rateBp(), snapshot.taxStep()), taxable, snapshot.taxStep());
+        var result = new ArrayList<TaxLineResult>(lines.size());
+        for (var line : lines) {
+            var tax = new MoneyMinor(currency, taxes[result.size()]);
+            result.add(new TaxLineResult(line.invoiceLineRef(), line.taxClass(), line.priceMode(), line.rateBp(),
+                    line.sources(), line.price(), line.price().subtract(tax), tax, line.price()));
+        }
+        return List.copyOf(result);
     }
 
     private List<TaxLineResult> calculateLines(List<Line> lines, String currency, PriceTaxMode priceMode,
