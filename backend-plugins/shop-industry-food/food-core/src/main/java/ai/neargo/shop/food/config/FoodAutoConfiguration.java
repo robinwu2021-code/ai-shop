@@ -256,7 +256,8 @@ public class FoodAutoConfiguration {
             @Value("${shop.food.station-publication-enabled:false}") boolean stationPublicationEnabled,
             CatalogCurrencyService currencies,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager productManager,
-            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager) {
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industryManager,
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager tradeManager) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(goods);
         return new ConfigRevisionServiceImpl(revisions, modifiers, components, ports.options(), actions, idem,
                 publisher, json, manager, catalog, (entity, numbers) -> specs.getObject().getValues(entity, numbers),
@@ -281,7 +282,8 @@ public class FoodAutoConfiguration {
                 stationPublicationEnabled
                         ? new StationPublicationSource(stationHeads, ports.routes(), () -> true) : null,
                 channelAuthority::getIfAvailable, channelBindings, currencies).withStoreMenus(ports.menus())
-                .withProductTransactions(productManager).withIndustryTransactions(industryManager);
+                .withProductTransactions(productManager).withIndustryTransactions(industryManager)
+                .withTradeTransactions(tradeManager);
     }
 
     @Bean
@@ -382,7 +384,7 @@ public class FoodAutoConfiguration {
     BundleService bundleService(BundleMapper heads, BundleGroupMapper groups, BundleChoiceMapper choices,
             ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<GoodsCatalogQueryPort> catalogs,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(catalogs);
@@ -396,7 +398,7 @@ public class FoodAutoConfiguration {
     ModifierService modifierService(ModifierMapper heads, ModifierComponentMapper components,
             ConfigReceipts actions, RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<GoodsCatalogQueryPort> catalogs,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(catalogs);

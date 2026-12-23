@@ -17,6 +17,7 @@ import ai.neargo.shop.food.dto.ModifierMutationVO;
 import ai.neargo.shop.food.dto.UpdateModifierReq;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.entity.FnbModifier;
 import ai.neargo.shop.food.entity.FnbModifierComponent;
 import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
@@ -68,7 +69,7 @@ public class ModifierServiceImpl implements ModifierService {
         this.heads = heads;
         this.components = components;
         this.actions = actions;
-        this.idem = idem;
+        this.idem = ReleasingIdempotency.wrap(idem);
         this.json = json;
         this.catalog = catalog;
         write = new TransactionTemplate(manager);

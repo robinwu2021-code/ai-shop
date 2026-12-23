@@ -9,6 +9,7 @@ import ai.neargo.shop.spi.report.ReportContracts.SourceSnapshot;
 import ai.neargo.shop.spi.report.ReportKitchenEventDayPort;
 import ai.neargo.shop.svc.ReportServiceResponses;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
+@ConditionalOnProperty(name = "shop.food.business-close.enabled", havingValue = "true")
 public class InternalDiningKitchenReportController {
     private final DiningKitchenReportFactsService facts;
 

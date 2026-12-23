@@ -17,6 +17,7 @@ import ai.neargo.shop.food.dto.ListBundlesQuery;
 import ai.neargo.shop.food.dto.ReplaceBundleDefinitionReq;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
+import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.entity.FnbBundle;
 import ai.neargo.shop.food.entity.FnbBundleChoice;
 import ai.neargo.shop.food.entity.FnbBundleGroup;
@@ -68,7 +69,7 @@ public class BundleServiceImpl implements BundleService {
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
         this.heads = heads; this.groups = groups; this.choices = choices; this.actions = actions;
-        this.idem = idem; this.json = json; this.catalog = catalog;
+        this.idem = ReleasingIdempotency.wrap(idem); this.json = json; this.catalog = catalog;
         write = new TransactionTemplate(manager);
         // Missing SKU/choice predicates must be range-locked as well as existing heads.
         write.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);

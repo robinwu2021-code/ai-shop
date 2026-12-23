@@ -115,13 +115,17 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
     private final TransactionTemplate read;
     private final TransactionTemplate write;
     private final TransactionTemplate bundleWrite;
-    /** 选配、菜单、工位路由的草稿在商品库，发布这几类用商品事务。 */
+    /** 选配、菜单的草稿在商品库，发布这几类用商品事务。 */
     private TransactionTemplate productRead;
     private TransactionTemplate productWrite;
     private TransactionTemplate productSerializable;
-    /** 配方草稿与发布修订同在行业库，发布配方是一个行业事务。 */
-    private TransactionTemplate recipeRead;
-    private TransactionTemplate recipeSerializable;
+    /** 配方、工位的草稿与发布修订同在行业库，发布是一个行业事务。 */
+    private TransactionTemplate industryRead;
+    private TransactionTemplate industrySerializable;
+    /** 套餐、加料的草稿在交易库，发布用交易事务。 */
+    private TransactionTemplate tradeRead;
+    private TransactionTemplate tradeWrite;
+    private TransactionTemplate tradeSerializable;
     private final BundlePublicationSource bundles;
     private final RecipePublicationSource recipes;
     private final MaterialCatalogQueryPort materials;
@@ -225,16 +229,31 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         productRead = read;
         productWrite = write;
         productSerializable = bundleWrite;
-        recipeRead = read;
-        recipeSerializable = bundleWrite;
+        industryRead = read;
+        industrySerializable = bundleWrite;
+        tradeRead = read;
+        tradeWrite = write;
+        tradeSerializable = bundleWrite;
     }
 
     public ConfigRevisionServiceImpl withIndustryTransactions(PlatformTransactionManager manager) {
-        recipeRead = new TransactionTemplate(manager);
-        recipeRead.setReadOnly(true);
-        recipeRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        recipeSerializable = new TransactionTemplate(manager);
-        recipeSerializable.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        industryRead = new TransactionTemplate(manager);
+        industryRead.setReadOnly(true);
+        industryRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        industrySerializable = new TransactionTemplate(manager);
+        industrySerializable.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+        idem = ReleasingIdempotency.wrap(idem);
+        return this;
+    }
+
+    public ConfigRevisionServiceImpl withTradeTransactions(PlatformTransactionManager manager) {
+        tradeRead = new TransactionTemplate(manager);
+        tradeRead.setReadOnly(true);
+        tradeRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        tradeWrite = new TransactionTemplate(manager);
+        tradeWrite.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        tradeSerializable = new TransactionTemplate(manager);
+        tradeSerializable.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         idem = ReleasingIdempotency.wrap(idem);
         return this;
     }
@@ -252,16 +271,34 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         return this;
     }
 
-    private static boolean inProductStore(String kind) {
-        return Set.of("OPTION_GROUP", "MENU", "STATION").contains(kind);
-    }
-
     private TransactionTemplate reading(String kind) {
-        return "RECIPE".equals(kind) ? recipeRead : inProductStore(kind) ? productRead : read;
+        return switch (kind) {
+            case "RECIPE", "STATION" -> industryRead;
+            case "OPTION_GROUP", "MENU" -> productRead;
+            default -> tradeRead;
+        };
     }
 
     private TransactionTemplate serializable(String kind) {
-        return "RECIPE".equals(kind) ? recipeSerializable : inProductStore(kind) ? productSerializable : bundleWrite;
+        return switch (kind) {
+            case "RECIPE", "STATION" -> industrySerializable;
+            case "OPTION_GROUP", "MENU" -> productSerializable;
+            default -> tradeSerializable;
+        };
+    }
+
+    private TransactionTemplate publishing(String kind) {
+        return switch (kind) {
+            case "OPTION_GROUP" -> productWrite;
+            case "MODIFIER" -> tradeWrite;
+            default -> serializable(kind);
+        };
+    }
+
+    /** 上一修订跳过已取消的。 */
+    private static String previous(List<FnbConfigRevision> history) {
+        return history.stream().filter(r -> !"CANCELLED".equals(r.getStatus()))
+                .map(FnbConfigRevision::getRevisionNo).findFirst().orElse(null);
     }
 
     @Override
@@ -365,9 +402,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         currency.refresh();
         final PublicationMarketContext marketContext = currency.frozen();
         try {
-            var transaction = Set.of("BUNDLE", "RECIPE", "MENU", "STATION").contains(kind) ? serializable(kind)
-                    : inProductStore(kind) ? productWrite : write;
-            return transaction.execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
+            return publishing(kind).execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
                     PublishConfigResultVO.class, () -> {
                 currency.guardTransaction();
                 if (requested.isBefore(now.minusMinutes(5))) throw bad();
@@ -403,7 +438,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                         RecipePublicationDocuments.validate(json, number, document), entity, store);
                 PublicationDocuments.validate(json, kind, number, document);
                 if (menu) checkMenuConflict(entity, store, number, document, effective);
-                var history = revisions.findObject(entity, kind, number);
+                var history = actions.cancelInterrupted(revisions,
+                        revisions.findObject(entity, kind, number), req.version());
                 long sequence = history.isEmpty() ? 1 : Math.addExact(history.getFirst().getRevision(), 1);
                 var row = new FnbConfigRevision();
                 row.setEntityNo(entity); row.setCreatedBy(actor); row.setRevisionNo(BizKey.next("FREV"));
@@ -412,8 +448,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                 row.setDefinitionSnapshot(document); row.setContentHash(hash(document));
                 row.setEffectiveAt(effective.toLocalDateTime()); row.setScopeStoreNos(json.writeValueAsString(List.of(store)));
                 row.setStatus(effective.isAfter(now) ? "SCHEDULED" : "EFFECTIVE");
-                row.setPreviousRevisionNo(history.isEmpty() ? null : history.getFirst().getRevisionNo());
-                if (revisions.append(row) != 1) throw new IllegalStateException("Missing publication append");
+                row.setPreviousRevisionNo(previous(history));
                 if (menu) menus.advance(entity, store, number, req.version(), row);
                 else if (station) stations.advance(entity, store, number, req.version(), row);
                 else if (recipe) recipes.advance(entity, store, number, req.version(), row);
@@ -424,7 +459,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                 audit.setObjectType(kind); audit.setObjectNo(number); audit.setAction("PUBLISH_" + kind);
                 audit.setOperatorNo(actor); audit.setRequestNo(FoodCommandFingerprint.hash(endpoint, key));
                 audit.setRequestHash(FoodCommandFingerprint.hash(json.writeValueAsString(candidate)));
-                audit.setResultHash(row.getContentHash()); actions.record(audit);
+                audit.setResultHash(row.getContentHash());
+                actions.publish(revisions, row, audit, req.version());
                 publisher.publish(new ConfigPublished(entity, store, audit.getOperationNo(), result.publication()),
                         new PublishOptions("FOOD_CONFIG:" + kind + ":" + number, 1));
                 return result;
@@ -485,7 +521,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                             MenuPublicationSnapshot.class).menu(), true);
                     checkMenuConflict(entity, store, source.getConfigNo(), source.getDefinitionSnapshot(), effective);
                 }
-                var history = revisions.findObject(entity, source.getConfigKind(), source.getConfigNo());
+                var history = actions.cancelInterrupted(revisions, revisions.findObject(entity,
+                        source.getConfigKind(), source.getConfigNo()), req.version());
                 var row = new FnbConfigRevision(); row.setEntityNo(entity); row.setCreatedBy(actor);
                 row.setRevisionNo(BizKey.next("FREV")); row.setConfigKind(source.getConfigKind());
                 row.setConfigNo(source.getConfigNo());
@@ -495,8 +532,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                 row.setContentHash(source.getContentHash()); row.setEffectiveAt(effective.toLocalDateTime());
                 row.setScopeStoreNos(json.writeValueAsString(List.of(store)));
                 row.setStatus(effective.isAfter(now) ? "SCHEDULED" : "EFFECTIVE");
-                row.setPreviousRevisionNo(history.getFirst().getRevisionNo());
-                if (revisions.append(row) != 1) throw new IllegalStateException("Missing republication append");
+                row.setPreviousRevisionNo(previous(history));
                 advanceHead(entity, store, row.getConfigKind(), row.getConfigNo(), req.version(), row);
                 var result = new PublishConfigResultVO(view(row, now));
                 var audit = new FnbOperationReceipt(); audit.setEntityNo(entity); audit.setStoreNo(store);
@@ -504,7 +540,8 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                 audit.setObjectNo(row.getConfigNo()); audit.setAction("REPUBLISH_CONFIG");
                 audit.setOperatorNo(actor); audit.setReason(auditReason);
                 audit.setRequestNo(FoodCommandFingerprint.hash(endpoint, key));
-                audit.setRequestHash(sourceNo); audit.setResultHash(row.getRevisionNo()); actions.record(audit);
+                audit.setRequestHash(sourceNo); audit.setResultHash(row.getRevisionNo());
+                actions.publish(revisions, row, audit, req.version());
                 publisher.publish(new ConfigPublished(entity, store, audit.getOperationNo(), result.publication()),
                         new PublishOptions("FOOD_CONFIG:" + row.getConfigKind() + ":" + row.getConfigNo(), 1));
                 return result;
