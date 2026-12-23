@@ -26,6 +26,7 @@
 | `62-member-coupon-grant-expand.sql` | `n_member` | `ent_use_intent` 补七列、两个索引，`pmt_quota` 加一个索引（TDD-券迁移 P2～P4） | 否（列已存在会报错） | **.61 已执行，不要重跑**（12-17 09:08Z，见执行记录）；先于含 `ad7333993` 的包 |
 | `64-member-scope-expand.sql` | `n_member` | `mbr_member` 现有行标成主体范围（`scope_type=ENTITY`、`scope_no=entity_no`），`scope_type` 改成非空默认 `ENTITY`（TDD-会员模型合并-范围会员并入 第一期） | 是 | **.61 已执行（2026-12-22 12:30Z，备份 .61 `~/backup/member-usage-ledger-20261222/before-64-65.sql`）**。要在发第一期代码之前执行，含改表语句，需 root；先发代码会员名单会变空 |
 | `65-member-usage-ledger.sql` | `n_member` | `ent_usage` 加唯一键和订单索引，20 张表的 `tenant_no` 默认 `MAIN`（TDD-会员营销通用能力-第三批） | 否（键已存在会报错） | **.61 已执行（2026-12-22 12:30Z，备份同上），不要重跑** |
+| `67-ops-pay-restriction-dispute-perms.sql` | `n_base` | nearpay 收款限制、争议案件的 4 个权限码和 2 个菜单功能点，停用已撤下页面的功能点；等同迁移 V784（TDD-支付运营端经网关转发与权限下沉 §11） | 是 | **未执行，要用户批准**；先看脚本第 0 步三项结果并留底；不给角色授权，执行后在角色页勾选 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 

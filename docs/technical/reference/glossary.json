@@ -58810,6 +58810,38 @@
     },
     {
       "host": "Perms",
+      "name": "PAY_RESTRICTION_VIEW",
+      "type": "String",
+      "value": "\"pay:restriction:view\"",
+      "zh": "near-pay 风控：收款限制、争议案件（V784，不默认授予任何角色）",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_RESTRICTION_MANAGE",
+      "type": "String",
+      "value": "\"pay:restriction:manage\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_DISPUTE_VIEW",
+      "type": "String",
+      "value": "\"pay:dispute:view\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
+      "name": "PAY_DISPUTE_MANAGE",
+      "type": "String",
+      "value": "\"pay:dispute:manage\"",
+      "zh": "",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "Perms",
       "name": "PAY_MERCHANT_REPAIR",
       "type": "String",
       "value": "\"pay:merchant:repair\"",
