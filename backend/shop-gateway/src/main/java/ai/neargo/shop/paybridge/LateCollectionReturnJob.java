@@ -5,15 +5,15 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobResult;
-import ai.neargo.shop.idem.IdempotencyScope;
-import ai.neargo.shop.pay.client.RemoteRefundOutcome;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.payment.AbnormalReturns;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 /**
  * 晚到的付款自动退（订单改造 K6，状态机 §10 第 4 条）：门店订单取消（含逾期取消）之后才付成功的收款码 / 付款链接，挂上时已记为
  * 异常 {@code LATE}；本任务逐笔向 near-pay 原路退全额（外部退款号由支付单号与已失败次数算出，重发幂等），退成功记一行退回抵掉。
- * near-pay 明确回失败才记一次失败，下一轮换号再退；处理中、调用出错都沿用原号。失败满
+ * near-pay 明确回失败才记一次失败，下一轮先拿失败过的号再问，都仍是失败才换号再退；处理中、调用出错都沿用原号。失败满
  * {@link OfflinePaymentMapper#LATE_AUTO_RETURN_LIMIT} 次不再自动退，转到异常收款待办等人处理。
  * 退款结果也可能先由 {@code REFUND_SUCCEEDED} 事件记上，两边同一个退款号只记一次。终端单（刷卡、钱包码、扫码）的晚到收款不在本任务里：取数时已排除，由终端异常单「退回」到原终端执行。
  */
@@ -35,7 +35,6 @@ import org.springframework.stereotype.Component;
 public class LateCollectionReturnJob implements JobHandler {
     private static final Logger log = LoggerFactory.getLogger(LateCollectionReturnJob.class);
     static final String NAME = "store-order-late-collection-return";
-    static final String REASON = "LATE_PAYMENT";
 
     @Value("${shop.job.store-order-late-collection-return.limit:100}")
     int limit = 100;
@@ -81,15 +80,14 @@ public class LateCollectionReturnJob implements JobHandler {
 
     /** 外部退款号：LTR + 支付单号摘要；明确失败过的带上次数换新号，没失败过的与以前一样（换版时在途的退款接得上） */
     public static String outRefundNo(String payOrderNo, int failed) {
-        String basis = failed == 0 ? payOrderNo : payOrderNo + "|" + failed;
-        return "LTR" + IdempotencyScope.requestHash("LATE_RETURN_V1", basis).substring(0, 29).toUpperCase(Locale.ROOT);
+        return AbnormalReturns.auto(payOrderNo, failed).outRefundNo();
     }
 
     /** near-pay 明确回了失败：记一次，下一轮换号；满次数就停，转人工 */
     private void failedOnce(java.util.Map<String, Object> row, String payOrderNo, String refundNo, String failCode) {
         int before = failedReturns(row);
         DataScopeContext.executeWithoutScope(() -> payments.recordFailedReturn((String) col(row, "record_no"), before,
-                refundNo, failCode, StoreOrderCollectionLookup.OPERATOR, LocalDateTime.now(clock).toString()));
+                refundNo, failCode, AbnormalReturns.AUTO_OPERATOR, LocalDateTime.now(clock).toString()));
         if (before + 1 >= OfflinePaymentMapper.LATE_AUTO_RETURN_LIMIT) {
             log.error("[{}] {} 原路退回失败 {} 次（near-pay 退款单 {}，{}），不再自动退，转异常收款待办", NAME, payOrderNo, before + 1,
                     refundNo, failCode);
@@ -97,6 +95,15 @@ public class LateCollectionReturnJob implements JobHandler {
             log.warn("[{}] {} 原路退回第 {} 次失败（near-pay 退款单 {}，{}），下一轮换号再退", NAME, payOrderNo, before + 1,
                     refundNo, failCode);
         }
+    }
+
+    /** 失败过的号先逐个再问，都仍是失败才换新号 */
+    private CollectionRefundPort.Result send(java.util.Map<String, Object> row, String payOrderNo,
+            Function<AbnormalReturns.Attempt, CollectionRefundPort.Result> port) {
+        int failed = failedReturns(row);
+        java.util.List<String> failures = failed == 0 ? java.util.List.of() : DataScopeContext.executeWithoutScope(
+                () -> payments.failedReturnOperators((String) col(row, "record_no")));
+        return AbnormalReturns.send(payOrderNo, failures, AbnormalReturns.auto(payOrderNo, failed), port);
     }
 
     private static int failedReturns(java.util.Map<String, Object> row) {
@@ -113,8 +120,8 @@ public class LateCollectionReturnJob implements JobHandler {
             String payOrderNo = (String) col(row, "pay_order_no");
             long amount = ((Number) col(row, "amount_minor")).longValue();
             try {
-                var r = refunds.refund((String) col(row, "store_no"), StoreOrderCollectionLookup.OPERATOR, payOrderNo,
-                        amount, REASON, outRefundNo(payOrderNo, failedReturns(row)));
+                var r = send(row, payOrderNo, a -> refunds.refund((String) col(row, "store_no"),
+                        AbnormalReturns.AUTO_OPERATOR, payOrderNo, amount, a.reason(), a.outRefundNo()));
                 if ("SUCCEEDED".equals(r.status())) {
                     LocalDateTime at = r.succeededAt() == null ? LocalDateTime.now(clock)
                             : LocalDateTime.ofInstant(Instant.ofEpochMilli(r.succeededAt()), clock.getZone());
@@ -138,22 +145,16 @@ public class LateCollectionReturnJob implements JobHandler {
             String payOrderNo = (String) col(row, "pay_order_no");
             long amount = ((Number) col(row, "amount_minor")).longValue();
             try {
-                var r = online.refundLate((String) col(row, "biz_type"), payOrderNo, amount,
-                        outRefundNo(payOrderNo, failedReturns(row)), StoreOrderCollectionLookup.OPERATOR, REASON);
-                if (r == null) {
-                    // 没装支付服务：什么都没发出去，不算退款失败，也不换号
-                    failed++;
-                    log.warn("[{}] 线上 {} 没有支付服务可退，下一轮再试", NAME, payOrderNo);
-                    continue;
-                }
-                var outcome = RemoteRefundOutcome.of(r.status());
-                if (outcome == RemoteRefundOutcome.SUCCEEDED) {
-                    settlements.recordLateOnlineReturn(payOrderNo, r.payRefundNo(), amount, LocalDateTime.now(clock),
+                var r = send(row, payOrderNo, a -> StoreOrderCollectionRefunds.result(online.refundLate(
+                        (String) col(row, "biz_type"), payOrderNo, amount, a.outRefundNo(),
+                        AbnormalReturns.AUTO_OPERATOR, a.reason())));
+                if ("SUCCEEDED".equals(r.status())) {
+                    settlements.recordLateOnlineReturn(payOrderNo, r.refundNo(), amount, LocalDateTime.now(clock),
                             null);
                     returned++;
-                } else if (outcome == RemoteRefundOutcome.FAILED) {
+                } else if ("FAILED".equals(r.status())) {
                     failed++;
-                    failedOnce(row, payOrderNo, r.payRefundNo(), r.errorCode());
+                    failedOnce(row, payOrderNo, r.refundNo(), r.failCode());
                 } else {
                     pending++;
                 }

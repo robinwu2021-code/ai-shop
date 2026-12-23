@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement as h, type ReactNode } from "react";
+import { act, createElement as h, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Drawer } from "@/components/ui/drawer";
 import { RowActionButtons, useActionHost, validateActions, type ActionSpec } from "@/components/ui/action-host";
@@ -122,6 +122,66 @@ describe("useActionHost", () => {
     window.history.replaceState(null, "", "/payment-center/orders?action=edit&id=1");
     await act(async () => root.render(h(Harness, { allow: (p) => p !== "pay:order:manage" })));
     await act(async () => { await Promise.resolve(); });
+    expect(drawers()).toHaveLength(0);
+  });
+});
+
+describe("动作做完后抽屉换新行", () => {
+  type V = { id: string; status: "OPEN" | "CLOSED"; version: number };
+  const seen: number[] = [];
+  let setRows: (r: V[]) => void;
+  const act2 = vi.fn(async (r: V | null) => { seen.push(r!.version); });
+  function Live({ resolve }: { resolve?: (id: string) => Promise<V | null> }) {
+    const [list, set] = useState<V[]>([{ id: "1", status: "OPEN", version: 1 }]);
+    setRows = set;
+    const api = useActionHost<V>({ allow: allowAll, getRowId: (r) => r.id, rows: list, syncUrl: resolve ? { resolve } : undefined, actions: [
+      { key: "view", label: "查看", kind: "drawer", render: (ctx) => h("div", null, `v${ctx.row!.version}`,
+        ...ctx.available().filter((a) => a.key !== "view").map((a) => h("button", { key: a.key, type: "button", onClick: () => (a.kind === "drawer" ? ctx.switchTo(a.key) : ctx.open(a.key)) }, a.label))) },
+      { key: "edit", label: "编辑", kind: "drawer", render: (ctx) => h("div", null, `edit-v${ctx.row!.version}`, h("button", { type: "button", onClick: ctx.back }, "完成")) },
+      { key: "stop", label: "停用", kind: "confirm", visible: (r) => r?.status === "OPEN", confirm: () => ({ title: "停用？", confirmText: "确定停用" }), run: act2 },
+      { key: "touch", label: "核对", kind: "confirm", confirm: () => ({ title: "核对？", confirmText: "确定核对" }), run: act2 },
+    ] });
+    return h("div", null, h("button", { type: "button", onClick: () => api.open("view", list[0]) }, "打开"), api.node);
+  }
+  beforeEach(() => { seen.length = 0; act2.mockClear(); });
+  const start = async (resolve?: (id: string) => Promise<V | null>) => {
+    await act(async () => root.render(h(Live, { resolve })));
+    await click(byText("打开"));
+  };
+
+  it("底栏按钮与版本号跟着新行走，第二个动作用的是新版本", async () => {
+    await start();
+    await click(byText("停用")); await click(byText("确定停用"));
+    await act(async () => setRows([{ id: "1", status: "CLOSED", version: 2 }]));
+    expect(document.body.textContent).toContain("v2");
+    expect(byText("停用")).toBeUndefined();
+    await click(byText("核对")); await click(byText("确定核对"));
+    expect(seen).toEqual([1, 2]);
+  });
+
+  it("没做动作时，别人改了列表不换抽屉里的行（填到一半的表单不能悄悄换版本）", async () => {
+    await start();
+    await act(async () => setRows([{ id: "1", status: "CLOSED", version: 2 }]));
+    expect(drawers()[0].textContent).toContain("v1");
+  });
+
+  it("从子抽屉返回时也换成新行", async () => {
+    await start();
+    await click(byText("编辑"));
+    await act(async () => setRows([{ id: "1", status: "OPEN", version: 5 }]));
+    await click(byText("完成"));
+    expect(drawers()[0].textContent).toContain("v5");
+  });
+
+  it("处理完离开当前筛选：能取回就换新，取不回就关抽屉", async () => {
+    await start(async () => ({ id: "1", status: "CLOSED", version: 3 }));
+    await click(byText("停用")); await click(byText("确定停用"));
+    await act(async () => setRows([]));
+    expect(drawers()[0].textContent).toContain("v3");
+    await act(async () => root.render(null));
+    await start();
+    await click(byText("停用")); await click(byText("确定停用"));
+    await act(async () => setRows([]));
     expect(drawers()).toHaveLength(0);
   });
 });

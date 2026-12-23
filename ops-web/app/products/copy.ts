@@ -249,9 +249,9 @@ const zh = {
   cancel: "取消",
   fieldQuota: "预售额度",
   quotaHint: "0 表示不做预售，只卖现货库存。",
-  fieldCutoff: "截单时间（ISO）",
+  fieldCutoff: "截单时间",
   cutoffHint: "必须早于到货时间，否则货到了还能继续下单。",
-  fieldArrive: "到货时间（ISO）",
+  fieldArrive: "到货时间",
   arriveHint: "留空表示不改。它是「截单必须早于到货」这条校验的基准 —— 不填的话那条校验校不到东西。",
 
   // ── 规格库（V195）
@@ -726,9 +726,9 @@ const en: typeof zh = {
   cancel: "Cancel",
   fieldQuota: "Presale quota",
   quotaHint: "0 means no presale — only stock on hand is sold.",
-  fieldCutoff: "Order cut-off (ISO)",
+  fieldCutoff: "Order cut-off",
   cutoffHint: "Must be before the arrival time, otherwise orders keep coming in after the goods land.",
-  fieldArrive: "Arrival time (ISO)",
+  fieldArrive: "Arrival time",
   arriveHint: "Leave blank to keep the current value. It is what the cut-off is checked against — without it that check has nothing to compare.",
 
   slNoticeCommon:

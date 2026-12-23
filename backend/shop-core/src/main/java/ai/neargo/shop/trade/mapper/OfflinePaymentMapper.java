@@ -13,6 +13,7 @@ import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.STORE_COLLECT;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
+import ai.neargo.shop.trade.payment.AbnormalReturns;
 import ai.neargo.shop.trade.payment.OfflineReceipt;
 import ai.neargo.shop.trade.payment.StoreCollection;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -112,6 +113,39 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             """)
     int recordFailedReturn(@Param("recordNo") String recordNo, @Param("failed") int failed, @Param("refundNo") String refundNo,
             @Param("failCode") String failCode, @Param("operatorNo") String operatorNo, @Param("at") String at);
+
+    @Select("SELECT offline_history FROM ord_payment WHERE tenant_no='MAIN' AND record_no=#{recordNo}")
+    String offlineHistory(@Param("recordNo") String recordNo);
+
+    /** 这笔收款每次退回失败是谁退的，先后为序；条数就是失败次数。在这里解析：SQL 插件不认 JSON_TABLE */
+    default List<String> failedReturnOperators(String recordNo) {
+        return AbnormalReturns.failedOperators(offlineHistory(recordNo));
+    }
+
+    /** 这笔收款记过的退回行数（note RETURN） */
+    @Select("SELECT COUNT(*) FROM ord_payment WHERE tenant_no='MAIN' AND corrects_record_no=#{recordNo}"
+            + " AND purpose=" + REFUND + " AND note=" + RETURN + " AND deleted=0")
+    long countReturn(@Param("recordNo") String recordNo);
+
+    /** 这个 near-pay 退款单号是不是这笔收款记过失败的一次退回 */
+    @Select("""
+            SELECT COUNT(*) FROM ord_payment WHERE tenant_no='MAIN' AND record_no=#{recordNo}
+                AND JSON_CONTAINS(COALESCE(offline_history,JSON_ARRAY()),JSON_OBJECT('action','RETURN_FAILED','refundNo',#{refundNo}))
+            """)
+    long countFailedReturn(@Param("recordNo") String recordNo, @Param("refundNo") String refundNo);
+
+    /**
+     * 已退回过、又收到另一笔退回成功（判失败的旧号后来成功，钱可能退了两次）：在原付款行记一条 RETURN_LATE_SUCCEEDED 待人工；
+     * 同一个退款号只记一次。只在已退回之后记，不影响「失败次数」给下一次换号（那时已不会再换号）
+     */
+    @Update("""
+            UPDATE ord_payment SET offline_history=JSON_ARRAY_APPEND(COALESCE(offline_history,JSON_ARRAY()),'$',
+                JSON_OBJECT('action','RETURN_LATE_SUCCEEDED','refundNo',#{refundNo},'amountMinor',#{amountMinor},'at',#{at}))
+            WHERE tenant_no='MAIN' AND record_no=#{recordNo} AND NOT JSON_CONTAINS(COALESCE(offline_history,JSON_ARRAY()),
+                JSON_OBJECT('action','RETURN_LATE_SUCCEEDED','refundNo',#{refundNo}))
+            """)
+    int recordLateReturn(@Param("recordNo") String recordNo, @Param("refundNo") String refundNo,
+            @Param("amountMinor") long amountMinor, @Param("at") String at);
 
     /** 一张门店订单上该退回的异常收款合计（退没退都算）：不属于这张订单的钱，判断「退完」时要扣掉 */
     @Select("SELECT COALESCE(SUM(" + RETURN_DUE + "),0)"

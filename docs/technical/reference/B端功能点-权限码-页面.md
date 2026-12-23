@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 606 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 607 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -35,7 +35,7 @@
 | `biz:invoice:setup` | `INVOICE_SETUP` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 15 | ✅ | — | — | — | — | — |
 | `biz:ship` | `SHIP` | 发货、标记自送送达 | 14 | ✅ | — | — | — | — | — |
 | `biz:print:config` | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
-| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 12 | ✅ | — | ✅ | — | — | — |
+| `biz:order:create` | `ORDER_CREATE` | 门店零售单（TDD-统一订单与开票资料）：店员在 POS 给散客建单 | 13 | ✅ | — | ✅ | — | — | — |
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | — | — | — | — | — |
 | `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 8 | ✅ | — | — | ✅ | — | — |
 | `biz:print:resolve` | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 8 | ✅ | — | — | — | — | — |
@@ -675,6 +675,7 @@
 | —（b-app 未接） | — | `/biz/sku-identity/lookup` | — | — |
 | —（b-app 未接） | — | `/biz/member/coupon/list` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/checks/checkout` | — | — |
+| —（b-app 未接） | — | `/biz/x/food/batch/checkout` | — | — |
 
 ### `biz:aftersale`　售后同意/驳回/收货
 
@@ -1394,6 +1395,7 @@
 | `/biz/x/commerce/sync-runs/{}` | `biz:store:admin` | 老板 |
 | `/biz/x/commerce/sync-runs/{}/items` | `biz:store:admin` | 老板 |
 | `/biz/x/commerce/sync-runs/{}{}-queued` | `biz:store:admin` | 老板 |
+| `/biz/x/food/batch/checkout` | `biz:order:create` | 老板、店员 |
 | `/biz/x/food/bottle-custody` | `biz:verify` | 老板 |
 | `/biz/x/food/bottle-custody/{}` | `biz:verify` | 老板 |
 | `/biz/x/food/bottle-custody/{}/movements` | `biz:verify` | 老板 |

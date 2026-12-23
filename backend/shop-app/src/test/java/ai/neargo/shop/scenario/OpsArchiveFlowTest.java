@@ -1,5 +1,7 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class OpsArchiveFlowTest {
 
+    @Autowired
+    private OtpStore otpStore;
     @Autowired
     private WebApplicationContext context;
 
@@ -103,6 +107,36 @@ class OpsArchiveFlowTest {
         var row = rowOf(ops, couponNo);
         assertThat(row.get("status").asString()).isEqualTo("PAUSED");
         assertThat(row.get("archivedAt").isNull()).isFalse();
+    }
+
+    @Test
+    @DisplayName("★★★ 已归档的券不能启用、不能改预算、不能发；暂停照放，恢复后都能做")
+    void archivedCouponCannotGoOut() throws Exception {
+        String ops = opsLogin();
+        String couponNo = seedCoupon("归档后不许再发");
+        String userNo = json.readTree(mvc().perform(get("/mp/user/profile").header("Authorization",
+                                "Bearer " + TestLogin.consumer(mvc(), json, otpStore, "13600360190")))
+                        .andReturn().getResponse().getContentAsString()).get("data").get("userNo").asString();
+        String issue = "{\"couponNo\":\"" + couponNo
+                + "\",\"target\":\"SINGLE_USER\",\"targetDesc\":\"单个用户\",\"userNo\":\"" + userNo + "\",\"count\":1}";
+        couponPost(ops, couponNo, "archive", "{}", 0);
+
+        couponPost(ops, couponNo, "budget", "{\"budget\":900000}", 10409);
+        couponPost(ops, couponNo, "issue", issue, ErrorCode.COUPON_NOT_ACTIVE.code());
+        couponPost(ops, couponNo, "status", "{\"status\":\"PAUSED\",\"reason\":\"止损\"}", 0);
+        couponPost(ops, couponNo, "status", "{\"status\":\"ACTIVE\",\"reason\":\"误点\"}", 10409);
+
+        couponPost(ops, couponNo, "unarchive", "{}", 0);
+        couponPost(ops, couponNo, "status", "{\"status\":\"ACTIVE\",\"reason\":\"恢复使用\"}", 0);
+        couponPost(ops, couponNo, "budget", "{\"budget\":900000}", 0);
+        couponPost(ops, couponNo, "issue", issue, 0);
+    }
+
+    private void couponPost(String ops, String couponNo, String action, String body, int code) throws Exception {
+        mvc().perform(post("/ops/coupons/" + couponNo + "/" + action)
+                        .header("Authorization", "Bearer " + ops)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(jsonPath("$.code").value(code));
     }
 
     @Test
