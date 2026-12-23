@@ -14,9 +14,9 @@
 | A3 | 等叫、叫起出纸，带桌号 | 属实：消费者只处理退菜、催菜 | 同上、`FoodPrintStandaloneTest`、打印中心渲染测试 |
 | B1 | 一台设备沽清，其他设备收到推送 | 属实：只写操作日志 | `SalesRestrictionServiceTest`、`FoodRealtimeTest`、`FoodTableSyncTest` |
 | B2 | 没配规则也有默认提醒 | 部分属实：顾客呼叫已有默认，其他事件没有 | `FoodNoticeServiceTest` |
-| B3 | 没人领的提醒会清理 | 属实：只有设备来领时才顺带标过期 | 同上、任务测试 |
-| B4 | 独立部署时顾客呼叫不丢 | 属实：服务只在嵌入部署装配，事件也没登记投递 | `FoodNoticeStandaloneTest`、`FoodServerProducerOutboxTest` |
-| C1 | 出品任务带菜名、规格、桌号 | 属实 | `KitchenQueueApiTest`、厨房服务测试 |
+| B3 | 没人领的提醒会清理 | 属实：只有设备来领时才顺带标过期 | `FoodNoticeServiceTest`、`FoodNoticeStandaloneTest`（任务） |
+| B4 | 独立部署时顾客呼叫不丢 | 属实：服务只在嵌入部署装配，事件也没登记投递 | `FoodNoticeStandaloneTest`、`InternalFoodNoticeApiTest`、`FoodServerProducerOutboxTest` |
+| C1 | 出品任务带菜名、规格、桌号 | 属实 | `KitchenQueueMapperTest`、`KitchenQueueApiTest` |
 | D1 | 先付改购物车，同桌收到推送 | 属实：事件只带预点单号 | `CartServiceTest`、`FoodTableSyncTest` |
 | D2 | 桌面视图列出先付已下的单与金额 | 属实：没有预点单就返回空；共用车也只有本人看得到 | `CartServiceTest` |
 | D3 | 先付换桌能打印、能推送 | 没有这条路 | `FoodPrintServiceTest`、`FoodTableSyncTest` |
@@ -52,7 +52,7 @@
 - `/internal/food/print/transfer-batches`
 - `/internal/food/notice/` 下：`rules`、`rule-save`、`claim`、`acknowledge`、`ingest`、`expire`、`call`
 
-**定时任务**：`food-notice-expiry`，每分钟一次，把过期的提醒标成 `EXPIRED`。
+**定时任务**：`food-notice-expiry`，每 10 分钟一次，把过了时效还没播完的提醒标成 `EXPIRED`，一次最多 1000 条。设备本来就领不到过期的，所以不必更勤。
 
 ## 2 设计
 
@@ -73,6 +73,8 @@
 | 菜做好了 | {桌号} 桌有菜做好，请上菜 |
 
 门店为同一事件、同一动作设过规则就照门店的，停用也算。入桌不加默认：待放行与直接入桌是同一个动作，加了每次扫码都会响。
+
+没有桌的单（自取、外送）：菜做好不提醒；申请退菜照提醒，文案去掉桌号。先付桌的桌号按批次记的桌取。
 
 独立部署：服务在餐饮服务里，消费者与页面接口在网关，经内部接口调用。清理任务也在网关，经 `expire` 调用。
 
@@ -95,3 +97,9 @@
 - 先付换桌只有接口，没有发布方，端到端没验证。
 - `prepay-dining-tables` 独立部署补上后，桌台图会开始标出先付桌，以前那里总是空的。
 - 打印策略仍要逐店打开；两个新场景也要。
+- 套餐里的部件，厨显菜名显示整份套餐的名字，与打印一致。
+- 菜名、规格、桌号只在拉整个队列时带。按批次查的调用方（退菜、核销）在锁里，不去读商品目录。
+- 沽清事件和写入同一事务，靠的是商品与交易绑同一个数据源（现有的部署约定）。绑成两个，沽清会报错。
+- 独立部署时，生成提醒后不发实时唤醒，设备靠轮询来领。餐饮独立部署目前没有上线。
+- 过期清理按状态和时间找，`fnb_notice_delivery` 没有对应索引，行数多了要补一个。
+- 前端还没处理 `FOOD_MENU`、`MENU`，也还没显示新增的返回字段。

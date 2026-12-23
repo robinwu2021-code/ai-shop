@@ -18,12 +18,10 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.service.impl.FoodNoticeServiceImpl;
-import ai.neargo.shop.food.service.support.FoodNoticeConsumer;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -33,8 +31,8 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Clock;
 
 /**
- * 门店通知（TDD-餐饮点餐事件与旁路 P4）。只在嵌入部署装配：消费者要和发件箱同进程，规则与领取端点也在这个进程；
- * 独立部署时消费者在网关、表在餐饮服务，要先补内部接口，端点这时回依赖不可用。
+ * 门店通知（TDD-餐饮点餐事件与旁路 P4）。表在哪个进程，服务就在哪个进程：嵌入部署是本进程，独立部署是餐饮服务。
+ * 消费者、页面端点与清理任务在接请求的一侧（{@code FoodNoticeWebAutoConfiguration}）。
  */
 @AutoConfiguration(afterName = {
     "ai.neargo.shop.food.config.FoodAutoConfiguration",
@@ -42,7 +40,6 @@ import java.time.Clock;
 })
 @ConditionalOnFoodEnabled
 @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
-@ConditionalOnProperty(prefix = "shop.food", name = "deployment", havingValue = "embedded", matchIfMissing = true)
 public class FoodNoticeAutoConfiguration {
     @Bean
     FoodNoticeServiceImpl foodNoticeService(NoticeRuleMapper rules, NoticeDeliveryMapper deliveries,
@@ -65,10 +62,5 @@ public class FoodNoticeAutoConfiguration {
                 new PrepayDiningBatches(batches, policies.getIfAvailable(), Clock.systemUTC())
                         .withOccupancies(occupancies::getIfAvailable), actions, publisher,
                 manager, Clock.systemUTC());
-    }
-
-    @Bean
-    FoodNoticeConsumer foodNoticeConsumer(FoodNoticeServiceImpl notices) {
-        return new FoodNoticeConsumer(notices);
     }
 }

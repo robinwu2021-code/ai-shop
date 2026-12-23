@@ -34,7 +34,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.impl.FoodNoticeServiceImpl;
 import ai.neargo.shop.food.service.impl.FoodServiceCallServiceImpl;
-import ai.neargo.shop.food.service.support.FoodNoticeConsumer;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.spi.FoodCustomerCalled;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -198,11 +197,8 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
                     rule("DINING_SETTLEMENT_CHANGED", "STARTED", "CASHIER", null, "开始结帐", true, 0));
             s.saveRule("E", "S", "U1",
                     rule("DINING_SETTLEMENT_CHANGED", "SETTLED", "CASHIER", "POS1", "停用的", false, 0));
-            var consumer = new FoodNoticeConsumer(s);
-            assertThat(consumer.supports("DINING_SETTLEMENT_CHANGED")).isTrue();
-            assertThat(consumer.supports("FOOD_CART_CHANGED")).isFalse();
             var settled = event("EV1", "DINING_SETTLEMENT_CHANGED", settled(), T0);
-            consumer.handle(settled);
+            assertThat(s.ingest(settled)).isEqualTo(2);
             assertThat(c.deliveries()).isEqualTo(2);
             assertThat(s.ingest(settled)).isZero();
             assertThat(c.deliveries()).isEqualTo(2);
@@ -311,7 +307,6 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
         run(c -> {
             var s = c.service();
             String call = "{\"entityNo\":\"E\",\"storeNo\":\"S\",\"tableNo\":\"T1\",\"action\":\"URGE\"}";
-            assertThat(new FoodNoticeConsumer(s).supports("CUSTOMER_CALL")).isTrue();
             assertThat(s.ingest(event("EV1", "CUSTOMER_CALL", call, T0))).isEqualTo(1);
             assertThat(s.ingest(event("EV1", "CUSTOMER_CALL", call, T0))).isZero();
             var claimed = s.claim("E", "S", "U1", "OS1").getFirst();
@@ -323,6 +318,50 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
             assertThat(s.claim("E", "S", "U1", "POS1")).extracting(NoticeVO::text).containsExactly("5 催");
             s.saveRule("E", "S", "U1", rule("CUSTOMER_CALL", "URGE", "CASHIER", null, "{tableLabel} 催", false, 0));
             assertThat(s.ingest(event("EV3", "CUSTOMER_CALL", call, T0))).isZero();
+        });
+    }
+
+    /** 退菜申请、菜做好也有默认提醒；先付桌按批次记的桌报桌号；门店设过规则就照门店的。 */
+    @Test void returnRequestsAndReadyDishesHaveDefaultsAndPrepayTablesAreNamed() {
+        run(c -> {
+            var s = c.service();
+            c.f().sql().update("INSERT INTO fnb_order_batch(entity_no,batch_no,store_no,status,pay_mode,table_no) "
+                    + "VALUES('E','PRE','S','ACCEPTED','PREPAY','T1'),('E','PICKUP','S','ACCEPTED','PREPAY',NULL)");
+            String body = "{\"entityNo\":\"E\",\"storeNo\":\"S\",\"batchNo\":\"%s\",\"action\":\"%s\"}";
+            String returned = "DINING_ORDER_CHANGED", kitchen = "DINING_SERVICE_EVENT";
+            assertThat(s.ingest(event("R1", returned, body.formatted("PRE", "RETURN_REQUEST"), T0))).isOne();
+            assertThat(s.ingest(event("R2", returned, body.formatted("PICKUP", "RETURN_REQUEST"), T0))).isOne();
+            assertThat(s.ingest(event("K1", kitchen, body.formatted("PRE", "READY"), T0))).isOne();
+            // 自取没有桌可上菜；开始做、批准退菜都不必叫人
+            assertThat(s.ingest(event("K2", kitchen, body.formatted("PICKUP", "READY"), T0))).isZero();
+            assertThat(s.ingest(event("K3", kitchen, body.formatted("PRE", "START"), T0))).isZero();
+            assertThat(s.ingest(event("R3", returned, body.formatted("PRE", "RETURN_APPROVED"), T0))).isZero();
+            assertThat(s.claim("E", "S", "U1", "OS1")).extracting(NoticeVO::text)
+                    .containsExactly("5 桌申请退菜，请处理", "申请退菜，请处理", "5 桌有菜做好，请上菜");
+            s.saveRule("E", "S", "U1", rule(kitchen, "READY", "WAITER", null, "上菜", true, 0));
+            s.saveRule("E", "S", "U1", rule(kitchen, "READY", "WAITER", null, "上菜", false, 0));
+            assertThat(s.ingest(event("K4", kitchen, body.formatted("PRE", "READY"), T0))).isZero();
+        });
+    }
+
+    /** 没有设备来领的门店：定时清理跨门店标过期，没到时效的、播完的不动。 */
+    @Test void unclaimedDeliveriesExpireAcrossStores() {
+        run(c -> {
+            var s = c.service();
+            String call = "{\"entityNo\":\"E\",\"storeNo\":\"%s\",\"tableNo\":\"T1\",\"action\":\"URGE\"}";
+            s.ingest(event("EV1", "CUSTOMER_CALL", call.formatted("S"), T0));
+            var played = s.claim("E", "S", "U1", "OS1").getFirst();
+            s.acknowledge("E", "S", "U1", new AckReq(played.deliveryNo(), played.leaseToken(), "PLAYED"));
+            s.ingest(event("EV2", "CUSTOMER_CALL", call.formatted("S"), T0));
+            s.ingest(event("EV3", "CUSTOMER_CALL", call.formatted("QUIET"), T0));
+            s.ingest(event("EV4", "CUSTOMER_CALL", call.formatted("QUIET"), T0.plusSeconds(60)));
+            assertThat(s.expire(100)).isZero();
+            c.clock().pass(Duration.ofMinutes(10));
+            assertThat(s.expire(1)).isOne();
+            assertThat(s.expire(100)).isOne();
+            assertThat(s.expire(100)).isZero();
+            assertThat(c.f().sql().queryForList("SELECT status FROM fnb_notice_delivery ORDER BY id", String.class))
+                    .containsExactly("DONE", "EXPIRED", "EXPIRED", "PENDING");
         });
     }
 

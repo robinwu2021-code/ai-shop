@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.spi.FoodCustomerCalled;
 import ai.neargo.shop.realtime.RealtimeBiz;
 import ai.neargo.shop.realtime.RealtimeClients;
@@ -170,6 +171,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
      * 消费者收到一条事件：按本店启用的规则生成待播，返回新生成的条数（重投时已有的不算）。
      * 每条各自一个事务：一条撞了唯一键（重投）不影响别的目标。
      */
+    @Override
     public int ingest(OutboxEnvelope event) {
         if (!NoticeContracts.EVENT_TYPES.contains(event.eventType()) || event.eventNo() == null) return 0;
         Instant now = clock.instant();
@@ -188,10 +190,14 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                 .eq(FnbNoticeRule::getAction, action)
                 .eq(FnbNoticeRule::getEnabled, 1)
                 .orderByAsc(FnbNoticeRule::getId));
-        if (matched.isEmpty() && FoodCustomerCalled.TYPE.equals(event.eventType()))
-            matched = defaultCallRule(entity, store, action);
+        if (matched.isEmpty()) matched = defaultRule(entity, store, event.eventType(), action);
         if (matched.isEmpty()) return 0;
         var fields = fields(entity, payload);
+        if (matched.getFirst().getId() == null && fields.get("tableLabel").isEmpty()) {
+            // 自取、外送没有桌：不用上菜；申请退菜仍要有人处理，文案去掉桌号
+            if ("READY".equals(action)) return 0;
+            matched.forEach(r -> r.setTemplate(r.getTemplate().replace("{tableLabel} 桌", "")));
+        }
         int created = 0;
         for (var rule : matched) {
             var row = new FnbNoticeDelivery();
@@ -221,16 +227,21 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         return created;
     }
 
-    private static final Map<String, String> CALL_TEXT = Map.of("SERVICE", "{tableLabel} 桌呼叫服务员",
-            "URGE", "{tableLabel} 桌催菜", "BILL", "{tableLabel} 桌请求结账");
+    /** 没设规则也要有人听见的几件事，键是「事件:动作」；都播给任一台点单屏。 */
+    private static final Map<String, String> DEFAULT_TEXT = Map.of(
+            FoodCustomerCalled.TYPE + ":SERVICE", "{tableLabel} 桌呼叫服务员",
+            FoodCustomerCalled.TYPE + ":URGE", "{tableLabel} 桌催菜",
+            FoodCustomerCalled.TYPE + ":BILL", "{tableLabel} 桌请求结账",
+            "DINING_ORDER_CHANGED:RETURN_REQUEST", "{tableLabel} 桌申请退菜，请处理",
+            "DINING_SERVICE_EVENT:READY", "{tableLabel} 桌有菜做好，请上菜");
 
-    /** 顾客叫人不能没人听见：门店没设过这一种的规则时，播给任一台点单屏；设过又停用的照它的。 */
-    private List<FnbNoticeRule> defaultCallRule(String entity, String store, String action) {
-        String text = CALL_TEXT.get(action);
+    /** 门店没为这件事设过规则时的默认提醒；设过又停用的照它的，不提醒。 */
+    private List<FnbNoticeRule> defaultRule(String entity, String store, String eventType, String action) {
+        String text = DEFAULT_TEXT.get(eventType + ":" + action);
         if (text == null || rules.selectCount(Wrappers.<FnbNoticeRule>lambdaQuery()
                 .eq(FnbNoticeRule::getEntityNo, entity)
                 .eq(FnbNoticeRule::getStoreNo, store)
-                .eq(FnbNoticeRule::getEventType, FoodCustomerCalled.TYPE)
+                .eq(FnbNoticeRule::getEventType, eventType)
                 .eq(FnbNoticeRule::getAction, action)) > 0) return List.of();
         var rule = new FnbNoticeRule();
         rule.setTargetKind("WAITER");
@@ -238,6 +249,26 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         rule.setTemplate(text);
         rule.setVoice(1);
         return List.of(rule);
+    }
+
+    /** 设备来领时只清它那一家店的；没有设备来领的店靠这里收尾。先取编号再改，不长时间锁表。 */
+    @Override
+    public int expire(int limit) {
+        LocalDateTime now = utc(clock.instant());
+        return industry.execute(status -> {
+            var ids = deliveries.selectList(Wrappers.<FnbNoticeDelivery>lambdaQuery()
+                            .select(FnbNoticeDelivery::getId)
+                            .in(FnbNoticeDelivery::getStatus, "PENDING", "CLAIMED")
+                            .le(FnbNoticeDelivery::getExpiresAt, now)
+                            .orderByAsc(FnbNoticeDelivery::getId)
+                            .last("LIMIT " + Math.max(1, limit)))
+                    .stream().map(FnbNoticeDelivery::getId).toList();
+            return ids.isEmpty() ? 0 : deliveries.update(null, Wrappers.<FnbNoticeDelivery>lambdaUpdate()
+                    .set(FnbNoticeDelivery::getStatus, "EXPIRED")
+                    .setSql("version=version+1")
+                    .in(FnbNoticeDelivery::getId, ids)
+                    .in(FnbNoticeDelivery::getStatus, "PENDING", "CLAIMED"));
+        });
     }
 
     /** 来源事件号带上事件类型（{@code 类型:编号}），领取时告诉设备是哪种通知；列宽 64，放不下就只存编号。 */
@@ -340,7 +371,6 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
         });
     }
 
-    /** 模板能用的字段：事件里的各个文本、数字字段，加上桌号 {@code tableLabel}（没有就是空）。 */
     /**
      * 唤醒（{@code FOOD_NOTICE}，只是「来领」的信号，内容仍经 claim 领）：指定设备 → 那台；
      * 任一收银机 / 点单屏 → 本店该类端；工位 → 订了这个工位的厨显。发送工具从不抛。
@@ -358,6 +388,7 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
                 row.getEntityNo(), row.getStoreNo(), target));
     }
 
+    /** 模板能用的字段：事件里的各个文本、数字字段，加上桌号 {@code tableLabel}（没有就是空）。 */
     private Map<String, String> fields(String entity, JsonNode payload) {
         var out = new HashMap<String, String>();
         for (var entry : payload.properties()) {
@@ -365,14 +396,17 @@ public class FoodNoticeServiceImpl implements FoodNoticeService {
             if (value.isString() || value.isNumber() || value.isBoolean()) out.put(entry.getKey(), value.asString());
         }
         String check = out.get("checkNo");
+        String table = out.get("tableNo");
         if (check == null && out.get("batchNo") != null) {
             var batch = places.batches().selectOne(Wrappers.<FnbOrderBatch>lambdaQuery()
                     .eq(FnbOrderBatch::getEntityNo, entity)
                     .eq(FnbOrderBatch::getBatchNo, out.get("batchNo")));
-            if (batch != null) check = batch.getCheckNo();
+            if (batch != null) {
+                check = batch.getCheckNo();
+                if (table == null) table = PrepayDiningBatches.tableOf(batch);
+            }
         }
-        String table = out.get("tableNo");
-        // 先付、还没开单的桌没有预点单，按事件里的桌号
+        // 先付、还没开单的桌没有预点单，按事件里的桌号，事件没带就按批次记的桌
         out.put("tableLabel", check != null ? tableLabel(entity, check)
                 : table != null ? codes(entity, List.of(table)) : "");
         return out;

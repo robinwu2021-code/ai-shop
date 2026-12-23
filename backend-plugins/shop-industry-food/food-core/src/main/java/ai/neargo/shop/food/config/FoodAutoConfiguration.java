@@ -298,9 +298,10 @@ public class FoodAutoConfiguration {
             ActionLogMapper actions, RequestIdempotencyPort idem,
             ObjectMapper json,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
-            ObjectProvider<GoodsCatalogQueryPort> goods) {
+            ObjectProvider<GoodsCatalogQueryPort> goods,
+            @Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
         return new SalesRestrictionServiceImpl(ports.quotas(), policies, actions,
-                ReleasingIdempotency.wrap(idem), json, manager, Clock.systemUTC(), lazyGoods(goods));
+                ReleasingIdempotency.wrap(idem), json, manager, Clock.systemUTC(), lazyGoods(goods), publisher);
     }
 
     /** 收银机离线快照 · 餐饮菜单（TDD-手持收银机离线同步-第一批）；商品行由商品域的端口提供，没有就不注册。 */

@@ -96,7 +96,7 @@ public class FoodServerOutboxConfiguration {
             // 经内部接口让这里冻结单据；这里冻结后发的就绪事件交打印中心（同在网关进程）。
             // 没开打印时不登记，免得积成「无消费者」的投递。
             for (String type : List.of("DINING_ORDER_ACCEPTED", "DINING_SETTLEMENT_CHANGED", "DINING_SERVICE_EVENT",
-                    "FOOD_CHECK_CHANGED")) {
+                    "FOOD_CHECK_CHANGED", "FOOD_PREPAY_TABLE_MOVED")) {
                 archive.remove("PLATFORM:" + type);
                 var printTargets = new HashMap<>(targets.getOrDefault(type, Map.of()));
                 printTargets.put("food-print-v1", true);

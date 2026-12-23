@@ -6,6 +6,7 @@ import ai.neargo.shop.event.outbox.OutboxHandler;
 import ai.neargo.shop.event.outbox.RetryableOutboxException;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
 import ai.neargo.shop.food.spi.DiningOrderChanged;
+import ai.neargo.shop.food.spi.FoodPrepayTableMoved;
 import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
@@ -49,7 +50,8 @@ public class DiningKdsEventConsumer implements OutboxHandler {
                         "DINING_SERVICE_EVENT",
                         "DINING_CUSTODY_HANDOVER",
                         "FOOD_CHECK_CHANGED",
-                        "DINING_ORDER_CHANGED")
+                        "DINING_ORDER_CHANGED",
+                        FoodPrepayTableMoved.TYPE)
                 .contains(type);
     }
 
@@ -92,6 +94,11 @@ public class DiningKdsEventConsumer implements OutboxHandler {
             case "DINING_ORDER_CHANGED" -> {
                 var source = json.readValue(envelope.payload(), DiningOrderChanged.class);
                 match(envelope, "FOOD_BATCH", source.batchNo());
+                yield new Target(source.entityNo(), source.storeNo(), null);
+            }
+            case FoodPrepayTableMoved.TYPE -> {
+                var source = json.readValue(envelope.payload(), FoodPrepayTableMoved.class);
+                match(envelope, "FOOD_TABLE", source.fromTableNo());
                 yield new Target(source.entityNo(), source.storeNo(), null);
             }
             default -> {

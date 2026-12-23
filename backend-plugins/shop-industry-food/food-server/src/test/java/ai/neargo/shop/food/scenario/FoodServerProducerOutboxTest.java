@@ -55,7 +55,8 @@ class FoodServerProducerOutboxTest {
             assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox",String.class)).isEqualTo("PENDING");
             assertThat(jdbc.queryForList("SELECT handler_id FROM sys_outbox_delivery",String.class))
                     .containsExactlyInAnyOrder(FoodOutboxRouting.KITCHEN_ACCEPTED_HANDLER,
-                            "food-kds-business-events-v1", FoodOutboxRouting.TABLE_SYNC_HANDLER);
+                            "food-kds-business-events-v1", FoodOutboxRouting.TABLE_SYNC_HANDLER,
+                            FoodOutboxRouting.NOTICE_HANDLER);
             assertThat(jdbc.queryForList("SELECT external_workflow FROM sys_outbox_delivery",Integer.class))
                     .containsOnly(1);
             assertThat(facade.handler("PLATFORM",FoodOutboxRouting.KITCHEN_ACCEPTED_HANDLER)).isNull();
@@ -80,7 +81,7 @@ class FoodServerProducerOutboxTest {
                     String.class)).isEqualTo("ARCHIVED");
             assertThat(jdbc.queryForList("SELECT handler_id FROM sys_outbox_delivery",String.class))
                     .containsExactlyInAnyOrder("food-kds-business-events-v1", FoodOutboxRouting.TABLE_SYNC_HANDLER,
-                            FoodOutboxRouting.SHORTAGE_RETURN_HANDLER);
+                            FoodOutboxRouting.SHORTAGE_RETURN_HANDLER, FoodOutboxRouting.NOTICE_HANDLER);
         });
     }
     @Test void actualProducerPersistsFactAndRemainingDeliveryDeclarations() {
@@ -88,7 +89,7 @@ class FoodServerProducerOutboxTest {
             FoodServerProducerAssertions.verify(context);
             // M10 P1 加的结帐、入桌、购物车三种，P3 起由桌面同步消费，不再只归档
             assertThat(FoodOutboxRouting.ARCHIVE_ONLY).hasSize(6);
-            assertThat(FoodOutboxRouting.DELIVERY_TARGETS).hasSize(9)
+            assertThat(FoodOutboxRouting.DELIVERY_TARGETS).hasSize(12)
                     .doesNotContainKey("DINING_STATION_RUNTIME_CHANGED");
             var facade=context.getBean(UnifiedOutboxFacade.class);
             var tx=new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
@@ -102,7 +103,7 @@ class FoodServerProducerOutboxTest {
                 }
             });
             var jdbc=new JdbcTemplate(context.getBean(DataSource.class));
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(15);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox",Long.class)).isEqualTo(18);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE status='ARCHIVED'",Long.class))
                     .isEqualTo(6);
             for(String fact:FoodOutboxRouting.ARCHIVE_ONLY) {
@@ -110,9 +111,9 @@ class FoodServerProducerOutboxTest {
                 assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox WHERE event_type=?",String.class,type))
                         .isEqualTo("ARCHIVED");
             }
-            // 九种事件十六条投递：接单三条（出品、设备刷新、桌面同步）、预点单变更三条（设备刷新、入桌撤会话、桌面同步）、
-            // 出品进度三条（设备刷新、桌面同步、缺货退菜）、改单两条，下单、交接、结帐、入桌、购物车各一条
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox_delivery",Long.class)).isEqualTo(16);
+            // 十二种事件二十六条投递：桌面同步十条、厨显六条里含先付换桌、门店通知七条（含顾客叫人，漏登记就丢），
+            // 另有出品、入桌撤会话、缺货退菜各一条
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_outbox_delivery",Long.class)).isEqualTo(26);
             for(var route:FoodOutboxRouting.DELIVERY_TARGETS.entrySet()) {
                 assertThat(jdbc.queryForObject("SELECT status FROM sys_outbox WHERE event_type=?",String.class,route.getKey()))
                         .isEqualTo("PENDING");
@@ -161,16 +162,19 @@ class FoodServerProducerOutboxTest {
             var tx = new TransactionTemplate(c.getBean(PlatformTransactionManager.class));
             tx.executeWithoutResult(t -> {
                 for (String type : List.of("DINING_ORDER_ACCEPTED", "DINING_SETTLEMENT_CHANGED",
-                        "DINING_SERVICE_EVENT", "FOOD_CHECK_CHANGED", "BUSINESS_PRINT_FACT_READY"))
+                        "DINING_SERVICE_EVENT", "FOOD_CHECK_CHANGED", "FOOD_PREPAY_TABLE_MOVED",
+                        "BUSINESS_PRINT_FACT_READY"))
                     facade.publisher("PLATFORM").publish(new Event(type, type), new PublishOptions(type, 1));
             });
             var jdbc = new JdbcTemplate(c.getBean(DataSource.class));
             assertThat(jdbc.queryForList(sql, String.class, "DINING_ORDER_ACCEPTED")).contains("food-print-v1");
             assertThat(jdbc.queryForList(sql, String.class, "DINING_SETTLEMENT_CHANGED"))
-                    .containsExactlyInAnyOrder("food-print-v1", FoodOutboxRouting.TABLE_SYNC_HANDLER);
+                    .containsExactlyInAnyOrder("food-print-v1", FoodOutboxRouting.TABLE_SYNC_HANDLER,
+                            FoodOutboxRouting.NOTICE_HANDLER);
             // P2b：后厨退菜、催菜与换台也进打印
             assertThat(jdbc.queryForList(sql, String.class, "DINING_SERVICE_EVENT")).contains("food-print-v1");
             assertThat(jdbc.queryForList(sql, String.class, "FOOD_CHECK_CHANGED")).contains("food-print-v1");
+            assertThat(jdbc.queryForList(sql, String.class, "FOOD_PREPAY_TABLE_MOVED")).contains("food-print-v1");
             assertThat(jdbc.queryForList(sql, String.class, "BUSINESS_PRINT_FACT_READY"))
                     .containsExactly("print-fact-ready");
             assertThat(jdbc.queryForObject("SELECT d.external_workflow FROM sys_outbox_delivery d JOIN sys_outbox e "

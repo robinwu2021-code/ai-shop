@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeHandler;
 import ai.neargo.common.data.scope.DataScopeTableRegistry;
@@ -220,6 +221,8 @@ class CheckApiTest {
                         .containsExactly("E","A","FNTC1","L1","PLAYED");
                 return notice;
             }
+            @Override public int ingest(OutboxEnvelope event) { return 0; }
+            @Override public int expire(int limit) { return 0; }
         };
         runner.withBean(FoodNoticeService.class,() -> notices).run(c -> {
             var mvc=mvc(c);
