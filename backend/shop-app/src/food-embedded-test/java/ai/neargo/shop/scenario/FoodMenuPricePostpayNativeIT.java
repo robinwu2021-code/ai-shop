@@ -1,23 +1,43 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.ActivityService;
+import ai.neargo.shop.promotion.service.CouponTemplateService;
+import ai.neargo.shop.spi.pay.OpenCollectionPort;
+import ai.neargo.shop.spi.user.PersonPort;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import tools.jackson.databind.JsonNode;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.StreamSupport;
 
-/** 餐牌价与商品价不同时，后付结帐用活动：试算与建门店订单都以餐牌价为底。 */
+import javax.sql.DataSource;
+
+/** 后付整桌结帐用会员、活动、券：以餐牌价为底，与零售柜台对同样的菜算出来的逐项相同；取消收款就放回。 */
 @TestPropertySource(properties = "shop.promotion.activity.enabled=true")
 class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
     @Autowired ActivityService activities;
+    @Autowired CouponTemplateService coupons;
+    @Autowired OtpStore otp;
+    @Autowired PersonPort people;
+    /** 取消前要去支付服务作废没收完的款；这里没有支付服务，也没有这样的款 */
+    @MockitoBean OpenCollectionPort collections;
+    @Autowired @Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberData;
 
     @Override String payPolicy() { return "POSTPAY"; }
 
@@ -51,10 +71,7 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
 
     @Test
     void checkoutTrialAndOrderBothStartFromTheMenuPrice() throws Exception {
-        long now = System.currentTimeMillis();
-        String activity = activities.save("M0001", new ActivityDraft(null, "结帐立减", "BASKET", null,
-                PmtActivity.TRIGGER_NONE, null, null, PmtActivity.BENEFIT_CUT, 500L, null, null, PmtActivity.ONE_OFF,
-                now - 1000, now + 86_400_000L, null, 5, null, List.of(), List.of()), "OP").activityNo();
+        String activity = cut500();
         var buyer = buyer();
         String check = host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(host.table(staff)), staff,
                 host.key()).path("check").path("checkNo").asString();
@@ -70,5 +87,91 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         collect(storeOrder, 7500);
         assertThat(await("SETTLED", "SELECT status FROM fnb_settlement WHERE settlement_no=?",
                 settlement.path("settlementNo").asString())).isEqualTo("SETTLED");
+    }
+
+    /** 立减 5.00、再用 85 折券：80.00 → 75.00 → 减 11.25 取整成 11.00 → 64.00 */
+    @Test
+    void memberActivityAndCouponMatchTheRetailCounterItemByItem() throws Exception {
+        when(collections.voidOpen(any(), any(), any())).thenReturn(true);
+        String activity = cut500();
+        String phone = "139" + String.format("%08d", System.nanoTime() % 100_000_000);
+        String customer = login(phone);
+        String coupon = host.post("/mp/coupon/" + new CouponFixture(coupons).percent("M0001", "八五折", 8500, 99_900L)
+                + "/receive", Map.of(), customer, host.key()).path("userCouponNo").asString();
+        String member = memberOf(phone);
+        String check = host.post("/biz/x/food/stores/" + STORE + "/checks", host.openBody(host.table(staff)), staff,
+                host.key()).path("check").path("checkNo").asString();
+        String batch = staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo()))
+                .path("batchNo").asString();
+        toKitchen(batch);
+
+        var counter = host.post("/biz/store-order/quote/create", Map.of(
+                "clientOrderNo", "POS-" + System.nanoTime(), "currency", "TWD",
+                "lines", List.of(Map.of("kind", "SKU", "skuNo", menu.skuNo(), "quantity", 2, "unitPriceMinor", 4000)),
+                "member", Map.of("memberNo", member),
+                "activity", Map.of("mode", "EXPLICIT", "activityNos", List.of(activity)),
+                "couponNos", List.of(coupon)), staff, host.key());
+        var choice = Map.of("checkNo", check, "memberNo", member, "activityNos", List.of(activity),
+                "couponNo", coupon);
+        var first = host.post("/biz/x/food/checks/checkout", choice, staff, host.key());
+
+        assertThat(items(first)).as("每一项优惠的种类、单号、金额").isEqualTo(items(counter))
+                .containsExactly("ACTIVITY:" + activity + ":500", "COUPON:" + coupon + ":1100");
+        assertThat(first.path("dueMinor").asLong()).isEqualTo(6400)
+                .isEqualTo(counter.path("totals").path("receivableMinor").asLong());
+        assertThat(couponStatus(coupon, customer)).isEqualTo("USED");
+
+        host.post("/biz/store-orders/" + first.path("storeOrderNo").asString() + "/cancel",
+                Map.of("reason", "加菜重结"), staff, host.key());
+        assertThat(couponStatus(coupon, customer)).as("取消收款，券放回").isEqualTo("UNUSED");
+
+        var second = host.post("/biz/x/food/checks/checkout", choice, staff, host.key());
+        String order = second.path("storeOrderNo").asString();
+        assertThat(order).isNotEqualTo(first.path("storeOrderNo").asString());
+        assertThat(sql.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", Long.class,
+                order)).isEqualTo(6400);
+        collect(order, 6400);
+        assertThat(await("SETTLED", "SELECT status FROM fnb_settlement WHERE settlement_no=?",
+                second.path("settlementNo").asString())).isEqualTo("SETTLED");
+
+        var dishes = foodLines(batch);
+        var refund = returnLine(batch, dishes.getLast(), "CANCEL").path("refund");
+        assertThat(refund.path("status").asString()).isEqualTo("SUCCEEDED");
+        assertThat(refund.path("amountMinor").asLong()).as("退一道只退它实付的").isEqualTo(3200);
+        assertThat(couponStatus(coupon, customer)).as("没退完，券不退").isEqualTo("USED");
+    }
+
+    private String cut500() {
+        long now = System.currentTimeMillis();
+        return activities.save("M0001", new ActivityDraft(null, "结帐立减", "BASKET", null,
+                PmtActivity.TRIGGER_NONE, null, null, PmtActivity.BENEFIT_CUT, 500L, null, null, PmtActivity.ONE_OFF,
+                now - 1000, now + 86_400_000L, null, 5, null, List.of(), List.of()), "OP").activityNo();
+    }
+
+    private static List<String> items(JsonNode priced) {
+        return StreamSupport.stream(priced.path("discounts").spliterator(), false).map(d -> d.path("kind").asString()
+                + ":" + d.path("refNo").asString() + ":" + d.path("amountMinor").asLong()).toList();
+    }
+
+    private String login(String phone) throws Exception {
+        host.post("/mp/user/otp/send", Map.of("phone", phone), buyer().token(), host.key());
+        return host.post("/mp/user/login", Map.of("grantType", "PHONE_OTP", "principal", phone,
+                "credential", otp.peek(phone).orElseThrow(), "agreed", true), null, host.key())
+                .path("token").asString();
+    }
+
+    private String memberOf(String phone) {
+        String no = "MB" + host.key().replace("-", "").substring(0, 20);
+        new JdbcTemplate(memberData).update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,"
+                + "person_no,status,source,first_store_no,joined_at,created_at,updated_at)"
+                + " VALUES('MAIN',?,'ENTITY','M0001','M0001',?,'ACTIVE','MANUAL',?,1,UTC_TIMESTAMP(),UTC_TIMESTAMP())",
+                no, people.findByPhone(phone).orElseThrow().personNo(), STORE);
+        return no;
+    }
+
+    private String couponStatus(String coupon, String customer) throws Exception {
+        for (var each : host.ok("GET", "/mp/coupon/mine", null, customer))
+            if (coupon.equals(each.path("userCouponNo").asString())) return each.path("status").asString();
+        return null;
     }
 }
