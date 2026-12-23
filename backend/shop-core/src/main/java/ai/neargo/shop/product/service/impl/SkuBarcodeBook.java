@@ -6,6 +6,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.product.mapper.SkuBarcodeSqlMapper;
 import ai.neargo.shop.product.mapper.SkuBarcodeSqlMapper.Holder;
 import ai.neargo.shop.product.policy.SkuBarcodes;
+import ai.neargo.shop.product.service.SkuIdentityService.BarcodeVO;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdSkuBarcode;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuBarcodeMapper;
@@ -146,6 +147,19 @@ public class SkuBarcodeBook {
     public List<PrdSkuBarcode> active(String skuNo) {
         return scoped(() -> barcodes.selectList(ofSku(skuNo).eq(PrdSkuBarcode::getStatus, SkuBarcodes.ACTIVE)
                 .orderByDesc(PrdSkuBarcode::getIsPrimary).orderByAsc(PrdSkuBarcode::getId)));
+    }
+
+    /** 整页 SKU 在用的码，SKU 号 → 码，主码在前；没有码的 SKU 不在里面。一次查完 */
+    public Map<String, List<BarcodeVO>> active(Collection<String> skuNos) {
+        return skuNos.isEmpty() ? Map.of() : scoped(() -> barcodes.selectList(Wrappers.<PrdSkuBarcode>lambdaQuery()
+                .in(PrdSkuBarcode::getSkuNo, skuNos).eq(PrdSkuBarcode::getStatus, SkuBarcodes.ACTIVE)
+                .orderByDesc(PrdSkuBarcode::getIsPrimary).orderByAsc(PrdSkuBarcode::getId))).stream()
+                .collect(Collectors.groupingBy(PrdSkuBarcode::getSkuNo,
+                        Collectors.mapping(SkuBarcodeBook::view, Collectors.toList())));
+    }
+
+    static BarcodeVO view(PrdSkuBarcode b) {
+        return new BarcodeVO(b.getBarcode(), b.getBarcodeType(), b.getPackLevel(), b.getPackQty(), on(b.getIsPrimary()));
     }
 
     private Map<String, PrdSkuBarcode> primaries(List<String> skuNos) {
