@@ -207,6 +207,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                 var frozen = new ArrayList<FrozenTask>();
                                 grouped.forEach(
                                         (sku, rows) -> {
+                                            // 32 位以内：写进 ord_item.source_batch_no
                                             String ref =
                                                     "BTSL"
                                                             + IdempotencyScope.requestHash(
@@ -219,7 +220,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                                                                     BtyServiceTask
                                                                                                             ::getTaskNo)
                                                                                             .toList()))
-                                                                    .substring(0, 60);
+                                                                    .substring(0, 28);
                                             for (var task : rows) {
                                                 var snapshot =
                                                         db.json.readValue(
