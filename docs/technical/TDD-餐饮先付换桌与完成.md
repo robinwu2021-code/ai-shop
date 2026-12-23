@@ -108,7 +108,7 @@
 
 - `kind`：`TRANSFER` 换桌、`COMBINE_TABLES` 拼桌（原桌还坐着，再加几张桌）。两种的 `endReason` 都是 `MOVED`，靠它分。
 - `tableNos`：对方全部的桌，拼桌时含原来那张。不止一张时 `tableNo` 为空。
-- `operatorName`：姓名，读的时候查，查不到就不返回。以前的先吃后付记录可能没有 `operatorNo`。
+- `operatorName`：姓名，读的时候查；老板没填姓名时是「店主」，员工查不到就不返回。以前的先吃后付记录可能没有 `operatorNo`。
 - 每段另有 `seats` 占座数；`partySize` 改成客人数，取预点单上现在的，先付没问人数，为空。
 - `COMPENSATED` 看 `sourceKind`：`CHECK` 是没开成，`PREPAY` 是没付款。
 

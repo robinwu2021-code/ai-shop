@@ -148,18 +148,18 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
 
     @Override
     public Plan ownPlan(Command command, String batchNo) {
-        return plan(command, batchNo, batchNo, true);
+        return plan(command, batchNo, batchNo);
     }
 
     @Override
     public Plan demandPlan(Command command, String orderNo, String subOrderNo) {
-        return plan(command, orderNo, subOrderNo, false);
+        return plan(command, orderNo, subOrderNo);
     }
 
     @Override
     public String dishesUsing(Command command, Collection<String> itemRefs) {
         var payload = authorize(command).payload();
-        var plan = plan(command, payload, "DISHES", "DISHES", true);
+        var plan = plan(command, payload, "DISHES", "DISHES");
         if (plan == null) return "";
         return payload.units().stream()
                 .filter(unit -> plan.branches().stream()
@@ -177,19 +177,19 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
                         .anyMatch(fact -> itemRefs.contains(fact.material().itemId()));
     }
 
-    private Plan plan(Command command, String orderNo, String subOrderNo, boolean trackedOnly) {
+    private Plan plan(Command command, String orderNo, String subOrderNo) {
         var payload = authorize(command).payload();
         // 先付单只有配方菜、套餐与加料才需要清单；全是单点的成品时照旧按成品件数预留
         if (command.mode() == Mode.PREPAY && !anyRecipe(payload)
                 && payload.units().stream().allMatch(unit -> "MAIN".equals(unit.kind()))) return null;
         if (command.mode() != Mode.PREPAY && command.mode() != Mode.POSTPAY) return null;
-        return plan(command, payload, orderNo, subOrderNo, trackedOnly);
+        return plan(command, payload, orderNo, subOrderNo);
     }
 
-    private Plan plan(Command command, DiningPriceFacts.Payload payload, String orderNo, String subOrderNo,
-            boolean trackedOnly) {
+    private Plan plan(Command command, DiningPriceFacts.Payload payload, String orderNo, String subOrderNo) {
         var id = command.identity();
-        var tracked = !trackedOnly || managed == null ? null
+        // 没配方又不记库存的菜不进清单
+        var tracked = managed == null ? null
                 : managed.managedSkus(payload.units().stream().map(DiningPriceFacts.Unit::skuNo).distinct().toList());
         var branches = new ArrayList<Branch>();
         for (var unit : payload.units()) {

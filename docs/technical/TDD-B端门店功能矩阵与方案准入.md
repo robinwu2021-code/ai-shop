@@ -80,7 +80,7 @@
 | `FNB_MENU` | 菜单、沽清、剩余份数 | FNB | END_FNB |  | `biz:order:view` `biz:goods` | `biz:goods` | - | ✓ | ✓ | M | U | - | U | U |
 | `FNB_TABLES` | 桌台与桌码 | FNB | END_FNB |  | `biz:verify` `biz:store` | `biz:store` | - | ✓ | ✓ | M | U | - | - | - |
 | `FNB_KITCHEN` | 出品看板 | FNB | END_FNB |  | `biz:receive` | `biz:aftersale` | - | ✓ | ✓ | M | U | U | - | - |
-| `FNB_REPORT` | 营业日报、日结 | FNB | END_FNB |  | `biz:order:view` | `biz:finance` | - | ✓ | ✓ | U | U | - | U | U |
+| `FNB_REPORT` | 营业日报、日结 | FNB | END_FNB |  | `biz:order:view` | `biz:finance` `biz:store` | - | ✓ | ✓ | U | U | - | U | U |
 | `SVC_BOOKING` | 预约、签到、改约、结账 | SERVICE | END_SERVICE |  | `biz:booking:view` `biz:booking:manage` | `biz:booking:manage` | - | ✓ | ✓ | M | U | - | - | - |
 | `SVC_CATALOG` | 服务项目、门店政策 | SERVICE | END_SERVICE |  | `biz:store` | `biz:store` | - | ✓ | ✓ | M | - | - | - | - |
 | `SVC_SCHEDULE` | 技师、资源、排班 | SERVICE | END_SERVICE |  | `biz:store:admin` | `biz:store:admin` | - | ✓ | ✓ | - | - | - | - | - |
