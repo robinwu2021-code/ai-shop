@@ -153,6 +153,7 @@ class BizResourceIndexTest {
                 "/biz/chain/peer",
                 "/biz/payment/offline-records",
                 "/biz/register/products",
+                "/biz/sku-identity/lookup",
                 "/biz/store/snapshots/beauty-products",
                 "/biz/store/snapshots/beauty-services",
                 "/biz/store/snapshots/dine-menu",
