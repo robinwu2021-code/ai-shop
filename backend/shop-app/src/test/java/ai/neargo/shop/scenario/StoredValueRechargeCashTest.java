@@ -54,8 +54,9 @@ class StoredValueRechargeCashTest {
     void recharge_cash_counts_in_drawer_not_in_sales() {
         Counter clerk = new Counter(entity, store, "U1", false);
         shifts.open(clerk, new OpenCmd("POS-1", "local-1", 0, Instant.now().minus(Duration.ofMinutes(1))));
-        String recordNo = receive();
-        assertThat(receive()).as("恢复任务重做").isEqualTo(recordNo);
+        String currency = shifts.current(clerk).currency();
+        String recordNo = receive(currency);
+        assertThat(receive(currency)).as("恢复任务重做").isEqualTo(recordNo);
 
         assertThat(shifts.current(clerk)).extracting(ShiftView::expectedMinor).isEqualTo(10000L);
         assertThat(money.summary(entity, List.of(store), null, null).money())
@@ -73,7 +74,7 @@ class StoredValueRechargeCashTest {
 
     @Test
     void recharge_record_cannot_be_voided_or_corrected() {
-        String no = receive();
+        String no = receive("CNY");
         long version = records.list(scope(), new OfflineRecordService.ListQuery(null, null, null, null, null, null,
                 null, 20)).items().getFirst().version();
         locked(() -> records.voidRecord(scope(), no, new VoidCmd("记错", version)));
@@ -81,8 +82,8 @@ class StoredValueRechargeCashTest {
         locked(() -> records.refundCash(scope(), no, new RefundCmd(10000, "退", version)));
     }
 
-    private String receive() {
-        return tender.recordRecharge(new RechargeReceipt(entity, store, "SVR1", "CASH", 10000, "CNY", null, "U1",
+    private String receive(String currency) {
+        return tender.recordRecharge(new RechargeReceipt(entity, store, "SVR1", "CASH", 10000, currency, null, "U1",
                 Instant.now()));
     }
 

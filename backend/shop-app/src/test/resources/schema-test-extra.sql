@@ -495,7 +495,8 @@ ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS currency varchar(8) D
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS amount_minor bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS quantity decimal(20,6) NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS result_json mediumtext NULL;
-ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS attempt_count int NOT NULL DEFAULT 0;
+-- 正式库是 int；H2 按它推断同一算式里毫秒参数的类型，int 会溢出
+ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS attempt_count bigint NOT NULL DEFAULT 0;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS last_attempt_at bigint DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS finished_at bigint DEFAULT NULL;
 ALTER TABLE ord_refund_obligation ADD COLUMN IF NOT EXISTS deleted tinyint NOT NULL DEFAULT 0;

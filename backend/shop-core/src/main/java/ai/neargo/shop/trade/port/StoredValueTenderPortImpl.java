@@ -26,6 +26,7 @@ import ai.neargo.shop.trade.service.impl.StoreOrderGate;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
@@ -175,7 +176,8 @@ public class StoredValueTenderPortImpl implements StoredValueTenderPort {
         row.setStatus(CollectionAttemptStatus.PENDING);
         row.setIdemKey(cmd.requestId());
         row.setRequestSha256(cmd.payloadHash());
-        row.setExpireAt(LocalDateTime.now().plusMinutes(cmd.confirmMinutes()));
+        // 库里只留到毫秒；先截掉，重发同一请求读回来的才与第一次一样
+        row.setExpireAt(LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS).plusMinutes(cmd.confirmMinutes()));
         row.setOperatorNo(cmd.operatorNo());
         attempts.insert(row);
         return row;

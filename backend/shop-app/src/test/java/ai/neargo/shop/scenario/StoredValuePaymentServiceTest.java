@@ -7,6 +7,7 @@ import ai.neargo.shop.storedvalue.dto.StoredValuePaymentVOs.ConfirmVO;
 import ai.neargo.shop.storedvalue.dto.StoredValuePaymentVOs.MyPaymentVO;
 import ai.neargo.shop.storedvalue.dto.StoredValuePaymentVOs.PaymentVO;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** 用余额付款：只有顾客本人确认才扣，没确认、撤回、过期都一分不动。 */
@@ -24,8 +25,8 @@ class StoredValuePaymentServiceTest extends StoredValueOrderScenario {
         untouched();
         assertThat(orderStatus(order)).isEqualTo("WAIT_PAY");
 
-        refused(ErrorCode.SV_PAYMENT_AMOUNT_CHANGED, () -> pay(sale(200), 101));
-        refused(ErrorCode.SV_BALANCE_INSUFFICIENT, () -> pay(sale(20000), BALANCE + 1));
+        refused(ErrorCode.SV_PAYMENT_AMOUNT_CHANGED, () -> pay(sale(200), 100));
+        refused(ErrorCode.SV_BALANCE_INSUFFICIENT, () -> pay(sale(20000), BALANCE + 100));
     }
 
     @Test
@@ -94,17 +95,19 @@ class StoredValuePaymentServiceTest extends StoredValueOrderScenario {
 
     @Test
     void twd_requires_whole_yuan() {
-        db.update("UPDATE mch_entity SET market='TW' WHERE entity_no=?", entity);
         refused(ErrorCode.SV_WHOLE_UNIT_REQUIRED, () -> pay(sale(1000), 150));
     }
 
     @Test
     void food_and_beauty_orders_use_same_entry() {
-        for (String order : List.of(prepay("FOOD", "DINE_IN", 2000), prepay("BEAUTY", "STORE_VERIFY", 3000))) {
+        // 堂食付清后等出餐；到店核销的付清就进履约中
+        for (var e : Map.of(prepay("FOOD", "DINE_IN", 2000), "WAIT_FULFILL",
+                prepay("BEAUTY", "STORE_VERIFY", 3000), "FULFILLING").entrySet()) {
+            String order = e.getKey();
             long due = number("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", order);
             String no = pay(order, due).paymentNo();
             assertThat(payments.confirm(user, no, due).status()).isEqualTo("SUCCEEDED");
-            assertThat(orderStatus(order)).isEqualTo("WAIT_FULFILL");
+            assertThat(orderStatus(order)).isEqualTo(e.getValue());
         }
         assertThat(balance()).isEqualTo(BALANCE - 5000);
         refused(ErrorCode.SV_ORDER_UNAVAILABLE, () -> pay(prepay("BEAUTY", "EXPRESS", 100), 100));
