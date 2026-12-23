@@ -160,7 +160,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 .map(line -> line.path("kitchenStatus").asString()).toList();
     }
 
-    /** 整批都上完、付清之后还能退：钱从结帐单退，后厨记报损 */
+    /** 整批都上完、付清之后还能退：钱从结帐单退，后厨记报损；上一次菜操作记录里只有一笔 */
     @Test
     void aDishCanBeReturnedAfterEverythingWasServedAndPaid() throws Exception {
         var seated = seat();
@@ -186,6 +186,9 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
                 + ind("fnb_kitchen_task") + " t ON t.task_no=e.task_no JOIN " + ind("fnb_order_line")
                 + " l ON l.food_line_no=t.food_line_no WHERE l.batch_no=? AND e.event_type='RETURN_LOSS'", Long.class,
                 batch)).as("上过的菜记报损").isPositive();
+        assertThat(host.post("/biz/x/food/table/record/list", Map.of("checkNo", seated.check(), "size", 100), staff,
+                host.key()).path("records").valueStream().map(row -> row.path("action").asString()).toList())
+                .contains("SERVE").doesNotContain("CUSTODY_HANDOVER", "HANDOVER");
     }
 
     /** 客人走了没付：放台后要写明按坏帐作废，欠款留在操作记录里 */
