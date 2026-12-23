@@ -188,20 +188,33 @@ public class StoreOrderServiceImpl implements StoreOrderService {
     @Override
     public <T> T withHeldSale(Scope scope, CreateCmd cmd,
             java.util.function.Function<Supplier<StoreSaleView>, T> checkout) {
-        if (storeDirectory != null) {
+        return placeSale(scope, cmd, write -> checkout.apply(() -> get(scope, write.get())));
+    }
+
+    /**
+     * 门店销售单只有这一条路建成（TDD-建单收成一处 §5）：柜台、挂单、离线补传、行业结帐都经这里，各自认重放的办法留在外面。
+     *
+     * @param inTransaction 在建单的交易事务里跑，拿到的是「写单并回订单号」；挂单在写之前锁自己的行，写完标成已建单
+     */
+    private <T> T placeSale(Scope scope, CreateCmd cmd, java.util.function.Function<Supplier<String>, T> inTransaction) {
+        // 停用 / 停业 / 下线 / 套餐只读的店不开新单（TDD-门店状态三维拆分 AC8）；离线单货已经拿走，照收
+        if (storeDirectory != null && cmd.source().offline() == null) {
             storeDirectory.state(scope.storeNo())
                     .ifPresent(ai.neargo.shop.spi.user.StoreAvailability::requireAcceptingOrders);
         }
+        // D2：原单必须是本店的门店销售单（号码不是凭证，按门店归属校验）；旧单号、新单号都认
+        String replaces = cmd.replacesStoreOrderNo() == null ? null
+                : unscoped(() -> requireOrder(scope, cmd.replacesStoreOrderNo())).getStoreOrderNo();
         var plan = plan(scope, cmd);
         var keyHash = CheckoutDigests.hash(cmd.idempotencyKey());
+        // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
         var locked = new java.util.concurrent.atomic.AtomicReference<String>();
         try {
+            // 订单改造 K3：单店零售单不再建合并支付单，只取门店订单号
             return unscoped(() -> numbers.withReservation(Map.of(DocumentType.TRADE_SUBORDER, 1),
                     () -> ownership.withStoreLock(TENANT, scope.entityNo(), scope.storeNo(),
-                            () -> writes.execute(tx -> checkout.apply(() -> {
-                                String orderNo = insert(scope, cmd, keyHash, null, plan, locked);
-                                return get(scope, orderNo);
-                            })))));
+                            () -> writes.execute(tx -> inTransaction.apply(
+                                    () -> insert(scope, cmd, keyHash, replaces, plan, locked))))));
         } catch (RuntimeException failure) {
             releaseAbandoned(locked.get());
             throw failure;
@@ -294,35 +307,14 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         if (prior != null) return view(scope, prior);
         var reused = unscoped(() -> subOrders.selectOne(storeOrders(scope).eq("operation_no", keyHash).last("LIMIT 1")));
         if (reused != null) throw BizException.of(ErrorCode.CONFLICT);
-        // 停用 / 停业 / 下线 / 套餐只读的店不开新单（TDD-门店状态三维拆分 AC8）；重放（上面两条）照常回原单
-        boolean offline = cmd.source().offline() != null;
-        if (storeDirectory != null && !offline) {
-            storeDirectory.state(scope.storeNo())
-                    .ifPresent(ai.neargo.shop.spi.user.StoreAvailability::requireAcceptingOrders);
-        }
-
-        // D2：原单必须是本店的门店销售单（号码不是凭证，按门店归属校验）；旧单号、新单号都认
-        String replaces = cmd.replacesStoreOrderNo() == null ? null
-                : unscoped(() -> requireOrder(scope, cmd.replacesStoreOrderNo())).getStoreOrderNo();
-        var plan = plan(scope, cmd);
         String orderNo;
-        // 锁写商品库、单写交易库：锁之后交易事务没提交成，锁不会跟着回滚，要自己放（release 幂等，同库时是空操作）
-        var locked = new java.util.concurrent.atomic.AtomicReference<String>();
         try {
-            // 订单改造 K3：单店零售单不再建合并支付单，只取门店订单号
-            orderNo = unscoped(() -> numbers.withReservation(
-                    Map.of(DocumentType.TRADE_SUBORDER, 1),
-                    () -> ownership.withStoreLock(TENANT, scope.entityNo(), scope.storeNo(),
-                            () -> writes.execute(tx -> insert(scope, cmd, keyHash, replaces, plan, locked)))));
+            orderNo = placeSale(scope, cmd, Supplier::get);
         } catch (DuplicateKeyException race) {
-            releaseAbandoned(locked.get());
             // 同一 clientOrderNo 并发双写：唯一键兜住，输的一路读回赢家那单
             var winner = unscoped(() -> byClientNo(scope, cmd.clientOrderNo()));
             if (winner == null) throw race;
             return view(scope, winner);
-        } catch (RuntimeException failure) {
-            releaseAbandoned(locked.get());
-            throw failure;
         }
         return get(scope, orderNo);
     }

@@ -1,6 +1,6 @@
 # TDD-建单收成一处
 
-状态：草稿（设计已写完；第 1 步见 §5.1；第 2 到 9 步没有改代码；§9 有九项待用户定）
+状态：第 1 步已实现（2026-12-23，在分支上，没有合入、没有部署；带库的测试没跑，见 §8）；第 2 到 9 步是草稿，没有改代码；§9 有九项待用户定
 档位：1（第 1 步不动任何契约；第 2、3 步改接口行为；第 6 步起加配置项）
 关联：[零售-任务清单](零售-任务清单.md) G29、G30、G19、G27、T8.7；[泛零售-领域对象-订单域](泛零售-领域对象-订单域.md) 差距 D45、D23、D24、D42；[TDD-试算与报价统一](TDD-试算与报价统一.md) §6；[TDD-付清后按商品种类交接](TDD-付清后按商品种类交接.md)；[TDD-限量与临时停售](TDD-限量与临时停售.md)；[TDD-挂单认领按报价建单](TDD-挂单认领按报价建单.md)
 创建：2026-12-23 · 基线 `56f860fa89` · 分支 `claude/retail-c10-order-create-ac2125`
@@ -199,7 +199,7 @@ G19 已经把大头抽出来了：
 
 | 步 | 做什么 | 主要改哪 | 开关 | 等谁 |
 |---|---|---|---|---|
-| **1** | 柜台与行业门店单重复的那层壳收成一个方法，加约束测试 | `StoreOrderServiceImpl#create`、`withHeldSale` | 不要 | 无 |
+| **1**（已实现） | 柜台与行业门店单重复的那层壳收成一个方法，加约束测试 | `StoreOrderServiceImpl#create`、`withHeldSale` | 不要 | 无 |
 | 2 | 门店销售单认重放只留一种 | `StoreOrderServiceImpl`、`IndustryBenefitOrderServiceImpl#placed`、`PosHoldServiceImpl#order` | 不要 | Q2 |
 | 3 | 每张门店销售单都有报价，没带的服务端代补；旧入口不再收客户端算的优惠 | `StoreOrderServiceImpl#insert`、`PosSaleQuote`、`BizStoreOrderController` | 用现有的 `shop.retail.counter.client-discount` | **G30 第 2 步**（同改 `PosSaleQuote`）；Q1、Q3 |
 | 4 | 占用收成一组，按 §3.2 的次序；购物车拼装与「报价翻成命令」各留一处 | `StoreOrderServiceImpl#insert`、`CounterQuoteServiceImpl`、`IndustryBenefitOrderServiceImpl` | 不要 | **G30 第 3 步**（活动与券换端口） |
@@ -224,7 +224,7 @@ G19 已经把大头抽出来了：
 | 7、8 | 端口契约不变，行业侧用例原样通过；意图恢复逐个状态过一遍 | 开关拨回 |
 | 9 | 约束测试：`StoreOrderWriter.insert` 只剩一个调用方 | 还原提交 |
 
-## 5 第 1 步
+## 5 第 1 步（已实现）
 
 ### 5.1 改什么
 
@@ -246,8 +246,10 @@ G19 已经把大头抽出来了：
 
 ### 5.3 约束测试
 
-- `StoreOrderServiceImpl` 里预留号、归属锁、写单、门店接单检查，各只许出现一次。
-- 直接调 `StoreOrderWriter.insert` 的生产类只许是现在这四个，名单只减不增。
+`shop-app` 的 `arch/StoreOrderPlacementGateTest`，两条：
+
+- `StoreOrderServiceImpl` 里查门店、备行、预留号、归属锁、写单，各只出现一次，前几样都在 `placeSale` 里。
+- 直接调 `StoreOrderWriter.insert` 的生产类就是现在这四个。多一个就红；收掉一套，从名单里删一个。
 
 ## 6 风险
 
@@ -310,8 +312,20 @@ SELECT @@hostname AS host, @@port AS port, DATABASE() AS db;
 | AC | 测试 | 结果 |
 |---|---|---|
 | AC1 到 AC5、AC7、AC8 | 文档，不测 | — |
-| AC6 金额与写入不变 | 第 1 步实现时填 | 未做 |
-| AC6 约束 | 第 1 步实现时填 | 未做 |
+| AC6 金额、写入、占用次序不变 | `StoreSalePlacementTest`：九种单，值取自收口之前的代码 | 15 条通过；改前改后各跑一次 |
+| AC6 建不成与重放 | 同上：停业、提交失败、挂单标不上、重送、并发撞单号、被替代的原单 | 含在上面 15 条里 |
+| AC6 金额（十一种单） | `StoreOrderOneQuoteTest` | 27 条通过 |
+| AC6 约束 | `StoreOrderPlacementGateTest` | 2 条通过；故意多写一处归属锁、多一个写单的类，两条都会红 |
+
+九种单：柜台无优惠、柜台带活动与券、挂单按报价认领、旧挂单现金、离线补传、快捷支付、餐饮不选优惠、餐饮带活动与券、美业服务带随单商品。每种比对订单、每一行、以及锁住门店归属之后的占用次序。
+
+`ArchitectureTest` 35 条里有两条红，涉及的五个类这次都没动：`implsMustLiveInDedicatedPackage`（`StoreOrderCollectionRefunds` 等四个类不在 `port` 包）、`serviceMustBeInterface`（`OnlinePaymentService`）。
+
+没跑的：
+
+- 要真 MySQL 的 `StoreOrderMysqlTest` 等，只保证能编译。
+- 起全量 Spring 的场景测试，以及行业插件自己的测试。
+- 唯一键撞单号是替身抛出来的，不是真的两个请求同时到。
 
 ## 9 待用户定
 
@@ -327,7 +341,6 @@ SELECT @@hostname AS host, @@port AS port, DATABASE() AS db;
 | Q6 | 占用的统一次序 | 限量 → 活动 → 券 → 库存 | 库存可能在别的库，越晚占越少要自己放 | 4 |
 | Q7 | 旧挂单现金入口何时删 | C4 查到连续 30 天没有新的 `PAID` 就删 | Pocket 主干已经不调它，只剩旧版本机台 | 9 |
 | Q8 | 第五处建单 `OrderPlacementPortImpl` 去留 | 删，让它的用途走新入口 | 没人调，又绕过唯一写入点；留着以后会长成第五套 | 9，随 T8.7 |
-
 | Q9 | 美业 H5 先付后做的单，付清就标成已完成，要不要改成待服务 | 改，但不在前五步里做，先单独立任务 | 订单说「已完成」而顾客还没来；配了计价的门店已经是「履约中」，两种该一样。改了会动到美业的预约与退款流程，要和美业一起定 | 5 之后 |
 
 ## 10 哪些核对过，哪些是推断
@@ -338,4 +351,4 @@ SELECT @@hostname AS host, @@port AS port, DATABASE() AS db;
 
 ## 11 偏差
 
-第 1 步实现后填。
+第 1 步与 §5 一致，没有偏差。对外的方法签名、接口、库表、配置都没动。
