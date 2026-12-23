@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.service.support;
 
+import java.util.stream.Collectors;
+import java.util.ArrayList;
+import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -666,6 +669,52 @@ public final class TableOccupancyOperations {
                         .or().in(FnbTableOperation::getTargetCheckNo, occupancyNos)));
     }
 
+    /** 预点单换桌、拼桌一次：之前那几段占用、之后那几段占用。 */
+    public record CheckMove(FnbTableOperation operation, List<FnbTableOccupancy> before,
+            List<FnbTableOccupancy> after) {
+    }
+
+    /**
+     * 这些预点单换过、拼过的桌。每次操作都把占用整批换新，之后那一批的张数记在操作记录里，
+     * 所以从最后一次往回数就知道哪几段是哪一次的，不用按时间猜。
+     */
+    public List<CheckMove> checkMoves(String entity, Collection<String> checkNos) {
+        if (checkNos.isEmpty()) {
+            return List.of();
+        }
+        var moves = operations.selectList(Wrappers.<FnbTableOperation>lambdaQuery()
+                        .eq(FnbTableOperation::getEntityNo, entity)
+                        .in(FnbTableOperation::getCheckNo, checkNos)
+                        .in(FnbTableOperation::getKind, TableOccupancyVO.TRANSFER, TableOccupancyVO.COMBINE_TABLES)
+                        .orderByDesc(FnbTableOperation::getId))
+                .stream().collect(Collectors.groupingBy(FnbTableOperation::getCheckNo));
+        if (moves.isEmpty()) {
+            return List.of();
+        }
+        var stays = occupancies.selectList(Wrappers.<FnbTableOccupancy>lambdaQuery()
+                        .eq(FnbTableOccupancy::getEntityNo, entity)
+                        .in(FnbTableOccupancy::getCheckNo, moves.keySet())
+                        .orderByAsc(FnbTableOccupancy::getId))
+                .stream().collect(Collectors.groupingBy(FnbTableOccupancy::getCheckNo));
+        var result = new ArrayList<CheckMove>();
+        moves.forEach((check, rows) -> {
+            var left = stays.getOrDefault(check, List.of());
+            var sizes = rows.stream().map(row -> json.readTree(row.getTargetScope()).path("tableNos").size()).toList();
+            for (int i = 0; i < rows.size(); i++) {
+                int start = left.size() - sizes.get(i);
+                // 旧记录对不上时宁可不给
+                if (sizes.get(i) == 0 || start < 1) {
+                    return;
+                }
+                var after = left.subList(start, left.size());
+                left = left.subList(0, start);
+                int previous = i + 1 < rows.size() ? Math.max(0, start - sizes.get(i + 1)) : 0;
+                result.add(new CheckMove(rows.get(i), List.copyOf(left.subList(previous, start)), List.copyOf(after)));
+            }
+        });
+        return result;
+    }
+
     /** {@code since}（UTC）之后换过桌的批次；同一批换过几次就有几条。 */
     public List<PrepayTransfer> transfersSince(String entity, LocalDateTime since) {
         return transfers(w -> w.eq(FnbTableOperation::getEntityNo, entity)
@@ -860,6 +909,7 @@ public final class TableOccupancyOperations {
                 "resultVersion", resultVersion)));
         row.setStatus(status);
         row.setReason(reason);
+        row.setCreatedBy(actor);
         initialize(row);
         operations.insert(row);
     }

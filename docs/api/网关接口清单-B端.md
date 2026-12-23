@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1339** 个入口：支付 134、零售 758、餐饮 280、服务业 75、库存 46、平台与通用 46。
+共 **1340** 个入口：支付 134、零售 758、餐饮 281、服务业 75、库存 46、平台与通用 46。
 
 ## 支付（134）
 
@@ -1560,9 +1560,9 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（280）
+## 餐饮（281）
 
-网关判权：能提前判 277、留给入口判 3。构建：插件 shop-industry-food 280。生产：未部署 280。
+网关判权：能提前判 278、留给入口判 3。构建：插件 shop-industry-food 281。生产：未部署 281。
 
 ### x/food/batch（13）
 
@@ -1607,7 +1607,7 @@
 |---|---|---|---|---|---|---|
 | PUT | `/biz/x/food/bundles/{skuNo}/definition` | `@perm.canBiz('biz:goods')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBundleController |
 
-### x/food/business-day（9）
+### x/food/business-day（10）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1618,6 +1618,7 @@
 | POST | `/biz/x/food/business-day/close/get` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/close/preview` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/exception/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
+| POST | `/biz/x/food/business-day/list` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/open` | `@perm.canBiz('biz:finance')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 | POST | `/biz/x/food/business-day/report/get` | `@perm.canBiz('biz:order:view')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizBusinessCloseController |
 

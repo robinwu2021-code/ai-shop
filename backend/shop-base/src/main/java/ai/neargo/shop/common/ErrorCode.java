@@ -1665,6 +1665,10 @@ public enum ErrorCode {
     FOOD_PORTION_QTY_INVALID(80142, "err.food.portion_qty_invalid"),
     /** 有一桌正在结帐或收过钱，不能合并；下一步是先结完或取消结帐 */
     FOOD_CHECK_NOT_MERGEABLE(80143, "err.food.check_not_mergeable"),
+    /** 点菜被拒：这道菜沽清、停售或下架了，参数是菜名。不复用 BAD_REQUEST：下一步是换一道菜 */
+    FOOD_DISH_SOLD_OUT(80137, "err.food.dish_sold_out"),
+    /** 点菜被拒：剩下的不够点这么多，参数是菜名、还剩几份 */
+    FOOD_DISH_LEFT_SHORT(80138, "err.food.dish_left_short"),
 
     // ---- 802xx 班次、钱箱、日结（TDD-班次钱箱日结上服务端） ----
     /**

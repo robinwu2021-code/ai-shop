@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.scenario;
 
+import java.time.LocalDate;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -17,6 +20,13 @@ import org.junit.jupiter.api.Test;
 
 /** Standalone close transport preserves authenticated actors, versions and original command keys. */
 class BusinessCloseCarryTransportTest {
+    @Test void forwardsTheDaysAskedFor() {
+        var api=mock(BusinessCloseInternalApi.class);
+        var days=List.of(new DayClosing(LocalDate.of(2026,12,1),"OPEN",List.of()));
+        var asked=new DaysReq(LocalDate.of(2026,12,1),LocalDate.of(2026,12,31));
+        when(api.closings(new BusinessCloseInternalApi.ClosingsQuery("E","S","READER",asked))).thenReturn(days);
+        assertThat(new RemoteBusinessCloseService(api).closings("E","S","READER",asked)).isEqualTo(days);
+    }
     @Test void forwardsTwoDistinctActorsAndOriginalVersionsWithoutInventingApproval() {
         var api=mock(BusinessCloseInternalApi.class);
         var service=new RemoteBusinessCloseService(api);

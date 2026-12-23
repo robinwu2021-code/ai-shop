@@ -115,6 +115,24 @@ public class OrderOperationsAcceptanceTest {
         }
     }
 
+    /** 被拒的送单没有送成，不挡放台；还没有结果的要等 */
+    @Test
+    void serviceReleaseIgnoresRefusedBatchesButWaitsForUnknownOnes() {
+        for (String status : List.of("FAILED", "UNKNOWN")) {
+            var f = new Collaboration();
+            f.db.update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,check_no,status)"
+                    + " VALUES ('E','S','B2','C2',?)", status);
+            if ("FAILED".equals(status)) {
+                f.service.releaseService("E", "S", "staff", "C2", 0, "客人离店", "release");
+                verify(f.tables).release("E", "S", "C2", "staff");
+            } else {
+                assertThatThrownBy(() -> f.service.releaseService("E", "S", "staff", "C2", 0, "客人离店", "release"))
+                        .isInstanceOf(BizException.class);
+                verifyNoInteractions(f.tables);
+            }
+        }
+    }
+
     @Test
     void serviceReleaseRetryRedoesTheStepsThatFailedAfterCommit() {
         var f = new Collaboration();

@@ -257,6 +257,25 @@ class TradingHttpAcceptanceTest {
         });
     }
 
+    /** 顾客目录里查不到的店（待补证照）：整店的服务费绑定能先看、先设；挂到某一桌仍算营业动作 */
+    @Test void storeFeeBindingCanBeSetUpBeforeTheLicence() {
+        runner.run(c -> {
+            when(c.getBean(StoreDirectoryPort.class).cards(anyCollection())).thenReturn(Map.of());
+            var fees=c.getBean(FoodFeeSourceService.class); String base="/biz/x/food/business-operations/foodFeeSource/";
+            when(fees.bindings("E","A","*")).thenReturn(List.of());
+            mvc(c).perform(command(c,base+"bindings","{\"check\":\"*\"}","unused"))
+                    .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data").isEmpty());
+            mvc(c).perform(command(c,base+"bind",binding(""),"bind-key")).andExpect(jsonPath("$.code").value(0));
+            verify(fees).bind(eq("E"),eq("A"),eq("staff"),any(),eq("bind-key"));
+            mvc(c).perform(command(c,base+"bind",binding("\"checkNo\":\"C1\","),"check-key")).andExpect(jsonPath("$.code").value(10404));
+            verifyNoMoreInteractions(ignoreStubs(fees));
+        });
+    }
+    private static String binding(String check) {
+        return "{\"request\":{\"expectedVersion\":0,"+check+"\"ruleNo\":\"R1\",\"revisionNo\":\"V1\",\"kind\":\""
+                +ai.neargo.shop.spi.trade.PricingFeeFacts.Kind.values()[0]+"\",\"unit\":\"ORDER\",\"reason\":\"设服务费\",\"enabled\":true}}";
+    }
+
     static String staffOrderBody() { return "{\"buyerNo\":\"BUYER\",\"cartNo\":\"CART1\",\"version\":7,\"quoteNo\":\"Q1\",\"confirmationDigest\":\""+HASH+"\",\"payMode\":\"POSTPAY\"}"; }
     static String moveBody(String field,String no) { return "{\"request\":{\"source\":{\"checkNo\":\"C1\",\"version\":7},\"target\":{\"checkNo\":\"C2\",\"version\":8},\""+field+"\":[\""+no+"\"],\"reason\":\"move responsibility\"}}"; }
     static DiningOrderBatchVO batch(String status,long version) { return new DiningOrderBatchVO("B1","A","C1","CART1",7,"Q1",status,"POSTPAY",LocalDate.of(2026,10,25),null,null,"UNKNOWN","CNY",101L,version); }
@@ -284,9 +303,10 @@ class TradingHttpAcceptanceTest {
         @Bean BizDiningPricingController pricingController(DiningPricingService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizDiningPricingController(s,d,v); }
         @Bean BizBusinessReturnApprovalController approvalController(BusinessReturnApprovalService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessReturnApprovalController(s,d,v); }
         @Bean BizProductionConsumptionController productionController(ProductionConsumptionService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizProductionConsumptionController(s,d,v); }
-        @Bean BizBusinessOperationsController operationsController(CheckCollaborationService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessOperationsController(mock(ServiceFormService.class),mock(FoodFeeSourceService.class),mock(QueueNotificationService.class),s,mock(ReservationPreorderService.class),mock(ServiceSlotService.class),mock(BusinessOperationsService.class),d,v); }
+        @Bean FoodFeeSourceService feeSource() { return mock(FoodFeeSourceService.class); }
+        @Bean BizBusinessOperationsController operationsController(CheckCollaborationService s,FoodFeeSourceService fees,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessOperationsController(mock(ServiceFormService.class),fees,mock(QueueNotificationService.class),s,mock(ReservationPreorderService.class),mock(ServiceSlotService.class),mock(BusinessOperationsService.class),d,v); }
         @Override @Bean SecurityFilterChain chain(HttpSecurity http,MemoryTokenStore tokens,ObjectProvider<LiveIdentityResolver> identities) throws Exception {
-            var context=new BizContextFilter((actor,requested) -> new BizContext("E",Set.of(),Set.of(),Set.of("A"),"A",false,Map.of(),Map.of("A",actor.equals("cashier") ? Set.of() : Set.of(BizPerms.VERIFY,BizPerms.ORDER_VIEW,BizPerms.AFTERSALE,BizPerms.STOCK))));
+            var context=new BizContextFilter((actor,requested) -> new BizContext("E",Set.of(),Set.of(),Set.of("A"),"A",false,Map.of(),Map.of("A",actor.equals("cashier") ? Set.of() : Set.of(BizPerms.VERIFY,BizPerms.ORDER_VIEW,BizPerms.AFTERSALE,BizPerms.STOCK,BizPerms.PRICING_CONFIG_READ,BizPerms.PRICING_CONFIG_PUBLISH))));
             // 与基类一致只管 /biz/**；/ops/** 由基类的 opsChain 负责
             return http.securityMatcher("/biz/**").csrf(x -> x.disable()).authorizeHttpRequests(a -> a.anyRequest().authenticated())
                     .exceptionHandling(e -> e.authenticationEntryPoint((q,r,x) -> r.sendError(401)))

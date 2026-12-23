@@ -34503,6 +34503,18 @@
           "ar": "لا تزال هناك أمور لم تُعالج. أكملها قبل إقفال اليوم."
         },
         {
+          "key": "err.food.dish_left_short",
+          "zh-CN": "{0} 只剩 {1} 份，请减少数量。",
+          "en": "Only {1} of {0} left. Lower the quantity.",
+          "ar": "لم يتبقَّ من {0} سوى {1}. قلّل الكمية."
+        },
+        {
+          "key": "err.food.dish_sold_out",
+          "zh-CN": "{0} 现在点不了：已沽清或停售。",
+          "en": "{0} is sold out or not on sale right now.",
+          "ar": "{0} غير متاح الآن: نفد أو أُوقف بيعه."
+        },
+        {
           "key": "err.food.dish_station_missing",
           "zh-CN": "{0} 还没分配出品站，没有送厨。请先在出品站设置里分配，再送单。",
           "en": "{0} has no kitchen station. The order was not sent. Assign a station first, then send again.",
@@ -49708,6 +49720,8 @@
           "FOOD_LINE_SPLIT",
           "FOOD_PORTION_QTY_INVALID",
           "FOOD_CHECK_NOT_MERGEABLE",
+          "FOOD_DISH_SOLD_OUT",
+          "FOOD_DISH_LEFT_SHORT",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
           "DAY_CLOSE_SHIFT_OPEN",

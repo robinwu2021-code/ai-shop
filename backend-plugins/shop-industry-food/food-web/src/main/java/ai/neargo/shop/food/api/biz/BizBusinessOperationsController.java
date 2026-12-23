@@ -311,7 +311,8 @@ public class BizBusinessOperationsController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key,
             HttpServletRequest http) {
         if (!http.getParameterMap().isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
-        var c = scope.current(http);
+        // 挂在整店上的是开店前的设定；挂在某一桌上的是营业动作
+        var c = r.request().checkNo() == null ? scope.settings(null, http) : scope.current(http);
         return foodFeeSource.bind(
                 c.merchantNo(),
                 c.currentStoreNo(),
@@ -327,7 +328,7 @@ public class BizBusinessOperationsController {
     public List<FoodFeeSourceContracts.BindingVO> foodFeeSourceBindings(
             @Valid @RequestBody FoodFeeSourceBindingsRequest r, HttpServletRequest http) {
         if (!http.getParameterMap().isEmpty()) throw BizException.of(ErrorCode.BAD_REQUEST);
-        var c = scope.current(http);
+        var c = scope.settings(null, http);
         return foodFeeSource.bindings(c.merchantNo(), c.currentStoreNo(), r.check());
     }
 
