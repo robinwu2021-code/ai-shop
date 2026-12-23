@@ -261,7 +261,7 @@ public interface IndustryRefundGuardPort {
 | 范围 | 结果 |
 |---|---|
 | H2：`PaidReturnRefundTest`、`DirectRefundEventConsumerTest` 2、恢复任务、退菜、装配、写边界、平台范围、独立服务发件箱 | 全部通过，恢复任务跳过 1 个 |
-| MySQL 9.7 本机：`PaidReturnRefundTest` 里和直接退款有关的 | 8 个通过 |
+| MySQL 9.7 本机：`PaidReturnRefundTest` 里和直接退款有关的 | 9 个通过 |
 | MySQL 9.7 本机：V42 迁移与启动校验（`explicitPublishMigratesOnlyFood`） | 通过 |
 | 整个应用：`FoodPrepayFlowNativeIT.refundMadeInTheOrderCenterIsShownToTheStaff` | 通过 |
 | `07` 脚本在临时库建表、约束、回滚 | 通过 |
