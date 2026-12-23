@@ -38,8 +38,13 @@ public final class BasicRefundPolicy {
         return new RefundPlan(sub.getStoreOrderNo(), lines, freight);
     }
 
-    /** Original first full path stays intact; partial/remainder requires complete immutable cash snapshots. */
-    public static RefundPlan select(OrdSubOrder sub, List<OrdItem> items, List<RefundLine> requested, Long amount) {
+    /**
+     * Original first full path stays intact; partial/remainder requires complete immutable cash snapshots.
+     *
+     * @param step 这张单的币种收得到的最小一笔（{@code CashSteps}），下同
+     */
+    public static RefundPlan select(OrdSubOrder sub, List<OrdItem> items, List<RefundLine> requested, Long amount,
+            long step) {
         boolean untouched = nz(sub.getRefundedMinor()) == 0 && items.stream().allMatch(i ->
                 nz(i.getRefundedQty()) == 0 && nz(i.getRefundedMinor()) == 0);
         if (untouched && (requested == null || requested.isEmpty()
@@ -71,7 +76,6 @@ public final class BasicRefundPolicy {
             refundedGoods = Math.addExact(refundedGoods, nz(item.getRefundedMinor()));
         }
         long freight = nz(sub.getFreightAmount());
-        long step = cashStep(sub.getCurrency());
         // 台币部分退只退整元，订单上的已退额会比各行加起来少一点零头，那不是运费
         long refundedFreight = nz(sub.getRefundedMinor()) - refundedGoods;
         if (refundedFreight < 0) refundedFreight += refundedGoods % step;
@@ -99,17 +103,11 @@ public final class BasicRefundPolicy {
         return plan;
     }
 
-    /** 现金退款的最小单位（分）：台币只退整元 */
-    public static long cashStep(String currency) {
-        return "TWD".equals(currency) ? 100 : 1;
-    }
-
     /**
      * 这份方案实际退多少现金。台币按整张订单「退前、退后」各自取整再相减，零头留给后面的行；
      * 剩下的一次退完时按订单余额退，一元不差。
      */
-    public static long payable(OrdSubOrder sub, List<OrdItem> items, RefundPlan plan) {
-        long step = cashStep(sub.getCurrency());
+    public static long payable(OrdSubOrder sub, List<OrdItem> items, RefundPlan plan, long step) {
         if (step == 1) return plan.totalMinor();
         Map<Long, Integer> wanted = new HashMap<>();
         plan.lines().forEach(l -> wanted.put(l.itemId(), l.qty()));
@@ -141,8 +139,8 @@ public final class BasicRefundPolicy {
                 Objects.equals(quantities.get(i.getId()), i.getQty()));
     }
 
-    public static void verify(OrdSubOrder sub, List<OrdItem> items, RefundPlan frozen) {
-        RefundPlan expected = select(sub, items, frozen.lines(), null);
+    public static void verify(OrdSubOrder sub, List<OrdItem> items, RefundPlan frozen, long step) {
+        RefundPlan expected = select(sub, items, frozen.lines(), null, step);
         if (expected.freightMinor() != frozen.freightMinor() || !expected.lines().equals(frozen.lines())) throw invalid();
     }
 

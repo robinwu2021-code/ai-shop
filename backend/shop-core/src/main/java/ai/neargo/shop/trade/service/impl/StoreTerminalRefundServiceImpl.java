@@ -5,6 +5,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
@@ -110,26 +111,29 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
     private final ObjectProvider<StoreTerminalRefundPort> pay;
     private final ObjectProvider<ManagerGrantPort> grants;
     private final ObjectProvider<StoreTerminalPaymentService> bookings;
+    private final CashSteps cashSteps;
     private final TransactionTemplate writes;
     private final Clock clock;
 
     @Autowired
     public StoreTerminalRefundServiceImpl(TerminalRefundMapper refunds, TerminalPaymentMapper payments,
             OrderMapper orders, ObjectProvider<StoreTerminalRefundPort> pay, ObjectProvider<ManagerGrantPort> grants,
-            ObjectProvider<StoreTerminalPaymentService> bookings,
+            ObjectProvider<StoreTerminalPaymentService> bookings, CashSteps cashSteps,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this(refunds, payments, orders, pay, grants, bookings, manager, Clock.systemDefaultZone());
+        this(refunds, payments, orders, pay, grants, bookings, cashSteps, manager, Clock.systemDefaultZone());
     }
 
     StoreTerminalRefundServiceImpl(TerminalRefundMapper refunds, TerminalPaymentMapper payments, OrderMapper orders,
             ObjectProvider<StoreTerminalRefundPort> pay, ObjectProvider<ManagerGrantPort> grants,
-            ObjectProvider<StoreTerminalPaymentService> bookings, PlatformTransactionManager manager, Clock clock) {
+            ObjectProvider<StoreTerminalPaymentService> bookings, CashSteps cashSteps, PlatformTransactionManager manager,
+            Clock clock) {
         this.refunds = refunds;
         this.payments = payments;
         this.orders = orders;
         this.pay = pay;
         this.grants = grants;
         this.bookings = bookings;
+        this.cashSteps = cashSteps;
         this.writes = new TransactionTemplate(manager);
         this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.clock = clock;
@@ -153,7 +157,7 @@ public class StoreTerminalRefundServiceImpl implements StoreTerminalRefundServic
         OrdSubOrder order = unscoped(() -> requireOrder(scope, storeOrderNo));
         OrdTerminalPayment paid = unscoped(() -> requirePaid(order, cmd.payOrderNo(), false));
         // near-pay 对 TWD 只收整数元（同终端收款 G4）
-        if ("TWD".equals(paid.getCurrency()) && cmd.amountMinor() % 100 != 0) {
+        if (!cashSteps.onStep(cmd.amountMinor(), paid.getCurrency())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         checkRefundable(paid, cmd.amountMinor());

@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.order.refund.service.impl;
 import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.settle.RefundDispatchResult.DispatchStatus;
@@ -52,10 +53,11 @@ public class RefundResultServiceImpl implements RefundResultService {
     private final RefundExecutionMapper sources;
     private final ai.neargo.shop.trade.order.refund.service.RefundObligationService obligations;
     private final ObjectMapper json;
+    private final CashSteps cashSteps;
     private final OriginalRefundEvidenceService originalEvidence;
 
     public RefundResultServiceImpl(RefundExecutionStore store, StatusCasMapper locks, AfterSaleMapper afterSales,
-            AfterSaleRefundCompletion completion, RefundLedgerMapper ledger, ObjectMapper json,
+            AfterSaleRefundCompletion completion, RefundLedgerMapper ledger, ObjectMapper json, CashSteps cashSteps,
             RefundExecutionMapper sources,
             RefundObligationService obligations, OriginalRefundEvidenceService originalEvidence) {
         this.obligations=obligations;
@@ -68,6 +70,7 @@ public class RefundResultServiceImpl implements RefundResultService {
         this.ledgerRows = ledger;
         this.ledger = new RefundLedger(new MybatisRefundLedgerStore(ledger));
         this.json = json;
+        this.cashSteps = cashSteps;
     }
 
     @Override
@@ -124,7 +127,7 @@ public class RefundResultServiceImpl implements RefundResultService {
         }
         var originalItems = sources.items(child.getStoreOrderNo());
         // This lane still accepts only the original full refund. Never infer that from a cash receipt.
-        BasicRefundPolicy.verify(child, originalItems, plan);
+        BasicRefundPolicy.verify(child, originalItems, plan, cashSteps.of(child.getCurrency()));
         if (!plan.originalPortions().isEmpty() || !plan.allocationReleaseTargets().isEmpty())
             originalEvidence.verify(child, originalItems, plan);
         if (!Objects.equals(current.getAmountMinor(), plan.totalMinor())) {

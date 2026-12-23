@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -65,17 +66,19 @@ public class ServiceLineRefunds {
     private final StatusCasMapper locks;
     private final TradeStatusWriter writer;
     private final OutboxEventBus events;
+    private final CashSteps cashSteps;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public ServiceLineRefunds(OrderItemMapper items, StoreOrderRefundMapper plans,
             IndustryPartialFulfillmentMapper progress, StatusCasMapper locks, TradeStatusWriter writer,
-            OutboxEventBus events) {
+            OutboxEventBus events, CashSteps cashSteps) {
         this.items = items;
         this.plans = plans;
         this.progress = progress;
         this.locks = locks;
         this.writer = writer;
         this.events = events;
+        this.cashSteps = cashSteps;
     }
 
     /** 每行还能退几份：买的 − 已退的 − 别的退款在途的 */
@@ -96,7 +99,7 @@ public class ServiceLineRefunds {
         itemsOf(sub).forEach(i -> byId.put(i.getId(), i));
         var executions = executions(sub);
         var held = held(executions);
-        long unit = "TWD".equals(sub.getCurrency()) ? 100 : 1;
+        long unit = cashSteps.of(sub.getCurrency());
         var wanted = new HashMap<Long, Integer>();
         var lines = new ArrayList<Line>();
         for (var r : requested) {

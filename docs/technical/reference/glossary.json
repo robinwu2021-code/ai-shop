@@ -60829,17 +60829,9 @@
     },
     {
       "host": "OrderPaymentTimes",
-      "name": "STORED_UTC",
-      "type": "String",
-      "value": "\"(COALESCE(p.source,'')=\" + OFFLINE + \" AND COALESCE(p.purpose,'') IN (\" + PAY + \",\" + REFUND + \") AND NOT COALESCE(p.biz_type,'')='ORDER')\"",
-      "zh": "这一行的 received_at 按 UTC 存。",
-      "module": "shop-core"
-    },
-    {
-      "host": "OrderPaymentTimes",
       "name": "RECEIVED_IN_DAYS",
       "type": "String",
-      "value": "\"((\" + STORED_UTC + \" AND p.received_at >= #{days.startUtc} AND #{days.endUtc} > p.received_at) OR (NOT \" + STORED_UTC + \" AND p.received_at >= #{days.startLocal} AND #{days.endLocal} > p.received_at))\"",
+      "value": "\"(p.received_at >= #{days.startUtc} AND #{days.endUtc} > p.received_at)\"",
       "zh": "实收时间落在 days 里",
       "module": "shop-core"
     },

@@ -2591,7 +2591,7 @@ public class OrderServiceImpl implements OrderService {
         var subs = subOrders(order.getPayGroupNo());
         long[] shares = shares(order.getPayAmount(), subs.stream()
                 .mapToLong(s -> s.getPayAmount() == null ? 0 : s.getPayAmount()).toArray());
-        var at = java.time.LocalDateTime.now();
+        var at = ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(java.time.Instant.now());
         for (int i = 0; i < subs.size(); i++) {
             var sub = subs.get(i);
             if (shares[i] <= 0) continue;

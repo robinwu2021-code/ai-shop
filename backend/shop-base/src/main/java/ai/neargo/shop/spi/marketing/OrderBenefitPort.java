@@ -37,8 +37,14 @@ public interface OrderBenefitPort {
     /**
      * @param goodsNo     自订行、查不到的货号为空串：不参与按商品的活动
      * @param amountMinor 这一行的成交金额；不必除得尽件数
+     * @param listPriced  金额是标价 × 件数，没有人改过价。限时特价是价签上的价，这样的行不论活动怎么选都给；
+     *                    其余的行（改过价的、手输的、行业自己定价的）只在自动带出或点名时算
      */
-    record Line(String goodsNo, String categoryNo, int quantity, long amountMinor) {}
+    record Line(String goodsNo, String categoryNo, int quantity, long amountMinor, boolean listPriced) {
+        public Line(String goodsNo, String categoryNo, int quantity, long amountMinor) {
+            this(goodsNo, categoryNo, quantity, amountMinor, false);
+        }
+    }
 
     /** @param couponNo 顾客手里那一张的号；不用券为空 */
     record Choice(ActivityMode activityMode, List<String> activityNos, String couponNo) {}
@@ -56,14 +62,23 @@ public interface OrderBenefitPort {
     record Applied(Kind kind, String benefitNo, String name, Funder funder, String versionNo, long amountMinor,
                    List<Long> lineMinor) {}
 
-    /** 建单时要占的一项，金额是试算给的 */
-    record Pick(boolean coupon, String benefitNo, long amountMinor) {
+    /**
+     * 建单时要占的一项，金额是试算给的
+     *
+     * @param lines 单品活动试算时减在哪几行（从 0 数）：同一行够得上几个单品活动时只给一个，占用要按当时分到的行重算。
+     *              空 = 没有记（整单活动、券、没走报价的旧建单），按够得上的行算
+     */
+    record Pick(boolean coupon, String benefitNo, long amountMinor, List<Integer> lines) {
         public static Pick activity(String activityNo, long amountMinor) {
-            return new Pick(false, activityNo, amountMinor);
+            return activity(activityNo, amountMinor, null);
+        }
+
+        public static Pick activity(String activityNo, long amountMinor, List<Integer> lines) {
+            return new Pick(false, activityNo, amountMinor, lines);
         }
 
         public static Pick coupon(String couponNo, long amountMinor) {
-            return new Pick(true, couponNo, amountMinor);
+            return new Pick(true, couponNo, amountMinor, null);
         }
     }
 

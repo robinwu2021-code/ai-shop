@@ -36,9 +36,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 /**
  * 同一批收款，写入与汇总的 JVM 不管在哪个时区，「门店今天」的汇总都一样（TDD-汇总切日不随时区变 AC1、AC2）。
  *
- * <p>JVM 时区显式传给日历，不改进程的默认时区。每一行按它真实的写入点决定存哪个时区的值：线下记账、冲正、储值充值、
- * 现金退款存 UTC，其余（刷卡、扫码、线上、原路退、结帐时间、建行时间）存 JVM 时区。每种都放一笔当天的、一笔前一天 23 点多的，后者金额大得多，
- * 算进来一眼看得出。
+ * <p>JVM 时区显式传给日历，不改进程的默认时区。实收时间一律存 UTC；结帐时间、建行时间存 JVM 时区。每种都放一笔当天的、
+ * 一笔前一天 23 点多的，后者金额大得多，算进来一眼看得出。
  */
 class MoneySummaryDayBoundaryTest {
 
@@ -74,15 +73,14 @@ class MoneySummaryDayBoundaryTest {
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -40_000, utc(YESTERDAY));
         payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30, utc(EARLY));
         payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -30_000, utc(YESTERDAY));
-        payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 500, local(EARLY));
-        payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 700, local(LATE));
-        payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 500_000, local(YESTERDAY));
-        payment(Source.STORE_COLLECT, Purpose.REFUND, "CARD", null, -50, local(LATE));
+        payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 500, utc(EARLY));
+        payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 700, utc(LATE));
+        payment(Source.STORE_COLLECT, Purpose.PAY, "CARD", null, 500_000, utc(YESTERDAY));
+        payment(Source.STORE_COLLECT, Purpose.REFUND, "CARD", null, -50, utc(LATE));
         payment(Source.OFFLINE, Purpose.PAY, "TRANSFER", "SV_RECHARGE", 60, utc(LATE));
         payment(Source.OFFLINE, Purpose.PAY, "TRANSFER", "SV_RECHARGE", 60_000, utc(YESTERDAY));
-        // 支付单入帐口（PaymentPortImpl）记的线下收款按 JVM 时区存
-        payment(Source.OFFLINE, Purpose.PAY, "OTHER", "ORDER", 80, local(EARLY));
-        payment(Source.OFFLINE, Purpose.PAY, "OTHER", "ORDER", 80_000, local(YESTERDAY));
+        payment(Source.OFFLINE, Purpose.PAY, "OTHER", "ORDER", 80, utc(EARLY));
+        payment(Source.OFFLINE, Purpose.PAY, "OTHER", "ORDER", 80_000, utc(YESTERDAY));
         // 旧行没写实收时间，用建行时间
         legacyPayment("WECHAT", 9, local(EARLY));
         legacyPayment("WECHAT", 9_000, local(YESTERDAY));
@@ -122,7 +120,7 @@ class MoneySummaryDayBoundaryTest {
         });
     }
 
-    /** 日报、商品榜的退款：取哪些行、每行算在哪天，都要按这一行怎么存来算 */
+    /** 日报、商品榜的退款：取哪些行、每行算在哪天，都与 JVM 时区无关 */
     @ParameterizedTest
     @ValueSource(strings = {"UTC", "+04:00", "+08:00", "Pacific/Auckland"})
     void storeRefundsLandOnTheSameDayWhateverZoneTheJvmRunsIn(String zone) {
@@ -132,7 +130,7 @@ class MoneySummaryDayBoundaryTest {
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -4, utc(LATE));
         payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -10, utc(YESTERDAY));
         payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -20, utc(EARLY));
-        payment(Source.STORE_COLLECT, Purpose.REFUND, "CARD", null, -40, local(LATE));
+        payment(Source.STORE_COLLECT, Purpose.REFUND, "CARD", null, -40, utc(LATE));
         var day = LocalDate.of(2026, 12, 4);
 
         assertThat(refundsByDay(day, day)).isEqualTo(Map.of(day, 66L));

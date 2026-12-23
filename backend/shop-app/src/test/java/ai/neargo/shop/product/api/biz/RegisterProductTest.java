@@ -30,17 +30,17 @@ class RegisterProductTest {
         assertThat(result.skus().getFirst().getClass().getRecordComponents())
                 .extracting(java.lang.reflect.RecordComponent::getName)
                 .containsExactly("skuNo", "optionValues", "barcode", "price", "stock", "salePaused", "saleLimitLeft",
-                        "saleUnit", "barcodes");
+                        "saleUnit", "barcodes", "merchantSkuCode");
         // 目录内售价在门店价与默认价之前，标 0 就是卖 0 元
         assertThat(BizRegisterController.RegisterProduct.from(item, Map.of("S1", 90L, "S2", 0L)).skus())
                 .extracting(BizRegisterController.RegisterSku::price).containsExactly(90L, 0L);
     }
 
-    /** 停售、限量、单位、条码都照搬商家商品列表算好的，这里不另算（TDD-收银读端补字段与小修 §2.1 到 §2.3） */
+    /** 停售、限量、单位、条码、货号都照搬商家商品列表的，这里不另算（TDD-收银读端补字段与小修 §2.1 到 §2.3、§2.8） */
     @Test
     void registerCarriesTheSameSaleFactsAsTheMerchantList() {
         var codes = List.of(new BarcodeVO("14710088000011", "ITF14", "CASE", new BigDecimal("24"), false));
-        var paused = new GoodsVO.SkuVO("S1", List.of(), null, 200L, null, 5, null, null, null, null, null, null,
+        var paused = new GoodsVO.SkuVO("S1", List.of(), null, 200L, null, 5, null, null, null, null, null, "A-001",
                 "斤", true, null, codes);
         var limited = new GoodsVO.SkuVO("S2", List.of(), null, 200L, null, 5, null, null, null, null, null, null,
                 "件", false, 3, List.of());
@@ -55,5 +55,7 @@ class RegisterProductTest {
         assertThat(result.skus()).extracting(BizRegisterController.RegisterSku::saleLimitLeft).containsExactly(null, 3);
         assertThat(result.skus()).extracting(BizRegisterController.RegisterSku::saleUnit).containsExactly("斤", "件");
         assertThat(result.skus().getFirst().barcodes()).isEqualTo(codes);
+        assertThat(result.skus()).extracting(BizRegisterController.RegisterSku::merchantSkuCode)
+                .containsExactly("A-001", null);
     }
 }

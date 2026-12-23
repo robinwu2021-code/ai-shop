@@ -44,7 +44,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -420,15 +419,132 @@ class CounterQuoteServiceTest {
         assertThat(quote.lines().getFirst().payableMinor()).isEqualTo(3000);
     }
 
-    // ------------------------------------------------------------------ 已知缺陷，留着复现，修的那一步再打开
+    // ------------------------------------------------------------------ 限时特价（TDD-试算与报价统一 §6.5）
+
+    /** SKU-A 标价 25 元，取价此刻给 {@code price}；活动本身减多少由 {@link #flashTakes} 给 */
+    private void onSale(long price) {
+        when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
+            var out = new HashMap<String, SkuSnapshot>();
+            for (String no : a.<List<String>>getArgument(0)) {
+                boolean flash = "SKU-A".equals(no) && price != 2500;
+                out.put(no, new SkuSnapshot(no, "G-" + no, "E1", "品名", null, null, "RETAIL", "C1",
+                        flash ? price : prices.get(no), 10, true, List.of(), null, null, null, null, null, "S1",
+                        flash ? "FLASH-1" : null, flash ? 2500 - price : 0));
+            }
+            return out;
+        });
+    }
+
+    /** 会员营销给的：SKU-A 每件减 {@code perPiece}；0 是用不上（名额用完、顾客不符合） */
+    private void flashTakes(long perPiece) {
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
+        when(activities.limitedPrices("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("FLASH-1"), anyList())).thenAnswer(a -> {
+            long[] off = a.<List<PosActivityPort.Line>>getArgument(6).stream()
+                    .mapToLong(l -> "G-SKU-A".equals(l.goodsNo()) ? perPiece * l.quantity() : 0).toArray();
+            long sum = java.util.Arrays.stream(off).sum();
+            return sum == 0 ? null : new PosActivityPort.Offer("FLASH-1", "限時特價", sum, off, false, "V", true);
+        });
+    }
+
+    private static List<String> discounts(QuoteView quote) {
+        return quote.discounts().stream().map(d -> d.refNo() + ":" + d.amountMinor()).toList();
+    }
 
     @Test
-    @Disabled("TDD-试算与报价统一 §2.4 第 2 条，第 4 步修：现在按特价卖，但优惠明细是空的，名额也不扣")
     void aFlashPriceShowsUpAsAnActivity() {
+        flashTakes(500);
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-A", new SkuSnapshot("SKU-A", "G-SKU-A", "E1", "品名",
                 null, null, "RETAIL", "C1", 2000, 10, true, List.of(), null, null, null, null, null, "S1", "FLASH-1", 500)));
         var quote = service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-A", 1)));
         assertThat(quote.totals().receivableMinor()).isEqualTo(2000);
         assertThat(quote.discounts()).extracting(d -> d.refNo() + ":" + d.amountMinor()).containsExactly("FLASH-1:500");
+    }
+
+    /** 行上是标价；端上送特价后的价、送标价都不算改价；不用活动时特价也在 */
+    @Test
+    void aTaggedLineIsQuotedFromItsListPriceWithoutThePermissionToReprice() {
+        onSale(2000);
+        flashTakes(500);
+        for (Long sent : new Long[] {null, 2000L, 2500L}) {
+            var quote = service.create(CASHIER, cart(null, "NONE", null, null, null,
+                    new LineCmd("SKU", "SKU-A", 2, sent, null, null, null)));
+            assertThat(quote.totals()).as("端上送 " + sent).isEqualTo(new CounterQuoteService.Totals(5000, 1000, 4000));
+            var line = quote.lines().getFirst();
+            assertThat(List.of(line.listPriceMinor(), line.unitPriceMinor(), line.payableMinor()))
+                    .containsExactly(2500L, 2500L, 4000L);
+        }
+        // 改过价的行不自动给特价
+        var repriced = new LineCmd("SKU", "SKU-A", 1, 2300L, null, null, null);
+        assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> service.create(CASHIER, cart(null, "NONE", null, null, null, repriced)));
+        assertThat(service.create(MANAGER, cart(null, "NONE", null, null, null, repriced)).totals().receivableMinor())
+                .isEqualTo(2300);
+    }
+
+    /** 特价减过的行不再参加满减：满减只看另一行 */
+    @Test
+    void theOrderOfferSkipsLinesThatAlreadyHaveAFlashPrice() {
+        onSale(2000);
+        flashTakes(500);
+        when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("CUT-1", "FLASH-1"));
+        when(activities.evaluate(any(), any(), any(), any(), any(), eq("CUT-1"), anyList())).thenAnswer(a -> {
+            long[] base = a.<List<PosActivityPort.Line>>getArgument(6).stream()
+                    .mapToLong(l -> l.quantity() * l.unitPriceMinor()).toArray();
+            return new PosActivityPort.Offer("CUT-1", "滿額折", 300, base, true);
+        });
+        var quote = service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-A", 1), sku("SKU-X", 2)));
+        assertThat(discounts(quote)).containsExactly("FLASH-1:500", "CUT-1:300");
+        assertThat(quote.lines()).extracting(l -> l.payableMinor()).containsExactly(2000L, 900L);
+    }
+
+    /** 名额用完、限会员而顾客不是：按标价，不按取价那一刻的特价卖 */
+    @Test
+    void whenTheActivityDoesNotApplyTheLineIsSoldAtTheListPrice() {
+        onSale(2000);
+        flashTakes(0);
+        var quote = service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-A", 1)));
+        assertThat(quote.totals()).isEqualTo(new CounterQuoteService.Totals(2500, 0, 2500));
+        // 反过来：收银员自己够不上、顾客够得上，照样给
+        onSale(2500);
+        flashTakes(500);
+        assertThat(service.create(CASHIER, cart("M1", null, null, null, null, sku("SKU-A", 1))).totals().receivableMinor())
+                .isEqualTo(2000);
+        verify(activities).evaluate(any(), any(), any(), eq("USER-1"), any(), eq("FLASH-1"), anyList());
+    }
+
+    /** 建单带标价、特价那一条与它减在哪几行；报价之后特价来去不算改价，标价变了才算 */
+    @Test
+    void theOrderCarriesTheListPriceAndTheLinesTheFlashPriceTook() {
+        onSale(2000);
+        flashTakes(500);
+        var quote = service.create(CASHIER, cart(null, null, null, null, null, sku("SKU-X", 1), sku("SKU-A", 2)));
+        var x = new OrderLine("SKU", "SKU-X", 1, 600);
+        onSale(2500);
+        service.createOrder(CASHIER, order(quote, "C-1", x, new OrderLine("SKU", "SKU-A", 2, 2500)));
+        var sent = ArgumentCaptor.forClass(CreateCmd.class);
+        verify(orders).create(eq(CASHIER), sent.capture());
+        assertThat(sent.getValue().adjustments()).containsExactly(new AdjustmentCmd("ACTIVITY", "限時特價", -1000, "FLASH-1"));
+        assertThat(sent.getValue().quoted()).isEqualTo(new Quoted(quote.quoteNo(), null, Map.of("FLASH-1", List.of(1))));
+
+        prices.put("SKU-A", 2600L);
+        assertCode(ErrorCode.PRICE_CHANGED, () -> service.createOrder(CASHIER,
+                order(quote, "C-1", x, new OrderLine("SKU", "SKU-A", 2, 2500))));
+    }
+
+    /** 挂单时就是特价、现在还是：不提示「挂单后改过价」 */
+    @Test
+    void aHoldParkedAtTheFlashPriceDoesNotLookRepriced() {
+        onSale(2000);
+        flashTakes(500);
+        when(holds.claimed(any(), eq("H1"), eq("token"), eq("TWD"))).thenReturn(new PosHoldService.Claimed(
+                new PosHoldService.Claim("H1", "hash"), List.of(new PosHoldService.Line("SKU-A", "品名", 1, 2000))));
+        var asked = new QuoteCmd("C-1", "TWD", null, null, null, null, null, null, new HoldCmd("H1", "token"));
+        var line = service.create(CASHIER, asked).lines().getFirst();
+        assertThat(List.of(line.heldUnitPriceMinor(), line.listPriceMinor())).containsExactly(2500L, 2500L);
+        // 特价结束了：挂单时 20 元，现在标价 25 元，要提示
+        onSale(2500);
+        flashTakes(0);
+        line = service.create(CASHIER, asked).lines().getFirst();
+        assertThat(List.of(line.heldUnitPriceMinor(), line.listPriceMinor())).containsExactly(2000L, 2500L);
     }
 }
