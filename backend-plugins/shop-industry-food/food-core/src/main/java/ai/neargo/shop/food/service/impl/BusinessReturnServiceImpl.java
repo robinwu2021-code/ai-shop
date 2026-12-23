@@ -30,6 +30,7 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.SourceItem;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Unit;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
+import ai.neargo.shop.food.dto.OrderExceptionContracts;
 import ai.neargo.shop.food.entity.FnbReturnAction;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
@@ -55,6 +56,8 @@ import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.food.service.support.OrderChangeEvents;
+import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.OrderExceptionRecords.Detail;
 import ai.neargo.shop.food.service.support.PaidBatchRefunds;
 import ai.neargo.shop.food.service.support.ReturnKitchenClaims;
 import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
@@ -122,6 +125,13 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
     private PaidBatchRefunds paidRefunds;
     private ReturnRefundRecords refundRecords;
     private ObjectProvider<CheckCartService> carts;
+    private OrderExceptionRecords exceptions;
+
+    /** 缺货停做后退不出钱的，记一条给店员处理。 */
+    @Autowired(required = false)
+    public void orderExceptions(OrderExceptionRecords exceptions) {
+        this.exceptions = exceptions;
+    }
 
     /** 付过钱的批次也能退菜；没装配时只收还没付钱的。 */
     @Autowired(required = false)
@@ -507,6 +517,80 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
      */
     @Override
     public void shortage(ShortageFact fact) {
+        try {
+            retryShortage(fact);
+        } catch (BizException refused) {
+            if (!NOT_REFUNDABLE.contains(refused.errorCode())) throw refused;
+            log.warn("[food] 批次 {} 缺货停做（任务 {}），付过的钱退不出对应的数（{}），待人工",
+                    fact.batchNo(), fact.taskNo(), refused.errorCode());
+            if (exceptions == null) return;
+            var batch = read(() -> batch(fact.entityNo(), fact.storeNo(), fact.batchNo()));
+            var stopped = stopped(fact);
+            exceptions.open(batch, OrderExceptionContracts.SHORTAGE_UNREFUNDED, fact.eventNo(),
+                    Detail.shortage(fact, stopped.task().foodLineNo(), refused.errorCode().name()), () -> true);
+        }
+    }
+
+    @Override
+    public boolean shortageSettled(ShortageFact fact) {
+        var stopped = stopped(fact);
+        return stopped == null || read(() -> stillMissing(fact, stopped)) == null;
+    }
+
+    @Override
+    public long refundsStarted(String entity, String store, String storeOrderNo, List<String> batchNos,
+            String checkNo) {
+        if (refundRecords == null) return 0;
+        return read(() -> {
+            var rows = returns.selectList(Wrappers.<FnbReturn>lambdaQuery()
+                    .eq(FnbReturn::getTenantNo, "MAIN")
+                    .eq(FnbReturn::getEntityNo, entity)
+                    .eq(FnbReturn::getStoreNo, store)
+                    .and(q -> q.in(!batchNos.isEmpty(), FnbReturn::getBatchNo, batchNos)
+                            .or(checkNo != null, w -> w.eq(FnbReturn::getCheckNo, checkNo))));
+            long total = 0;
+            for (var row : rows) {
+                var intent = refundRecords.intent(entity, store, row.getReturnNo(), false);
+                if (intent == null || ReturnRefundRecords.REFUND_REFUSED.equals(intent.getStatus())) continue;
+                for (var attempt : refundRecords.progress(intent).attempts()) {
+                    // 有一笔退款发出去了还没拿到结果：可能就是它，等记下再认
+                    if (attempt.view() == null) throw conflict();
+                    if (storeOrderNo.equals(attempt.view().storeOrderNo())) total = Math.addExact(total,
+                            Math.subtractExact(attempt.view().amountMinor(), attempt.view().failedMinor()));
+                }
+            }
+            return total;
+        });
+    }
+
+    /** 停做的那个任务。{@code componentNo} 只有停的是加料、套餐里的一项时才有：退主菜是退整行。 */
+    private record StoppedTask(TaskVO task, FnbOrderComponent part, String componentNo) { }
+
+    /** 重做单停做不算（原来那份已经出过或报过损），回空。 */
+    private StoppedTask stopped(ShortageFact fact) {
+        var task = kitchen.getObject().queue(fact.entityNo(), fact.storeNo(), null, fact.batchNo()).stream()
+                .filter(t -> fact.taskNo().equals(t.taskNo())).findFirst()
+                .orElseThrow(BusinessReturnServiceImpl::missing);
+        if (!"MAKE".equals(task.ticketKind()) || !"MAKE".equals(task.taskRole())) return null;
+        var part = task.componentNo() == null ? null : read(() -> component(fact.entityNo(), task));
+        return new StoppedTask(task, part,
+                part == null || "MAIN".equals(part.getComponentKind()) ? null : part.getComponentNo());
+    }
+
+    /** 这次停做还有多少没有退菜对应；没有了回空。 */
+    private BigDecimal stillMissing(ShortageFact fact, StoppedTask stopped) {
+        if (exceptions != null && exceptions.shortageClosed(fact)) return null;
+        String line = stopped.task().foodLineNo();
+        var qty = fact.qty().min(stopped.task().voidQty().subtract(
+                covered(fact.entityNo(), line, stopped.componentNo(), stopped.part())));
+        if (qty.signum() <= 0) return null;
+        // 同一道菜还有申请等厨房处理：分不清停的是不是它，等它定了再算，免得退两次或漏退
+        if (undecided(fact.entityNo(), line)) throw conflict();
+        return qty;
+    }
+
+    @Override
+    public void retryShortage(ShortageFact fact) {
         outside();
         String entity = fact.entityNo(), store = fact.storeNo(), batchNo = fact.batchNo();
         var batch = read(() -> batch(entity, store, batchNo));
@@ -517,39 +601,67 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
             log.warn("[food] 批次 {} 缺货停做，但不是已受理的堂食、自取单，没有自动生成退菜", batchNo);
             return;
         }
-        var task = kitchen.getObject().queue(entity, store, null, batchNo).stream()
-                .filter(t -> fact.taskNo().equals(t.taskNo())).findFirst()
-                .orElseThrow(BusinessReturnServiceImpl::missing);
-        // 重做单停做不算：原来那份已经出过或报过损
-        if (!"MAKE".equals(task.ticketKind()) || !"MAKE".equals(task.taskRole())) return;
-        var part = task.componentNo() == null ? null : read(() -> component(entity, task));
-        // 主菜的任务也带组件号，但退主菜是退整行
-        String componentNo = part == null || "MAIN".equals(part.getComponentKind()) ? null : part.getComponentNo();
+        var stopped = stopped(fact);
+        if (stopped == null) return;
+        String line = stopped.task().foodLineNo(), componentNo = stopped.componentNo();
         String reason = fact.reason() == null || fact.reason().isBlank() ? "厨房缺货" : fact.reason();
         var asked = normalize(new CreateReq(
-                batch.getVersion(), List.of(new Line(task.foodLineNo(), fact.qty(), componentNo)), reason));
+                batch.getVersion(), List.of(new Line(line, fact.qty(), componentNo)), reason));
         String requestKey = SHORTAGE_KEY
                 + FoodCommandFingerprint.hash("shortage-return-key:v1", entity, store, fact.eventNo())
                         .substring(0, 60);
         String requestHash = FoodCommandFingerprint.hash("shortage-return:v1", entity, store, fact.actorNo(),
                 batchNo, fact.taskNo(), fact.eventNo(), fact.qty().stripTrailingZeros().toPlainString());
-        Supplier<CreateReq> stillMissing = () -> {
-            var missing = task.voidQty().subtract(covered(entity, task.foodLineNo(), componentNo, part));
-            var qty = fact.qty().min(missing);
-            if (qty.signum() <= 0) return null;
-            // 同一道菜还有申请等厨房处理：分不清停的是不是它，等它定了再算，免得退两次或漏退
-            if (undecided(entity, task.foodLineNo())) throw conflict();
-            return normalize(new CreateReq(
-                    asked.batchVersion(), List.of(new Line(task.foodLineNo(), qty, componentNo)), reason));
-        };
-        try {
-            request(entity, store, fact.actorNo(), batchNo, asked, requestKey, requestHash, "HANDLED", "CANCEL",
-                    () -> read(stillMissing));
-        } catch (BizException refused) {
-            if (!NOT_REFUNDABLE.contains(refused.errorCode())) throw refused;
-            log.warn("[food] 批次 {} 缺货停做 {}，付过的钱退不出对应的数（{}），没有自动生成退菜，待人工",
-                    batchNo, task.foodLineNo(), refused.errorCode());
+        request(entity, store, fact.actorNo(), batchNo, asked, requestKey, requestHash, "HANDLED", "CANCEL",
+                () -> {
+                    var qty = read(() -> stillMissing(fact, stopped));
+                    return qty == null ? null : normalize(new CreateReq(
+                            asked.batchVersion(), List.of(new Line(line, qty, componentNo)), reason));
+                });
+    }
+
+    /**
+     * 从没进过厨房的批次整批退。厨房状态直接是「已处理、没做」：之后就算受理事件补到，出品也会扣掉这些数量。
+     * 有没有出品单在批次锁里看，和厨房受理排同一条队。
+     */
+    @Override
+    public String returnUncooked(String entity, String store, String actor, String batchNo, String exceptionNo,
+            String reason) {
+        outside();
+        String requestKey = STAFF_KEY
+                + FoodCommandFingerprint.hash("uncooked-return-key:v1", entity, store, exceptionNo).substring(0, 60);
+        // 上一次建好退菜就断了：换个店员来重试也认它
+        var prior = read(() -> byKey(entity, store, requestKey));
+        if (prior != null) return prior.getReturnNo();
+        var batch = read(() -> batch(entity, store, batchNo));
+        Supplier<CreateReq> remaining = () -> read(() -> remaining(batch, reason));
+        var asked = remaining.get();
+        if (asked == null) return null;
+        String requestHash = FoodCommandFingerprint.hash("uncooked-return:v1", entity, store, actor, batchNo,
+                exceptionNo);
+        return request(entity, store, actor, batchNo, asked, requestKey, requestHash, "HANDLED", "CANCEL", remaining)
+                .orElse(null);
+    }
+
+    private CreateReq remaining(FnbOrderBatch batch, String reason) {
+        String entity = batch.getEntityNo(), batchNo = batch.getBatchNo();
+        if (!kitchen.getObject().withoutMakeTicket(entity, List.of(batchNo)).contains(batchNo)) throw conflict();
+        var wanted = new ArrayList<Line>();
+        for (var line : lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                .eq(FnbOrderLine::getTenantNo, "MAIN")
+                .eq(FnbOrderLine::getEntityNo, entity)
+                .eq(FnbOrderLine::getBatchNo, batchNo))) {
+            if (undecided(entity, line.getFoodLineNo())) throw conflict();
+            var left = line.getQty();
+            for (var item : lineReturns(entity, line.getFoodLineNo())) {
+                if (Set.of("CANCELLED", "REJECTED").contains(head(entity, item).getStatus())) continue;
+                // 单独退过加料或套餐里的一项：剩下的凑不成整份
+                if (item.getComponentNo() != null) throw conflict();
+                left = left.subtract(item.getQty());
+            }
+            if (left.signum() > 0) wanted.add(new Line(line.getFoodLineNo(), left, null));
         }
+        return wanted.isEmpty() ? null : normalize(new CreateReq(batch.getVersion(), wanted, reason));
     }
 
     private FnbOrderComponent component(String entity, TaskVO task) {

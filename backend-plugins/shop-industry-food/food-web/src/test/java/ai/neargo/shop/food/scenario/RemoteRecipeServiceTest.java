@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.CreateRecipeReq;
 import ai.neargo.shop.food.dto.ListRecipesQuery;
 import ai.neargo.shop.food.dto.RecipeAdjustmentInput;
@@ -146,6 +147,23 @@ class RemoteRecipeServiceTest {
             assertThatThrownBy(() -> s.getRecipe("E", "A", "R1"))
                     .isInstanceOf(status >= 400 && status < 500 ? BizException.class : ServiceCallException.class);
             assertThat(calls).hasValue(1);
+        }
+    }
+
+    @Test void statusChangeRequiresDisabledReceiptOfTheSameRecipe() {
+        var api = mock(RecipeInternalApi.class); var service = new RemoteRecipeService(api);
+        var request = new SetConfigStatusReq("R1", 0L, "DISABLED", "停售");
+        for (String status : List.of("DISABLED", "DRAFT")) {
+            when(api.setStatusRecipe(new RecipeInternalApi.StatusCommand("E", "A", "actor", "key", request)))
+                    .thenReturn(new RecipeResultVO(new RecipeVO("R1", "A", "TEA", "DEFAULT", BigDecimal.ONE, "EA",
+                            status, 1, 1, List.of())));
+            if ("DISABLED".equals(status)) {
+                assertThat(service.setStatusRecipe("E", "A", "actor", request, "key").recipe().status())
+                        .isEqualTo(status);
+            } else {
+                assertThatThrownBy(() -> service.setStatusRecipe("E", "A", "actor", request, "key"))
+                        .isInstanceOf(IllegalStateException.class);
+            }
         }
     }
 }

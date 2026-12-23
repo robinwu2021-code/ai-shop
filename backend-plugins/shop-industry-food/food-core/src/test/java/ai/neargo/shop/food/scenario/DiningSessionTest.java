@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -11,6 +13,10 @@ import static org.assertj.core.groups.Tuple.tuple;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import org.springframework.test.util.AopTestUtils;
+import ai.neargo.shop.food.service.impl.TableServiceImpl;
+import ai.neargo.shop.food.dto.ListTablesQuery;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeSpec;
 import ai.neargo.shop.auth.ScopeDim;
@@ -101,6 +107,36 @@ class DiningSessionTest extends FoodWriteGuardFixture {
     TableVO table(AssertableApplicationContext c) {
         return c.getBean(TableService.class).createTable("E","A","actor",
                 new CreateTableReq("AREA1","T1","四人桌",4,0,null),"table").table();
+    }
+    /** 桌台列表标有没有桌码：换码后有，到期、吊销后没有；别桌与别家的码不串，一页只查一次。 */
+    @Test void tableListTellsWhichTablesHaveALiveCode() {
+        run(c -> {
+            var f=fixture(c);var tables=c.getBean(TableService.class);var sessions=c.getBean(DiningSessionService.class);
+            var coded=table(c);
+            var plain=tables.createTable("E","A","actor",new CreateTableReq("AREA1","T9","四人桌",4,1,null),"T9").table();
+            var foreign=tables.createTable("E","B","actor",new CreateTableReq("FOREIGN","T8","外店桌",4,0,null),"T8")
+                    .table();
+            TableServiceImpl impl=AopTestUtils.getUltimateTargetObject(tables);
+            assertThat(tables.listTables("E","A",null).records()).extracting(TableVO::hasTableCode)
+                    .as("还没生成过桌码").containsOnly(false);
+            var mapper=mock(TableTokenMapper.class,delegatesTo(c.getBean(TableTokenMapper.class)));
+            impl.setTableTokens(mapper);
+            sessions.rotateTableToken("E","A",coded.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            sessions.rotateTableToken("E","B",foreign.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate-b");
+            clearInvocations(mapper);
+            var page=tables.listTables("E","A",new ListTablesQuery(1,20,null,null,null,null));
+            assertThat(page.records()).extracting(TableVO::tableNo,TableVO::hasTableCode)
+                    .containsExactlyInAnyOrder(tuple(coded.tableNo(),true),tuple(plain.tableNo(),false));
+            verify(mapper,times(1)).selectList(any(Wrapper.class));
+            f.sql().update("UPDATE fnb_table_token SET expires_at=? WHERE table_no=?",
+                    LocalDateTime.of(2026,1,1,0,0),coded.tableNo());
+            assertThat(tables.listTables("E","A",null).records()).extracting(TableVO::hasTableCode)
+                    .containsOnly(false);
+            f.sql().update("UPDATE fnb_table_token SET expires_at=?,revoked_at=?,active_slot=NULL WHERE table_no=?",
+                    LocalDateTime.of(2099,1,1,0,0),LocalDateTime.of(2026,1,1,0,0),coded.tableNo());
+            assertThat(tables.listTables("E","A",null).records()).extracting(TableVO::hasTableCode)
+                    .containsOnly(false);
+        });
     }
     @Test void rotatesHashOnlyAndRefusesSecretReplay() {
         run(c -> {

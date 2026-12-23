@@ -24,6 +24,7 @@ import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
 import ai.neargo.shop.food.entity.FnbChargeIntent;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
+import ai.neargo.shop.food.entity.FnbOrderException;
 import ai.neargo.shop.food.entity.FnbOrderLine;
 import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
@@ -136,6 +137,17 @@ public final class FoodMappers {
         @Select("SELECT entity_no,store_no,batch_no FROM fnb_order_batch WHERE status='ACCEPTED' AND deleted=0 "
                 + "AND scheduled_at IS NULL AND accepted_at>=#{from} AND accepted_at<#{to} ORDER BY id LIMIT #{limit}")
         List<FnbOrderBatch> acceptedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
+                @Param("limit") int limit);
+
+        /** 这段时间里受理、不是定时出品、没有出品单也没记过异常的批次（要人处理的候选）。 */
+        @Select("SELECT b.entity_no,b.store_no,b.batch_no,b.check_no,b.table_no,b.accepted_at,b.frozen_request "
+                + "FROM fnb_order_batch b WHERE b.status='ACCEPTED' AND b.deleted=0 AND b.scheduled_at IS NULL "
+                + "AND b.accepted_at>=#{from} AND b.accepted_at<#{to} "
+                + "AND NOT EXISTS (SELECT 1 FROM fnb_kitchen_ticket t WHERE t.entity_no=b.entity_no "
+                + "AND t.batch_no=b.batch_no AND t.kind='MAKE') "
+                + "AND NOT EXISTS (SELECT 1 FROM fnb_order_exception x WHERE x.entity_no=b.entity_no "
+                + "AND x.store_no=b.store_no AND x.kind='KITCHEN_OVERDUE' AND x.source_no=b.batch_no) ORDER BY b.id LIMIT #{limit}")
+        List<FnbOrderBatch> acceptedWithoutTicket(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
                 @Param("limit") int limit);
 
         /** 绑定了零售订单、还没付的先付批次，堂食与自提（超时作废的候选），最久没动的在前。 */
@@ -311,9 +323,13 @@ public final class FoodMappers {
                 @Param("check") String check);
 
         /**
-         * 这张帐单现在拥有的菜：行归属 → 整批归属 → 下单时的帐单。还没有菜的批次也回一行，菜号为空。
+         * 这张帐单现在拥有的菜：行归属 → 整批归属 → 下单时的帐单。先按索引取碰过这张帐单的批次，不扫整店历史。还没有菜的批次也回一行，菜号为空。
          */
-        @Select("SELECT b.batch_no,l.food_line_no FROM fnb_order_batch b LEFT JOIN fnb_order_line l ON"
+        @Select("SELECT b.batch_no,l.food_line_no FROM (SELECT batch_no FROM fnb_order_batch WHERE"
+                +" entity_no=#{entity} AND check_no=#{check} UNION SELECT batch_no FROM fnb_check_batch_membership"
+                +" WHERE entity_no=#{entity} AND check_no=#{check} UNION SELECT batch_no FROM"
+                +" fnb_check_line_membership WHERE entity_no=#{entity} AND store_no=#{store} AND check_no=#{check}) c"
+                +" JOIN fnb_order_batch b ON b.batch_no=c.batch_no LEFT JOIN fnb_order_line l ON"
                 +" l.entity_no=b.entity_no AND l.batch_no=b.batch_no AND l.deleted=0"
                 +" LEFT JOIN fnb_check_line_membership lm ON lm.entity_no=b.entity_no AND lm.deleted=0"
                 +" AND lm.active_line_no=l.food_line_no"
@@ -386,6 +402,9 @@ public final class FoodMappers {
 
     /** 操作防重与留痕：和业务写在同一个行业事务。 */
     public interface OperationReceiptMapper extends IndustryTableMapper<FnbOperationReceipt> { }
+
+    /** 要店员处理的点单异常。 */
+    public interface OrderExceptionMapper extends IndustryTableMapper<FnbOrderException> { }
 
     /** 退菜操作记录：和退菜单写在同一个交易事务。 */
     public interface ReturnActionMapper extends TradeTableMapper<FnbReturnAction> { }

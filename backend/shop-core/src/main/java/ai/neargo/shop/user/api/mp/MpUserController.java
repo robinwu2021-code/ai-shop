@@ -128,7 +128,7 @@ public class MpUserController {
     }
 
     /** 没登录时发登录验证码，给手机浏览器登录用。应答不区分号码有没有注册；限额见 {@code OtpSendGuard}。 */
-    @PostMapping("/otp/login-send")
+    @PostMapping("/login-otp/send")
     public void sendLoginOtp(@RequestBody @Valid OtpReq req) {
         authService.sendLoginOtp(req.phone());
     }

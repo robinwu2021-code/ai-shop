@@ -44,6 +44,11 @@ public class InternalRecipeController {
         return service.listRecipes(c.entityNo(), c.storeNo(), c.query());
     }
 
+    @PostMapping(RecipeInternalApi.SET_STATUS_PATH)
+    public RecipeResultVO setStatusRecipe(@Valid @RequestBody RecipeInternalApi.StatusCommand c) {
+        return service.setStatusRecipe(c.entityNo(), c.storeNo(), c.actorNo(), c.change(), c.idempotencyKey());
+    }
+
     /** Carries the existing business status through typed transport without leaking row contents. */
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Void> businessFailure(BizException failure) {

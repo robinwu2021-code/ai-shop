@@ -8,7 +8,10 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.OperationVO;
 import ai.neargo.shop.food.dto.StationContracts.CreateStationReq;
 import ai.neargo.shop.food.dto.StationContracts.GetStationVO;
+import ai.neargo.shop.food.dto.StationContracts.ListSkuRoutesReq;
 import ai.neargo.shop.food.dto.StationContracts.ReplaceStationRoutesReq;
+import ai.neargo.shop.food.dto.StationContracts.SkuRouteStationVO;
+import ai.neargo.shop.food.dto.StationContracts.SkuRouteVO;
 import ai.neargo.shop.food.dto.StationContracts.StationMutationVO;
 import ai.neargo.shop.food.dto.StationContracts.StationRouteInput;
 import ai.neargo.shop.food.dto.StationContracts.StationRoutesVO;
@@ -18,19 +21,28 @@ import ai.neargo.shop.food.entity.FnbActionLog;
 import ai.neargo.shop.food.entity.FnbStation;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
+import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.StationService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,6 +53,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Store policy locks serialize route edits with station enablement; remote SKU facts precede local transactions. */
 public class StationServiceImpl implements StationService {
+    /** 商品接口一次最多查这么多件。 */
+    private static final int BATCH = 256;
     private final StationMapper heads;
     private final StationRoutePort routes;
     private final ActionLogMapper actions;
@@ -50,6 +64,8 @@ public class StationServiceImpl implements StationService {
     private final TransactionTemplate write;
     private final TransactionTemplate read;
     private final TransactionTemplate product;
+    private DishProfiles dishes;
+    private Supplier<InventoryProductPort> skus = () -> null;
 
     public StationServiceImpl(StationMapper heads, StationRoutePort routes, ActionLogMapper actions,
             RequestIdempotencyPort idem, ObjectMapper json,
@@ -62,6 +78,13 @@ public class StationServiceImpl implements StationService {
         read=new TransactionTemplate(manager); read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         product=new TransactionTemplate(productManager);
+    }
+
+    /** 只有按店列分单要用：菜品清单与商品的 SKU。 */
+    @Autowired(required = false)
+    public void setSkuSources(DishProfiles dishes, ObjectProvider<InventoryProductPort> skus) {
+        this.dishes = dishes;
+        this.skus = skus::getIfAvailable;
     }
 
     @Override public StationMutationVO createStation(String entity,String store,String actor,
@@ -154,6 +177,94 @@ public class StationServiceImpl implements StationService {
         String operation=record(entity,store,actor,key,"REPLACE_STATION_ROUTES",sku,next,routeView(sku,old),after);
         return new OperationVO(operation,"SUCCEEDED",next,sku);
     }
+    @Override
+    public PageData<SkuRouteVO> listSkuRoutes(String entity, String store, ListSkuRoutesReq req) {
+        queryContext(entity, store);
+        int page = req == null || req.page() == null ? 1 : req.page();
+        int size = req == null || req.size() == null ? 20 : req.size();
+        if (page < 1 || size < 1 || size > 100) bad();
+        var rows = dishSkus(entity, store);
+        Map<String, List<StationRoutePort.Route>> assigned = Map.of();
+        if (req != null && Boolean.TRUE.equals(req.unassignedOnly())) {
+            // 要先知道全部 SKU 分没分，才能算出总数和页
+            assigned = routesBySku(entity, store, rows);
+            var known = assigned;
+            rows = rows.stream().filter(row -> known.getOrDefault(row.skuNo(), List.of()).stream()
+                    .noneMatch(StationRoutePort.Route::active)).toList();
+        }
+        var shown = rows.stream().skip((long) (page - 1) * size).limit(size).toList();
+        var routed = assigned.isEmpty() ? routesBySku(entity, store, shown) : assigned;
+        var stations = stations(entity, store, shown.stream()
+                .flatMap(row -> routed.getOrDefault(row.skuNo(), List.of()).stream())
+                .filter(StationRoutePort.Route::active).map(StationRoutePort.Route::stationNo).distinct().toList());
+        return PageData.of(shown.stream()
+                .map(row -> skuRoute(row, routed.getOrDefault(row.skuNo(), List.of()), stations)).toList(),
+                rows.size(), page, size);
+    }
+
+    private record DishSku(String skuNo, String goodsNo, String title, String spec, String dishKind) { }
+
+    /** 本店的菜品 SKU，按商品、SKU 编号排；SKU 在各市场各有一行，只取一次。 */
+    private List<DishSku> dishSkus(String entity, String store) {
+        var source = skus.get();
+        if (dishes == null || source == null) throw new IllegalStateException("SKU source is unavailable");
+        var result = new ArrayList<DishSku>();
+        for (var chunk : chunks(dishes.all(entity))) {
+            var kinds = new HashMap<String, String>();
+            chunk.forEach(dish -> kinds.put(dish.goodsNo(), dish.dishKind()));
+            // 别家门店的商品查不出来，自然不进列表
+            var titles = new HashMap<String, String>();
+            catalog.getGoodsBatch(entity, store, List.copyOf(kinds.keySet()))
+                    .forEach(goods -> titles.put(goods.goodsNo(), goods.title()));
+            var seen = new HashSet<String>();
+            if (titles.isEmpty()) continue;
+            source.skusOfGoods(titles.keySet()).stream()
+                    .filter(sku -> titles.containsKey(sku.goodsNo()) && seen.add(sku.skuNo()))
+                    .map(sku -> new DishSku(sku.skuNo(), sku.goodsNo(), titles.get(sku.goodsNo()), sku.spec(),
+                            kinds.get(sku.goodsNo())))
+                    .sorted(Comparator.comparing(DishSku::goodsNo).thenComparing(DishSku::skuNo))
+                    .forEach(result::add);
+        }
+        return result;
+    }
+
+    private Map<String, List<StationRoutePort.Route>> routesBySku(String entity, String store, List<DishSku> rows) {
+        var result = new HashMap<String, List<StationRoutePort.Route>>();
+        for (var goods : chunks(rows.stream().map(DishSku::goodsNo).distinct().toList())) {
+            for (var route : routes.routesOfGoods(entity, store, goods)) {
+                result.computeIfAbsent(route.skuNo(), sku -> new ArrayList<>()).add(route);
+            }
+        }
+        return result;
+    }
+
+    private Map<String, FnbStation> stations(String entity, String store, List<String> numbers) {
+        if (numbers.isEmpty()) return Map.of();
+        return DataScopeContext.executeWithoutScope(() -> read.execute(tx -> heads.selectList(
+                Wrappers.<FnbStation>lambdaQuery().eq(FnbStation::getEntityNo, entity)
+                        .eq(FnbStation::getStoreNo, store).in(FnbStation::getStationNo, numbers))))
+                .stream().collect(Collectors.toMap(FnbStation::getStationNo, Function.identity()));
+    }
+
+    private static SkuRouteVO skuRoute(DishSku row, List<StationRoutePort.Route> rows,
+            Map<String, FnbStation> stations) {
+        var view = routeView(row.skuNo(), rows);
+        return new SkuRouteVO(row.skuNo(), row.goodsNo(), row.title(), row.spec(), row.dishKind(), view.version(),
+                view.routes().stream().map(route -> {
+                    var station = stations.get(route.stationNo());
+                    return new SkuRouteStationVO(route.stationNo(), station == null ? null : station.getName(),
+                            route.taskRole(), station != null && Boolean.TRUE.equals(station.getEnabled()));
+                }).toList());
+    }
+
+    private static <T> List<List<T>> chunks(List<T> values) {
+        var result = new ArrayList<List<T>>();
+        for (int start = 0; start < values.size(); start += BATCH) {
+            result.add(values.subList(start, Math.min(start + BATCH, values.size())));
+        }
+        return result;
+    }
+
     @Override public StationRoutesVO getRoutes(String entity,String store,String sku) {
         queryContext(entity,store); id(sku);
         return routeView(sku,routes.routesOfSku(entity,store,sku,false));

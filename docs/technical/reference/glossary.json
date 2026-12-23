@@ -21320,6 +21320,18 @@
           "ar": "تذكرة إضافة أصناف"
         },
         {
+          "key": "printCenter.scene.KITCHEN_FIRE",
+          "zh-CN": "叫起单",
+          "en": "Fire ticket",
+          "ar": "تذكرة بدء التحضير"
+        },
+        {
+          "key": "printCenter.scene.KITCHEN_HOLD",
+          "zh-CN": "等叫单",
+          "en": "Hold ticket",
+          "ar": "تذكرة تعليق التحضير"
+        },
+        {
           "key": "printCenter.scene.KITCHEN_VOID",
           "zh-CN": "退菜单",
           "en": "Kitchen void ticket",
@@ -38864,6 +38876,13 @@
       },
       {
         "host": "RealtimeBiz",
+        "name": "FOOD_MENU",
+        "value": "FOOD_MENU",
+        "zh": "沽清、限量变了，各端重新拉菜单",
+        "module": "notify-realtime"
+      },
+      {
+        "host": "RealtimeBiz",
         "name": "FOOD_NOTICE",
         "value": "FOOD_NOTICE",
         "zh": "",
@@ -40322,7 +40341,7 @@
         "host": "OtpEntries",
         "name": "MP_LOGIN",
         "value": "MP_LOGIN",
-        "zh": "C 端没登录时发登录验证码（/mp/user/otp/login-send）。",
+        "zh": "C 端没登录时发登录验证码（/mp/user/login-otp/send）。",
         "module": "shop-base"
       },
       {

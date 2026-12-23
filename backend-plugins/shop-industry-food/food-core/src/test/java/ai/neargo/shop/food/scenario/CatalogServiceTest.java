@@ -140,7 +140,8 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
                     + "local_date DATE,mode VARCHAR(16),intervals VARCHAR(255),policy_no VARCHAR(32))");
             f.sql().execute("CREATE TABLE fnb_guest_session (" + common + "session_no VARCHAR(32),check_no VARCHAR(32),"
                     + "buyer_no VARCHAR(32),device_no VARCHAR(32),token_hash BINARY(32),expires_at DATETIME(3),"
-                    + "scope VARCHAR(255),store_no VARCHAR(32),table_no VARCHAR(32),revoked_at DATETIME(3))");
+                    + "scope VARCHAR(255),store_no VARCHAR(32),table_no VARCHAR(32),revoked_at DATETIME(3),"
+                    + "party_kind VARCHAR(16),display_name VARCHAR(64),issued_by VARCHAR(64),device_generation BIGINT)");
             for (String menu : List.of("M1", "M2")) {
                 ProductTables.menu(f.sql(), "E", "A", menu, "DRAFT");
             }

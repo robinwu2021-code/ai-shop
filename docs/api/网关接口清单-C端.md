@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **210** 个入口：支付 10、零售 147、餐饮 38、服务业 13、平台与通用 2。
+共 **211** 个入口：支付 10、零售 147、餐饮 39、服务业 13、平台与通用 2。
 
 ## 支付（10）
 
@@ -365,9 +365,9 @@
 | POST | `/mp/user/community` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/deregister` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/login` | 不用登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
+| POST | `/mp/user/login-otp/send` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpUserController |
 | POST | `/mp/user/login/phone` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/logout` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
-| POST | `/mp/user/otp/login-send` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 未部署 | MpUserController |
 | POST | `/mp/user/otp/send` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | GET | `/mp/user/password` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
 | POST | `/mp/user/password` | 要登录 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpUserController |
@@ -385,9 +385,9 @@
 | GET | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 | POST | `/mp/wx/callback` | 端上没有声明 | 网关放行，登录由业务层判 | 默认构建 | 已入网关 | MpWxCallbackController |
 
-## 餐饮（38）
+## 餐饮（39）
 
-网关判权：网关放行，登录由业务层判 38。构建：插件 shop-industry-food 38。生产：未部署 38。
+网关判权：网关放行，登录由业务层判 39。构建：插件 shop-industry-food 39。生产：未部署 39。
 
 ### x/food/batch（4）
 
@@ -395,7 +395,7 @@
 |---|---|---|---|---|---|---|
 | POST | `/mp/x/food/batch/cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
 | POST | `/mp/x/food/batch/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
-| POST | `/mp/x/food/batch/list-mine` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
+| POST | `/mp/x/food/batch/mine/list` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
 | POST | `/mp/x/food/batch/place` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpOrderBatchController |
 
 ### x/food/batches（1）
@@ -454,11 +454,11 @@
 | GET | `/mp/x/food/returns/{returnNo}` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
 | POST | `/mp/x/food/returns/{returnNo}:cancel` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
 
-### x/food/service（1）
+### x/food/service-call（1）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| POST | `/mp/x/food/service/call` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpServiceCallController |
+| POST | `/mp/x/food/service-call/create` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpServiceCallController |
 
 ### x/food/session（3）
 
@@ -490,10 +490,11 @@
 | POST | `/mp/x/food/stores/{storeNo}/quotes` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningPricingController |
 | POST | `/mp/x/food/stores/{storeNo}/returns` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpDiningReturnController |
 
-### x/food/table（2）
+### x/food/table（3）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
+| POST | `/mp/x/food/table/bill/get` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 | POST | `/mp/x/food/table/stream` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 | POST | `/mp/x/food/table/view` | 端上没有声明 | 网关放行，登录由业务层判 | 插件 shop-industry-food | 未部署 | MpTableController |
 

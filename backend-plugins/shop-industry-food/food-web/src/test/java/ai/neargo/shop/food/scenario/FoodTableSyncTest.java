@@ -12,6 +12,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ai.neargo.shop.food.event.DiningKdsEventConsumer;
+import ai.neargo.shop.food.spi.FoodSalesRestrictionChanged;
+import ai.neargo.shop.food.spi.FoodPrepayTableMoved;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
@@ -96,8 +99,12 @@ class FoodTableSyncTest {
             refresh.signal(new Signal("E", "A", FoodDeviceRefresh.KITCHEN, List.of()));
             refresh.signal(Signal.table("E", "A", List.of("CHECK:CHECK1")));
             refresh.signal(Signal.table("E", "A", List.of("TABLE:T1")));
+            // 沽清是整店的：本店的顾客也收，别的门店不收
+            refresh.signal(new Signal("E", "A", FoodDeviceRefresh.MENU, List.of()));
+            refresh.signal(new Signal("E", "B", FoodDeviceRefresh.MENU, List.of()));
             String pushed = result.getResponse().getContentAsString();
-            assertThat(pushed.split("event:refresh", -1)).hasSize(4);
+            assertThat(pushed.split("event:refresh", -1)).hasSize(5);
+            assertThat(pushed.split("\"kind\":\"MENU\"", -1)).hasSize(2);
             assertThat(pushed).contains("\"refs\":[\"CHECK:CHECK1\"]", "\"refs\":[\"TABLE:T1\"]")
                     .doesNotContain("CHECK2", "KITCHEN");
             // 兜底时重新核验；会话撤了就断开
@@ -133,14 +140,14 @@ class FoodTableSyncTest {
         runner.withBean(FoodServiceCallService.class, () -> calls).run(c -> {
             var mvc = OperationsHttpAcceptanceTest.mvc(c);
             String body = "{\"sessionNo\":\"G1\",\"kind\":\"SERVICE\"}";
-            mvc.perform(post("/mp/x/food/service/call").header("X-Food-Session", "secret")
+            mvc.perform(post("/mp/x/food/service-call/create").header("X-Food-Session", "secret")
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(jsonPath("$.data.callNo").value("FCAL1"));
             verify(calls).call(new CartAccess("G1", "secret", null), new CallReq("G1", "SERVICE", null, null));
-            mvc.perform(post("/mp/x/food/service/call").param("a", "1")
+            mvc.perform(post("/mp/x/food/service-call/create").param("a", "1")
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(jsonPath("$.code").value(10400));
-            mvc.perform(post("/mp/x/food/service/call").contentType(MediaType.APPLICATION_JSON)
+            mvc.perform(post("/mp/x/food/service-call/create").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"sessionNo\":\"G1\",\"kind\":\"DANCE\"}"))
                     .andExpect(jsonPath("$.code").value(10400));
         });
@@ -204,7 +211,7 @@ class FoodTableSyncTest {
                 new DiningServiceEvent("EV2", "E", "A", "PICKUP", null, null, null, null, "HOT", "MAKE", 1,
                         "READY", BigDecimal.ONE, null, null, Instant.EPOCH),
                 new DiningSettlementChanged("E", "A", "CHECK1", "S1", "SO1", "SETTLED"),
-                new FoodCartChanged("E", "A", "CHECK1", "CART1", "LINE_CHANGED", 3),
+                new FoodCartChanged("E", "A", "CHECK1", "CART1", "LINE_CHANGED", 3, null),
                 new FoodSessionChanged("E", "A", null, "T1", "G1", "JOINED"),
                 new FoodSessionChanged("E", "A", "CHECK1", "T1", "G2", "LEFT"),
                 new DiningOrderPlaced("E", "A", "B9", "T2", "DINE_IN", "SO9", "PLACED"));
@@ -253,8 +260,52 @@ class FoodTableSyncTest {
         consumer.handle(new OutboxEnvelope("P3", "PLATFORM", "P3", "X", "X", DiningSettlementChanged.TYPE, 1, "S", 0,
                 json.writeValueAsString(new DiningSettlementChanged("E", "A", null, "S7", "SO7", "SETTLED", "B7")),
                 Instant.EPOCH));
-        assertThat(seen).extracting(Signal::refs)
-                .containsExactly(List.of("TABLE:T7"), List.of("TABLE:T7"), List.of("TABLE:T7"));
+        // 退菜变化也没有预点单
+        consumer.handle(envelope("P4", "DINING_ORDER_CHANGED", json.writeValueAsString(
+                new DiningOrderChanged("E", "A", null, "B7", null, "RETURN_APPROVED", 1, List.of()))));
+        assertThat(seen).hasSize(4).extracting(Signal::refs).containsOnly(List.of("TABLE:T7"));
+    }
+
+    /** 先付共用车按桌推；换桌两张桌都推；沽清推整店的菜单信号。早先没有桌号的购物车事件照样读得进来。 */
+    @Test
+    void prepayCartTableMoveAndSoldOutReachTheirScreens() {
+        var json = JsonMapper.builder().build();
+        var refresh = new InProcessFoodDeviceRefresh();
+        var seen = new ArrayList<Signal>();
+        refresh.listen(seen::add);
+        var consumer = new FoodTableSyncConsumer(refresh, mock(FoodTableViewService.class), json);
+        consumer.handle(envelope("Q1", FoodCartChanged.TYPE, json.writeValueAsString(
+                new FoodCartChanged("E", "A", null, "CART7", "LINE_CHANGED", 1, "T7"))));
+        consumer.handle(envelope("Q2", FoodCartChanged.TYPE, "{\"entityNo\":\"E\",\"storeNo\":\"A\","
+                + "\"checkNo\":\"C1\",\"cartNo\":\"CART1\",\"action\":\"CLEARED\",\"version\":2}"));
+        consumer.handle(envelope("Q3", FoodPrepayTableMoved.TYPE, json.writeValueAsString(
+                new FoodPrepayTableMoved("E", "A", "MV1", List.of("B7"), "T7", "T8"))));
+        consumer.handle(envelope("Q4", FoodSalesRestrictionChanged.TYPE, json.writeValueAsString(
+                new FoodSalesRestrictionChanged("E", "A", "FSRS1", "SKU1", "SOLD_OUT", "CREATE", 0))));
+        assertThat(seen).extracting(Signal::kind).containsExactly(FoodDeviceRefresh.TABLE, FoodDeviceRefresh.TABLE,
+                FoodDeviceRefresh.TABLE, FoodDeviceRefresh.MENU);
+        assertThat(seen).extracting(Signal::refs).containsExactly(List.of("TABLE:T7"), List.of("CHECK:C1"),
+                List.of("TABLE:T7", "TABLE:T8"), List.of());
+        assertThat(seen).extracting(Signal::storeNo).containsOnly("A");
+    }
+
+    /** 先付换桌也让厨显刷新，票上的桌号才会换。 */
+    @Test
+    void prepayTableMoveRefreshesTheKitchen() {
+        var json = JsonMapper.builder().build();
+        var refresh = new InProcessFoodDeviceRefresh();
+        var seen = new ArrayList<Signal>();
+        refresh.listen(seen::add);
+        var consumer = new DiningKdsEventConsumer(refresh, json);
+        assertThat(consumer.supports(FoodPrepayTableMoved.TYPE)).isTrue();
+        consumer.handle(new OutboxEnvelope("M1", "PLATFORM", "M1", "FOOD_TABLE", "T7", FoodPrepayTableMoved.TYPE, 1,
+                "S", 0, json.writeValueAsString(
+                        new FoodPrepayTableMoved("E", "A", "MV1", List.of("B7"), "T7", "T8")), Instant.EPOCH));
+        assertThat(seen).containsExactly(new Signal("E", "A", FoodDeviceRefresh.KITCHEN, List.of()));
+    }
+
+    private static OutboxEnvelope envelope(String no, String type, String payload) {
+        return new OutboxEnvelope(no, "PLATFORM", no, "X", "X", type, 1, "S", 0, payload, Instant.EPOCH);
     }
 
     /** 广播时信号经 JSON 过一遍：新加的 refs 要带过去；旧实例发来的没有 refs，读进来是空。 */
@@ -273,7 +324,7 @@ class FoodTableSyncTest {
     void routingDeliversTheTableEventsToTheSyncConsumer() {
         for (String type : List.of("FOOD_CHECK_CHANGED", "DINING_ORDER_CHANGED", "DINING_ORDER_ACCEPTED",
                 "DINING_SERVICE_EVENT", DiningSettlementChanged.TYPE, FoodCartChanged.TYPE, FoodSessionChanged.TYPE,
-                DiningOrderPlaced.TYPE)) {
+                DiningOrderPlaced.TYPE, FoodPrepayTableMoved.TYPE, FoodSalesRestrictionChanged.TYPE)) {
             assertThat(FoodOutboxRouting.DELIVERY_TARGETS.get(type)).containsKey(FoodOutboxRouting.TABLE_SYNC_HANDLER);
             assertThat(FoodOutboxRouting.ARCHIVE_ONLY).doesNotContain("PLATFORM:" + type);
         }

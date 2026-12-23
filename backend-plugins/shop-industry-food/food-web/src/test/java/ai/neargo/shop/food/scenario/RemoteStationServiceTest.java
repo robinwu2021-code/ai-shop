@@ -8,8 +8,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.dto.StationContracts.CreateStationReq;
 import ai.neargo.shop.food.dto.StationContracts.GetStationVO;
+import ai.neargo.shop.food.dto.StationContracts.ListSkuRoutesReq;
+import ai.neargo.shop.food.dto.StationContracts.SkuRouteStationVO;
+import ai.neargo.shop.food.dto.StationContracts.SkuRouteVO;
 import ai.neargo.shop.food.dto.StationContracts.StationMutationVO;
 import ai.neargo.shop.food.dto.StationContracts.StationVO;
 import ai.neargo.shop.food.dto.StationContracts.UpdateStationReq;
@@ -53,5 +57,21 @@ class RemoteStationServiceTest {
         assertThatThrownBy(() -> json.readValue("{\"entityNo\":12,\"storeNo\":\"A\",\"bindingNo\":\"BIND\"}",
                 MenuChannelBindingInternalApi.GetQuery.class)).isInstanceOf(RuntimeException.class);
 
+    }
+    @Test void skuRouteListChecksPageAndUnassignedFilter() {
+        var api = mock(StationInternalApi.class); var service = new RemoteStationService(api);
+        var query = new ListSkuRoutesReq(null, null, true);
+        var free = new SkuRouteVO("SKU", "G", "牛肉面", null, "SINGLE", 0, List.of());
+        when(api.listSkuRoutes(new StationInternalApi.SkuRouteLookup("E", "A", query)))
+                .thenReturn(PageData.of(List.of(free), 1, 1, 20));
+        assertThat(service.listSkuRoutes("E", "A", query).records()).containsExactly(free);
+        var routed = new SkuRouteVO("SKU", "G", "牛肉面", null, "SINGLE", 1,
+                List.of(new SkuRouteStationVO("STA", "热厨", "MAKE", true)));
+        for (var wrong : List.of(PageData.of(List.of(routed), 1, 1, 20), PageData.of(List.of(free), 1, 2, 20),
+                PageData.of(List.of(free, free), 2, 1, 20))) {
+            when(api.listSkuRoutes(any())).thenReturn(wrong);
+            assertThatThrownBy(() -> service.listSkuRoutes("E", "A", query))
+                    .isInstanceOf(IllegalStateException.class);
+        }
     }
 }

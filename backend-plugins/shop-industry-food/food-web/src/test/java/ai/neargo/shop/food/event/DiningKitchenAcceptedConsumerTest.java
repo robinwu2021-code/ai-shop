@@ -49,7 +49,7 @@ class DiningKitchenAcceptedConsumerTest {
     private void dispatched(String station) {
         var task=new TaskVO("TASK1","TICKET1","B1","LINE1",null,station,"MAKE",1,
                 BigDecimal.ONE,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
-                "QUEUED",null,null,0,"MAKE",null);
+                "QUEUED",null,null,0,"MAKE",null,null,null,null,null);
         when(kitchen.accepted("E1","S1","B1","EV1"))
                 .thenReturn(new TicketVO("TICKET1","B1","MAKE",null,"QUEUED",List.of(task)));
     }

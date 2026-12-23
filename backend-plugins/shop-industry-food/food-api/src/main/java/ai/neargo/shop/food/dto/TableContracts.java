@@ -22,13 +22,18 @@ public final class TableContracts {
 
     public record CartRef(String cartNo, long version) {}
 
-    public record BatchRef(String batchNo, String status, int lineCount) {}
+    /**
+     * @param amountMinor 下单时冻结的应收，最小货币单位；只有先付批次有，挂预点单的看结帐单
+     * @param currency 上面金额的币种，没有金额时为空
+     */
+    public record BatchRef(String batchNo, String status, int lineCount, Long amountMinor, String currency) {}
 
     public record SettlementRef(String settlementNo, String status) {}
 
     /**
      * @param sessionCount 同一张预点单（没开单时同一张桌）上还有效的会话数
      * @param carts 这个会话看得到的、还开着的购物车：桌上共用的车，加上只挂在自己会话上的车
+     * @param batches 这张预点单的批次；没开单的先付桌是同桌还在用餐的先付批次（待付的与已受理的）
      * @param settlement 正在收款或已付清的那一张；没有为空
      */
     public record TableViewVO(

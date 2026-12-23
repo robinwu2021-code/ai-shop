@@ -2,6 +2,7 @@ package ai.neargo.shop.product.mapper;
 
 import ai.neargo.shop.common.config.ProductTableMapper;
 import ai.neargo.shop.store.entity.PrdFulfillmentRequirement;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -19,6 +20,13 @@ public interface StationRouteSqlMapper extends ProductTableMapper<PrdFulfillment
     @Select(OF_SKU + " FOR UPDATE")
     List<PrdFulfillmentRequirement> lockOfSku(@Param("entity") String entity, @Param("store") String store,
             @Param("sku") String sku);
+
+    @Select("<script>SELECT * FROM prd_fulfillment_requirement WHERE goods_no IN "
+            + "<foreach collection='goods' item='g' open='(' separator=',' close=')'>#{g}</foreach> "
+            + "AND tenant_no='MAIN' AND entity_no=#{entity} AND store_no=#{store} AND requirement_type='STATION' "
+            + "ORDER BY id</script>")
+    List<PrdFulfillmentRequirement> ofGoods(@Param("entity") String entity, @Param("store") String store,
+            @Param("goods") Collection<String> goods);
 
     @Select("SELECT * FROM prd_fulfillment_requirement WHERE tenant_no='MAIN' AND entity_no=#{entity} "
             + "AND store_no=#{store} AND station_no=#{station} AND requirement_type='STATION' AND deleted=0 "

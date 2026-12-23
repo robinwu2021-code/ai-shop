@@ -47,7 +47,8 @@ class RealtimeRegistryTest {
     @DisplayName("端代码那一列：收银机能收桌面、门店消息、通知待播")
     void columnForClient() {
         assertThat(registry.bizCodesFor(RealtimeClients.CASHIER_POS))
-                .containsExactlyInAnyOrder(RealtimeBiz.FOOD_TABLE, RealtimeBiz.FOOD_NOTICE, RealtimeBiz.STORE_MESSAGE);
+                .containsExactlyInAnyOrder(RealtimeBiz.FOOD_TABLE, RealtimeBiz.FOOD_MENU, RealtimeBiz.FOOD_NOTICE,
+                        RealtimeBiz.STORE_MESSAGE);
         assertThat(registry.bizCodesFor(RealtimeClients.PRINT_AGENT)).containsExactly(RealtimeBiz.PRINT_JOB);
     }
 

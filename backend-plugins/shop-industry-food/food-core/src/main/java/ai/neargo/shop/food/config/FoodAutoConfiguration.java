@@ -2,6 +2,13 @@ package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
+import ai.neargo.shop.food.service.FoodStuckOrderService;
+import ai.neargo.shop.food.service.OrderExceptionService;
+import ai.neargo.shop.food.service.impl.FoodStuckOrderServiceImpl;
+import ai.neargo.shop.food.service.impl.OrderExceptionServiceImpl;
+import ai.neargo.shop.food.service.support.DirectRefundEventConsumer;
+import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.common.ErrorCode;
@@ -298,9 +305,10 @@ public class FoodAutoConfiguration {
             ActionLogMapper actions, RequestIdempotencyPort idem,
             ObjectMapper json,
             @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
-            ObjectProvider<GoodsCatalogQueryPort> goods) {
+            ObjectProvider<GoodsCatalogQueryPort> goods,
+            @Qualifier("foodOutboxPublisher") OutboxPublisher publisher) {
         return new SalesRestrictionServiceImpl(ports.quotas(), policies, actions,
-                ReleasingIdempotency.wrap(idem), json, manager, Clock.systemUTC(), lazyGoods(goods));
+                ReleasingIdempotency.wrap(idem), json, manager, Clock.systemUTC(), lazyGoods(goods), publisher);
     }
 
     /** 收银机离线快照 · 餐饮菜单（TDD-手持收银机离线同步-第一批）；商品行由商品域的端口提供，没有就不注册。 */
@@ -462,13 +470,52 @@ public class FoodAutoConfiguration {
             DiningCheckoutService checkout, DiningReturnService afterSales, SettlementItemMapper items,
             CoreOrderBindingMapper bindings,
             ObjectProvider<CheckCartService> carts, ObjectProvider<SalesQuotaClaimService> quotas,
-            ObjectProvider<KitchenTaskService> kitchen,
+            ObjectProvider<KitchenTaskService> kitchen, OrderExceptionService exceptions,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager) {
         return new DiningTransactionRecoveryServiceImpl(batches, settlements, returns, orders, checkout,
                 afterSales, Clock.systemUTC(), manager, orderManager).withPaidLookup(items)
                 .withCartSettlement(carts.getIfAvailable()).withQuotaSettlement(quotas.getIfAvailable())
-                .withKitchenDispatch(kitchen.getIfAvailable()).withPrepayExpiry(bindings);
+                .withKitchenDispatch(kitchen.getIfAvailable()).withPrepayExpiry(bindings)
+                .withOrderExceptions(exceptions);
+    }
+
+    /** 要店员处理的点单异常：厨房受理与缺货退菜都看它的处理结果。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    OrderExceptionRecords orderExceptionRecords(OrderExceptionMapper exceptions, OrderBatchMapper batches,
+            @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager) {
+        return new OrderExceptionRecords(exceptions, batches, publisher, json, Clock.systemUTC(), manager);
+    }
+
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    @ConditionalOnMissingBean(OrderExceptionService.class)
+    OrderExceptionService orderExceptionService(OrderExceptionMapper exceptions, OrderBatchMapper batches,
+            OrderLineMapper lines, CoreOrderBindingMapper bindings, SettlementMapper settlements,
+            SettlementItemMapper settlementItems, OrderExceptionRecords records, ObjectProvider<KitchenTaskService> kitchen,
+            ObjectProvider<BusinessReturnService> returns) {
+        return new OrderExceptionServiceImpl(exceptions, batches, lines, bindings, settlements, settlementItems,
+                records, kitchen::getObject, returns::getObject, Clock.systemUTC());
+    }
+
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    @ConditionalOnMissingBean(DirectRefundEventConsumer.class)
+    DirectRefundEventConsumer directRefundEventConsumer(ObjectProvider<OrderExceptionService> exceptions,
+            ObjectMapper json) {
+        return new DirectRefundEventConsumer(exceptions, json);
+    }
+
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    @ConditionalOnMissingBean(FoodStuckOrderService.class)
+    FoodStuckOrderService foodStuckOrderService(OrderBatchMapper batches, SettlementMapper settlements,
+            ReturnMapper returns, DiningOrderService orders, DiningCheckoutService checkout,
+            DiningReturnService afterSales, OrderExceptionService exceptions) {
+        return new FoodStuckOrderServiceImpl(batches, settlements, returns, orders, checkout, afterSales, exceptions,
+                Clock.systemUTC());
     }
 
     /** 已付事件立刻受理结账；轮询任务仍是兜底（R1，见餐饮-复用商品订单基座-优化清单）。 */

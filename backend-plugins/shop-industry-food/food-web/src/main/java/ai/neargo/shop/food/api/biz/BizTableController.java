@@ -144,7 +144,10 @@ public class BizTableController {
     public PageData<TableVO> listTablesByPath(@PathVariable("storeNo") @NotBlank @Size(max = 32) String storeNo,
             @Valid @ModelAttribute ListTablesQuery query, HttpServletRequest request) {
         var context = scope.path(storeNo, request);
-        return service.listTables(context.merchantNo(), storeNo, query);
+        var page = service.listTables(context.merchantNo(), storeNo, query);
+        // 有没有桌码只在新路径上给，这里去掉，Pocket 拿到的字段不变
+        return new PageData<>(page.records().stream().map(t -> t.withTableCode(null)).toList(), page.total(),
+                page.page(), page.size());
     }
 
     /** 旧路径：Pocket 还在调，换完后删。 */

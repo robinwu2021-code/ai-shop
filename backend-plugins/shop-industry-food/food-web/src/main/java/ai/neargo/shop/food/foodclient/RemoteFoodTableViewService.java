@@ -13,6 +13,7 @@ import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
 
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /** 独立部署时网关侧调餐饮核心的桌面同步接口；认出来的会话必须就是请求的那一条。 */
@@ -50,6 +51,20 @@ public class RemoteFoodTableViewService implements FoodTableViewService {
         var result = call(() -> api.checkOfBatch(new FoodTableViewInternalApi.Batch(entity, batchNo)));
         if (result == null) bad();
         return result.checkNo();
+    }
+
+    @Override
+    public String tableOfBatch(String entity, String batchNo) {
+        var result = call(() -> api.tableOfBatch(new FoodTableViewInternalApi.Batch(entity, batchNo)));
+        if (result == null) bad();
+        return result.tableNo();
+    }
+
+    @Override
+    public Set<String> prepayDiningTables(String entity, String store) {
+        var result = call(() -> api.prepayDiningTables(new FoodTableViewInternalApi.Store(entity, store)));
+        if (result == null) bad();
+        return result;
     }
 
     private <T> T call(Supplier<T> request) {

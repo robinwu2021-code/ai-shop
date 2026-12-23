@@ -7,6 +7,7 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
@@ -114,6 +115,18 @@ public class BizMenuController {
         requireStore(context.currentStoreNo(), request);
         return service.disableMenu(context.merchantNo(), context.currentStoreNo(), number,
                 SecurityUtils.currentUserNo(), req, key);
+    }
+
+    /** 停用的餐牌重新启用；目前只接受 DRAFT，恢复后要再发布才对顾客生效。 */
+    @PostMapping("/biz/x/food/menu/status/update")
+    @PreAuthorize("@perm.canBiz('" + BizPerms.GOODS + "')")
+    public MenuResultVO setStatusMenu(@Valid @RequestBody SetConfigStatusReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
+        queryFields(request, Set.of());
+        var store = BizContext.current().currentStoreNo();
+        if (store == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        var context = requireStore(store, request);
+        return service.setStatusMenu(context.merchantNo(), store, SecurityUtils.currentUserNo(), req, key);
     }
 
     /** Reads the bound working head without inferring an effective published menu. */

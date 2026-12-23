@@ -114,8 +114,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "40".equals(current.getVersion().getVersion()),
-                "food migration version must be 40");
+                current != null && "42".equals(current.getVersion().getVersion()),
+                "food migration version must be 42");
         var actual = columns(source);
         expected.keySet().removeIf(table -> FoodIndustryTables.OPTIONAL.contains(table) && !actual.containsKey(table));
         if (separateIndustry) actual.keySet().removeAll(FoodIndustryTables.NAMES);
@@ -245,6 +245,7 @@ public final class FoodSchemaValidator {
         contracts.put(
                 "fnb_operation_receipt",
                 List.of("operation_no", "entity_no,store_no,object_type,object_no,action,request_no"));
+        contracts.put("fnb_order_exception", List.of("exception_no", "entity_no,store_no,kind,source_no"));
         contracts.put(
                 "fnb_return_action", List.of("operation_no", "entity_no,store_no,return_no,action,request_no"));
         contracts.put("fnb_check_cart", List.of("entity_no,store_no,open_check_no"));
@@ -624,6 +625,13 @@ public final class FoodSchemaValidator {
                         "store_no", "operation_no", "return_no", "action", "request_no", "request_hash",
                         "result_hash", "operator_no", "reason"));
         expected.put("fnb_return_action", returnAction);
+        var orderException = new TreeSet<>(common);
+        orderException.addAll(
+                List.of(
+                        "store_no", "exception_no", "kind", "source_no", "batch_no", "check_no", "table_no",
+                        "status", "detail_json", "resolution", "return_no", "handled_by", "handled_at",
+                        "handled_reason"));
+        expected.put("fnb_order_exception", orderException);
         // BEGIN BIZ-01..12 reviewed incremental schema manifest (V16+).
             expected.computeIfAbsent("fnb_business_command", key -> new TreeSet<>())
                     .addAll(

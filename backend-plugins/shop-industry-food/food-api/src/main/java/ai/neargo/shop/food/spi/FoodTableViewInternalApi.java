@@ -5,6 +5,7 @@ import ai.neargo.shop.food.dto.TableBillVO;
 import ai.neargo.shop.food.dto.TableContracts.TableAccessVO;
 import ai.neargo.shop.food.dto.TableContracts.TableViewVO;
 
+import java.util.Set;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.service.annotation.PostExchange;
 
@@ -17,6 +18,11 @@ public interface FoodTableViewInternalApi {
     /** 批次对应的预点单；包一层是为了空值也能原样回来。 */
     record CheckOfBatch(String checkNo) {}
 
+    /** 先付堂食批次所在的桌；同上，空值也要能原样回来。 */
+    record TableOfBatch(String tableNo) {}
+
+    record Store(String entityNo, String storeNo) {}
+
     @PostExchange(ROOT + "/access")
     TableAccessVO access(@RequestBody CartAccess access);
 
@@ -28,4 +34,10 @@ public interface FoodTableViewInternalApi {
 
     @PostExchange(ROOT + "/check-of-batch")
     CheckOfBatch checkOfBatch(@RequestBody Batch request);
+
+    @PostExchange(ROOT + "/table-of-batch")
+    TableOfBatch tableOfBatch(@RequestBody Batch request);
+
+    @PostExchange(ROOT + "/prepay-dining-tables")
+    Set<String> prepayDiningTables(@RequestBody Store request);
 }

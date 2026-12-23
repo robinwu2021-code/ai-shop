@@ -119,6 +119,19 @@ class TableConfigurationApiTest {
                     .andExpect(jsonPath("$.data.table.prepayDining").doesNotExist());
         });
     }
+    /** 有没有桌码只在新路径上给，且响应里没有桌码内容 */
+    @Test void tableCodeFlagAppearsOnlyOnTheNewListPath() {
+        runner.run(c -> {
+            var mvc=mvc(c);String auth=token(c,"staff");
+            mvc.perform(post("/biz/x/food/table/list").header("Authorization",auth)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(jsonPath("$.data.records[0].hasTableCode").value(true))
+                    .andExpect(jsonPath("$.data.records[0].token").doesNotExist());
+            mvc.perform(get("/biz/x/food/stores/A/tables").header("Authorization",auth))
+                    .andExpect(jsonPath("$.data.records[0].tableNo").value("T1"))
+                    .andExpect(jsonPath("$.data.records[0].hasTableCode").doesNotExist());
+        });
+    }
     @Test void rejectsPermissionHeaderForeignObjectAndForgedState() {
         runner.run(c -> {
             var mvc=mvc(c);String auth=token(c,"staff");
@@ -167,7 +180,7 @@ class TableConfigurationApiTest {
                     assertThat(actor).isEqualTo("staff");assertThat(key).isEqualTo("original");
                 }
                 public PageData<TableVO> listTables(String e,String s,ListTablesQuery q) {
-                    return PageData.of(List.of(table(e,s,"T1").table()),1,1,20);
+                    return PageData.of(List.of(table(e,s,"T1").table().withTableCode(true)),1,1,20);
                 }
                 public TableResultVO getTable(String e,String s,String n) { return table(e,s,n); }
                 public TableResultVO createTable(String e,String s,String a,CreateTableReq r,String k) {

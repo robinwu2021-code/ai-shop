@@ -63,7 +63,11 @@ class KitchenQueueApiTest {
                     .param("page", "2").param("size", "1"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0))
                     .andExpect(jsonPath("$.data.total").value(3))
-                    .andExpect(jsonPath("$.data.records[0].taskNo").value("READY1"));
+                    .andExpect(jsonPath("$.data.records[0].taskNo").value("READY1"))
+                    .andExpect(jsonPath("$.data.records[0].title").value("宫保鸡丁"))
+                    .andExpect(jsonPath("$.data.records[0].specText").value("大份"))
+                    .andExpect(jsonPath("$.data.records[0].optionText").value("少辣"))
+                    .andExpect(jsonPath("$.data.records[0].tableLabel").value("5"));
             mvc.perform(get(PATH).header("Authorization", auth).param("stationNo", "HOT").param("status", "READY"))
                     .andExpect(jsonPath("$.code").value(0)).andExpect(jsonPath("$.data.total").value(1))
                     .andExpect(jsonPath("$.data.records[0].taskNo").value("READY1"));
@@ -97,7 +101,7 @@ class KitchenQueueApiTest {
     private static TaskVO task(String no, String state) {
         return new TaskVO(no, "TICKET", "BATCH", "LINE", null, "HOT", "MAKE", 1L,
                 BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                state, null, null, 0L, "MAKE", null);
+                state, null, null, 0L, "MAKE", null, "宫保鸡丁", "大份", "少辣", "5");
     }
     static class Calls { final AtomicInteger reads = new AtomicInteger(); }
     @Configuration(proxyBeanMethods = false)

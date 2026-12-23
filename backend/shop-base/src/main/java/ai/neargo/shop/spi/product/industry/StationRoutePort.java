@@ -14,6 +14,9 @@ public interface StationRoutePort {
     /** 一个 SKU 的全部路由，含已撤下的。 */
     List<Route> routesOfSku(String entityNo, String storeNo, String skuNo, boolean lock);
 
+    /** 这批商品下各 SKU 的全部路由，含已撤下的；按商品编号查，走得到索引。 */
+    List<Route> routesOfGoods(String entityNo, String storeNo, Collection<String> goodsNos);
+
     /** 指向一个工位的有效路由，按 SKU、任务升序。 */
     List<Route> routesOfStation(String entityNo, String storeNo, String stationNo);
 

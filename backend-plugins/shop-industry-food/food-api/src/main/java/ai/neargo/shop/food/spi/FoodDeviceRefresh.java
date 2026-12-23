@@ -24,6 +24,8 @@ public interface FoodDeviceRefresh {
      * 由顾客与 POS 的推送连接按 {@link Signal#refs()} 认领。
      */
     String TABLE = "TABLE";
+    /** 菜单：沽清、限量设了或解除了，整店各端重新拉菜单；厨显不收。 */
+    String MENU = "MENU";
 
     /**
      * @param stationNos 变化涉及的工位；空表示整店

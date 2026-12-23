@@ -319,7 +319,7 @@ class MpEndpointAuthTest {
     /** 故意不要登录、但默认关的端点；判据见 {@link #defaultOffAnonymousEndpointsRefuseWhileOff}。 */
     private static final Set<String> ANONYMOUS_DEFAULT_OFF = Set.of(
             // 手机浏览器没登录时发登录验证码（shop.auth.otp.login-send-enabled）；打开后的行为见 LoginOtpSendFlowTest
-            "POST /mp/user/otp/login-send");
+            "POST /mp/user/login-otp/send");
 
     private static final Set<String> UNDETERMINED = Set.of(
             "GET /mp/community/{communityNo}",   // 探测得到 200/code=10404

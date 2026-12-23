@@ -102,7 +102,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     + "closed_at DATETIME(3),service_employee_no VARCHAR(32),service_state VARCHAR(24),current_settlement_no VARCHAR(64))");
             f.sql().execute("CREATE TABLE fnb_check_batch_membership (" + common + "check_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "detached_at DATETIME(3))");
-            f.sql().execute("CREATE TABLE fnb_check_line_membership (" + common + "check_no VARCHAR(32),batch_no VARCHAR(32),"
+            f.sql().execute("CREATE TABLE fnb_check_line_membership (" + common + "store_no VARCHAR(32) DEFAULT 'A',check_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "active_line_no VARCHAR(32))");
             f.sql().execute("CREATE TABLE fnb_settlement (" + common + "settlement_no VARCHAR(32) UNIQUE,store_no VARCHAR(32),currency CHAR(3),"
                     + "status VARCHAR(24),scope_hash CHAR(64) NOT NULL,quote_ref VARCHAR(64) NOT NULL,due_amount BIGINT NOT NULL,"

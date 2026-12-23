@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -108,9 +109,10 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
             String opened = nearPay.outTradeNo(request.orderNo()).orElseThrow();
             return new SettlePort.PayInitResult(true, opened, request.payChannel(), Map.of("prepayId", opened), null);
         }).when(nearPay).initiate(any());
-        // 当面收款的退款也要支付服务，这里当作它当场退成
-        doReturn(new CollectionRefundPort.Result("PR-NATIVE", "SUCCEEDED", System.currentTimeMillis()))
-                .when(refunds).refund(any(), any(), any(), anyLong(), any(), any());
+        // 当面收款的退款也要支付服务，这里当作它当场退成；同一笔请求回同一个单号，不同请求单号不同
+        doAnswer(call -> new CollectionRefundPort.Result(
+                "PR-" + Integer.toHexString(Arrays.hashCode(call.getArguments())), "SUCCEEDED",
+                System.currentTimeMillis())).when(refunds).refund(any(), any(), any(), anyLong(), any(), any());
         if (menu != null) return;
         host.post("/biz/x/food/store-policy/create", Map.of("timezone", "UTC", "cutoverMinute", 240,
                 "effectiveFrom", Instant.now().minus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS).toString(),

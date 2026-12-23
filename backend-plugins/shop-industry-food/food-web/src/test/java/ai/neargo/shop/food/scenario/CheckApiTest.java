@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.common.data.scope.DataScopeHandler;
 import ai.neargo.common.data.scope.DataScopeTableRegistry;
@@ -201,6 +202,8 @@ class CheckApiTest {
                     String action,BigDecimal qty,String reason) { }
             @Override public void freezeTransfer(String entity,String store,String checkNo,String transferNo,
                     List<String> from,List<String> to) { }
+            @Override public void freezeBatchTransfer(String entity,String store,List<String> batchNos,
+                    String transferNo,List<String> from,List<String> to) { }
         };
         runner.withBean(FoodPrintService.class,() -> prints).run(c -> mvc(c).perform(post("/biz/x/food/check/print")
                 .header("Authorization",auth(c,"cashier")).contentType(MediaType.APPLICATION_JSON).content(body))
@@ -236,6 +239,8 @@ class CheckApiTest {
                         .containsExactly("E","A","FNTC1","L1","PLAYED");
                 return notice;
             }
+            @Override public int ingest(OutboxEnvelope event) { return 0; }
+            @Override public int expire(int limit) { return 0; }
         };
         runner.withBean(FoodNoticeService.class,() -> notices).run(c -> {
             var mvc=mvc(c);

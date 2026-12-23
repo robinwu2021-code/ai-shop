@@ -1,5 +1,14 @@
 package ai.neargo.shop.food.scenario;
 
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
+import static org.assertj.core.api.Assertions.tuple;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.food.service.support.KitchenTaskLabels;
+import ai.neargo.shop.food.entity.FnbTableOccupancy;
+import ai.neargo.shop.food.entity.FnbTable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
@@ -79,6 +88,7 @@ class KitchenQueueMapperTest extends FoodWriteGuardFixture {
             assertThat(kitchen.queue("E","S",null,null)).extracting(t -> t.taskNo())
                     .containsExactly("REMAKE_ACTIVE","NEW_COLD","NEW_HOT");
             assertThat(kitchen.queue("E","MISSING",null,null)).isEmpty();
+            labels(sql,c.getBean("foodSqlSessionTemplate",SqlSessionTemplate.class),kitchen);
             assertThat(kitchen.queue("E","S","HOT",null)).extracting(t -> t.taskNo())
                     .containsExactly("REMAKE_ACTIVE","NEW_HOT");
             assertThat(kitchen.queue("E","S",null,"OLD")).extracting(t -> t.taskNo())
@@ -88,6 +98,39 @@ class KitchenQueueMapperTest extends FoodWriteGuardFixture {
             assertThat(kitchen.queue("E","S",null,"OTHER_ENTITY")).isEmpty();
             assertThat(kitchen.queue("E","S",null,"OTHER_TENANT")).isEmpty();
         });
+    }
+    /** 厨显队列带菜名、规格、选项、桌号：先付批次按记的桌，后付按占用；目录不通时只少名称。 */
+    private void labels(JdbcTemplate sql,SqlSessionTemplate template,KitchenTaskServiceImpl kitchen) {
+        create(sql,FnbTable.class,"fnb_table"); create(sql,FnbTableOccupancy.class,"fnb_table_occupancy");
+        for(var type:List.of(FoodMappers.TableMapper.class,FoodMappers.TableOccupancyMapper.class))
+            if(!template.getConfiguration().hasMapper(type)) template.getConfiguration().addMapper(type);
+        sql.update("INSERT INTO fnb_table(tenant_no,entity_no,store_no,table_no,code,deleted,version) "
+                +"VALUES('MAIN','E','S','T1','5',0,0),('MAIN','E','S','T2','8',0,0)");
+        sql.update("INSERT INTO fnb_table_occupancy(tenant_no,entity_no,occupancy_no,table_no,check_no,deleted,version) "
+                +"VALUES('MAIN','E','O1','T1','C1',0,0)");
+        sql.update("UPDATE fnb_order_batch SET check_no='C1' WHERE batch_no='OLD'");
+        sql.update("UPDATE fnb_order_batch SET table_no='T2' WHERE batch_no='NEW'");
+        sql.update("UPDATE fnb_order_line SET goods_no='G1',sku_no='S1',display_snapshot='{\"options\":[\"少辣\"]}'");
+        var goods=mock(GoodsCatalogQueryPort.class);
+        when(goods.getGoodsBatch("E","S",List.of("G1"))).thenReturn(List.of(
+                new GoodsCatalogQueryPort.GoodsSummary("G1","E","S","宫保鸡丁",null,true,"OK",1)));
+        when(goods.getGoods("E","S","G1")).thenReturn(new GoodsCatalogQueryPort.GoodsFact("G1","E","S","宫保鸡丁",null,
+                true,"OK",1,List.of(new GoodsCatalogQueryPort.SkuFact("S1","大份",1))));
+        var beans=new DefaultListableBeanFactory();
+        beans.registerSingleton("labels",new KitchenTaskLabels(template.getMapper(FoodMappers.TableOccupancyMapper.class),
+                template.getMapper(FoodMappers.TableMapper.class),() -> goods));
+        kitchen.configureLabels(beans.getBeanProvider(KitchenTaskLabels.class));
+        assertThat(kitchen.queue("E","S",null,null))
+                .extracting(t -> t.taskNo(),t -> t.title(),t -> t.specText(),t -> t.optionText(),t -> t.tableLabel())
+                .containsExactly(tuple("REMAKE_ACTIVE","宫保鸡丁","大份","少辣","5"),
+                        tuple("NEW_COLD","宫保鸡丁","大份","少辣","8"),tuple("NEW_HOT","宫保鸡丁","大份","少辣","8"));
+        // 三条任务同一道菜：目录只各问一次
+        verify(goods,times(1)).getGoods("E","S","G1");
+        when(goods.getGoodsBatch("E","S",List.of("G1"))).thenThrow(new IllegalStateException("down"));
+        assertThat(kitchen.queue("E","S",null,null)).extracting(t -> t.title(),t -> t.tableLabel())
+                .containsExactly(tuple(null,"5"),tuple(null,"8"),tuple(null,"8"));
+        // 退菜、核销按批次查，不带也不去问目录
+        assertThat(kitchen.queue("E","S",null,"NEW")).allSatisfy(t -> assertThat(t.tableLabel()).isNull());
     }
     // Only persistence columns are derived; the fixture contains no replica of the production JOIN/filter.
     private void create(JdbcTemplate sql,Class<?> entity,String table) {

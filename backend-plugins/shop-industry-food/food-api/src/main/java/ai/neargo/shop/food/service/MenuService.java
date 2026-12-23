@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service;
 
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.food.dto.SetConfigStatusReq;
 import ai.neargo.shop.food.dto.MenuContextsResultVO;
 import ai.neargo.shop.food.dto.ReplaceMenuContextsReq;
 import ai.neargo.shop.food.dto.DisableMenuReq;
@@ -29,6 +30,8 @@ public interface MenuService {
     MenuContextsResultVO replaceContexts(String entity, String store, String menu, String actor,
             ReplaceMenuContextsReq req, String key);
     MenuResultVO disableMenu(String entity, String store, String menu, String actor, DisableMenuReq req, String key);
+    /** 停用的餐牌恢复成草稿；重新发布之前顾客看不到，停用前发布的版本也不再生效。 */
+    MenuResultVO setStatusMenu(String entity, String store, String actor, SetConfigStatusReq req, String key);
     MenuConfigResultVO getMenu(String entity, String store, String menu);
     PageData<MenuVO> listMenus(String entity, String store, ListMenusQuery query);
 }

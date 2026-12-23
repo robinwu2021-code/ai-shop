@@ -145,7 +145,8 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             for (String table : List.of("fnb_check_batch_membership", "fnb_check_line_membership")) db.execute("DROP TABLE " + table);
             db.execute("CREATE TABLE fnb_check_batch_membership (entity_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "detached_at DATETIME(3),deleted INT DEFAULT 0)");
-            db.execute("CREATE TABLE fnb_check_line_membership (entity_no VARCHAR(32),check_no VARCHAR(32),batch_no VARCHAR(32),"
+            db.execute("CREATE TABLE fnb_check_line_membership (entity_no VARCHAR(32),store_no VARCHAR(32) DEFAULT 'A',"
+                    + "check_no VARCHAR(32),batch_no VARCHAR(32),"
                     + "active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
 
             var retail = new ConcurrentHashMap<String, Retail>();

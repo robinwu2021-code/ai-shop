@@ -88,6 +88,7 @@ public final class MenuPublicationSource {
                 groups=options.linksOfGoods(entity,item.goodsNo(),lock).stream()
                         .map(OptionSpecPort.Link::groupNo).toList();
             }
+            groups=withoutDisabled(entity,groups,"INHERIT".equals(item.optionMode()));
             if(groups.size()>50 || new HashSet<>(groups).size()!=groups.size()) bad();
             itemOptions.add(new ItemOptions(item.menuItemNo(),groups));
             for(String group:groups) add(entity,store,"OPTION_GROUP",group,selected.apply("OPTION_GROUP",group),
@@ -126,6 +127,15 @@ public final class MenuPublicationSource {
         try { MenuPublicationDocuments.validateCapturedStructure(captured); }
         catch(RuntimeException invalid) { bad(); }
         return captured;
+    }
+    /** 沿用菜品的口味组时跳过停用的，否则停用一个组会让所有相关餐牌都发不出去；餐牌自己点名的则拒绝。 */
+    private List<String> withoutDisabled(String entity,List<String> groups,boolean inherited) {
+        if(groups.isEmpty()) return groups;
+        var disabled=options.groups(entity,groups).stream()
+                .filter(g -> ConfigStatusPolicy.DISABLED.equals(g.status()))
+                .map(OptionSpecPort.Group::groupNo).toList();
+        if(!disabled.isEmpty() && !inherited) bad();
+        return groups.stream().filter(g -> !disabled.contains(g)).toList();
     }
     private void add(String entity,String store,String kind,String number,FnbConfigRevision row,
             BiFunction<String,String,FnbConfigRevision> selected,Function<String,FnbConfigRevision> byRevision,

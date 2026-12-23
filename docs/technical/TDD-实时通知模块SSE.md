@@ -235,6 +235,7 @@ Java 常量 `RealtimeClients`、`RealtimeBiz` 由测试与它逐条对齐；本�
 | `FOOD_STATION` | 餐饮 | REFRESH | 工位开停、语音指令变化 | 工位 | 无 | kitchen-stream `STATION` |
 | `FOOD_QUEUE` | 餐饮 | REFRESH | 排号变化 | 门店 | 无 | kitchen-stream `QUEUE` |
 | `FOOD_TABLE` | 餐饮 | REFRESH | 预点单、批次、结帐、入桌、购物车变化 | `CHECK:` / `TABLE:` refs | 无 | table/check 两条流 |
+| `FOOD_MENU` | 餐饮 | REFRESH | 沽清、限量设了或解除了，重新拉菜单 | 全店 | 无 | 新增（2026-12-23） |
 | `FOOD_NOTICE` | 餐饮 | TASK | 门店通知待播可领（P4） | 设备号 / 设备类型 / 工位 | 无（领取走 P4） | P4 轮询 |
 | `FOOD_VOICE` | 餐饮 | TASK | 工位语音指令可领 | 设备号 | 无 | 工位语音轮询 |
 | `PRINT_JOB` | 打印 | TASK | 有可领的打印 attempt | 代理名下打印机 | 无 | 代理 15 秒轮询（保留兜底） |
@@ -251,6 +252,7 @@ Java 常量 `RealtimeClients`、`RealtimeBiz` 由测试与它逐条对齐；本�
 | `FOOD_KITCHEN` / `FOOD_STATION` | | | ✅ 订的工位 | | | | | `biz:receive` + 设备订阅 |
 | `FOOD_QUEUE` | | | | ✅ | | | | `biz:receive` |
 | `FOOD_TABLE` | ✅ 全店 | ✅ 全店 | | | ✅ 全店 | ✅ 本会话的单 / 桌 | | 店员 `biz:order:view`；顾客会话有效 |
+| `FOOD_MENU` | ✅ 全店 | ✅ 全店 | | | ✅ 全店 | ✅ 全店 | | 同 `FOOD_TABLE` |
 | `FOOD_NOTICE` | ✅ | ✅ | ✅ 工位 | | | | | `biz:receive` + 设备在册 |
 | `FOOD_VOICE` | | | ✅ | | | | | `biz:receive` + 设备在册 |
 | `PRINT_JOB` | | | | | | | ✅ | 代理凭证 |
@@ -283,6 +285,7 @@ Java 常量 `RealtimeClients`、`RealtimeBiz` 由测试与它逐条对齐；本�
 | `FOOD_KITCHEN`、`FOOD_STATION` | REFRESH | `STATION`、`STORE` | `STORE` |
 | `FOOD_QUEUE` | REFRESH | `STORE` | `STORE` |
 | `FOOD_TABLE` | REFRESH | `REF`、`STORE` | — （必填，`REF`） |
+| `FOOD_MENU` | REFRESH | `STORE` | `STORE` |
 | `FOOD_NOTICE` | TASK | `DEVICE`、`STATION`、`STORE` | `STORE` |
 | `FOOD_VOICE` | TASK | `DEVICE` | — （必填） |
 | `PRINT_JOB` | TASK | `DEVICE`（代理号） | — （必填） |

@@ -90,6 +90,7 @@ import tools.jackson.databind.ObjectMapper;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -98,6 +99,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -499,7 +501,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                     2, evidence, quote, policy,
                                                                     routes, req.tableNo(), req.note())));
         }
-        if (List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return view(batch, null);
+        if (LOST.contains(batch.getStatus())) return view(batch, null);
         if (FnbReturn.CANCEL_PENDING.equals(batch.getStatus()))
             return recoverOriginal(entity, store, batch.getBatchNo());
         if (binding(batch) != null) {
@@ -521,6 +523,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         batch.getQuoteHash(),
                         IndustryOrderPort.Mode.valueOf(batch.getPayMode()),
                         null);
+        final boolean sole = launch(batch);
+        if (!sole && LOST.contains(reload(batch).getStatus())) return view(reload(batch), null);
         final Result result;
         try {
             result =
@@ -534,11 +538,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                     : Fulfillments.MERCHANT_DELIVERY,
                                             true);
         } catch (RuntimeException failure) {
-            unknown(batch);
+            unplaced(batch, sole, failure);
             throw failure;
         }
         if (!committed(result) || !prepaid(batch) && !unpaidReady(result)) {
-            unknown(batch);
+            unknown(batch, true);
             return view(reload(batch), result);
         }
         bind(batch, result);
@@ -898,7 +902,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                     table,
                                                                     req.note())));
         }
-        if (List.of("CANCELLED", "FAILED").contains(batch.getStatus())) return view(batch, null);
+        if (LOST.contains(batch.getStatus())) return view(batch, null);
         if (binding(batch) != null) return current(batch, actor(access));
         reserveQuota(batch);
         admit(batch);
@@ -915,6 +919,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                         batch.getQuoteHash(),
                         IndustryOrderPort.Mode.valueOf(batch.getPayMode()),
                         "H5");
+        final boolean sole = launch(batch);
+        if (!sole && LOST.contains(reload(batch).getStatus())) return view(reload(batch), null);
         final Result result;
         try {
             result =
@@ -930,11 +936,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         } catch (RuntimeException failure) {
             // A transport error does not prove the core intent absent. Keep the source and quota
             // frozen for recovery.
-            unknown(batch);
+            unplaced(batch, sole, failure);
             throw failure;
         }
         if (!committed(result) || "POSTPAY".equals(batch.getPayMode()) && !unpaidReady(result)) {
-            unknown(batch);
+            unknown(batch, true);
             return view(reload(batch), result);
         }
         bind(batch, result);
@@ -1028,17 +1034,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 FnbReturn.CANCEL_PENDING.equals(original.getStatus())
                                 && "MERCHANT".equals(original.getActorRealm())
                         ? cancelPending(original)
-                        : "MERCHANT".equals(original.getActorRealm())
-                                ? orders().queryForStore(
-                                                identity(original, original.getOperatorNo()),
-                                                original.getBatchNo())
-                                : orders().query(
-                                                identity(
-                                                        original,
-                                                        original.getPartyNo() == null
-                                                                ? original.getBuyerNo()
-                                                                : original.getPartyNo()),
-                                                original.getBatchNo());
+                        : retail(original);
         if (result == null) return view(original, null);
         if ("RELEASED".equals(result.status())) {
             if ("MERCHANT".equals(original.getActorRealm())
@@ -1835,28 +1831,127 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 items == null ? ordered.items() : items);
     }
 
-    private void unknown(FnbOrderBatch batch) {
-        sql(
-                () ->
-                        write.execute(
-                                tx -> {
-                                    batches.update(
-                                            null,
-                                            Wrappers.<FnbOrderBatch>lambdaUpdate()
-                                                    .eq(
-                                                            FnbOrderBatch::getEntityNo,
-                                                            batch.getEntityNo())
-                                                    .eq(
-                                                            FnbOrderBatch::getBatchNo,
-                                                            batch.getBatchNo())
-                                                    .in(
-                                                            FnbOrderBatch::getStatus,
-                                                            "PREPARED",
-                                                            "PLACING",
-                                                            "UNKNOWN")
-                                                    .set(FnbOrderBatch::getStatus, "UNKNOWN"));
-                                    return null;
-                                }));
+    private static final List<String> LOST = List.of("CANCELLED", "FAILED");
+    private static final List<String> UNSETTLED = List.of("PREPARED", "PLACING", "UNKNOWN");
+    /** 送去零售的请求最多当它在途这么久；期间恢复任务不碰这个批次。 */
+    private static final Duration IN_FLIGHT = Duration.ofMinutes(5);
+    /** 恢复任务自己的租约。{@code next_recovery_at} 比这更晚，说明有请求送出去还不到三分钟。 */
+    private static final Duration RECOVERY_LEASE = Duration.ofMinutes(2);
+    /** 这几种不说明零售拒绝了：请求可能还在那边走。 */
+    private static final Set<ErrorCode> INDETERMINATE =
+            Set.of(ErrorCode.PRICING_OWNER_UNSUPPORTED, ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE,
+                    ErrorCode.INTERNAL_ERROR);
+
+    /**
+     * 送零售之前记下「在途」。第一次请求把批次记成 {@code PLACING}，同键再来的记成 {@code UNKNOWN}：
+     * 被拒时批次还是 {@code PLACING}，就说明只有这一次请求，可以直接定成失败。
+     */
+    private boolean launch(FnbOrderBatch batch) {
+        var until = utcNow().plus(IN_FLIGHT);
+        return sql(() -> write.execute(tx -> {
+            if (mark(batch, List.of("PREPARED"), "PLACING", until)) return true;
+            mark(batch, List.of("PLACING", "UNKNOWN"), "UNKNOWN", until);
+            return false;
+        }));
+    }
+
+    private boolean mark(FnbOrderBatch batch, List<String> from, String to, LocalDateTime recoverAt) {
+        return batches.update(null, Wrappers.<FnbOrderBatch>lambdaUpdate()
+                .eq(FnbOrderBatch::getEntityNo, batch.getEntityNo())
+                .eq(FnbOrderBatch::getBatchNo, batch.getBatchNo())
+                .in(FnbOrderBatch::getStatus, from)
+                .set(FnbOrderBatch::getStatus, to)
+                .set(FnbOrderBatch::getNextRecoveryAt, recoverAt)) == 1;
+    }
+
+    /** 没下成。零售明确拒绝、又查得到那边确实没有这张单，就地标失败；别的都当结果不明，留给恢复任务。 */
+    private void unplaced(FnbOrderBatch batch, boolean sole, RuntimeException failure) {
+        boolean answered = failure instanceof BizException refused && !INDETERMINATE.contains(refused.errorCode());
+        if (answered && sole && absentAtRetail(batch)
+                && fail(batch, locked -> "PLACING".equals(locked.getStatus()))) return;
+        unknown(batch, answered);
+    }
+
+    /** {@code answered}：零售已经回话，这次请求不在途了，恢复任务可以马上查；同键还有别的请求在途时不提前。 */
+    private void unknown(FnbOrderBatch batch, boolean answered) {
+        sql(() -> write.execute(tx -> {
+            if (answered && mark(batch, List.of("PLACING"), "UNKNOWN", null)) return null;
+            return batches.update(null, Wrappers.<FnbOrderBatch>lambdaUpdate()
+                    .eq(FnbOrderBatch::getEntityNo, batch.getEntityNo())
+                    .eq(FnbOrderBatch::getBatchNo, batch.getBatchNo())
+                    .in(FnbOrderBatch::getStatus, UNSETTLED)
+                    .set(FnbOrderBatch::getStatus, "UNKNOWN"));
+        }));
+    }
+
+    /** 按原请求键查零售，用批次上存的身份。 */
+    private Result retail(FnbOrderBatch batch) {
+        return "MERCHANT".equals(batch.getActorRealm())
+                ? orders().queryForStore(identity(batch, batch.getOperatorNo()), batch.getBatchNo())
+                : orders().query(identity(batch,
+                        batch.getPartyNo() == null ? batch.getBuyerNo() : batch.getPartyNo()), batch.getBatchNo());
+    }
+
+    private boolean absentAtRetail(FnbOrderBatch batch) {
+        try {
+            retail(batch);
+            return false;
+        } catch (BizException answer) {
+            return answer.errorCode() == ErrorCode.NOT_FOUND;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean settleRejected(String entity, String store, String number) {
+        outside();
+        CartInputPolicy.key(entity);
+        CartInputPolicy.key(store);
+        CartInputPolicy.key(number);
+        var batch = scopedBatch(entity, store, number);
+        if (LOST.contains(batch.getStatus())) return true;
+        if (!UNSETTLED.contains(batch.getStatus()) || "CHANNEL".equals(batch.getPayMode())
+                || batch.getFrozenRequest() == null || deferred(batch)) return false;
+        var now = utcNow();
+        var seen = batch.getNextRecoveryAt();
+        // 刚写好批次、还没来得及送零售的，或者有请求在途的：等下一轮
+        if (seen != null && seen.isAfter(now.plus(RECOVERY_LEASE)) || batch.getCreatedAt() == null
+                || batch.getCreatedAt().isAfter(now.minus(IN_FLIGHT.minus(RECOVERY_LEASE)))) return false;
+        return absentAtRetail(batch) && fail(batch, locked -> UNSETTLED.contains(locked.getStatus())
+                && Objects.equals(seen, locked.getNextRecoveryAt()));
+    }
+
+    private boolean fail(FnbOrderBatch batch, Predicate<FnbOrderBatch> still) {
+        if (!abandon(batch, still, "FAILED")) return false;
+        releaseAbandoned(batch);
+        return true;
+    }
+
+    /** 没有零售订单的批次收场；{@code still} 在批次锁里判断还能不能收。 */
+    private boolean abandon(FnbOrderBatch batch, Predicate<FnbOrderBatch> still, String status) {
+        return sql(() -> write.execute(tx -> {
+            lockBatch(batch);
+            var locked = reload(batch);
+            if (!still.test(locked) || binding(locked) != null) return false;
+            if (slots != null) {
+                slots.releaseOrder(locked.getEntityNo(), locked.getStoreNo(), locked.getOperatorNo(),
+                        locked.getBatchNo());
+            }
+            locked.setStatus(status);
+            locked.setUpdatedBy("SYSTEM");
+            if (batches.updateById(locked) != 1) throw conflict();
+            return true;
+        }));
+    }
+
+    private void releaseAbandoned(FnbOrderBatch batch) {
+        sql(() -> write.execute(tx -> quotas.release(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo())));
+        carts.unlockPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCartNo(), "SYSTEM");
+    }
+
+    private LocalDateTime utcNow() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }
 
     private FnbOrderBatch byKey(String entity, String store, String key) {
@@ -1966,24 +2061,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
 
     /** 还没出过零售订单的批次作废：先在下单的事务里作废批次，提交后再放限量、解锁购物车。 */
     private void voidPrepared(FnbOrderBatch batch) {
-        sql(() -> write.execute(tx -> {
-            lockBatch(batch);
-            var locked = reload(batch);
-            if (!"PREPARED".equals(locked.getStatus()) || binding(locked) != null) return null;
-            if (slots != null) {
-                slots.releaseOrder(locked.getEntityNo(), locked.getStoreNo(), locked.getOperatorNo(),
-                        locked.getBatchNo());
-            }
-            locked.setStatus("CANCELLED");
-            locked.setUpdatedBy("SYSTEM");
-            if (batches.updateById(locked) != 1) throw conflict();
-            return null;
-        }));
-        if ("CANCELLED".equals(reload(batch).getStatus())) {
-            sql(() -> write.execute(tx -> quotas.release(batch.getEntityNo(), batch.getStoreNo(),
-                    batch.getBatchNo())));
-            carts.unlockPlacement(batch.getEntityNo(), batch.getStoreNo(), batch.getCartNo(), "SYSTEM");
-        }
+        abandon(batch, locked -> "PREPARED".equals(locked.getStatus()), "CANCELLED");
+        if ("CANCELLED".equals(reload(batch).getStatus())) releaseAbandoned(batch);
     }
 
     /**

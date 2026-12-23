@@ -1020,7 +1020,7 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
     }
 
     /** 先付店扫码入桌的会话：同桌的人共用一辆挂在桌上的车（TDD-餐饮先付堂食 §2.1）。 */
-    private boolean usesTableCart(FnbGuestSession guest) {
+    boolean usesTableCart(FnbGuestSession guest) {
         return guest.getCheckNo() == null && guest.getTableNo() != null && hasScope(guest, "TABLE_CART");
     }
 
@@ -1257,7 +1257,8 @@ public class CheckCartServiceImpl implements CheckCartService, ai.neargo.shop.fo
         String changed = CART_EVENTS.get(operation);
         if (events != null && changed != null)
             events.publish(new FoodCartChanged(row.getEntityNo(), row.getStoreNo(), row.getCheckNo(), row.getCartNo(),
-                    changed, row.getVersion()), new PublishOptions("FOOD_CART:" + row.getCartNo(), 1));
+                    changed, row.getVersion(), row.getTableNo()),
+                    new PublishOptions("FOOD_CART:" + row.getCartNo(), 1));
         var log = new FnbOperationReceipt();
         log.setEntityNo(row.getEntityNo());
         log.setStoreNo(row.getStoreNo());

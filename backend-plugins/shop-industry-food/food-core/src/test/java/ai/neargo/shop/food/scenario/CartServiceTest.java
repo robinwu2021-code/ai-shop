@@ -386,8 +386,15 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(t.service.customerCreateCart("A",guest("G2"),
                     new CreateCustomerCartReq(null,"G2","DINE_IN",null),"g2-create").cart().cartNo())
                     .isEqualTo(first.cartNo());
+            var events=new ArrayList<FoodCartChanged>();
+            t.service.setCartEvents((event,options) -> { events.add((FoodCartChanged) event); return null; });
             t.service.customerReplaceLine(first.cartNo(),"L1",guest("G2"),
                     new ReplaceCartLineReq(line("L1"),0L),"g2-add");
+            // 没有预点单，事件带桌号，同桌的人才收得到
+            assertThat(events).singleElement().satisfies(e -> {
+                assertThat(e.checkNo()).isNull();
+                assertThat(e.tableNo()).isEqualTo("TABLE");
+            });
             assertThat(t.service.customerGetCart(first.cartNo(),guest("G1")).cart().lines()).hasSize(1);
             // 建车的人走了（会话过期），同桌的人照样能改
             t.f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP WHERE session_no='G1'");
@@ -700,6 +707,52 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(views.customerView(guest("G2")).sessionCount()).isEqualTo(1);
         });
     }
+    /** 先付桌没有预点单：桌面视图列同桌共用的车、还在用餐的批次与金额；别桌的、过了用餐时长的、取消的不列。 */
+    @Test void prepayTableViewListsTheSharedCartAndTheOrderedBatches() {
+        run(t -> {
+            var template = t.template();
+            for (var type : List.of(OrderBatchMapper.class, OrderLineMapper.class, SettlementMapper.class))
+                if (!template.getConfiguration().hasMapper(type)) template.getConfiguration().addMapper(type);
+            t.f.sql().execute("DROP TABLE fnb_order_batch");
+            for (var type : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbSettlement.class))
+                create(t.f.sql(), type);
+            tableCarts(t);
+            t.f.sql().update("UPDATE fnb_guest_session SET table_no='OTHER' WHERE session_no='G3'");
+            String cart = tableCart(t, "G1", "g1");
+            String insert = "INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,pay_mode,fulfillment,"
+                    + "table_no,frozen_request,accepted_at,version,deleted) "
+                    + "VALUES('E','A',?,?,'PREPAY','DINE_IN',?,?,?,0,0)";
+            String frozen = "{\"tableNo\":\"%s\",\"quote\":{\"currency\":\"HKD\","
+                    + "\"totals\":{\"receivableMinor\":%d}}}";
+            var now = LocalDateTime.ofInstant(NOW, ZoneOffset.UTC);
+            t.f.sql().update(insert, "PAID", "ACCEPTED", "TABLE", frozen.formatted("TABLE", 8800), now.minusMinutes(5));
+            t.f.sql().update(insert, "UNPAID", "BOUND", "TABLE", frozen.formatted("TABLE", 1200), null);
+            t.f.sql().update(insert, "LONG_AGO", "ACCEPTED", "TABLE", frozen.formatted("TABLE", 1), now.minusHours(5));
+            t.f.sql().update(insert, "GONE", "CANCELLED", "TABLE", frozen.formatted("TABLE", 1), null);
+            t.f.sql().update(insert, "NEXT_TABLE", "BOUND", "OTHER", frozen.formatted("OTHER", 1), null);
+            t.f.sql().update("INSERT INTO fnb_order_line(entity_no,batch_no,food_line_no,qty,version,deleted) "
+                    + "VALUES('E','PAID','L1',1,0,0)");
+            var views = new FoodTableViewServiceImpl(t.service, template.getMapper(CheckMapper.class),
+                    template.getMapper(TableMapper.class), template.getMapper(GuestSessionMapper.class),
+                    template.getMapper(CheckCartMapper.class), template.getMapper(OrderBatchMapper.class),
+                    template.getMapper(OrderLineMapper.class), template.getMapper(SettlementMapper.class),
+                    Clock.fixed(NOW, ZoneOffset.UTC));
+            // 同桌的 G2 没建过车，也看得到 G1 建的那辆
+            var view = views.customerView(guest("G2"));
+            assertThat(view.checkNo()).isNull();
+            assertThat(view.carts()).extracting(c -> c.cartNo()).containsExactly(cart);
+            assertThat(view.batches()).extracting(b -> b.batchNo(), b -> b.status(), b -> b.lineCount(),
+                            b -> b.amountMinor(), b -> b.currency())
+                    .containsExactly(tuple("PAID", "ACCEPTED", 1, 8800L, "HKD"),
+                            tuple("UNPAID", "BOUND", 0, 1200L, "HKD"));
+            assertThat(views.customerView(guest("G3")).carts()).isEmpty();
+            // 只能看菜单的会话（先吃后付还没入单）看不到
+            t.f.sql().update("UPDATE fnb_guest_session SET scope='[\"TABLE_MENU\"]' WHERE session_no='G2'");
+            var menuOnly = views.customerView(guest("G2"));
+            assertThat(menuOnly.carts()).isEmpty();
+            assertThat(menuOnly.batches()).isEmpty();
+        });
+    }
     @Test void closingTheCartsOfACheckOnlyTouchesOpenOnesAndRepeatIsHarmless() {
         run(t -> {
             cart(t);
@@ -733,6 +786,7 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(events).extracting(FoodCartChanged::cartNo,FoodCartChanged::action,FoodCartChanged::version)
                     .containsExactly(tuple(cart,"LINE_CHANGED",1L),
                             tuple(cart,"LINE_CHANGED",2L));
+            assertThat(events).extracting(FoodCartChanged::tableNo).containsOnlyNulls();
         });
     }
     @Test void rejectsForeignStaleAndSubmittingWritesWithoutChangingDraft() {

@@ -33,8 +33,9 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
 class MenuPublicationSourceTest {
-    static MenuConfigResultVO definition(String mode) {
-        var item=new MenuItemInput("I","G",0,true,"EXPLICIT",List.of("S"),mode,List.of(),List.of());
+    static MenuConfigResultVO definition(String mode) { return definition(mode,List.of()); }
+    static MenuConfigResultVO definition(String mode,List<String> groups) {
+        var item=new MenuItemInput("I","G",0,true,"EXPLICIT",List.of("S"),mode,groups,List.of());
         return new MenuConfigResultVO(new MenuVO("M","A","Menu","TIME","UTC",0,null,"DRAFT",0L,0L),
                 new MenuScheduleVO(null,null,List.of(),List.of()),
                 new MenuCompositionVO(List.of(new MenuCategoryInput("C","Category",0,List.of(item)))),
@@ -70,6 +71,23 @@ class MenuPublicationSourceTest {
         stub(dishes,"SINGLE","DRAFT",null,0);
         when(links.linksOfGoods("E","G",false)).thenReturn(List.of(new OptionSpecPort.Link("G","GROUP",0)));
         assertThatThrownBy(() -> source.capture("E","A","M",false,(kind,no) -> null))
+                .isInstanceOf(BizException.class);
+    }
+    @Test void disabledGroupIsSkippedWhenInheritedButRejectedWhenNamedByTheMenu() {
+        var working=mock(MenuWorkingDefinitionAccess.class); var dishes=mock(IndustryGoodsPort.class);
+        var options=mock(OptionSpecPort.class); var json=new ObjectMapper();
+        stub(dishes,"SINGLE","ACTIVE",null,0);
+        when(options.groups("E",List.of("GROUP"))).thenReturn(List.of(new OptionSpecPort.Group("E","GROUP","糖度",
+                BigDecimal.ZERO,BigDecimal.ONE,"DISABLED","{}","OLD",3)));
+        when(options.linksOfGoods("E","G",true)).thenReturn(List.of(new OptionSpecPort.Link("G","GROUP",0)));
+        var source=new MenuPublicationSource(working,new DishProfiles(dishes,json),options,
+                mock(MenuChannelBindingMapper.class),json);
+        when(working.capture("E","A","M",true)).thenReturn(definition("INHERIT"));
+        assertThat(source.capture("E","A","M",true,(kind,no) -> {
+            throw new AssertionError("停用的口味组不该再取发布版本");
+        }).itemOptions().getFirst().optionGroupNos()).isEmpty();
+        when(working.capture("E","A","M",true)).thenReturn(definition("REPLACE",List.of("GROUP")));
+        assertThatThrownBy(() -> source.capture("E","A","M",true,(kind,no) -> null))
                 .isInstanceOf(BizException.class);
     }
     private static void stub(IndustryGoodsPort dishes,String kind,String status,String name,int scale) {

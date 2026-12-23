@@ -90,6 +90,11 @@ public final class PrepayDiningBatches {
                 .stream().anyMatch(b -> tableNo.equals(tableOf(b.getFrozenRequest())));
     }
 
+    /** 批次的桌号：优先取批次自己记的，早先没记的退到冻结内容；没有为空。 */
+    public static String tableOf(FnbOrderBatch batch) {
+        return batch.getTableNo() != null ? batch.getTableNo() : tableOf(batch.getFrozenRequest());
+    }
+
     /** 批次冻结的桌号；没有为空。 */
     public static String tableOf(String frozen) {
         if (frozen == null) return null;
