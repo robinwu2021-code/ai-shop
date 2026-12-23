@@ -11,8 +11,13 @@ public interface CheckBusinessGuardService {
 
     void lockBatchChecks(String entity, String store, String batch);
 
-    /** 同上，只锁、只要求这几道菜现在所在的帐单能改：一批拆到两桌时，另一桌已经付清不挡这一桌。 */
-    void lockDishChecks(String entity, String store, String batch, Collection<String> foodLineNos);
+    /**
+     * 同上，只锁、只要求这几道菜现在所在的帐单能改：一批拆到两桌时，另一桌已经付清不挡这一桌。
+     *
+     * @param portionNos 分过份的菜只看这几份在哪桌；没分过份的给空，都看
+     */
+    void lockDishChecks(String entity, String store, String batch, Collection<String> foodLineNos,
+            Collection<String> portionNos);
 
     void invalidateBatchShares(
             String entity, String store, String batch, String actor, String reason);

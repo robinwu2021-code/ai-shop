@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.doAnswer;
@@ -24,6 +25,7 @@ import ai.neargo.shop.spi.pay.PayChannelMasterPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentPort;
 import ai.neargo.shop.spi.settle.SettlePort;
+import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort.PayCommand;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
@@ -43,6 +45,7 @@ import ai.neargo.shop.trade.payment.impl.OnlinePaymentServiceImpl;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.impl.IndustryCheckoutServiceImpl;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +84,7 @@ class IndustryCheckoutServiceTest {
     @Mock SettlePort settlement;
     @Mock OrderService orders;
     @Mock PaymentResolutionService resolutions;
+    @Mock IndustryStockHolds holds;
     @Mock PlatformTransactionManager manager;
     IndustryCheckoutServiceImpl service;
     @BeforeEach void authority() {
@@ -88,9 +92,11 @@ class IndustryCheckoutServiceTest {
         // authority explicitly so inventory/initiation stubs cannot replace the payment owner fixture.
         service = new IndustryCheckoutServiceImpl(bindings, payments, subs, quotes, merchants, ownerScopes,
                 stores, users, channels, paymentProviders, initiationProviders, inventoryProviders, orders,
-                resolutions, manager);
+                resolutions, holds, manager);
         ReflectionTestUtils.setField(service, "stockAuthority", "INVENTORY");
         lenient().when(bindings.updateById(any(OrdIndustryOrderSource.class))).thenReturn(1);
+        lenient().when(holds.pieces(any(OrdIndustryOrderSource.class)))
+                .thenReturn(List.of(new StockPort.SkuQty("SKU", 2, "S", "OS", 2)));
     }
     private record Fixture(OrdIndustryOrderSource binding, OrdOrder order, OrdSubOrder sub, SettlePort.PaymentOpen request) { }
     private PayCommand command(String channel) { return new PayCommand(identity, "O", "PQ", source, "d".repeat(64), channel); }
@@ -456,6 +462,20 @@ class IndustryCheckoutServiceTest {
         var inventory = stock(InventoryReservationPort.State.HELD, InventoryReservationPort.State.ALLOCATED);
         assertThat(service.counterPaidReady(identity, "O")).isTrue();
         verify(inventory).allocatePaid(new InventoryReservationPort.Scope("MAIN", "E", "O"));
+    }
+    /** 不记库存的没有占用可等：收清就能进厨房；一单里只等记库存的那几件 */
+    @Test void counterPaidOrderWaitsOnlyForWhatItReserved() {
+        var fixture = ready(null); counterPaid(fixture);
+        fixture.binding().setAllocationsJson("{\"allocations\":[{\"orderItemId\":10}],\"evidence\":["
+                + "{\"source\":{\"skuNo\":\"SKU\"},\"allocation\":{\"qty\":2}},"
+                + "{\"source\":{\"skuNo\":\"NOODLE\"},\"allocation\":{\"qty\":1}}]}");
+        var inventory = stock(InventoryReservationPort.State.ALLOCATED);
+        assertThat(service.counterPaidReady(identity, "O")).isTrue();
+        verify(inventory).query(any());
+
+        when(holds.pieces(any(OrdIndustryOrderSource.class))).thenReturn(List.of());
+        assertThat(service.counterPaidReady(identity, "O")).isTrue();
+        verifyNoMoreInteractions(inventory);
     }
     /** 配方菜按需求计划占料：当面收清补确认的是计划，不按单号去确认成品件数 */
     @Test void counterPaidPlanOrderConfirmsItsDemandPlan() {

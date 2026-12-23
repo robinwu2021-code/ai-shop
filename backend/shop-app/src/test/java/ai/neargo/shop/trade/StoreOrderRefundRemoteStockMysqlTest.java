@@ -18,6 +18,7 @@ import ai.neargo.inventory.client.InventoryStockApi;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.invbridge.port.PresaleArrivals;
 import ai.neargo.shop.invbridge.port.RemoteInventoryStockPort;
+import ai.neargo.shop.invbridge.port.StoreLocations;
 import ai.neargo.shop.product.service.PresaleStockService;
 import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.OnlineQuotaPort;
@@ -134,7 +135,7 @@ class StoreOrderRefundRemoteStockMysqlTest {
                     new StaticListableBeanFactory().getBeanProvider(OriginalStockReturnPort.class),
                     mock(StockPort.class),
                     new StaticListableBeanFactory().getBeanProvider(OnlineQuotaPort.class),
-                    mock(PresaleStockService.class), mock(PresaleArrivals.class));
+                    mock(PresaleStockService.class), mock(PresaleArrivals.class), mock(StoreLocations.class));
         }
     }
 }

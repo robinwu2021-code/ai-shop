@@ -496,7 +496,8 @@ public final class ServiceAftersaleServiceImpl implements ServiceAftersaleServic
                 row.getStatus(), row.getReason(), images, row.getCurrency(), priced ? row.getAppliedAmount() : null,
                 priced ? row.getRefundAmount() : null, priced ? row.getRefundedAmount() : null, row.getFailureCode(),
                 row.getCloseReason(), instant(row.getCreatedAt()), mine, handler, approval,
-                priced ? legs : List.of(), instant(row.getRedoneAt()), redoAppointment);
+                priced ? legs : List.of(), instant(row.getRedoneAt()), redoAppointment,
+                priced ? row.getRefundNo() : null);
     }
 
     private List<ServiceAftersaleVO.Image> images(BtyServiceAftersale row, boolean signed) {

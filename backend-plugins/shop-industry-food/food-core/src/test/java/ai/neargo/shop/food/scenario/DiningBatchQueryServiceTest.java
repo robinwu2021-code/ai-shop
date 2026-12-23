@@ -52,6 +52,7 @@ class DiningBatchQueryServiceTest extends FoodWriteGuardFixture {
                 +"operator_no VARCHAR(32),table_no VARCHAR(32),actor_realm VARCHAR(16),payer_ref VARCHAR(64))");
         f.sql().execute("CREATE TABLE fnb_order_line(tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"
                 + "batch_no VARCHAR(32),food_line_no VARCHAR(32),deleted INT DEFAULT 0)");
+        PortionTable.create(f.sql());
         f.sql().execute("CREATE TABLE fnb_check_line_membership(tenant_no VARCHAR(32) DEFAULT 'MAIN',"
                 + "entity_no VARCHAR(32),batch_no VARCHAR(32),check_no VARCHAR(32),active_line_no VARCHAR(32),deleted INT DEFAULT 0)");
         f.sql().execute("CREATE TABLE fnb_check(tenant_no VARCHAR(32) DEFAULT 'MAIN',entity_no VARCHAR(32),"

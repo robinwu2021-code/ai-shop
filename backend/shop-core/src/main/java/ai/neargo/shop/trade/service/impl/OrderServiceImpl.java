@@ -111,11 +111,14 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import ai.neargo.shop.trade.order.projection.StoreOrderProjection;
 import ai.neargo.shop.trade.policy.PricingMarketPolicy;
 
@@ -247,6 +250,7 @@ public class OrderServiceImpl implements OrderService {
     private ai.neargo.shop.spi.points.PointsPaymentSnapshotPort pointsPaymentSnapshots;
     private ai.neargo.shop.trade.order.points.OrderPointsPaidFactService pointsPaidFacts;
     private org.springframework.transaction.support.TransactionTemplate sourceTransactions;
+    private TransactionTemplate tradeTransactions;
     @org.springframework.beans.factory.annotation.Value("${shop.points.enabled:false}")
     private boolean pointsEnabled;
 
@@ -278,11 +282,12 @@ public class OrderServiceImpl implements OrderService {
         this.pointsPaidFacts = facts;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setSourceTransactionManager(
-            @org.springframework.beans.factory.annotation.Qualifier("transactionManager")
-            org.springframework.transaction.PlatformTransactionManager manager) {
-        this.sourceTransactions = new org.springframework.transaction.support.TransactionTemplate(manager);
+    @Autowired(required = false)
+    public void setTransactionManagers(
+            @Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager platform,
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager trade) {
+        this.sourceTransactions = new TransactionTemplate(platform);
+        this.tradeTransactions = new TransactionTemplate(trade);
     }
     /** 取该商家按市场筛出的可用通道（S4）—— 下单要选通道 */
     private final ai.neargo.shop.spi.pay.PayChannelMasterPort payChannelMasterPort;
@@ -2868,14 +2873,22 @@ public class OrderServiceImpl implements OrderService {
         var verified = proof;
         String settledChannel = proof == null ? payChannel : proof.channel();
         String settledTrade = proof == null ? payTradeNo : proof.tradeNo();
-        if (sourceTransactions != null) {
-            sourceTransactions.execute(
-                    s -> {
-                        markPaidSource(orderNo, settledChannel, settledTrade, verified, receipt);
-                        return null;
-                    });
+        inPaymentTransactions(callerTransaction,
+                () -> markPaidSource(orderNo, settledChannel, settledTrade, verified, receipt));
+    }
+
+    /**
+     * 付款确认写交易库的订单，也写主库的收款额度与积分。分库时外层开主库、内层开交易库：交易库失败，主库一起回滚；
+     * 提交后动作等两边都提交才执行。调用方已在交易库事务里（当面收款）时只加入它，主库不能先于它提交。
+     */
+    private void inPaymentTransactions(boolean callerTransaction, Runnable confirm) {
+        if (tradeTransactions == null) {
+            confirm.run();
+        } else if (callerTransaction) {
+            tradeTransactions.executeWithoutResult(s -> confirm.run());
         } else {
-            markPaidSource(orderNo, settledChannel, settledTrade, verified, receipt);
+            sourceTransactions.executeWithoutResult(
+                    s -> tradeTransactions.executeWithoutResult(t -> confirm.run()));
         }
     }
 

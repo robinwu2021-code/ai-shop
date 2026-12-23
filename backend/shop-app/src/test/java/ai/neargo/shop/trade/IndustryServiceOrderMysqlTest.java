@@ -619,7 +619,7 @@ class IndustryServiceOrderMysqlTest {
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.OrderItemMapper.class),
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper.class),
                 new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.class),
-                stock, JsonMapper.builder().build());
+                stock, null, JsonMapper.builder().build());
         assertEquals(List.of(0, 0), port.items("E1", "S1", no).stream().map(i -> i.refundedQuantity()).toList());
 
         assertEquals(2_500, refunds.refund(REFUND, new RefundCmd(no, null, "只做一项", "RF-SP-2",
@@ -1029,7 +1029,7 @@ class IndustryServiceOrderMysqlTest {
                 new StaticListableBeanFactory().getBeanProvider(InventoryReservationPort.class), numbers(), goods, owners(),
                 stores, merchants, users, mock(ai.neargo.shop.spi.user.UserQueryPort.class),
                 mock(ai.neargo.shop.spi.user.AdmissionPort.class), attribution,
-                mock(ai.neargo.shop.trade.service.impl.PurchaseLimitGuard.class), closeRules, tx, registry());
+                mock(ai.neargo.shop.trade.service.impl.PurchaseLimitGuard.class), closeRules, tx, registry(), Set::copyOf);
         service.setMarkets(markets);
         service.setOwnershipWrites(context.getBean(ai.neargo.shop.spi.user.StoreOwnershipWritePort.class));
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));

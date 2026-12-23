@@ -95,8 +95,7 @@ function MyApiKeys({ username, onClose }: { username: string; onClose: () => voi
         try {
           await api.revokeMyApiKey(key.keyNo);
         } catch (error) {
-          notify.error(t("apiKeys.revokeFailed"));
-          throw error;
+          throw new Error(t("apiKeys.revokeFailed"), { cause: error });
         }
         await refresh();
         notify.success(t("apiKeys.revoked"));

@@ -54,6 +54,8 @@ final class RealtimeRouter {
         return switch (row.getTargetKind()) {
             case RealtimeTargets.STORE, RealtimeTargets.STORE_ANY -> true;
             case RealtimeTargets.DEVICE -> row.getTargetRef().equals(s.deviceNo());
+            // 消息要占租约，没订这个工位的不能收（和上面的信号不同）
+            case RealtimeTargets.STATION -> s.stationNos().contains(row.getTargetRef());
             case RealtimeTargets.USER -> row.getTargetRef().equals(s.userNo());
             case RealtimeInbox.KIND_RECEIVER -> row.getTargetRef().equals(receiver(s));
             default -> false;

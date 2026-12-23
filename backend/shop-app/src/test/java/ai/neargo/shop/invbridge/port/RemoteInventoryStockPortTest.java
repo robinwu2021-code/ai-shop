@@ -3,6 +3,7 @@ package ai.neargo.shop.invbridge.port;
 import ai.neargo.inventory.api.InventoryError;
 import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
+import ai.neargo.inventory.client.InventoryConsole;
 import ai.neargo.inventory.client.InventoryHostApi;
 import ai.neargo.inventory.client.InventoryReservationApi;
 import ai.neargo.inventory.client.InventoryReservationClient;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
@@ -56,6 +58,7 @@ class RemoteInventoryStockPortTest {
     private AfterSaleMapper afterSales;
     private OutboxEventBus events;
     private StockPort storeStock;
+    private InventoryConsole console;
     private RemoteInventoryStockPort port;
 
     @BeforeEach
@@ -74,12 +77,56 @@ class RemoteInventoryStockPortTest {
         when(afterSales.selectList(any())).thenReturn(List.of(as));
         events = mock(OutboxEventBus.class);
         storeStock = mock(StockPort.class);
+        console = mock(InventoryConsole.class);
+        when(reservations.console(anyString(), eq("SYSTEM:order"))).thenReturn(console);
         var presale = mock(PresaleStockService.class);   // 没有预售的单
         when(presale.releaseTo(anyString(), any()))
                 .thenAnswer(i -> new PresaleStockService.Split(i.getArgument(1), List.of()));
         port = new RemoteInventoryStockPort(client, products, afterSales, null, events,
                 mock(ObjectProvider.class), storeStock, mock(ObjectProvider.class), presale,
-                mock(PresaleArrivals.class));
+                mock(PresaleArrivals.class), new StoreLocations(reservations));
+    }
+
+    private void managed(boolean managed) {
+        when(products.skus("M1", List.of("SKU-A"))).thenReturn(List.of(new InventoryProductPort.SkuFact(
+                1L, "SKU-A", "G-1", "M1", "", "PCS", 0)));
+        when(products.isManaged("M1", "G-1")).thenReturn(managed);
+    }
+
+    private void verifyLocationAsked(String store, int times) {
+        verify(console, times(times)).get(eq("/stock/summary"), eq(Map.of("storeRef", store)), eq(JsonNode.class));
+    }
+
+    @Test
+    @DisplayName("★★★ 新门店：改库存、占库存之前先把库位建出来，建过不再问；没建成就不往下走，下次重来")
+    void storeLocationIsCreatedBeforeItIsUsed() {
+        managed(true);
+        when(console.get(eq("/stock/summary"), eq(Map.of("storeRef", "S1")), eq(JsonNode.class)))
+                .thenThrow(InventoryException.of(InventoryError.UNAVAILABLE)).thenReturn(null);
+        assertThatThrownBy(() -> port.setOnHand("SKU-A", "S1", 5, "OTHER")).isInstanceOf(BizException.class);
+        verify(reservations, never()).setOnHand(anyString(), anyString(), any());
+
+        port.setOnHand("SKU-A", "S1", 5, "OTHER");
+        port.lock("ORD-1", List.of(new SkuQty("SKU-A", 1, "S1")));
+        verifyLocationAsked("S1", 2);
+        port.lock("ORD-2", List.of(new SkuQty("SKU-A", 1, "S2")));
+        verifyLocationAsked("S2", 1);
+    }
+
+    @Test
+    @DisplayName("★★★ 改库存：服务上没有这件货要报错，不能回成功；建商品时的初始库存不挡建商品；不记库存的货不发")
+    void onHandReportsWhatDidNotHappen() {
+        managed(true);
+        doThrow(InventoryException.of(InventoryError.NOT_FOUND, "itemRef"))
+                .when(reservations).setOnHand(eq("M1"), anyString(), any());
+        assertThatThrownBy(() -> port.setOnHand("SKU-A", "S1", 5, "OTHER"))
+                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        port.seedOnHand("SKU-A", "S1", 5, "OTHER");
+        verify(reservations, times(2)).setOnHand(eq("M1"), anyString(), any());
+
+        managed(false);
+        port.setOnHand("SKU-A", "S1", 5, "OTHER");
+        verify(reservations, times(2)).setOnHand(eq("M1"), anyString(), any());
     }
 
     @Test

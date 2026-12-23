@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
@@ -57,6 +58,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Collection;
 import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
@@ -114,6 +116,18 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
     private void changed(String entity, String store, String check, String action, String operation) {
         if (checkEvents != null) checkEvents.publish(entity, store, check, action, operation, null);
     }
+    private LinePortions portions;
+
+    /** 装上后，分过份的菜移桌时份跟着走，应收预览按份算、不含赠送 */
+    @Autowired(required = false)
+    public void setPortions(LinePortions portions) {
+        this.portions = portions;
+    }
+
+    private List<LinePortions.Portion> portionsOf(String entity, Collection<String> batchNos) {
+        return portions == null ? List.of() : portions.load(entity, batchNos).all();
+    }
+
     private OrderBatchMapper batches;
     private CoreOrderBindingMapper bindings;
 
@@ -209,10 +223,21 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                                         .map(row -> row.text("food_line_no"))
                                                         .collect(Collectors.toSet());
                                         long original = 0, effective = 0;
+                                        var split = portionsOf(e, List.of(batch));
                                         for (var line : read.lines())
                                             if (mine.contains(line.foodLineNo())) {
-                                                original = Math.addExact(original, line.originalMinor());
-                                                effective = Math.addExact(effective, line.effectiveMinor());
+                                                // 分过份的只算这桌没赠的份；分到几桌的，原始应收也只算这桌的份
+                                                var all = split.stream()
+                                                        .filter(p -> p.foodLineNo().equals(line.foodLineNo())).toList();
+                                                var own = all.stream().filter(p -> p.checkNo().equals(check)).toList();
+                                                original = Math.addExact(original, own.size() == all.size()
+                                                        ? line.originalMinor() : own.stream()
+                                                                .mapToLong(LinePortions.Portion::amountMinor)
+                                                                .reduce(0, Math::addExact));
+                                                effective = Math.addExact(effective, all.isEmpty() ? line.effectiveMinor()
+                                                        : own.stream().filter(p -> !p.gifted())
+                                                                .mapToLong(LinePortions.Portion::keptMinor)
+                                                                .reduce(0, Math::addExact));
                                             }
                                         rows.add(new ReceivableBatch(batch, null, null, read.currency(), original,
                                                 effective, Math.subtractExact(effective, original), null));
@@ -309,6 +334,7 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
     @Override
     public String currentLineOwner(String e, String store, String line) {
         var rows = mapper.checkCollaborationSelectOrderLine2(e, store, line);
+        if (rows.size() > 1) throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
         if (rows.size() != 1 || rows.getFirst().text("current_check_no") == null)
             throw BizException.of(ErrorCode.CONFLICT);
         return (String) rows.getFirst().text("current_check_no");
@@ -443,6 +469,11 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                         if (mapper.checkCollaborationCountReturn(
                                                         entity, store, batch)
                                                 > 0) conflict();
+                                        var split = portionsOf(entity, List.of(batch));
+                                        if (split.stream().anyMatch(p -> !p.checkNo().equals(owner)))
+                                            throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
+                                        if (!split.isEmpty())
+                                            portions.move(entity, split, req.target().checkNo(), actor);
                                         mapper.checkCollaborationUpdateCheckBatchMembership(
                                                 actor, entity, batch);
                                         mapper.checkCollaborationInsertCheckBatchMembership(
@@ -540,8 +571,13 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                                             .checkCollaborationSelectCheckBatchMembership2(
                                                                     e, original.text("batch_no"));
                                         if (owners.size() > 1) conflict();
-                                        String owner =
-                                                (String)
+                                        var split = portionsOf(e, List.of(original.text("batch_no"))).stream()
+                                                .filter(p -> p.foodLineNo().equals(line)).toList();
+                                        if (split.stream().map(LinePortions.Portion::checkNo).distinct().count() > 1)
+                                            throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
+                                        // 整道按份拆到别桌的，跟份走
+                                        String owner = !split.isEmpty() ? split.getFirst().checkNo()
+                                                : (String)
                                                         (owners.isEmpty()
                                                                 ? original.text("check_no")
                                                                 : owners.getFirst()
@@ -552,6 +588,8 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                         if (mapper.checkCollaborationCountSettlementItem(
                                                         e, original.text("batch_no"))
                                                 > 0) conflict();
+                                        if (!split.isEmpty())
+                                            portions.move(e, split, req.target().checkNo(), actor);
                                         mapper.checkCollaborationUpdateCheckLineMembership(
                                                 actor, e, line);
                                         mapper.checkCollaborationInsertCheckLineMembership(

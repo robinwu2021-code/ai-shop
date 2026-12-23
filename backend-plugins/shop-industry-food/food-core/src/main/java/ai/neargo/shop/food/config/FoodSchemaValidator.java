@@ -181,7 +181,10 @@ public final class FoodSchemaValidator {
                                         "entity_no,store_no,request_key")),
                         Map.entry(
                                 "fnb_queue_ticket",
-                                List.of("ticket_no", "entity_no,store_no,request_key")),
+                                List.of(
+                                        "ticket_no",
+                                        "entity_no,store_no,request_key",
+                                        "entity_no,store_no,business_date,display_no")),
                         Map.entry("fnb_return", List.of("entity_no,store_no,request_key")),
                         Map.entry("fnb_settlement", List.of("entity_no,store_no,request_key")),
                         Map.entry(
@@ -236,6 +239,8 @@ public final class FoodSchemaValidator {
                 "fnb_operation_receipt",
                 List.of("operation_no", "entity_no,store_no,object_type,object_no,action,request_no"));
         contracts.put("fnb_order_exception", List.of("exception_no", "entity_no,store_no,kind,source_no"));
+        contracts.put("fnb_order_line_portion", List.of("portion_no"));
+        contracts.put("fnb_line_gift", List.of("gift_no", "entity_no,active_portion_no"));
         contracts.put(
                 "fnb_return_action", List.of("operation_no", "entity_no,store_no,return_no,action,request_no"));
         contracts.put("fnb_check_cart", List.of("entity_no,store_no,open_check_no"));
@@ -521,6 +526,9 @@ public final class FoodSchemaValidator {
                             "contact_ref",
                             "status",
                             "called_at",
+                            "call_count",
+                            "last_called_at",
+                            "display_no",
                             "check_no",
                             "request_key",
                             "request_hash",
@@ -595,6 +603,20 @@ public final class FoodSchemaValidator {
                         "status", "detail_json", "resolution", "return_no", "handled_by", "handled_at",
                         "handled_reason"));
         expected.put("fnb_order_exception", orderException);
+        var portion = new TreeSet<>(common);
+        portion.addAll(
+                List.of(
+                        "store_no", "portion_no", "batch_no", "food_line_no", "check_no", "qty", "line_amount",
+                        "currency", "status", "from_portion_no", "operation_no"));
+        expected.put("fnb_order_line_portion", portion);
+        var gift = new TreeSet<>(common);
+        gift.addAll(
+                List.of(
+                        "store_no", "gift_no", "check_no", "batch_no", "food_line_no", "portion_no",
+                        "active_portion_no", "business_date", "qty", "gift_amount", "currency", "reason",
+                        "operator_no", "approver_no", "grant_no", "operation_no", "status", "revoked_by",
+                        "revoked_at", "revoke_reason", "revoke_approver_no"));
+        expected.put("fnb_line_gift", gift);
         // BEGIN BIZ-01..12 reviewed incremental schema manifest (V16+).
             expected.computeIfAbsent("fnb_business_command", key -> new TreeSet<>())
                     .addAll(

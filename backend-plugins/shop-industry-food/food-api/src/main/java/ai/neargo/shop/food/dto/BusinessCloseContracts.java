@@ -73,6 +73,9 @@ public final class BusinessCloseContracts {
             long lateCollectedMinor,
             long lateRefundedMinor) {}
 
+    /** 这天赠掉的菜，不在实收里。{@code count} 是几笔，{@code amountMinor} 是免掉多少；赠过又退掉的不算 */
+    public record Gifts(long count, long amountMinor) {}
+
     public record ReportVO(
             LocalDate businessDate,
             String currency,
@@ -104,6 +107,8 @@ public final class BusinessCloseContracts {
             List<Issue> lateRefunded,
             /** 这天出现过的币种；都签完才算关闭 */
             List<String> currencies,
+            /** 没赠过不带 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) Gifts gifts,
             /** 现在关到哪了；只有查报表时带，签核快照里没有 */
             @JsonInclude(JsonInclude.Include.NON_NULL) Closing closing) {
         public ReportVO {
@@ -116,15 +121,37 @@ public final class BusinessCloseContracts {
                     originalOrderServiceQuantitiesByActionUnit, returnAndServiceScope, settlementAttemptCount,
                     requestedDueMinor, returnCount, salesCompleteness, settlementCompleteness, refundCompleteness,
                     issues, sourceHash, originalOrderReceivables, effectiveReceivableMinor,
-                    receivableAdjustmentMinor, money, uncollected, lateCollected, lateRefunded, currencies, value);
+                    receivableAdjustmentMinor, money, uncollected, lateCollected, lateRefunded, currencies, gifts, value);
         }
     }
 
     /** @param dayStatus 营业日状态 OPEN、CLOSING、CLOSED；还没开过就为空 */
-    public record Closing(String dayStatus, List<CurrencyClose> currencies) {}
+    public record Closing(String dayStatus, List<CurrencyClose> currencies) {
+        public Closing withNames(Map<String, String> names) {
+            return new Closing(dayStatus, currencies.stream().map(c -> c.withNames(names)).toList());
+        }
+    }
 
-    /** 一个币种签了没有；没签时 {@code closeNo}、{@code signedAt} 为空。 */
-    public record CurrencyClose(String currency, boolean signed, String closeNo, LocalDateTime signedAt) {}
+    /** 一个币种签了没有；没签时 {@code closeNo}、{@code signedAt}、{@code signedBy} 为空。 */
+    public record CurrencyClose(String currency, boolean signed, String closeNo, LocalDateTime signedAt,
+            String signedBy,
+            /** 姓名在读的时候查；查不到就没有，页面显示编号 */
+            @JsonInclude(JsonInclude.Include.NON_NULL) String signedByName) {
+        public CurrencyClose withNames(Map<String, String> names) {
+            return new CurrencyClose(currency, signed, closeNo, signedAt, signedBy,
+                    signedBy == null ? null : names.get(signedBy));
+        }
+    }
+
+    /** 一段日期各天关了没有；两头都算，最多 62 天。 */
+    public record DaysReq(@NotNull LocalDate from, @NotNull LocalDate to) {}
+
+    /** 一天的关账情况。没开过营业日的那天不在清单里；{@code signed} 只列签了的币种。 */
+    public record DayClosing(LocalDate businessDate, String dayStatus, List<CurrencyClose> signed) {
+        public DayClosing withNames(Map<String, String> names) {
+            return new DayClosing(businessDate, dayStatus, signed.stream().map(c -> c.withNames(names)).toList());
+        }
+    }
 
     public record OrderReceivable(
             String batchNo,

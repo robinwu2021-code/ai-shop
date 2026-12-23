@@ -141,6 +141,11 @@ public interface StockPort {
      */
     void setOnHand(String skuNo, String storeNo, int onHand, String reason);
 
+    /** 建商品时设初始库存。与 {@link #setOnHand} 的差别：库存服务上还没有这件货时不报错，否则商品建不出来 */
+    default void seedOnHand(String skuNo, String storeNo, int onHand, String reason) {
+        setOnHand(skuNo, storeNo, onHand, reason);
+    }
+
     /**
      * 让这家店开始有这个 SKU 的门店库存：还没有的从 0 开始，已经有的一个数都不动。
      *

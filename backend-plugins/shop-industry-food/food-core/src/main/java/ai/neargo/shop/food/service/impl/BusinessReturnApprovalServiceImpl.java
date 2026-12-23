@@ -165,7 +165,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
             return execute(previous);
         }
         Runnable checksFirst =
-                checkGuard == null ? null : () -> checkGuard.lockDishChecks(e, s, source.getBatchNo(), dishes(source));
+                checkGuard == null ? null : () -> lockChecks(e, s, source);
         var row =
                 read(() -> batchLock.hold(e, s, source.getBatchNo(), checksFirst, batch -> tx.execute(
                         status -> {
@@ -226,7 +226,14 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
         outside();
         keys(e, s, actor, number);
         var row = read(() -> intent(e, s, number, true));
-        return execute(row);
+        try {
+            return execute(row);
+        } catch (BizException stuck) {
+            // 读的时候顺便往下做一步；做不成也要能看到停在哪，才能续做或撤回
+            var frozen = read(() -> paidReturn(head(e, s, number, false)));
+            if (frozen == null) throw stuck;
+            return paid.view(read(() -> intent(e, s, number, true)), frozen);
+        }
     }
 
     @Override
@@ -241,8 +248,11 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
                 FoodCommandFingerprint.hash("return-refund-retry-key:v1", e, s, number, key));
     }
 
-    private List<String> dishes(FnbReturn row) {
-        return BusinessReturnDocuments.read(row, json).items().stream().map(i -> i.foodLineNo()).distinct().toList();
+    private void lockChecks(String e, String s, FnbReturn row) {
+        var frozen = BusinessReturnDocuments.read(row, json);
+        checkGuard.lockDishChecks(e, s, row.getBatchNo(),
+                frozen.items().stream().map(i -> i.foodLineNo()).distinct().toList(),
+                BusinessReturnDocuments.portionNos(frozen));
     }
 
     /** 这张退菜要退钱时回它的冻结内容；没收过钱的、以及旧的顾客售后回空 */
@@ -265,7 +275,7 @@ public class BusinessReturnApprovalServiceImpl implements BusinessReturnApproval
             if (checkGuard != null)
                 guarded(
                         () -> {
-                            checkGuard.lockDishChecks(e, s, row.getBatchNo(), dishes(row));
+                            lockChecks(e, s, row);
                             checkGuard.invalidateBatchShares(
                                     e,
                                     s,

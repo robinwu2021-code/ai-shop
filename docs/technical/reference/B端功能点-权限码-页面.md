@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 615 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 616 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -37,7 +37,7 @@
 | `biz:ship` | `SHIP` | 发货、标记自送送达 | 14 | ✅ | — | — | — | — | — |
 | `biz:print:config` | `PRINT_CONFIG` | 外部收款更正与作废，不含退款 | 14 | ✅ | — | — | — | — | — |
 | `biz:aftersale` | `AFTERSALE` | 售后同意/驳回/收货 | 12 | ✅ | — | — | — | — | — |
-| `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 8 | ✅ | — | — | ✅ | — | — |
+| `biz:receive` | `RECEIVE` | 到货登记、分拣单、短少上报 | 9 | ✅ | — | — | ✅ | — | — |
 | `biz:print:resolve` | `PRINT_RESOLVE` | 外部收款更正与作废，不含退款 | 8 | ✅ | — | — | — | — | — |
 | `biz:invoice:issue` | `INVOICE_ISSUE` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 8 | ✅ | — | — | — | — | — |
 | `biz:review` | `REVIEW` | 评价回复、差评申诉 | 6 | ✅ | — | — | — | — | ✅ |
@@ -718,6 +718,7 @@
 | —（b-app 未接） | — | `/biz/stores/{}/pos/access` | — | — |
 | —（b-app 未接） | — | `/biz/realtime/stream` | — | — |
 | —（b-app 未接） | — | `/biz/realtime/ack` | — | — |
+| —（b-app 未接） | — | `/biz/realtime/inbox/claim` | — | — |
 
 ### `biz:print:resolve`　外部收款更正与作废，不含退款
 
@@ -1273,6 +1274,7 @@
 | `/biz/print/ticket/reprint` | `biz:print:reprint` | 老板 |
 | `/biz/quote/{}/revise` | `biz:campaign` | 老板 |
 | `/biz/realtime/ack` | `biz:receive` | 老板、理货员 |
+| `/biz/realtime/inbox/claim` | `biz:receive` | 老板、理货员 |
 | `/biz/realtime/stream` | `biz:receive` | 老板、理货员 |
 | `/biz/register/hold-claims` | `pay:cash:receive` | 老板、店员 |
 | `/biz/register/hold-payments` | `pay:cash:receive` | 老板、店员 |

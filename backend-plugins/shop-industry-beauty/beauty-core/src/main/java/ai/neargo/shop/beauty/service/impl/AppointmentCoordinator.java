@@ -136,7 +136,7 @@ public final class AppointmentCoordinator {
         var earlier = new ArrayList<>(replaced);
         int index = 0;
         for (var item : snapshot.items()) {
-            insertItem(root, item, index++, asSaid ? snapshot.requestedPersonnelNo()
+            insertItem(root, item, index++, asSaid ? snapshot.requestedFor(item.appointmentItemNo())
                     : takeRequested(earlier, item.skuNo()));
         }
         // 人员安排就在这一版的快照里（snapshot.assignments），不另存安排行

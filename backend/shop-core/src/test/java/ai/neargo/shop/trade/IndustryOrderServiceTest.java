@@ -33,6 +33,7 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustrySourceDeclaration;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
@@ -99,6 +100,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -112,6 +114,8 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 
 @ExtendWith(MockitoExtension.class)
 class IndustryOrderServiceTest {
+    private static final String NEEDS = "[{\"skuNo\":\"SKU\",\"qty\":1,\"storeNo\":\"S\","
+            + "\"fulfillmentRef\":\"OS\",\"lifecycleVersion\":2}]";
     private final Identity identity = new Identity("MAIN", "E", "S", "U", "U");
     private final PricingSourceRef source =
             new PricingSourceRef("FOOD", "CART", "C", 1, null, null);
@@ -141,6 +145,7 @@ class IndustryOrderServiceTest {
     @Mock PlatformTransactionManager manager;
     @Mock StoreOwnershipWritePort ownershipWrites;
     @Mock StatusCasMapper statusCas;
+    @Mock InvManagedPort managed;
     @Spy IndustrySourceRegistry industries = IndustrySourceFixture.registry(IndustrySourceFixture.DEMO);
     @InjectMocks IndustryOrderServiceImpl service;
 
@@ -151,6 +156,8 @@ class IndustryOrderServiceTest {
         lenient().when(statusCas.orderStatus(any())).thenReturn("WAIT_PAY");
         lenient().when(statusCas.casOrder(any(), any(), any(), any())).thenReturn(1);
         ReflectionTestUtils.setField(service, "stockAuthority", "INVENTORY");
+        lenient().when(managed.managedSkus(any()))
+                .thenAnswer(call -> Set.copyOf((Collection<String>) call.getArgument(0)));
         lenient().when(intents.updateById(any(OrdCreateIntent.class))).thenReturn(1);
         lenient().when(bindings.updateById(any(OrdIndustryOrderSource.class))).thenReturn(1);
     }
@@ -359,6 +366,7 @@ class IndustryOrderServiceTest {
         intent.setUserNo("U");
         intent.setRequestHash("b".repeat(64));
         intent.setStockAuthority("INDUSTRY_INVENTORY_V2");
+        intent.setStockNeedsJson(NEEDS);
         intent.setStatus(OrdCreateIntent.PREPARED);
         when(intents.selectOne(any())).thenReturn(intent);
         assertThatThrownBy(() -> service.place(command, "K"))
@@ -1392,6 +1400,7 @@ class IndustryOrderServiceTest {
                         ? PricingSnapshotHash.of(List.of("INDUSTRY_DINE_IN_PLACEMENT_V1", command))
                         : PricingSnapshotHash.of(command));
         intent.setStockAuthority("INDUSTRY_INVENTORY_V2");
+        intent.setStockNeedsJson(NEEDS);
         intent.setStatus(OrdCreateIntent.PREPARED);
         intent.setNextAttemptAt(System.currentTimeMillis() + 120_000);
         var binding = new OrdIndustryOrderSource();
@@ -1556,6 +1565,7 @@ class IndustryOrderServiceTest {
         intent.setUserNo("U");
         intent.setRequestHash(PricingSnapshotHash.of(command));
         intent.setStockAuthority("INDUSTRY_INVENTORY_V2");
+        intent.setStockNeedsJson(NEEDS);
         intent.setStatus(OrdCreateIntent.PREPARED);
         intent.setNextAttemptAt(System.currentTimeMillis() + 120_000);
         var binding = new OrdIndustryOrderSource();

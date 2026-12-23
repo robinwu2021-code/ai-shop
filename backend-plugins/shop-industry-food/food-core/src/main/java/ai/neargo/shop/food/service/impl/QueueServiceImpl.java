@@ -22,6 +22,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.QueueTicketMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.policy.QueueNumberPolicy;
 import ai.neargo.shop.food.policy.QueueSeatingPolicy;
 import ai.neargo.shop.food.policy.ServiceCalendarPolicy;
 import ai.neargo.shop.food.service.CheckService;
@@ -67,6 +68,7 @@ public class QueueServiceImpl implements QueueService {
 
     private static final Set<String> STATES =
             Set.of("WAITING", "CALLED", "SEATING", "SEATED", "CANCELLED", "NO_SHOW");
+    private static final Set<String> CALLS = Set.of("CALL", "CALL_AGAIN");
     private final QueueTicketMapper tickets;
     private final StorePolicyMapper policyRows;
     private static final Logger log = LoggerFactory.getLogger(QueueServiceImpl.class);
@@ -150,6 +152,8 @@ public class QueueServiceImpl implements QueueService {
                     row.setPartySize(request.partySize());
                     row.setContactRef(request.contactRef());
                     row.setStatus("WAITING");
+                    row.setCallCount(0);
+                    row.setDisplayNo(nextDisplayNo(entity, store, date, request.partySize()));
                     row.setRequestKey(requestKey);
                     row.setRequestHash(requestHash);
                     row.setCreatedAt(LocalDateTime.ofInstant(now, ZoneOffset.UTC));
@@ -242,7 +246,7 @@ public class QueueServiceImpl implements QueueService {
                     if (next.isEmpty()) throw missing();
                     var row = next.getFirst();
                     row.setStatus("CALLED");
-                    row.setCalledAt(now());
+                    called(row);
                     update(row, actor);
                     changed(row, actor, "QUEUE_CALL_NEXT", null, key, originalHash);
                     return view(row);
@@ -266,8 +270,11 @@ public class QueueServiceImpl implements QueueService {
                 || request.version() == null
                 || request.version() < 0
                 || action == null
-                || !Set.of("CALL", "CANCEL", "NO_SHOW").contains(action)
-                || !"CALL".equals(action) && !valid(request.reason(), 255)) throw bad();
+                || !Set.of("CALL", "CALL_AGAIN", "CANCEL", "NO_SHOW").contains(action)
+                || !CALLS.contains(action) && !valid(request.reason(), 255)
+                || "CALL_AGAIN".equals(action)
+                        && request.reason() != null
+                        && !valid(request.reason(), 255)) throw bad();
         String hash = FoodCommandFingerprint.hash(number, action, json.writeValueAsString(request));
         return command(
                 entity,
@@ -285,15 +292,17 @@ public class QueueServiceImpl implements QueueService {
                     var row = find(entity, store, number, true);
                     String desired =
                             switch (action) {
-                                case "CALL" -> "CALLED";
+                                case "CALL", "CALL_AGAIN" -> "CALLED";
                                 case "CANCEL" -> "CANCELLED";
                                 default -> "NO_SHOW";
                             };
-                    if (desired.equals(row.getStatus())) return view(row);
+                    // 再叫的目标状态就是现状态，不能当成已经做过
+                    if (!"CALL_AGAIN".equals(action) && desired.equals(row.getStatus())) return view(row);
                     if (!Objects.equals(request.version(), row.getVersion())) throw conflict();
                     boolean allowed =
                             switch (action) {
                                 case "CALL" -> "WAITING".equals(row.getStatus());
+                                case "CALL_AGAIN" -> "CALLED".equals(row.getStatus());
                                 case "CANCEL" ->
                                         Set.of("WAITING", "CALLED").contains(row.getStatus());
                                 default ->
@@ -302,7 +311,7 @@ public class QueueServiceImpl implements QueueService {
                             };
                     if (!allowed) throw conflict();
                     row.setStatus(desired);
-                    if ("CALL".equals(action)) row.setCalledAt(now());
+                    if (CALLS.contains(action)) called(row);
                     update(row, actor);
                     changed(row, actor, "QUEUE_" + action, request.reason(), key, hash);
                     return view(row);
@@ -485,6 +494,29 @@ public class QueueServiceImpl implements QueueService {
         if (policyRows.lockCurrent(entity, store) == null) throw missing();
     }
 
+    /** 同店同营业日同字母的下一个短号。只在 {@link #anchor} 锁内调用；唯一键兜底。 */
+    private String nextDisplayNo(String entity, String store, LocalDate date, int partySize) {
+        String prefix = QueueNumberPolicy.prefix(partySize);
+        var last =
+                tickets.selectList(
+                        Wrappers.<FnbQueueTicket>lambdaQuery()
+                                .eq(FnbQueueTicket::getEntityNo, entity)
+                                .eq(FnbQueueTicket::getStoreNo, store)
+                                .eq(FnbQueueTicket::getBusinessDate, date)
+                                .likeRight(FnbQueueTicket::getDisplayNo, prefix)
+                                .orderByDesc(FnbQueueTicket::getId)
+                                .last("LIMIT 1"));
+        return QueueNumberPolicy.next(prefix, last.isEmpty() ? null : last.getFirst().getDisplayNo());
+    }
+
+    /** 记一次叫号：第一次叫的时间不变，次数与最近时间更新。 */
+    private void called(FnbQueueTicket row) {
+        var at = now();
+        if (row.getCalledAt() == null) row.setCalledAt(at);
+        row.setCallCount((row.getCallCount() == null ? 0 : row.getCallCount()) + 1);
+        row.setLastCalledAt(at);
+    }
+
     private FnbQueueTicket find(String entity, String store, String no, boolean lock) {
         var rows =
                 tickets.selectList(
@@ -562,7 +594,10 @@ public class QueueServiceImpl implements QueueService {
         if (refresh != null)
             refresh.signal(new FoodDeviceRefresh.Signal(
                     row.getEntityNo(), row.getStoreNo(), FoodDeviceRefresh.QUEUE, List.of()));
-        if (notifications != null && "CALLED".equals(row.getStatus()))
+        // 再叫只刷新叫号屏，不另发顾客通知
+        if (notifications != null
+                && "CALLED".equals(row.getStatus())
+                && !"QUEUE_CALL_AGAIN".equals(action))
             notifications.called(
                     row.getEntityNo(),
                     row.getStoreNo(),
@@ -581,7 +616,10 @@ public class QueueServiceImpl implements QueueService {
                 row.getCalledAt(),
                 row.getCheckNo(),
                 row.getVersion(),
-                "OUTBOX_RECORDED");
+                "OUTBOX_RECORDED",
+                row.getDisplayNo(),
+                row.getCallCount() == null ? 0 : row.getCallCount(),
+                row.getLastCalledAt());
     }
 
     private QueueVO command(

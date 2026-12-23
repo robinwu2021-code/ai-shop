@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -9,6 +11,10 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.food.dto.BusinessCloseContracts;
+import ai.neargo.shop.food.service.support.LinePortions;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -156,7 +162,10 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             c.prepaid("B1", "PAID", 1200, 1200, 0);
             c.prepaid("B2", "PAID", 900, 900, 0);
             c.currency("B2", "USD");
-            var open = List.of(new CurrencyClose("CNY", false, null, null), new CurrencyClose("USD", false, null, null));
+            var open = List.of(new CurrencyClose("CNY", false, null, null, null, null),
+                    new CurrencyClose("USD", false, null, null, null, null));
+            var month = new DaysReq(DAY.minusDays(30), DAY.plusDays(31));
+            assertThat(c.service.closings("E", "S", "A", month)).as("还没开过的不列").isEmpty();
             assertThat(c.report().closing()).as("还没开过").isEqualTo(new Closing(null, open));
             c.day();
             var preview = c.preview();
@@ -165,7 +174,15 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
             var cny = c.sign(preview);
             assertThat(c.dayStatus()).isEqualTo("CLOSING");
             assertThat(c.report().closing()).isEqualTo(new Closing("CLOSING", List.of(
-                    new CurrencyClose("CNY", true, cny.closeNo(), cny.signedAt()), open.get(1))));
+                    new CurrencyClose("CNY", true, cny.closeNo(), cny.signedAt(), cny.signedBy(), null), open.get(1))));
+            assertThat(cny.signedBy()).isNotBlank();
+            assertThat(c.service.closings("E", "S", "A", month)).containsExactly(new DayClosing(DAY, "CLOSING",
+                    List.of(c.report().closing().currencies().getFirst())));
+            assertThat(c.service.closings("E", "S", "A", new DaysReq(DAY.plusDays(1), DAY.plusDays(2)))).isEmpty();
+            refused(ErrorCode.BAD_REQUEST, () -> c.service.closings("E", "S", "A",
+                    new DaysReq(DAY, DAY.plusDays(62))));
+            refused(ErrorCode.BAD_REQUEST, () -> c.service.closings("E", "S", "A",
+                    new DaysReq(DAY, DAY.minusDays(1))));
             var usd = c.service.preview("E", "S", "MAKER", new PreviewReq(DAY, "USD"), "KEY");
             assertThat(usd.report().money().collectedMinor()).isEqualTo(900);
             c.sign(usd);
@@ -684,6 +701,38 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
 
     // ------------------------------------------------------------------ 准备
 
+    /** 赠菜单列、不算实收；撤销的不算。整桌全赠没有收款单，照样能关帐 */
+    @Test
+    void giftedDishesAreReportedApartFromMoney() {
+        run(c -> {
+            c.check("C1", DAY, "CLOSED", "RELEASED");
+            c.postpaid("B1", "C1");
+            c.sql.update("INSERT INTO fnb_settlement(entity_no,store_no,settlement_no,quote_ref,status,currency,due_amount,"
+                    + "request_snapshot) VALUES('E','S','FS1','CHECK:C1','SETTLED','CNY',0,'{\"seenBatchNos\":[\"B1\"]}')");
+            assertThat(c.report().gifts()).isNull();
+            for (String no : List.of("1", "2")) {
+                long amount = "1".equals(no) ? 800 : 400;
+                c.sql.update("INSERT INTO fnb_order_line_portion(entity_no,store_no,portion_no,batch_no,food_line_no,"
+                        + "check_no,qty,line_amount,currency,status) VALUES('E','S',?,'B1',?,'C1',1,?,'CNY','ACTIVE')",
+                        "P" + no, "B1-L" + no, amount);
+                c.sql.update("INSERT INTO fnb_line_gift(entity_no,store_no,gift_no,portion_no,active_portion_no,batch_no,"
+                        + "food_line_no,check_no,business_date,gift_amount,currency,status) "
+                        + "VALUES('E','S',?,?,?,'B1',?,'C1',?,?,'CNY','ACTIVE')", "G" + no, "P" + no, "P" + no,
+                        "B1-L" + no, DAY, amount);
+            }
+            var report = c.report();
+            assertThat(report.gifts()).isEqualTo(new BusinessCloseContracts.Gifts(2, 1200));
+            assertThat(report.money().collectedMinor()).isZero();
+            assertThat(report.issues()).isEmpty();
+            assertThat(report.uncollected()).isEmpty();
+
+            c.sql.update("UPDATE fnb_line_gift SET status='REVOKED',active_portion_no=NULL WHERE gift_no='G2'");
+            assertThat(c.report().gifts()).isEqualTo(new BusinessCloseContracts.Gifts(1, 800));
+            c.day();
+            assertThat(c.sign(c.preview()).report().gifts().amountMinor()).isEqualTo(800);
+        });
+    }
+
     private static void refused(ErrorCode code, Runnable action) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(BizException.class,
                 e -> assertThat(e.errorCode()).isEqualTo(code));
@@ -710,7 +759,7 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                     CheckMapper.class, OperationReceiptMapper.class, TableOccupancyMapper.class, TableMapper.class,
                     OrderExceptionMapper.class, KitchenTicketMapper.class, KitchenTaskMapper.class,
                     KitchenEventMapper.class, ReturnMapper.class, ReturnItemMapper.class, SettlementMapper.class,
-                    SettlementItemMapper.class, FoodReturnAmendmentMapper.class))
+                    SettlementItemMapper.class, FoodReturnAmendmentMapper.class, OrderLinePortionMapper.class, LineGiftMapper.class))
                 if (!session.getConfiguration().hasMapper(type)) session.getConfiguration().addMapper(type);
             tables();
             sql.update("INSERT INTO ind_store_policy(entity_no,store_no,policy_no,industry_code,timezone,cutover_minute,"
@@ -760,7 +809,10 @@ class BusinessCloseEvidenceTest extends FoodWriteGuardFixture {
                             .withReturns(components, returns, returnItems)
                             .withPickups(new PickupReceipts(batches, receipts, json, Clock.systemUTC(), manager)),
                     () -> storeOrders, () -> roots, json)
-                    .withRefunds(new ReturnRefundRecords(session.getMapper(FoodReturnAmendmentMapper.class), json));
+                    .withRefunds(new ReturnRefundRecords(session.getMapper(FoodReturnAmendmentMapper.class), json))
+                    .withGifts(session.getMapper(LineGiftMapper.class), new LinePortions(
+                            session.getMapper(OrderLinePortionMapper.class), session.getMapper(LineGiftMapper.class),
+                            returns, json));
             service = new BusinessCloseServiceImpl(session.getMapper(BusinessDayMapper.class),
                     session.getMapper(CloseRunMapper.class), session.getMapper(CloseBalanceMapper.class),
                     session.getMapper(CloseExceptionMapper.class), session.getMapper(CloseAdjustmentMapper.class),

@@ -109,7 +109,7 @@ public class ProductDemoSeeder {
             sku.setPrice(s.price());
             sku.setOriginPrice(s.originPrice());
             skuMapper.insert(sku);
-            productStock.setOnHand(s.skuNo(), null, s.stock(), "OTHER");
+            productStock.seedOnHand(s.skuNo(), null, s.stock(), "OTHER");
         }
     }
 

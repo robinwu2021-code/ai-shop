@@ -20,6 +20,7 @@ class ServiceAftersaleRulesTest {
     private static BtyServiceAftersale row(String status, int attempt, long refunded) {
         var row = new BtyServiceAftersale();
         row.setAftersaleNo("R1");
+        row.setRefundNo("SRX1");
         row.setVersion(1L);
         row.setCreatedBy("A");
         row.setStatus(status);
@@ -60,11 +61,13 @@ class ServiceAftersaleRulesTest {
             assertThat(hidden.refundMinor()).isNull();
             assertThat(hidden.refundedMinor()).isNull();
             assertThat(hidden.refundLegs()).isEmpty();
+            assertThat(hidden.refundNo()).isNull();
             assertThat(hidden.status()).isEqualTo(BtyServiceAftersale.REFUNDED);
         });
         for (var shown : List.of(view("B", true), view("A", false))) {
             assertThat(shown.appliedMinor()).isEqualTo(1000);
             assertThat(shown.refundLegs()).hasSize(1);
+            assertThat(shown.refundNo()).isEqualTo("SRX1");
         }
     }
 
@@ -92,5 +95,6 @@ class ServiceAftersaleRulesTest {
         assertThat(json.writeValueAsString(new PreviewAppointmentReq("S", null,
                 List.of(new AppointmentItemReq("SKU", 1)), List.of(), OffsetDateTime.parse("2026-12-23T10:00:00Z"),
                 null, "P1", null))).doesNotContain("aftersaleNo");
+        assertThat(json.writeValueAsString(new AppointmentItemReq("SKU", 1))).isEqualTo("{\"skuNo\":\"SKU\",\"qty\":1}");
     }
 }

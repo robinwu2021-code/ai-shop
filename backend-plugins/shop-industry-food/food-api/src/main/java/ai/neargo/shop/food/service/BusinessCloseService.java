@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.service;
 
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DaysReq;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.DayClosing;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.DayVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.ReportVO;
 import ai.neargo.shop.food.dto.BusinessCloseContracts.CloseVO;
@@ -17,6 +19,8 @@ import java.time.LocalDate;
 public interface BusinessCloseService {
     DayVO open(String entity, String store, String actor, LocalDate date, String key);
     ReportVO report(String entity, String store, String actor, PreviewReq request);
+    /** 这段日期里开过营业日的各天，按日期从早到晚。 */
+    List<DayClosing> closings(String entity, String store, String actor, DaysReq request);
     CloseVO preview(String entity, String store, String actor, PreviewReq request, String key);
     CloseVO get(String entity, String store, String actor, String closeNo);
     CloseVO sign(String entity, String store, String actor, SignReq request, String key);

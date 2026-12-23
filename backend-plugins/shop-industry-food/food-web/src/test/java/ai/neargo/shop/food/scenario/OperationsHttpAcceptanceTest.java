@@ -80,6 +80,24 @@ class OperationsHttpAcceptanceTest {
         });
     }
 
+    @Test void monthOfDaysTellsWhichAreClosedAndByWhom() {
+        runner.run(c -> {
+            var asked=new DaysReq(LocalDate.of(2026,12,1),LocalDate.of(2026,12,31));
+            var at=LocalDateTime.of(2026,12,2,1,0);
+            when(c.getBean(BusinessCloseService.class).closings("E","A","staff",asked)).thenReturn(List.of(
+                    new DayClosing(LocalDate.of(2026,12,1),"CLOSED",List.of(new CurrencyClose("TWD",true,"CL1",at,"boss",null))),
+                    new DayClosing(LocalDate.of(2026,12,2),"OPEN",List.of())));
+            when(c.getBean(MerchantQueryPort.class).staffDisplayNames("E",Set.of("boss"))).thenReturn(Map.of("boss","王小明"));
+            mvc(c).perform(post("/biz/x/food/business-day/list").header("Authorization",biz(c,"staff"))
+                            .contentType("application/json").content("{\"from\":\"2026-12-01\",\"to\":\"2026-12-31\"}"))
+                    .andExpect(jsonPath("$.data[0].signed[0].signedByName").value("王小明"))
+                    .andExpect(jsonPath("$.data[1].dayStatus").value("OPEN")).andExpect(jsonPath("$.data[1].signed").isEmpty());
+            mvc(c).perform(post("/biz/x/food/business-day/list").header("Authorization",biz(c,"staff"))
+                            .contentType("application/json").content("{\"from\":\"2026-12-01\"}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        });
+    }
+
     @Test void closeSignAndCarryCommandsPreserveTrustedActorOriginalHashAndVersion() {
         runner.run(c -> {
             var owner = c.getBean(BusinessCloseService.class); String hash = "a".repeat(64);

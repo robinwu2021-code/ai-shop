@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -36,9 +37,10 @@ public record TableBillVO(String status, String currency, Instant updatedAt, boo
      * @param qty         下单份数
      * @param returnedQty 其中已退的份数
      * @param amountMinor 退掉以后这一行的金额；全退为 0
+     * @param giftQty     其中赠送的份数，不收钱；没赠不带
      */
     public record LineVO(String lineNo, String title, List<String> options, BigDecimal qty, BigDecimal returnedQty,
-            long amountMinor) {
+            long amountMinor, @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal giftQty) {
         public LineVO {
             options = options == null ? List.of() : List.copyOf(options);
         }

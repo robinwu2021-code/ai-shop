@@ -90,8 +90,8 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
                                     ObjectProvider<OriginalStockReturnPort> originalReturns,
                                     @Qualifier("stockPortImpl") StockPort storeStock,
                                     ObjectProvider<OnlineQuotaPort> onlineQuota,
-                                    PresaleStockService presale, PresaleArrivals arrivals) {
-        this(new ServiceStockRoute(client.reservations()), client, products, afterSales, holdTtl, events,
+                                    PresaleStockService presale, PresaleArrivals arrivals, StoreLocations locations) {
+        this(new ServiceStockRoute(client.reservations(), locations), client, products, afterSales, holdTtl, events,
                 originalReturns, storeStock, onlineQuota, presale, arrivals);
     }
 
@@ -344,18 +344,28 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
         }
     }
 
-    /** 商品页改库存 → 服务上落一张盘点单。新建的 SKU 服务上还没物料（投影是异步的）：跳过，与内嵌相同 */
+    /** 商品页改库存 → 服务上落一张盘点单。没改成就报错；不记库存的货服务上本来就没有账，不用改 */
     @Override
     public void setOnHand(String skuNo, String storeNo, int onHand, String reason) {
         String merchant = products.entityOfSkus(List.of(skuNo)).get(skuNo);
-        if (merchant == null) {
-            return;
-        }
-        try {
+        if (merchant != null && managed(merchant, skuNo)) {
             route.setOnHand(merchant, skuNo, storeNo, onHand, reason);
+        }
+    }
+
+    private boolean managed(String merchant, String skuNo) {
+        return products.skus(merchant, List.of(skuNo)).stream()
+                .anyMatch(sku -> products.isManaged(merchant, sku.goodsNo()));
+    }
+
+    /** 建商品那一刻服务上还没有物料（投影是异步的），初始数设不进去：只记日志，不挡建商品 */
+    @Override
+    public void seedOnHand(String skuNo, String storeNo, int onHand, String reason) {
+        try {
+            setOnHand(skuNo, storeNo, onHand, reason);
         } catch (BizException e) {
             if (e.errorCode() != ErrorCode.NOT_FOUND) throw e;
-            log.info("商品页改库存：服务上还没有这件物料，跳过 sku={}", skuNo);
+            log.warn("新商品的初始库存没有设进库存服务 sku={} qty={}", skuNo, onHand);
         }
     }
 

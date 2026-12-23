@@ -66,6 +66,25 @@ class CartLinePolicyTest {
         rejects(two, catalog(List.of(), List.of(), sku(true, false, null, n("1")), "COUNT"));
     }
 
+    /** 沽清、停售、不够点都说清是哪道菜，不回「参数有误」 */
+    @Test void aDishThatCannotBeSoldIsNamed() {
+        var one = line(List.of(), List.of());
+        var two = new OrderLineInput("L", "MENU", "ITEM", "REV", "GOODS", "SKU", n("2"), null,
+                null, List.of(), List.of());
+        for (var sku : List.of(sku(false, false, null, null), sku(true, true, null, null), sku(true, false, 0, null),
+                sku(true, false, null, n("0")))) named(one, sku, ErrorCode.FOOD_DISH_SOLD_OUT, "Dish");
+        named(two, sku(true, false, 1, null), ErrorCode.FOOD_DISH_LEFT_SHORT, "Dish", "1");
+        named(two, sku(true, false, null, n("1.000000")), ErrorCode.FOOD_DISH_LEFT_SHORT, "Dish", "1");
+    }
+
+    private void named(OrderLineInput input, CatalogSkuVO sku, ErrorCode code, Object... args) {
+        assertThatThrownBy(() -> CartLinePolicy.validate(input, catalog(List.of(), List.of(), sku, "COUNT"), json))
+                .isInstanceOfSatisfying(BizException.class, ex -> {
+                    assertThat(ex.errorCode()).isEqualTo(code);
+                    assertThat(ex.args()).containsExactly(args);
+                });
+    }
+
     @Test void unsupportedMeasurementAndFractionalCountAreRejected() {
         rejects(line(List.of(), List.of()), catalog(List.of(), List.of(), sku(true, false, null, null), "WEIGHT"));
         var input = new OrderLineInput("L", "MENU", "ITEM", "REV", "GOODS", "SKU", n("1.5"), null,

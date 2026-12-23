@@ -8,6 +8,7 @@ import ai.neargo.job.engine.LogPurge;
 import ai.neargo.job.store.JobDefinitionDao;
 import ai.neargo.job.store.JobLogDao;
 import ai.neargo.job.store.JobRunDao;
+import ai.neargo.job.store.JobStoreConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -39,12 +40,12 @@ public class JobWorkerConfig {
     private static final String BUSINESS_ZONE = "${shop.business-zone}";
 
     /*
-     * **依赖 jobDataSource，是为了让调度器先于连接池被销毁**（Spring 按依赖的逆序销毁）。
+     * **依赖任务库连接池，是为了让调度器先于连接池被销毁**（Spring 按依赖的逆序销毁）。
      * 不写这一条时两者没有依赖关系，连接池先关 —— 关闭那 30 秒里还在跑、还在到点的任务
      * 全部 CannotGetJdbcConnectionException。2026-09-24 部署时每次重启都会刷出几条 ERROR。
      */
     @Bean(destroyMethod = "shutdown")
-    @DependsOn("jobDataSource")
+    @DependsOn(JobStoreConfig.DATA_SOURCE)
     ThreadPoolTaskScheduler jobTaskScheduler(JobWorkerProperties props) {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(props.getPoolSize());

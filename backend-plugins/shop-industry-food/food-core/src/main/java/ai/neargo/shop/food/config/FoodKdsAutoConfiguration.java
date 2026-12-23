@@ -1,10 +1,12 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.realtime.RealtimeMailbox;
 import ai.neargo.shop.realtime.RealtimeNotifier;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import ai.neargo.shop.event.broker.MessageBroker;
 import ai.neargo.shop.food.service.support.BrokerFoodDeviceRefresh;
+import ai.neargo.shop.food.service.support.StationCallInbox;
 import ai.neargo.shop.food.spi.FoodDeviceRefresh;
 import org.springframework.beans.factory.ObjectProvider;
 import ai.neargo.shop.food.mapper.FoodKdsMapper;
@@ -59,11 +61,13 @@ public class FoodKdsAutoConfiguration {
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
             ObjectMapper json,
             ObjectProvider<FoodDeviceRefresh> refresh,
-            ObjectProvider<RealtimeNotifier> realtime) {
+            ObjectProvider<RealtimeNotifier> realtime,
+            ObjectProvider<RealtimeMailbox> inbox) {
         var service = new FoodStationRuntimeServiceImpl(
                 mapper, kdsMapper, kds, manager, Clock.systemUTC(), json);
         refresh.ifAvailable(service::setDeviceRefresh);
         realtime.ifAvailable(service::setRealtime);
+        service.setInbox(new StationCallInbox(inbox::getIfAvailable));
         return service;
     }
 

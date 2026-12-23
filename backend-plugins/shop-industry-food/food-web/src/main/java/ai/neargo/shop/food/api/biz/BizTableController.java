@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.api.biz;
 
+import java.util.stream.Stream;
+import java.util.Objects;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.PageData;
@@ -118,7 +120,12 @@ public class BizTableController {
     public PageData<TableOccupancyVO> listOccupancies(@Valid @RequestBody TableCommands.OccupancyList req,
             HttpServletRequest request) {
         var context = scope.current(request);
-        return service.listOccupancies(context.merchantNo(), context.currentStoreNo(), req);
+        var page = service.listOccupancies(context.merchantNo(), context.currentStoreNo(), req);
+        var staff = names.of(context.merchantNo(), page.records().stream()
+                .flatMap(row -> Stream.of(row.movedFrom(), row.movedTo())).filter(Objects::nonNull)
+                .map(TableOccupancyVO.Move::operatorNo).toList());
+        return PageData.of(page.records().stream().map(row -> row.withNames(staff)).toList(), page.total(),
+                page.page(), page.size());
     }
 
     /** 一桌从开台到收款谁在什么时候做了什么（TDD-餐饮整桌操作记录与取消结帐提醒 §2）。 */

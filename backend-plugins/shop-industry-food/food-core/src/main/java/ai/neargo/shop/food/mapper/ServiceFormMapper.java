@@ -328,13 +328,13 @@ public class ServiceFormMapper {
     public List<FoodBusinessOperationRow> batchLineOwners(String e, String store, String batch) {
         return rows(
                 orders.queryForList(
-                        "SELECT l.food_line_no,COALESCE(lm.check_no,bm.check_no,b.check_no) AS"
+                        "SELECT DISTINCT l.food_line_no," + DishOwnership.OWNER + " AS"
                             + " current_check_no FROM fnb_order_line l JOIN fnb_order_batch b ON"
                             + " b.entity_no=l.entity_no AND b.batch_no=l.batch_no LEFT JOIN"
                             + " fnb_check_line_membership lm ON lm.entity_no=l.entity_no AND"
                             + " lm.active_line_no=l.food_line_no LEFT JOIN"
                             + " fnb_check_batch_membership bm ON bm.entity_no=b.entity_no AND"
-                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0"
+                            + " bm.batch_no=b.batch_no AND bm.detached_at IS NULL AND bm.deleted=0" + DishOwnership.JOIN_PORTIONS
                             + " WHERE b.entity_no=? AND b.store_no=? AND b.batch_no=? AND"
                             + " l.deleted=0",
                         e,

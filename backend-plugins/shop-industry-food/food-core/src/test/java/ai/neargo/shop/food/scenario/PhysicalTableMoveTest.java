@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.scenario;
 
+import ai.neargo.shop.food.service.impl.TableServiceImpl;
+import ai.neargo.shop.food.dto.TableCommands;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.ErrorCode;
@@ -116,11 +118,43 @@ class PhysicalTableMoveTest extends FoodWriteGuardFixture {
             assertThat(after.check().businessDate()).isEqualTo(checkBefore.businessDate());
             assertThat(after.check().partySize()).isEqualTo(checkBefore.partySize());
             assertThat(after.check().tableNos()).containsExactlyInAnyOrder(target.tableNo(),third.tableNo());
+            history(c,first.tableNo(),target.tableNo(),third.tableNo());
             assertThat(trade(f)).isEqualTo(original);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_check",Integer.class)).isOne();
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_table_operation WHERE status='APPLIED'",Integer.class))
                     .isEqualTo(2);
         });
+    }
+    /** 占用历史：换桌说得出去了哪张，拼桌说得出加了哪张，两者分得开；人数是客人数，不是座位数。 */
+    private static void history(AssertableApplicationContext c,String first,String second,String third) {
+        var tables=c.getBean(TableServiceImpl.class);
+        tables.setOccupancyOperations(provider(CheckServiceTest.tableOps(c,(entity,store,table,actor) -> { })));
+        tables.setChecks(provider(c.getBean(CheckMapper.class)));
+        var rows=tables.listOccupancies("E","A",new TableCommands.OccupancyList(null,null,null,1,20)).records();
+        assertThat(rows).hasSize(4).allSatisfy(row -> assertThat(row.partySize()).isEqualTo(2));
+        var left=rows.stream().filter(row -> row.tableNo().equals(first)).findFirst().orElseThrow();
+        assertThat(left.movedFrom()).isNull();
+        assertThat(left.movedTo().kind()).isEqualTo("TRANSFER");
+        assertThat(left.movedTo().tableNo()).isEqualTo(second);
+        assertThat(left.movedTo().operatorNo()).isEqualTo("actor");
+        var seated=rows.stream().filter(row -> row.tableNo().equals(second)&&"MOVED".equals(row.endReason()))
+                .findFirst().orElseThrow();
+        assertThat(seated.movedFrom().operationNo()).isEqualTo(left.movedTo().operationNo());
+        assertThat(seated.movedFrom().tableNo()).isEqualTo(first);
+        assertThat(seated.movedTo().kind()).isEqualTo("COMBINE_TABLES");
+        assertThat(seated.movedTo().tableNo()).isNull();
+        assertThat(seated.movedTo().tableNos()).containsExactlyInAnyOrder(second,third);
+        var added=rows.stream().filter(row -> row.tableNo().equals(third)).findFirst().orElseThrow();
+        assertThat(added.movedFrom().kind()).isEqualTo("COMBINE_TABLES");
+        assertThat(added.movedFrom().tableNo()).isEqualTo(second);
+        assertThat(added.movedTo()).isNull();
+    }
+    @SuppressWarnings("unchecked")
+    private static <T> org.springframework.beans.factory.ObjectProvider<T> provider(T value) {
+        var provider=(org.springframework.beans.factory.ObjectProvider<T>)
+                org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        org.mockito.Mockito.when(provider.getIfAvailable()).thenReturn(value);
+        return provider;
     }
     @Test void emptyPostpayCheckCanMoveWithoutCreatingTradeFacts() {
         run(c -> {

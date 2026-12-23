@@ -13,7 +13,6 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort.Snapshot;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort.State;
-import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Receipt;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
@@ -45,6 +44,7 @@ import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
 import ai.neargo.shop.trade.service.IndustryFulfillmentService;
+import ai.neargo.shop.trade.stock.IndustryStockHolds;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -59,7 +59,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
@@ -235,9 +234,9 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                             row.setFulfillmentKind(c.kind());
                             row.setPlanHash(c.planHash());
                             row.setCommandSnapshot(json.writeValueAsString(c));
-                            // 服务单不调库存，记命令与推进度在同一个事务里做完；失败整笔回滚，不留未决记录
-                            row.setStatus(Fulfillments.STORE_VERIFY.equals(c.kind())
-                                    ? serviceDone(f, c) : "PREPARED");
+                            // 没有需求计划的不在这里动库存：记命令与推进度在同一个事务里做完，失败整笔回滚，不留未决记录。
+                            // 占了整件的，订单完成后由出库那一步按冻结的数量出
+                            row.setStatus(f.source().getDemandPlanHash() == null ? unplanned(f, c) : "PREPARED");
                             journal.insert(row);
                             return row;
                         });
@@ -331,14 +330,14 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
 
     private void exactEligible(Facts f, IndustryFulfillmentPort.Fulfill c, boolean completed) {
         boolean service = Fulfillments.STORE_VERIFY.equals(c.kind());
-        if (!service) exactPlan(f);
+        boolean channel = "CHANNEL".equals(f.source().getOrderMode());
+        if (channel || f.source().getDemandPlanHash() != null) exactPlan(f);
         if (partials == null
                 || partials.pendingAmendments(
                                 f.source().getTenantNo(),
                                 f.source().getEntityNo(),
                                 f.sub().getStoreOrderNo())
                         > 0) throw conflict();
-        boolean channel = "CHANNEL".equals(f.source().getOrderMode());
         if (!channel
                         && (f.intent() == null
                                 || !OrdCreateIntent.COMMITTED.equals(f.intent().getStatus()))
@@ -504,6 +503,9 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                                                                         a
                                                                                                 .componentRef())))
                         .toList();
+        // 清单里既没有它、也没有它的下级：不记库存的菜，没有要核对的
+        if (children.isEmpty() && plan.branches().stream()
+                .noneMatch(b -> b.sourceComponentRef().equals(target.sourceComponentRef()))) return;
         if (children.isEmpty()
                 || parent.saleQuantity() == null
                 || parent.saleQuantity().signum() <= 0) throw conflict();
@@ -667,9 +669,9 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                 });
     }
 
-    /** 到店服务完成：记每行累计做完的份数，全部做完才推订单状态；返回履约记录的状态 */
-    private String serviceDone(Facts f, IndustryFulfillmentPort.Fulfill c) {
-        // 进度行必须有计划哈希；服务单没有库存计划，用同样不可变的来源快照哈希占位
+    /** 没有需求计划的单（到店服务、不记库存、整件占用）：记每行累计交了几份，全部交完才推订单状态；返回履约记录的状态 */
+    private String unplanned(Facts f, IndustryFulfillmentPort.Fulfill c) {
+        // 进度行必须有计划哈希；没有计划的用同样不可变的来源快照哈希占位
         for (var target : c.lines())
             partials.advance(f.source().getTenantNo(), f.source().getEntityNo(), f.sub().getStoreOrderNo(),
                     target.orderItemId(), target.sourceComponentRef(), target.cumulativeQty(), target.unit(),
@@ -678,11 +680,18 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
             advanceVersion(f.sub());
             return "PARTIAL";
         }
-        // 要买家确认的服务单在建单时就拒绝了，这里直接完成
-        writer.order(f.sub(), OrderEvent.VERIFIED, Actor.MERCHANT, c.actorNo(), "到店服务完成",
-                OrderContext.authorizedOnly());
+        if ("DELIVERY_HANDOVER".equals(c.kind())) {
+            if (OrdSubOrder.WAIT_FULFILL.equals(f.sub().getStatus()))
+                writer.order(f.sub(), OrderEvent.SHIP_BY_MERCHANT, Actor.MERCHANT, c.actorNo(), "骑手已领取",
+                        OrderContext.authorizedOnly());
+            else advanceVersion(f.sub());
+            return OrdIndustryFulfillment.HANDOVER_COMPLETE;
+        }
+        writer.order(f.sub(), OrderEvent.VERIFIED, Actor.MERCHANT, c.actorNo(),
+                Fulfillments.STORE_VERIFY.equals(c.kind()) ? "到店服务完成" : "行业原行交付完成",
+                OrderContext.authorizedOnly().withRequireBuyerConfirm(buyerConfirm(f.sub())));
         SubOrderCompletion.publishIfCompleted(events, f.sub());
-        return "VERIFIED";
+        return verifiedStatus(f.sub());
     }
 
     private boolean complete(Facts f) {
@@ -834,6 +843,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
             original(prepared, before);
             if (!prepared.getExpectedSubVersion().equals(before.sub().getVersion()))
                 throw conflict();
+            if (holdsNothing(before)) return finish(prepared, ref, null);
             var scope = inventoryScope(ref);
             var known = provider().query(scope);
             inventoryProof(before, known, false);
@@ -856,8 +866,8 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         var facts = sql(() -> facts(ref, false));
         var row = sql(() -> byKey(ref, operation(ref, key), false));
         if (row == null) {
-            boolean service = Fulfillments.STORE_VERIFY.equals(facts.sub().getFulfillment());
-            if (service || facts.source().getDemandPlanHash() != null) {
+            boolean planned = facts.source().getDemandPlanHash() != null;
+            if (planned || !Fulfillments.STORE_PICKUP.equals(facts.sub().getFulfillment())) {
                 return new Receipt(
                         null,
                         ref,
@@ -865,7 +875,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                         facts.sub().getStatus(),
                         buyerConfirm(facts.sub()),
                         true,
-                        service ? null : exactPlan(facts).planNo(),
+                        planned ? exactPlan(facts).planNo() : null,
                         null,
                         facts.sub().getInventoryLifecycleVersion(),
                         facts.sub().getVersion(),
@@ -904,6 +914,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
         if (terminal(row)) return project(row, facts);
         try {
             original(row, facts);
+            if (holdsNothing(facts)) return finish(row, ref, null);
             var known = provider().query(inventoryScope(ref));
             inventoryProof(facts, known, false);
             if (issued(known)) return finish(row, ref, known);
@@ -923,7 +934,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                     if (terminal(row)) return project(row, facts);
                     eligible(facts, true);
                     original(row, facts);
-                    inventoryProof(facts, proof, true);
+                    if (!holdsNothing(facts)) inventoryProof(facts, proof, true);
                     if (!OrdSubOrder.COMPLETED.equals(facts.sub().getStatus())) {
                         if (!row.getExpectedSubVersion().equals(facts.sub().getVersion()))
                             throw conflict();
@@ -937,7 +948,7 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                                         .withRequireBuyerConfirm(buyerConfirm(facts.sub())));
                         SubOrderCompletion.publishIfCompleted(events, facts.sub());
                     }
-                    row.setInventoryReceiptJson(json.writeValueAsString(proof));
+                    if (proof != null) row.setInventoryReceiptJson(json.writeValueAsString(proof));
                     row.setStatus(verifiedStatus(facts.sub()));
                     row.setUpdatedAt(LocalDateTime.now());
                     if (journal.updateById(row) != 1) throw conflict();
@@ -1095,20 +1106,18 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                             .contains(proof.state())) throw conflict();
         }
         if (requireIssued && !issued(proof)) throw conflict();
-        var expected = new HashMap<String, Integer>();
+        var sold = new HashMap<String, Integer>();
         for (var item : facts.items()) {
             if (item.getQty() == null || item.getQty() <= 0 || item.getSkuNo() == null)
                 throw conflict();
-            expected.merge(item.getSkuNo(), item.getQty(), Math::addExact);
+            sold.merge(item.getSkuNo(), item.getQty(), Math::addExact);
         }
         var actual = new HashMap<String, Integer>();
         for (var line : proof.originalLines()) {
             if (!facts.sub().getStoreOrderNo().equals(line.fulfillmentRef())) throw conflict();
             actual.merge(line.skuNo(), line.qty(), Math::addExact);
         }
-        if (!expected.equals(actual)) throw conflict();
-        List<StockPort.SkuQty> original =
-                json.readValue(facts.intent().getStockNeedsJson(), new TypeReference<>() {});
+        var original = IndustryStockHolds.pieces(json, facts.intent());
         var retained = new HashMap<String, Integer>();
         for (var line : original) {
             if (!facts.sub().getStoreNo().equals(line.storeNo())
@@ -1116,7 +1125,12 @@ public class IndustryFulfillmentServiceImpl implements IndustryFulfillmentServic
                     || line.lifecycleVersion() != proof.lifecycleVersion()) throw conflict();
             retained.merge(line.skuNo(), line.qty(), Math::addExact);
         }
-        if (!expected.equals(retained)) throw conflict();
+        // 占的正是下单时冻结的那几件；卖出的里面多出来的不记库存
+        if (!retained.equals(actual) || !sold.entrySet().containsAll(retained.entrySet())) throw conflict();
+    }
+
+    private boolean holdsNothing(Facts facts) {
+        return IndustryStockHolds.nothing(json, facts.source(), facts.intent());
     }
 
     private Receipt project(OrdIndustryFulfillment row, Facts facts) {

@@ -804,6 +804,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         if (taxes.getMerchant(store).effective() == null)
             taxes.saveMerchant(
                     store,
+                    // 台湾门店只收含税、5% 或 0，别的报不了价
                     new PricingTaxSettingCommands.SaveReq(0, 500, PriceTaxMode.INCLUSIVE),
                     key());
         if (sql.queryForObject(

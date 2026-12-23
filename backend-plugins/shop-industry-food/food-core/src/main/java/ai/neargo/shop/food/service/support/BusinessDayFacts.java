@@ -1,5 +1,8 @@
 package ai.neargo.shop.food.service.support;
 
+import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
+import ai.neargo.shop.food.entity.FnbLineGift;
+import ai.neargo.shop.food.dto.BusinessCloseContracts.Gifts;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
@@ -145,6 +148,16 @@ public final class BusinessDayFacts {
         this.storeOrders = storeOrders;
         this.coreOrders = coreOrders;
         this.json = json;
+    }
+
+    private LineGiftMapper gifts;
+    private LinePortions portions;
+
+    /** 装上才列得出赠掉多少 */
+    public BusinessDayFacts withGifts(LineGiftMapper gifts, LinePortions portions) {
+        this.gifts = gifts;
+        this.portions = portions;
+        return this;
     }
 
     /** 装上才看得到关帐之后退的钱 */
@@ -805,12 +818,26 @@ public final class BusinessDayFacts {
                 new Money(r.collected, r.refunded, Math.subtractExact(r.collected, r.refunded), r.owed, r.writtenOff,
                         r.late, r.lateRefunds),
                 uncollected, List.copyOf(r.lateCollected.values()), named(r, r.lateRefunded),
-                List.copyOf(r.currencies), null);
+                List.copyOf(r.currencies), gifts(r), null);
         return withHash(report, FoodCommandFingerprint.hash(
                 json.writeValueAsString(report),
                 json.writeValueAsString(dayBatches.stream().map(b -> b.getBatchNo() + ":" + b.getStatus()).toList()),
                 json.writeValueAsString(dayReturns.stream().map(x -> x.getReturnNo() + ":" + x.getStatus() + ":"
                         + x.getFinancialStatus()).toList())));
+    }
+
+    /** 这天赠掉的，按份现在还剩的算；没赠过回空 */
+    private Gifts gifts(Reading r) {
+        if (gifts == null) return null;
+        var given = gifts.selectList(Wrappers.<FnbLineGift>lambdaQuery()
+                .eq(FnbLineGift::getEntityNo, r.entity).eq(FnbLineGift::getStoreNo, r.store)
+                .eq(FnbLineGift::getBusinessDate, r.date).eq(FnbLineGift::getStatus, FnbLineGift.ACTIVE)
+                .eq(FnbLineGift::getCurrency, r.currency));
+        var kept = in(given.stream().map(FnbLineGift::getBatchNo).distinct().toList(),
+                part -> portions.load(r.entity, part).all()).stream()
+                .filter(p -> p.gifted() && p.kept().signum() > 0 && r.currency.equals(p.currency())).toList();
+        return kept.isEmpty() ? null
+                : new Gifts(kept.size(), kept.stream().mapToLong(LinePortions.Portion::keptMinor).sum());
     }
 
     private static ReportVO withHash(ReportVO v, String hash) {
@@ -819,7 +846,7 @@ public final class BusinessDayFacts {
                 v.requestedDueMinor(), v.returnCount(), v.salesCompleteness(), v.settlementCompleteness(),
                 v.refundCompleteness(), v.issues(), hash, v.originalOrderReceivables(), v.effectiveReceivableMinor(),
                 v.receivableAdjustmentMinor(), v.money(), v.uncollected(), v.lateCollected(),
-                v.lateRefunded(), v.currencies(), v.closing());
+                v.lateRefunded(), v.currencies(), v.gifts(), v.closing());
     }
 
     /** 厨房各动作的数量；组件的单位不一定是菜的售卖单位，不混进来。 */

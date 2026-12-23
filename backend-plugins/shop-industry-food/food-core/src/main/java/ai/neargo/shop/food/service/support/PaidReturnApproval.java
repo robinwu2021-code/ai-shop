@@ -197,6 +197,9 @@ public final class PaidReturnApproval {
             boolean settled = IndustryOrderRefundPort.SUCCEEDED.equals(known.status());
             return settled ? known : refunds.get().get(e, s, known.storeOrderNo(), known.refundNo());
         }
+        if (attempt.amountMinor() == null && PaidBatchRefunds.nothing(frozen.refund()))
+            return new View(attempt.key(), frozen.refund().storeOrderNo(), IndustryOrderRefundPort.SUCCEEDED, 0, 0,
+                    frozen.refund().currency(), List.of(), null, null);
         var lines = attempt.amountMinor() != null ? null : frozen.refund().lines().stream()
                 .map(l -> new Line(l.orderItemId(), l.quantity())).toList();
         return refunds.get().refund(new Command(e, s, intent.getActorNo(), frozen.refund().storeOrderNo(), lines,
