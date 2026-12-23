@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**58 个权限码 × 6 个角色 × 591 个受控功能点**
+统计：**58 个权限码 × 6 个角色 × 590 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -28,7 +28,7 @@
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 19 | ✅ | — | — | — | — | — |
-| `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 18 | ✅ | — | — | — | — | — |
+| `biz:verify` | `VERIFY` | 核销、批量核销、按码搜索 | 17 | ✅ | — | — | — | — | — |
 | `biz:order:view` | `ORDER_VIEW` | 订单列表与详情、工作台待办 | 17 | ✅ | ✅ | — | — | — | — |
 | `biz:invoice:read` | `INVOICE_READ` | 发票（ADR-063）：查、开、作废与折让、税制与号段设置 | 17 | ✅ | — | — | — | — | — |
 | `biz:print:read` | `PRINT_READ` | 外部收款更正与作废，不含退款 | 16 | ✅ | — | — | — | — | — |
@@ -498,7 +498,6 @@
 | 核销自提码 | POST | `/biz/pickup/verify` | `mVerify` | verify |
 | 批量核销 | POST | `/biz/pickup/verify/batch` | `mVerifyBatch` | verify |
 | 按取货码片段搜单 | GET | `/biz/pickup/verify/search` | `mVerifySearch` | verify |
-| —（b-app 未接） | — | `/biz/times-card/usage/cancel` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/bottle-custody` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/bottle-custody/{}/withdrawals` | — | — |
 | —（b-app 未接） | — | `/biz/x/food/bottle-custody/{}` | — | — |
@@ -1297,7 +1296,6 @@
 | `/biz/times-card/list` | `biz:campaign` | 老板 |
 | `/biz/times-card/status/update` | `biz:campaign` | 老板 |
 | `/biz/times-card/update` | `biz:campaign` | 老板 |
-| `/biz/times-card/usage/cancel` | `biz:verify` | 老板 |
 | `/biz/unified-activity/get` | `biz:campaign` | 老板 |
 | `/biz/unified-activity/list` | `biz:campaign` | 老板 |
 | `/biz/unified-activity/publish` | `biz:campaign` | 老板 |

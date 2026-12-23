@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1376** 个入口：支付 230、零售 742、餐饮 259、服务业 53、库存 46、平台与通用 46。
+共 **1375** 个入口：支付 230、零售 741、餐饮 259、服务业 53、库存 46、平台与通用 46。
 
 ## 支付（230）
 
@@ -314,9 +314,9 @@
 | GET | `/biz/stores/{storeNo}/stored-value/recharge-options` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 已入网关 | BizStoredValueIssuerOperationsController |
 | GET | `/biz/stores/{storeNo}/stored-value/store-summary` | 商家身份 | 只要求登录 | 默认构建 | 已入网关 | BizStoredValueReportController |
 
-## 零售（742）
+## 零售（741）
 
-网关判权：能提前判 465、只要求登录 195、留给入口判 82。构建：默认构建 674、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 340。
+网关判权：能提前判 464、只要求登录 195、留给入口判 82。构建：默认构建 673、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 339。
 
 ### activities（6）
 
@@ -1491,7 +1491,7 @@
 | GET | `/biz/stores/{storeNo}/receivables/{bizNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizReceivableController |
 | GET | `/biz/stores/{storeNo}/subscription` | `@perm.memberOfSelectedStore(#storeNo)` | 留给入口判 | 默认构建 | 已入网关 | BizFoundationController |
 
-### times-card（6）
+### times-card（5）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -1500,7 +1500,6 @@
 | GET | `/biz/times-card/list` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
 | POST | `/biz/times-card/status/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
 | POST | `/biz/times-card/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
-| POST | `/biz/times-card/usage/cancel` | `@perm.canBiz('biz:verify')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
 
 ### unified-activity（5）
 

@@ -31,7 +31,7 @@ public class PmtActivityBudget extends BaseEntity {
 
     public static PmtActivityBudget forActivity(String activityNo) {
         var row = new PmtActivityBudget();
-        row.setQuotaNo(UUID.randomUUID().toString());
+        row.setQuotaNo(UUID.randomUUID().toString().replace("-", ""));
         row.setTargetType("ACTIVITY");
         row.setTargetNo(activityNo);
         row.setActivityNo(activityNo);

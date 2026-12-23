@@ -31,7 +31,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class MemberSeparateDatabaseTest {
     private static final String[] TABLES = {"mbr_member", "mbr_member_source", "mbr_store_profile", "mbr_tag",
-            "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule", "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log"};
+            "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule", "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log", "pmt_invite"};
     @Autowired MemberService members;
     @Autowired MemberTagService tags;
     @Autowired AttributionService attribution;

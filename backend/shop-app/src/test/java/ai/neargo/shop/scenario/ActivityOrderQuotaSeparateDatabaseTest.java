@@ -93,6 +93,24 @@ class ActivityOrderQuotaSeparateDatabaseTest {
         assertThat(usages(activity)).isEqualTo(1);
     }
 
+    /** 正式库的额度表没有唯一约束：每次参与都多一行从零计数，每人限额就形同虚设 */
+    @Test void repeatedUseKeepsOneCounterPerPersonAndStopsAtTheLimit() {
+        String activity = activity();
+        for (int n = 0; n < 5; n++) {
+            var r = request(activity, "L" + n + activity);
+            new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r));
+        }
+        assertThat(rights.queryForObject("SELECT COUNT(*) FROM pmt_quota WHERE target_no=? AND quota_dimension='PER_USER'",
+                Integer.class, activity)).isEqualTo(1);
+        var sixth = request(activity, "L6" + activity);
+        try {
+            new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(sixth));
+        } catch (RuntimeException refused) {
+            // 拒绝的方式由调用方决定，这里只看名额没有多扣
+        }
+        assertThat(used(activity)).isEqualTo(5);
+    }
+
     /** 商家旧模型活动的名额直接记在活动上：同样要随订单退回，回滚的单也不能把活动停掉 */
     @Test void merchantActivityFollowsTheOrderToo() {
         String activity = "A" + id();

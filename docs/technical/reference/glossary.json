@@ -34935,10 +34935,22 @@
           "ar": "هذا الخيار يبيع بطاقة أخرى بالفعل"
         },
         {
+          "key": "err.marketing.times_card_sold_out",
+          "zh-CN": "这种次卡已售完",
+          "en": "This card is sold out",
+          "ar": "نفدت هذه البطاقة"
+        },
+        {
           "key": "err.marketing.times_card_used",
-          "zh-CN": "次卡已经用过，不能直接退款；请先撤销扣次，或按金额退款",
-          "en": "This card has been used and cannot be refunded directly. Undo the usage first, or refund by amount",
-          "ar": "تم استخدام هذه البطاقة ولا يمكن استردادها مباشرة. ألغِ الاستخدام أولاً أو أعد المبلغ يدويًا"
+          "zh-CN": "次卡已经用过，不能直接退款，请按金额退款",
+          "en": "This card has been used and cannot be refunded directly. Refund by amount instead",
+          "ar": "تم استخدام هذه البطاقة ولا يمكن استردادها مباشرة. أعد المبلغ يدويًا"
+        },
+        {
+          "key": "err.marketing.times_card_user_limit",
+          "zh-CN": "超过这种次卡的每人限购张数",
+          "en": "This exceeds the purchase limit per person for this card",
+          "ar": "يتجاوز هذا حد الشراء للشخص الواحد لهذه البطاقة"
         },
         {
           "key": "err.member.audience_empty",
@@ -43669,13 +43681,6 @@
       },
       {
         "host": "EntUseIntent",
-        "name": "SERVICE",
-        "value": "SERVICE",
-        "zh": "行业的服务单",
-        "module": "shop-core"
-      },
-      {
-        "host": "EntUseIntent",
         "name": "HELD",
         "value": "HELD",
         "zh": "",
@@ -44043,6 +44048,34 @@
         "name": "ALL",
         "value": "ALL",
         "zh": "全店。",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtActivityReservation",
+        "name": "ENT_SALE",
+        "value": "ENT_SALE",
+        "zh": "次卡售卖：建单占名额，付清后转为发放，没付款就取消的释放",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtActivityReservation",
+        "name": "RESERVED",
+        "value": "RESERVED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtActivityReservation",
+        "name": "MOVED",
+        "value": "MOVED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "PmtActivityReservation",
+        "name": "RELEASED",
+        "value": "RELEASED",
+        "zh": "",
         "module": "shop-core"
       },
       {
@@ -48336,6 +48369,8 @@
           "COUPON_STORE_MISMATCH",
           "TIMES_CARD_SKU_TAKEN",
           "TIMES_CARD_SKU_INVALID",
+          "TIMES_CARD_SOLD_OUT",
+          "TIMES_CARD_USER_LIMIT",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
