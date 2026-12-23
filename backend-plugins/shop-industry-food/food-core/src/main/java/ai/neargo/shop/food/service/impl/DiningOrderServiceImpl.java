@@ -1882,6 +1882,11 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     private static final List<String> UNSETTLED = List.of("PREPARED", "PLACING", "UNKNOWN");
     /** 送去零售的请求最多当它在途这么久；期间恢复任务不碰这个批次。 */
     private static final Duration IN_FLIGHT = Duration.ofMinutes(5);
+    /**
+     * 零售的报价会比写着的到期时间早失效：剩余不足一秒就拒，写着的到期又从存报价那一刻起算，
+     * 比真正的到期晚了算完到存好的那段时间（联调时整个报价要一到三秒多）。
+     */
+    private static final Duration EXPIRY_SLACK = Duration.ofSeconds(5);
     /** 恢复任务自己的租约。{@code next_recovery_at} 比这更晚，说明有请求送出去还不到三分钟。 */
     private static final Duration RECOVERY_LEASE = Duration.ofMinutes(2);
     /** 这几种不说明零售拒绝了：请求可能还在那边走。 */
@@ -2002,10 +2007,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         }
     }
 
-    /** 零售把剩余时间按整秒舍去，不足一秒就当过期 */
+    /** 被拒时报价是不是到期了；只在被拒之后问，说错了也只是让端上多报一次价 */
     private boolean expired(QuoteVO quote) {
         return quote != null && quote.expiresAt() != null
-                && !clock.instant().plusSeconds(1).isBefore(Instant.parse(quote.expiresAt()));
+                && !clock.instant().plus(EXPIRY_SLACK).isBefore(Instant.parse(quote.expiresAt()));
     }
 
     private String shortDishes(Command command, Object[] items) {

@@ -2259,6 +2259,28 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /**
+     * 报价刚好到期：零售按整 5 分钟算剩余时间，存下来却从存的那一刻起算，写着的到期会比真正的晚一两秒。
+     * 真正到期前后被拒时，写着的到期还没到，也要说「过期」；离到期还远的照旧说不清原因。
+     */
+    @Test
+    void quoteRefusedJustBeforeItsWrittenExpiryCountsAsExpired() {
+        java.util.Map.of("2026-10-23T12:00:00.500Z", ErrorCode.FOOD_QUOTE_EXPIRED,
+                "2026-10-23T12:00:02.200Z", ErrorCode.FOOD_QUOTE_EXPIRED,
+                "2026-10-23T12:00:30Z", ErrorCode.FOOD_ORDER_NOT_PLACED).forEach((expiry, shown) -> run(false, true, c -> {
+            var fresh = c.pricing.revalidateStaff(null, "STAFF", null, "Q", DIGEST);
+            var ending = new PricingCheckoutPort.QuoteVO(fresh.quoteNo(), fresh.status(), expiry,
+                    fresh.sourceVersion(), fresh.sourceHash(), fresh.currency(), fresh.lines(), fresh.totals(),
+                    fresh.confirmationDigest());
+            doReturn(ending).when(c.pricing)
+                    .revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+            refuse(c, ErrorCode.CONFLICT);
+            doThrow(BizException.of(ErrorCode.NOT_FOUND)).when(c.core).queryForStore(any(), anyString());
+            assertRefused(c, "ENDING", shown);
+            assertFailedAndReleased(c);
+        }));
+    }
+
     private static void assertRefused(Context c, String key, ErrorCode code) {
         assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), key))
                 .isInstanceOfSatisfying(BizException.class,

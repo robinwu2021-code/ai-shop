@@ -23,7 +23,7 @@ vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({ locale: "zh", t: (k: string) => k }), useT: () => (k: string) => k, translate: (_: string, k: string) => k,
 }));
 vi.mock("@/lib/use-copy", async (orig) => ({ ...(await orig<object>()), useCopy: (x: { zh: unknown }) => x.zh }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), retractError: vi.fn() } }));
 vi.mock("@/lib/use-page-tab", async () => {
   const { useState } = await import("react");
   return {

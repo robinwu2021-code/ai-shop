@@ -13,7 +13,10 @@ import * as React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Button } from "./button";
 import { Input } from "./input";
+import { Notice } from "./notice";
+import { describeError } from "@/lib/commerce-reason";
 import { useI18n } from "@/lib/i18n";
+import { notify } from "@/lib/notify";
 
 export interface ConfirmOptions {
   title: string;
@@ -26,7 +29,7 @@ export interface ConfirmOptions {
   requireText?: string;
   /**
    * 传了它，弹窗就**自己把这件事做完**：点确认后弹窗不关，确认按钮转圈，
-   * 直到 promise 落定才关闭（失败则留在原地，让人看得到刚才那句提示）。
+   * 直到 promise 落定才关闭。失败则留在原地并**把原因写在弹窗里**，调用方不用自己提示。
    *
    * 为什么需要：不传 action 时弹窗点完就关，异步写在页面里跑 ——
    * 这段时间界面上没有任何"正在处理"的痕迹，用户会再点一次那个按钮。
@@ -58,6 +61,7 @@ export function useConfirm() {
   const [typed, setTyped] = React.useState("");
   const [reason, setReason] = React.useState("");
   const [running, setRunning] = React.useState(false);
+  const [failure, setFailure] = React.useState<string | null>(null);
 
   // resolve 存 ref：state updater 必须是纯函数（StrictMode 下会执行两次），
   // 在其中调 resolve 属副作用，故把回调移出 updater。
@@ -66,6 +70,7 @@ export function useConfirm() {
   const confirm = React.useCallback((opts: ConfirmOptions) => {
     setTyped("");
     setReason("");
+    setFailure(null);
     return new Promise<boolean>((resolve) => {
       resolveRef.current = resolve;
       setPending({ ...opts, resolve });
@@ -79,6 +84,7 @@ export function useConfirm() {
     setTyped("");
     setReason("");
     setRunning(false);
+    setFailure(null);
     resolve?.(ok);
   }, []);
 
@@ -86,12 +92,20 @@ export function useConfirm() {
   const onConfirm = React.useCallback(async () => {
     const act = pending?.action;
     if (!act) { close(true); return; }
+    const current = resolveRef.current;
     setRunning(true);
+    setFailure(null);
     try {
       await act(reason.trim());
       close(true);
-    } catch {
-      // 失败不关：把弹窗留在原地，用户能看到页面上的错误提示，也能再试一次
+    } catch (e) {
+      // 动作自己把弹窗收掉了（dismiss）：原因由它在页面上说
+      if (resolveRef.current !== current) return;
+      // 失败不关：原因留在弹窗里，看完能改理由再试一次。
+      // 走 mutation / useRun 的动作已经 toast 过同一句，收掉它，免得一件事说两遍
+      const msg = describeError(e);
+      notify.retractError(msg);
+      setFailure(msg);
       setRunning(false);
     }
   }, [pending, close, reason]);
@@ -145,6 +159,7 @@ export function useConfirm() {
                 />
               </div>
             )}
+            {failure && <div role="alert" className="mt-4"><Notice tone="danger" className="mb-0 break-words">{failure}</Notice></div>}
           </div>
           <div className="flex justify-end gap-2 bg-muted/40 p-4">
             <Button size="sm" variant="secondary" disabled={running} onClick={() => close(false)}>
