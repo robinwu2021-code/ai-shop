@@ -96,7 +96,7 @@ public final class FoodIndustryTables {
             Set.of("fnb_dish", "fnb_option_group", "fnb_option_group_item", "fnb_dish_option_group",
                     "fnb_sku_station", "fnb_menu", "fnb_menu_store", "fnb_menu_context", "fnb_menu_category",
                     "fnb_menu_item", "fnb_menu_item_sku", "fnb_menu_item_option_group", "fnb_menu_schedule",
-                    "fnb_menu_exception");
+                    "fnb_menu_exception", "fnb_sales_restriction", "fnb_sales_quota_claim");
 
     /** 主库里不再要求的旧表：改名的、合并掉的、并入商品模块的与直接退役的。 */
     public static Set<String> retired() {

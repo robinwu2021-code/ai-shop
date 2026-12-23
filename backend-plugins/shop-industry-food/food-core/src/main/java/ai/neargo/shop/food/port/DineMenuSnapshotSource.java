@@ -1,12 +1,9 @@
 package ai.neargo.shop.food.port;
 
 import ai.neargo.shop.food.policy.DishProfiles;
-import ai.neargo.common.data.scope.DataScopeContext;
-import ai.neargo.shop.food.entity.FnbSalesRestriction;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
+import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import ai.neargo.shop.spi.store.StoreGoodsSnapshotPort;
 import ai.neargo.shop.spi.store.StoreSnapshotSource;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.time.Clock;
@@ -29,11 +26,11 @@ import java.util.stream.Collectors;
  */
 public class DineMenuSnapshotSource implements StoreSnapshotSource {
     private final DishProfiles dishes;
-    private final SalesRestrictionMapper restrictions;
+    private final SalesQuotaPort restrictions;
     private final StoreGoodsSnapshotPort goods;
     private final Clock clock;
 
-    public DineMenuSnapshotSource(DishProfiles dishes, SalesRestrictionMapper restrictions, StoreGoodsSnapshotPort goods,
+    public DineMenuSnapshotSource(DishProfiles dishes, SalesQuotaPort restrictions, StoreGoodsSnapshotPort goods,
                                   Clock clock) {
         this.dishes = dishes;
         this.restrictions = restrictions;
@@ -62,28 +59,20 @@ public class DineMenuSnapshotSource implements StoreSnapshotSource {
             var restriction = r.gone() ? null : soldOut.get(r.skuNo());
             var item = new Item(r.goodsNo(), r.skuNo(), r.name(), r.priceMinor(),
                     r.changedAt().atZone(ZoneId.systemDefault()).toInstant().toString(), r.categoryNo(),
-                    r.categoryName(), restriction != null, restriction == null ? null : restriction.getRestrictionNo(),
-                    restriction == null ? null : restriction.getVersion(), r.gone());
+                    r.categoryName(), restriction != null, restriction == null ? null : restriction.restrictionNo(),
+                    restriction == null ? null : restriction.version(), r.gone());
             // 只按 SKU 号翻页：changedAt 统一给一个固定值，网关游标照常编码
             return new Row(LocalDateTime.of(2000, 1, 1, 0, 0), r.skuNo(), item);
         }).toList();
     }
 
     /** 本店当前生效的 SOLD_OUT（同一 SKU 有多条时取最新那条）。限制表的时间是 UTC。 */
-    private Map<String, FnbSalesRestriction> soldOut(Scope scope, List<String> skuNos) {
+    private Map<String, SalesQuotaPort.Restriction> soldOut(Scope scope, List<String> skuNos) {
         var now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        return DataScopeContext.executeWithoutScope(() -> restrictions.selectList(
-                        Wrappers.<FnbSalesRestriction>lambdaQuery()
-                                .eq(FnbSalesRestriction::getEntityNo, scope.entityNo())
-                                .eq(FnbSalesRestriction::getStoreNo, scope.storeNo())
-                                .eq(FnbSalesRestriction::getMode, "SOLD_OUT")
-                                .eq(FnbSalesRestriction::getStatus, "ACTIVE")
-                                .in(FnbSalesRestriction::getSkuNo, skuNos)))
-                .stream()
-                .filter(r -> (r.getStartsAt() == null || !r.getStartsAt().isAfter(now))
-                        && (r.getExpiresAt() == null || r.getExpiresAt().isAfter(now)))
-                .collect(Collectors.toMap(FnbSalesRestriction::getSkuNo, Function.identity(),
-                        (a, b) -> a.getStartsAt() != null && b.getStartsAt() != null
-                                && b.getStartsAt().isAfter(a.getStartsAt()) ? b : a));
+        return restrictions.uncleared(scope.entityNo(), scope.storeNo(), skuNos, false).stream()
+                .filter(r -> SalesQuotaPort.SOLD_OUT.equals(r.mode()) && !r.startsAt().isAfter(now)
+                        && (r.expiresAt() == null || r.expiresAt().isAfter(now)))
+                .collect(Collectors.toMap(SalesQuotaPort.Restriction::skuNo, Function.identity(),
+                        (a, b) -> b.startsAt().isAfter(a.startsAt()) ? b : a));
     }
 }

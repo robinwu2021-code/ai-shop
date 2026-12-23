@@ -32,8 +32,6 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import ai.neargo.shop.food.entity.FnbCheckCart;
 import ai.neargo.shop.food.entity.FnbCheckCartItem;
-import ai.neargo.shop.food.entity.FnbSalesRestriction;
-import ai.neargo.shop.food.entity.FnbSalesQuotaClaim;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbActionLog;
@@ -363,16 +361,6 @@ public final class FoodMappers {
         @Select("SELECT id FROM ind_store_policy WHERE tenant_no='MAIN' AND entity_no=#{entity} "
                 + "AND store_no=#{store} AND industry_code='FNB' AND deleted=0 ORDER BY id FOR UPDATE")
         List<Long> lockStore(@Param("entity") String entity, @Param("store") String store);
-    }
-    public interface SalesRestrictionMapper extends TradeTableMapper<FnbSalesRestriction> { }
-    public interface SalesQuotaClaimMapper extends TradeTableMapper<FnbSalesQuotaClaim> {
-        /** 只读批次表：已经有结果（受理、取消、失败）而名下还有「已占」占用的批次。 */
-        @Select("SELECT b.entity_no,b.store_no,b.batch_no,b.status FROM fnb_order_batch b "
-                + "WHERE b.status IN ('ACCEPTED','CANCELLED','FAILED') AND EXISTS (SELECT 1 FROM "
-                + "fnb_sales_quota_claim c WHERE c.entity_no=b.entity_no AND c.batch_no=b.batch_no "
-                + "AND c.status='RESERVED' AND c.created_at<#{before}) ORDER BY b.id LIMIT #{limit}")
-        List<FnbOrderBatch> settledBatchesWithReservedClaims(@Param("before") LocalDateTime before,
-                @Param("limit") int limit);
     }
     public interface ReturnMapper extends TradeTableMapper<FnbReturn> { }
     public interface ReturnItemMapper extends TradeTableMapper<FnbReturnItem> {

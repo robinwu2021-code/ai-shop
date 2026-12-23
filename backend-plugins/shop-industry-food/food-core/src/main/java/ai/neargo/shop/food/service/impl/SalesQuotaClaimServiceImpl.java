@@ -4,18 +4,18 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.food.dto.SalesQuotaClaimSource;
 import ai.neargo.shop.food.dto.SalesQuotaClaimVO;
-import ai.neargo.shop.food.entity.FnbSalesQuotaClaim;
-import ai.neargo.shop.food.entity.FnbSalesRestriction;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesQuotaClaimMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.MenuDefinitionPolicy;
 import ai.neargo.shop.food.policy.SalesRestrictionPolicy;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
+import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -25,8 +25,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,22 +38,22 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Sales admission only. The caller freezes the batch and these references in this same FOOD transaction.
+ * Sales admission only; the caller freezes the returned references on its own batch.
  * Ordered restriction locks serialize every quota counter; the industry store policy is read, not locked (TDD §8-Q3 A).
  */
-// 有事务就加入（结帐、渠道订单仍在自己的事务里调），没有就自己开一个（下单、补做在事务外调）。
-@Transactional(transactionManager = "transactionManager", propagation = Propagation.REQUIRED)
+// 用商品库的事务：与调用方同一个库时加入它的事务，不同库时自己提交，调用方回滚留下的占用由 settleStale 放掉。
+@Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER, propagation = Propagation.REQUIRED)
 public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
-    private final SalesRestrictionMapper restrictions;
+    private final SalesQuotaPort quotas;
     private final StorePolicyMapper policies;
-    private final SalesQuotaClaimMapper claims;
+    private final OrderBatchMapper batches;
     private final Clock clock;
 
-    public SalesQuotaClaimServiceImpl(SalesRestrictionMapper restrictions, StorePolicyMapper policies,
-                                     SalesQuotaClaimMapper claims, Clock clock) {
-        this.restrictions = restrictions;
+    public SalesQuotaClaimServiceImpl(SalesQuotaPort quotas, StorePolicyMapper policies,
+                                     OrderBatchMapper batches, Clock clock) {
+        this.quotas = quotas;
         this.policies = policies;
-        this.claims = claims;
+        this.batches = batches;
         this.clock = clock;
     }
 
@@ -67,48 +67,42 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
         Map<String, BigDecimal> requested = quantities(sources);
         return DataScopeContext.executeWithoutScope(() -> {
             LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-            FnbStorePolicy policy = storePolicy(entity, store, now);
-            List<FnbSalesRestriction> locked = lockRestrictions(entity, store);
-            Map<String, FnbSalesRestriction> byNo = locked.stream().collect(Collectors.toMap(
-                    FnbSalesRestriction::getRestrictionNo, Function.identity()));
-            List<FnbSalesQuotaClaim> old = lockClaims(entity, batch);
+            FnbStorePolicy policy = storePolicy(entity, store);
+            List<SalesQuotaPort.Restriction> locked = quotas.lockStore(entity, store);
+            Map<String, SalesQuotaPort.Restriction> byNo = locked.stream().collect(Collectors.toMap(
+                    SalesQuotaPort.Restriction::restrictionNo, Function.identity()));
+            List<SalesQuotaPort.Claim> old = quotas.lockClaims(entity, batch);
             if (!old.isEmpty()) {
-                for (FnbSalesQuotaClaim claim : old) {
-                    FnbSalesRestriction original = byNo.get(claim.getRestrictionNo());
-                    BigDecimal wanted = original == null ? null : requested.get(original.getSkuNo());
-                    if (wanted == null || claim.getQuantity() == null || claim.getQuantity().compareTo(wanted) != 0
-                            || !List.of("RESERVED", "CONSUMED").contains(claim.getStatus())) throw conflict();
+                for (SalesQuotaPort.Claim claim : old) {
+                    SalesQuotaPort.Restriction original = byNo.get(claim.restrictionNo());
+                    BigDecimal wanted = original == null ? null : requested.get(original.skuNo());
+                    if (wanted == null || claim.quantity() == null || claim.quantity().compareTo(wanted) != 0
+                            || !List.of("RESERVED", "CONSUMED").contains(claim.status())) throw conflict();
                 }
                 return views(old);
             }
             LocalDate businessDate = businessDate(policy, now);
-            List<FnbSalesRestriction> selected = locked.stream().filter(row -> requested.containsKey(row.getSkuNo())
-                    && "ACTIVE".equals(row.getStatus()) && row.getStartsAt() != null
-                    && !row.getStartsAt().isAfter(now) && (row.getExpiresAt() == null || row.getExpiresAt().isAfter(now))
-                    && (row.getOrderSource() == null || row.getOrderSource().equals(source))
-                    && (row.getFulfillment() == null || row.getFulfillment().equals(fulfillment))
-                    && (row.getBusinessDate() == null || row.getBusinessDate().equals(businessDate))).toList();
+            List<SalesQuotaPort.Restriction> selected = locked.stream().filter(row -> requested.containsKey(row.skuNo())
+                    && "ACTIVE".equals(row.status()) && row.startsAt() != null
+                    && !row.startsAt().isAfter(now) && (row.expiresAt() == null || row.expiresAt().isAfter(now))
+                    && (row.orderSource() == null || row.orderSource().equals(source))
+                    && (row.fulfillment() == null || row.fulfillment().equals(fulfillment))
+                    && (row.businessDate() == null || row.businessDate().equals(businessDate))).toList();
             // Validate every overlapping rule before posting any counter or claim.
-            for (FnbSalesRestriction row : selected) {
-                if ("SOLD_OUT".equals(row.getMode())) throw conflict();
-                if (!"QUOTA".equals(row.getMode())) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+            for (SalesQuotaPort.Restriction row : selected) {
+                if ("SOLD_OUT".equals(row.mode())) throw conflict();
+                if (!"QUOTA".equals(row.mode())) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
                 validCounters(row);
-                if (row.getQuotaQty() == null || row.getQuotaQty().subtract(row.getReservedQty())
-                        .subtract(row.getConsumedQty()).compareTo(requested.get(row.getSkuNo())) < 0) throw conflict();
+                if (row.quotaQty() == null || row.quotaQty().subtract(row.reservedQty())
+                        .subtract(row.consumedQty()).compareTo(requested.get(row.skuNo())) < 0) throw conflict();
             }
-            List<FnbSalesQuotaClaim> result = new ArrayList<>();
-            for (FnbSalesRestriction row : selected) {
-                BigDecimal quantity = requested.get(row.getSkuNo());
-                updateCounters(row, row.getReservedQty().add(quantity), row.getConsumedQty());
-                FnbSalesQuotaClaim claim = new FnbSalesQuotaClaim();
-                claim.setTenantNo("MAIN");
-                claim.setEntityNo(entity);
-                claim.setClaimNo(BizKey.next("FSQC"));
-                claim.setRestrictionNo(row.getRestrictionNo());
-                claim.setBatchNo(batch);
-                claim.setQuantity(quantity);
-                claim.setStatus("RESERVED");
-                claims.insert(claim);
+            List<SalesQuotaPort.Claim> result = new ArrayList<>();
+            for (SalesQuotaPort.Restriction row : selected) {
+                BigDecimal quantity = requested.get(row.skuNo());
+                updateCounters(row, row.reservedQty().add(quantity), row.consumedQty());
+                var claim = new SalesQuotaPort.Claim(entity, store, BizKey.next("FSQC"), row.restrictionNo(), batch,
+                        quantity, SalesQuotaPort.RESERVED, now);
+                quotas.insertClaim(claim);
                 result.add(claim);
             }
             return views(result);
@@ -125,69 +119,69 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
     @Override
     public int settleStale(Instant before, int limit) {
         return DataScopeContext.executeWithoutScope(() -> {
+            var until = LocalDateTime.ofInstant(before, ZoneOffset.UTC);
+            int most = Math.max(1, Math.min(limit, 200));
+            var seen = new HashSet<List<String>>();
             int settled = 0;
-            for (var batch : claims.settledBatchesWithReservedClaims(
-                    LocalDateTime.ofInstant(before, ZoneOffset.UTC), Math.max(1, Math.min(limit, 200)))) {
-                transition(batch.getEntityNo(), batch.getStoreNo(), batch.getBatchNo(),
-                        "ACCEPTED".equals(batch.getStatus()) ? "CONSUMED" : "RELEASED");
-                settled++;
+            long cursor = 0;
+            for (var page = quotas.pending(until, cursor, 200); !page.isEmpty() && settled < most;
+                    page = quotas.pending(until, cursor, 200)) {
+                for (var claim : page) {
+                    cursor = claim.cursor();
+                    if (settled == most || !seen.add(List.of(claim.entityNo(), claim.batchNo()))) continue;
+                    String target = outcome(claim);
+                    if (target == null) continue;
+                    transition(claim.entityNo(), claim.storeNo(), claim.batchNo(), target);
+                    settled++;
+                }
             }
             return settled;
         });
     }
 
+    /** 批次还在途返回 null。批次不存在：占用提交了、批次那边回滚了，放掉。 */
+    private String outcome(SalesQuotaPort.PendingBatch claim) {
+        var batch = batches.selectOne(Wrappers.<FnbOrderBatch>lambdaQuery().select(FnbOrderBatch::getStatus)
+                .eq(FnbOrderBatch::getEntityNo, claim.entityNo()).eq(FnbOrderBatch::getBatchNo, claim.batchNo()));
+        if (batch == null || List.of("CANCELLED", "FAILED").contains(batch.getStatus())) {
+            return SalesQuotaPort.RELEASED;
+        }
+        return "ACCEPTED".equals(batch.getStatus()) ? SalesQuotaPort.CONSUMED : null;
+    }
+
     private List<SalesQuotaClaimVO> transition(String entity, String store, String batch, String target) {
         context(entity, store, batch);
         return DataScopeContext.executeWithoutScope(() -> {
-            storePolicy(entity, store, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
-            Map<String, FnbSalesRestriction> original = lockRestrictions(entity, store).stream()
-                    .collect(Collectors.toMap(FnbSalesRestriction::getRestrictionNo, Function.identity()));
-            List<FnbSalesQuotaClaim> rows = lockClaims(entity, batch);
-            for (FnbSalesQuotaClaim claim : rows) {
-                if (!original.containsKey(claim.getRestrictionNo()) || claim.getQuantity() == null
-                        || claim.getQuantity().signum() <= 0 || !(target.equals(claim.getStatus())
-                        || "RESERVED".equals(claim.getStatus()))) throw conflict();
+            LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+            storePolicy(entity, store);
+            Map<String, SalesQuotaPort.Restriction> original = quotas.lockStore(entity, store).stream()
+                    .collect(Collectors.toMap(SalesQuotaPort.Restriction::restrictionNo, Function.identity()));
+            List<SalesQuotaPort.Claim> rows = quotas.lockClaims(entity, batch);
+            for (SalesQuotaPort.Claim claim : rows) {
+                if (!original.containsKey(claim.restrictionNo()) || claim.quantity() == null
+                        || claim.quantity().signum() <= 0 || !(target.equals(claim.status())
+                        || "RESERVED".equals(claim.status()))) throw conflict();
             }
-            for (FnbSalesQuotaClaim claim : rows) {
-                if (target.equals(claim.getStatus())) continue;
-                FnbSalesRestriction restriction = original.get(claim.getRestrictionNo());
+            for (SalesQuotaPort.Claim claim : rows) {
+                if (target.equals(claim.status())) continue;
+                SalesQuotaPort.Restriction restriction = original.get(claim.restrictionNo());
                 validCounters(restriction);
-                BigDecimal reserved = restriction.getReservedQty().subtract(claim.getQuantity());
-                BigDecimal consumed = restriction.getConsumedQty();
-                if ("CONSUMED".equals(target)) consumed = consumed.add(claim.getQuantity());
+                BigDecimal reserved = restriction.reservedQty().subtract(claim.quantity());
+                BigDecimal consumed = restriction.consumedQty();
+                if ("CONSUMED".equals(target)) consumed = consumed.add(claim.quantity());
                 updateCounters(restriction, reserved, consumed);
-                if (claims.update(null, Wrappers.<FnbSalesQuotaClaim>lambdaUpdate()
-                        .eq(FnbSalesQuotaClaim::getTenantNo, "MAIN").eq(FnbSalesQuotaClaim::getEntityNo, entity)
-                        .eq(FnbSalesQuotaClaim::getClaimNo, claim.getClaimNo())
-                        .eq(FnbSalesQuotaClaim::getStatus, "RESERVED").set(FnbSalesQuotaClaim::getStatus, target)
-                        .set(FnbSalesQuotaClaim::getVersion, claim.getVersion() + 1)
-                        .set(FnbSalesQuotaClaim::getUpdatedAt, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
-                        .set(FnbSalesQuotaClaim::getUpdatedBy, "CHECKOUT"))
-                        != 1) throw conflict();
-                claim.setStatus(target);
+                if (!quotas.settle(claim, target, now, "CHECKOUT")) throw conflict();
             }
-            return views(rows);
+            return rows.stream().map(row -> view(row, target)).toList();
         });
     }
 
-    private FnbStorePolicy storePolicy(String entity, String store, LocalDateTime now) {
+    private FnbStorePolicy storePolicy(String entity, String store) {
         // 门店策略在行业库，订单侧（主库事务）只读不锁（TDD-餐饮域迁移新库 §8-Q3 方案 A）：
         // 限量靠限售规则行与认领行的锁串行，策略按读到的版本落地。
         var policy = policies.current(entity, store);
         if (policy == null) throw conflict();
         return policy;
-    }
-    private List<FnbSalesRestriction> lockRestrictions(String entity, String store) {
-        return restrictions.selectList(Wrappers.<FnbSalesRestriction>lambdaQuery()
-                .eq(FnbSalesRestriction::getTenantNo, "MAIN").eq(FnbSalesRestriction::getEntityNo, entity)
-                .eq(FnbSalesRestriction::getStoreNo, store).orderByAsc(FnbSalesRestriction::getRestrictionNo)
-                .last("FOR UPDATE"));
-    }
-    private List<FnbSalesQuotaClaim> lockClaims(String entity, String batch) {
-        return claims.selectList(Wrappers.<FnbSalesQuotaClaim>lambdaQuery()
-                .eq(FnbSalesQuotaClaim::getTenantNo, "MAIN").eq(FnbSalesQuotaClaim::getEntityNo, entity)
-                .eq(FnbSalesQuotaClaim::getBatchNo, batch).orderByAsc(FnbSalesQuotaClaim::getRestrictionNo)
-                .last("FOR UPDATE"));
     }
     private LocalDate businessDate(FnbStorePolicy policy, LocalDateTime now) {
         if (policy.getTimezone() == null || !ZoneId.getAvailableZoneIds().contains(policy.getTimezone())
@@ -196,29 +190,17 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
         return now.toInstant(ZoneOffset.UTC).atZone(ZoneId.of(policy.getTimezone()))
                 .minusMinutes(policy.getCutoverMinute()).toLocalDate();
     }
-    private void validCounters(FnbSalesRestriction row) {
-        if (!decimal(row.getReservedQty(), false) || !decimal(row.getConsumedQty(), false)
-                || row.getQuotaQty() != null && (!decimal(row.getQuotaQty(), true)
-                || row.getReservedQty().add(row.getConsumedQty()).compareTo(row.getQuotaQty()) > 0)
-                || row.getVersion() == null || row.getVersion() == Long.MAX_VALUE) throw conflict();
+    private void validCounters(SalesQuotaPort.Restriction row) {
+        if (!decimal(row.reservedQty(), false) || !decimal(row.consumedQty(), false)
+                || row.quotaQty() != null && (!decimal(row.quotaQty(), true)
+                || row.reservedQty().add(row.consumedQty()).compareTo(row.quotaQty()) > 0)
+                || row.version() == Long.MAX_VALUE) throw conflict();
     }
-    private void updateCounters(FnbSalesRestriction row, BigDecimal reserved, BigDecimal consumed) {
-        if (!decimal(reserved, false) || !decimal(consumed, false) || row.getQuotaQty() == null
-                || reserved.add(consumed).compareTo(row.getQuotaQty()) > 0) throw conflict();
-        if (restrictions.update(null, Wrappers.<FnbSalesRestriction>lambdaUpdate()
-                .eq(FnbSalesRestriction::getTenantNo, "MAIN").eq(FnbSalesRestriction::getEntityNo, row.getEntityNo())
-                .eq(FnbSalesRestriction::getStoreNo, row.getStoreNo())
-                .eq(FnbSalesRestriction::getRestrictionNo, row.getRestrictionNo())
-                .eq(FnbSalesRestriction::getVersion, row.getVersion())
-                .set(FnbSalesRestriction::getReservedQty, reserved).set(FnbSalesRestriction::getConsumedQty, consumed)
-                .set(FnbSalesRestriction::getVersion, row.getVersion() + 1)
-                .set(FnbSalesRestriction::getUpdatedAt, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC))
-                .set(FnbSalesRestriction::getUpdatedBy, "CHECKOUT")) != 1) {
-            throw conflict();
-        }
-        row.setReservedQty(reserved);
-        row.setConsumedQty(consumed);
-        row.setVersion(row.getVersion() + 1);
+    private void updateCounters(SalesQuotaPort.Restriction row, BigDecimal reserved, BigDecimal consumed) {
+        if (!decimal(reserved, false) || !decimal(consumed, false) || row.quotaQty() == null
+                || reserved.add(consumed).compareTo(row.quotaQty()) > 0) throw conflict();
+        if (!quotas.count(row, reserved, consumed, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC),
+                "CHECKOUT")) throw conflict();
     }
     private Map<String, BigDecimal> quantities(List<SalesQuotaClaimSource> sources) {
         if (sources == null || sources.isEmpty() || sources.size() > 1024) throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -253,9 +235,11 @@ public class SalesQuotaClaimServiceImpl implements SalesQuotaClaimService {
             throw new IllegalStateException("Quota claims require the caller's writable FOOD batch transaction");
         }
     }
-    private List<SalesQuotaClaimVO> views(List<FnbSalesQuotaClaim> rows) {
-        return rows.stream().map(row -> new SalesQuotaClaimVO(row.getClaimNo(), row.getRestrictionNo(),
-                row.getBatchNo(), row.getQuantity(), row.getStatus())).toList();
+    private List<SalesQuotaClaimVO> views(List<SalesQuotaPort.Claim> rows) {
+        return rows.stream().map(row -> view(row, row.status())).toList();
+    }
+    private static SalesQuotaClaimVO view(SalesQuotaPort.Claim row, String status) {
+        return new SalesQuotaClaimVO(row.claimNo(), row.restrictionNo(), row.batchNo(), row.quantity(), status);
     }
     private BizException conflict() { return BizException.of(ErrorCode.CONFLICT); }
 }

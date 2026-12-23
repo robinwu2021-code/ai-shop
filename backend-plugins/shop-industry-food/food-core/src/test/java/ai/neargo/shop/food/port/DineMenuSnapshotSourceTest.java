@@ -4,16 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import tools.jackson.databind.ObjectMapper;
+import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
-import ai.neargo.shop.food.entity.FnbSalesRestriction;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.spi.store.StoreGoodsSnapshotPort;
 import ai.neargo.shop.spi.store.StoreSnapshotSource;
 import java.time.Clock;
@@ -31,7 +30,7 @@ class DineMenuSnapshotSourceTest {
     @Test
     void sold_out_dish_carries_restriction_ref() {
         var dishes = mock(IndustryGoodsPort.class);
-        var restrictions = mock(SalesRestrictionMapper.class);
+        var restrictions = mock(SalesQuotaPort.class);
         var goods = mock(StoreGoodsSnapshotPort.class);
         var changed = LocalDateTime.of(2026, 12, 1, 10, 0);
         when(dishes.profiledGoodsNos("E1", "FNB", false)).thenReturn(List.of("G1", "G2"));
@@ -40,7 +39,7 @@ class DineMenuSnapshotSourceTest {
                 new StoreGoodsSnapshotPort.GoodsRow("K2", "G2", "滷肉飯", 6000, "C2", "飯類", false, changed)));
         var expired = restriction("K2", "FSRS-OLD", 3L, LocalDateTime.of(2026, 12, 1, 0, 0),
                 LocalDateTime.ofInstant(NOW, ZoneOffset.UTC).minusMinutes(1));
-        when(restrictions.selectList(any())).thenReturn(List.of(
+        when(restrictions.uncleared(eq("E1"), eq("S1"), anyCollection(), eq(false))).thenReturn(List.of(
                 restriction("K1", "FSRS1", 4L, LocalDateTime.of(2026, 12, 2, 0, 0), null), expired));
 
         var source = new DineMenuSnapshotSource(new DishProfiles(dishes, new ObjectMapper()), restrictions, goods, Clock.fixed(NOW, ZoneOffset.UTC));
@@ -63,12 +62,12 @@ class DineMenuSnapshotSourceTest {
     void incremental_includes_deleted_dishes_as_tombstones() {
         var dishes = mock(IndustryGoodsPort.class);
         var goods = mock(StoreGoodsSnapshotPort.class);
-        var restrictions = mock(SalesRestrictionMapper.class);
+        var restrictions = mock(SalesQuotaPort.class);
         when(dishes.profiledGoodsNos("E1", "FNB", true)).thenReturn(List.of("G9"));
         when(goods.rows(eq(SCOPE), eq(List.of("G9")), eq(true), eq("K0"), eq(10))).thenReturn(List.of(
                 new StoreGoodsSnapshotPort.GoodsRow("K9", "G9", "下架菜", 100, null, null, true,
                         LocalDateTime.of(2026, 12, 1, 10, 0))));
-        when(restrictions.selectList(any())).thenReturn(List.of(
+        when(restrictions.uncleared(eq("E1"), eq("S1"), anyCollection(), eq(false))).thenReturn(List.of(
                 restriction("K9", "FSRS9", 0L, LocalDateTime.of(2026, 12, 1, 0, 0), null)));
 
         var rows = new DineMenuSnapshotSource(new DishProfiles(dishes, new ObjectMapper()), restrictions, goods, Clock.fixed(NOW, ZoneOffset.UTC))
@@ -80,16 +79,9 @@ class DineMenuSnapshotSourceTest {
         assertFalse(item.soldOut(), "已下架的菜不再报售罄");
     }
 
-    private static FnbSalesRestriction restriction(String sku, String no, long version, LocalDateTime starts,
-                                                   LocalDateTime expires) {
-        var r = new FnbSalesRestriction();
-        r.setSkuNo(sku);
-        r.setRestrictionNo(no);
-        r.setVersion(version);
-        r.setStartsAt(starts);
-        r.setExpiresAt(expires);
-        r.setMode("SOLD_OUT");
-        r.setStatus("ACTIVE");
-        return r;
+    private static SalesQuotaPort.Restriction restriction(String sku, String no, long version, LocalDateTime starts,
+                                                          LocalDateTime expires) {
+        return new SalesQuotaPort.Restriction("E1", no, "S1", sku, "SOLD_OUT", null, null, null, null, starts,
+                expires, "ACTIVE", "test", null, null, version);
     }
 }

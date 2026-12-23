@@ -7,58 +7,49 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.SalesQuotaClaimSource;
 import ai.neargo.shop.food.dto.SalesQuotaClaimVO;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesQuotaClaimMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.impl.SalesQuotaClaimServiceImpl;
+import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.dao.ConcurrencyFailureException;
 
 /** Real decimal counters and original claims use the existing primary transaction and native row locks. */
 class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
-    private record Context(Fixture fixture, SalesQuotaClaimService service) { }
+    private record Context(Fixture fixture, SalesQuotaClaimService service, SalesQuotaPort port) { }
     private void run(Consumer<Context> task) {
         runner().run(context -> {
             Fixture f = prepare(context);
             StorePolicyPublicationTest.createPolicyTables(f);
-            String common = "id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32) DEFAULT 'MAIN',"
-                    + "entity_no VARCHAR(32),created_at DATETIME(3),created_by VARCHAR(32),updated_at DATETIME(3),"
-                    + "updated_by VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0,";
-            f.sql().execute("CREATE TABLE fnb_sales_restriction (" + common + "restriction_no VARCHAR(32) UNIQUE,"
-                    + "store_no VARCHAR(32),sku_no VARCHAR(32),mode VARCHAR(16),business_date DATE,"
-                    + "quota_qty DECIMAL(18,6),reserved_qty DECIMAL(18,6),consumed_qty DECIMAL(18,6),"
-                    + "starts_at DATETIME(3),expires_at DATETIME(3),status VARCHAR(16),reason VARCHAR(255),"
-                    + "order_source VARCHAR(32),fulfillment VARCHAR(32))");
-            f.sql().execute("CREATE TABLE fnb_sales_quota_claim (" + common + "claim_no VARCHAR(32) UNIQUE,"
-                    + "restriction_no VARCHAR(32),batch_no VARCHAR(32),quantity DECIMAL(18,6),status VARCHAR(16),"
-                    + "UNIQUE(restriction_no,batch_no))");
+            ProductTables.create(f.sql());
+            ProductTables.fractionalClaims(f.sql());
             f.sql().update("INSERT INTO ind_store_policy(tenant_no,industry_code,entity_no,policy_no,store_no,timezone,cutover_minute) VALUES('MAIN','FNB','E','P','A','UTC',240)");
             SqlSessionTemplate template = context.getBean(SqlSessionTemplate.class);
-            for (Class<?> type : List.of(StorePolicyMapper.class, SalesRestrictionMapper.class, SalesQuotaClaimMapper.class)) {
+            for (Class<?> type : List.of(StorePolicyMapper.class, OrderBatchMapper.class)) {
                 if (!template.getConfiguration().hasMapper(type)) template.getConfiguration().addMapper(type);
             }
-            SalesQuotaClaimService service = new SalesQuotaClaimServiceImpl(template.getMapper(SalesRestrictionMapper.class),
-                    template.getMapper(StorePolicyMapper.class), template.getMapper(SalesQuotaClaimMapper.class),
+            SalesQuotaClaimService service = new SalesQuotaClaimServiceImpl(ProductTables.quotas(template),
+                    template.getMapper(StorePolicyMapper.class), template.getMapper(OrderBatchMapper.class),
                     Clock.fixed(Instant.parse("2026-10-21T12:00:00Z"), ZoneOffset.UTC));
-            task.accept(new Context(f, service));
+            task.accept(new Context(f, service, ProductTables.quotas(template)));
         });
     }
     private void quota(Context c, String no, String quantity) {
-        c.fixture.sql().update("INSERT INTO fnb_sales_restriction(entity_no,restriction_no,store_no,sku_no,mode,"
-                + "quota_qty,reserved_qty,consumed_qty,starts_at,status,reason) "
-                + "VALUES('E',?,'A','SKU','QUOTA',?,0,0,'2026-01-01 00:00:00','ACTIVE','test')", no,
-                new BigDecimal(quantity));
+        ProductTables.quota(c.fixture.sql(), "E", "A", "SKU", no, new BigDecimal(quantity));
     }
     private SalesQuotaClaimSource source(String ref, String quantity) {
         return new SalesQuotaClaimSource(ref, "SKU", new BigDecimal(quantity));
@@ -68,7 +59,7 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
                 List.of(source("LINE", quantity))));
     }
     private BigDecimal counter(Context c, String no, String column) {
-        return c.fixture.sql().queryForObject("SELECT " + column + " FROM fnb_sales_restriction WHERE restriction_no=?",
+        return c.fixture.sql().queryForObject("SELECT " + column + " FROM prd_sales_quota WHERE restriction_no=?",
                 BigDecimal.class, no);
     }
 
@@ -99,23 +90,24 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
         run(c -> {
             var db = c.fixture.sql();
             db.execute("CREATE TABLE fnb_order_batch (id BIGINT AUTO_INCREMENT PRIMARY KEY,entity_no VARCHAR(32),"
-                    + "store_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24))");
+                    + "store_no VARCHAR(32),batch_no VARCHAR(32),status VARCHAR(24),deleted INT DEFAULT 0)");
             quota(c, "R1", "10");
-            for (String batch : List.of("ACCEPTED", "CANCELLED", "UNKNOWN", "FRESH")) {
+            for (String batch : List.of("ACCEPTED", "CANCELLED", "LOST", "UNKNOWN", "FRESH")) {
                 reserve(c, batch, "1");
+                if ("LOST".equals(batch)) continue;
                 db.update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status) VALUES('E','A',?,?)",
                         batch, "FRESH".equals(batch) ? "ACCEPTED" : batch);
             }
-            db.update("UPDATE fnb_sales_quota_claim SET created_at='2026-10-21 11:00:00'");
-            db.update("UPDATE fnb_sales_quota_claim SET created_at='2026-10-21 11:59:00' WHERE batch_no='FRESH'");
+            db.update("UPDATE prd_stock_lock SET locked_at='2026-10-21 11:00:00'");
+            db.update("UPDATE prd_stock_lock SET locked_at='2026-10-21 11:59:00' WHERE batch_no='FRESH'");
             var before = Instant.parse("2026-10-21T11:55:00Z");
-            // 受理的转正、取消的释放；批次还在途的、还没到时限的不动；再跑一轮没有可做的
+            // 受理的转正、取消的释放；批次没落库的也释放；批次还在途的、还没到时限的不动；再跑一轮没有可做的
             int first = c.fixture.tx().execute(tx -> c.service.settleStale(before, 50));
             int second = c.fixture.tx().execute(tx -> c.service.settleStale(before, 50));
-            assertThat(first).isEqualTo(2);
+            assertThat(first).isEqualTo(3);
             assertThat(second).isZero();
-            assertThat(db.queryForList("SELECT status FROM fnb_sales_quota_claim ORDER BY batch_no", String.class))
-                    .containsExactly("CONSUMED", "RELEASED", "RESERVED", "RESERVED");
+            assertThat(db.queryForList("SELECT status FROM prd_stock_lock ORDER BY batch_no", String.class))
+                    .containsExactly("CONFIRMED", "RELEASED", "LOCKED", "RELEASED", "LOCKED");
             assertThat(counter(c, "R1", "reserved_qty")).isEqualByComparingTo("2");
             assertThat(counter(c, "R1", "consumed_qty")).isEqualByComparingTo("1");
         });
@@ -128,7 +120,7 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
                 throw new IllegalStateException("batch-stage-failed");
             })).hasMessage("batch-stage-failed");
             assertThat(counter(c, "R", "reserved_qty")).isEqualByComparingTo("0");
-            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_sales_quota_claim", Integer.class)).isZero();
+            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM prd_stock_lock", Integer.class)).isZero();
             reserve(c, "B", "2");
             assertThatThrownBy(() -> reserve(c, "B", "3")).isInstanceOf(BizException.class);
             c.fixture.tx().execute(tx -> c.service.release("E", "A", "B"));
@@ -145,46 +137,85 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
         run(c -> {
             quota(c, "DAILY", "2"); quota(c, "OTHER_DAY", "0.1"); quota(c, "H5_ONLY", "0.1");
             c.fixture.sql().update("UPDATE ind_store_policy SET cutover_minute=840");
-            c.fixture.sql().update("UPDATE fnb_sales_restriction SET business_date='2026-10-20' WHERE restriction_no='DAILY'");
-            c.fixture.sql().update("UPDATE fnb_sales_restriction SET business_date='2026-10-21' WHERE restriction_no='OTHER_DAY'");
-            c.fixture.sql().update("UPDATE fnb_sales_restriction SET order_source='H5' WHERE restriction_no='H5_ONLY'");
+            c.fixture.sql().update("UPDATE prd_sales_quota SET business_date='2026-10-20' WHERE restriction_no='DAILY'");
+            c.fixture.sql().update("UPDATE prd_sales_quota SET business_date='2026-10-21' WHERE restriction_no='OTHER_DAY'");
+            c.fixture.sql().update("UPDATE prd_sales_quota SET order_source='H5' WHERE restriction_no='H5_ONLY'");
             assertThat(reserve(c, "B", "1.5")).extracting(SalesQuotaClaimVO::restrictionNo).containsExactly("DAILY");
             assertThatThrownBy(() -> c.fixture.tx().execute(tx -> c.service.reserve("E", "A", "DUP", "POS", "DINE_IN",
                     List.of(source("SAME", "1"), source("SAME", "2")))))
                     .isInstanceOf(BizException.class);
             quota(c, "STOP", "9");
-            c.fixture.sql().update("UPDATE fnb_sales_restriction SET mode='SOLD_OUT',quota_qty=NULL WHERE restriction_no='STOP'");
+            c.fixture.sql().update("UPDATE prd_sales_quota SET mode='SOLD_OUT',quota_qty=0 WHERE restriction_no='STOP'");
             assertThatThrownBy(() -> reserve(c, "STOPPED", "0.1")).isInstanceOfSatisfying(BizException.class,
                     failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT));
-            c.fixture.sql().update("UPDATE fnb_sales_restriction SET mode='PREORDER_LIMIT',quota_qty=9 WHERE restriction_no='STOP'");
+            c.fixture.sql().update("UPDATE prd_sales_quota SET mode='PREORDER_LIMIT',quota_qty=9 WHERE restriction_no='STOP'");
             assertThatThrownBy(() -> reserve(c, "UNSUPPORTED", "0.1")).isInstanceOfSatisfying(BizException.class,
                     failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
         });
     }
 
-    @Test
-    @EnabledIfEnvironmentVariable(named = "FOOD_TEST_DISPOSABLE", matches = "true")
-    void nativeConcurrentBatchesCannotBothReserveLastQuota() {
+    @Test void concurrentBatchesNeverOversellTheQuota() {
         run(c -> {
-            quota(c, "R", "1");
-            CyclicBarrier start = new CyclicBarrier(2);
-            try (var workers = Executors.newFixedThreadPool(2)) {
-                var first = workers.submit(() -> compete(c, start, "B1"));
-                var second = workers.submit(() -> compete(c, start, "B2"));
-                assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
-                        .containsExactlyInAnyOrder(true, false);
+            quota(c, "R", "3");
+            int rivals = 8;
+            CyclicBarrier start = new CyclicBarrier(rivals);
+            try (var workers = Executors.newFixedThreadPool(rivals)) {
+                var results = IntStream.range(0, rivals)
+                        .mapToObj(n -> workers.submit(() -> compete(c, start, "B" + n))).toList();
+                int won = 0;
+                for (var result : results) if (result.get(60, TimeUnit.SECONDS)) won++;
+                assertThat(won).isBetween(1, 3);
+                assertThat(counter(c, "R", "reserved_qty")).isEqualByComparingTo(BigDecimal.valueOf(won));
+                assertThat(c.fixture.sql().queryForObject("SELECT SUM(qty) FROM prd_stock_lock", Integer.class))
+                        .isEqualTo(won);
             } catch (Exception failure) { throw new IllegalStateException(failure); }
-            assertThat(counter(c, "R", "reserved_qty")).isEqualByComparingTo("0.75");
-            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_sales_quota_claim", Integer.class)).isOne();
         });
     }
     private boolean compete(Context c, CyclicBarrier start, String batch) throws Exception {
         start.await(10, TimeUnit.SECONDS);
-        try { reserve(c, batch, "0.75"); return true; }
-        catch (BizException failure) {
-            assertThat(failure.errorCode()).isEqualTo(ErrorCode.CONFLICT);
-            return false;
-        }
+        try { reserve(c, batch, "1"); return true; }
+        catch (BizException | ConcurrencyFailureException rejected) { return false; }
+    }
+
+    @Test void staleRuleVersionCannotMoveTheCounter() {
+        run(c -> {
+            quota(c, "R", "3");
+            var port = c.port;
+            var read = port.uncleared("E", "A", List.of("SKU"), false).getFirst();
+            var at = LocalDateTime.of(2026, 10, 21, 12, 0);
+            c.fixture.tx().executeWithoutResult(tx -> {
+                assertThat(port.count(read, new BigDecimal("4"), BigDecimal.ZERO, at, "T")).as("超过总量").isFalse();
+                assertThat(port.count(read, new BigDecimal("2"), BigDecimal.ZERO, at, "T")).isTrue();
+                assertThat(port.count(read, new BigDecimal("3"), BigDecimal.ZERO, at, "T")).as("旧版本").isFalse();
+            });
+            assertThat(counter(c, "R", "reserved_qty")).isEqualByComparingTo("2");
+        });
+    }
+
+    @Test void withoutTheExtraColumnOnlyFractionsAreRejected() {
+        run(c -> {
+            c.fixture.sql().execute("ALTER TABLE prd_stock_lock DROP COLUMN claim_qty");
+            quota(c, "R", "5");
+            assertThatThrownBy(() -> reserve(c, "WEIGHED", "0.5")).isInstanceOfSatisfying(BizException.class,
+                    failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+            assertThat(counter(c, "R", "reserved_qty")).isEqualByComparingTo("0");
+            assertThat(reserve(c, "WHOLE", "2")).extracting(SalesQuotaClaimVO::quantity)
+                    .allSatisfy(quantity -> assertThat(quantity).isEqualByComparingTo("2"));
+            c.fixture.tx().execute(tx -> c.service.consume("E", "A", "WHOLE"));
+            assertThat(counter(c, "R", "consumed_qty")).isEqualByComparingTo("2");
+        });
+    }
+
+    @Test void claimsAreInvisibleToSellableStockLocks() {
+        run(c -> {
+            quota(c, "R", "5");
+            var claim = reserve(c, "B", "1").getFirst();
+            var row = c.fixture.sql().queryForMap("SELECT lock_type,lock_no,sku_no,fulfillment_ref FROM prd_stock_lock");
+            assertThat(row.get("lock_type")).isEqualTo("QUOTA");
+            assertThat(row.get("lock_no")).isEqualTo(claim.claimNo());
+            assertThat(row.get("sku_no")).isNull();
+            assertThat(row.get("fulfillment_ref")).isNull();
+        });
     }
 
     /**
@@ -201,16 +232,16 @@ class SalesQuotaClaimServiceTest extends FoodWriteGuardFixture {
                     assertThat(rows.next()).isTrue();
                 }
                 assertThat(workers.submit(() -> { reserve(c, "B", "1"); return true; }).get(5, TimeUnit.SECONDS)).isTrue();
-                try (var statement = connection.prepareStatement("INSERT INTO fnb_sales_restriction(entity_no,"
+                try (var statement = connection.prepareStatement("INSERT INTO prd_sales_quota(tenant_no,entity_no,"
                         + "restriction_no,store_no,sku_no,mode,reserved_qty,consumed_qty,starts_at,status,reason) "
-                        + "VALUES('E','NEW_STOP','A','SKU','SOLD_OUT',0,0,'2026-01-01 00:00:00','ACTIVE','test')")) {
+                        + "VALUES('MAIN','E','NEW_STOP','A','SKU','SOLD_OUT',0,0,'2026-01-01 00:00:00','ACTIVE','test')")) {
                     statement.executeUpdate();
                 }
                 connection.commit();
             } catch (Exception failure) { throw new IllegalStateException(failure); }
             assertThatThrownBy(() -> reserve(c, "C", "1")).isInstanceOfSatisfying(BizException.class,
                     conflict -> assertThat(conflict.errorCode()).isEqualTo(ErrorCode.CONFLICT));
-            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM fnb_sales_quota_claim", Integer.class)).isZero();
+            assertThat(c.fixture.sql().queryForObject("SELECT COUNT(*) FROM prd_stock_lock", Integer.class)).isZero();
         });
     }
 }

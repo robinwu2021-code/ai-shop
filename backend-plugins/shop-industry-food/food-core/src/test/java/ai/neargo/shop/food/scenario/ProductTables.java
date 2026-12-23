@@ -2,19 +2,24 @@ package ai.neargo.shop.food.scenario;
 
 import ai.neargo.shop.food.policy.DishProfiles;
 import ai.neargo.shop.product.mapper.IndustryCatalogSqlMapper;
+import ai.neargo.shop.product.mapper.SalesQuotaSqlMapper;
 import ai.neargo.shop.product.mapper.StationRouteSqlMapper;
 import ai.neargo.shop.product.mapper.StoreMenuSqlMapper;
 import ai.neargo.shop.product.port.industry.IndustryGoodsPortImpl;
 import ai.neargo.shop.product.port.industry.OptionSpecPortImpl;
+import ai.neargo.shop.product.port.industry.SalesQuotaPortImpl;
 import ai.neargo.shop.product.port.industry.StationRoutePortImpl;
 import ai.neargo.shop.product.port.industry.StoreMenuPortImpl;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.CatalogItemSkuMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.CatalogScheduleMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.SalesQuotaMapper;
+import ai.neargo.shop.store.mapper.CatalogMappers.StockLockMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StoreCategoryMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
@@ -23,6 +28,7 @@ import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
@@ -41,7 +47,7 @@ public final class ProductTables {
     private static final Path SCHEMA = Path.of("../../../backend/shop-app/src/test/resources/schema-product-test.sql");
     private static final String[] TABLES = {"prd_goods", "prd_spec_dim", "prd_spec_value", "prd_spec_usage",
         "prd_fulfillment_requirement", "prd_store_catalog", "prd_store_category", "prd_catalog_item",
-        "prd_catalog_item_sku", "prd_catalog_schedule"};
+        "prd_catalog_item_sku", "prd_catalog_schedule", "prd_sales_quota", "prd_stock_lock"};
 
     private ProductTables() { }
 
@@ -58,7 +64,8 @@ public final class ProductTables {
             if (!statement.find()) {
                 throw new IllegalStateException("Missing product table: " + table);
             }
-            sql.execute(statement.group().replace(";", ""));
+            // 约束名带表名前缀，超过 MySQL 的 64 字上限；测试不看约束名
+            sql.execute(statement.group().replace(";", "").replaceAll("CONSTRAINT \\w+ UNIQUE", "UNIQUE"));
         }
     }
 
@@ -114,6 +121,25 @@ public final class ProductTables {
                 mapper(template, StoreMenuSqlMapper.class), json);
     }
 
+    /** 直接塞一条没有时限的限量规则。 */
+    public static void quota(JdbcTemplate sql, String entity, String store, String sku, String restriction,
+            BigDecimal quantity) {
+        sql.update("INSERT INTO prd_sales_quota(tenant_no,entity_no,restriction_no,store_no,sku_no,mode,quota_qty,"
+                + "reserved_qty,consumed_qty,starts_at,status,reason) "
+                + "VALUES('MAIN',?,?,?,?,'QUOTA',?,0,0,'2026-01-01 00:00:00','ACTIVE','test')",
+                entity, restriction, store, sku, quantity);
+    }
+
+    /** 待批准的加列（deploy/ume/food-tables/06）；只有称重菜的小数占用要它。 */
+    public static void fractionalClaims(JdbcTemplate sql) {
+        sql.execute("ALTER TABLE prd_stock_lock ADD COLUMN claim_qty DECIMAL(18,6) NULL");
+    }
+
+    public static SalesQuotaPort quotas(SqlSessionTemplate template) {
+        return new SalesQuotaPortImpl(mapper(template, SalesQuotaMapper.class),
+                mapper(template, StockLockMapper.class), mapper(template, SalesQuotaSqlMapper.class));
+    }
+
     public static OptionSpecPort options(SqlSessionTemplate template, ObjectMapper json) {
         return new OptionSpecPortImpl(mapper(template, SpecDimMapper.class), mapper(template, SpecValueMapper.class),
                 mapper(template, SpecUsageMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json);
@@ -152,6 +178,10 @@ public final class ProductTables {
         @Bean StoreMenuPort storeMenuPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
                 ObjectMapper json) {
             return menus(template, json);
+        }
+
+        @Bean SalesQuotaPort salesQuotaPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
+            return quotas(template);
         }
 
         @Bean DishProfiles dishProfiles(IndustryGoodsPort goods, ObjectMapper json) {

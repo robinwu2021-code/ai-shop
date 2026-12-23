@@ -61,8 +61,6 @@ import ai.neargo.shop.food.entity.FnbCoreLineAllocation;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderLine;
-import ai.neargo.shop.food.entity.FnbSalesQuotaClaim;
-import ai.neargo.shop.food.entity.FnbSalesRestriction;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
 import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
@@ -70,8 +68,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesQuotaClaimMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.DiningPriceSourcePolicy;
 import ai.neargo.shop.food.policy.DiningPricingSourcePolicy;
@@ -199,9 +195,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             OrderBatchMapper.class,
                                             CoreOrderBindingMapper.class,
                                             OrderLineMapper.class,
-                                            CoreLineAllocationMapper.class,
-                                            SalesQuotaClaimMapper.class,
-                                            SalesRestrictionMapper.class);
+                                            CoreLineAllocationMapper.class);
                             for (Class<?> type : mapperTypes) {
                                 if (!sql.getConfiguration().hasMapper(type))
                                     sql.getConfiguration().addMapper(type);
@@ -214,9 +208,8 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             FnbOrderBatch.class,
                                             FnbCoreOrderBinding.class,
                                             FnbOrderLine.class,
-                                            FnbCoreLineAllocation.class,
-                                            FnbSalesQuotaClaim.class,
-                                            FnbSalesRestriction.class)) create(f, type);
+                                            FnbCoreLineAllocation.class)) create(f, type);
+                            ProductTables.create(f.sql());
                             f.sql()
                                     .execute(
                                             "CREATE UNIQUE INDEX ux_cart ON"
@@ -225,10 +218,6 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                     .execute(
                                             "CREATE UNIQUE INDEX ux_batch_key ON"
                                                 + " fnb_order_batch(entity_no,store_no,request_key)");
-                            f.sql()
-                                    .execute(
-                                            "CREATE UNIQUE INDEX ux_claim ON"
-                                                + " fnb_sales_quota_claim(restriction_no,batch_no)");
                             f.sql()
                                     .execute(
                                             "CREATE UNIQUE INDEX ux_binding ON"
@@ -261,12 +250,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                         .update(
                                                 "UPDATE fnb_check_cart SET"
                                                     + " order_source='POS',buyer_no=NULL");
-                            f.sql()
-                                    .update(
-                                            "INSERT INTO"
-                                                + " fnb_sales_restriction(entity_no,restriction_no,store_no,sku_no,mode,quota_qty,reserved_qty,consumed_qty,starts_at,status,reason)"
-                                                + " VALUES('E','R','A','SKU','QUOTA',10,0,0,'2026-01-01"
-                                                + " 00:00:00','ACTIVE','test')");
+                            ProductTables.quota(f.sql(), "E", "A", "SKU", "R", BigDecimal.TEN);
                             ObjectMapper json = context.getBean(ObjectMapper.class);
                             if (dineIn)
                                 f.sql()
@@ -400,9 +384,9 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             });
                             var quotas =
                                     new SalesQuotaClaimServiceImpl(
-                                            sql.getMapper(SalesRestrictionMapper.class),
+                                            ProductTables.quotas(sql),
                                             sql.getMapper(StorePolicyMapper.class),
-                                            sql.getMapper(SalesQuotaClaimMapper.class),
+                                            sql.getMapper(OrderBatchMapper.class),
                                             CLOCK);
                             AtomicBoolean failBind = new AtomicBoolean();
                             AtomicBoolean timeout = new AtomicBoolean();
@@ -439,14 +423,14 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                                         f.sql()
                                                                 .queryForObject(
                                                                         "SELECT reserved_qty FROM"
-                                                                            + " fnb_sales_restriction",
+                                                                            + " prd_sales_quota",
                                                                         BigDecimal.class))
                                                 .isEqualByComparingTo("2");
                                         assertThat(
                                                         f.sql()
                                                                 .queryForObject(
                                                                         "SELECT consumed_qty FROM"
-                                                                            + " fnb_sales_restriction",
+                                                                            + " prd_sales_quota",
                                                                         BigDecimal.class))
                                                 .isEqualByComparingTo("0");
                                         if (f.sql()
@@ -703,7 +687,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                     false);
                     // This batch now owns the full quota: live saleability is zero and must not
                     // block withdrawal.
-                    c.fixture.sql().update("UPDATE fnb_sales_restriction SET quota_qty=2");
+                    c.fixture.sql().update("UPDATE prd_sales_quota SET quota_qty=2");
                     var cancelCalls = new AtomicInteger();
                     when(c.core.cancelForStore(any(), anyString(), anyString()))
                             .thenAnswer(
@@ -771,7 +755,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT reserved_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("2");
                     var result =
@@ -784,7 +768,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT reserved_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("0");
                     assertThat(
@@ -875,7 +859,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT consumed_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("2");
                     assertThat(
@@ -1245,8 +1229,8 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_core_order_binding", Long.class)).isZero();
             assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_core_line_allocation", Long.class)).isZero();
             assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("CLOSED");
-            assertThat(db.queryForList("SELECT status FROM fnb_sales_quota_claim", String.class))
-                    .containsOnly("CONSUMED");
+            assertThat(db.queryForList("SELECT status FROM prd_stock_lock", String.class))
+                    .containsOnly("CONFIRMED");
             // 行金额不落库：从冻结的试算结果算，各行相加等于批次应收
             var lines = FrozenQuoteLines.receivableBySourceLine(new ObjectMapper(),
                     db.queryForObject("SELECT frozen_request FROM fnb_order_batch", String.class));
@@ -1279,7 +1263,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             // 售前检查都过了，锁车之后额度才被别的单占完：占限量是批次提交之后的事
             doAnswer(call -> {
                 db.update("UPDATE fnb_check_cart SET status='SUBMITTING'");
-                db.update("UPDATE fnb_sales_restriction SET quota_qty=0");
+                db.update("UPDATE prd_sales_quota SET quota_qty=0");
                 return null;
             }).when(c.carts).lockForPlacement(anyString(), anyString(), anyString(), anyLong(), anyString(),
                     anyString());
@@ -1287,8 +1271,8 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                     .isInstanceOf(BizException.class);
             assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("CANCELLED");
             assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
-            assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_sales_quota_claim", Long.class)).isZero();
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT COUNT(*) FROM prd_stock_lock", Long.class)).isZero();
+            assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
             assertThat(c.coreCalls).hasValue(0);
         });
@@ -1655,7 +1639,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT consumed_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("2");
                     assertThat(
@@ -1685,7 +1669,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(c.coreCalls).hasValue(0);
             assertThat(db.queryForObject("SELECT COUNT(*) FROM fnb_order_batch", Integer.class)).isZero();
             assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
         });
     }
@@ -1755,7 +1739,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
 
             assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class))
                     .isEqualTo("CANCELLED");
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
             assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("OPEN");
             // 重跑不再动：批次已不是 BOUND，也不再去问零售
@@ -1844,7 +1828,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                     List.of(), "PREPAY", null, false)).when(c.core).queryForStore(any(), anyString());
 
             assertThat(c.service.recoverOriginal("E", "A", number).status()).isEqualTo("CANCELLED");
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
         });
     }
@@ -1856,7 +1840,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             var db = c.fixture().sql();
             var batch = c.service.customerPlace("A", BUYER, request(), "PICKUP-EXP").batchNo();
             assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("CLOSED");
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("2");
             assertThat(c.service.unpaidPrepay("E", "A", batch).closed()).isFalse();
 
@@ -1866,7 +1850,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             chain.recovery().recoverDue(10);
 
             assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("CANCELLED");
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
             // 自提的车绑定时已关，作废不重开
             assertThat(db.queryForObject("SELECT status FROM fnb_check_cart", String.class)).isEqualTo("CLOSED");
@@ -1892,7 +1876,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             var batch = c.service.customerPlace("A", BUYER, request(), "PICKUP-CANCEL").batchNo();
             retailCancels(c, new AtomicReference<>());
             assertThat(c.service.customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
-            assertThat(c.fixture.sql().queryForObject("SELECT reserved_qty FROM fnb_sales_restriction",
+            assertThat(c.fixture.sql().queryForObject("SELECT reserved_qty FROM prd_sales_quota",
                     BigDecimal.class)).isEqualByComparingTo("0");
             assertThat(c.service.customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
         });
@@ -1916,7 +1900,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             verify(c.core).cancelUnpaid(any(), eq("ORDER"), eq("FOOD_CUSTOMER_CANCEL"));
             assertThat(seen.get().actorNo()).isEqualTo("BUYER");
             var db = c.fixture.sql();
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
             verify(c.carts).unlockPlacement("E", "A", "C", "SYSTEM");
             // 重试原样返回，不再去零售
@@ -2106,14 +2090,14 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", null)).isOne();
             assertThat(db.queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("ACCEPTED");
             assertThat(db.queryForObject("SELECT status FROM fnb_settlement", String.class)).isEqualTo("CANCELLED");
-            assertThat(db.queryForObject("SELECT consumed_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT consumed_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("2");
             verify(c.carts()).closePlaced("E", "A", "C", "STAFF");
 
             // 4 轮询兜底再扫一遍：已受理的不再动
             chain.recovery().recoverDue(10);
             assertThat(chain.recovery().reconcileStoreOrder("E", "SUB", null)).isZero();
-            assertThat(db.queryForObject("SELECT consumed_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT consumed_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("2");
         });
     }
@@ -2130,7 +2114,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
 
             // 1 顾客撤单：零售关单 → 结帐单（这里没开）→ 批次作废、放限量、解锁车
             assertThat(c.service().customerCancel(BUYER, batch).status()).isEqualTo("CANCELLED");
-            assertThat(db.queryForObject("SELECT reserved_qty FROM fnb_sales_restriction", BigDecimal.class))
+            assertThat(db.queryForObject("SELECT reserved_qty FROM prd_sales_quota", BigDecimal.class))
                     .isEqualByComparingTo("0");
             verify(c.carts()).unlockPlacement("E", "A", "C", "SYSTEM");
 
@@ -2181,7 +2165,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT consumed_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("2");
                     assertThat(
@@ -2189,7 +2173,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT reserved_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("0");
                     assertThat(
@@ -2252,7 +2236,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT consumed_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("2");
                 });
@@ -2271,7 +2255,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT consumed_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("0");
                     assertThat(
@@ -2316,7 +2300,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT consumed_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("0");
                     assertThat(
@@ -2547,15 +2531,15 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT reserved_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("2");
                     assertThat(
                                     c.fixture
                                             .sql()
                                             .queryForObject(
-                                                    "SELECT COUNT(*) FROM fnb_sales_quota_claim"
-                                                        + " WHERE status='RESERVED'",
+                                                    "SELECT COUNT(*) FROM prd_stock_lock"
+                                                        + " WHERE status='LOCKED'",
                                                     Integer.class))
                             .isOne();
                     c.timeout.set(false);
@@ -2658,7 +2642,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                                             .sql()
                                             .queryForObject(
                                                     "SELECT reserved_qty FROM"
-                                                        + " fnb_sales_restriction",
+                                                        + " prd_sales_quota",
                                                     BigDecimal.class))
                             .isEqualByComparingTo("0");
                     assertThat(c.coreCalls).hasValue(0);

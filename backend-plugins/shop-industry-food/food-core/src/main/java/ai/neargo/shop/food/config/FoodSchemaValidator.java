@@ -474,7 +474,6 @@ public final class FoodSchemaValidator {
                             "sort_no",
                             "option_identity_hash"));
             expected.put("fnb_recipe_adjustment", adjustment);
-            expected.get("fnb_sales_restriction").addAll(List.of("order_source", "fulfillment"));
             var channel = new TreeSet<>(common);
             channel.addAll(
                     List.of(

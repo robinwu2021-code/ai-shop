@@ -88,7 +88,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreLineAllocationMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesQuotaClaimMapper;
 import ai.neargo.shop.food.service.DiningPricingFactsService;
 import ai.neargo.shop.food.service.impl.DiningPricingFactsServiceImpl;
 import ai.neargo.shop.food.service.impl.CheckCartServiceImpl;
@@ -113,7 +112,6 @@ import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.service.impl.StationServiceImpl;
 import ai.neargo.shop.food.service.impl.SalesRestrictionServiceImpl;
 import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.SalesRestrictionMapper;
 import ai.neargo.shop.food.service.MenuService;
 import ai.neargo.shop.food.service.impl.MenuServiceImpl;
 import ai.neargo.shop.food.policy.MenuPublicationSource;
@@ -288,13 +286,13 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(SalesRestrictionService.class)
-    SalesRestrictionService salesRestrictionService(SalesRestrictionMapper rows, StorePolicyMapper policies,
+    SalesRestrictionService salesRestrictionService(ProductPorts ports, StorePolicyMapper policies,
             ActionLogMapper actions, RequestIdempotencyPort idem,
             ObjectMapper json,
-            @Qualifier("transactionManager") PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager manager,
             ObjectProvider<GoodsCatalogQueryPort> goods) {
-        return new SalesRestrictionServiceImpl(rows, policies, actions, idem, json, manager,
-                Clock.systemUTC(), lazyGoods(goods));
+        return new SalesRestrictionServiceImpl(ports.quotas(), policies, actions,
+                ReleasingIdempotency.wrap(idem), json, manager, Clock.systemUTC(), lazyGoods(goods));
     }
 
     /** 收银机离线快照 · 餐饮菜单（TDD-手持收银机离线同步-第一批）；商品行由商品域的端口提供，没有就不注册。 */
@@ -302,8 +300,8 @@ public class FoodAutoConfiguration {
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(ai.neargo.shop.spi.store.StoreGoodsSnapshotPort.class)
     ai.neargo.shop.food.port.DineMenuSnapshotSource dineMenuSnapshotSource(DishProfiles dishes,
-            SalesRestrictionMapper restrictions, ai.neargo.shop.spi.store.StoreGoodsSnapshotPort goods) {
-        return new ai.neargo.shop.food.port.DineMenuSnapshotSource(dishes, restrictions, goods, Clock.systemUTC());
+            ProductPorts ports, ai.neargo.shop.spi.store.StoreGoodsSnapshotPort goods) {
+        return new ai.neargo.shop.food.port.DineMenuSnapshotSource(dishes, ports.quotas(), goods, Clock.systemUTC());
     }
 
     @Bean
@@ -519,9 +517,9 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     @ConditionalOnMissingBean(SalesQuotaClaimService.class)
-    SalesQuotaClaimService salesQuotaClaimService(SalesRestrictionMapper restrictions, StorePolicyMapper policies,
-            SalesQuotaClaimMapper claims) {
-        return new SalesQuotaClaimServiceImpl(restrictions, policies, claims, Clock.systemUTC());
+    SalesQuotaClaimService salesQuotaClaimService(ProductPorts ports, StorePolicyMapper policies,
+            OrderBatchMapper batches) {
+        return new SalesQuotaClaimServiceImpl(ports.quotas(), policies, batches, Clock.systemUTC());
     }
 
     @Bean
