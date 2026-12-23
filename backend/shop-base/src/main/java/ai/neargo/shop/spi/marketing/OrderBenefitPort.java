@@ -94,10 +94,10 @@ public interface OrderBenefitPort {
      */
     List<Occupied> occupy(String storeOrderNo, Cart cart, List<Pick> picks);
 
-    /** 放回这一单占的活动名额与预算；重复调用只放一次 */
+    /** 放回这一单占的活动名额与预算；重复调用只放一次。放回自己提交，单取消成了（交易事务提交之后）再调 */
     void releaseActivities(String storeOrderNo);
 
-    /** 放回这一单占的券；重复调用只放一次 */
+    /** 放回这一单占的券；重复调用只放一次。同样在交易事务提交之后调 */
     void releaseCoupon(String storeOrderNo);
 
     /** 整单退完：两样都放回 */

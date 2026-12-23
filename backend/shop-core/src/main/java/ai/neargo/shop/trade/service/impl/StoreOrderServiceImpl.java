@@ -914,15 +914,15 @@ public class StoreOrderServiceImpl implements StoreOrderService {
             events.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(), sub.getPayGroupNo(),
                     sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(), "CANCEL", reason));
             var facts = posFacts.canonicalFacts(TENANT, sub.getStoreOrderNo(), saleNo);
-            if (facts != null) {
-                benefits.releaseActivities(saleNo);
-                posFacts.decideAllocations(TENANT, sub.getStoreOrderNo(), saleNo, "CANCELLED");
-            }
+            if (facts != null) posFacts.decideAllocations(TENANT, sub.getStoreOrderNo(), saleNo, "CANCELLED");
             stock.release(StoreOrderGate.stockRef(sub));   // 没锁过（无 SKU 行、或本增量前建的单）是空操作
             return null;
         }));
-        // 单取消成了才退券，放在交易事务之后：先退券而取消没成，就成了「单还能付、券已回到顾客手里」。
-        // 退回幂等；这一步没做成，再取消一次（已取消的单走到这里）会补上
+        // 单取消成了才放回活动名额与券，都在交易事务之后：它们在会员营销库自己提交，先放而取消没成，
+        // 就成了「单还能付、名额和券已经放掉」。放回幂等；这一步没做成，再取消一次（已取消的单走到这里）会补上
+        String cancelledNo = order.getStoreOrderNo();
+        if (unscoped(() -> posFacts.canonicalFacts(TENANT, cancelledNo, cancelledNo)) != null)
+            benefits.releaseActivities(cancelledNo);
         CounterQuoteCoupons.release(counterQuotes, benefits, order);
         return view(scope, unscoped(() -> requireCancellable(scope, storeOrderNo)));
     }
