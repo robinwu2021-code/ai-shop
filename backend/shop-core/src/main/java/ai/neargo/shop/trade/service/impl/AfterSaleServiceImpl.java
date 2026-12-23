@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.trade.order.aftersale.AfterSaleRefundCompletion;
+import ai.neargo.shop.trade.order.aftersale.AfterSaleStoreRefunds;
 import ai.neargo.shop.trade.order.command.OrderActor;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
@@ -241,6 +242,18 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         this.refundQuery = refundQuery;
     }
 
+    private AfterSaleStoreRefunds storeRefunds;
+
+    /** 切片测试里没有它，退款照旧执行 */
+    @Autowired(required = false)
+    public void setStoreRefunds(AfterSaleStoreRefunds storeRefunds) {
+        this.storeRefunds = storeRefunds;
+    }
+
+    private boolean byStoreRefund(String afterSaleNo) {
+        return storeRefunds != null && storeRefunds.owns(afterSaleNo);
+    }
+
     private TimesCardSalePort timesCards;
 
     /** 切片测试里没有它，售后其余行为不变 */
@@ -427,6 +440,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                 if (previous != null && (!OrdRefundExecution.DONE.equals(previous.getResourceStatus())
                         || (Integer.valueOf(2).equals(previous.getClosureVersion()) && !"DONE".equals(previous.getClosureStatus()))))
                     throw BizException.of(ErrorCode.CONFLICT);
+                if (storeRefunds != null && storeRefunds.unfinished(latest.get().getAfterSaleNo())) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
             }
         }
 
@@ -445,7 +461,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         as.setType(beforePreparation ? OrdAfterSale.REFUND_ONLY : cmd.type());
         as.setReason(cmd.reason());
         as.setImages(writeJson(cmd.images()));
-        as.setRefundMinor(refund);
+        as.setRefundMinor(storeRefunds == null ? refund : storeRefunds.payable(sub, originalItems, plan));
         /*
          * **自营单的售后直接进平台仲裁，不派给商家。**
          *
@@ -488,7 +504,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         } else {
             // 只有真正需要商家处理的单才发「售后待处理」；自动退款走退款结果通知。
             eventBus.publish(new OrderEvents.AfterSaleApplied(as.getAfterSaleNo(), subOrderNo,
-                    sub.getEntityNo(), sub.getStoreNo(), sub.getUserNo(), cmd.type(), refund));
+                    sub.getEntityNo(), sub.getStoreNo(), sub.getUserNo(), cmd.type(), as.getRefundMinor()));
         }
 
         return detailOf(as);
@@ -1288,6 +1304,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     }
 
     private AfterSaleVO.RefundExecutionProgress refundProgress(OrdAfterSale as) {
+        var unified = storeRefunds == null ? null : storeRefunds.progress(as.getAfterSaleNo());
+        if (unified != null) return unified;
         OrdRefundExecution row = basicRefunds.find(as.getAfterSaleNo());
         if(row!=null) {
             var progress=refundObligations.progress(row.getExecutionNo());
@@ -1403,6 +1421,10 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (as == null) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
+        if (byStoreRefund(afterSaleNo)) {
+            storeRefunds.retry(afterSaleNo, operatorNo);
+            return opsDetailOf(refundAfterSale(afterSaleNo, false));
+        }
         OrdRefundExecution execution = basicRefunds.find(afterSaleNo);
         if (execution == null || (!OrdAfterSale.REFUNDING.equals(as.getStatus())
                 && !OrdAfterSale.REFUNDED.equals(as.getStatus()))) {
@@ -1469,6 +1491,10 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     }
 
     private void prepareOrdinaryAfterDecision(OrdAfterSale as,String operatorNo) {
+        if (storeRefunds != null && !pointsIntegrated(subOrderOf(as.getStoreOrderNo()))
+                && storeRefunds.accept(as, operatorNo)) {
+            return;
+        }
         var actor=new OrderActor(as.getEntityNo(),null,operatorNo);
         if(as.getSourceSystem()==null) {
             basicRefunds.prepare(as.getAfterSaleNo(),actor);
@@ -1558,6 +1584,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             resumePointsRefund(afterSaleNo, sub.getPayGroupNo());
             return;
         }
+        // 统一退款单自己有对账任务；退失败的不自动再退，等人点
+        if (byStoreRefund(afterSaleNo)) return;
         OrdRefundExecution ordinary = basicRefunds.find(afterSaleNo);
         if (ordinary != null) basicRefunds.recover(ordinary.getExecutionNo());
         else if(as.getSourceSystem()!=null && OrdAfterSale.REFUNDING.equals(as.getStatus()))

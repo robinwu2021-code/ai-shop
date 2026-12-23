@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" width="1120" height="560" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
   <title>目标形态：售后只做决定，退款执行都走一张门店退款单</title>
-  <desc>左边是决定：售后单定要不要退、退哪几件、退多少；柜台与行业端直接发起退款；预览只算不退。中间是执行：每次退款在 ord_refund_obligation 上每笔收款一行，编号 SRX 开头，售后来的带上售后单号，按现金、储值、原终端、原路四种退法执行并重试。右边是落帐：钱退成后在同一个事务里由 StoreOrderSettlementService 的 applyRefund 写负数收款行、已退金额、份数和订单状态；带售后单号的再由 AfterSaleRefundCompletion 把售后转成已退款、放开占位、发到账事件；营销、会员、发票、报表各自收事件。售后单的执行进度从退款单读，不另存。</desc>
+  <desc>左边是决定：售后单定要不要退、退哪几件、退多少；柜台与行业端直接发起退款；预览只算不退。中间是执行：每次退款在 ord_refund_obligation 上每笔收款一行，编号 SRX 开头，售后来的带上售后单号，按现金、储值、原终端、原路四种退法执行并重试。右边是落帐：钱退成后在同一个事务里由 StoreOrderSettlementService 的 applyRefund 写负数收款行、已退金额、份数和订单状态；带售后单号的由 AfterSaleRefundSettlement 核对钱退够没有，再由 AfterSaleRefundCompletion 把售后转成已退款、放开占位、发到账事件；营销、会员、发票、报表各自收事件。售后单的执行进度从退款单读，不另存。</desc>
   <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker></defs>
   <rect width="1120" height="560" fill="#ffffff"/>
   <text x="24" y="32" font-size="17" fill="#0f172a" font-weight="600">目标形态：售后只做决定，退款执行都走一张门店退款单</text>
@@ -23,7 +23,7 @@
   <text x="477.0" y="163.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">ord_refund_obligation</text>
   <text x="477.0" y="182.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">每笔收款一行，编号 SRX…</text>
   <text x="477.0" y="201.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">状态、次数、退款号、失败原因</text>
-  <text x="477.0" y="220.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">售后来的带 after_sale_no</text>
+  <text x="477.0" y="220.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">售后来的带 after_sale_no，另有一行方案 ASR-</text>
   <rect x="332" y="340" width="290" height="92" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>
   <text x="477.0" y="373.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">四种退法</text>
   <text x="477.0" y="392.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">现金、储值、原终端刷卡</text>
@@ -34,7 +34,7 @@
   <text x="888.0" y="125.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">StoreOrderSettlementService#applyRefund</text>
   <text x="888.0" y="144.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">负数收款行、已退金额、份数、订单转已退款</text>
   <rect x="700" y="226" width="376" height="92" rx="8" fill="#ecfdf5" stroke="#10b981" stroke-width="1.4"/>
-  <text x="888.0" y="259.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">AfterSaleRefundCompletion（第 1 步已做）</text>
+  <text x="888.0" y="259.0" font-size="14" fill="#0f172a" text-anchor="middle" font-weight="600">AfterSaleRefundCompletion</text>
   <text x="888.0" y="278.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">带售后单号的才走：售后转已退款、</text>
   <text x="888.0" y="297.0" font-size="12" fill="#475569" text-anchor="middle" font-weight="400">放开占位、发到账事件</text>
   <rect x="700" y="372" width="376" height="74" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.4"/>

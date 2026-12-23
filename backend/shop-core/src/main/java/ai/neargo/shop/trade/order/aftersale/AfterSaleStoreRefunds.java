@@ -1,0 +1,246 @@
+package ai.neargo.shop.trade.order.aftersale;
+
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.event.AfterCommit;
+import ai.neargo.shop.trade.dto.AfterSaleVO.RefundExecutionProgress;
+import ai.neargo.shop.trade.entity.OrdAfterSale;
+import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.StoreOrderValues;
+import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
+import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
+import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
+import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper;
+import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper.Leg;
+import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
+import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
+import ai.neargo.shop.trade.order.refund.model.RefundPlan;
+import ai.neargo.shop.trade.order.refund.port.AfterSaleLineStore;
+import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
+import ai.neargo.shop.trade.order.refund.service.OriginalRefundEvidenceService;
+import ai.neargo.shop.trade.order.refund.service.RefundableQuery;
+import ai.neargo.shop.trade.service.StoreOrderRefundService;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * 售后决定退款之后，交给门店统一退款单去执行（TDD-售后退款走统一退款单 §2.5）。
+ *
+ * <p>同意的那个事务里就把方案与退款单一起写下，提交后才去退钱：不会同意了却没有退款单。
+ * 开关 {@code shop.trade.after-sale.unified-refund} 只决定<b>新的</b>决定走不走这里；已经走了的，关掉开关也由它做完。
+ */
+@Component
+public class AfterSaleStoreRefunds {
+
+    private static final String SYSTEM = "SYSTEM";
+    /** 还没有结果的一笔 */
+    private static final Set<String> OPEN = Set.of(OrdRefundExecution.PENDING, OrdRefundExecution.PROCESSING);
+
+    private final AfterSaleRefundMapper plans;
+    private final AfterSaleMapper afterSales;
+    private final StatusCasMapper orders;
+    private final RefundableQuery items;
+    private final AfterSaleLineStore lines;
+    private final OriginalRefundEvidenceService evidence;
+    private final CreateIntentMapper intents;
+    private final AfterSaleRefundSettlement settlement;
+    private final ObjectProvider<StoreOrderRefundService> refunds;
+    private final ObjectMapper json;
+    private final PlatformTransactionManager manager;
+    private final TransactionTemplate writes;
+    private final boolean enabled;
+
+    public AfterSaleStoreRefunds(AfterSaleRefundMapper plans, AfterSaleMapper afterSales, StatusCasMapper orders,
+            RefundableQuery items, AfterSaleLineStore lines, OriginalRefundEvidenceService evidence,
+            CreateIntentMapper intents, AfterSaleRefundSettlement settlement,
+            ObjectProvider<StoreOrderRefundService> refunds, ObjectMapper json,
+            @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
+            @Value("${shop.trade.after-sale.unified-refund:false}") boolean enabled) {
+        this.plans = plans;
+        this.afterSales = afterSales;
+        this.orders = orders;
+        this.items = items;
+        this.lines = lines;
+        this.evidence = evidence;
+        this.intents = intents;
+        this.settlement = settlement;
+        this.refunds = refunds;
+        this.json = json;
+        this.manager = manager;
+        this.writes = new TransactionTemplate(manager);
+        this.writes.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.enabled = enabled;
+    }
+
+    /** 申请时给买家看的退款额：走统一退款单的台币只到元，否则就是方案的合计 */
+    public long payable(OrdSubOrder order, List<OrdItem> orderItems, RefundPlan plan) {
+        return enabled ? BasicRefundPolicy.payable(order, orderItems, plan) : plan.totalMinor();
+    }
+
+    /** 这张售后的退款是不是由统一退款单执行 */
+    public boolean owns(String afterSaleNo) {
+        return find(afterSaleNo) != null;
+    }
+
+    /** 钱或库存、券还没了结；这时不能再开下一张部分退款 */
+    public boolean unfinished(String afterSaleNo) {
+        var row = find(afterSaleNo);
+        return row != null && !AfterSaleRefundMapper.DONE.equals(row.state());
+    }
+
+    /**
+     * 售后已转退款中：定方案、建退款单，提交后执行。已经建过的只把没退成的再退一次，还有在途的就等结果。
+     * 在同意退款的同一个事务里调用。
+     *
+     * @return 假 = 开关没开，照旧执行
+     */
+    public boolean accept(OrdAfterSale afterSale, String operatorNo) {
+        String afterSaleNo = afterSale.getAfterSaleNo();
+        if (!enabled && !owns(afterSaleNo)) {
+            return false;
+        }
+        var order = unscoped(() -> orders.lockOrder(afterSale.getStoreOrderNo()));
+        if (order == null) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
+        var row = find(afterSaleNo);
+        if (row == null) {
+            create(afterSale, order, operatorNo == null ? SYSTEM : operatorNo);
+        } else {
+            payRest(row, order, operatorNo == null ? SYSTEM : operatorNo);
+        }
+        return true;
+    }
+
+    /** 没退成的由商家或运营点一下再退；有在途的什么也不做，已退成的不会再退 */
+    public void retry(String afterSaleNo, String operatorNo) {
+        writes.executeWithoutResult(tx -> {
+            var afterSale = unscoped(() -> afterSales.selectOne(Wrappers.<OrdAfterSale>lambdaQuery()
+                    .eq(OrdAfterSale::getAfterSaleNo, afterSaleNo)));
+            if (afterSale != null && OrdAfterSale.REFUNDING.equals(afterSale.getStatus())) {
+                accept(afterSale, operatorNo);
+            }
+        });
+    }
+
+    private void create(OrdAfterSale afterSale, OrdSubOrder order, String operatorNo) {
+        String afterSaleNo = afterSale.getAfterSaleNo();
+        if (StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
+            throw BizException.of(ErrorCode.CHECKOUT_PAYMENT_CONFLICT);
+        }
+        if (!OrdAfterSale.REFUNDING.equals(afterSale.getStatus())
+                || !afterSaleNo.equals(unscoped(() -> orders.openAfterSaleNo(order.getStoreOrderNo())))) {
+            throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+        }
+        var plan = freeze(afterSale, order);
+        afterSale.setApprovedMinor(plan.cashMinor());
+        // 分账在支付服务里随退款一起冲回，商城这边没有要做的
+        afterSale.setSplitReversed(true);
+        if (unscoped(() -> afterSales.updateById(afterSale)) != 1) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        unscoped(() -> plans.insert(AfterSaleRefundPlan.planNo(afterSaleNo), afterSaleNo, order.getStoreOrderNo(),
+                order.getCurrency(), plan.cashMinor(), json.writeValueAsString(plan), operatorNo));
+        payRest(find(afterSaleNo), order, operatorNo);
+    }
+
+    private AfterSaleRefundPlan freeze(OrdAfterSale afterSale, OrdSubOrder order) {
+        return unscoped(() -> {
+            var orderItems = items.lockItems(order);
+            var saved = lines.lines(afterSale.getAfterSaleNo());
+            var plan = BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null);
+            long cash = BasicRefundPolicy.payable(order, orderItems, plan);
+            long approved = afterSale.getApprovedMinor() == null ? afterSale.getRefundMinor()
+                    : afterSale.getApprovedMinor();
+            // 开关打开之前申请的，台币零头还没去掉；同意时按能退的整元退
+            boolean agreed = approved == cash || approved == plan.totalMinor();
+            boolean goodsMissing = OrdAfterSale.RETURN_REFUND.equals(afterSale.getType())
+                    && afterSale.getReturnReceivedAt() == null;
+            if (!saved.isEmpty() && !plan.lines().equals(saved) || !agreed || goodsMissing
+                    || OrdAfterSale.EXCHANGE.equals(afterSale.getType())) {
+                throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
+            }
+            var intent = intents.selectOne(Wrappers.<OrdCreateIntent>lambdaQuery()
+                    .eq(OrdCreateIntent::getPayNo, order.getPayGroupNo()));
+            return new AfterSaleRefundPlan(order.getPayGroupNo(), evidence.freeze(order, orderItems, plan), cash,
+                    AfterSaleRestock.required(afterSale, order, orderItems)
+                            ? AfterSaleRestock.needs(order, orderItems, plan) : List.of(),
+                    intent == null ? null : intent.getStockAuthority());
+        });
+    }
+
+    /** 已退成的不动，差多少再发起一次；一次一个新退款号 */
+    private void payRest(AfterSaleRefundMapper.Row row, OrdSubOrder order, String operatorNo) {
+        var legs = legs(row);
+        if (!AfterSaleRefundMapper.WAITING_CASH.equals(row.state())
+                || legs.stream().anyMatch(leg -> OPEN.contains(leg.state()))) {
+            return;
+        }
+        long rest = json.readValue(row.payload(), AfterSaleRefundPlan.class).cashMinor()
+                - legs.stream().filter(AfterSaleStoreRefunds::paid).mapToLong(Leg::amountMinor).sum();
+        if (rest <= 0) {
+            settlement.settle(order);
+            return;
+        }
+        int attempt = row.attempts() + 1;
+        if (unscoped(() -> plans.attempted(row.id(), attempt, System.currentTimeMillis())) != 1) {
+            throw BizException.of(ErrorCode.CONFLICT);
+        }
+        String refundNo = AfterSaleRefundPlan.refundNo(row.afterSaleNo(), attempt);
+        refunds.getObject().planAfterSale(order, new StoreOrderRefundService.AfterSaleRefund(refundNo,
+                row.afterSaleNo(), rest, operatorNo));
+        AfterCommit.runOutsideTransaction("售后退款 " + row.afterSaleNo(), manager,
+                () -> refunds.getObject().executePlanned(order.getStoreOrderNo(), refundNo));
+    }
+
+    /** 售后详情上的执行进度，从退款单读；不是由统一退款单执行的返回 {@code null} */
+    public RefundExecutionProgress progress(String afterSaleNo) {
+        var row = find(afterSaleNo);
+        if (row == null) {
+            return null;
+        }
+        var legs = legs(row);
+        var last = legs.isEmpty() ? null : legs.getLast();
+        boolean cashDone = !AfterSaleRefundMapper.WAITING_CASH.equals(row.state());
+        boolean open = legs.stream().anyMatch(leg -> OPEN.contains(leg.state()));
+        String status = cashDone ? OrdRefundExecution.SUCCEEDED
+                : open ? OrdRefundExecution.PROCESSING : OrdRefundExecution.FAILED;
+        String failure = cashDone || open ? null : legs.stream().filter(leg -> !paid(leg))
+                .map(Leg::errorCode).filter(Objects::nonNull).reduce((a, b) -> b).orElse(null);
+        return new RefundExecutionProgress(last == null ? AfterSaleRefundPlan.planNo(afterSaleNo) : last.executionNo(),
+                last == null ? null : last.refundNo(), status, OrdRefundExecution.CASH, failure,
+                AfterSaleRefundMapper.DONE.equals(row.state()) ? OrdRefundExecution.DONE : OrdRefundExecution.PENDING,
+                row.errorCode(), row.finishedAt(), open ? last.nextAttemptAt() : null);
+    }
+
+    private AfterSaleRefundMapper.Row find(String afterSaleNo) {
+        return unscoped(() -> plans.find(AfterSaleRefundPlan.planNo(afterSaleNo)));
+    }
+
+    private List<Leg> legs(AfterSaleRefundMapper.Row row) {
+        return row.attempts() == 0 ? List.of()
+                : unscoped(() -> plans.legs(AfterSaleRefundPlan.refundNos(row.afterSaleNo(), row.attempts())));
+    }
+
+    private static boolean paid(Leg leg) {
+        return AfterSaleRefundMapper.DONE.equals(leg.state());
+    }
+
+    private static <T> T unscoped(Supplier<T> action) {
+        return DataScopeContext.executeWithoutScope(action::get);
+    }
+}
