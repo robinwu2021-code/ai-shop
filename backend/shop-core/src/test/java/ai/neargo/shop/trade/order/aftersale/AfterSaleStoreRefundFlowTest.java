@@ -21,7 +21,9 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.spi.pay.CollectionRefundPort.Result;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
@@ -588,7 +590,8 @@ class AfterSaleStoreRefundFlowTest {
         var siblings = mock(StoreOrderMapper.class);
         when(siblings.selectOne(any())).thenReturn(order);
         when(siblings.selectList(any())).thenReturn(List.of(order));
-        var resources = new AfterSaleResourceReturn(stock, siblings, provider(CouponPort.class, coupons),
+        var resources = new AfterSaleResourceReturn(stock, siblings, provider(OrderBenefitPort.class,
+                new OrderBenefitPortImpl(null, coupons, null, null)),
                 provider(PlatformSwitchPort.class, null), inventory);
         return new AfterSaleRefundSettlement(session.getMapper(AfterSaleRefundMapper.class), afterSales, orders,
                 orderItems, ledger, completion, resources, provider(OrderPrintFactService.class, null),

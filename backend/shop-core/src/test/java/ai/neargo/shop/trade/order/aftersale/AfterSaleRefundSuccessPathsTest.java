@@ -23,6 +23,8 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
+import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.settle.RefundDispatchResult;
 import ai.neargo.shop.spi.settle.RefundDispatchResult.DispatchStatus;
 import ai.neargo.shop.spi.trade.OrderEvents.AfterSaleRefunded;
@@ -85,6 +87,7 @@ class AfterSaleRefundSuccessPathsTest {
     private final OrdSubOrder order = new OrdSubOrder();
     private final OrdItem item = new OrdItem();
     private final OrdRefundExecution execution = new OrdRefundExecution();
+    private final CouponPort coupons = mock(CouponPort.class);
 
     @BeforeEach
     void facts() {
@@ -207,6 +210,23 @@ class AfterSaleRefundSuccessPathsTest {
         assertTrue(published().full());
     }
 
+    /** 合并付款里每张单都退完或取消了才退券，按支付单号退一次；还有没退的就不退 */
+    @Test
+    void pointsRefundReturnsTheCouponOnceTheWholePaymentIsClosed() throws Exception {
+        var refunded = new OrdSubOrder();
+        refunded.setStatus(OrdSubOrder.REFUNDED);
+        var sibling = new OrdSubOrder();
+        sibling.setStatus(OrdSubOrder.WAIT_FULFILL);
+        when(part(StoreOrderMapper.class).selectList(any())).thenReturn(List.of(refunded, sibling));
+        points(2000, "PAY1");
+        verify(coupons, never()).release(any());
+
+        sibling.setStatus(OrdSubOrder.CANCELLED);
+        afterSale.setStatus(OrdAfterSale.REFUNDING);
+        points(2000, "PAY1");
+        verify(coupons, times(1)).release("PG1");
+    }
+
     /** 由统一退款单执行的售后：卡单续跑任务碰到它，不能再建一份旧的退款执行 */
     @Test
     void aRefundOwnedByTheStoreRefundIsNeverStartedTheOldWay() {
@@ -278,6 +298,7 @@ class AfterSaleRefundSuccessPathsTest {
         service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> call.getArguments().length > 3
                 ? call.getArgument(3) : null));
         service.setPointsRefundIntegration(null, null, part(OrderPointsRefundCoordinator.class), null);
+        service.setBenefits(new OrderBenefitPortImpl(null, coupons, null, null));
         service.setPointsClosure(part(OrderPointsClosureFlowService.class));
         // 前面与积分、收银的往来不在这里看，直接从收尾这一步进
         ReflectionTestUtils.invokeMethod(service, "finishPointsRefund", "AS1", PLAN, cash, paymentNo);

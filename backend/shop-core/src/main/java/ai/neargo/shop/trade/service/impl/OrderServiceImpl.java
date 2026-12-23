@@ -3481,7 +3481,7 @@ public class OrderServiceImpl implements OrderService {
                     OrderEvent.CANCEL.name(), reason));
         }
         stockPort.release(order.getPayGroupNo());
-        couponPort.release(order.getPayGroupNo());
+        orderBenefits.releaseCoupon(order.getPayGroupNo());
         subOrders(order.getPayGroupNo()).forEach(sub -> saleQuotes.cancelled(sub));
         // All suborders are durably CANCELLED in this transaction before marketing returns its capacity.
         campaignPort.release(order.getPayGroupNo());
@@ -3631,7 +3631,7 @@ public class OrderServiceImpl implements OrderService {
         }
         // 幂等：release 只作用于 LOCKED 的锁定行，重复跑不会把库存加两遍
         stockPort.release(order.getPayGroupNo());
-        couponPort.release(order.getPayGroupNo());
+        orderBenefits.releaseCoupon(order.getPayGroupNo());
         subOrders(order.getPayGroupNo()).forEach(sub -> saleQuotes.cancelled(sub));
         /*
          * **活动配额也要退**（执行计划 B6）。此前这一行没有 ——

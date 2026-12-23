@@ -31,8 +31,7 @@ class OrderBenefitPortGuardTest {
             CouponPort.class, Set.of("allocate", "markUsed", "release"));
 
     /**
-     * 还没换过来的，只减不增：换掉一处就在这里改小。都是线上单：下单与取消在 {@code OrderServiceImpl}，
-     * 另外三处是退款后按合并付款单退券（只有线上单有合并付款单）。等第 5 步一起换。
+     * 还没换过来的，只减不增：换掉一处就在这里改小。都是线上旧算法的算价与占用，切到 {@code UNIFIED} 跑稳后随它一起删（第 7.3 步）。
      */
     private static final Map<String, Integer> OWED = Map.ofEntries(
             Map.entry("OrderServiceImpl CampaignPort#autoDiscount", 1),
@@ -41,11 +40,7 @@ class OrderBenefitPortGuardTest {
             Map.entry("OrderServiceImpl CampaignPort#commitItemBenefits", 1),
             Map.entry("OrderServiceImpl CampaignPort#giftRules", 1),
             Map.entry("OrderServiceImpl CouponPort#allocate", 2),
-            Map.entry("OrderServiceImpl CouponPort#markUsed", 1),
-            Map.entry("OrderServiceImpl CouponPort#release", 2),
-            Map.entry("AfterSaleResourceReturn CouponPort#release", 1),
-            Map.entry("AfterSaleServiceImpl CouponPort#release", 1),
-            Map.entry("RefundObligationServiceImpl CouponPort#release", 1));
+            Map.entry("OrderServiceImpl CouponPort#markUsed", 1));
 
     @Test
     @DisplayName("★★ 直接调旧方法的地方只减不增；柜台与行业门店单一处都没有")

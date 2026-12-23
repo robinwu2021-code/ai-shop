@@ -1,7 +1,9 @@
 package ai.neargo.shop.trade.order;
 
 import static org.mockito.Mockito.*;
+import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
@@ -22,7 +24,8 @@ class RefundResourceFrozenAllocationTest {
     @Test @SuppressWarnings("unchecked") void fullFinalAndPartialUnshippedCasesReleaseFrozenOriginalTargetsEvenAfterChildRefunded() {
         for(String status:List.of("REFUNDED","WAIT_FULFILL")) {
             var store=mock(RefundExecutionStore.class); var stock=mock(StockPort.class); var children=mock(StoreOrderMapper.class);
-            ObjectProvider<CouponPort> coupons=mock(ObjectProvider.class); ObjectProvider<PlatformSwitchPort> switches=mock(ObjectProvider.class);
+            ObjectProvider<OrderBenefitPort> benefits=mock(ObjectProvider.class); ObjectProvider<PlatformSwitchPort> switches=mock(ObjectProvider.class);
+            var coupon=mock(CouponPort.class); when(benefits.getIfAvailable()).thenReturn(new OrderBenefitPortImpl(null,coupon,null,null));
             var manager=mock(PlatformTransactionManager.class); when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
             var json=new ObjectMapper(); int quantity=status.equals("REFUNDED")?3:1;
             var target=new StockPort.SkuQty("SKU1",quantity,"ST1");
@@ -33,11 +36,14 @@ class RefundResourceFrozenAllocationTest {
             var child=new OrdSubOrder(); child.setPayGroupNo("O1"); child.setStoreOrderNo("S1"); child.setStatus(status); child.setInventoryLifecycleVersion(2);
             when(store.currentSource("RF1")).thenReturn(row); when(children.selectOne(any())).thenReturn(child);
             when(children.selectList(any())).thenReturn(List.of(child));
-            var service=new RefundResourceServiceImpl(store,stock,children,coupons,switches,json,"INVENTORY",manager);
+            var service=new RefundResourceServiceImpl(store,stock,children,benefits,switches,json,"INVENTORY",manager);
             service.recover("RF1");
             verify(stock).releaseAllocatedTo("S1","O1",List.of(target));
             verify(stock,never()).restoreOriginal(anyString(),anyString(),anyString(),anyList());
             verify(store).settleResources("RF1","DONE",null);
+            // 整笔付款都退完才退券，按支付单号退一次
+            verify(coupon,times(status.equals("REFUNDED")?1:0)).release("O1");
+            verifyNoMoreInteractions(coupon);
         }
     }
 }

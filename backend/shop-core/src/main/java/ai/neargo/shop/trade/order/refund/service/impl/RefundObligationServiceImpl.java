@@ -3,7 +3,7 @@ package ai.neargo.shop.trade.order.refund.service.impl;
 import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.order.refund.service.RefundExecutionStore;
 import ai.neargo.shop.trade.order.refund.service.RefundObligationService;
@@ -23,14 +23,14 @@ import tools.jackson.databind.ObjectMapper;
 public class RefundObligationServiceImpl implements RefundObligationService {
     private final RefundObligationMapper mapper;
     private final RefundExecutionStore executions;
-    private final CouponPort coupons;
+    private final OrderBenefitPort benefits;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
 
     public RefundObligationServiceImpl(RefundObligationMapper mapper,RefundExecutionStore executions,
-            CouponPort coupons,ObjectMapper json,
+            OrderBenefitPort benefits,ObjectMapper json,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this.mapper=mapper; this.executions=executions; this.coupons=coupons; this.json=json;
+        this.mapper=mapper; this.executions=executions; this.benefits=benefits; this.json=json;
         this.tx=new TransactionTemplate(manager);
     }
     @Override public boolean hasScope(String order) {
@@ -145,7 +145,7 @@ public class RefundObligationServiceImpl implements RefundObligationService {
                 String payload=(String)row.get("payload_json");
                 require(RefundCouponScopeServiceImpl.hash(payload).equals(row.get("input_hash")),"REFUND_OBLIGATION_INPUT_CORRUPT");
                 var scope=json.readValue(payload,Scope.class);
-                coupons.release(scope.orderNo()); // Same original order, including retries after a lost acknowledgement.
+                benefits.releaseCoupon(scope.orderNo()); // Same original order, including retries after a lost acknowledgement.
                 proof="COUPON_RELEASE:"+scope.orderNo();
             } catch(RuntimeException failure) {error="COUPON_RELEASE_UNCONFIRMED";}
             String resultProof=proof, resultError=error;
