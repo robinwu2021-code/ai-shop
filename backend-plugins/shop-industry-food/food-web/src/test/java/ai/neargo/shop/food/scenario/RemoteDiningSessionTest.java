@@ -30,7 +30,7 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 
 class RemoteDiningSessionTest {
     @Test void originalTransportCarriesTypedCallsAndNeverRetriesSecretIssuance() throws Exception {
-        var calls=new ArrayList<String>();var conflict=new AtomicBoolean();
+        var calls=new ArrayList<String>();var conflict=new AtomicBoolean();var stale=new AtomicBoolean();
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         for(String path:List.of(DiningSessionInternalApi.ROTATE_PATH,DiningSessionInternalApi.REVOKE_PATH,
                 DiningSessionInternalApi.RESOLVE_PATH,DiningSessionInternalApi.START_PATH,DiningSessionInternalApi.END_PATH,
@@ -48,7 +48,7 @@ class RemoteDiningSessionTest {
                     default -> "{\"operation\":{\"operationNo\":\"OP\",\"status\":\"SUCCEEDED\",\"version\":1,\"resultRef\":\"T1\"}}";
                 };
                 byte[] body=response.getBytes(StandardCharsets.UTF_8);ex.getResponseHeaders().add("Content-Type","application/json");
-                ex.sendResponseHeaders(conflict.get()?409:200,body.length);ex.getResponseBody().write(body);ex.close();
+                ex.sendResponseHeaders(conflict.get()?409:stale.get()?410:200,body.length);ex.getResponseBody().write(body);ex.close();
             });
         }
         server.start();
@@ -70,11 +70,14 @@ class RemoteDiningSessionTest {
                                 .containsExactly(new WaitingSessionVO("S1",0L,"T1",Instant.parse("2026-12-01T00:00:00Z")));
                         assertThat(s.rejectSession("E","A","staff",new SessionCommands.Reject("S1",0L),"reject"))
                                 .isEqualTo(new SessionRejectionVO("S1",1L,"REJECTED"));
+                        stale.set(true);
+                        assertThatThrownBy(() -> s.resolveTableToken("old")).isInstanceOfSatisfying(BizException.class,
+                                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.FOOD_TABLE_CODE_INVALID));
                         conflict.set(true);
                         assertThatThrownBy(() -> s.rotateTableToken("E","A","T1","staff",req,"original"))
                                 .isInstanceOfSatisfying(BizException.class,e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
                     });
-            assertThat(calls).hasSize(8);assertThat(calls.get(0)).contains("\"actorNo\":\"staff\"","\"idempotencyKey\":\"original\"");
+            assertThat(calls).hasSize(9);assertThat(calls.get(0)).contains("\"actorNo\":\"staff\"","\"idempotencyKey\":\"original\"");
             assertThat(calls.get(6)).contains("\"entityNo\":\"E\"","\"actorNo\":\"staff\"","\"idempotencyKey\":\"reject\"");
             assertThat(calls.get(2)).contains("\"buyerNo\":\"buyer\"");
         } finally { server.stop(0); }

@@ -88,6 +88,9 @@ public interface AuthService {
     /** 带发起人的发码。见 {@code OtpSendGuard} 的「按发起人」那一维 */
     void sendOtp(String phone, String senderKey);
 
+    /** 没登录时发登录验证码；开关 {@code shop.auth.otp.login-send-enabled} 没开就拒。不查号码有没有注册。 */
+    void sendLoginOtp(String phone);
+
     /**
      * 会话续期：发新 token 并**立即吊销旧的**（token rotation）。
      * 不吊销旧的话，每次续期都会多留一把可用的钥匙 —— 用户点一次「退出」也收不回来。

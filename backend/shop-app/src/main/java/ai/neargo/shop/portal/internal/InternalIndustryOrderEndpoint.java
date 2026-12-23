@@ -88,6 +88,12 @@ public class InternalIndustryOrderEndpoint {
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
         return InternalServiceResponses.invoke(token, given, () -> orders.query(request.identity(), request.key()));
     }
+    @PostMapping(IndustryOrderInternalApi.ROOT + "/statuses")
+    public ResponseEntity<?> statuses(@RequestBody IndustryOrderInternalApi.Statuses request,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given,
+                () -> orders.statuses(request.tenantNo(), request.buyerNo(), request.orderNos()));
+    }
     @PostMapping(IndustryOrderInternalApi.ROOT + "/get")
     public ResponseEntity<?> get(@RequestBody IndustryOrderInternalApi.Get request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {

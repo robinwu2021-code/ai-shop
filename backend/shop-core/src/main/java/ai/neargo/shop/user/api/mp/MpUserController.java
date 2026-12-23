@@ -127,6 +127,12 @@ public class MpUserController {
         authService.sendOtp(req.phone(), userNo);
     }
 
+    /** 没登录时发登录验证码，给手机浏览器登录用。应答不区分号码有没有注册；限额见 {@code OtpSendGuard}。 */
+    @PostMapping("/otp/login-send")
+    public void sendLoginOtp(@RequestBody @Valid OtpReq req) {
+        authService.sendLoginOtp(req.phone());
+    }
+
     /**
      * 本人资料。{@code merchantRole} 恒为 null：商家与会员分开后（TDD-商家端独立登录与员工帐号 AC13），
      * 会员帐号不再对应任何商家身份，商家端用自己的帐号登录。字段保留，旧端照常解析。

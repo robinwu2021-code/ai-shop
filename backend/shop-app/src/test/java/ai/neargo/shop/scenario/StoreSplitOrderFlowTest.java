@@ -83,6 +83,7 @@ class StoreSplitOrderFlowTest {
                 .andReturn().getResponse().getContentAsString());
         JsonNode children = preview.get("subOrders");
         assertThat(children.size()).as("同主体两家店 = 两组，按主体会并成一组").isEqualTo(2);
+        assertThat(preview.get("amount").get("currency").asString()).as("旧收款接口下币种不变").isEqualTo("CNY");
         Set<String> previewStores = new HashSet<>();
         children.forEach(c -> previewStores.add(c.get("store").get("storeNo").asString()));
         assertThat(previewStores).containsExactlyInAnyOrder(storeA, storeB);

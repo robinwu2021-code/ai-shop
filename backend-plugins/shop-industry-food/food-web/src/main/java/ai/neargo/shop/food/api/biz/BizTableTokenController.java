@@ -42,7 +42,11 @@ public class BizTableTokenController {
     private final DiningSessionService service;
     private final StoreDirectoryPort stores;
     private final FoodRequestScopeValidator scope;
-    public BizTableTokenController(DiningSessionService service, StoreDirectoryPort stores, FoodRequestScopeValidator scope) {
+    /** 顾客扫码打开的 H5 页；空表示没配置，应答里就不带网址 */
+    private final String tablePage;
+    public BizTableTokenController(DiningSessionService service, StoreDirectoryPort stores,
+            FoodRequestScopeValidator scope, String tablePage) {
+        this.tablePage=tablePage;
         this.service=service;
         this.stores=stores;
         this.scope=scope;
@@ -54,7 +58,7 @@ public class BizTableTokenController {
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key, HttpServletRequest request) {
         var context=requireStore(BizContext.current().currentStoreNo(),request);
         return service.rotateTableToken(context.merchantNo(),context.currentStoreNo(),req.tableNo(),
-                SecurityUtils.currentUserNo(),req.token(),key);
+                SecurityUtils.currentUserNo(),req.token(),key).withUrl(tablePage);
     }
     @PostMapping("/biz/x/food/table-token/revoke")
     @PreAuthorize("@perm.canBiz('" + BizPerms.STORE + "')")

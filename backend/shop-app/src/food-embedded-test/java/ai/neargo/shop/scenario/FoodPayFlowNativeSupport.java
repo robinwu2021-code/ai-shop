@@ -21,6 +21,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -116,7 +119,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         sql.update("UPDATE mch_store SET pay_merchant_no='PM-NATIVE' WHERE store_no=?", STORE);
         if ("PREPAY".equals(payPolicy())) openPrepayDineIn();
         fixture.contexts = List.of(Map.of("orderSource", "POS", "fulfillment", "DINE_IN"),
-                Map.of("orderSource", "QR", "fulfillment", "DINE_IN"));
+                Map.of("orderSource", "QR", "fulfillment", "DINE_IN"),
+                Map.of("orderSource", "H5", "fulfillment", "PICKUP"));
         fixture.fulfillments = "[\"STORE_PICKUP\",\"DINE_IN\"]";
         sql.update("UPDATE prd_sku SET price=? WHERE sku_no='SK0001'", dishPriceMinor());
         menu = fixture.publish(null, "RECIPE_MATERIAL");
@@ -133,6 +137,25 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "prepayDineIn", true, "prepayDiningMinutes", 90, "postpayDeferRetailOrder", false,
                 "version", before.path("version").asLong()), ops, host.key());
         assertThat(opened.path("prepayDineIn").asBoolean()).isTrue();
+    }
+
+    /** 本机库由旧迁移链建，多两条正式交易库没有的顾客约束，会拒绝桌单的门店订单；去掉，与正式库一致 */
+    void dropLegacyPartyChecks() {
+        for (var extra : Map.of("ord_pay_group", "ck_counter_order_party",
+                "ord_store_order", "ck_counter_sub_party").entrySet())
+            if (sql.queryForObject("SELECT COUNT(*) FROM information_schema.check_constraints"
+                    + " WHERE constraint_schema=DATABASE() AND constraint_name=?", Long.class, extra.getValue()) == 1)
+                sql.execute("ALTER TABLE " + extra.getKey() + " DROP CHECK " + extra.getValue());
+    }
+
+    /** 没有会员号的单：交易库的约束要先放行，用的就是上线要执行的那份脚本 */
+    void allowWalkInOrders() {
+        var script = new FileSystemResource("../../deploy/ume/v2-166-release/53-trade-food-party-intent.sql");
+        assertThat(script.exists()).isTrue();
+        sql.execute((ConnectionCallback<Void>) connection -> {
+            ScriptUtils.executeSqlScript(connection, script);
+            return null;
+        });
     }
 
     record Buyer(String userNo, String token) {}
@@ -179,9 +202,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 顾客扫桌码、看菜单、点两份、报价、下先付单 */
     CustomerOrder customerPlace() throws Exception {
-        var table = host.table(staff);
         var buyer = buyer();
-        var session = scan(table, buyer);
+        return customerPlace(scan(host.table(staff), buyer), buyer);
+    }
+
+    /** 同上，用已经扫开的会话 */
+    CustomerOrder customerPlace(JsonNode session, Buyer buyer) throws Exception {
         String sessionNo = session.path("sessionNo").asString();
         String access = session.path("accessToken").asString();
         assertThat(guestMenus(sessionNo, access, buyer)).as("登录了的顾客也看得到菜单").containsExactly(menu.number());
@@ -200,6 +226,25 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", "PREPAY"),
                 buyer, access);
         return new CustomerOrder(placed, quote.path("confirmationDigest").asString(), buyer);
+    }
+
+    /** 登录顾客自己下外带先付单，不扫桌码 */
+    CustomerOrder customerPickup() throws Exception {
+        var buyer = buyer();
+        var cart = mp("/mp/x/food/cart/create", Map.of("storeNo", STORE, "fulfillment", "PICKUP"), buyer, null)
+                .path("cart");
+        String cartNo = cart.path("cartNo").asString();
+        long version = cart.path("version").asLong();
+        for (String ref : List.of("A", "B"))
+            version = mp("/mp/x/food/cart/replace-line", Map.of("cartNo", cartNo, "sourceLineRef", ref,
+                    "version", version, "line", line(ref)), buyer, null).path("version").asLong();
+        var quote = mp("/mp/x/food/stores/" + STORE + "/quotes", Map.of("cartNo", cartNo, "version", version),
+                buyer, null);
+        String digest = quote.path("confirmationDigest").asString();
+        var placed = mp("/mp/x/food/batch/place", Map.of("storeNo", STORE, "cartNo", cartNo, "version", version,
+                "quoteNo", quote.path("quoteNo").asString(), "confirmationDigest", digest, "payMode", "PREPAY"),
+                buyer, null);
+        return new CustomerOrder(placed, digest, buyer);
     }
 
     /** 顾客开结帐单 */
@@ -267,8 +312,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 String.class, storeOrder);
         host.deliver(event(root, "INV_MIRROR_ALLOCATE"), "inventory-lifecycle-svc");
         assertThat(FoodInventoryService.get().sql().queryForObject(
-                "SELECT status FROM inv_reservation WHERE external_ref=?", String.class, root))
-                .as("付清后锁定转为已分配，不会到期退回").isEqualTo("ALLOCATED");
+                "SELECT status FROM inv_demand_plan WHERE external_ref=?", String.class, root))
+                .as("付清后原料占用转为已分配，不会到期退回").isEqualTo("ALLOCATED");
         toKitchen(batch);
     }
 
@@ -277,13 +322,17 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         assertThat(dishesInKitchen(batch)).as("两道菜都进了厨房").isEqualTo(2);
     }
 
-    /** 做一道，核对开工扣了几份原料：后付按配方扣一份；先付单锁的是成品库存、不展开配方，不扣 */
-    void cookFirstLine(String batch, int consumed) throws Exception {
+    /** 做一道，核对开工按配方扣了原料；先付、后付都一样 */
+    void cookFirstLine(String batch) throws Exception {
+        cook(foodLines(batch).getFirst(), batch);
+    }
+
+    void cook(String dish, String batch) throws Exception {
         String task = sql.queryForObject("SELECT MIN(t.task_no) FROM " + ind("fnb_kitchen_task") + " t JOIN "
                 + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no JOIN fnb_order_line l"
                 + " ON l.food_line_no=t.food_line_no WHERE k.batch_no=? AND k.kind='MAKE'"
                 + " AND t.task_role='MAKE' AND l.food_line_no=?",
-                String.class, batch, foodLines(batch).getFirst());
+                String.class, batch, dish);
         var stock = FoodInventoryService.get().sql();
         String onHand = "SELECT SUM(on_hand) FROM inv_stock_balance";
         var before = stock.queryForObject(onHand, BigDecimal.class);
@@ -291,7 +340,7 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
             host.post("/biz/x/food/tasks/" + task + ":" + step, Map.of("version", host.taskVersion(task), "qty", 1,
                     "reason", "native " + step), staff, host.key());
         assertThat(stock.queryForObject(onHand, BigDecimal.class))
-                .isEqualByComparingTo(before.subtract(BigDecimal.valueOf(consumed)));
+                .isEqualByComparingTo(before.subtract(BigDecimal.ONE));
     }
 
     /** 退还没做的那道：店员申请、批准；重放不再退一次 */

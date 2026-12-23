@@ -31,7 +31,7 @@
   - 已取消：结帐单 `CANCELLED`，账单保持 OPEN，可以继续加菜、再结帐。
   - 触发：`DiningPaidEventConsumer` 现在订阅 `STORE_ORDER_PAID` 和 `STORE_ORDER_CANCELLED`（都只认 `caller=FOOD`），按 `fnb_settlement_item.store_order_no`（I11）找结帐单；轮询照旧兜底（`DiningTransactionRecoveryServiceImpl` 对没有批次号的结帐单，`SETTLED` / `CANCELLED` 即收尾）。
 - **结帐中不加菜**：`DiningOrderServiceImpl.staffPlace` 新下单前查 `SettlementMapper.activeCheckoutCount`（这桌有 FROZEN / COLLECTING 的后付结帐单），有就 409。
-- **接口**：`POST /biz/x/food/checks/checkout`（`BizSettlementController`，请求体 `{checkNo}`、头 `Idempotency-Key`，权限 `ORDER_CREATE`），回 `DiningSettlementVO`；`DiningSettlementVO` 加 `storeOrderNo`（旧字段不改名，旧构造保留），后付结帐时 `batchNo` 为空，`orderNo` / `subOrderNo` 同门店订单号。之后按这个门店订单号走 `/biz/store-orders/...` 收款。独立部署：`/internal/food/settlements/staff/checkout`。
+- **接口**：`POST /biz/x/food/checks/checkout`（`BizSettlementController`，请求体 `{checkNo}`、头 `Idempotency-Key`，权限 `ORDER_CREATE`，或 `VERIFY` 加 `PAY_COLLECT`），回 `DiningSettlementVO`；`DiningSettlementVO` 加 `storeOrderNo`（旧字段不改名，旧构造保留），后付结帐时 `batchNo` 为空，`orderNo` / `subOrderNo` 同门店订单号。之后按这个门店订单号走 `/biz/store-orders/...` 收款。独立部署：`/internal/food/settlements/staff/checkout`。
 - **删掉的**：`DiningTenderGateway`、`DiningTenderService.staffCollect`、`CollectTenderReq`、`TenderReceiptVO`、`DiningTenderInternalApi.Collect/COLLECT_PATH`、`POST /biz/x/food/checks/{checkNo}/orders/{orderNo}:collect`（同时从 `known-id-paths.txt` 删掉）。代码里没有 `DiningTenderGateway` 的实现，删前确认过没人用。`GET .../tender`（一桌帐单只读）保留。
 - `BizEndpointPermTest` 把 `BizSettlementController`、`BizTenderController` 纳入扫描，三个端点都有权限决定；网关 `/biz/x/food/.+` 已覆盖新路径，不用加路由。
 

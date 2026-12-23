@@ -11,6 +11,13 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Branch;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Leaf;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Progress;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Receipt;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
@@ -21,6 +28,8 @@ import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -80,6 +89,22 @@ class FulfillmentStockIssueConsumerTest {
         consumer.routeIndustryStock(router);consumer.consume(event);consumer.consume(event);
         verifyNoInteractions(stock,inventory,providers);verify(local,never()).issueTo(any(),any(),any(),any(),any());
         org.assertj.core.api.Assertions.assertThat(consumer.externalWorkflow()).isTrue();
+    }
+    @Test void completedPrepaidPlanOrderIsVerifiedWhileItsSourceIsStillBound() {
+        setup(2,true);var json=new ObjectMapper();String hash="0".repeat(64);var two=new BigDecimal("2");
+        var branch=new Branch("C","SUB-1","S","RECIPE_MATERIAL",two,"EA",List.of(new Leaf("L","MATERIAL",two,"EA",hash)),"REV");
+        var draft=new Plan(scope,"PLAN","",List.of(branch));
+        var plan=new Plan(scope,"PLAN",InventoryDemandPlanFacts.hash(draft),draft.branches());
+        var source=new OrdIndustryOrderSource();source.setInventoryOwner("LEGACY_INVENTORY");source.setOrderMode("PREPAY");
+        source.setStatus("BOUND");source.setDemandPlanNo("PLAN");source.setDemandPlanHash(plan.planHash());
+        source.setDemandPlanSnapshot(json.writeValueAsString(plan));when(sources.selectOne(any())).thenReturn(source);
+        var router=mock(IndustryStockOwnerRouter.class);var owner=mock(InventoryDemandPlanPort.class);
+        when(router.exact("LEGACY_INVENTORY",plan,2)).thenReturn(owner);
+        when(owner.query(scope)).thenReturn(new Receipt(scope,"PLAN",plan.planHash(),"ALLOCATED",2,null,List.of(
+                new Progress("L","C","SUB-1","RECIPE_MATERIAL","MATERIAL",two,two,BigDecimal.ZERO,"EA",hash,
+                        "DOC","MOV",null,null,"UNKNOWN"))));
+        consumer.routeIndustryStock(router);consumer.consume(event);
+        verifyNoInteractions(stock,inventory,providers);
     }
     @Test void handoffFirstVerifiesOriginalPaymentThenAllocatesAndIssues() {
         setup(2,true); consumer.consume(event);

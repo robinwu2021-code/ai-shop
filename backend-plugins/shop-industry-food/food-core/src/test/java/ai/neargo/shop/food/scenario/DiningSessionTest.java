@@ -47,8 +47,13 @@ import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.TableService;
 import ai.neargo.shop.food.service.impl.DiningSessionServiceImpl;
 import ai.neargo.shop.food.spi.FoodSessionChanged;
+import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -138,6 +143,9 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             var f=fixture(c);var t=table(c);var s=c.getBean(DiningSessionService.class);
             var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
             var req=new StartDiningSessionReq(token.token(),null);
+            f.sql().update("UPDATE fnb_table SET turnover_state='TO_CLEAN'");
+            code(() -> s.startSession("E","A","buyer",req,"dirty"),ErrorCode.CONFLICT);
+            f.sql().update("UPDATE fnb_table SET turnover_state='IDLE'");
             var session=s.startSession("E","A","buyer",req,"start");
             assertThat(session.checkNo()).isNull();assertThat(session.expiresAt()).isBefore(EXPIRY);
             assertThat(f.sql().queryForObject("SELECT scope FROM fnb_guest_session",String.class)).contains("TABLE_MENU");
@@ -417,12 +425,12 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             var old=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"one");
             s.startSession("E","A",null,new StartDiningSessionReq(old.token(),null),"session");
             var next=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,1L),"two");
-            code(() -> s.resolveTableToken(old.token()),ErrorCode.NOT_FOUND);
+            code(() -> s.resolveTableToken(old.token()),ErrorCode.FOOD_TABLE_CODE_INVALID);
             assertThat(s.resolveTableToken(next.token()).tableNo()).isEqualTo(t.tableNo());
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_guest_session WHERE revoked_at IS NULL",Integer.class)).isZero();
             var result=s.revokeTableToken("E","A",t.tableNo(),"actor",new RevokeTableTokenReq(2L,"撤销"),"revoke");
             assertThat(s.revokeTableToken("E","A",t.tableNo(),"actor",new RevokeTableTokenReq(2L,"撤销"),"revoke")).isEqualTo(result);
-            code(() -> s.resolveTableToken(next.token()),ErrorCode.NOT_FOUND);
+            code(() -> s.resolveTableToken(next.token()),ErrorCode.FOOD_TABLE_CODE_INVALID);
         });
     }
     @Test void rejectsExpiredDisabledForeignAndUnverifiedDevice() {
@@ -433,11 +441,12 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             code(() -> s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(Instant.MAX,0L),"x"),ErrorCode.BAD_REQUEST);
             var token=s.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
             code(() -> s.startSession("E","A",null,new StartDiningSessionReq(token.token(),"claimed-device"),"x"),ErrorCode.FORBIDDEN);
+            code(() -> s.resolveTableToken("ft_not-ours"),ErrorCode.NOT_FOUND);
             f.sql().update("UPDATE fnb_table SET status='DISABLED'");
-            code(() -> s.resolveTableToken(token.token()),ErrorCode.NOT_FOUND);
+            code(() -> s.resolveTableToken(token.token()),ErrorCode.FOOD_TABLE_CODE_INVALID);
             f.sql().update("UPDATE fnb_table SET status='ACTIVE'");
             f.sql().update("UPDATE fnb_table_token SET expires_at='2000-01-01 00:00:00'");
-            code(() -> s.resolveTableToken(token.token()),ErrorCode.NOT_FOUND);
+            code(() -> s.resolveTableToken(token.token()),ErrorCode.FOOD_TABLE_CODE_INVALID);
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_guest_session",Integer.class)).isZero();
         });
     }
@@ -490,7 +499,7 @@ class DiningSessionTest extends FoodWriteGuardFixture {
             race(() -> service.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"start"),
                     () -> service.revokeTableToken("E","A",t.tableNo(),"actor",new RevokeTableTokenReq(1L,"撤销"),"revoke"));
             assertThat(f.sql().queryForObject("SELECT COUNT(*) FROM fnb_guest_session WHERE revoked_at IS NULL",Integer.class)).isZero();
-            code(() -> service.resolveTableToken(token.token()),ErrorCode.NOT_FOUND);
+            code(() -> service.resolveTableToken(token.token()),ErrorCode.FOOD_TABLE_CODE_INVALID);
         });
     }
     List<Object> race(Callable<?> a,Callable<?> b) throws Exception {
@@ -503,7 +512,7 @@ class DiningSessionTest extends FoodWriteGuardFixture {
     Object attempt(Callable<?> call,CyclicBarrier barrier) throws Exception {
         barrier.await(10,TimeUnit.SECONDS);
         try { return call.call(); } catch(BizException e) {
-            assertThat(e.errorCode()).isIn(ErrorCode.CONFLICT,ErrorCode.NOT_FOUND);return e.errorCode();
+            assertThat(e.errorCode()).isIn(ErrorCode.CONFLICT,ErrorCode.FOOD_TABLE_CODE_INVALID);return e.errorCode();
         }
     }
     @Test void authenticatedCustomerScopeStillUsesCredentialAuthorityAndRestoresSqlContext() {
@@ -542,6 +551,65 @@ class DiningSessionTest extends FoodWriteGuardFixture {
                     .isEqualTo("SUCCEEDED");
             assertThat(f.sql().queryForObject("SELECT buyer_no FROM fnb_guest_session",String.class)).isNull();
         });
+    }
+    /** 有操作就续：剩余不足 20 分钟才写库，顺延到 30 分钟后；从入桌起 4 小时与桌码到期封顶；死了的续不活。 */
+    @Test void activeScanSessionIsExtendedWithinItsLimits() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var service=c.getBean(DiningSessionService.class);
+            var token=service.rotateTableToken("E","A",t.tableNo(),"actor",
+                    new RotateTableTokenReq(Instant.now().plus(9,ChronoUnit.HOURS),0L),"rotate");
+            service.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"start");
+            var sessions=c.getBean(GuestSessionMapper.class);
+            var start=Instant.now().truncatedTo(ChronoUnit.MILLIS);
+            // 固定出「入桌时刻」与「到期」，再用不同时钟去续
+            f.sql().update("UPDATE fnb_guest_session SET created_at=?,expires_at=?",
+                    LocalDateTime.ofInstant(start,ZoneId.systemDefault()),utc(start.plus(30,ChronoUnit.MINUTES)));
+            renew(c,sessions,start.plus(10,ChronoUnit.MINUTES));
+            assertThat(expiry(f)).isEqualTo(utc(start.plus(30,ChronoUnit.MINUTES)));
+            renew(c,sessions,start.plus(11,ChronoUnit.MINUTES));
+            assertThat(expiry(f)).isEqualTo(utc(start.plus(41,ChronoUnit.MINUTES)));
+            assertThat(f.sql().queryForObject("SELECT version FROM fnb_guest_session",Long.class)).isZero();
+            // 4 小时封顶
+            f.sql().update("UPDATE fnb_guest_session SET expires_at=?",utc(start.plus(235,ChronoUnit.MINUTES)));
+            renew(c,sessions,start.plus(230,ChronoUnit.MINUTES));
+            assertThat(expiry(f)).isEqualTo(utc(start.plus(4,ChronoUnit.HOURS)));
+            // 桌码到期封顶
+            f.sql().update("UPDATE fnb_guest_session SET expires_at=?",utc(start.plus(15,ChronoUnit.MINUTES)));
+            f.sql().update("UPDATE fnb_table_token SET expires_at=?",utc(start.plus(20,ChronoUnit.MINUTES)));
+            renew(c,sessions,start.plus(5,ChronoUnit.MINUTES));
+            assertThat(expiry(f)).isEqualTo(utc(start.plus(20,ChronoUnit.MINUTES)));
+            // 过期、撤销、读到之后才被撤销的，都不动
+            var before=expiry(f);
+            renew(c,sessions,start.plus(21,ChronoUnit.MINUTES));
+            f.sql().update("UPDATE fnb_table_token SET expires_at=?",utc(start.plus(3,ChronoUnit.HOURS)));
+            var held=sessions.selectOne(null);
+            f.sql().update("UPDATE fnb_guest_session SET revoked_at=CURRENT_TIMESTAMP");
+            renewal(c,sessions,start.plus(10,ChronoUnit.MINUTES)).renew(held);
+            assertThat(expiry(f)).isEqualTo(before);
+        });
+    }
+    @Test void startTellsTheGuestWhichStoreAndTableTheyAreAt() {
+        run(c -> {
+            var f=fixture(c);var t=table(c);var service=c.getBean(DiningSessionService.class);
+            var token=service.rotateTableToken("E","A",t.tableNo(),"actor",new RotateTableTokenReq(EXPIRY,0L),"rotate");
+            var named=service.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"named");
+            assertThat(named.storeNo()).isEqualTo("A");
+            assertThat(named.tableNo()).isEqualTo(t.tableNo());
+            assertThat(named.tableLabel()).isEqualTo("四人桌");
+            f.sql().update("UPDATE fnb_table SET name=NULL");
+            assertThat(service.startSession("E","A",null,new StartDiningSessionReq(token.token(),null),"plain")
+                    .tableLabel()).isEqualTo("T1");
+        });
+    }
+    private static LocalDateTime utc(Instant at) { return LocalDateTime.ofInstant(at,ZoneOffset.UTC); }
+    private static LocalDateTime expiry(Fixture f) {
+        return f.sql().queryForObject("SELECT expires_at FROM fnb_guest_session",LocalDateTime.class);
+    }
+    private static GuestSessionRenewal renewal(AssertableApplicationContext c,GuestSessionMapper sessions,Instant at) {
+        return new GuestSessionRenewal(sessions,c.getBean(TableTokenMapper.class),Clock.fixed(at,ZoneOffset.UTC));
+    }
+    private static void renew(AssertableApplicationContext c,GuestSessionMapper sessions,Instant at) {
+        renewal(c,sessions,at).renew(sessions.selectOne(null));
     }
     static void code(Runnable r,ErrorCode expected) {
         assertThatThrownBy(r::run).isInstanceOfSatisfying(BizException.class,e -> assertThat(e.errorCode()).isEqualTo(expected));

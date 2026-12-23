@@ -88,6 +88,20 @@ class TableConfigurationApiTest {
             }
         });
     }
+    /** 清台确认用核销权限（服务员有），门店取自登录身份 */
+    @Test void cleaningNeedsOnlyTheVerifyPermission() {
+        runner.run(c -> {
+            var mvc=mvc(c);
+            mvc.perform(post("/biz/x/food/table/clean").header("Authorization",token(c,"staff"))
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tableNo\":\"T1\",\"version\":3}"))
+                    .andExpect(jsonPath("$.data.table.turnoverState").value("IDLE"));
+            mvc.perform(post("/biz/x/food/table/clean").header("Authorization",token(c,"staff"))
+                            .header("Idempotency-Key","original").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tableNo\":\"T1\"}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        });
+    }
     /** 先付桌推算（TDD-餐饮先付堂食 第 4 步）只在新路径上标；旧路径给 Pocket 的形状不变，不出现这个栏位 */
     @Test void prepayDiningIsMarkedOnlyOnTheNewListPath() {
         var views = mock(FoodTableViewService.class);
@@ -164,6 +178,9 @@ class TableConfigurationApiTest {
                 }
                 public TableResultVO setStatusTable(String e,String s,String n,String a,SetStatusTableReq r,String k) {
                     actor(a,k);return table(e,s,n);
+                }
+                public TableResultVO cleanTable(String e,String s,String n,String a,long version,String k) {
+                    actor(a,k);assertThat(version).isEqualTo(3);return table(e,s,n);
                 }
                 public OperationResultVO archiveTable(String e,String s,String n,String a,ArchiveTableReq r,String k) {
                     actor(a,k);table(e,s,n);

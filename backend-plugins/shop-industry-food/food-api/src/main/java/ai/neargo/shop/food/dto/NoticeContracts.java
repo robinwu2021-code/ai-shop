@@ -19,7 +19,7 @@ public final class NoticeContracts {
     /** 规则能挂的事件；别的事件（购物车改行之类）太碎，不给播。 */
     public static final List<String> EVENT_TYPES = List.of(
             "FOOD_CHECK_CHANGED", "DINING_ORDER_CHANGED", "DINING_ORDER_ACCEPTED", "DINING_SETTLEMENT_CHANGED",
-            "FOOD_SESSION_CHANGED", "DINING_SERVICE_EVENT");
+            "FOOD_SESSION_CHANGED", "DINING_SERVICE_EVENT", "CUSTOMER_CALL");
 
     /** 播给谁。顾客那头的变化走桌面同步（P3），这里不另播。 */
     public static final List<String> TARGET_KINDS = List.of("CASHIER", "WAITER", "STATION");
@@ -53,8 +53,8 @@ public final class NoticeContracts {
             @NotBlank @Pattern(regexp = "PLAYED|NOT_PLAYED") String result) {}
 
     /**
-     * 领到的一条待播。{@code leaseUntil} 前要确认，过了别的设备可以再领；{@code expiresAt} 之后不再播。
+     * 领到的一条待播。{@code eventType} 是来源事件，早先生成的可能为空。{@code leaseUntil} 前要确认，过了别的设备可以再领；{@code expiresAt} 之后不再播。
      */
     public record NoticeVO(String deliveryNo, String targetKind, String targetRef, String text, boolean voice,
-            String status, String leaseToken, String leaseUntil, String expiresAt) {}
+            String status, String leaseToken, String leaseUntil, String expiresAt, String eventType) {}
 }

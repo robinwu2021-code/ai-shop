@@ -4,7 +4,6 @@
 CheckCollaborationServiceImpl CART
 CheckCollaborationServiceImpl CHECK
 CheckCollaborationServiceImpl ORDER
-CheckCollaborationServiceImpl TABLE
 DiningChannelSourceStore CART
 DiningChannelSourceStore ORDER
 DiningSessionServiceImpl ENTRY
@@ -14,8 +13,6 @@ DiningTransactionRecoveryServiceImpl RETURN
 FoodBusinessOperationsMapper CART
 FoodBusinessOperationsMapper CHECK
 FoodBusinessOperationsMapper ORDER
-FoodIndustryOperationsMapper KITCHEN
-FoodIndustryOperationsMapper TABLE
 KitchenTaskServiceImpl KITCHEN
 KitchenTaskServiceImpl ORDER
 ProductionConsumptionServiceImpl KITCHEN

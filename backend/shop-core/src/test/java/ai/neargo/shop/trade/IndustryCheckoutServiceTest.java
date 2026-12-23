@@ -15,6 +15,10 @@ import static org.mockito.Mockito.doAnswer;
 
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
+import ai.neargo.shop.spi.dict.DictType;
+import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.pay.PayChannelMasterPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
@@ -38,6 +42,7 @@ import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.impl.IndustryCheckoutServiceImpl;
+import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -118,6 +123,33 @@ class IndustryCheckoutServiceTest {
     }
     private OrdinaryPaymentPort.Attempt attempt(String state, long amount, String currency) {
         return new OrdinaryPaymentPort.Attempt("P", "OUT", "O", "U", "E", "WECHAT", "TRADE", amount, currency, state, "DOC");
+    }
+    @Test void planOrderIsReadyOnlyAfterItsDemandPlanIsAllocated() {
+        var fixture = ready("UNKNOWN"); var ledger = ledger();
+        when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, attempt("SUCCESS", 210, "CNY")));
+        doAnswer(invocation -> { fixture.order().setStatus(OrdOrder.PAID); fixture.sub().setStatus(OrdSubOrder.WAIT_FULFILL); return null; })
+                .when(orders).markPaid("O", "WECHAT", "TRADE");
+        var scope = new InventoryReservationPort.Scope("MAIN", "E", "O");
+        var plan = plan(fixture, scope);
+        var router = mock(IndustryStockOwnerRouter.class); var owner = mock(InventoryDemandPlanPort.class);
+        when(router.exact("LEGACY_INVENTORY", plan, 2)).thenReturn(owner); service.stockOwnerRouter(router);
+        when(owner.query(scope)).thenReturn(
+                new InventoryDemandPlanPort.Receipt(scope, "O", plan.planHash(), "HELD", 2, null, List.of()),
+                new InventoryDemandPlanPort.Receipt(scope, "O", plan.planHash(), "ALLOCATED", 2, null, List.of()));
+        assertThat(service.finalizeCheckout(identity, "O").readyToAccept()).isFalse();
+        assertThat(service.finalizeCheckout(identity, "O").readyToAccept()).isTrue();
+        verifyNoInteractions(inventoryProviders);
+    }
+    private InventoryDemandPlanPort.Plan plan(Fixture fixture, InventoryReservationPort.Scope scope) {
+        var one = java.math.BigDecimal.ONE;
+        var branches = List.of(new InventoryDemandPlanPort.Branch("C", "OS", "S", "RECIPE_MATERIAL", one, "EA",
+                List.of(new InventoryDemandPlanPort.Leaf("L", "MAT", one, "EA", "a".repeat(64))), "REV"));
+        var plan = new InventoryDemandPlanPort.Plan(scope, "O",
+                InventoryDemandPlanFacts.hash(new InventoryDemandPlanPort.Plan(scope, "O", null, branches)), branches);
+        fixture.binding().setInventoryOwner("LEGACY_INVENTORY"); fixture.binding().setDemandPlanHash(plan.planHash());
+        fixture.binding().setDemandPlanSnapshot(json.writeValueAsString(plan));
+        return plan;
     }
     @Test void staffIdentityNeverBecomesBuyerPaymentConsent() {
         var staff = new Identity("MAIN", "E", "S", "U", "STAFF");
@@ -347,5 +379,93 @@ class IndustryCheckoutServiceTest {
                 .when(orders).markPaid("O", "WECHAT", "TRADE");
         assertThat(service.finalizeCheckout(identity, "O").readyToAccept()).isTrue();
         verifyNoInteractions(inventoryProviders);
+    }
+
+    private void counterPaid(Fixture fixture) {
+        fixture.order().setStatus(OrdOrder.PAID); fixture.order().setPayTradeNo("COUNTER:OS");
+        fixture.sub().setStatus(OrdSubOrder.WAIT_FULFILL);
+    }
+    private InventoryReservationPort stock(InventoryReservationPort.State... states) {
+        var inventory = mock(InventoryReservationPort.class);
+        when(inventoryProviders.orderedStream()).thenAnswer(invocation -> Stream.of(inventory));
+        var scope = new InventoryReservationPort.Scope("MAIN", "E", "O");
+        var seen = Stream.of(states).map(state -> new InventoryReservationPort.Snapshot(scope, "R", state, 2,
+                state != InventoryReservationPort.State.HELD,
+                List.of(new InventoryReservationPort.ReservedLine("SKU", 2, "OS")))).toList();
+        var next = seen.iterator();
+        when(inventory.query(scope)).thenAnswer(call -> next.next());
+        return inventory;
+    }
+    /** 顾客自己下的先付单由店员当面收清：库存还没确认就补确认，确认到了才算能受理 */
+    @Test void counterPaidOrderIsReadyOnceItsOwnReservationIsConfirmed() {
+        counterPaid(ready(null));
+        var inventory = stock(InventoryReservationPort.State.HELD, InventoryReservationPort.State.ALLOCATED);
+        assertThat(service.counterPaidReady(identity, "O")).isTrue();
+        verify(inventory).allocatePaid(new InventoryReservationPort.Scope("MAIN", "E", "O"));
+    }
+    /** 配方菜按需求计划占料：当面收清补确认的是计划，不按单号去确认成品件数 */
+    @Test void counterPaidPlanOrderConfirmsItsDemandPlan() {
+        var fixture = ready(null); counterPaid(fixture);
+        var scope = new InventoryReservationPort.Scope("MAIN", "E", "O"); var plan = plan(fixture, scope);
+        var router = mock(IndustryStockOwnerRouter.class); var owner = mock(InventoryDemandPlanPort.class);
+        when(router.exact("LEGACY_INVENTORY", plan, 2)).thenReturn(owner); service.stockOwnerRouter(router);
+        when(owner.query(scope)).thenReturn(
+                new InventoryDemandPlanPort.Receipt(scope, "O", plan.planHash(), "HELD", 2, null, List.of()),
+                new InventoryDemandPlanPort.Receipt(scope, "O", plan.planHash(), "ALLOCATED", 2, null, List.of()));
+        assertThat(service.counterPaidReady(identity, "O")).isTrue();
+        verify(owner).allocatePaid(scope);
+        verifyNoInteractions(inventoryProviders);
+    }
+    @Test void counterPaidOrderAlreadyConfirmedIsNotConfirmedAgain() {
+        counterPaid(ready(null));
+        var inventory = stock(InventoryReservationPort.State.ALLOCATED);
+        assertThat(service.counterPaidReady(identity, "O")).isTrue();
+        verify(inventory, never()).allocatePaid(any());
+    }
+    @Test void counterPaidOrderWaitsWhileInventoryIsNotConfirmed() {
+        counterPaid(ready(null));
+        var inventory = stock(InventoryReservationPort.State.HELD);
+        when(inventory.allocatePaid(any())).thenThrow(new IllegalStateException("inventory down"));
+        assertThat(service.counterPaidReady(identity, "O")).isFalse();
+    }
+    @Test void onlinePaidOrUnpaidOrderIsNeverCounterReady() {
+        var fixture = ready(null);
+        assertThat(service.counterPaidReady(identity, "O")).isFalse();
+        counterPaid(fixture); fixture.order().setPayTradeNo("TRADE");
+        assertThat(service.counterPaidReady(identity, "O")).isFalse();
+        verifyNoInteractions(inventoryProviders);
+    }
+    @Test void channelsCarryTheirCatalogNamesAndACatalogFailureLeavesTheOrderReadable() {
+        var fixture = ready(null);
+        var dictionary = mock(DictionaryPort.class);
+        ReflectionTestUtils.setField(service, "dictionary", dictionary);
+        when(dictionary.nameOf(DictType.PAY_CHANNEL, "WECHAT")).thenReturn("微信支付");
+        when(merchants.marketOf("E")).thenReturn("CN");
+        when(channels.enabledChannels("CN")).thenReturn(List.of("WECHAT", "ALIPAY"));
+        when(channels.payableChannels("CN")).thenReturn(List.of("WECHAT", "ALIPAY"));
+        when(channels.currencyOf(any())).thenReturn("CNY");
+        when(merchants.paymentRouteOf("E", "S", "WECHAT")).thenReturn(Optional.of(fixture.request().stores().getFirst().route()));
+        when(merchants.paymentRouteOf("E", "S", "ALIPAY")).thenReturn(Optional.empty());
+        var seen = service.get(identity, "O").channels();
+        assertThat(seen).extracting("payChannel").containsExactly("WECHAT", "ALIPAY");
+        assertThat(seen).extracting("available").containsExactly(true, false);
+        assertThat(seen.getFirst().name()).isEqualTo("微信支付");
+        when(channels.enabledChannels("CN")).thenThrow(new IllegalStateException("catalog down"));
+        assertThat(service.get(identity, "O").channels()).isEmpty();
+    }
+    /** 跳回地址只跟着这次发起走，不进冻结的支付内容；重放换了地址仍是同一笔 */
+    @Test void returnUrlTravelsWithTheDispatchAndNeverChangesTheFrozenPayment() {
+        var fixture = ready("OPEN"); var ledger = ledger(); var initiation = replaySafe(fixture.request());
+        when(ledger.refresh(any())).thenReturn(new OrdinaryPaymentPort.Lookup(true, v2Attempt("PENDING", null)));
+        when(initiation.initiateIndustry(eq(fixture.request()), any())).thenReturn(new SettlePort.PayInitResult(true, "OUT",
+                "WECHAT", Map.of("url", "same-attempt"), null));
+        String before = fixture.binding().getPaymentRequestJson();
+        for (String url : List.of("https://h5.example.com/a", "https://h5.example.com/b")) {
+            var paid = service.pay(new PayCommand(identity, "O", "PQ", source, "d".repeat(64), "WECHAT", url));
+            assertThat(paid.payment().outTradeNo()).isEqualTo("OUT");
+            verify(initiation).initiateIndustry(fixture.request(), url);
+        }
+        assertThat(fixture.binding().getPaymentRequestJson()).isEqualTo(before);
+        verify(ledger, never()).open(any());
     }
 }

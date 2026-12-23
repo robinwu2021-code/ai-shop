@@ -2,25 +2,41 @@ package ai.neargo.shop.food.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
+import ai.neargo.shop.event.outbox.OutboxPublisher;
+import ai.neargo.shop.event.outbox.PublishReceipt;
+import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.NoticeContracts.AckReq;
 import ai.neargo.shop.food.dto.NoticeContracts.NoticeVO;
 import ai.neargo.shop.food.dto.NoticeContracts.RuleReq;
 import ai.neargo.shop.food.dto.NoticeContracts.RuleVO;
+import ai.neargo.shop.food.dto.ServiceCallContracts.CallReq;
+import ai.neargo.shop.food.dto.TableContracts.TableAccessVO;
+import ai.neargo.shop.food.entity.FnbActionLog;
+import ai.neargo.shop.food.entity.FnbGuestSession;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbTable;
 import ai.neargo.shop.food.entity.FnbTableOccupancy;
 import ai.neargo.shop.food.mapper.FoodKdsMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.ActionLogMapper;
+import ai.neargo.shop.food.mapper.FoodMappers.GuestSessionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.NoticeDeliveryMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.NoticeRuleMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
+import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.impl.FoodNoticeServiceImpl;
+import ai.neargo.shop.food.service.impl.FoodServiceCallServiceImpl;
 import ai.neargo.shop.food.service.support.FoodNoticeConsumer;
+import ai.neargo.shop.food.service.support.PrepayDiningBatches;
+import ai.neargo.shop.food.spi.FoodCustomerCalled;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -29,6 +45,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -286,6 +303,80 @@ class FoodNoticeServiceTest extends FoodWriteGuardFixture {
                     new AckReq(first.deliveryNo(), first.leaseToken(), "PLAYED")));
             assertThat(s.acknowledge("E", "S", "U1",
                     new AckReq(again.deliveryNo(), again.leaseToken(), "NOT_PLAYED")).status()).isEqualTo("DONE");
+        });
+    }
+
+    /** 顾客叫人：没设规则也播给点单屏；设了按规则，停用就不播。没有预点单的桌也报得出桌号。 */
+    @Test void customerCallsReachTheWaiterEvenWithoutARule() {
+        run(c -> {
+            var s = c.service();
+            String call = "{\"entityNo\":\"E\",\"storeNo\":\"S\",\"tableNo\":\"T1\",\"action\":\"URGE\"}";
+            assertThat(new FoodNoticeConsumer(s).supports("CUSTOMER_CALL")).isTrue();
+            assertThat(s.ingest(event("EV1", "CUSTOMER_CALL", call, T0))).isEqualTo(1);
+            assertThat(s.ingest(event("EV1", "CUSTOMER_CALL", call, T0))).isZero();
+            var claimed = s.claim("E", "S", "U1", "OS1").getFirst();
+            assertThat(claimed.text()).isEqualTo("5 桌催菜");
+            assertThat(claimed.eventType()).isEqualTo("CUSTOMER_CALL");
+            s.saveRule("E", "S", "U1", rule("CUSTOMER_CALL", "URGE", "CASHIER", null, "{tableLabel} 催", true, 0));
+            assertThat(s.ingest(event("EV2", "CUSTOMER_CALL", call, T0))).isEqualTo(1);
+            assertThat(s.claim("E", "S", "U1", "OS1")).isEmpty();
+            assertThat(s.claim("E", "S", "U1", "POS1")).extracting(NoticeVO::text).containsExactly("5 催");
+            s.saveRule("E", "S", "U1", rule("CUSTOMER_CALL", "URGE", "CASHIER", null, "{tableLabel} 催", false, 0));
+            assertThat(s.ingest(event("EV3", "CUSTOMER_CALL", call, T0))).isZero();
+        });
+    }
+
+    /** 叫人的受理：同桌同种 60 秒内是同一条，换一种或过了时间是新的；催菜只认这张桌自己的批次。 */
+    @Test void callsFromOneTableAreMergedForSixtySeconds() {
+        runner().run(context -> {
+            var f = prepare(context);
+            var sql = context.getBean(SqlSessionTemplate.class);
+            for (var type : List.of(OrderBatchMapper.class, GuestSessionMapper.class, ActionLogMapper.class))
+                if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+            for (var entity : List.of(FnbOrderBatch.class, FnbGuestSession.class)) create(f, entity);
+            if (f.sql().queryForObject("SELECT COUNT(*) FROM information_schema.tables "
+                    + "WHERE LOWER(table_name)='fnb_action_log'", Integer.class) == 0) create(f, FnbActionLog.class);
+            f.sql().update("INSERT INTO fnb_guest_session(entity_no,store_no,session_no,table_no) "
+                    + "VALUES('E','S','G1','T1')");
+            String batch = "INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,pay_mode,fulfillment,"
+                    + "frozen_request,accepted_at) VALUES('E','S',?,'ACCEPTED','PREPAY','DINE_IN',?,?)";
+            var at = LocalDateTime.ofInstant(T0, ZoneOffset.UTC);
+            f.sql().update(batch, "MINE", "{\"tableNo\":\"T1\"}", at);
+            f.sql().update(batch, "OTHER_TABLE", "{\"tableNo\":\"T2\"}", at);
+            f.sql().update(batch, "LAST_PARTY", "{\"tableNo\":\"T1\"}", at.minusHours(3));
+            var views = mock(FoodTableViewService.class);
+            when(views.customerAccess(any())).thenReturn(new TableAccessVO("E", "S", "G1", null, "T1"));
+            var clock = new Dial();
+            var sent = new ArrayList<FoodCustomerCalled>();
+            OutboxPublisher publisher = (event, options) -> {
+                sent.add((FoodCustomerCalled) event);
+                return new PublishReceipt("EV", true);
+            };
+            var calls = new FoodServiceCallServiceImpl(views, sql.getMapper(GuestSessionMapper.class),
+                    sql.getMapper(OrderBatchMapper.class),
+                    new PrepayDiningBatches(sql.getMapper(OrderBatchMapper.class), null, clock),
+                    sql.getMapper(ActionLogMapper.class), publisher, context.getBean(PlatformTransactionManager.class),
+                    clock);
+            var access = new CartAccess("G1", "token", null);
+            var first = calls.call(access, new CallReq("G1", "SERVICE", null, "加水"));
+            assertThat(first.acceptedAt()).isEqualTo(T0);
+            clock.pass(Duration.ofSeconds(59));
+            assertThat(calls.call(access, new CallReq("G1", "SERVICE", null, null))).isEqualTo(first);
+            assertThat(calls.call(access, new CallReq("G1", "BILL", null, null)).callNo()).isNotEqualTo(first.callNo());
+            clock.pass(Duration.ofSeconds(1));
+            assertThat(calls.call(access, new CallReq("G1", "SERVICE", null, null)).callNo())
+                    .isNotEqualTo(first.callNo());
+            assertThat(calls.call(access, new CallReq("G1", "URGE", "MINE", null)).callNo()).isNotBlank();
+            for (var other : List.of("OTHER_TABLE", "LAST_PARTY", "NOPE"))
+                assertThatThrownBy(() -> calls.call(access, new CallReq("G1", "URGE", other, null)))
+                        .isInstanceOfSatisfying(BizException.class,
+                                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+            assertThatThrownBy(() -> calls.call(access, new CallReq("G1", "URGE", null, null)))
+                    .isInstanceOf(BizException.class);
+            assertThat(sent).extracting(FoodCustomerCalled::action)
+                    .containsExactly("SERVICE", "BILL", "SERVICE", "URGE");
+            assertThat(sent.getFirst().note()).isEqualTo("加水");
+            assertThat(sent.getLast().batchNo()).isEqualTo("MINE");
         });
     }
 

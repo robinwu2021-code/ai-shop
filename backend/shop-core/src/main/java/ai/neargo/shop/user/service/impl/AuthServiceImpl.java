@@ -124,9 +124,27 @@ public class AuthServiceImpl implements AuthService {
         otp.send(new SendCommand(OtpScenes.LOGIN, Channel.SMS, phone, null, null, Map.of(), null), otpContext(senderKey));
     }
 
+    private boolean loginSendEnabled;
+
+    @Value("${shop.auth.otp.login-send-enabled:false}")
+    public void setLoginSendEnabled(boolean enabled) {
+        this.loginSendEnabled = enabled;
+    }
+
+    @Override
+    public void sendLoginOtp(String phone) {
+        if (!loginSendEnabled) throw BizException.of(ErrorCode.SMS_VERIFICATION_DISABLED);
+        otp.send(new SendCommand(OtpScenes.LOGIN, Channel.SMS, phone, null, null, Map.of(), null),
+                otpContext(OtpEntries.MP_LOGIN, null));
+    }
+
     private OtpContext otpContext(String senderKey) {
+        return otpContext(OtpEntries.LEGACY_AUTH, senderKey);
+    }
+
+    private static OtpContext otpContext(String entry, String senderKey) {
         var meta = RequestMetaContext.current();
-        return new OtpContext(OtpEntries.LEGACY_AUTH, meta == null ? null : meta.ip(), senderKey);
+        return new OtpContext(entry, meta == null ? null : meta.ip(), senderKey);
     }
 
     /** 测试身份白名单（TDD-测试身份白名单登录）。setter 注入，理由同 原有部署配置；没注入 = 关 */

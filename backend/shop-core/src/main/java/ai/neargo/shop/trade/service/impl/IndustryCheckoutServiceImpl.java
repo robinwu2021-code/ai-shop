@@ -8,6 +8,9 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.PayChannels;
+import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
+import ai.neargo.shop.spi.dict.DictType;
+import ai.neargo.shop.spi.dict.DictionaryPort;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
 import ai.neargo.shop.spi.pay.PayChannelMasterPort;
 import ai.neargo.shop.spi.settle.OrdinaryPaymentInitiationPort;
@@ -35,6 +38,8 @@ import ai.neargo.shop.trade.order.service.lifecycle.PaymentResolutionService;
 import ai.neargo.shop.trade.service.IndustryCheckoutService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.PriceQuoteService;
+import ai.neargo.shop.trade.stock.IndustryStockOwnerRouter;
+import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
@@ -47,6 +52,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -60,6 +67,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** One frozen original payment attempt; uncertainty is queried and never converted into another dispatch or channel. */
 @Service
 public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
+    private static final Logger log = LoggerFactory.getLogger(IndustryCheckoutServiceImpl.class);
     private final IndustryOrderSourceMapper bindings;
     private final PaymentMapper payments;
     private final StoreOrderMapper subOrders;
@@ -103,6 +111,10 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         this.resolutions = resolutions;
         this.transactionManager = transactionManager;
     }
+
+    private IndustryStockOwnerRouter stockOwners;
+    @Autowired(required = false)
+    public void stockOwnerRouter(IndustryStockOwnerRouter router) { this.stockOwners = router; }
 
     @Override public View get(Identity identity, String orderNo) {
         outside(); var bound = bound(identity, orderNo);
@@ -158,7 +170,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         if (!dispatch) return queryPayment(command.identity(), command.orderNo());
         var original = bound(command.identity(), command.orderNo());
         try {
-            var result = initiation().initiateIndustry(frozen(original));
+            var result = command.returnUrl() == null ? initiation().initiateIndustry(frozen(original))
+                    : initiation().initiateIndustry(frozen(original), command.returnUrl());
             if (result == null || !Objects.equals(original.binding().getPaymentOutTradeNo(), result.outTradeNo())
                     || !Objects.equals(original.binding().getPaymentChannel(), result.payChannel())) throw conflict();
             transaction(() -> {
@@ -222,6 +235,32 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     @Override public View finalizeCheckout(Identity identity, String orderNo) {
         // Food acceptance is conditional on this exact successful receipt and the inventory owner's actual allocation.
         return queryPayment(identity, orderNo);
+    }
+    @Override public boolean counterPaidReady(Identity identity, String orderNo) {
+        outside(); var bound = bound(identity, orderNo);
+        String tradeNo = bound.order().getPayTradeNo();
+        if (!OrdOrder.PAID.equals(bound.order().getStatus()) || !OrdSubOrder.PAID.contains(bound.sub().getStatus())
+                || tradeNo == null || !tradeNo.startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) return false;
+        // 库存不归库存服务管时，收款与扣减同事务，收清即已扣
+        if (!"INVENTORY".equals(stockAuthority) || allocated(bound)) return true;
+        // 收款后的库存确认是异步的；这里补确认同一份预占（幂等），免得厨房等到下一轮扫描
+        try {
+            // 按需求计划占料的单（餐饮配方菜）确认它自己的计划；按单号确认不认计划，会把整单当成没占到
+            if (bound.binding().getDemandPlanSnapshot() != null) {
+                if (stockOwners == null) return false;
+                var plan = plan(bound);
+                stockOwners.exact(bound.binding().getInventoryOwner(), plan, 2).allocatePaid(plan.scope());
+                return allocated(bound);
+            }
+            var candidates = inventoryProviders.orderedStream().limit(2).toList();
+            if (candidates.size() != 1) return false;
+            candidates.getFirst().allocatePaid(new InventoryReservationPort.Scope(
+                    identity.tenantNo(), identity.entityNo(), bound.order().getPayGroupNo()));
+        } catch (RuntimeException unavailable) {
+            log.warn("当面收清后确认库存未成，稍后再试：order={} reason={}", orderNo, unavailable.toString());
+            return false;
+        }
+        return allocated(bound);
     }
     private SettlePort.PaymentOpen paymentRequest(Bound bound, String requested) {
         var identity = bound.identity(); var order = bound.order();
@@ -287,6 +326,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     @Autowired(required = false) private ObjectProvider<PaymentPort> paymentPorts;
     @Autowired(required = false) private ai.neargo.shop.trade.payment.OnlinePaymentService onlinePayments;
 
+    @Autowired(required = false) private DictionaryPort dictionary;
+
     private Bound bound(Identity identity, String orderNo) {
         identity(identity); key(orderNo);
         var source = binding(identity, orderNo, false);
@@ -347,6 +388,15 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
     }
     private List<ChannelVO> channelViews(Bound bound) {
         if (!OrdOrder.WAIT_PAY.equals(bound.order().getStatus())) return List.of();
+        try {
+            return catalogChannels(bound);
+        } catch (RuntimeException unavailable) {
+            // 支付方式取不到不影响看单、查单；发起付款时 paymentRequest 会重新核对
+            log.warn("支付方式目录取不到：order={} reason={}", bound.order().getPayGroupNo(), unavailable.toString());
+            return List.of();
+        }
+    }
+    private List<ChannelVO> catalogChannels(Bound bound) {
         var result = new ArrayList<ChannelVO>();
         String market = merchants.marketOf(bound.identity().entityNo());
         var enabled = market == null ? null : channels.enabledChannels(market);
@@ -356,7 +406,8 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             boolean available = payable.contains(channel) && Objects.equals(bound.order().getCurrency(), channels.currencyOf(channel))
                     && merchants.paymentRouteOf(bound.identity().entityNo(), bound.identity().storeNo(), channel).isPresent()
                     && (bound.binding().getPaymentChannel() == null || channel.equals(bound.binding().getPaymentChannel()));
-            result.add(new ChannelVO(channel, available, available ? null : "CHANNEL_OR_ORIGINAL_ATTEMPT_UNAVAILABLE"));
+            result.add(new ChannelVO(channel, available, available ? null : "CHANNEL_OR_ORIGINAL_ATTEMPT_UNAVAILABLE",
+                    available && dictionary != null ? dictionary.nameOf(DictType.PAY_CHANNEL, channel) : null));
         }
         return result;
     }
@@ -364,6 +415,7 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
         // 到店服务不占库存，没有回执可查
         if (Fulfillments.STORE_VERIFY.equals(bound.sub().getFulfillment())) return true;
         try {
+            if (bound.binding().getDemandPlanSnapshot() != null) return planAllocated(bound);
             var candidates = inventoryProviders.orderedStream().limit(2).toList();
             if (candidates.size() != 1) return false;
             var scope = new InventoryReservationPort.Scope(bound.identity().tenantNo(), bound.identity().entityNo(), bound.order().getPayGroupNo());
@@ -383,6 +435,19 @@ public class IndustryCheckoutServiceImpl implements IndustryCheckoutService {
             }
             return !evidence.isEmpty() && !expected.isEmpty() && expected.equals(received);
         } catch (RuntimeException unavailable) { return false; }
+    }
+    private InventoryDemandPlanPort.Plan plan(Bound bound) {
+        return json.readValue(bound.binding().getDemandPlanSnapshot(), InventoryDemandPlanPort.Plan.class);
+    }
+    /** 按需求计划占的单（餐饮配方菜占原料）：看计划有没有转为已付分配 */
+    private boolean planAllocated(Bound bound) {
+        if (stockOwners == null) return false;
+        var plan = plan(bound);
+        var actual = stockOwners.exact(bound.binding().getInventoryOwner(), plan, 2).query(plan.scope());
+        return actual != null && plan.scope().equals(actual.scope()) && plan.planHash().equals(actual.planHash())
+                && plan.planHash().equals(bound.binding().getDemandPlanHash())
+                && plan.scope().externalRef().equals(bound.order().getPayGroupNo())
+                && actual.lifecycleVersion() == 2 && "ALLOCATED".equals(actual.status());
     }
     private View unknown(Bound bound) { state(bound.identity(), bound.order().getPayGroupNo(), "UNKNOWN"); return view(bound(bound.identity(), bound.order().getPayGroupNo()), false); }
     private void state(Identity identity, String no, String state) {

@@ -5,6 +5,7 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
 import ai.neargo.shop.food.dto.OperationResultVO;
+import ai.neargo.shop.food.dto.TableOccupancyVO;
 import ai.neargo.shop.food.dto.TableResultVO;
 import ai.neargo.shop.food.dto.TableVO;
 import ai.neargo.shop.food.service.TableService;
@@ -47,6 +48,16 @@ public class InternalTableController {
     public TableResultVO setStatusTable(@Valid @RequestBody TableInternalApi.TableStatusCommand c) {
         return service.setStatusTable(c.entityNo(), c.storeNo(), c.tableNo(), c.actorNo(),
                 c.table(), c.idempotencyKey());
+    }
+    @PostMapping(TableInternalApi.TABLE_OCCUPANCY_LIST_PATH)
+    public PageData<TableOccupancyVO> listOccupancies(
+            @Valid @RequestBody TableInternalApi.TableOccupancyLookup c) {
+        return service.listOccupancies(c.entityNo(), c.storeNo(), c.query());
+    }
+    @PostMapping(TableInternalApi.TABLE_CLEAN_PATH)
+    public TableResultVO cleanTable(@Valid @RequestBody TableInternalApi.TableCleanCommand c) {
+        return service.cleanTable(c.entityNo(), c.storeNo(), c.tableNo(), c.actorNo(), c.version(),
+                c.idempotencyKey());
     }
     @PostMapping(TableInternalApi.TABLE_ARCHIVE_PATH)
     public OperationResultVO archiveTable(@Valid @RequestBody TableInternalApi.TableArchiveCommand c) {

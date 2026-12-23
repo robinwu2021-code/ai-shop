@@ -11,6 +11,7 @@ import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.CreateDiningSettlementReq;
 import ai.neargo.shop.food.dto.DiningSettlementVO;
+import ai.neargo.shop.food.dto.DiningSettlementVO.PayMethod;
 import ai.neargo.shop.food.dto.DiningSettlementVersionReq;
 import ai.neargo.shop.food.dto.PayDiningSettlementReq;
 import ai.neargo.shop.food.entity.FnbChargeIntent;
@@ -24,6 +25,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
+import ai.neargo.shop.food.policy.ReturnOrigins;
 import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCartService;
 import ai.neargo.shop.food.service.DiningCheckoutService;
@@ -104,6 +106,13 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
             String entity, String store, String actor, String checkNo, String key) {
         if (postpay == null) throw unsupported();
         return postpay.checkout(entity, store, actor, checkNo, key);
+    }
+
+    private ReturnOrigins returnOrigins = ReturnOrigins.of(List.of());
+
+    /** 付完能跳回哪些来源；没设就不收跳回地址 */
+    public void setReturnOrigins(ReturnOrigins returnOrigins) {
+        this.returnOrigins = returnOrigins;
     }
 
     @Autowired(required = false)
@@ -197,7 +206,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         var replay = sql(() -> byKey(batch, requestKey));
         if (replay != null) {
             replay(replay, requestHash, access.buyerNo());
-            return view(replay, batch, null, false);
+            return withPayMethods(view(replay, batch, null, false), payMethods(batch, binding));
         }
         requireUnamended(batch);
         var actual = core().get(identity(batch), binding.getPaymentRootNo());
@@ -304,6 +313,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         CartInputPolicy.version(request.version());
         hash(request.confirmationDigest());
         CartInputPolicy.key(request.payChannel());
+        returnOrigins.require(request.returnUrl());
         var source = customerSettlement(access, number);
         var batch = customerBatch(access, frozen(source).batchNo());
         requireUnamended(batch);
@@ -313,7 +323,8 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                 PricingSnapshotHash.of(List.of("FOOD_CHARGE_KEY_V1", access.buyerNo(), key));
         String digest =
                 PricingSnapshotHash.of(
-                        List.of("FOOD_CHARGE_REQUEST_V1", number, access.buyerNo(), request));
+                        // 跳回地址不算付款内容：重放换了地址仍回到同一笔，用第一次的地址
+                        List.of("FOOD_CHARGE_REQUEST_V1", number, access.buyerNo(), request.withoutReturnUrl()));
         var command =
                 new PayCommand(
                         identity(batch),
@@ -327,7 +338,8 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                                 null,
                                 null),
                         frozen.confirmationDigest(),
-                        request.payChannel());
+                        request.payChannel(),
+                        request.returnUrl());
         var existingCharge = sql(() -> byChargeKey(source, requestKey));
         if (existingCharge == null) {
             var available = core().get(identity(batch), frozen.root());
@@ -489,6 +501,35 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
      * 已有确认收款的不动（零售已付就不会关单，到这里是账不平，要人看）。
      */
     @Override
+    public String openSettlementNo(String entity, String store, String buyerNo, String root) {
+        var row = sql(() -> settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, entity)
+                .eq(FnbSettlement::getStoreNo, store)
+                .eq(FnbSettlement::getBuyerNo, buyerNo)
+                .eq(FnbSettlement::getCoreCashierRef, root)
+                .ne(FnbSettlement::getStatus, "CANCELLED")
+                .orderByDesc(FnbSettlement::getId)
+                .last("LIMIT 1")));
+        return row == null ? null : row.getSettlementNo();
+    }
+
+    @Override
+    public Instant payDeadline(String entity, String store, String batchNo) {
+        outside();
+        try {
+            var batch = sql(() -> batch(entity, store, batchNo));
+            var root = sql(() -> binding(batch)).getPaymentRootNo();
+            var deadline = core().get(identity(batch), root).payDeadlineAt();
+            return deadline == null ? null : Instant.ofEpochMilli(deadline);
+        } catch (RuntimeException unavailable) {
+            // 截止时间只是展示，读不到不挡看单
+            LOG.warn("先付单付款截止读不到 batch={} reason={}", batchNo, unavailable.toString());
+            return null;
+        }
+    }
+
+    @Override
     public int cancelClosedUnpaid(String entity, String store, String root) {
         outside();
         CartInputPolicy.key(entity);
@@ -521,9 +562,10 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
     /**
      * 先付堂食、自提已在零售付清、不经顾客结帐单（第 5 步：店员当面收，或顾客扫店员出的码）：顾客还没开始付的结帐单取消，
      * 受理批次（下单模块的受理，在批次库的事务里），再关车。顾客线上付着的结帐单不动，照常由完成付款收尾。
+     * 顾客自己下的自提：只有店员当面收清、库存也确认给它了才在这里受理，线上付的仍由结帐单收尾。
      */
     @Override
-    public void acceptPaidPrepay(String entity, String store, String batchNo, String root, String storeOrderNo) {
+    public boolean acceptPaidPrepay(String entity, String store, String batchNo, String root, String storeOrderNo) {
         outside();
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
@@ -533,6 +575,8 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         var batch = sql(() -> batch(entity, store, batchNo));
         if (!"PREPAY".equals(batch.getPayMode()) || !Set.of("DINE_IN", "PICKUP").contains(batch.getFulfillment())
                 || batch.getCheckNo() != null) throw conflict();
+        if ("PICKUP".equals(batch.getFulfillment()) && !"MERCHANT".equals(batch.getActorRealm())
+                && !core().counterPaidReady(identity(batch), root)) return false;
         transaction(() -> {
             for (var row : settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
                     .eq(FnbSettlement::getTenantNo, "MAIN")
@@ -555,6 +599,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         } catch (RuntimeException later) {
             LOG.warn("[food] 先付堂食受理后关车没成，交给超时补做：{} {}", accepted.getBatchNo(), later.toString());
         }
+        return true;
     }
 
     @Override
@@ -829,7 +874,34 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
                 batch.getStatus(),
                 actual == null ? null : actual.orderStatus(),
                 actual == null ? null : actual.payment(),
-                accepted && "ACCEPTED".equals(batch.getStatus()));
+                accepted && "ACCEPTED".equals(batch.getStatus()),
+                null,
+                actual == null ? null : payMethods(actual));
+    }
+
+    /** 交易核心已按这家店、这张单的币种与已选的通道判过能不能付，这里只取能付的。 */
+    private static List<PayMethod> payMethods(View actual) {
+        return actual.channels().stream().filter(channel -> channel.available())
+                .map(channel -> new PayMethod(channel.payChannel(),
+                        channel.name() == null ? channel.payChannel() : channel.name()))
+                .toList();
+    }
+
+    /** 重放建单不重新核对来源，只补支付方式；取不到不影响把原来那张结帐单还给顾客。 */
+    private List<PayMethod> payMethods(FnbOrderBatch batch, FnbCoreOrderBinding binding) {
+        try {
+            return payMethods(core().get(identity(batch), binding.getPaymentRootNo()));
+        } catch (RuntimeException unavailable) {
+            LOG.warn("[food] 批次 {} 的支付方式取不到：{}", batch.getBatchNo(), unavailable.toString());
+            return List.of();
+        }
+    }
+
+    private static DiningSettlementVO withPayMethods(DiningSettlementVO base, List<PayMethod> methods) {
+        return new DiningSettlementVO(base.settlementNo(), base.storeNo(), base.batchNo(), base.checkNo(),
+                base.orderNo(), base.subOrderNo(), base.status(), base.currency(), base.dueMinor(), base.scopeHash(),
+                base.confirmationDigest(), base.version(), base.batchStatus(), base.coreOrderStatus(), base.payment(),
+                base.readyToAccept(), base.storeOrderNo(), methods);
     }
 
     private DiningSettlementVO pending(

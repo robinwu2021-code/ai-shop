@@ -12,6 +12,11 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.atLeast;
 
+import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
+import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.policy.ReturnOrigins;
+import ai.neargo.shop.food.dto.DiningSettlementVO.PayMethod;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
@@ -270,6 +275,22 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
                     .containsExactly("STARTED", "CANCELLED");
         });
     }
+    @Test void latestUncancelledSettlementAndTheRetailDeadlineAreReadableWithoutASession() {
+        run(c -> {
+            c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN'");
+            assertThat(c.service.openSettlementNo("E", "A", "BUYER", "ORDER")).isNull();
+            create(c, "FIRST");
+            c.service.cancelClosedUnpaid("E", "A", "ORDER");
+            assertThat(c.service.openSettlementNo("E", "A", "BUYER", "ORDER")).isNull();
+            var second = create(c, "SECOND");
+            assertThat(c.service.openSettlementNo("E", "A", "BUYER", "ORDER")).isEqualTo(second.settlementNo());
+            assertThat(c.service.openSettlementNo("E", "A", "OTHER", "ORDER")).isNull();
+
+            assertThat(c.service.payDeadline("E", "A", "B")).isEqualTo(NOW.plusSeconds(900));
+            when(c.core.get(any(), any())).thenThrow(new IllegalStateException("retail down"));
+            assertThat(c.service.payDeadline("E", "A", "B")).isNull();
+        });
+    }
     @Test void prepaidDineInOnACheckIsNotACustomerSettlement() {
         run(c -> {
             c.db.sql().update("UPDATE fnb_order_batch SET source='QR',fulfillment='DINE_IN',check_no='CHECK'");
@@ -377,6 +398,89 @@ class DiningCheckoutServiceTest extends FoodWriteGuardFixture {
             assertThat(c.recovery.apply(NOW).recoverDue(200).complete()).isOne();
             assertThat(version(c)).isEqualTo(source.version() + 1); // the SETTLED projection only
             assertThat(c.recovery.apply(NOW.plusSeconds(3600)).recoverDue(200).claimed()).isZero();
+        });
+    }
+    private static void returnsTo(Context c, String... origins) {
+        ((DiningCheckoutServiceImpl) c.service).setReturnOrigins(ReturnOrigins.of(List.of(origins)));
+    }
+    @Test void settlementListsOnlyChannelsPayableOnlineAndStaysReadableWithoutTheCatalog() {
+        run(c -> {
+            var open = c.actual.get();
+            var channels = List.of(new IndustryCheckoutPort.ChannelVO("WECHAT", true, null, "微信支付"),
+                    new IndustryCheckoutPort.ChannelVO("LINEPAY", true, null),
+                    new IndustryCheckoutPort.ChannelVO("ALIPAY", false, "UNAVAILABLE", "支付宝"));
+            c.actual.set(withChannels(open, channels));
+            var source = create(c, "CREATE");
+            var expected = List.of(new PayMethod("WECHAT", "微信支付"), new PayMethod("LINEPAY", "LINEPAY"));
+            assertThat(source.payMethods()).isEqualTo(expected);
+            assertThat(create(c, "CREATE").payMethods()).as("重放也带").isEqualTo(expected);
+            assertThat(c.service.customerGet(BUYER, source.settlementNo()).payMethods()).isEqualTo(expected);
+            assertThat(c.service.staffGet("E", "A", "STAFF", source.settlementNo()).payMethods()).isNull();
+            assertThatThrownBy(() -> c.service.customerPay(BUYER, source.settlementNo(),
+                    new PayDiningSettlementReq(source.version(), DIGEST, "ALIPAY"), "PAY")).isInstanceOf(BizException.class);
+            assertThat(c.sends.get()).isZero();
+
+            c.actual.set(withChannels(open, List.of()));
+            assertThat(c.service.customerGet(BUYER, source.settlementNo()).payMethods()).isEmpty();
+            when(c.core.get(any(), any())).thenThrow(new IllegalStateException("core down"));
+            var replay = create(c, "CREATE");
+            assertThat(replay.settlementNo()).isEqualTo(source.settlementNo());
+            assertThat(replay.payMethods()).isEmpty();
+        });
+    }
+    private static IndustryCheckoutPort.View withChannels(IndustryCheckoutPort.View v,
+            List<IndustryCheckoutPort.ChannelVO> channels) {
+        return new IndustryCheckoutPort.View(v.orderNo(), v.subOrderNo(), v.quoteNo(), v.sourceVersion(), v.sourceHash(),
+                v.economicsHash(), v.confirmationDigest(), v.orderStatus(), v.currency(), v.amountMinor(),
+                v.payDeadlineAt(), channels, v.payment(), v.readyToAccept());
+    }
+    @Test void returnUrlOutsideTheListIsRefusedBeforeAnythingIsWritten() {
+        run(c -> {
+            var source = create(c, "CREATE");
+            var elsewhere = new PayDiningSettlementReq(source.version(), DIGEST, "WECHAT", "https://h5.example.com/x");
+            assertThatThrownBy(() -> c.service.customerPay(BUYER, source.settlementNo(), elsewhere, "PAY"))
+                    .as("没配清单时一律不收").isInstanceOfSatisfying(BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
+            returnsTo(c, "https://other.example.com");
+            assertThatThrownBy(() -> c.service.customerPay(BUYER, source.settlementNo(), elsewhere, "PAY"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.sends.get()).isZero();
+            assertThat(c.db.sql().queryForObject("SELECT COUNT(*) FROM fnb_charge_intent", Integer.class)).isZero();
+        });
+    }
+    @Test void replayWithAnotherReturnUrlKeepsTheSinglePaymentAndItsFirstUrl() {
+        run(c -> {
+            returnsTo(c, "https://h5.example.com");
+            var source = create(c, "CREATE");
+            c.actual.set(result("WAIT_PAY", "READY", false));
+            for (String url : new String[]{"https://h5.example.com/a", "https://h5.example.com/b", null})
+                c.service.customerPay(BUYER, source.settlementNo(),
+                        new PayDiningSettlementReq(source.version(), DIGEST, "WECHAT", url), "PAY");
+            var commands = ArgumentCaptor.forClass(PayCommand.class);
+            verify(c.core, times(3)).pay(commands.capture());
+            assertThat(commands.getAllValues()).extracting(PayCommand::returnUrl).containsOnly("https://h5.example.com/a");
+            assertThat(c.db.sql().queryForObject("SELECT COUNT(*) FROM fnb_charge_intent", Integer.class)).isOne();
+        });
+    }
+    /** 升级前写下的付款请求没有跳回地址这一项，升级后重放必须算出同一个摘要 */
+    @Test void requestWithoutReturnUrlKeepsTheDigestWrittenBeforeTheFieldExisted() {
+        var before = Map.of("version", 1, "confirmationDigest", DIGEST, "payChannel", "WECHAT");
+        var now = new PayDiningSettlementReq(1, DIGEST, "WECHAT", "https://h5.example.com/a").withoutReturnUrl();
+        assertThat(PricingSnapshotHash.of(List.of("X", now))).isEqualTo(PricingSnapshotHash.of(List.of("X", before)));
+    }
+    /** T32：顾客自己下的外带，店员当面收款后也要进厨房；库存没确认、或其实是线上付的，都不在这里受理 */
+    @Test void customerPickupPaidAtTheCounterIsAcceptedOnlyOnceStockIsConfirmed() {
+        run(c -> {
+            create(c, "PICKUP-CREATE");
+            assertThat(c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB")).isFalse();
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("BOUND");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class)).isEqualTo("FROZEN");
+
+            when(c.core.counterPaidReady(new Identity("MAIN", "E", "A", "BUYER", "BUYER"), "ORDER")).thenReturn(true);
+            assertThat(c.service.acceptPaidPrepay("E", "A", "B", "ORDER", "SUB")).isTrue();
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_order_batch", String.class)).isEqualTo("ACCEPTED");
+            assertThat(c.db.sql().queryForObject("SELECT status FROM fnb_settlement", String.class)).isEqualTo("CANCELLED");
+            verify(c.quotas).consume("E", "A", "B");
         });
     }
 }

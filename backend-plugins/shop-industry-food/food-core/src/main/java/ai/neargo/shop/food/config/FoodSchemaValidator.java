@@ -114,8 +114,8 @@ public final class FoodSchemaValidator {
         }
         var current = flyway.info().current();
         require(
-                current != null && "38".equals(current.getVersion().getVersion()),
-                "food migration version must be 38");
+                current != null && "39".equals(current.getVersion().getVersion()),
+                "food migration version must be 39");
         var actual = columns(source);
         expected.keySet().removeIf(table -> FoodIndustryTables.OPTIONAL.contains(table) && !actual.containsKey(table));
         if (separateIndustry) actual.keySet().removeAll(FoodIndustryTables.NAMES);
@@ -275,6 +275,7 @@ public final class FoodSchemaValidator {
         contracts.put(
                 "fnb_offline_signer",
                 List.of("key_no", "entity_no,store_no,device_no,device_generation"));
+        contracts.put("fnb_table_occupancy", List.of("occupancy_no", "entity_no,open_prepay_table_no"));
         contracts.put("fnb_offline_challenge", List.of("challenge_no"));
         contracts.put("fnb_offline_writer", List.of("entity_no,store_no", "lease_no"));
         contracts.put(
@@ -423,7 +424,9 @@ public final class FoodSchemaValidator {
             require(
                     expected.size() == 73 && expected.values().stream().noneMatch(Set::isEmpty),
                     "food V1 manifest incomplete");
-            expected.get("fnb_table_occupancy").add("sharing_mode");
+            expected.get("fnb_table_occupancy")
+                    .addAll(List.of("sharing_mode", "source_kind", "source_no", "end_reason",
+                            "open_prepay_table_no"));
             expected.get("fnb_modifier").add("inventory_mode");
             var common =
                     List.of(

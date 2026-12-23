@@ -74,6 +74,8 @@ import ai.neargo.shop.trade.service.PriceQuoteService;
 import ai.neargo.shop.trade.service.PricingSourceService;
 import ai.neargo.shop.trade.service.impl.IndustryOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.PurchaseLimitGuard;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,6 +99,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,6 +108,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 
 @ExtendWith(MockitoExtension.class)
 class IndustryOrderServiceTest {
@@ -309,6 +313,25 @@ class IndustryOrderServiceTest {
                         BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
         verifyNoInteractions(preparations, inventoryProviders, payments, quotes);
+    }
+
+    /** 顾客列表一次取多张的状态：条件必须带买家，别人的单号混进来也查不到。 */
+    @Test
+    void orderStatusesAreLimitedToTheBuyer() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), OrdOrder.class);
+        var paid = new OrdOrder();
+        paid.setPayGroupNo("O1");
+        paid.setStatus("PAID");
+        var sql = new ArrayList<String>();
+        when(payments.selectList(any())).thenAnswer(call -> {
+            sql.add(((Wrapper<?>) call.getArgument(0)).getSqlSegment());
+            return List.of(paid);
+        });
+        assertThat(service.statuses("MAIN", "U", List.of("O1", "O2"))).containsOnly(Map.entry("O1", "PAID"));
+        assertThat(sql).singleElement().asString().contains("tenant_no =", "user_no =", "pay_group_no IN");
+        assertThat(service.statuses("MAIN", "U", List.of())).isEmpty();
+        assertThatThrownBy(() -> service.statuses("MAIN", "U", Collections.nCopies(101, "O")))
+                .isInstanceOf(BizException.class);
     }
 
     /** 来源表自己的列叫 order_no；改名只动了支付组与门店订单表（TDD-订单改名D1a）。 */

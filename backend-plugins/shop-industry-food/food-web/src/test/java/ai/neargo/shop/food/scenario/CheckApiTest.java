@@ -199,7 +199,7 @@ class CheckApiTest {
         runner.run(c -> mvc(c).perform(post("/biz/x/food/notice-rule/get").header("Authorization",auth(c,"manager")))
                 .andExpect(jsonPath("$.code").value(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE.code())));
         var notice=new NoticeVO("FNTC1","CASHIER","","5 桌已结帐",true,"CLAIMED","L1","2026-12-21T04:00:30Z",
-                "2026-12-21T04:10:00Z");
+                "2026-12-21T04:10:00Z","DINING_SETTLEMENT_CHANGED");
         FoodNoticeService notices=new FoodNoticeService() {
             @Override public List<RuleVO> rules(String e,String s) {
                 assertThat(List.of(e,s)).containsExactly("E","A");
@@ -233,7 +233,8 @@ class CheckApiTest {
                     .andExpect(jsonPath("$.code").value(70006));
             mvc.perform(post("/biz/x/food/notice/claim").header("Authorization",auth(c,"screen"))
                     .contentType(MediaType.APPLICATION_JSON).content("{\"deviceNo\":\"POS1\"}"))
-                    .andExpect(jsonPath("$.data[0].leaseToken").value("L1"));
+                    .andExpect(jsonPath("$.data[0].leaseToken").value("L1"))
+                    .andExpect(jsonPath("$.data[0].eventType").value("DINING_SETTLEMENT_CHANGED"));
             mvc.perform(post("/biz/x/food/notice/acknowledge").header("Authorization",auth(c,"screen"))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"deliveryNo\":\"FNTC1\",\"leaseToken\":\"L1\",\"result\":\"PLAYED\"}"))

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -16,13 +17,17 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.event.outbox.OutboxEnvelope;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.api.biz.BizCheckStreamController;
+import ai.neargo.shop.food.api.mp.MpServiceCallController;
 import ai.neargo.shop.food.api.mp.MpTableController;
 import ai.neargo.shop.food.api.stream.FoodTableStreamTransportImpl;
 import ai.neargo.shop.food.dto.CartAccess;
+import ai.neargo.shop.food.dto.ServiceCallContracts.CallReq;
+import ai.neargo.shop.food.dto.ServiceCallContracts.CallVO;
 import ai.neargo.shop.food.dto.TableContracts.CartRef;
 import ai.neargo.shop.food.dto.TableContracts.TableAccessVO;
 import ai.neargo.shop.food.dto.TableContracts.TableViewVO;
 import ai.neargo.shop.food.event.FoodTableSyncConsumer;
+import ai.neargo.shop.food.service.FoodServiceCallService;
 import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.spi.DiningOrderChanged;
 import ai.neargo.shop.food.spi.DiningOrderPlaced;
@@ -39,6 +44,7 @@ import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -115,6 +121,27 @@ class FoodTableSyncTest {
                             .contentType(MediaType.APPLICATION_JSON).content("{\"sessionNo\":\"G1\"}"))
                     .andExpect(jsonPath("$.code").value(10400));
             mvc.perform(post("/mp/x/food/table/view").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(jsonPath("$.code").value(10400));
+        });
+    }
+
+    /** 顾客叫人不用登录，凭扫码会话；种类只认三种，查询串一律拒绝。 */
+    @Test
+    void customerCallsTheStaffWithTheScanSession() {
+        var calls = mock(FoodServiceCallService.class);
+        when(calls.call(any(), any())).thenReturn(new CallVO("FCAL1", Instant.EPOCH));
+        runner.withBean(FoodServiceCallService.class, () -> calls).run(c -> {
+            var mvc = OperationsHttpAcceptanceTest.mvc(c);
+            String body = "{\"sessionNo\":\"G1\",\"kind\":\"SERVICE\"}";
+            mvc.perform(post("/mp/x/food/service/call").header("X-Food-Session", "secret")
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.data.callNo").value("FCAL1"));
+            verify(calls).call(new CartAccess("G1", "secret", null), new CallReq("G1", "SERVICE", null, null));
+            mvc.perform(post("/mp/x/food/service/call").param("a", "1")
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value(10400));
+            mvc.perform(post("/mp/x/food/service/call").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"sessionNo\":\"G1\",\"kind\":\"DANCE\"}"))
                     .andExpect(jsonPath("$.code").value(10400));
         });
     }
@@ -272,6 +299,11 @@ class FoodTableSyncTest {
         @Bean
         MpTableController tableController(FoodTableViewService v, FoodTableStreamTransportImpl s) {
             return new MpTableController(v, s);
+        }
+
+        @Bean
+        MpServiceCallController serviceCallController(ObjectProvider<FoodServiceCallService> calls) {
+            return new MpServiceCallController(calls);
         }
 
         @Bean

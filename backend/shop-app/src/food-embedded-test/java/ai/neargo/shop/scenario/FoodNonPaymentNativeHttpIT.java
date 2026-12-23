@@ -1088,7 +1088,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     String prepareStock(String sku, String unit) {
         var inventory = FoodInventoryService.get();
         String item = inventory.upsertItem("M0001", sku, "native food", unit);
-        inventory.receive("M0001", STORE, item, 10);
+        inventory.receive("M0001", STORE, item, 30);
         return item;
     }
 

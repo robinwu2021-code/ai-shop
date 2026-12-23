@@ -53,12 +53,18 @@ public interface CheckCartService {
         throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
 
-    /**
-     * 先付桌车（TDD-餐饮先付堂食 §2.1）挂在哪张桌：车不挂预点单、是扫桌码建的堂食车、建车的会话能用桌车时，
-     * 返回那个会话的桌号；别的车返回空。只读。换库前车上没有桌号列，桌号在建车的会话上。
-     */
+    /** 先付桌车（TDD-餐饮先付堂食 §2.1）挂在哪张桌；别的车返回空。只读。 */
     default String prepayTable(String entity, String store, String cart) {
         return null;
+    }
+
+    /** 关掉这张桌没下单、或已下单没付的先付桌车，返回关了几辆；正在送厨的不动。只在餐饮服务内部用。 */
+    default int closeTableCarts(String entity, String store, String tableNo, String operator) {
+        throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+    }
+
+    /** 顾客凭登录身份看自己的订单时，手上的扫码会话还有效就顺带续期；失效的不管。 */
+    default void keepSession(CartAccess access) {
     }
 
     /** 本店有这张在用（ACTIVE）的桌：员工代客先付堂食选桌时核对（TDD-餐饮先付堂食 第 5 步）。只读。 */

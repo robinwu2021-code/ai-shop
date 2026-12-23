@@ -90,8 +90,9 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
         var result = authorize(command);
         var id = command.identity();
         var cart = result.payload().cart();
-        // 购物车没有会话时只收店员送的桌单：代客方由服务端按同一张桌单建，桌单是否一致在下面核对
-        boolean tableParty = cart.sessionNo() == null && cart.checkNo() != null && command.credentials() == null;
+        // 购物车没有会话时只收店员送的桌单与先付单：代客方由服务端建，桌单是否一致在下面核对
+        boolean tableParty = cart.sessionNo() == null && command.credentials() == null
+                && (cart.checkNo() != null || command.mode() == Mode.PREPAY);
         if (id.partyNo() == null
                 || !tableParty && !id.partyNo().equals(cart.sessionNo())
                 || id.buyerNo() != null && !id.buyerNo().isEmpty()
@@ -134,8 +135,10 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
     @Override
     public Plan demandPlan(Command command, String orderNo, String subOrderNo) {
         var result = authorize(command);
-        if (command.mode() != Mode.POSTPAY) return null;
         var payload = result.payload();
+        // 先付单只有配方菜才需要按原料占；全是成品时照旧按成品件数预留
+        if (command.mode() == Mode.PREPAY && !anyRecipe(payload)) return null;
+        if (command.mode() != Mode.PREPAY && command.mode() != Mode.POSTPAY) return null;
         var id = command.identity();
         var branches = new ArrayList<Branch>();
         for (var unit : payload.units()) {
@@ -303,6 +306,22 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
         var scope = new InventoryReservationPort.Scope(id.tenantNo(), id.entityNo(), orderNo);
         var plan = new Plan(scope, orderNo, null, branches);
         return new Plan(scope, orderNo, InventoryDemandPlanFacts.hash(plan), branches);
+    }
+
+    /** 有没有哪道菜在已发布的菜单里带配方 */
+    private static boolean anyRecipe(DiningPriceFacts.Payload payload) {
+        return payload.units().stream().filter(unit -> "MAIN".equals(unit.kind())).anyMatch(unit ->
+                payload.cart().lines().stream().filter(line -> unit.sourceLineNo().equals(line.sourceLineRef()))
+                        .anyMatch(line -> payload.composition().items().stream()
+                                .filter(item -> line.menuNo().equals(item.menuNo())
+                                        && line.menuItemNo().equals(item.menuItemNo()))
+                                .flatMap(item -> item.skus().stream())
+                                .filter(sku -> unit.skuNo().equals(sku.skuNo()) && sku.recipeNo() != null)
+                                .anyMatch(sku -> payload.menus().stream()
+                                        .filter(menu -> line.menuNo().equals(menu.menuNo()))
+                                        .flatMap(menu -> menu.dependencies().stream())
+                                        .anyMatch(ref -> "RECIPE".equals(ref.kind())
+                                                && sku.recipeNo().equals(ref.configNo())))));
     }
 
     private List<ai.neargo.shop.food.dto.DiningChannelSourceFacts.Definition> frozenModifierDefinitions(String entity,String store,DiningPriceFacts.DependencyRef root) {

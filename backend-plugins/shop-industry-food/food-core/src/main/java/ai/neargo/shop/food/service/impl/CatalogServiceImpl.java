@@ -44,6 +44,7 @@ import ai.neargo.shop.food.service.ConfigRevisionService;
 import ai.neargo.shop.food.service.SalesRestrictionService;
 import ai.neargo.shop.food.lifecycle.ServiceSlotLifecycle;
 import ai.neargo.shop.food.service.StoreOperationService;
+import ai.neargo.shop.food.service.support.GuestSessionRenewal;
 import ai.neargo.shop.spi.product.DishOfferFacts;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.DishOfferQueryPort.Offer;
@@ -101,6 +102,12 @@ public class CatalogServiceImpl implements CatalogService {
     private final TransactionTemplate read;
     private CheckCartMapper cartRows;
     private ServiceSlotLifecycle slots;
+    private GuestSessionRenewal renewal;
+
+    @Autowired(required = false)
+    public void setSessionRenewal(GuestSessionRenewal renewal) {
+        this.renewal = renewal;
+    }
 
     @Autowired(required = false)
     public void scheduledSources(CheckCartMapper cartRows, @Lazy ServiceSlotLifecycle slots) {
@@ -249,6 +256,7 @@ public class CatalogServiceImpl implements CatalogService {
                 || row.getScope() == null
                 || !tableMenuScope(row.getScope())) throw BizException.of(ErrorCode.NOT_FOUND);
         card(row.getEntityNo(), store);
+        if (renewal != null) renewal.renew(row);
         return read(row.getEntityNo(), store, new CatalogQuery("QR", "DINE_IN", null));
     }
 

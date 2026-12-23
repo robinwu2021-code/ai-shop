@@ -31,6 +31,6 @@ class FoodPrepayWithoutAddOnTablesNativeIT extends FoodPayFlowNativeSupport {
         assertThat(host.ok("GET", "/mp/order/" + root + "/pay-result", null, order.buyer().token())
                 .path("status").asString()).isEqualTo("PAID");
         acceptPaid(batch, order.placed().path("subOrderNo").asString());
-        cookFirstLine(batch, 0);
+        cookFirstLine(batch);
     }
 }

@@ -13114,6 +13114,52 @@ _无字段_
 | `updatedBy` | `string` | 是 | 最后修改人（STAFF 账号） |
 
 
+#### POST `/ops/x/food/store-capability/get`
+
+读一家店的餐饮点餐能力
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`FoodStoreCapability`](#foodstorecapability)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | 所属商家主体 |
+| `storeNo` | `string` | 是 | 门店号 |
+| `payPolicy` | `PREPAY` \| `POSTPAY` | 是 | 商家自己设的收款方案，平台只读：PREPAY 先付后吃，POSTPAY 先吃后付 |
+| `prepayDineIn` | `boolean` | 是 | 先付堂食是否打开；收款方案是 PREPAY 才用得上 |
+| `prepayDiningMinutes` | `number` | 是 | 先付桌受理后多少分钟内算用餐中，1–1440 |
+| `postpayDeferRetailOrder` | `boolean` | 是 | 先吃后付送厨时不建零售订单；目前不开放，保存时原样带回 |
+| `version` | `number` | 是 | 营业设定的版本，保存时带回；商家或别人先改过就 10409 |
+
+
+#### POST `/ops/x/food/store-capability/save`
+
+保存餐饮点餐能力，返回保存后的值
+
+**入参**
+
+_无字段_
+
+**出参**（`data`）
+
+类型：[`FoodStoreCapability`](#foodstorecapability)
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | 所属商家主体 |
+| `storeNo` | `string` | 是 | 门店号 |
+| `payPolicy` | `PREPAY` \| `POSTPAY` | 是 | 商家自己设的收款方案，平台只读：PREPAY 先付后吃，POSTPAY 先吃后付 |
+| `prepayDineIn` | `boolean` | 是 | 先付堂食是否打开；收款方案是 PREPAY 才用得上 |
+| `prepayDiningMinutes` | `number` | 是 | 先付桌受理后多少分钟内算用餐中，1–1440 |
+| `postpayDeferRetailOrder` | `boolean` | 是 | 先吃后付送厨时不建零售订单；目前不开放，保存时原样带回 |
+| `version` | `number` | 是 | 营业设定的版本，保存时带回；商家或别人先改过就 10409 |
+
+
 ### system
 
 #### POST `/ops/api-resource/rule`
@@ -15285,6 +15331,20 @@ Reward rule history includes imported legacy revisions.
 | `invitedCount` | `number` | 是 | 累计邀请人数 |
 | `convertedCount` | `number` | 是 | 其中转化（完成首单）的人数 |
 | `createdAt` | `string` | 是 | 创建时间 |
+
+### FoodStoreCapability
+
+一家店的餐饮点餐能力（`POST /ops/x/food/store-capability/get`）。平台逐店打开，存在餐饮的营业设定里。
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|:---:|---|
+| `entityNo` | `string` | 是 | 所属商家主体 |
+| `storeNo` | `string` | 是 | 门店号 |
+| `payPolicy` | `PREPAY` \| `POSTPAY` | 是 | 商家自己设的收款方案，平台只读：PREPAY 先付后吃，POSTPAY 先吃后付 |
+| `prepayDineIn` | `boolean` | 是 | 先付堂食是否打开；收款方案是 PREPAY 才用得上 |
+| `prepayDiningMinutes` | `number` | 是 | 先付桌受理后多少分钟内算用餐中，1–1440 |
+| `postpayDeferRetailOrder` | `boolean` | 是 | 先吃后付送厨时不建零售订单；目前不开放，保存时原样带回 |
+| `version` | `number` | 是 | 营业设定的版本，保存时带回；商家或别人先改过就 10409 |
 
 ### FreightDraft
 
