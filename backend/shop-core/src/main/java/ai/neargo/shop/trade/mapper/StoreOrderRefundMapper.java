@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.mapper;
 
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
+
 import ai.neargo.shop.common.config.TradeSqlMapper;
 import java.util.Collection;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
@@ -166,14 +168,16 @@ public interface StoreOrderRefundMapper extends TradeSqlMapper {
      * 退款流水已经记上的，收掉对应那一笔：被退的收款行一致，且流水的退款号就是这一笔的退款号（刷卡经终端退款行对到 near-pay 退款单号）。
      * 先判过失败、后来才到成功的也改回已退。
      */
-    @Update("""
-            UPDATE ord_refund_obligation o
-            JOIN ord_payment p ON p.tenant_no='MAIN' AND p.corrects_record_no=o.source_no AND p.purpose='REFUND' AND p.deleted=0
-            LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN' AND t.refund_attempt_no=o.authority_proof
-            SET o.state='SUCCEEDED',o.error_code=NULL,o.finished_at=#{now},o.version=o.version+1
-            WHERE o.tenant_no='MAIN' AND o.store_order_no=#{storeOrderNo} AND o.execution_no LIKE 'SRX%' AND o.deleted=0
-                AND o.state<>'SUCCEEDED' AND p.request_key=CASE WHEN o.kind='CARD' THEN t.refund_no ELSE o.authority_proof END
-            """)
+    @Update("UPDATE ord_refund_obligation o"
+            + " JOIN ord_payment p ON p.tenant_no='MAIN' AND p.corrects_record_no=o.source_no AND p.purpose=" + REFUND
+            + " AND p.deleted=0"
+            + " LEFT JOIN ord_terminal_refund t ON o.kind='CARD' AND t.tenant_no='MAIN'"
+            + " AND t.refund_attempt_no=o.authority_proof"
+            + " SET o.state='SUCCEEDED',o.error_code=NULL,o.finished_at=#{now},o.version=o.version+1"
+            + " WHERE o.tenant_no='MAIN' AND o.store_order_no=#{storeOrderNo} AND o.execution_no LIKE 'SRX%'"
+            + " AND o.deleted=0"
+            + " AND o.state<>'SUCCEEDED' AND p.request_key=CASE WHEN o.kind='CARD' THEN t.refund_no"
+            + " ELSE o.authority_proof END ")
     int closeRecorded(String storeOrderNo, long now);
 
     record DueLeg(long id, String executionNo, String storeOrderNo, String entityNo, String storeNo, String operatorNo) { }

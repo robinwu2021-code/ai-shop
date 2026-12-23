@@ -81,8 +81,8 @@ public class LateCollectionReturnJob implements JobHandler {
 
     /** 外部退款号：LTR + 支付单号摘要；明确失败过的带上次数换新号，没失败过的与以前一样（换版时在途的退款接得上） */
     public static String outRefundNo(String payOrderNo, int failed) {
-        return "LTR" + IdempotencyScope.requestHash("LATE_RETURN_V1", failed == 0 ? payOrderNo : payOrderNo + "|" + failed)
-                .substring(0, 29).toUpperCase(Locale.ROOT);
+        String basis = failed == 0 ? payOrderNo : payOrderNo + "|" + failed;
+        return "LTR" + IdempotencyScope.requestHash("LATE_RETURN_V1", basis).substring(0, 29).toUpperCase(Locale.ROOT);
     }
 
     /** near-pay 明确回了失败：记一次，下一轮换号；满次数就停，转人工 */
@@ -148,7 +148,8 @@ public class LateCollectionReturnJob implements JobHandler {
                 }
                 var outcome = RemoteRefundOutcome.of(r.status());
                 if (outcome == RemoteRefundOutcome.SUCCEEDED) {
-                    settlements.recordLateOnlineReturn(payOrderNo, r.payRefundNo(), amount, LocalDateTime.now(clock), null);
+                    settlements.recordLateOnlineReturn(payOrderNo, r.payRefundNo(), amount, LocalDateTime.now(clock),
+                            null);
                     returned++;
                 } else if (outcome == RemoteRefundOutcome.FAILED) {
                     failed++;

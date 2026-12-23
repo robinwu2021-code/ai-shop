@@ -9,6 +9,7 @@ import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper.AbnormalPayment;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper.GroupOrders;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
 import ai.neargo.shop.trade.service.AbnormalPaymentService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import java.time.Instant;
@@ -25,8 +26,6 @@ import org.springframework.stereotype.Service;
 /** {@link AbnormalPaymentService}：待办直接从付款记录算，没有自己的表；退回那一行（note RETURN）就是完成标记。 */
 @Service
 public class AbnormalPaymentServiceImpl implements AbnormalPaymentService {
-
-    private static final String ONLINE = "ONLINE";
 
     private final OfflinePaymentMapper payments;
     private final StoreOrderRefundMapper orderRefunds;
@@ -63,9 +62,10 @@ public class AbnormalPaymentServiceImpl implements AbnormalPaymentService {
         }
         var port = refunds.getIfAvailable();
         if (port == null) throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
-        boolean online = ONLINE.equals(p.source());
+        boolean online = Source.ONLINE.equals(p.source());
         String outRefundNo = outRefundNo(payOrderNo, p.failedReturns());
-        var r = online ? port.refundLateOnline(p.bizType(), payOrderNo, p.returnMinor(), outRefundNo, operatorNo, p.reason())
+        var r = online
+                ? port.refundLateOnline(p.bizType(), payOrderNo, p.returnMinor(), outRefundNo, operatorNo, p.reason())
                 : port.refund(p.storeNo(), operatorNo, payOrderNo, p.returnMinor(), p.reason(), outRefundNo);
         if ("SUCCEEDED".equals(r.status())) {
             LocalDateTime at = r.succeededAt() == null ? LocalDateTime.now()
@@ -85,20 +85,23 @@ public class AbnormalPaymentServiceImpl implements AbnormalPaymentService {
 
     /** 运营端（不带商家）按登录人的数据域给，范围取自所属订单；商家端已经限定本店 */
     private List<AbnormalPayment> rows(String entityNo, String storeNo, String payOrderNo, Boolean done, int limit) {
-        if (entityNo == null) return wholeGroups(payments.abnormalPayments(null, storeNo, payOrderNo, done, limit), null, null);
+        if (entityNo == null) {
+            return wholeGroups(payments.abnormalPayments(null, storeNo, payOrderNo, done, limit), null, null);
+        }
         return DataScopeContext.executeWithoutScope(() -> wholeGroups(
                 payments.abnormalPayments(entityNo, storeNo, payOrderNo, done, limit), entityNo, storeNo));
     }
 
     /** 去掉看不全的合并付款：那一行记的是几家店合计的钱，只看得到其中一家的人不能看、也不能退 */
     private List<AbnormalPayment> wholeGroups(List<AbnormalPayment> found, String entityNo, String storeNo) {
-        var groups = found.stream().filter(p -> ONLINE.equals(p.source())).map(AbnormalPayment::payGroupNo)
+        var groups = found.stream().filter(p -> Source.ONLINE.equals(p.source())).map(AbnormalPayment::payGroupNo)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         if (groups.isEmpty()) return found;
         var visible = Set.copyOf(payments.groupOrders(groups, entityNo, storeNo));
         var hidden = DataScopeContext.executeWithoutScope(() -> payments.groupOrders(groups, null, null)).stream()
                 .filter(g -> !visible.contains(g)).map(GroupOrders::payGroupNo).collect(Collectors.toSet());
-        return found.stream().filter(p -> !ONLINE.equals(p.source()) || !hidden.contains(p.payGroupNo())).toList();
+        return found.stream()
+                .filter(p -> !Source.ONLINE.equals(p.source()) || !hidden.contains(p.payGroupNo())).toList();
     }
 
     /** @param failed 之前失败过几次：同一次重发是同一个号，失败后换号 */
