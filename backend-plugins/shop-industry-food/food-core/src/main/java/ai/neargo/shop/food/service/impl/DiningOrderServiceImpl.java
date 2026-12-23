@@ -37,7 +37,6 @@ import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderComponent;
 import ai.neargo.shop.food.entity.FnbOrderLine;
-import ai.neargo.shop.food.entity.FnbOrderModifier;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckCartMapper;
@@ -46,7 +45,6 @@ import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderComponentMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.OrderModifierMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.CartInputPolicy;
 import ai.neargo.shop.food.policy.DiningPricingSourcePolicy;
@@ -70,6 +68,7 @@ import ai.neargo.shop.spi.trade.IndustryOrderPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Result;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort.LineVO;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Credentials;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -89,6 +88,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -124,7 +124,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     private final CoreOrderBindingMapper bindings;
     private final OrderLineMapper lines;
     private final OrderComponentMapper components;
-    private final OrderModifierMapper modifiers;
     private final OperationReceiptMapper actions;
     private final CoreLineAllocationMapper allocations;
     private final Supplier<IndustryOrderPort> orders;
@@ -335,53 +334,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             KitchenTaskService kitchen,
             OutboxPublisher publisher,
             OrderComponentMapper components,
-            OrderModifierMapper modifiers) {
-        this(
-                carts,
-                facts,
-                policies,
-                quotas,
-                cartRows,
-                policyRows,
-                batches,
-                bindings,
-                lines,
-                allocations,
-                orders,
-                pricing,
-                json,
-                clock,
-                manager,
-                kitchen,
-                publisher,
-                components,
-                modifiers,
-                null);
-    }
-
-    public DiningOrderServiceImpl(
-            CheckCartService carts,
-            DiningPricingFactsService facts,
-            StoreOperationService policies,
-            SalesQuotaClaimService quotas,
-            CheckCartMapper cartRows,
-            StorePolicyMapper policyRows,
-            OrderBatchMapper batches,
-            CoreOrderBindingMapper bindings,
-            OrderLineMapper lines,
-            CoreLineAllocationMapper allocations,
-            Supplier<IndustryOrderPort> orders,
-            Supplier<PricingCheckoutPort> pricing,
-            ObjectMapper json,
-            Clock clock,
-            PlatformTransactionManager manager,
-            KitchenTaskService kitchen,
-            OutboxPublisher publisher,
-            OrderComponentMapper components,
-            OrderModifierMapper modifiers,
             OperationReceiptMapper actions) {
         this.actions = actions;
-        this.modifiers = modifiers;
         this.components = components;
         this.kitchen = kitchen;
         this.publisher = publisher;
@@ -421,7 +375,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             this(schema, facts, quote, policy, routes, null, null, null);
         }
 
-        /** 先付堂食没有预点单，桌号冻结在这里（换库前批次表没有桌号列，TDD-餐饮先付堂食 §2.1）。 */
+        /** 先付堂食没有预点单，桌号冻结在这里，也写到批次的桌号列（TDD-餐饮先付堂食 §2.1）。 */
         private Frozen(
                 int schema,
                 DiningPriceFacts facts,
@@ -1182,6 +1136,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         batch.setBatchNo(BizKey.next("FBAT"));
         batch.setStoreNo(cart.getStoreNo());
         batch.setCheckNo(cart.getCheckNo());
+        batch.setTableNo(frozen.tableNo());
         batch.setRequestKey(key);
         batch.setRequestHash(hash);
         batch.setSource(cart.getOrderSource());
@@ -1207,6 +1162,19 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         batch.setQuotaClaimRefs("[]");
         batches.insert(batch);
         return batch;
+    }
+
+    /** 把报价里这一行的钱记到批次行：应收含加料与套餐内容；单价取主菜，除不尽（称重等）就不记。 */
+    private static void price(FnbOrderLine line, QuoteVO quote) {
+        var priced = quote == null ? List.<LineVO>of()
+                : quote.lines().stream().filter(row -> line.getSourceLineRef().equals(row.sourceLineNo())).toList();
+        if (priced.isEmpty()) return;
+        line.setCurrency(quote.currency());
+        line.setReceivableAmount(priced.stream().mapToLong(LineVO::receivableMinor).reduce(0, Math::addExact));
+        long goods = priced.stream().filter(row -> "MAIN".equals(row.kind()))
+                .mapToLong(LineVO::goodsMinor).reduce(0, Math::addExact);
+        var unit = BigDecimal.valueOf(goods).divideAndRemainder(line.getQty());
+        if (goods > 0 && unit[1].signum() == 0) line.setUnitAmount(unit[0].longValueExact());
     }
 
     private void bind(FnbOrderBatch original, Result result) {
@@ -1326,6 +1294,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                         frozen.facts().payload().menus()));
                                         // 计量单位原来取自零售的分摊；不建单时用零售那边缺省的「件」
                                         line.setUnit(deferred ? "EA" : allocation.quantityUnit());
+                                        price(line, frozen.quote());
                                         lines.insert(line);
                                         var units =
                                                 frozen.facts().payload().units().stream()
@@ -1336,7 +1305,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                                                         unit
                                                                                                 .sourceLineNo()))
                                                         .toList();
-                                        var componentNumbers = new HashMap<String, String>();
                                         for (var unit : units) {
                                             var part =
                                                     mapped.get(
@@ -1363,9 +1331,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                 component.setComponentKind(unit.kind());
                                                 component.setSourceComponentRef(
                                                         unit.componentRef());
-                                                componentNumbers.put(
-                                                        unit.componentRef(),
-                                                        component.getComponentNo());
                                                 component.setQty(unit.quantity());
                                                 component.setSelectionSnapshot(
                                                         json.writeValueAsString(unit));
@@ -1389,50 +1354,6 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                             coreLine.setUnit(part.quantityUnit());
                                             allocations.insert(coreLine);
                                         }
-                                        if (modifiers != null)
-                                            for (var selected : input.selections()) {
-                                                var modifier = new FnbOrderModifier();
-                                                stamp(
-                                                        modifier,
-                                                        batch.getEntityNo(),
-                                                        batch.getOperatorNo());
-                                                modifier.setEntityNo(batch.getEntityNo());
-                                                modifier.setSelectionNo(BizKey.next("FSEL"));
-                                                modifier.setFoodLineNo(line.getFoodLineNo());
-                                                modifier.setSourceKind(selected.sourceKind());
-                                                modifier.setSourceNo(selected.sourceNo());
-                                                modifier.setQty(selected.qty());
-                                                modifier.setSelectionSnapshot(
-                                                        json.writeValueAsString(selected));
-                                                if ("MODIFIER".equals(selected.sourceKind())) {
-                                                    String ref =
-                                                            PricingSnapshotHash.of(
-                                                                    List.of(
-                                                                            input.sourceLineRef(),
-                                                                            List.of(
-                                                                                    "OPTION",
-                                                                                    selected
-                                                                                            .groupNo(),
-                                                                                    selected
-                                                                                            .sourceNo())));
-                                                    modifier.setComponentNo(
-                                                            componentNumbers.get(ref));
-                                                    if (modifier.getComponentNo() == null
-                                                            && frozen.facts().schemaVersion() == 1)
-                                                        modifier.setComponentNo(
-                                                                componentNumbers.get(
-                                                                        PricingSnapshotHash.of(
-                                                                                List.of(
-                                                                                        "OPTION",
-                                                                                        selected
-                                                                                                .groupNo(),
-                                                                                        selected
-                                                                                                .sourceNo()))));
-                                                    if (modifier.getComponentNo() == null)
-                                                        throw conflict();
-                                                }
-                                                modifiers.insert(modifier);
-                                            }
                                     }
                                     if (!deferred) {
                                         var binding = new FnbCoreOrderBinding();
