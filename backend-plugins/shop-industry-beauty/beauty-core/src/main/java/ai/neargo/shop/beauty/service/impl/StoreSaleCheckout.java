@@ -194,6 +194,7 @@ public final class StoreSaleCheckout {
      * @param customerKind 柜台顾客：{@code USER} 会员（{@code memberNo} 记为订单买家）或临客（没有买家）
      * @param pricing 有值 = 这次送审走试算（TDD-美业接零售试算与记履约）；之后的重放、恢复都只看它
      * @param benefit 送审时选的活动与券（TDD-行业结账用活动和券 §2.4）；没选为空。金额不冻结，零售按单号只算一次
+     * @param goods 这次一起出账的商品（TDD-美业随单买商品）：不绑任务，也不建仲裁行
      */
     public record Frozen(
             int schemaVersion,
@@ -208,9 +209,11 @@ public final class StoreSaleCheckout {
             String memberNo,
             List<FrozenTask> tasks,
             @JsonInclude(JsonInclude.Include.NON_NULL) PricedCheckout.Pricing pricing,
-            @JsonInclude(JsonInclude.Include.NON_NULL) SubmitServicesReq.BenefitChoice benefit) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) SubmitServicesReq.BenefitChoice benefit,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<WorkOrderGoods.Line> goods) {
         public Frozen {
             tasks = List.copyOf(tasks);
+            goods = goods == null ? List.of() : List.copyOf(goods);
         }
 
         public List<String> taskNos() {
@@ -238,16 +241,17 @@ public final class StoreSaleCheckout {
     /**
      * 事务 1 的最后一步（调用者的行业库事务内）：写送审行，{@code status=BOUND}、交易进度 {@code PLACING}。
      *
+     * @param goods 一起出账的商品；没有为空表
      * @param benefit 选的活动与券；没选为 null
      * @param pricing 走试算的来源；按门店现价建单的为 null
      * @param quote 改价后带来的试算单；没带为 null，建单前自己试算
      */
-    public BtyServiceSubmission accept(SubmissionContext ctx, List<FrozenTask> selected, CounterCustomerRef customer,
-            SubmitServicesReq.BenefitChoice benefit, PricedCheckout.Pricing pricing,
+    BtyServiceSubmission accept(SubmissionContext ctx, List<FrozenTask> selected, List<WorkOrderGoods.Line> goods,
+            CounterCustomerRef customer, SubmitServicesReq.BenefitChoice benefit, PricedCheckout.Pricing pricing,
             PricingCheckoutPort.QuoteVO quote) {
         var frozen = new Frozen(SCHEMA_VERSION, ctx.namespaceHash(), ctx.keyHash(), ctx.realm(), ctx.subjectKind(),
                 ctx.actorNo(), ctx.originalScopeRevision(), ctx.targetScopeRevision(), customer.kind(),
-                customer.memberNo(), selected, pricing, benefit);
+                customer.memberNo(), selected, pricing, benefit, goods);
         var row = new BtyServiceSubmission();
         row.setEntityNo(ctx.entityNo());
         row.setStoreNo(ctx.storeNo());
@@ -941,7 +945,7 @@ public final class StoreSaleCheckout {
                     null, item.getDefinitionVersionNo(), item.getQty(), item.getUom(), 0, 0, null,
                     prepayLine(item.getAppointmentItemNo()), null)).toList();
             var frozen = new Frozen(SCHEMA_VERSION, namespace, namespace, CONSUMER, CONSUMER_KIND, buyerUserNo, 0, 0,
-                    CUSTOMER_USER, null, lines, null, null);
+                    CUSTOMER_USER, null, lines, null, null, null);
             var inserted = new BtyServiceSubmission();
             inserted.setEntityNo(entity);
             inserted.setStoreNo(store);
@@ -1232,7 +1236,7 @@ public final class StoreSaleCheckout {
         return bind(row, frozen, order, actor);
     }
 
-    /** 规则 1、2：一次送审一张单；按 SKU 合并的行，门店价 × 数量。 */
+    /** 规则 1、2：一次送审一张单；服务按 SKU 合并成行，随单买的商品接在后面，都是门店价 × 数量。 */
     private IndustryStoreOrderPort.CreateCommand createCommand(BtyServiceSubmission row, Frozen frozen, String actor) {
         String entity = row.getEntityNo(), store = row.getStoreNo();
         var lines = new ArrayList<IndustryStoreOrderPort.Line>();
@@ -1243,6 +1247,11 @@ public final class StoreSaleCheckout {
             lines.add(new IndustryStoreOrderPort.Line(ref, sku, null, quantity,
                     Math.multiplyExact(price, (long) quantity)));
         });
+        for (var item : frozen.goods()) {
+            long price = prices.goods(entity, store, item.skuNo()).minor();
+            lines.add(new IndustryStoreOrderPort.Line(item.lineRef(), item.skuNo(), null, item.quantity(),
+                    Math.multiplyExact(price, (long) item.quantity())));
+        }
         var chosen = frozen.benefit();
         // 应收没有预先冻结（美业送审时不报价），不带核对金额；算出来多少看返回的门店订单
         var benefit = chosen == null ? null : new IndustryStoreOrderPort.Benefit(chosen.activityMode(),
@@ -1374,9 +1383,9 @@ public final class StoreSaleCheckout {
             lockedGuards.put(line.getKey(), guard);
         }
         var root = orders.selectScopedForUpdate(entity, store, row.getWorkOrderNo());
-        require(root != null && !root.getScopeFrozen()
-                && BtyWorkOrder.WORKING.contains(root.getStatus()),
-                "WORK_ORDER_CHANGED");
+        boolean goodsOnly = frozen.tasks().isEmpty();
+        require(root != null && (goodsOnly ? root.billable()
+                : !root.getScopeFrozen() && BtyWorkOrder.WORKING.contains(root.getStatus())), "WORK_ORDER_CHANGED");
         var locked = new ArrayList<BtyServiceTask>();
         for (var task : frozen.tasks().stream().sorted(Comparator.comparing(FrozenTask::taskNo)).toList()) {
             var current = tasks.selectScopedForUpdate(entity, store, task.taskNo());
@@ -1398,7 +1407,7 @@ public final class StoreSaleCheckout {
             require(tasks.switchBindingRevision(entity, store, task.getTaskNo(), task.getVersion(),
                     task.getBindingRevision(), next, actor, now()) == 1, "TASK_CHANGED");
         }
-        require(orders.touchSourceBinding(entity, store, root.getWorkOrderNo(), root.getVersion(),
+        require(goodsOnly || orders.touchSourceBinding(entity, store, root.getWorkOrderNo(), root.getVersion(),
                 root.getScopeRevision(), actor, now()) == 1, "WORK_ORDER_CHANGED");
         AppointmentPersistence.require(submissions.advanceTrade(entity, number, row.getTradeState(), target,
                 storeOrderNo, order.paidMinor(), null, now(), actor) == 1);

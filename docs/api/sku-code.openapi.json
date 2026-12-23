@@ -72,7 +72,8 @@
                           "price",
                           "stock",
                           "onSale",
-                          "status"
+                          "status",
+                          "salePaused"
                         ],
                         "properties": {
                           "codeKind": {
@@ -177,6 +178,16 @@
                               "REJECTED",
                               "DRAFT"
                             ]
+                          },
+                          "salePaused": {
+                            "type": "boolean",
+                            "description": "本店临时停售中；商品仍在架，下单回 20038"
+                          },
+                          "saleLimitLeft": {
+                            "type": "integer",
+                            "format": "int32",
+                            "nullable": true,
+                            "description": "本店今天的限量还剩几件，卖超了也是 0；没设限量为空。不够时下单回 20039"
                           }
                         }
                       },

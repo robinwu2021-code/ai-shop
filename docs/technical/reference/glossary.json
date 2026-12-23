@@ -36141,6 +36141,18 @@
           "ar": "لا يمكن بيع «{0}» حاليًا: لا توجد طريقة لتسليم هذا النوع من المنتجات"
         },
         {
+          "key": "err.trade.goods_sale_limit_short",
+          "zh-CN": "「{0}」限量供应，还剩 {1} 件",
+          "en": "\"{0}\" is limited today: {1} left",
+          "ar": "«{0}» متوفر بكمية محدودة: المتبقي {1}"
+        },
+        {
+          "key": "err.trade.goods_sale_paused",
+          "zh-CN": "「{0}」暂时停售",
+          "en": "\"{0}\" is temporarily not for sale",
+          "ar": "«{0}» غير متاح للبيع مؤقتًا"
+        },
+        {
           "key": "err.trade.invoice_data_frozen",
           "zh-CN": "这项开票资料已确定，不能修改；只能补填空着的项目",
           "en": "This invoice field is already fixed and cannot be changed; only empty fields can be filled",
@@ -39266,6 +39278,13 @@
         "name": "DELIVERY_TASK",
         "value": "DLT",
         "zh": "商家自送的配送任务（ord_fulfillment.fulfillment_no，TDD-自送配送任务指派）",
+        "module": "shop-base"
+      },
+      {
+        "host": "BizKey",
+        "name": "SALE_RESTRICTION",
+        "value": "SRL",
+        "zh": "门店的临时停售与限量规则（prd_sales_quota.restriction_no，TDD-限量与临时停售）",
         "module": "shop-base"
       },
       {
@@ -43186,6 +43205,41 @@
         "name": "SRC_IMAGE",
         "value": "IMAGE",
         "zh": "图片识别",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "SOLD_OUT",
+        "value": "SOLD_OUT",
+        "zh": "方式 mode：临时停售 / 限量",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "QUOTA",
+        "value": "QUOTA",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "状态 status：生效 / 已解除。",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "CLEARED",
+        "value": "CLEARED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "SaleRestrictions",
+        "name": "LOCK_TYPE",
+        "value": "QUOTA",
+        "zh": "prd_stock_lock.lock_type：这一行占的是限量，不是库存",
         "module": "shop-core"
       },
       {
@@ -48820,6 +48874,8 @@
           "CHECKOUT_PAYMENT_PARAMS_UNAVAILABLE",
           "MANAGED_SERVICE_COMPLETION_BLOCKED",
           "GOODS_KIND_NOT_SELLABLE",
+          "GOODS_SALE_PAUSED",
+          "GOODS_SALE_LIMIT_SHORT",
           "STORE_ORDER_STATE_INVALID",
           "STORE_ORDER_TOTAL_INVALID",
           "STORE_ORDER_STORE_ITEM_UNAVAILABLE",

@@ -57,7 +57,8 @@ class BeautyStoreOrderEventConsumerTest {
                 mock(BeautyBooking.class), new ObjectMapper(), mock(PlatformTransactionManager.class));
         return new StoreSaleCheckout(db, mock(ServiceSubmissionQuery.class), orders, tasks, submissions(), bindings,
                 mock(BeautyMappers.SourceAllocationGuardMapper.class), retail,
-                new StorePrices(mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class)),
+                new StorePrices(mock(ObjectProvider.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
+                        mock(ObjectProvider.class)),
                 null, mock(ObjectProvider.class), mock(ObjectProvider.class),
                 Clock.fixed(Instant.parse("2026-12-21T02:00:00Z"), ZoneOffset.UTC));
     }

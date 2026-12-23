@@ -32,6 +32,7 @@ import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleEvent;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
+import ai.neargo.shop.trade.order.mapper.OrderPointsBindingMapper;
 import ai.neargo.shop.trade.order.mapper.RefundExecutionMapper;
 import ai.neargo.shop.trade.order.mapper.RefundLedgerMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
@@ -42,6 +43,7 @@ import ai.neargo.shop.trade.order.refund.model.LedgerResult;
 import ai.neargo.shop.trade.order.refund.model.RefundLine;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import ai.neargo.shop.trade.order.refund.model.RefundProgress;
+import ai.neargo.shop.trade.order.refund.service.BasicRefundExecutionService;
 import ai.neargo.shop.trade.order.refund.service.RefundExecutionService;
 import ai.neargo.shop.trade.order.refund.service.RefundExecutionStore;
 import ai.neargo.shop.trade.order.refund.service.RefundObligationService;
@@ -197,6 +199,27 @@ class AfterSaleRefundSuccessPathsTest {
 
         verify(part(TradeStatusWriter.class), never()).order(any(), any(), any(), any(), any(), any());
         assertTrue(published().full());
+    }
+
+    /** 由统一退款单执行的售后：卡单续跑任务碰到它，不能再建一份旧的退款执行 */
+    @Test
+    void aRefundOwnedByTheStoreRefundIsNeverStartedTheOldWay() {
+        afterSale.setSourceSystem("MANUAL");
+        var unified = mock(AfterSaleStoreRefunds.class);
+        var basic = mock(BasicRefundExecutionService.class);
+        var service = build(AfterSaleServiceImpl.class);
+        service.setDocumentNumbers(mock(CoreMarketingDocumentNumbers.class, call -> call.getArguments().length > 3
+                ? call.getArgument(3) : null));
+        ReflectionTestUtils.setField(service, "basicRefunds", basic);
+        when(part(OrderPointsBindingMapper.class).binding("SO1")).thenReturn(null);
+        service.setStoreRefunds(unified);
+
+        service.resumeRefund("AS1", "OP1");
+        verify(basic).prepare(eq("AS1"), any());
+
+        when(unified.owns("AS1")).thenReturn(true);
+        service.resumeRefund("AS1", "OP1");
+        verify(basic, times(1)).prepare(any(), any());
     }
 
     private void ordinary(RefundPlan plan, long amount) {

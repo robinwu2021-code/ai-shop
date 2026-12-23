@@ -71,6 +71,7 @@ def h2_line(table, line):
     line = re.sub(r" COMMENT '(?:[^']|'')*'", "", line)
     line = re.sub(r" COLLATE \w+", "", line)
     line = re.sub(r" ON UPDATE CURRENT_TIMESTAMP(\(\d\))?", "", line)
+    line = re.sub(r"(GENERATED ALWAYS AS \(.*\)) STORED", r"\1", line)  # H2 自己算生成列，不认 STORED
     line = line.replace(" unsigned", "")
     line = re.sub(r"\bjson\b", "TEXT", line)           # H2 的 JSON 列不接受带引号的字符串写入；与主库测试脚本同一取法
     return line.replace("`", "")

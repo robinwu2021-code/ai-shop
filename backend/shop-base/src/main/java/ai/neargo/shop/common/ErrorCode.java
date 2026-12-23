@@ -401,6 +401,10 @@ public enum ErrorCode {
      * 不复用「已下架」：商品确实在架，说它下架了，商家会反复去上架。
      */
     GOODS_KIND_NOT_SELLABLE(20037, "err.trade.goods_kind_not_sellable"),
+    /** 本店把这件商品临时停售了（TDD-限量与临时停售）。回显商品名；商品仍在架，不要混成「已下架」。 */
+    GOODS_SALE_PAUSED(20038, "err.trade.goods_sale_paused"),
+    /** 本店给这件商品设的限量不够这一单。回显商品名与剩余数。 */
+    GOODS_SALE_LIMIT_SHORT(20039, "err.trade.goods_sale_limit_short"),
     /** 门店零售单（TDD-统一订单与开票资料）：当前状态不允许这个动作（已付款 / 已取消的单不能取消）。 */
     STORE_ORDER_STATE_INVALID(20024, "err.trade.store_order_state_invalid"),
     /** 门店零售单的明细加整单调整后合计小于 0。 */

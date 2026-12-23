@@ -521,6 +521,26 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("actorNo") String actorNo,
                 @Param("updatedAt") LocalDateTime updatedAt);
 
+        /** 改随单买的商品，并记下这次的键与参数摘要；关了单、作废了的改不了。 */
+        @Update(
+                """
+                UPDATE bty_work_order SET goods=#{goods}, action_key_hash=#{keyHash}, action_hash=#{requestHash},
+                version=version+1, updated_by=#{actorNo}, updated_at=#{updatedAt}
+                WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo} AND store_no=#{storeNo} AND deleted=0
+                AND work_order_no=#{workOrderNo} AND version=#{expectedVersion}
+                AND status IN (${@ai.neargo.shop.beauty.entity.BtyWorkOrder@WORKING_SQL},'${@ai.neargo.shop.beauty.entity.BtyWorkOrder@SERVICE_FINISHED}')
+                """)
+        int updateGoods(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("workOrderNo") String workOrderNo,
+                @Param("expectedVersion") long expectedVersion,
+                @Param("goods") String goods,
+                @Param("keyHash") String keyHash,
+                @Param("requestHash") String requestHash,
+                @Param("actorNo") String actorNo,
+                @Param("updatedAt") LocalDateTime updatedAt);
+
         /** 记下这次关单的键与参数摘要（同键重放按它核对），与关单同一事务。 */
         @Update(
                 """
@@ -1109,6 +1129,21 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                 @Param("afterId") long afterId,
                 @Param("maxId") long maxId);
 
+        /** 工单上仍有效或已全额退款的零售门店订单送审：随单买的商品付没付由它们推出（TDD-美业随单买商品）。 */
+        @Select(
+                """
+                SELECT * FROM bty_service_submission WHERE tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND entity_no=#{entityNo}
+                  AND store_no=#{storeNo} AND work_order_no=#{workOrderNo} AND deleted=0
+                  AND action='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$Action@STORE_SALE}'
+                  AND trade_state IN (${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@ACTIVE_SQL},
+                    '${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@REFUNDED}')
+                ORDER BY id
+                """)
+        List<BtyServiceSubmission> selectBilledForWorkOrder(
+                @Param("entityNo") String entityNo,
+                @Param("storeNo") String storeNo,
+                @Param("workOrderNo") String workOrderNo);
+
         /**
          * The root lock serializes pending selection overlap checks before any owner write. 交易进度仍占着任务的
          * （{@code TradeState.ACTIVE}）零售门店订单送审（R7）。
@@ -1381,7 +1416,8 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
 
         /**
          * 收了款没用上的送审行（TDD-美业收退款异常待办 规则 1）：已付，那张门店订单一项服务都没绑上过，并且是柜台送审的、
-         * 已挂到工单上的，或预约已取消的。还没到店、刚开单等着补绑的不算；付过又爽约的也不算（店里可能按规则不退）。新的在前。
+         * 已挂到工单上的，或预约已取消的。还没到店、刚开单等着补绑的不算；付过又爽约的也不算（店里可能按规则不退）；只有商品的单
+         * 本来就不绑服务，也不算。新的在前。
          *
          * @param entityNo       为空表示各店一起查
          * @param observedBefore 为空表示不看最近一次核对的时刻（UTC）
@@ -1399,6 +1435,7 @@ WHERE w.tenant_no='${@ai.neargo.shop.beauty.BeautyTenant@NO}' AND w.work_order_n
                   AND s.trade_state='${@ai.neargo.shop.beauty.entity.BtyServiceSubmission$TradeState@PAID}'
                   AND (s.work_order_no IS NOT NULL
                     OR a.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@CANCELLED}')
+                  AND JSON_LENGTH(s.frozen_command,'$.tasks')>0
                   AND NOT EXISTS (SELECT 1 FROM bty_trade_binding b WHERE b.tenant_no=s.tenant_no
                     AND b.entity_no=s.entity_no
                     AND b.source_kind='${@ai.neargo.shop.beauty.entity.BtyTradeBinding@SOURCE_STORE_ORDER}'

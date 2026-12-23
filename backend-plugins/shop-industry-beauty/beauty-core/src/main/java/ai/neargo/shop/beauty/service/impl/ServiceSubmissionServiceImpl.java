@@ -142,8 +142,18 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                 && locked.getVersion() == req.expectedRevision()
                                                 && locked.getScopeRevision()
                                                         == req.expectedScopeRevision()
-                                                && !locked.getScopeFrozen()
-                                                && BtyWorkOrder.WORKING.contains(locked.getStatus()));
+                                                // 只有商品的不看服务范围：服务都做完了也能出账
+                                                && (req.tasks().isEmpty()
+                                                        ? locked.billable()
+                                                        : !locked.getScopeFrozen()
+                                                                && BtyWorkOrder.WORKING.contains(
+                                                                        locked.getStatus())));
+                                var goods = WorkOrderGoods.unbilled(WorkOrderGoods.read(db, submissions, locked));
+                                AppointmentPersistence.require(!req.tasks().isEmpty() || !goods.isEmpty());
+                                // 试算的来源只有服务任务，不能悄悄漏掉商品
+                                if (terms != null && !goods.isEmpty()) {
+                                    throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+                                }
                                 var current = query.root(entity, store, workOrder);
                                 for (var active :
                                         submissions.selectActiveForWorkOrder(
@@ -251,6 +261,7 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
                                                 current.original().originalScopeRevision(),
                                                 locked.getScopeRevision()),
                                         frozen,
+                                        goods,
                                         req.source().counterCustomer(),
                                         req.source().benefit(),
                                         pricing,
@@ -274,8 +285,8 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
         // 试算单是照当时的工单算的：没启用试算的用不了它
         AppointmentPersistence.require(quote == null || enabled);
         if (!enabled) return null;
-        // 试算引擎还不算活动和券：不能收下选择却按没有优惠结
-        if (req.source().benefit() != null) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
+        // 试算引擎还不算活动和券，也不算商品：不能收下选择却按没有优惠结
+        if (req.source().benefit() != null || req.tasks().isEmpty()) throw BizException.of(ErrorCode.CHECKOUT_UNSUPPORTED_SELECTION);
         var skus = new TreeSet<String>();
         root.tasks().stream().filter(task -> overlaps(List.of(task.getTaskNo()), req))
                 .forEach(task -> skus.add(task.getSkuNo()));

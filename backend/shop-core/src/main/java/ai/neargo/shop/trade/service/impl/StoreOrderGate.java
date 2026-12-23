@@ -36,6 +36,13 @@ public final class StoreOrderGate {
     public static final String REFUNDABLE = "(" + COLLECTABLE + " OR (" + INDUSTRY_PREPAY + " AND (caller = '"
             + StoreOrderValues.Caller.FOOD + "' OR fulfillment = '" + Fulfillments.STORE_VERIFY + "')))";
 
+    /**
+     * 退款流水能记上去的单：店员能退的（{@link #REFUNDABLE}），加上售后替它退的线上单与行业单。
+     * 只用在退款结果落帐；店员能不能发起退款仍看 {@link #REFUNDABLE}。
+     */
+    static final String REFUND_RECORDABLE = "(" + REFUNDABLE + " OR admission_kind = '"
+            + StoreOrderValues.Admission.LEGACY_FUNDED + "')";
+
     /** 旧柜台结帐建的人工收款单：只供历史单读取、退款，不再收款、不再转已付（ADR-072） */
     public static boolean historicalManual(OrdSubOrder sub) {
         return StoreOrderValues.Admission.MANUAL_OFFLINE.equals(sub.getAdmissionKind());
@@ -76,9 +83,9 @@ public final class StoreOrderGate {
     }
 
     /**
-     * 退完由结算服务归还库存的只有零售：行业单建单时没锁核心库存；旧人工收款单按原单归还，见结算服务
+     * 退完由结算服务归还库存的：零售单，以及随单卖零售商品的行业单（归还哪几行看策略表）；旧人工收款单按原单归还，见结算服务
      */
     static boolean restoresCoreStock(OrdSubOrder sub) {
-        return !StoreOrderIndustryPolicy.industry(sub.getCaller());
+        return StoreOrderIndustryPolicy.coreStock(sub.getCaller());
     }
 }

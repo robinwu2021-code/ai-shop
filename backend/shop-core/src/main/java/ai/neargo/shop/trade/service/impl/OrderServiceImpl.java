@@ -34,6 +34,7 @@ import ai.neargo.shop.spi.pay.PayOrderNumbers;
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.spi.points.PointsPaymentSnapshotPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderEvents;
@@ -210,6 +211,8 @@ public class OrderServiceImpl implements OrderService {
     private OrderCreateRequestHasher createRequestHasher;
     @Autowired private OrderCreationRecoveryService creationRecovery;
     @Autowired private OrderStockAllocator stockAllocator;
+    /** 临时停售与限量（TDD-限量与临时停售 §2.4） */
+    @Autowired private SaleRestrictionPort saleRestrictions;
     @Autowired private HistoricalManualReceiptMapper manualReceipts;
     @Autowired private StoreOrderQueryService storeQueries;
     @Autowired private OrderCustomerAccess customerAccess;
@@ -1871,6 +1874,12 @@ public class OrderServiceImpl implements OrderService {
             return detailOf(registered, userNo, "MP");
         }
         creationRecovery.enlist(orderNo);
+        // 停售、限量不够的在锁库存之前拒；按门店排序，两张跨店的单不会互相等。赠品不占限量
+        split.groups().stream().filter(g -> storeOfMerchant.get(g.key()) != null)
+                .sorted(java.util.Comparator.comparing(g -> storeOfMerchant.get(g.key())))
+                .forEach(g -> saleRestrictions.sell(SaleRestrictionPort.Sale.enforced(g.merchantNo(),
+                        storeOfMerchant.get(g.key()), subOrderNoOf.get(g.key()), g.lines().stream()
+                                .map(l -> new SaleRestrictionPort.Line(l.skuNo(), l.snapshot().title(), l.qty())).toList())));
         var slot = bookAppointmentSlot(cmd, split, storeOfMerchant);
         if (!stockAllocator.reserve(orderNo, withGifts, paidOnly)) {
             gifts.clear();

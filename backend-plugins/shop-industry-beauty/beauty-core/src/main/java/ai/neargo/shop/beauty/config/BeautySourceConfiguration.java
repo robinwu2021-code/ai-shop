@@ -41,6 +41,7 @@ import ai.neargo.shop.beauty.service.impl.WorkOrderBillServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
+import ai.neargo.shop.spi.product.StoreGoodsQuotePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.media.MediaStore;
@@ -175,10 +176,11 @@ public class BeautySourceConfiguration {
             BeautyMappers.TradeBindingMapper bindings,
             StoreSaleCheckout checkout,
             ai.neargo.shop.beauty.service.impl.WorkOrderQuery query,
+            StorePrices prices,
             BeautyNotices notices,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new ai.neargo.shop.beauty.service.impl.WorkOrderItemServiceImpl(db, access, matching, coordinator,
-                preparation, orders, tasks, bindings, checkout, query, notices, clock);
+                preparation, orders, tasks, bindings, checkout, query, prices, notices, clock);
     }
 
     /** 任务当前绑定的零售门店订单送审：开工闸门按它们付清没有放行（TDD-美业结账改走零售门店订单 规则 5）。 */
@@ -213,9 +215,10 @@ public class BeautySourceConfiguration {
     @Bean
     StorePrices storePrices(
             ObjectProvider<ServiceProductFactsPort> products,
+            ObjectProvider<StoreGoodsQuotePort> goods,
             ObjectProvider<MerchantQueryPort> merchants,
             ObjectProvider<MarketPort> markets) {
-        return new StorePrices(products, merchants, markets);
+        return new StorePrices(products, goods, merchants, markets);
     }
 
     /** 启用了定价配置的门店：试算、按试算建单、记履约（TDD-美业接零售试算与记履约）。 */
