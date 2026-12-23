@@ -118,8 +118,8 @@ class AcquiringIndustryPaymentTest {
                 new StaticListableBeanFactory(Map.of("p", pay.payOrders)).getBeanProvider(PaymentPort.class),
                 new StaticListableBeanFactory().getBeanProvider(MerchantQueryPort.class), true);
         when(refunds.requestRefund(any())).thenReturn(new PaymentPort.RefundHandle("PR1", "SUCCEEDED", null));
-        pay.initiation.initiate(request(10000));
-        assertThat(pay.bizType("PG1")).isEqualTo("MALL_ORDER");
+        pay.create("MALL", "cred", null, new AcquiringOrderApi.CreateOrder(PaymentPort.MALL_ORDER, "PG1", "PG1",
+                new AcquiringOrderApi.Owner("PM1", "ST1"), 10000, "TWD", "订单 PG1", Long.MAX_VALUE));
 
         assertThat(online.refund(false, "PO1", 5000, "R1", "OP", "退货").payRefundNo()).isEqualTo("PR1");
         var cmd = ArgumentCaptor.forClass(PaymentPort.InternalRefundCmd.class);
