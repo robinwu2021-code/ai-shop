@@ -103,9 +103,10 @@ public class DiningOrderAuthorityServiceImpl implements DiningOrderAuthorityServ
         var result = authorize(command);
         var id = command.identity();
         var cart = result.payload().cart();
-        // 购物车没有会话时只收店员送的桌单与先付单：代客方由服务端建，桌单是否一致在下面核对
+        // 购物车没有会话时只收店员送的桌单、先付单与外带单（后付外带能不能下由送单入口的开关管）：代客方由服务端建，桌单是否一致在下面核对
         boolean tableParty = cart.sessionNo() == null && command.credentials() == null
-                && (cart.checkNo() != null || command.mode() == Mode.PREPAY);
+                && (cart.checkNo() != null || command.mode() == Mode.PREPAY
+                        || "PICKUP".equals(cart.fulfillment()));
         if (id.partyNo() == null
                 || !tableParty && !id.partyNo().equals(cart.sessionNo())
                 || id.buyerNo() != null && !id.buyerNo().isEmpty()

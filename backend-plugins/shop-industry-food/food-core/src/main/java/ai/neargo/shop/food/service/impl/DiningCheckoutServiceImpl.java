@@ -110,6 +110,13 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         return postpay.checkout(entity, store, actor, checkNo, key, benefit);
     }
 
+    @Override
+    public DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo,
+            long version, String key, DiningCheckoutBenefit benefit) {
+        if (postpay == null) throw unsupported();
+        return postpay.checkoutBatch(entity, store, actor, batchNo, version, key, benefit);
+    }
+
     private ReturnOrigins returnOrigins = ReturnOrigins.of(List.of());
 
     /** 付完能跳回哪些来源；没设就不收跳回地址 */

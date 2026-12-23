@@ -53,6 +53,13 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
         if (!checkNo.equals(result.checkNo()) || result.payment() != null) throw malformed();
         return result;
     }
+    @Override public DiningSettlementVO staffBatchCheckout(String entity, String store, String actor, String batchNo,
+            long version, String key, DiningCheckoutBenefit benefit) {
+        var result = invoke(() -> api.staffBatchCheckout(new DiningCheckoutInternalApi.StaffBatchCheckout(entity, store,
+                actor, batchNo, version, key, benefit)), null, store, batchNo);
+        if (result.checkNo() != null || result.payment() != null) throw malformed();
+        return result;
+    }
     private static DiningSettlementVO invoke(Supplier<DiningSettlementVO> operation, String no, String store, String batch) {
         try {
             var result = ServiceCalls.call(ServiceName.FOOD, operation::get);

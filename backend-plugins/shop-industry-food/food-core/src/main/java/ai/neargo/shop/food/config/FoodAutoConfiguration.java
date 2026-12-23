@@ -1,5 +1,7 @@
 package ai.neargo.shop.food.config;
 
+import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
+import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderExceptionMapper;
@@ -561,13 +563,30 @@ public class FoodAutoConfiguration {
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
             OrderComponentMapper components, ReturnMapper returns, ReturnItemMapper returnItems,
+            PickupReceipts pickups,
             ObjectProvider<CashSteps> cashSteps) {
         var steps = cashSteps.getIfAvailable();
         return new DiningPostpayCheckout(batches, lines, bindings, checks, settlements, items,
                 roots::getIfUnique, storeOrders::getIfUnique, json, Clock.systemUTC(), manager)
                 .withOrderManager(orderManager).withEvents(publisher.getIfAvailable())
                 .withReturns(components, returns, returnItems)
-                .withCashStep(steps == null ? currency -> 1 : steps::of);
+                .withCashStep(steps == null ? currency -> 1 : steps::of)
+                .withPickups(pickups);
+    }
+
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    PickupReceipts pickupReceipts(OrderBatchMapper batches, OperationReceiptMapper receipts, ObjectMapper json,
+            @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager) {
+        return new PickupReceipts(batches, receipts, json, Clock.systemUTC(), orderManager);
+    }
+
+    /** 店员后付外带里没收到钱的 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    UnpaidPickupServiceImpl unpaidPickupService(OrderBatchMapper batches, PickupReceipts receipts,
+            DiningPostpayCheckout checkout) {
+        return new UnpaidPickupServiceImpl(batches, receipts, checkout);
     }
 
     @Bean
@@ -618,12 +637,14 @@ public class FoodAutoConfiguration {
             KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectProvider<DiningCheckoutService> checkout, ObjectProvider<DiningIdentityService> identities,
             ObjectProvider<TableOccupancyOperations> tableOps, ObjectProvider<PrepayTableOccupancy> prepayTables,
-            ObjectProvider<BusinessReturnService> returns) {
+            ObjectProvider<BusinessReturnService> returns, DiningPostpayCheckout postpay,
+            @Value("${shop.food.takeaway-postpay-enabled:false}") boolean takeawayPostpay) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
                 bindings, lines, allocations, orders::getIfUnique, pricing::getIfUnique, json, Clock.systemUTC(), manager,
                 kitchen, publisher, components, actions).withSettlements(checkout::getIfAvailable)
                 .withIdentities(identities::getIfAvailable).withTables(tableOps::getIfAvailable)
-                .withPrepayTables(prepayTables::getIfAvailable).withReturns(returns::getIfAvailable);
+                .withPrepayTables(prepayTables::getIfAvailable).withReturns(returns::getIfAvailable)
+                .withTakeawayPostpay(postpay, takeawayPostpay);
     }
 
     @Bean

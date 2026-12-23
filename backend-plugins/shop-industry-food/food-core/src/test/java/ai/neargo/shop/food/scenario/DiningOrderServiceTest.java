@@ -1681,6 +1681,25 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    @Test
+    void postpayTakeawayIsPlacedOnlyWhenItsSwitchIsOn() {
+        tableParty("WALK-IN-PARTY");
+        run(true, true, c -> {
+            c.fixture.sql().update("UPDATE fnb_check_cart SET session_no=NULL,order_source='POS'");
+            var ask = new CreateStaffDiningOrderReq(null, "C", 0, "Q", DIGEST, "POSTPAY", null, null, null, "王小姐");
+            assertThatThrownBy(() -> c.service.staffPlace("E", "A", "STAFF", ask, "TAKEAWAY-OFF"))
+                    .isInstanceOf(BizException.class);
+            assertThat(c.coreCalls).hasValue(0);
+            ((DiningOrderServiceImpl) c.service).withTakeawayPostpay(null, true);
+
+            var placed = c.service.staffPlace("E", "A", "STAFF", ask, "TAKEAWAY-ON");
+
+            assertThat(placed.payMode()).isEqualTo("POSTPAY");
+            assertThat(placed.checkNo()).isNull();
+            assertThat(placed.partyName()).isEqualTo("王小姐");
+        });
+    }
+
     private static CreateStaffDiningOrderReq named(String buyer) {
         return new CreateStaffDiningOrderReq(buyer, "C", 0, "Q", DIGEST, "PREPAY", null, null, null, " 王小姐 ");
     }

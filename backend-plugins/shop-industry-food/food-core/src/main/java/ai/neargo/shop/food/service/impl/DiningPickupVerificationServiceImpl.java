@@ -18,6 +18,7 @@ import ai.neargo.shop.food.service.DiningPickupVerificationService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Receipt;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.VerifyPickup;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
@@ -32,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -45,6 +47,13 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
     private final Supplier<IndustryFulfillmentPort> authority;
     private final OrderLineMapper lines;
     private final OrderComponentMapper components;
+    private UnpaidPickupServiceImpl unpaid;
+
+    /** 装上后，店员后付外带没收清时先拦。 */
+    public DiningPickupVerificationServiceImpl withUnpaid(UnpaidPickupServiceImpl unpaid) {
+        this.unpaid = unpaid;
+        return this;
+    }
 
     public DiningPickupVerificationServiceImpl(
             OrderBatchMapper batches,
@@ -76,7 +85,8 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
             String actor,
             String batch,
             VerifyPickupReq req,
-            String key) {
+            String key,
+            boolean mayRelease) {
         context(entity, store, actor, batch, key);
         if (req == null
                 || req.expectedVersion() == null
@@ -85,6 +95,7 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
                 || req.verifyCode() == null
                 || !req.verifyCode().matches("[0-9]{6}")) throw bad();
         var reference = reference(entity, store, batch);
+        var gate = unpaid == null ? null : unpaid.gate(entity, store, actor, batch, req, mayRelease, key);
         var custody =
                 kitchen.custodyReceipts(entity, store, batch).stream()
                         .filter(r -> "CUSTODY_HANDOVER".equals(r.action()))
@@ -111,7 +122,7 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
                     || !entity.equals(plan.scope().entityNo()))
                 throw BizException.of(ErrorCode.CONFLICT);
             var targets = CustodyFulfillmentPolicy.targets(custody, selected, quantities);
-            var receipt =
+            var receipt = handOver(gate, reference, actor, key, () ->
                     owner().fulfill(
                                     new IndustryFulfillmentPort.Fulfill(
                                             reference,
@@ -124,18 +135,27 @@ public class DiningPickupVerificationServiceImpl implements DiningPickupVerifica
                                             null,
                                             null,
                                             targets),
-                                    key);
+                                    key));
             if (receipt == null || !reference.equals(receipt.reference())) throw unsupported();
             return new PickupVerificationVO(batch, true, receipt);
         }
         if (!handed(entity, store, batch)) throw BizException.of(ErrorCode.CONFLICT);
-        var receipt =
+        var receipt = handOver(gate, reference, actor, key, () ->
                 owner().verifyPickup(
                                 new VerifyPickup(
                                         reference, actor, req.expectedVersion(), req.verifyCode()),
-                                key);
+                                key));
         if (receipt == null || !reference.equals(receipt.reference())) throw unsupported();
         return new PickupVerificationVO(batch, true, receipt);
+    }
+
+    private Receipt handOver(UnpaidPickupServiceImpl.Gate gate, Reference reference, String actor, String key,
+            Supplier<Receipt> retail) {
+        if (gate == null) return retail.get();
+        return gate.pass(retail, () -> {
+            var now = owner().query(reference, actor, key);
+            return now != null && Set.of("NOT_STARTED", "NOT_READY_CODE").contains(now.status());
+        });
     }
 
     @Override

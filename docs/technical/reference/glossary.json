@@ -34395,6 +34395,12 @@
           "ar": "لم يُرسل الطلب وعادت الأطباق إلى السلة. راجع الأطباق والأسعار ثم أرسل مجددًا."
         },
         {
+          "key": "err.food.pickup_unpaid",
+          "zh-CN": "还没收款，先收款再交餐。",
+          "en": "Not paid yet. Take payment before handing over the food.",
+          "ar": "لم يُدفع بعد. حصّل المبلغ قبل تسليم الطعام."
+        },
+        {
           "key": "err.food.quote_expired",
           "zh-CN": "报价过期了，这一单没有送厨。点的菜还在，请再送一次。",
           "en": "The quote expired, so the order was not sent. The dishes are still there. Please send again.",
@@ -49413,6 +49419,7 @@
           "FOOD_STORE_STOCK_UNREADY",
           "FOOD_ORDER_NOT_PLACED",
           "FOOD_QUOTE_EXPIRED",
+          "FOOD_PICKUP_UNPAID",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
           "DAY_CLOSE_SHIFT_OPEN",
