@@ -43932,6 +43932,13 @@
         "module": "shop-core"
       },
       {
+        "host": "StoreCatalogStages",
+        "name": "PREVIOUS",
+        "value": "PREVIOUS",
+        "zh": "上一版：每个餐牌只留一行",
+        "module": "shop-core"
+      },
+      {
         "host": "TopicTypes",
         "name": "TOPIC",
         "value": "TOPIC",

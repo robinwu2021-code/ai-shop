@@ -1,6 +1,7 @@
 package ai.neargo.shop.product.mapper;
 
 import ai.neargo.shop.common.config.ProductTableMapper;
+import ai.neargo.shop.product.policy.StoreCatalogStages;
 import ai.neargo.shop.store.entity.PrdStoreCatalog;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
@@ -22,6 +23,7 @@ public interface StoreMenuSqlMapper extends ProductTableMapper<PrdStoreCatalog> 
     @Delete("DELETE FROM prd_catalog_schedule WHERE " + SCOPE + "AND catalog_version_no=#{draft}")
     int deleteRules(@Param("entity") String entity, @Param("draft") String draft);
 
-    @Delete("DELETE FROM prd_store_catalog WHERE " + SCOPE + "AND catalog_no=#{menu} AND stage='PREVIOUS'")
+    @Delete("DELETE FROM prd_store_catalog WHERE " + SCOPE + "AND catalog_no=#{menu} AND stage='"
+            + StoreCatalogStages.PREVIOUS + "'")
     int deletePrevious(@Param("entity") String entity, @Param("menu") String menu);
 }

@@ -6,6 +6,8 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.mapper.StoreMenuSqlMapper;
+import ai.neargo.shop.product.policy.StoreCatalogKinds;
+import ai.neargo.shop.product.policy.StoreCatalogStages;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.shop.store.entity.PrdCatalogItem;
 import ai.neargo.shop.store.entity.PrdCatalogItemSku;
@@ -37,8 +39,6 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class StoreMenuPortImpl implements StoreMenuPort {
     private static final String TENANT = "MAIN";
-    private static final String PREVIOUS = "PREVIOUS";
-    private static final String ENABLED = "ENABLED";
     private static final String EXPLICIT = "EXPLICIT";
     private static final String PRICE_ONLY = "PRICE";
     private static final String WEEKLY = "WEEKLY";
@@ -80,7 +80,7 @@ public class StoreMenuPortImpl implements StoreMenuPort {
     public HeadPage page(String entityNo, String storeNo, String status, String keyword, int page, int size) {
         var query = drafts(entityNo).eq(PrdStoreCatalog::getStoreNo, storeNo);
         if (status != null) {
-            query.eq(PrdStoreCatalog::getStatus, DISABLED.equals(status) ? DISABLED : ENABLED)
+            query.eq(PrdStoreCatalog::getStatus, DISABLED.equals(status) ? DISABLED : StoreCatalogKinds.STATUS_ENABLED)
                     .isNotNull(PUBLISHED.equals(status), PrdStoreCatalog::getPublishedAt)
                     .isNull(DRAFT.equals(status), PrdStoreCatalog::getPublishedAt);
         }
@@ -96,7 +96,8 @@ public class StoreMenuPortImpl implements StoreMenuPort {
     public List<String> activeMenuNos(String entityNo, String storeNo) {
         return DataScopeContext.executeWithoutScope(() -> catalogs.selectList(drafts(entityNo)
                 .select(PrdStoreCatalog::getCatalogNo).eq(PrdStoreCatalog::getStoreNo, storeNo)
-                .eq(PrdStoreCatalog::getStatus, ENABLED).orderByAsc(PrdStoreCatalog::getCatalogNo))).stream()
+                .eq(PrdStoreCatalog::getStatus, StoreCatalogKinds.STATUS_ENABLED)
+                .orderByAsc(PrdStoreCatalog::getCatalogNo))).stream()
                 .map(PrdStoreCatalog::getCatalogNo).toList();
     }
 
@@ -120,7 +121,7 @@ public class StoreMenuPortImpl implements StoreMenuPort {
         row.setOrderSources(json.writeValueAsString(head.orderSources()));
         row.setFulfillments(json.writeValueAsString(head.fulfillments()));
         row.setFrozenContent(head.extension());
-        row.setStatus(DISABLED.equals(head.status()) ? DISABLED : ENABLED);
+        row.setStatus(DISABLED.equals(head.status()) ? DISABLED : StoreCatalogKinds.STATUS_ENABLED);
         row.setPublishedAt(PUBLISHED.equals(head.status()) ? now() : null);
         row.setVersion(head.version());
         catalogs.insert(row);
@@ -141,7 +142,7 @@ public class StoreMenuPortImpl implements StoreMenuPort {
                 .set(PrdStoreCatalog::getOrderSources, json.writeValueAsString(head.orderSources()))
                 .set(PrdStoreCatalog::getFulfillments, json.writeValueAsString(head.fulfillments()))
                 .set(PrdStoreCatalog::getFrozenContent, head.extension())
-                .set(PrdStoreCatalog::getStatus, DISABLED.equals(head.status()) ? DISABLED : ENABLED)
+                .set(PrdStoreCatalog::getStatus, DISABLED.equals(head.status()) ? DISABLED : StoreCatalogKinds.STATUS_ENABLED)
                 .set(PrdStoreCatalog::getPublishedAt, PUBLISHED.equals(head.status()) ? now() : null)
                 .set(PrdStoreCatalog::getUpdatedAt, LocalDateTime.now())
                 .set(PrdStoreCatalog::getUpdatedBy, actor)
@@ -245,7 +246,7 @@ public class StoreMenuPortImpl implements StoreMenuPort {
         DataScopeContext.executeWithoutScope(() -> {
             sql.deletePrevious(head.entityNo(), head.menuNo());
             return catalogs.update(null, Wrappers.<PrdStoreCatalog>lambdaUpdate()
-                    .set(PrdStoreCatalog::getStage, PREVIOUS)
+                    .set(PrdStoreCatalog::getStage, StoreCatalogStages.PREVIOUS)
                     .eq(PrdStoreCatalog::getTenantNo, TENANT).eq(PrdStoreCatalog::getEntityNo, head.entityNo())
                     .eq(PrdStoreCatalog::getCatalogNo, head.menuNo()).eq(PrdStoreCatalog::getStage, PUBLISHED));
         });
@@ -268,7 +269,7 @@ public class StoreMenuPortImpl implements StoreMenuPort {
         row.setExclusiveGroup(head.exclusiveGroup());
         row.setOrderSources(json.writeValueAsString(head.orderSources()));
         row.setFulfillments(json.writeValueAsString(head.fulfillments()));
-        row.setStatus(ENABLED);
+        row.setStatus(StoreCatalogKinds.STATUS_ENABLED);
         row.setFrozenContent(release.content());
         row.setSnapshotHash(release.contentHash());
         catalogs.insert(row);

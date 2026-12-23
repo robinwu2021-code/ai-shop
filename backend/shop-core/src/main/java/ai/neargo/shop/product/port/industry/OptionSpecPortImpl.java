@@ -3,6 +3,8 @@ package ai.neargo.shop.product.port.industry;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.product.mapper.IndustryCatalogSqlMapper;
+import ai.neargo.shop.product.policy.SpecDimRules;
+import ai.neargo.shop.product.policy.SpecUsages;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.store.entity.PrdSpecDim;
 import ai.neargo.shop.store.entity.PrdSpecUsage;
@@ -124,7 +126,7 @@ public class OptionSpecPortImpl implements OptionSpecPort {
             row.setValueNo(item.itemNo());
             row.setCode(item.itemNo());
             row.setScope(SCOPE);
-            row.setStatus("ACTIVE");
+            row.setStatus(SpecDimRules.ACTIVE);
             row.setAliases(json.writeValueAsString(List.of(item.sourceKind() + ":" + item.sourceNo())));
             row.setMinQty(item.minQty());
             row.setMaxQty(item.maxQty());
@@ -157,7 +159,7 @@ public class OptionSpecPortImpl implements OptionSpecPort {
         row.setDimNo(link.groupNo());
         row.setUsageType(OPTION);
         row.setSort(link.sortNo());
-        row.setStatus("ACTIVE");
+        row.setStatus(SpecUsages.ACTIVE);
         // 空串才受唯一键约束；NULL 不受约束，会挂出重复的组
         row.setValueNo("");
         usages.insert(row);
