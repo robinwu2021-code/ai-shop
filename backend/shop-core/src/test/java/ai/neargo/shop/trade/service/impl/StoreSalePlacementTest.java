@@ -13,6 +13,8 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.CashStepsFixture;
+import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.numbering.DocumentNumberFormatter;
@@ -86,6 +88,9 @@ import tools.jackson.databind.json.JsonMapper;
  * 外部的占用由替身记下来。{@link Sale} 里的值取自收口之前的代码（56f860fa89）。
  */
 class StoreSalePlacementTest {
+
+    /** 合并 G30 第 2 步后建单与报价都要问步长；用例都是台币 */
+    private static final CashSteps STEPS = CashStepsFixture.taiwan();
     private static final Scope CASHIER = new Scope("E1", "S1", "U1", true, false);
     private static final String HOLD = "H1", TOKEN = "0123456789abcdef";
     private static final Instant SOLD_AT = Instant.now().minusSeconds(86_400);
@@ -154,12 +159,12 @@ class StoreSalePlacementTest {
                 mock(StoreOrderSettlementService.class));
         Map.of("posMembers", members, "stock", stock, "lineDelivery", mock(OrderLineDelivery.class), "posActivities",
                 activities, "posFacts", db.facts, "posCoupons", coupons, "counterQuotes", db.quotes, "saleRestrictions",
-                restrictions, "storeDirectory", stores)
+                restrictions, "storeDirectory", stores, "cashSteps", STEPS)
                 .forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
         held = new PosHoldServiceImpl(holds, goods, orders, records, json);
-        counter = new CounterQuoteServiceImpl(db.quotes, goods, activities, members, coupons, orders, held, json, db.tx, 300);
+        counter = new CounterQuoteServiceImpl(db.quotes, goods, activities, members, coupons, orders, held, json, STEPS, db.tx, 300);
         industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, activities, members, coupons, orders, ownership,
-                json, 300);
+                json, STEPS, 300);
 
         var sequence = new AtomicLong();
         when(numbers.withReservation(any(), any())).thenAnswer(a -> {
@@ -208,7 +213,8 @@ class StoreSalePlacementTest {
                 .when(coupons).markUsed(any(), any(), any(), any());
         var row = new PosHoldMapper.Row(HOLD, "digest", "TWD", 9200, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2500},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
-                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1);
+                + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
+                0, 0L);
         when(holds.find(any(), eq(HOLD))).thenReturn(row);
         when(holds.lock(any(), eq(HOLD))).thenAnswer(a -> {
             trace.add("锁挂单" + inTransaction());
