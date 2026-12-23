@@ -48,9 +48,11 @@ public class BizSettlementController {
     /** 账单号放请求体（新接口不在路径里带编号） */
     public record CheckoutBody(@NotBlank @Size(max = 32) String checkNo) { }
 
-    /** 订单改造 V2：后付一桌结帐，回结帐单（{@code storeOrderNo} 即要收款的门店订单）；同一 Idempotency-Key 重放回原单 */
+    /** 订单改造 V2：后付一桌结帐，回结帐单（{@code storeOrderNo} 即要收款的门店订单）；同一 Idempotency-Key 重放回原单。
+     * 能收银建单，或在桌边服务且能收款（服务员，不收现金）：即 建单 或（核销 且 收款），缺哪样报哪样。 */
     @PostMapping("/biz/x/food/checks/checkout")
-    @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_CREATE + "')")
+    @PreAuthorize("@perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.VERIFY + "')"
+            + " and @perm.canAnyBiz('" + BizPerms.ORDER_CREATE + "','" + BizPerms.PAY_COLLECT + "')")
     public DiningSettlementVO checkout(@RequestBody @jakarta.validation.Valid CheckoutBody body,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 128) String key, HttpServletRequest request) {
         var context = scope.current(request);
