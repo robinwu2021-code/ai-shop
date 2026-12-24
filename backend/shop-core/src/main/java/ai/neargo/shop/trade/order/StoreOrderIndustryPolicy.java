@@ -62,10 +62,19 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
         return of(caller).map(StoreOrderIndustryPolicy::retailGoods).orElse(true);
     }
 
-    /** 这一行的库存归核心：建单锁、付清扣、取消与退款归还、停售与限量拦不拦都按它。零售单是全部货号行，行业单只有实物行 */
+    /**
+     * 这一行的库存归核心：建单锁、付清扣、取消与退款归还都按它。只有实物行占库存；零售单里没记种类的旧商品按实物处理，
+     * 与 {@code SellableKinds} 同一口径
+     */
     public static boolean coreStock(String caller, OrdItem line) {
-        return OrdItem.LINE_SKU.equals(line.getLineKind())
-                && of(caller).map(p -> p.retailGoods() && GoodsTypes.physical(line.getCategoryType())).orElse(true);
+        String type = line.getCategoryType();
+        return OrdItem.LINE_SKU.equals(line.getLineKind()) && (GoodsTypes.physical(type)
+                ? coreStock(caller) : !industry(caller) && (type == null || type.isEmpty()));
+    }
+
+    /** 停售、限量不够时拦不拦这一行：零售单还没给出去，货号行都拦；行业单里的服务可能已经做完，只拦归核心管库存的实物 */
+    public static boolean saleRestricted(String caller, OrdItem line) {
+        return industry(caller) ? coreStock(caller, line) : OrdItem.LINE_SKU.equals(line.getLineKind());
     }
 
     /** 费用行（餐饮的服务费）：行业单里没有货号的行，见 {@code IndustryStoreOrderPort.Line}。不打折。零售柜台手输的行是商品，不算 */
