@@ -36,6 +36,7 @@ import ai.neargo.shop.food.service.CheckBusinessGuardService;
 import ai.neargo.shop.food.service.CheckCollaborationService;
 import ai.neargo.shop.food.service.support.CheckSettlementState;
 import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
+import ai.neargo.shop.food.service.support.UnfinishedDishes;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
@@ -368,10 +369,9 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                                     e, store, check);
                                     if (mapper.checkCollaborationCountOrderBatch(e, store, check)
                                             > 0) conflict();
+                                    if (new UnfinishedDishes(mapper, industry).any(e, store, check)) conflict();
                                     for (var row : lines) {
                                         String line = (String) row.get("food_line_no");
-                                        if (industry.checkCollaborationCountKitchenTask(e, line) > 0)
-                                            conflict();
                                         if (mapper.checkCollaborationCountReturnItem(e, line) > 0)
                                             conflict();
                                     }
