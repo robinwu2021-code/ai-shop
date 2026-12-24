@@ -114,6 +114,11 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
 
         eventually("结清关单", () -> "CLOSED".equals(post("/biz/x/food/check/get", Map.of("checkNo", check))
                 .path("check").path("status").asString()));
+        // 整件商品在库存服务上记的是物料号，上完菜的出库核对也要认得，不能每单留一条失败
+        eventually("上完菜的出库核对通过", () -> List.of("SENT").equals(sql.queryForList(
+                "SELECT DISTINCT d.status FROM sys_outbox_delivery d JOIN sys_outbox o ON o.event_no=d.event_no"
+                        + " JOIN ord_industry_order_source s ON o.payload LIKE CONCAT('%\"',s.sub_order_no,'\"%')"
+                        + " WHERE d.handler_id='fulfillment-stock-issue' AND s.store_no=?", String.class, store)));
         builtFromTheTemplate();
     }
 
