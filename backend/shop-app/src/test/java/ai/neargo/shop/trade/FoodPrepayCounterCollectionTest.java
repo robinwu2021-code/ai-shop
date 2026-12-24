@@ -2,6 +2,7 @@ package ai.neargo.shop.trade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -12,21 +13,24 @@ import static org.mockito.Mockito.verify;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.event.DomainEvent;
+import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Receipt;
+import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
-import ai.neargo.shop.event.DomainEvent;
-import ai.neargo.shop.event.OutboxEventBus;
-import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
-import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
+import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.policy.CurrentBuyerPolicy;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.OrderService;
+import ai.neargo.shop.trade.service.PlatformOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import java.util.List;
@@ -54,9 +58,11 @@ class FoodPrepayCounterCollectionTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private IndustryOrderPort industry;
     @Autowired private IndustryStoreOrderPort industryStoreOrders;
+    @Autowired private PlatformOrderService platformOrders;
     @Autowired private StoreOrderService storeOrders;
     @MockitoSpyBean private OutboxEventBus events;
     @MockitoSpyBean private MerchantScopeFactsPort ownerScopes;
+    @MockitoSpyBean private CurrentBuyerPolicy buyer;
     /** 活动事实查询用 MySQL 的 JSON_VALUE，H2 跑不了；这里没有活动，替身回 null */
     @MockitoBean private PosActivitySaleMapper posFacts;
 
@@ -128,6 +134,27 @@ class FoodPrepayCounterCollectionTest {
         assertThat(paid.receipts()).hasSize(2);
         assertThat(paid.order().amount().payableMinor()).isEqualTo(1100);
     }
+
+    @Test
+    @DisplayName("★★★ 顾客端的列表、详情、付款页，运营端的查单：应付都含服务费，等于实际要收的；币种照单上的")
+    void customerAndPlatformSeeTheSameDue() {
+        var o = foodPrepay(1100);
+        jdbc.update("UPDATE ord_store_order SET goods_amount=1000, fee_minor=100, currency='TWD' WHERE store_order_no=?",
+                o.so());
+        jdbc.update("UPDATE ord_pay_group SET goods_amount=1000, currency='TWD' WHERE pay_group_no=?", o.pg());
+        doReturn("U-FP").when(buyer).requireCurrentBuyer();
+        assertThat(orders.detail(o.so(), null).amount()).isEqualTo(DUE);
+        var paying = orders.detail(o.pg(), null);
+        assertThat(paying.amount()).as("付款页").isEqualTo(DUE);
+        assertThat(paying.subOrders()).extracting(OrderVO::amount).containsExactly(DUE);
+        assertThat(orders.list(null, null, 1, 50).records()).filteredOn(v -> o.so().equals(v.orderNo()))
+                .extracting(OrderVO::amount).containsExactly(DUE);
+        assertThat(platformOrders.search(null, 1, 50).records()).filteredOn(v -> o.so().equals(v.orderNo()))
+                .extracting(v -> v.amount().payableMinor(), v -> v.amount().currency()).containsExactly(tuple(1100L, "TWD"));
+    }
+
+    /** 商品 1000、服务费 100，还没付 */
+    private static final OrderVO.Amount DUE = new OrderVO.Amount(1000, 0, 0, 1100, 0, 0, 0, 0, "TWD");
 
     @Test
     @DisplayName("★★ 门店订单详情：先付单没有开票品名时显示菜名；仍算待补开票资料")
