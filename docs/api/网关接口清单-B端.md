@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1351** 个入口：支付 134、零售 759、餐饮 288、服务业 78、库存 46、平台与通用 46。
+共 **1352** 个入口：支付 134、零售 760、餐饮 288、服务业 78、库存 46、平台与通用 46。
 
 ## 支付（134）
 
@@ -208,9 +208,9 @@
 | GET | `/biz/stored-value/record/get` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 | GET | `/biz/stored-value/record/list` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 
-## 零售（759）
+## 零售（760）
 
-网关判权：能提前判 471、只要求登录 195、留给入口判 93。构建：默认构建 691、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 357。
+网关判权：能提前判 471、只要求登录 196、留给入口判 93。构建：默认构建 692、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 358。
 
 ### activities（6）
 
@@ -1318,13 +1318,14 @@
 | GET | `/biz/store/{storeNo}/stock-sync` | `@perm.canBiz('biz:stock')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 | PUT | `/biz/store/{storeNo}/stock-sync` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizStockSyncController |
 
-### store-order（3）
+### store-order（4）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/store-order/quote/confirm` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderQuoteController |
 | POST | `/biz/store-order/quote/create` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderQuoteController |
 | GET | `/biz/store-order/quote/get` | `@perm.canBiz('biz:order:create')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderQuoteController |
+| GET | `/biz/store-order/refund/list` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizStoreOrderRefundController |
 
 ### store-orders（17）
 
