@@ -563,7 +563,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         var variants = new HashMap<String, Set<String>>();
         for (var line : orderLines(settlement.getEntityNo(),
                 Stream.concat(sold.stream().map(IndustryStoreOrderPort.Line::sourceBatchNo),
-                        given.stream().map(DiningPostpayCheckout.Gift::batchNo)).distinct().toList())) {
+                        given.stream().map(DiningPostpayCheckout.Gift::batchNo)).filter(Objects::nonNull).distinct()
+                        .toList())) {
             dishes.put(line.getFoodLineNo(), line);
             String key = line.getBatchNo() + "|" + line.getSkuNo();
             sources.putIfAbsent(key, line);
@@ -576,7 +577,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
             var line = sold.get(i);
             var source = sources.get(key(line));
             var item = new TreeMap<String, Object>();
-            item.put("lineRef", line.sourceBatchNo() + ":" + (i + 1));
+            // 整桌附加费不属于哪一批
+            item.put("lineRef", (line.sourceBatchNo() == null ? "FEE" : line.sourceBatchNo()) + ":" + (i + 1));
             item.put("title", line.name() != null && !line.name().isBlank() ? line.name() : title(source, titles));
             item.put("quantity", String.valueOf(line.quantity()));
             item.put("unit", unit(source));

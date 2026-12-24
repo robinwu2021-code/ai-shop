@@ -253,7 +253,7 @@
 | 顾客撤自己没付的先付堂食单：新端点 `POST /mp/x/food/batch/cancel`，请求体只有 `batchNo`；买家只取自登录（没登录 403），按买家找批次（员工代下的不在其中） | `MpOrderBatchController#cancel`、`BatchCommands.CustomerCancel`、`DiningOrderService#customerCancel` |
 | 先调零售 `IndustryOrderPort#cancelUnpaid`（按下单时的身份，原因 `FOOD_CUSTOMER_CANCEL`）；回来的状态不是 `CANCELLED`/`CLOSED`（已付）就拒，批次照旧 BOUND | `DiningOrderServiceImpl#cancelUnpaidPrepay` |
 | 零售关了再收尾：结帐模块取消这张零售订单名下的结帐单（同 3a 的 `cancelClosedUnpaid`），下单模块作废批次、发 `DINING_ORDER_PLACED(CANCELLED)`、放限量、解锁车（同 3a，动作参数分 `EXPIRED`/`CANCELLED`）。已撤的重试原样返回，不再去零售 | `withSettlements`（装配时按需取结帐服务，避免互相依赖）、`expirePrepaid(…, action)` |
-| 员工撤先付单：原端点 `POST /biz/x/food/batch/cancel` 遇到不挂预点单的先付堂食批次，走同一段（员工口径，原因 `FOOD_STAFF_CANCEL`，版本照样核对） | `DiningOrderServiceImpl#staffCancel` |
+| 员工撤先付单：原端点 `POST /biz/x/food/batch/cancel` 遇到不挂预点单的先付堂食批次，走同一段（员工口径，记撤单的店员和填的原因，版本照样核对；不管单是谁下的） | `DiningOrderServiceImpl#staffCancel` |
 | 零售关单发回的 `STORE_ORDER_CANCELLED` 带着原因；消费方按原因把事件记成撤单还是超时（撤单走到这里批次已作废，什么都不动；进程在零售关单后断掉的，由这一步补上并记 `CANCELLED`） | `DiningPaidEventConsumer`、`DiningTransactionRecoveryServiceImpl#reconcileStoreOrder` |
 
 与 §2 的偏差：

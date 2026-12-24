@@ -7,6 +7,7 @@ import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
+import java.util.List;
 import java.util.function.Supplier;
 
 /** 订单改造 V2：独立部署的餐饮结帐经核心内部接口建门店订单、查状态、取消；传输不重试，结帐单号就是幂等键 */
@@ -38,6 +39,13 @@ public class CoreIndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
                 new IndustryStoreOrderInternalApi.Cancel(entityNo, storeNo, operatorNo, storeOrderNo, reason)));
         if (!storeOrderNo.equals(view.storeOrderNo())) throw malformed();
         return view;
+    }
+
+    @Override public List<Closing> closings(String entityNo, String storeNo, List<String> storeOrderNos) {
+        var found = call(() -> api.get().closings(
+                new IndustryStoreOrderInternalApi.Closings(entityNo, storeNo, storeOrderNos)));
+        if (found == null) throw malformed();
+        return found;
     }
 
     private static View invoke(Supplier<View> operation) {

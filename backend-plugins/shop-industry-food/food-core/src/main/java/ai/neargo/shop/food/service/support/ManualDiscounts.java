@@ -6,10 +6,14 @@ import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.food.dto.DiningCheckoutConfirm;
 import ai.neargo.shop.food.dto.DiningManualDiscount;
+import ai.neargo.shop.food.dto.DiningPlaceAuthority;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.spi.merchant.ManagerGrantPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -19,10 +23,12 @@ import java.util.function.Supplier;
 import org.springframework.dao.DuplicateKeyException;
 import tools.jackson.databind.ObjectMapper;
 
-/** 结帐时的人工折扣（TDD-餐饮结帐折扣抹零与会员券 §3）：减多少、店长授权、操作记录。 */
+/** 结帐与先付下单时的人工折扣（TDD-餐饮结帐折扣抹零与会员券 §3）：减多少、店长授权、操作记录。 */
 public class ManualDiscounts {
     /** 与 {@code BizPerms.ORDER_REPRICE} 同一个码；本模块不依赖权限模块 */
     static final String PERM = "biz:order:reprice";
+    /** 与 {@code BizPerms.labelOf(ORDER_REPRICE)} 相同，拒绝时告诉店员缺哪个权限 */
+    public static final String PERM_LABEL = "收银时改成交价";
     public static final String ACTION = "CHECKOUT_DISCOUNT";
 
     private final Supplier<ManagerGrantPort> grants;
@@ -55,10 +61,14 @@ public class ManualDiscounts {
                 : Math.multiplyExact(goods, 10_000L - manual.payableRateBp()) / 10_000;
         long off = CashStepPolicy.floor(asked, step);
         // 整单免费走赠菜，不走折扣：至少收 1 元
-        long least = (long) Math.pow(10, Currency.getInstance(currency).getDefaultFractionDigits());
-        if (off <= 0 || off > goods || goods + fee - off < least)
+        if (off <= 0 || off > goods || goods + fee - off < least(currency))
             throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
         return off;
+    }
+
+    /** 至少收这么多：1 元 */
+    private static long least(String currency) {
+        return (long) Math.pow(10, Currency.getInstance(currency).getDefaultFractionDigits());
     }
 
     /**
@@ -67,21 +77,74 @@ public class ManualDiscounts {
      * @param usedBy 这次结帐的请求键：同一次结帐重送还认同一张
      */
     ManagerGrantPort.Approval approve(String entity, String store, DiningCheckoutConfirm confirm, String usedBy) {
-        if (confirm == null || confirm.grantNo() == null) return null;
+        return confirm == null || confirm.grantNo() == null ? null
+                : consume(entity, store, confirm.grantNo(), confirm.requesterNo(), usedBy);
+    }
+
+    /**
+     * 先付下单时核报价里的人工折扣：操作人自己能改价的，授权人就是他自己，没有授权单号；不能的核销店长授权单。不能在事务里。
+     * 看的是 {@code quote.manual()}，不是减价清单：标价带零头时抹掉的「取整」在清单里也叫 MANUAL。
+     *
+     * @param usedBy 这次下单的请求键：重送还认同一张
+     */
+    public ManagerGrantPort.Approval approvePlacement(String entity, String store, QuoteVO quote,
+            DiningPlaceAuthority authority, String usedBy) {
+        if (quote.totals().receivableMinor() < least(quote.currency()))
+            throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
+        if (authority != null && authority.reprice()) {
+            // 零售要记是谁授权的，说不出是哪位员工就不能打
+            if (authority.requesterNo() == null) throw BizException.of(ErrorCode.FORBIDDEN);
+            return new ManagerGrantPort.Approval(null, authority.requesterNo());
+        }
+        if (authority == null || authority.grantNo() == null)
+            throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, PERM_LABEL);
+        return consume(entity, store, authority.grantNo(), authority.requesterNo(), usedBy);
+    }
+
+    private ManagerGrantPort.Approval consume(String entity, String store, String grantNo, String requesterNo,
+            String usedBy) {
         var port = grants.get();
         if (port == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
-        if (confirm.requesterNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
-        return port.consume(entity, store, confirm.grantNo(), PERM, confirm.requesterNo(), usedBy);
+        if (requesterNo == null) throw BizException.of(ErrorCode.BAD_REQUEST);
+        return port.consume(entity, store, grantNo, PERM, requesterNo, usedBy);
+    }
+
+    /** 先付批次建成时记一笔；调用方只在第一次绑定零售单时调，同一个事务 */
+    public void recordPlacement(FnbOrderBatch batch, QuoteVO quote, ManagerGrantPort.Approval approval) {
+        var manual = quote.manual();
+        // 自己有权限打的，记录里不写授权人，操作人就是他
+        boolean granted = approval != null && approval.grantNo() != null;
+        // 店员给的那一笔排在「取整」前面
+        long off = quote.discounts() == null ? 0 : quote.discounts().stream()
+                .filter(d -> IndustryStoreOrderPort.Discount.MANUAL.equals(d.kind()))
+                .mapToLong(IndustryStoreOrderPort.Discount::amountMinor).findFirst().orElse(0);
+        insert(batch.getEntityNo(), batch.getStoreNo(), PickupReceipts.BATCH, batch.getBatchNo(), batch.getRequestKey(),
+                batch.getOperatorNo(), manual.reason(), LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC),
+                new Record(new DiningManualDiscount(manual.kind(), manual.amountMinor(), manual.payableRateBp(),
+                        manual.reason()), off, quote.totals().receivableMinor(), quote.currency(),
+                        granted ? approval.approverNo() : null, granted ? approval.grantNo() : null));
     }
 
     /** 记进这桌（或这批外带）的操作记录；一张结帐单只有一条，重复调用不多写 */
     void record(FnbSettlement settlement, DiningPostpayCheckout.Postpay frozen, String batchNo, String actor) {
         var promotion = frozen.promotion();
         var manual = promotion.chosen().manual();
-        var row = new FnbOperationReceipt();
         // 帐单的操作记录都是本机时间，外带批次的是 UTC（TDD-餐饮整桌操作记录与取消结帐提醒 §1）：混着写，读出来会差几小时
         var now = batchNo == null ? RowTimes.local(clock.instant())
                 : LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        try {
+            insert(settlement.getEntityNo(), settlement.getStoreNo(), batchNo == null ? "CHECK" : PickupReceipts.BATCH,
+                    batchNo == null ? frozen.checkNo() : batchNo, settlement.getSettlementNo(), actor, manual.reason(),
+                    now, new Record(manual, promotion.manualMinor(), frozen.dueMinor(), frozen.currency(),
+                            promotion.approverNo(), promotion.grantNo()));
+        } catch (DuplicateKeyException already) {
+            // 上次记完就断了，这次是补建
+        }
+    }
+
+    private void insert(String entity, String store, String objectType, String objectNo, String requestNo,
+            String actor, String reason, LocalDateTime now, Record result) {
+        var row = new FnbOperationReceipt();
         row.setTenantNo("MAIN");
         row.setVersion(0L);
         row.setDeleted(0);
@@ -89,21 +152,16 @@ public class ManualDiscounts {
         row.setUpdatedBy(actor);
         row.setCreatedAt(now);
         row.setUpdatedAt(now);
-        row.setEntityNo(settlement.getEntityNo());
-        row.setStoreNo(settlement.getStoreNo());
+        row.setEntityNo(entity);
+        row.setStoreNo(store);
         row.setOperationNo(BizKey.next("FACT"));
-        row.setObjectType(batchNo == null ? "CHECK" : PickupReceipts.BATCH);
-        row.setObjectNo(batchNo == null ? frozen.checkNo() : batchNo);
+        row.setObjectType(objectType);
+        row.setObjectNo(objectNo);
         row.setAction(ACTION);
-        row.setRequestNo(settlement.getSettlementNo());
+        row.setRequestNo(requestNo);
         row.setOperatorNo(actor);
-        row.setReason(manual.reason());
-        row.setResultJson(json.writeValueAsString(new Record(manual, promotion.manualMinor(), frozen.dueMinor(),
-                frozen.currency(), promotion.approverNo(), promotion.grantNo())));
-        try {
-            receipts.insert(row);
-        } catch (DuplicateKeyException already) {
-            // 上次记完就断了，这次是补建
-        }
+        row.setReason(reason);
+        row.setResultJson(json.writeValueAsString(result));
+        receipts.insert(row);
     }
 }

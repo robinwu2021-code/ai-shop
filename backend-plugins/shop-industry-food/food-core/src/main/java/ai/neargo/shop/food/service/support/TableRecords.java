@@ -50,7 +50,12 @@ import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOperationMapper;
 import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.policy.OrderedSummary;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
+
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -60,6 +65,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -69,6 +75,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BinaryOperator;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -80,12 +88,14 @@ import java.util.stream.Stream;
  * <p>各表写时间的口径不同（本机时区与 UTC 都有），在这里统一换成时刻；不换就合并，先后会错开时区的小时数。
  */
 public final class TableRecords {
+    private static final Logger LOG = LoggerFactory.getLogger(TableRecords.class);
     /** 先付第一单下单到占用开始之间最多隔多久（待付单的期限远小于它）。 */
     private static final Duration LONGEST = Duration.ofDays(1);
     private static final Set<String> MOVES = Set.of("CHECK_BATCH_MOVE", "CHECK_LINE_MOVE");
     private static final Set<String> GIFTS = Set.of(CheckGiftServiceImpl.GIFT, CheckGiftServiceImpl.REVOKE);
     /** 合并、按份拆：两张帐单各有一条，明细里写着从哪桌到哪桌、有哪些菜。 */
     private static final Set<String> REGROUPS = Set.of(CheckRegroupServiceImpl.MERGE, CheckRegroupServiceImpl.SPLIT);
+    private static final Set<String> STEPS = Set.of("START", "READY", "SERVE");
     private static final Set<String> TABLE_MOVES = Set.of("TRANSFER", "COMBINE_TABLES");
     /** 记了没收多少钱的：作废已放台的帐单，后付外带没收款先交餐、作废。 */
     private static final Set<String> UNPAID = Set.of("CANCEL", PickupReceipts.RELEASE, PickupReceipts.CANCEL);
@@ -115,6 +125,14 @@ public final class TableRecords {
         this.followups = followups;
         this.tableOps = tableOps;
         this.json = json;
+    }
+
+    private Supplier<IndustryStoreOrderPort> storeOrders = () -> null;
+
+    /** 装上后，收款、取消写得出是谁：人在零售，行业库没有（零售-门店订单收款与取消记录只读接口） */
+    public TableRecords withStoreOrders(Supplier<IndustryStoreOrderPort> storeOrders) {
+        this.storeOrders = storeOrders;
+        return this;
     }
 
     public PageData<TableRecordVO> list(String entity, String store, TableCommands.RecordList query) {
@@ -225,14 +243,27 @@ public final class TableRecords {
             if (seat != null) seated(seat);
             cart(opened);
             served();
-            var roots = roots();
-            settlements(batches.keySet().stream().map(DiningPostpayCheckout.BATCH_PREFIX::concat).toList(), roots, null);
-            for (var batch : batches.values())
-                if ("PREPAY".equals(batch.getPayMode()) && batch.getAcceptedAt() != null) {
-                    var paid = OrderedSummary.read(batch.getFrozenRequest());
-                    add("PAY:" + batch.getBatchNo(), "PAID", utc(batch.getAcceptedAt()), null, null, null, null,
-                            paid.quotedAmountMinor(), paid.currency(), null, null, null);
-                }
+            var bindings = bindings();
+            settlements(batches.keySet().stream().map(DiningPostpayCheckout.BATCH_PREFIX::concat).toList(),
+                    bindings.stream().map(FnbCoreOrderBinding::getPaymentRootNo).filter(Objects::nonNull).distinct()
+                            .toList(), null);
+            var storeOrderOf = bindings.stream().filter(b -> b.getStoreOrderNo() != null
+                            && "PREPAY".equals(batches.get(b.getBatchNo()).getPayMode()))
+                    .collect(Collectors.toMap(FnbCoreOrderBinding::getBatchNo, FnbCoreOrderBinding::getStoreOrderNo,
+                            (a, b) -> a));
+            var closings = closings(storeOrderOf.values());
+            for (var batch : batches.values()) {
+                if (!"PREPAY".equals(batch.getPayMode())) continue;
+                var closing = closings.get(storeOrderOf.get(batch.getBatchNo()));
+                var order = OrderedSummary.read(batch.getFrozenRequest());
+                if (batch.getAcceptedAt() != null)
+                    closed("PAY:" + batch.getBatchNo(), Closing.PAID, "PAID", closing, utc(batch.getAcceptedAt()),
+                            order.quotedAmountMinor(), order.currency());
+                else
+                    // 没付就撤掉的：行业库只剩批次的状态，谁撤的、为什么都在零售
+                    closed("WITHDRAWN:" + batch.getBatchNo(), Closing.CANCELLED, "CANCEL_PLACEMENT", closing, null,
+                            order.quotedAmountMinor(), order.currency());
+            }
         }
 
         // ---- 先付桌 ----
@@ -311,12 +342,11 @@ public final class TableRecords {
                     null, null, null, null, code(List.of(earliest.getTableNo())));
         }
 
-        private List<String> roots() {
+        private List<FnbCoreOrderBinding> bindings() {
             return batches.isEmpty() ? List.of() : orders.bindings().selectList(
                             Wrappers.<FnbCoreOrderBinding>lambdaQuery()
                                     .eq(FnbCoreOrderBinding::getEntityNo, entity)
-                                    .in(FnbCoreOrderBinding::getBatchNo, batches.keySet()))
-                    .stream().map(FnbCoreOrderBinding::getPaymentRootNo).filter(Objects::nonNull).distinct().toList();
+                                    .in(FnbCoreOrderBinding::getBatchNo, batches.keySet()));
         }
 
         // ---- 预点单 ----
@@ -487,15 +517,16 @@ public final class TableRecords {
             var tasks = followups.tasks().selectList(Wrappers.<FnbKitchenTask>lambdaQuery()
                             .eq(FnbKitchenTask::getEntityNo, entity)
                             .in(FnbKitchenTask::getFoodLineNo, numbers))
-                    .stream().collect(Collectors.toMap(FnbKitchenTask::getTaskNo, FnbKitchenTask::getFoodLineNo));
+                    .stream().collect(Collectors.toMap(FnbKitchenTask::getTaskNo, t -> t));
             if (tasks.isEmpty()) return;
             var happened = followups.events().selectList(Wrappers.<FnbKitchenEvent>lambdaQuery()
                     .eq(FnbKitchenEvent::getEntityNo, entity)
                     .in(FnbKitchenEvent::getTaskNo, tasks.keySet()));
-            var done = happened.stream().collect(Collectors.groupingBy(row -> tasks.get(row.getTaskNo()),
+            var done = happened.stream().collect(Collectors.groupingBy(
+                    row -> tasks.get(row.getTaskNo()).getFoodLineNo(),
                     Collectors.mapping(FnbKitchenEvent::getAction, Collectors.toSet())));
-            for (var row : happened) {
-                var line = lines.get(tasks.get(row.getTaskNo()));
+            for (var row : oncePerDish(happened, tasks)) {
+                var line = lines.get(tasks.get(row.getTaskNo()).getFoodLineNo());
                 var batch = batches.get(line.getBatchNo());
                 if (repeated(row.getAction(), done.get(line.getFoodLineNo()), batch)) continue;
                 var at = utc(row.getCreatedAt());
@@ -503,6 +534,26 @@ public final class TableRecords {
                         row.getReason(), List.of(new Item(title(line), row.getQty())), null, null, origin(batch),
                         originTable(batch, at), null);
             }
+        }
+
+        /**
+         * 一道菜分给几个工位、几道工序时，后厨每个任务各记一笔：开始只留最早动手的那个任务，做好、上菜只留最后完成的那个。
+         * 重做另开一张单，单独算；其余动作照记。
+         */
+        private static List<FnbKitchenEvent> oncePerDish(List<FnbKitchenEvent> events,
+                Map<String, FnbKitchenTask> tasks) {
+            var order = Comparator.comparing(FnbKitchenEvent::getCreatedAt).thenComparing(FnbKitchenEvent::getEventNo);
+            var kept = new HashMap<List<String>, FnbKitchenEvent>();
+            for (var row : events)
+                if (STEPS.contains(row.getAction())) kept.merge(step(row, tasks), row, "START".equals(row.getAction())
+                        ? BinaryOperator.minBy(order) : BinaryOperator.maxBy(order));
+            return events.stream().filter(row -> !STEPS.contains(row.getAction())
+                    || kept.get(step(row, tasks)).getTaskNo().equals(row.getTaskNo())).toList();
+        }
+
+        private static List<String> step(FnbKitchenEvent row, Map<String, FnbKitchenTask> tasks) {
+            var task = tasks.get(row.getTaskNo());
+            return Arrays.asList(task.getFoodLineNo(), task.getTicketNo(), row.getAction());
         }
 
         /** 上一次菜后厨记了好几笔（做好端走、交接、整批交接完）：堂食只留「上菜」，外带只留「交餐」。 */
@@ -567,7 +618,38 @@ public final class TableRecords {
                     originTable(batch, at), null);
         }
 
-        /** 结帐：发起的人在结帐单上；取消、收款的人在零售，拿到之前留空，不拿发起的人顶替。 */
+        /**
+         * 零售记的各张单怎么结束的：门店订单号 → 谁收清、谁取消。零售没接上、版本旧、一时连不上都当没有：
+         * 记录照出，只是不知道是谁。
+         */
+        private Map<String, Closing> closings(Collection<String> storeOrderNos) {
+            var port = storeOrders.get();
+            if (port == null || storeOrderNos.isEmpty()) return new HashMap<>();
+            try {
+                return port.closings(entity, store, storeOrderNos.stream().distinct().toList()).stream()
+                        .collect(Collectors.toMap(Closing::storeOrderNo, c -> c, (a, b) -> a));
+            } catch (RuntimeException unavailable) {
+                LOG.warn("[food] 查不到谁收款、谁取消，操作记录不带人：{}", storeOrderNos, unavailable);
+                return new HashMap<>();
+            }
+        }
+
+        /**
+         * 一张单收清或取消的那一行：人、时间取零售的；零售没有这张单，或说的不是同一回事，时间用 {@code fallback}、人留空
+         * （时间也没有就不出这一行），不拿发起结帐的人顶替。
+         */
+        private void closed(String no, String expected, String action, Closing closing, Instant fallback, Long amount,
+                String currency) {
+            boolean known = closing != null && expected.equals(closing.action());
+            var actor = known ? closing.actor() : null;
+            boolean staff = actor != null && STAFF.equals(actor.kind());
+            // 系统、顾客取消时零售写的原因是代码，不是给人看的
+            add(no, action, known ? Instant.ofEpochMilli(closing.occurredAt()) : fallback,
+                    actor == null ? null : actor.kind(), staff ? actor.no() : null, staff ? closing.reason() : null, null,
+                    amount, currency, null, null, null);
+        }
+
+        /** 结帐：发起的人在结帐单上；取消、收款的人在零售。 */
         private void settlements(List<String> quotes, List<String> roots, Instant closedAt) {
             var query = Wrappers.<FnbSettlement>lambdaQuery()
                     .eq(FnbSettlement::getEntityNo, entity)
@@ -575,27 +657,36 @@ public final class TableRecords {
             if (roots.isEmpty()) query.in(FnbSettlement::getQuoteRef, quotes);
             else query.and(w -> w.in(FnbSettlement::getQuoteRef, quotes)
                     .or().in(FnbSettlement::getCoreCashierRef, roots));
-            for (var row : followups.settlements().selectList(query)) {
+            var found = followups.settlements().selectList(query);
+            var closings = closings(found.stream().filter(row -> !prepaid(row) && row.getCoreCashierRef() != null
+                    && Set.of("CANCELLED", "SETTLED").contains(row.getStatus()))
+                    .map(FnbSettlement::getCoreCashierRef).toList());
+            for (var row : found) {
                 boolean customer = row.getBuyerNo() != null && row.getBuyerNo().equals(row.getCreatedBy());
                 // 先付当面收清时系统会取消顾客没付的那张，不是谁取消的；付清另按受理时间出
-                boolean prepaid = !row.getQuoteRef().startsWith(DiningPostpayCheckout.QUOTE_PREFIX)
-                        && !row.getQuoteRef().startsWith(DiningPostpayCheckout.BATCH_PREFIX);
+                boolean prepaid = prepaid(row);
                 if (prepaid && "CANCELLED".equals(row.getStatus())) continue;
                 add("CHECKOUT:" + row.getSettlementNo(), "CHECKOUT_START", utc(row.getCreatedAt()),
                         customer ? CUSTOMER : kind(row.getCreatedBy()), row.getCreatedBy(), null, null,
                         row.getDueAmount(), row.getCurrency(), null, null, null);
                 if (prepaid) continue;
-                // 结帐单的更新时间只是大约：补做收尾会再改一次。付清有更准的就用更准的
+                // 零售没有时才用：结帐单的更新时间只是大约，补做收尾会再改一次。付清有更准的就用更准的
                 var ended = local(row.getUpdatedAt());
                 var paidAt = closedAt != null ? closedAt : collected.getOrDefault(
                         row.getQuoteRef().replaceFirst("^" + DiningPostpayCheckout.BATCH_PREFIX, ""), ended);
+                var closing = closings.get(row.getCoreCashierRef());
                 if ("CANCELLED".equals(row.getStatus()))
-                    add("CHECKOUT_CANCEL:" + row.getSettlementNo(), "CHECKOUT_CANCEL", ended, null, null, null, null,
-                            row.getDueAmount(), row.getCurrency(), null, null, null);
+                    closed("CHECKOUT_CANCEL:" + row.getSettlementNo(), Closing.CANCELLED, "CHECKOUT_CANCEL", closing,
+                            ended, row.getDueAmount(), row.getCurrency());
                 else if ("SETTLED".equals(row.getStatus()))
-                    add("PAY:" + row.getSettlementNo(), "PAID", paidAt, null, null, null,
-                            null, row.getDueAmount(), row.getCurrency(), null, null, null);
+                    closed("PAY:" + row.getSettlementNo(), Closing.PAID, "PAID", closing, paidAt, row.getDueAmount(),
+                            row.getCurrency());
             }
+        }
+
+        private static boolean prepaid(FnbSettlement row) {
+            return !row.getQuoteRef().startsWith(DiningPostpayCheckout.QUOTE_PREFIX)
+                    && !row.getQuoteRef().startsWith(DiningPostpayCheckout.BATCH_PREFIX);
         }
 
         private void cart(List<FnbCheckCart> carts) {

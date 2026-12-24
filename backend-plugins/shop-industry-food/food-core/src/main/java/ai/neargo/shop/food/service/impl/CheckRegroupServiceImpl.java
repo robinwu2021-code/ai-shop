@@ -118,7 +118,7 @@ public class CheckRegroupServiceImpl implements CheckRegroupService {
         // 会话使用时不看帐单状态，撤会话没有别的兜底：哪一步失败都让这次请求报错，同一个键重送再补做
         parties.sessions().get().revokeCheckSessions(entity, store, source, actor);
         parties.carts().get().closeCheckCarts(entity, store, source, actor);
-        parties.tables().get().release(entity, store, source, actor);
+        parties.tables().get().mergedAway(entity, store, source, actor);
         reseat(entity, store, target, actor);
         return result;
     }
@@ -208,7 +208,7 @@ public class CheckRegroupServiceImpl implements CheckRegroupService {
         if (row.getVersion() != asked.version() || !CheckSettlementState.OPEN.equals(row.getStatus())
                 || !"OPEN".equals(row.getServiceState())) throw BizException.of(ErrorCode.CONFLICT);
         try {
-            return checkout.outstanding(entity, store, actor, asked.checkNo());
+            return checkout.outstandingDishes(entity, store, actor, asked.checkNo());
         } catch (BizException unclear) {
             if (unclear.errorCode() != ErrorCode.CONFLICT) throw unclear;
             throw BizException.of(ErrorCode.FOOD_CHECK_NOT_MERGEABLE);

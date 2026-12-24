@@ -1,6 +1,6 @@
 # TDD-餐饮结帐的整单折扣、抹零、会员与券（B5.1、B5.2）
 
-状态：规则已定（2026-12-23，用户「全部照建議」），后端已写。零售的「服务费不打折」（X20）2026-12-24 已写。未做：先付单用优惠（开业后，C5.2）、Pocket 页面
+状态：规则已定（2026-12-23，用户「全部照建議」），后端已写。零售的「服务费不打折」（X20）2026-12-24 已写。先付单的人工折扣 2026-12-24 已加授权（§3 末），等零售放行；先付单用活动与券、Pocket 页面未做
 档位：1（结帐请求加字段、加一个试算端点；库表、权限码、错误码不变）
 关联：餐饮任务清单 B5.1、B5.2、C5.2；[TDD-行业结账用活动和券](TDD-行业结账用活动和券.md)；[TDD-零售柜台服务端算价](TDD-零售柜台服务端算价.md)；[TDD-餐饮拆菜移批后的结帐](TDD-餐饮拆菜移批后的结帐.md)
 创建：2026-12-23 · 基线 `8c0febd8f7`
@@ -121,6 +121,27 @@
 
 交接说明放在共享笔记 `零售-餐饮结帐折扣与券.md`。开业前要的只有「服务费不参加券」一件，而且只在第 4 条选「不参加」时才要；其余可以晚。
 
+### 先付单（餐饮的第一步，2026-12-24）
+
+零售让先付报价收下 `selection.manual`、并在报价里原样带回 `manual`（[零售-先付单用活动券与整单折扣](零售-先付单用活动券与整单折扣.md) §3）。餐饮管的是谁能用：
+
+- **试算不查，下单才查**，与整桌结帐相同：没权限的店员也能先看价。选了人工折扣、活动或券，返回的报价却没带回 `manual`、`discounts`，就回 `40190`：对方没认出来，不能照原价下单（顾客报价也一样）。
+- **下单**：`POST /biz/x/food/batch/place` 加可选的 `grantNo`。报价里的 `manual` 不为空时：有 `biz:order:reprice` 的直接过；没有的要带店长授权单；都没有回 70006。
+  判断放在 `DiningOrderServiceImpl#staffPlace`，看的是报价，不是请求体，所以旧路径 `/stores/{storeNo}/batches`、独立部署的内部接口、预约预点转单都拦得到。后三个里只有旧路径认得出操作人自己有没有权限，都带不了授权单。
+- 授权单在其他核对都过了之后才核销，按这次下单的请求键：重送还认同一张。`grantNo` 不进请求摘要，重送可以换一张。已经放行过的单重送，不再要授权。
+- 授权人与授权单号冻结在批次的 `frozen_request`；绑定零售单的同一个事务里记一条操作记录：`ORDER_BATCH`、`CHECKOUT_DISCOUNT`、原因、减额、应收、授权人。建单结果不明、后来补上的单也会记。
+- 至少收 1 元、券与人工折扣二选一、只减菜钱由零售报价算；1 元这一条下单时再核一次。
+- 后付的点菜单带了人工折扣、活动或券，一律回 `BAD_REQUEST`，都在整桌结帐时算。店员与顾客下单都拦：不建点菜单时请求到不了零售，不拦就会折两次。
+- 顾客报价带 `manual` 或 `memberNo`、顾客下单用了带 `manual` 的报价，都回 `BAD_REQUEST`。
+
+- **建单时带授权人**：`Command.manualApprovedBy` 填员工号，零售收到带折扣而没带它的单会拒。自己有改价权限的填操作人，没有的填批授权单的店长；从批次里读，重送和补做填的都是第一次那个人。操作记录里的授权人仍只在用了授权单时才写。
+- 有改价权限、但查不到员工号的帐号：不打折的单照样能下，打折回 `FORBIDDEN`。
+
+- **店员看到的话**：没权限又没授权单时是「这一步需要「收银时改成交价」的权限……」（70006），授权单失效、折后不足 1 元各有自己的提示。
+  餐饮独立部署时下单被拒带错误码名，商城照名字还原这三种，不再变成「服务出错」。
+
+还没做：Pocket 先付单选活动与券的画面、`discounts` 存档；独立部署时，报价与餐饮到零售那一段的「券用不了」等仍只剩状态码。
+
 ## §4 不动的与已知的限制
 
 - 交易库、`shop-core`、`../inventory` 不改；「后付不建零售订单」开关不动。
@@ -128,7 +149,7 @@
 - 单列的服务费行不参加券和整单优惠的摊分（零售 X20，2026-12-24 已写）：两道菜各 40 元、服务费 30 元，打八折收 94 元，退一道退 32 元。
 - 放台后的帐单（`serviceState=RELEASED`，`status` 仍是 `OPEN`）照样用这几个接口，活动按收款当时算。帐单列表的 `owedMinor` 与日结的未收金额是优惠前的，会比试算的 `dueMinor` 大。
 - 试算不回活动没用上的原因和还差多少：`IndustryStoreOrderPort.Quote` 只有用上的优惠；零售内部也只记「与别的活动不同用」，门槛没到的直接跳过、不留原因。
-- 现在的附加费（`shop.food.fees.enabled`，缺省关，没有环境打开）由零售摊进每道菜的金额，餐饮分不出来：折扣会连服务费一起打，退菜也会退掉一份服务费。改成整桌结帐时算、单列一行（C 方案 §3.5，等零售只读接口）就没有了，在那之前不要打开这个开关。
+- 附加费已改成整桌结帐时算一次、单列一行（[TDD-餐饮附加费开关与两张表](TDD-餐饮附加费开关与两张表.md)）：折扣、活动、券都不减它，退菜也不带出它。`shop.food.fees.enabled` 仍缺省关，没有环境打开。逐单算的那种（`shop.food.order-fees.enabled`）仍摊进每道菜，不要打开。
 - 附加费改成整桌结帐时算之后（C 方案 §3.5），第 3 步的「扣掉服务费」用那时算出来的费用。
 
 ## §5 测试
@@ -147,9 +168,12 @@
 | 拆两桌各自打折，互不影响 | `DiningPostpayCheckoutTest#aDiscountStaysOnTheTableThatGotIt` | 已写，通过 |
 | 单列服务费的桌，活动、人工折扣后收款再退一道：退款、服务费、快照。| `FoodMenuPricePostpayNativeIT#anActivityLeavesTheTableFeeWholeWhenADishIsReturned`、`#aManualDiscountLeavesTheTableFeeWholeWhenADishIsReturned` | 已写，真 MySQL 通过；服务费是测试直接加到应收上的 |
 | 放台、关帐之后才补收：自动带出收款当时的活动，照放台前的数收会被拒；日结补收与零售实收都是活动后的数 | `FoodMenuPricePostpayNativeIT#aReleasedTablePaysWithTheActivityRunningWhenItPays` | 已写，真 MySQL 通过 |
-| 旧附加费混在菜钱里（已知的错） | `FoodMenuPricePostpayNativeIT#theOldPerBatchFeeIsHiddenInsideTheDishes` | 已写，C 方案 §3.5 做完后要改 |
+| 附加费单独一行，三轮点菜只收一次；活动、折扣、退菜都不动它 | `FoodPostpayFeeNativeIT`、`DiningPostpayCheckoutTest#theServiceChargeStaysOutOfTheDishes`、`#returningADishTakesItsServiceChargeToo` | 已写，见[附加费方案](TDD-餐饮附加费开关与两张表.md) |
 | 店长用 PIN 真签授权单；过期、别家门店、用过的都拒绝，拒绝后桌还开着、不留结帐单 | `FoodMenuPricePostpayNativeIT#onlyAFreshGrantFromThisStoreCanDiscount` | 已写，真 MySQL 通过 |
 | 折扣与零售柜台同一结果；店员凭授权单打折、收款、退一道 | `FoodMenuPricePostpayNativeIT#aClerkDiscountWithAGrantMatchesTheRetailCounter` | 已写，真 MySQL 通过 |
+| 先付单：没权限没授权拒绝且不留批次；授权单核销一次、记授权人、重送不多记；补建的也有记录；后付带人工折扣或活动、顾客单带人工折扣都拒绝；不足 1 元拒绝 | `DiningOrderServiceTest`（`#aDiscountedPrepaidQuote…`、`#aGrantedDiscount…` 等 7 条） | 已写，通过（H2） |
+| 先付单：报价没带回折扣、活动或券就报错；顾客报价不能带折扣或会员号 | `DiningPricingServiceTest` | 已写，通过 |
+| 先付单：新旧两个下单地址把操作人的权限、授权单、员工号交下去；内部接口照传，被拒的原因照名字还原 | `TradingHttpAcceptanceTest`、`StaffOrderTransportTest`、`InternalDiningOrderRefusalTest` | 已写，通过 |
 
 对数用的例子：两道菜 80.00，活动减 5.00，剩 75.00；八五折券减 11.25，取整减 11.00；应收 64.00。退一道退 32.00。
 

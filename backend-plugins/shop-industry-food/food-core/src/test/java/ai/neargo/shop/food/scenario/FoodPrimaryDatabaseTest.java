@@ -35,6 +35,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -154,7 +155,7 @@ class FoodPrimaryDatabaseTest {
                     + " fnb_bottle_custody(tenant_no,entity_no,store_no,custody_no,owner_ref,sku_no,unit,remaining_qty,expires_at,status,created_at,created_by,updated_at,updated_by)"
                     + " VALUES('MAIN','E','S','OLD','ORIGINAL_CUSTOMER','SKU','PIECE',2,'2099-01-01','ACTIVE','2026-10-29','A','2026-10-29','A')");
         assertThat(initialize(FoodProperties.MigrationMode.MIGRATE).version())
-                .isEqualTo("48");
+                .isEqualTo("50");
         var row =
                 sql.queryForMap(
                         "SELECT owner_ref,remaining_qty,deposited_qty,status FROM"
@@ -372,7 +373,7 @@ class FoodPrimaryDatabaseTest {
                     + " fnb_option_group_item(entity_no,created_at,created_by,updated_at,updated_by,option_item_no,group_no,source_kind,spec_value_no,min_qty,max_qty,default_qty,sort_no)"
                     + " VALUES('E',NOW(),'SYSTEM',NOW(),'SYSTEM','OLD','OG','SPEC_VALUE','OLD_VALUE',0,1,0,0)");
         assertThat(initialize(FoodProperties.MigrationMode.MIGRATE).version())
-                .isEqualTo("48");
+                .isEqualTo("50");
         assertThat(
                         sql.queryForObject(
                                 "SELECT spec_value_no FROM fnb_option_group_item", String.class))
@@ -402,7 +403,7 @@ class FoodPrimaryDatabaseTest {
                     + " VALUES('E',NOW(),'SYSTEM',NOW(),'SYSTEM',"
                     + "'OLD_OCC','OLD_TABLE','OLD_CHECK',4,NOW())");
         var result = initialize(FoodProperties.MigrationMode.MIGRATE);
-        assertThat(result.version()).isEqualTo("48");
+        assertThat(result.version()).isEqualTo("50");
         assertThat(sql.queryForObject("SELECT sharing_mode FROM fnb_table_occupancy", String.class))
                 .isEqualTo("EXCLUSIVE");
         assertThat(
@@ -764,15 +765,22 @@ class FoodPrimaryDatabaseTest {
     @Test
     void missingTablesNameTheirDatabaseAndClosedFeaturesDoNotCount() {
         appliedFood();
-        sql.execute("DROP TABLE fnb_fee_source_binding");
         var industry = industry();
-        new JdbcTemplate(industry).execute("DROP TABLE fnb_check");
-        var closed = FoodFeatures.of(new org.springframework.mock.env.MockEnvironment());
+        for (String table : List.of("fnb_fee_source_binding", "fnb_check"))
+            new JdbcTemplate(industry).execute("DROP TABLE " + table);
+        var closed = FoodFeatures.of(new MockEnvironment());
         assertThatThrownBy(() -> validator.initialize(
                         source, source, industry, FoodProperties.MigrationMode.VALIDATE, closed))
                 .hasMessage("missing food tables or columns: [industry:fnb_check]");
+        for (String one : List.of("fees", "order-fees")) {
+            var fees = FoodFeatures.of(new MockEnvironment()
+                    .withProperty("shop.food." + one + ".enabled", "true"));
+            assertThatThrownBy(() -> validator.initialize(
+                            source, source, industry, FoodProperties.MigrationMode.VALIDATE, fees))
+                    .hasMessage("missing food tables or columns: [industry:fnb_check, industry:fnb_fee_source_binding]");
+        }
         assertThatThrownBy(() -> initialize(FoodProperties.MigrationMode.VALIDATE))
-                .hasMessage("missing food tables or columns: [industry:fnb_check, fnb_fee_source_binding]");
+                .hasMessage("missing food tables or columns: [industry:fnb_check, industry:fnb_fee_source_binding]");
     }
 
     /** 各库按建表脚本建：主库没有餐饮迁移历史，也一样按表核对。 */
@@ -838,7 +846,8 @@ class FoodPrimaryDatabaseTest {
                         new ClassPathResource("db/n_industry/V7__recipe.sql"),
                         new ClassPathResource("db/n_industry/V8__line_portion_and_gift.sql"),
                         new ClassPathResource("db/n_industry/V9__queue_short_no.sql"),
-                        new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"))
+                        new ClassPathResource("db/n_industry/V11__reservation_preorder.sql"),
+                        new ClassPathResource("db/n_industry/V12__fee_source_binding.sql"))
                     .execute(industry);
         }
         return industry;

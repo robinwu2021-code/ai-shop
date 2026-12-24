@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
+import java.util.function.BinaryOperator;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -288,9 +289,9 @@ public final class TableOccupancyOperations {
 
     /**
      * 清台补做的扫描：预点单已作废、结帐或放台，占台却还在的，结束占台并更新翻台。
-     * 「该不该放」由预点单一侧回答。返回处理的预点单数。
+     * 「该不该放」由预点单一侧回答：给出占台的结束原因，空 = 不放。返回处理的预点单数。
      */
-    public int recoverClosings(int limit, BiPredicate<String, String> released) {
+    public int recoverClosings(int limit, BinaryOperator<String> endReason) {
         int ended = 0;
         var page = industry.activeOccupancyChecks(closingCursor.get(), limit);
         advance(closingCursor, page, limit);
@@ -298,10 +299,11 @@ public final class TableOccupancyOperations {
             String entity = row.text("entity_no");
             String store = row.text("store_no");
             String number = row.text("check_no");
-            if (!released.test(entity, number)) {
+            String reason = endReason.apply(entity, number);
+            if (reason == null) {
                 continue;
             }
-            endClosed(entity, store, number);
+            endClosed(entity, store, number, reason);
             ended++;
         }
         return ended;
@@ -309,6 +311,10 @@ public final class TableOccupancyOperations {
 
     /** 帐单已经结束的，结束它的占台、桌子转待清。锁住桌之后再读一次：店员可能刚清完，不能把清好的桌又标成待清。 */
     public void endClosed(String entity, String store, String checkNo) {
+        endClosed(entity, store, checkNo, "CLEARED");
+    }
+
+    private void endClosed(String entity, String store, String checkNo, String reason) {
         industryTx.executeWithoutResult(status -> {
             var seated = active(entity, checkNo);
             if (seated.isEmpty()) {
@@ -316,7 +322,7 @@ public final class TableOccupancyOperations {
             }
             var locked = locks.lock(entity, store, tableNos(seated), null, false);
             var still = active(entity, checkNo);
-            endOccupancies(still, "CLEARED");
+            endOccupancies(still, reason);
             var left = new HashSet<>(tableNos(still));
             touch(entity, locked.stream().filter(table -> left.contains(table.getTableNo())).toList(), "SYSTEM",
                     FnbTable.TO_CLEAN);
@@ -459,13 +465,22 @@ public final class TableOccupancyOperations {
      * 可重复执行，没有占台时什么都不做。
      */
     public void release(String entity, String store, String checkNo, String actor) {
+        leave(entity, store, checkNo, actor, "RELEASED");
+    }
+
+    /** 帐单并到另一桌：客人是换过去的，不是先走。其余同 {@link #release}。 */
+    public void mergedAway(String entity, String store, String checkNo, String actor) {
+        leave(entity, store, checkNo, actor, "MOVED");
+    }
+
+    private void leave(String entity, String store, String checkNo, String actor, String reason) {
         inIndustry(() -> {
             var still = active(entity, checkNo);
             if (still.isEmpty()) {
                 return;
             }
             var locked = locks.lock(entity, store, tableNos(still), null, false);
-            endOccupancies(active(entity, checkNo), "RELEASED");
+            endOccupancies(active(entity, checkNo), reason);
             touch(entity, locked, actor, FnbTable.TO_CLEAN);
         });
     }

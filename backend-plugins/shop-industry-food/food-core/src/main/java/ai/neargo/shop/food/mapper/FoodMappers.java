@@ -8,6 +8,7 @@ import ai.neargo.shop.food.entity.FnbCloseBalance;
 import ai.neargo.shop.food.entity.FnbCloseRun;
 import ai.neargo.shop.food.entity.FnbCloseException;
 import ai.neargo.shop.food.entity.FnbCloseAdjustment;
+import ai.neargo.shop.food.entity.FnbFeeSourceBinding;
 import ai.neargo.shop.food.entity.FnbKitchenEvent;
 import ai.neargo.shop.food.entity.FnbKitchenTicket;
 import ai.neargo.shop.food.entity.FnbKitchenTask;
@@ -493,6 +494,8 @@ public final class FoodMappers {
     public interface OrderLinePortionMapper extends IndustryTableMapper<FnbOrderLinePortion> { }
     /** 赠菜记录（V46）。 */
     public interface LineGiftMapper extends IndustryTableMapper<FnbLineGift> { }
+    /** 收哪些附加费（V50）。 */
+    public interface FeeSourceBindingMapper extends IndustryTableMapper<FnbFeeSourceBinding> { }
 
     /** 退菜操作记录：和退菜单写在同一个交易事务。 */
     public interface ReturnActionMapper extends TradeTableMapper<FnbReturnAction> { }

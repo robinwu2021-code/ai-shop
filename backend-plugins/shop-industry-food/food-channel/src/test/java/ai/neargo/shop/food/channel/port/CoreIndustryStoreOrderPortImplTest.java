@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderInternalApi;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Quote;
 import ai.neargo.svc.client.CallOutcome;
@@ -53,5 +55,16 @@ class CoreIndustryStoreOrderPortImplTest {
     void anImpossibleQuoteIsNotTrusted() {
         when(api.quote(any())).thenReturn(new Quote(100, 200, List.of()));
         assertCode(ErrorCode.PRICING_OWNER_UNSUPPORTED, () -> port.quote(command));
+    }
+
+    /** 查谁收款、谁取消：照样转给核心；旧核心没有这个地址，明确回查不到，由操作记录当没有。 */
+    @Test
+    void closingsAreAskedOfTheCore() {
+        var closing = new Closing("SO", Closing.PAID, 1, new Actor(Actor.STAFF, "U8"), null, List.of());
+        when(api.closings(new IndustryStoreOrderInternalApi.Closings("E", "S", List.of("SO"))))
+                .thenReturn(List.of(closing)).thenReturn(null).thenThrow(failure(404, null));
+        assertThat(port.closings("E", "S", List.of("SO"))).containsExactly(closing);
+        assertCode(ErrorCode.PRICING_OWNER_UNSUPPORTED, () -> port.closings("E", "S", List.of("SO")));
+        assertCode(ErrorCode.NOT_FOUND, () -> port.closings("E", "S", List.of("SO")));
     }
 }

@@ -3,6 +3,11 @@ package ai.neargo.shop.food.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -15,6 +20,9 @@ import ai.neargo.shop.food.mapper.FoodReturnAmendmentMapper;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import ai.neargo.shop.food.service.support.TableRecords;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 
 import org.h2.util.DateTimeUtils;
@@ -60,6 +68,10 @@ class TableRecordsTest extends FoodWriteGuardFixture {
         // H2 把时区缓存在进程里，不清会带到后面的测试类
         DateTimeUtils.resetCalendar();
     }
+
+    /** 零售回的每张单怎么结束的；空 = 查不到，{@code null} = 零售没接上 */
+    private List<Closing> closings = List.of();
+    private final List<List<String>> asked = new ArrayList<>();
 
     private record Context(TableRecords records, JdbcTemplate sql) {
         List<TableRecordVO> check(String no) {
@@ -114,6 +126,15 @@ class TableRecordsTest extends FoodWriteGuardFixture {
                     "K" + dish, action, BigDecimal.ONE, actor, utc(minute));
         }
 
+        void task(String no, String ticket, String dish) {
+            insert("fnb_kitchen_task", "task_no,ticket_no,food_line_no", no, ticket, dish);
+        }
+
+        void event(String task, String action, int minute) {
+            insert("fnb_kitchen_event", "event_no,task_no,event_type,qty,created_by,created_at", "KE" + task + action,
+                    task, action, BigDecimal.ONE, "U3", utc(minute));
+        }
+
         void movedLine(String op, String batch, String dish, String to, boolean active, int minute) {
             insert("fnb_check_line_membership", "store_no,membership_no,check_no,batch_no,food_line_no,active_line_no,"
                             + "qty,unit,operation_no,attached_at,detached_at,created_by", "S", "M" + op + dish, to, batch,
@@ -135,6 +156,7 @@ class TableRecordsTest extends FoodWriteGuardFixture {
     }
 
     private void run(Consumer<Context> test) {
+        var storeOrders = mock(IndustryStoreOrderPort.class);
         runner().run(context -> {
             var f = prepare(context);
             var sql = context.getBean(SqlSessionTemplate.class);
@@ -167,7 +189,12 @@ class TableRecordsTest extends FoodWriteGuardFixture {
                             sql.getMapper(KitchenEventMapper.class), sql.getMapper(ReturnMapper.class),
                             sql.getMapper(ReturnItemMapper.class), sql.getMapper(ReturnActionMapper.class),
                             sql.getMapper(FoodReturnAmendmentMapper.class), sql.getMapper(SettlementMapper.class)),
-                    ops, json);
+                    ops, json).withStoreOrders(() -> storeOrders);
+            when(storeOrders.closings(eq("E"), eq("S"), any())).thenAnswer(call -> {
+                asked.add(call.getArgument(2));
+                if (closings == null) throw BizException.of(ErrorCode.NOT_FOUND);
+                return closings;
+            });
             var c = new Context(records, f.sql());
             for (int i = 1; i <= 3; i++) c.insert("fnb_table", "table_no,store_no,code", "T" + i, "S", "" + i);
             test.accept(c);
@@ -423,6 +450,63 @@ class TableRecordsTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 收款、取消结帐的人与时间取零售的；零售查不到或连不上，两行照样有，只是不知道是谁。 */
+    @Test void whoCollectedAndWhoCancelledComeFromRetail() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.insert("fnb_settlement", "settlement_no,store_no,quote_ref,status,due_amount,currency,created_by,"
+                    + "core_cashier_ref,created_at,updated_at", "FS1", "S", "CHECK:C1", "CANCELLED", 5000, "TWD", "U1",
+                    "SO1", utc(1), local(30));
+            c.insert("fnb_settlement", "settlement_no,store_no,quote_ref,status,due_amount,currency,created_by,"
+                    + "core_cashier_ref,created_at,updated_at", "FS2", "S", "CHECK:C1", "SETTLED", 5000, "TWD", "U1",
+                    "SO2", utc(3), local(30));
+            closings = List.of(cancelled("SO1", 2, "STAFF", "U7", "加菜"), paid("SO2", 4, "STAFF", "U8"));
+            assertThat(c.check("C1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
+                    TableRecordVO::actorKind, TableRecordVO::actorNo, TableRecordVO::reason).containsExactly(
+                    tuple("PAID", at(4), "STAFF", "U8", null), tuple("CHECKOUT_START", at(3), "STAFF", "U1", null),
+                    tuple("CHECKOUT_CANCEL", at(2), "STAFF", "U7", "加菜"),
+                    tuple("CHECKOUT_START", at(1), "STAFF", "U1", null));
+            assertThat(asked).singleElement().asInstanceOf(LIST).containsExactlyInAnyOrder("SO1", "SO2");
+
+            // 顾客自己付的、系统取消的：只给种类；系统写的原因是代码，不给人看
+            closings = List.of(cancelled("SO1", 2, "SYSTEM", null, "PAY_TIMEOUT"), paid("SO2", 4, "CUSTOMER", null));
+            assertThat(c.check("C1")).filteredOn(r -> r.recordNo().contains("FS") && !r.action().endsWith("START"))
+                    .extracting(TableRecordVO::actorKind, TableRecordVO::actorNo, TableRecordVO::reason)
+                    .containsExactly(tuple("CUSTOMER", null, null), tuple("SYSTEM", null, null));
+
+            closings = null;
+            assertThat(c.check("C1")).extracting(TableRecordVO::action, TableRecordVO::actorKind).contains(
+                    tuple("PAID", null), tuple("CHECKOUT_CANCEL", null));
+        });
+    }
+
+    /** 先付单：付清写收款的人；没付就撤掉的多一行「撤回下单」，写是谁撤的。 */
+    @Test void prepaidOrdersSayWhoCollectedOrWithdrewThem() {
+        run(c -> {
+            c.stay("P1", "T1", "PREPAY", "B1", null, 2, null);
+            for (var no : List.of("B1", "B2")) {
+                c.order(no, null, "PREPAY", "T" + no.charAt(1), 1, "L" + no);
+                c.insert("fnb_core_order_binding", "binding_no,batch_no,payment_root_no,store_order_no,status",
+                        "BD" + no, no, "R" + no, "SO" + no, "BOUND");
+            }
+            c.sql().update("UPDATE fnb_order_batch SET status='CANCELLED',accepted_at=NULL WHERE batch_no='B2'");
+            closings = List.of(paid("SOB1", 2, "STAFF", "U8"), cancelled("SOB2", 5, "STAFF", "U7", "客人走了"));
+            assertThat(named(c.batch("B1"), "PAID")).extracting(TableRecordVO::occurredAt, TableRecordVO::actorKind,
+                    TableRecordVO::actorNo).containsExactly(at(2), "STAFF", "U8");
+            assertThat(c.batch("B2")).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
+                    TableRecordVO::actorNo, TableRecordVO::reason).containsExactly(
+                    tuple("CANCEL_PLACEMENT", at(5), "U7", "客人走了"), tuple("PLACE_ORDER", at(1), "U1", null));
+        });
+    }
+
+    private static Closing paid(String order, int minute, String kind, String no) {
+        return new Closing(order, Closing.PAID, at(minute).toEpochMilli(), new Actor(kind, no), null, List.of());
+    }
+
+    private static Closing cancelled(String order, int minute, String kind, String no, String reason) {
+        return new Closing(order, Closing.CANCELLED, at(minute).toEpochMilli(), new Actor(kind, no), reason, List.of());
+    }
+
     /** 上一次菜后厨记三笔，这里只出一笔：堂食是上菜，外带是交餐。 */
     @Test void handingADishOverIsOneRecord() {
         run(c -> {
@@ -435,6 +519,26 @@ class TableRecordsTest extends FoodWriteGuardFixture {
             assertThat(c.check("C1")).extracting(TableRecordVO::action).containsExactly("SERVE", "PLACE_ORDER");
             assertThat(c.batch("B2")).extracting(TableRecordVO::action)
                     .containsExactly("CUSTODY_HANDOVER", "PLACE_ORDER");
+        });
+    }
+
+    /** 一道菜拆给两个工位做：开始只记最早那次，做好、上菜只记最后那次；重做的另算 */
+    @Test void aDishMadeAtTwoStationsIsOneRecordPerStep() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1");
+            for (var task : List.of("K1", "K2")) c.task(task, "TICKET", "L1");
+            c.task("K3", "REMAKE", "L1");
+            c.event("K1", "START", 2);
+            c.event("K2", "START", 3);
+            c.event("K1", "READY", 4);
+            c.event("K2", "READY", 6);
+            c.event("K1", "SERVE", 7);
+            c.event("K2", "SERVE", 7);
+            c.event("K3", "START", 9);
+            assertThat(c.check("C1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt).containsExactly(
+                    tuple("START", at(9)), tuple("SERVE", at(7)), tuple("READY", at(6)), tuple("START", at(2)),
+                    tuple("PLACE_ORDER", at(1)));
         });
     }
 
