@@ -126,7 +126,7 @@ class MemberMarketingMysqlDualDatabaseTest {
         assertThat(quota.sharesOrderTransaction()).isFalse();
     }
 
-    @Test void rolledBackOrderGivesTheCapacityBack() {
+    @Test void rolledBackOrderGivesTheCapacityBackAndCanTakeItAgain() {
         String activity = activity(10, 1000, 5);
         var r = request(activity, "U1", "O1");
         assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
@@ -135,7 +135,9 @@ class MemberMarketingMysqlDualDatabaseTest {
             throw new IllegalStateException("order failed after capacity was taken");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(used(activity)).isZero();
-        assertThat(status(r)).isEqualTo("RELEASED");
+        new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r));
+        assertThat(used(activity)).isEqualTo(1);
+        assertThat(status(r)).isEqualTo("COMMITTED");
     }
 
     @Test void committedOrderKeepsAndConfirmsTheCapacity() {

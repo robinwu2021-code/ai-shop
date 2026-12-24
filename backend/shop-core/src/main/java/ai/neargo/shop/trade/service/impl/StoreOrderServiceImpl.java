@@ -474,7 +474,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     item.setTaxClass(InvoiceReadinessPolicy.taxClass(preset.taxType()));
                     item.setInvoiceDataSource(SOURCE_STORE_ITEM);
                 } else {
-                    if (line.taxType() != null && InvoiceReadinessPolicy.reducesTax(line.taxType())
+                    // 行业费用行的课税别是收费规则定的，不是收银员选的
+                    if (!industry && line.taxType() != null && InvoiceReadinessPolicy.reducesTax(line.taxType())
                             && !scope.mayOverrideTax()) throw forbidden(BizPerms.INVOICE_TAX_OVERRIDE);
                     item.setTitle(blankToNull(line.name()));
                     item.setInvoiceName(blankToNull(line.name()));

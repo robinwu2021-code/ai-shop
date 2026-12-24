@@ -29,7 +29,6 @@ import ai.neargo.shop.trade.service.StoreOrderService.LineCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Body;
-import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Choice;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Priced;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.util.ArrayList;
@@ -152,7 +151,8 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
         }
         String userNo = order.memberNo() == null ? order.source().buyerUserNo()
                 : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), order.memberNo());
-        var priced = pricing.price(scope, userNo, order.currency(), cart, choice(benefit),
+        var priced = pricing.price(scope, userNo, order.currency(), cart,
+                StoreOrderBenefitPricing.choice(benefit.activityMode(), benefit.activityNos(), benefit.couponNo()),
                 (base, step) -> manual(order.adjustments(), benefit.manual(), base, step));
         // 优惠把一张有价的单减到 0：门店订单没有 0 元结清的入口，建出来付不清，先拒绝
         if (priced.receivableMinor() == 0 && !priced.discounts().isEmpty()
@@ -183,20 +183,6 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
 
     private static boolean atListPrice(LineCmd line, SkuSnapshot sku) {
         return sku != null && Math.multiplyExact(sku.listPrice(), (long) line.quantity()) == line.amountMinor();
-    }
-
-    /** 没写怎么选活动：点了名按点名，没点名就是不用 —— 行业单不替店员自动带出 */
-    private static Choice choice(Benefit benefit) {
-        String mode = benefit.activityMode();
-        if (mode == null) {
-            boolean named = benefit.activityNos() != null && !benefit.activityNos().isEmpty();
-            mode = named ? CounterQuoteService.ACTIVITY_EXPLICIT : CounterQuoteService.ACTIVITY_NONE;
-        }
-        return switch (mode) {
-            case CounterQuoteService.ACTIVITY_AUTO, CounterQuoteService.ACTIVITY_EXPLICIT,
-                    CounterQuoteService.ACTIVITY_NONE -> new Choice(mode, benefit.activityNos(), benefit.couponNo());
-            default -> throw BizException.of(ErrorCode.BAD_REQUEST);
-        };
     }
 
     /**

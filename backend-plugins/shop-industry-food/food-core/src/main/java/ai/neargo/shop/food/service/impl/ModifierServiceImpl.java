@@ -18,16 +18,12 @@ import ai.neargo.shop.food.dto.UpdateModifierReq;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
 import ai.neargo.shop.food.service.support.ReleasingIdempotency;
-import ai.neargo.shop.food.entity.FnbModifier;
-import ai.neargo.shop.food.entity.FnbModifierComponent;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierMapper;
-import ai.neargo.shop.food.mapper.FoodMappers.ModifierComponentMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
+import ai.neargo.shop.food.policy.ProductDraftViews;
 import ai.neargo.shop.food.service.ModifierService;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import ai.neargo.shop.spi.product.industry.ModifierPort;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -44,8 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Owns editable serving composition, while original product services retain SKU and financial authority. */
 public class ModifierServiceImpl implements ModifierService {
     private final CatalogCurrencyService currencies;
-    private final ModifierMapper heads;
-    private final ModifierComponentMapper components;
+    private final ModifierPort modifiers;
     private final ConfigReceipts actions;
     private final RequestIdempotencyPort idem;
     private final ObjectMapper json;
@@ -53,21 +48,20 @@ public class ModifierServiceImpl implements ModifierService {
     private final TransactionTemplate write;
     private final TransactionTemplate read;
 
-    public ModifierServiceImpl(ModifierMapper heads, ModifierComponentMapper components, ConfigReceipts actions,
+    public ModifierServiceImpl(ModifierPort modifiers, ConfigReceipts actions,
             RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort catalog) {
-        this(heads, components, actions, idem, json, manager, catalog, (entity, store) ->
+        this(modifiers, actions, idem, json, manager, catalog, (entity, store) ->
                 CatalogCurrencySession.legacy(catalog, entity, store));
     }
 
     /** Currency-aware wiring keeps legacy construction and original command semantics available. */
-    public ModifierServiceImpl(ModifierMapper heads, ModifierComponentMapper components, ConfigReceipts actions,
+    public ModifierServiceImpl(ModifierPort modifiers, ConfigReceipts actions,
             RequestIdempotencyPort idem, ObjectMapper json,
             PlatformTransactionManager manager, GoodsCatalogQueryPort catalog,
             CatalogCurrencyService currencies) {
         this.currencies = currencies;
-        this.heads = heads;
-        this.components = components;
+        this.modifiers = modifiers;
         this.actions = actions;
         this.idem = ReleasingIdempotency.wrap(idem);
         this.json = json;
@@ -93,19 +87,13 @@ public class ModifierServiceImpl implements ModifierService {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, CreateModifierResultVO.class, () -> {
                 currency.guardTransaction();
                 validateMembers(entity, req);
-                var row = new FnbModifier();
-                row.setEntityNo(entity);
-                row.setModifierNo(BizKey.next("FMOD"));
-                row.setKind(req.kind());
-                row.setName(req.name());
-                row.setSalesSkuNo(req.salesSkuNo());
-                row.setInventoryMode(req.inventoryMode());
-                row.setVersion(0L);
-                row.setStatus("DRAFT");
-                heads.insert(row);
-                replaceComponents(entity, row.getModifierNo(), req.components());
-                record(entity, store, actor, key, "CREATE_MODIFIER", null, views(entity, List.of(row)).getFirst());
-                return new CreateModifierResultVO(row.getModifierNo(), row.getVersion(), row.getStatus());
+                var number = BizKey.next("FMOD");
+                modifiers.insert(new ModifierPort.Modifier(entity, number, req.name(), req.kind(), req.salesSkuNo(),
+                        req.inventoryMode(), "DRAFT", null, 0L));
+                replaceMembers(entity, number, req.components());
+                var after = view(entity, number);
+                record(entity, store, actor, key, "CREATE_MODIFIER", null, after);
+                return new CreateModifierResultVO(number, after.version(), after.status());
             }));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -130,30 +118,28 @@ public class ModifierServiceImpl implements ModifierService {
         try {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, ModifierMutationVO.class, () -> {
                 currency.guardTransaction();
-                var row = heads.selectOne(Wrappers.<FnbModifier>lambdaQuery().eq(FnbModifier::getEntityNo, entity)
-                        .eq(FnbModifier::getModifierNo, number).last("FOR UPDATE"));
+                var row = modifiers.modifier(entity, number, true);
                 if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-                if (!input.version().equals(row.getVersion()) || row.getVersion() == Long.MAX_VALUE
-                        || !req.kind().equals(row.getKind()) || !editable(row.getStatus())) {
+                if (input.version() != row.version() || row.version() == Long.MAX_VALUE
+                        || !req.kind().equals(row.kind()) || !editable(row.status())) {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
                 var before = views(entity, List.of(row)).getFirst();
+                String mode = req.inventoryMode() == null ? row.inventoryMode() : req.inventoryMode();
                 try {
-                    ai.neargo.shop.food.policy.ModifierInventoryMode.resolve(req.kind(), req.salesSkuNo(),
-                            req.inventoryMode() == null ? row.getInventoryMode() : req.inventoryMode());
+                    ai.neargo.shop.food.policy.ModifierInventoryMode.resolve(req.kind(), req.salesSkuNo(), mode);
                 } catch (IllegalArgumentException invalid) {
                     throw BizException.of(ErrorCode.BAD_REQUEST);
                 }
                 validateMembers(entity, req);
-                row.setName(req.name());
-                row.setSalesSkuNo(req.salesSkuNo());
-                if (req.inventoryMode() != null) row.setInventoryMode(req.inventoryMode());
-                row.setStatus("DRAFT");
-                // ALWAYS strategy on salesSkuNo makes explicit null clear the old reference.
-                if (heads.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
-                replaceComponents(entity, number, req.components());
-                record(entity, store, actor, key, "UPDATE_MODIFIER", before, views(entity, List.of(row)).getFirst());
-                return new ModifierMutationVO(number, row.getVersion());
+                if (!modifiers.update(new ModifierPort.Modifier(entity, number, req.name(), row.kind(),
+                        req.salesSkuNo(), mode, "DRAFT", row.publishedRevisionNo(), row.version()))) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                replaceMembers(entity, number, req.components());
+                var after = view(entity, number);
+                record(entity, store, actor, key, "UPDATE_MODIFIER", before, after);
+                return new ModifierMutationVO(number, after.version());
             }));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -169,18 +155,20 @@ public class ModifierServiceImpl implements ModifierService {
         String hash = FoodCommandFingerprint.hash("disable-modifier:v1", json.writeValueAsString(req));
         try {
             return write.execute(tx -> idem.execute(key, scope, actor, hash, ModifierMutationVO.class, () -> {
-                var row = heads.selectOne(Wrappers.<FnbModifier>lambdaQuery().eq(FnbModifier::getEntityNo, entity)
-                        .eq(FnbModifier::getModifierNo, req.configNo()).last("FOR UPDATE"));
+                var row = modifiers.modifier(entity, req.configNo(), true);
                 if (row == null) throw BizException.of(ErrorCode.NOT_FOUND);
-                if (!req.version().equals(row.getVersion()) || !editable(row.getStatus())) {
+                if (req.version() != row.version() || !editable(row.status())) {
                     throw BizException.of(ErrorCode.CONFLICT);
                 }
                 var before = views(entity, List.of(row)).getFirst();
-                row.setStatus(ConfigStatusPolicy.DISABLED);
-                if (heads.updateById(row) != 1) throw BizException.of(ErrorCode.CONFLICT);
-                record(entity, store, actor, key, "DISABLE_MODIFIER", before,
-                        views(entity, List.of(row)).getFirst(), req.reason());
-                return new ModifierMutationVO(row.getModifierNo(), row.getVersion());
+                if (!modifiers.update(new ModifierPort.Modifier(entity, row.modifierNo(), row.name(), row.kind(),
+                        row.salesSkuNo(), row.inventoryMode(), ConfigStatusPolicy.DISABLED,
+                        row.publishedRevisionNo(), row.version()))) {
+                    throw BizException.of(ErrorCode.CONFLICT);
+                }
+                var after = view(entity, row.modifierNo());
+                record(entity, store, actor, key, "DISABLE_MODIFIER", before, after, req.reason());
+                return new ModifierMutationVO(row.modifierNo(), after.version());
             }));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -196,35 +184,23 @@ public class ModifierServiceImpl implements ModifierService {
         int size = query == null || query.size() == null ? 20 : query.size();
         if (page < 1 || size < 1 || size > 100) throw BizException.of(ErrorCode.BAD_REQUEST);
         return read.execute(tx -> {
-            var result = heads.selectPage(new Page<FnbModifier>(page, size), Wrappers.<FnbModifier>lambdaQuery()
-                    .eq(FnbModifier::getEntityNo, entity).orderByAsc(FnbModifier::getModifierNo));
-            return PageData.of(views(entity, result.getRecords()), result.getTotal(), page, size);
+            var result = modifiers.page(entity, page, size);
+            return PageData.of(views(entity, result.rows()), result.total(), page, size);
         });
     }
 
     private void validateMembers(String entity, CreateModifierReq req) {
         for (var part : req.components()) {
-            var member = heads.selectOne(Wrappers.<FnbModifier>lambdaQuery().eq(FnbModifier::getEntityNo, entity)
-                    .eq(FnbModifier::getModifierNo, part.memberNo()).last("FOR UPDATE"));
-            if (member == null || !entity.equals(member.getEntityNo())
-                    || !part.memberNo().equals(member.getModifierNo())
-                    || !"ADDON".equals(member.getKind()) || !editable(member.getStatus())) {
+            var member = modifiers.modifier(entity, part.memberNo(), true);
+            if (member == null || !"ADDON".equals(member.kind()) || !editable(member.status())) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
         }
     }
 
-    private void replaceComponents(String entity, String number, List<ModifierComponentInput> inputs) {
-        components.replaceDraftRows(entity, number);
-        for (var input : inputs) {
-            var row = new FnbModifierComponent();
-            row.setEntityNo(entity);
-            row.setComponentNo(BizKey.next("FMCP"));
-            row.setComboNo(number);
-            row.setMemberNo(input.memberNo());
-            row.setQuantity(input.quantity());
-            components.insert(row);
-        }
+    private void replaceMembers(String entity, String number, List<ModifierComponentInput> inputs) {
+        modifiers.replaceMembers(entity, number, inputs.stream().map(input -> new ModifierPort.Member(number,
+                BizKey.next("FMCP"), input.memberNo(), input.quantity())).toList());
     }
 
     private void sku(String entity, String store, String number, CatalogCurrencySession currency) {
@@ -238,19 +214,16 @@ public class ModifierServiceImpl implements ModifierService {
         }
     }
 
-    private List<ModifierConfigVO> views(String entity, List<FnbModifier> rows) {
+    private ModifierConfigVO view(String entity, String number) {
+        return views(entity, List.of(modifiers.modifier(entity, number, false))).getFirst();
+    }
+
+    private List<ModifierConfigVO> views(String entity, List<ModifierPort.Modifier> rows) {
         if (rows.isEmpty()) return List.of();
-        var numbers = rows.stream().map(FnbModifier::getModifierNo).toList();
-        var children = components.selectList(Wrappers.<FnbModifierComponent>lambdaQuery()
-                .eq(FnbModifierComponent::getEntityNo, entity).in(FnbModifierComponent::getComboNo, numbers)
-                .orderByAsc(FnbModifierComponent::getMemberNo)).stream()
-                .collect(Collectors.groupingBy(FnbModifierComponent::getComboNo));
-        return rows.stream().map(row -> new ModifierConfigVO(
-                row.getModifierNo(), row.getKind(), row.getVersion(),
-                row.getStatus(), new ModifierConfigVO.Data(row.getName(), row.getSalesSkuNo(),
-                        row.getPublishedRevisionNo(), children.getOrDefault(row.getModifierNo(), List.of()).stream()
-                                .map(p -> new ModifierConfigVO.Component(p.getComponentNo(), p.getMemberNo(),
-                                        p.getQuantity())).toList(), row.getInventoryMode()))).toList();
+        var members = modifiers.members(entity, rows.stream().map(ModifierPort.Modifier::modifierNo).toList())
+                .stream().collect(Collectors.groupingBy(ModifierPort.Member::comboNo));
+        return rows.stream().map(row -> ProductDraftViews.modifier(row,
+                members.getOrDefault(row.modifierNo(), List.of()))).toList();
     }
 
     private void record(String entity, String store, String actor, String key, String action,

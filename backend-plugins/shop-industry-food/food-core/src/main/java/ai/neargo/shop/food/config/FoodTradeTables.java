@@ -17,7 +17,7 @@ public final class FoodTradeTables {
             "fnb_return_action",
             "fnb_business_share_plan");
 
-    /** 再加上随商品放交易库的套餐、加料与渠道餐牌绑定。 */
+    /** 再加上放交易库的渠道餐牌绑定。 */
     static Set<String> all() {
         var all = new HashSet<>(NAMES);
         all.addAll(FoodIndustryTables.OPTIONAL);

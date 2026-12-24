@@ -57,13 +57,13 @@ public class InternalIndustryOrderEndpoint {
     @PostMapping(IndustryOrderInternalApi.ROOT + "/store/dining-room/place")
     public ResponseEntity<?> placeForDiningRoom(@RequestBody IndustryOrderInternalApi.Place request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given,
+        return InternalServiceResponses.invokeCoded(token, given,
                 () -> orders.placeForDiningRoom(request.command(), request.key()));
     }
     @PostMapping(IndustryOrderInternalApi.ROOT + "/store/place")
     public ResponseEntity<?> placeForStore(@RequestBody IndustryOrderInternalApi.Place request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given,
+        return InternalServiceResponses.invokeCoded(token, given,
                 () -> orders.placeForStore(request.command(), request.key()));
     }
     @PostMapping(IndustryOrderInternalApi.ROOT + "/store/query")
@@ -75,13 +75,13 @@ public class InternalIndustryOrderEndpoint {
     @PostMapping(IndustryOrderInternalApi.ROOT + "/service/place")
     public ResponseEntity<?> placeForService(@RequestBody IndustryOrderInternalApi.ServicePlace request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> orders.placeForService(
+        return InternalServiceResponses.invokeCoded(token, given, () -> orders.placeForService(
                 request.command(), request.key(), request.fulfillment(), request.staff()));
     }
     @PostMapping(IndustryOrderInternalApi.ROOT + "/place")
     public ResponseEntity<?> place(@RequestBody IndustryOrderInternalApi.Place request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given, () -> orders.place(request.command(), request.key()));
+        return InternalServiceResponses.invokeCoded(token, given, () -> orders.place(request.command(), request.key()));
     }
     @PostMapping(IndustryOrderInternalApi.ROOT + "/query")
     public ResponseEntity<?> query(@RequestBody IndustryOrderInternalApi.Query request,

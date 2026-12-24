@@ -1,7 +1,9 @@
 package ai.neargo.shop.food.config;
 
 import ai.neargo.shop.food.policy.DishProfiles;
+import ai.neargo.shop.spi.product.industry.BundlePort;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
+import ai.neargo.shop.spi.product.industry.ModifierPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import ai.neargo.shop.spi.product.industry.StationRoutePort;
@@ -22,8 +24,9 @@ class FoodProductPortConfiguration {
     @Bean
     ProductPorts productPorts(ObjectProvider<IndustryGoodsPort> goods, ObjectProvider<OptionSpecPort> options,
             ObjectProvider<StationRoutePort> routes, ObjectProvider<StoreMenuPort> menus,
-            ObjectProvider<SalesQuotaPort> quotas) {
-        return new ProductPorts(goods, options, routes, menus, quotas);
+            ObjectProvider<SalesQuotaPort> quotas, ObjectProvider<BundlePort> bundles,
+            ObjectProvider<ModifierPort> modifiers) {
+        return new ProductPorts(goods, options, routes, menus, quotas, bundles, modifiers);
     }
 
     @Bean

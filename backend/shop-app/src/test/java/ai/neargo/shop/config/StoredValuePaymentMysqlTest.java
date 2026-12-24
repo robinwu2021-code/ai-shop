@@ -139,8 +139,8 @@ class StoredValuePaymentMysqlTest {
 
     private String create(String person, long amount) {
         when(db.customers.require(any(), any(), any(), any(), any())).thenReturn(person);
-        return payments.create(new CreateCmd("E1", "S1", "U1", UUID.randomUUID().toString(), "SO1", null, "MB1",
-                amount)).paymentNo();
+        return payments.create(new CreateCmd("E1", "S1", "U1", "U1", UUID.randomUUID().toString(), "SO1", null,
+                "MB1", amount)).paymentNo();
     }
 
     private static void age(String no, int seconds) {

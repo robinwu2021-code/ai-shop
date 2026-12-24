@@ -153,6 +153,22 @@ class IndustryUntrackedOrderTest {
         verifyNoInteractions(missing.plans);
     }
 
+    /** 后付的优惠在结帐时一次算：点菜单的报价带了优惠就拒，否则会折两次 */
+    @Test
+    void aPostpayBatchCannotCarryBenefits() {
+        var f = new Fixture(Mode.POSTPAY, dish("NOODLE"));
+        var plain = f.checkout.revalidateStaff(null, null, null, null, null);
+        when(f.checkout.revalidateStaff(any(), any(), any(), any(), any())).thenReturn(new PricingCheckoutPort.QuoteVO(
+                plain.quoteNo(), plain.status(), plain.expiresAt(), plain.sourceVersion(), plain.sourceHash(),
+                plain.currency(), plain.lines(), plain.totals(), plain.confirmationDigest(), List.of(), null));
+        when(f.quotes.get(any(), any())).thenReturn(new PricingQuoteCommands.QuoteVO("PQ", "READY", plain.expiresAt(),
+                "a".repeat(64), "b".repeat(64), "c".repeat(64), "{}", "{}", "{}", "{\"benefits\":{}}", null));
+
+        assertCode(() -> f.service.placeForDiningRoom(f.command, "K"), ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        verifyNoInteractions(f.pieces, f.plans);
+        assertThat(f.binding.get()).isNull();
+    }
+
     /** 套餐、按重量卖的菜本来一定要有清单；整单都不记库存时没有清单也能下 */
     @Test
     void anUntrackedSetNeedsNoPlanButATrackedOneStillDoes() {
@@ -234,6 +250,7 @@ class IndustryUntrackedOrderTest {
         final InventoryDemandPlanPort plans = mock(InventoryDemandPlanPort.class);
         final PricingSourceService sources = mock(PricingSourceService.class);
         final PriceQuoteService quotes = mock(PriceQuoteService.class);
+        final PricingCheckoutService checkout = mock(PricingCheckoutService.class);
         final AtomicReference<OrdCreateIntent> intent = new AtomicReference<>();
         final AtomicReference<OrdIndustryOrderSource> binding = new AtomicReference<>();
         final List<Dish> dishes;
@@ -315,7 +332,6 @@ class IndustryUntrackedOrderTest {
                             d.component(), "INVOICE", "GOODS", "G_" + d.sku(), d.sku(), BigDecimal.ZERO,
                             BigDecimal.ONE, 100, 100, 0, 100)).toList(),
                     new PricingCheckoutPort.TotalsVO(total, 0, total, 0, total, total), "a".repeat(64));
-            var checkout = mock(PricingCheckoutService.class);
             when(checkout.revalidateStaff(any(), any(), any(), any(), any())).thenReturn(quote);
             when(checkout.revalidateCustomer(any(), any(), any(), any())).thenReturn(quote);
             when(quotes.retain(any(), any(), any())).thenReturn(new PricingQuoteCommands.QuoteVO("PQ", "READY",

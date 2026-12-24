@@ -14,8 +14,12 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 public final class PrintAgentAuthenticationFilter extends OncePerRequestFilter {
+    private static final String HTTPS_REQUIRED = "print.agentHttpsRequired";
+    private static final String UNAUTHORIZED = "print.agentUnauthorized";
+
     private final PrintAgentAuthenticationService authentication;
     private final ObjectMapper json;
     private final boolean requireHttps;
@@ -52,7 +56,7 @@ public final class PrintAgentAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         try {
             if (requireHttps && !https(request))
-                throw new PrintFailure("print.agentHttpsRequired");
+                throw new PrintFailure(HTTPS_REQUIRED);
             String path = request.getServletPath();
             if (path.equals("/device/print/v1/pair")) {
                 chain.doFilter(request, response);
@@ -60,7 +64,7 @@ public final class PrintAgentAuthenticationFilter extends OncePerRequestFilter {
             }
             String header = request.getHeader("Authorization");
             if (header == null || !header.startsWith("Bearer "))
-                throw new PrintFailure("print.agentUnauthorized");
+                throw new PrintFailure(UNAUTHORIZED);
             AgentRequestPurpose purpose =
                     path.endsWith("/result")
                             ? AgentRequestPurpose.REPORT_RESULT
@@ -80,10 +84,13 @@ public final class PrintAgentAuthenticationFilter extends OncePerRequestFilter {
             response.setStatus(401);
             response.setContentType("application/json");
             response.setHeader("Cache-Control", "no-store");
+            // 只分两种：没走 HTTPS 是网关的事，代理该等着重试；其余一律算凭证失效，不说细节
+            String key = HTTPS_REQUIRED.equals(failure.key()) ? HTTPS_REQUIRED : UNAUTHORIZED;
             response.getWriter()
                     .write(
                             json.writeValueAsString(
-                                    ApiResult.error(10401, "Agent authentication required")));
+                                    new ApiResult<>(
+                                            10401, "Agent authentication required", Map.of("key", key))));
         }
     }
 }

@@ -330,6 +330,13 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 同上的 `payments[]`、`receipts[]` | 只有到店服务先付、且收齐后才读收款流水；堂食 / 自取当面收的只有一行汇总，方式与入口为空 | 行业先付单当面收的都读流水，每笔一行；还没收齐时也读，已收的部分看得到 |
 | `/biz/store-orders` 详情的 `lines[].name` | 只给开票品名，先付单没填就是空 | 开票品名没填时给菜名、服务名；`frozen` 与「待补开票资料」仍只看开票品名 |
 
+顾客端与运营端同一口径（2026-12-24 补）：
+
+| 接口 | 以前 | 现在 |
+|---|---|---|
+| 顾客端订单列表、订单详情、付款页的 `amount.payableMinor` | 相加得出，漏了服务费：付款页显示的比实际扣的少 | 门店订单取自己的 `pay_amount`，付款页取整笔付款的 `pay_amount`；没记的旧单照旧相加 |
+| 运营端查单列表的 `amount` | 应付同上；币种写死 `CNY` | 应付取 `pay_amount`；币种取单上的，没记的旧单才当 `CNY` |
+
 **不改的，口径如此**：先付单的行 `payableMinor` 为空（没有柜台报价给它分摊优惠）；线下收款的 `payEntry` 为空（没有入口可言）。顾客线上付的 `paymentMethod`、`payEntry` 仍为空：付款结果里没有带到交易库，要另立项。
 
 ### 2.14 台湾店看到繁体（X42，2026-12-24）
@@ -407,6 +414,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC19 | `OrderBenefitPortTest#theSmallerOrderActivityIsExclusive` | ✅ |
 | AC20 | `RegisterShelvesTest`、`RegisterProductTest#registerProductsCarryTheirShelf` | ✅ |
 | §2.13 | `FoodPrepayCounterCollectionTest#merchantDetailShowsTheFeeAndEveryCounterReceipt`、`#storeOrderLinesFallBackToTheDishName`，修之前这两条是红的 | ✅ H2 与 MySQL 9.7 |
+| §2.13 顾客端与运营端 | `FoodPrepayCounterCollectionTest#customerAndPlatformSeeTheSameDue`，修之前是红的 | ✅ H2 |
 | §2.14 | `TraditionalChineseTest`、`CouponBenefitTextTest`、`M6bCouponFlowTest#benefitTextFollowsTheRequestLanguage`、`BackendI18nParityTest#traditionalChineseEntriesMatchTheBase`，修之前都是红的 | ✅ |
 
 ## §6 对账二 · 设计 → 实现

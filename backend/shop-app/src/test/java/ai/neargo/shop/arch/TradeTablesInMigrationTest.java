@@ -90,6 +90,17 @@ class TradeTablesInMigrationTest {
     }
 
     @Test
+    @DisplayName("餐饮结账与退菜 8 张表：V24 与已批准的建表稿逐字相同，只多 IF NOT EXISTS")
+    void foodTablesMatchTheApprovedScript() {
+        var approved = statements(read(ROOT.resolve("deploy/ume/food-tables/03-n_trade_full-create.sql")));
+        approved.removeFirst(); // SET NAMES
+        assertThat(approved).hasSize(8);
+        assertThat(statements(read(MIGRATIONS.resolve("V24__food_settlement_and_return.sql"))))
+                .containsExactlyElementsOf(approved.stream()
+                        .map(s -> s.replaceFirst("^CREATE TABLE `", "CREATE TABLE IF NOT EXISTS `")).toList());
+    }
+
+    @Test
     @DisplayName("扫描认得出实体、注解 SQL、手写 SQL 里的表，不认别的句柄")
     void scannerFindsTablesInEveryPlace() {
         var sources = List.of(
@@ -103,6 +114,11 @@ class TradeTablesInMigrationTest {
         assertThat(built(List.of("CREATE TABLE IF NOT EXISTS `a_1` (x int);\nCREATE TABLE b_1 (x int);",
                 "-- CREATE TABLE c_1 (x int);\nRENAME TABLE `a_1` TO `a_2`;\nDROP TABLE IF EXISTS b_1;")))
                 .containsExactly("a_2");
+    }
+
+    private static List<String> statements(String script) {
+        return new ArrayList<>(Pattern.compile(";[ \\t]*(?:\\n|$)").splitAsStream(SQL_COMMENT.matcher(script).replaceAll(""))
+                .map(String::strip).filter(s -> !s.isEmpty()).toList());
     }
 
     /** 按顺序重放建表、删表、改名，得到迁移跑完后有哪些表 */

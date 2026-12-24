@@ -16,8 +16,6 @@ ord_refund_execution | 只剩旧实体挂名，没有语句读写它；待删实
 ord_manual_service_admission | 只有看、退旧的人工收款单才读；这种单不再新建，新库里没有
 
 # 行业试算（未启用，启用时整组定）
-ord_pricing_fee_rule | 行业试算的费用规则与应用；试算未启用
-ord_pricing_fee_revision | 行业试算的费用规则与应用；试算未启用
 ord_pricing_fee_scope | 行业试算的费用规则与应用；试算未启用
 ord_pricing_fee_application | 行业试算的费用规则与应用；试算未启用
 ord_pricing_fee_advice | 行业试算的费用规则与应用；试算未启用
@@ -29,22 +27,7 @@ ord_manual_price_adjustment | 行业试算的人工改价；试算未启用
 ful_group_pickup | 团购代收点。现场也没有，有团时拼团会报错；用户 2026-12-24 定先不建，拼团开不开另定
 ful_batch | 运营端分拣批次。现场也没有；随 ord_fulfillment 归并定
 
-# 餐饮（交餐饮线补进模块迁移；建表语句在 deploy/ume/food-tables/03-n_trade_full-create.sql）
-fnb_settlement | 餐饮结账与退菜；待餐饮线补迁移
-fnb_settlement_item | 餐饮结账与退菜；待餐饮线补迁移
-fnb_charge_intent | 餐饮结账与退菜；待餐饮线补迁移
-fnb_business_share_plan | 餐饮结账与退菜；待餐饮线补迁移
-fnb_return | 餐饮结账与退菜；待餐饮线补迁移
-fnb_return_item | 餐饮结账与退菜；待餐饮线补迁移
-fnb_return_action | 餐饮结账与退菜；待餐饮线补迁移
-fnb_return_amendment | 餐饮结账与退菜；待餐饮线补迁移
-
-# 餐饮套餐与加料（设计并入商品表，交餐饮线定）
-fnb_bundle | 餐饮套餐、加料；设计并入商品表
-fnb_bundle_group | 餐饮套餐、加料；设计并入商品表
-fnb_bundle_choice | 餐饮套餐、加料；设计并入商品表
-fnb_modifier | 餐饮套餐、加料；设计并入商品表
-fnb_modifier_component | 餐饮套餐、加料；设计并入商品表
+# 餐饮餐牌与外卖渠道的对应（渠道未启用）
 fnb_menu_channel_binding | 餐饮菜单与渠道的对应；设计并入 chn_resource_mapping
 
 # 渠道订单（渠道开关默认关，启用时一起定）

@@ -1,10 +1,8 @@
 package ai.neargo.shop.trade;
 
-import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
-import ai.neargo.shop.trade.service.MerchantOrderService;
-import ai.neargo.shop.trade.service.StoreOrderService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -12,18 +10,30 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.trade.IndustryOrderPort;
-import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
-import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Receipt;
 import ai.neargo.shop.spi.trade.OrderEvents;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
+import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
+import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
+import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.policy.CurrentBuyerPolicy;
+import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.OrderService;
+import ai.neargo.shop.trade.service.PlatformOrderService;
+import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,12 +54,15 @@ class FoodPrepayCounterCollectionTest {
 
     @Autowired private StoreOrderSettlementService settlements;
     @Autowired private OrderService orders;
+    @Autowired private MerchantOrderService merchantOrders;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private IndustryOrderPort industry;
-    @Autowired private MerchantOrderService merchantOrders;
+    @Autowired private IndustryStoreOrderPort industryStoreOrders;
+    @Autowired private PlatformOrderService platformOrders;
     @Autowired private StoreOrderService storeOrders;
     @MockitoSpyBean private OutboxEventBus events;
     @MockitoSpyBean private MerchantScopeFactsPort ownerScopes;
+    @MockitoSpyBean private CurrentBuyerPolicy buyer;
     /** 活动事实查询用 MySQL 的 JSON_VALUE，H2 跑不了；这里没有活动，替身回 null */
     @MockitoBean private PosActivitySaleMapper posFacts;
 
@@ -67,6 +80,10 @@ class FoodPrepayCounterCollectionTest {
         assertThat(sub(o.so())).isEqualTo("WAIT_FULFILL");
         verify(events).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderPaid e
                 && e.storeOrderNo().equals(o.so()) && "FOOD".equals(e.caller())));
+        var closing = closing(o);
+        assertThat(closing.action()).isEqualTo(Closing.PAID);
+        assertThat(closing.receipts()).extracting(Receipt::amountMinor).containsExactly(400L, 600L);
+        assertThat(closing.actor()).as("没有收款尝试就说不出是谁收的，不拿别人顶替").isNull();
 
         orders.closeUnpaid(o.pg(), "支付超时");
         assertThat(group(o.pg())).isEqualTo("PAID");
@@ -119,6 +136,27 @@ class FoodPrepayCounterCollectionTest {
     }
 
     @Test
+    @DisplayName("★★★ 顾客端的列表、详情、付款页，运营端的查单：应付都含服务费，等于实际要收的；币种照单上的")
+    void customerAndPlatformSeeTheSameDue() {
+        var o = foodPrepay(1100);
+        jdbc.update("UPDATE ord_store_order SET goods_amount=1000, fee_minor=100, currency='TWD' WHERE store_order_no=?",
+                o.so());
+        jdbc.update("UPDATE ord_pay_group SET goods_amount=1000, currency='TWD' WHERE pay_group_no=?", o.pg());
+        doReturn("U-FP").when(buyer).requireCurrentBuyer();
+        assertThat(orders.detail(o.so(), null).amount()).isEqualTo(DUE);
+        var paying = orders.detail(o.pg(), null);
+        assertThat(paying.amount()).as("付款页").isEqualTo(DUE);
+        assertThat(paying.subOrders()).extracting(OrderVO::amount).containsExactly(DUE);
+        assertThat(orders.list(null, null, 1, 50).records()).filteredOn(v -> o.so().equals(v.orderNo()))
+                .extracting(OrderVO::amount).containsExactly(DUE);
+        assertThat(platformOrders.search(null, 1, 50).records()).filteredOn(v -> o.so().equals(v.orderNo()))
+                .extracting(v -> v.amount().payableMinor(), v -> v.amount().currency()).containsExactly(tuple(1100L, "TWD"));
+    }
+
+    /** 商品 1000、服务费 100，还没付 */
+    private static final OrderVO.Amount DUE = new OrderVO.Amount(1000, 0, 0, 1100, 0, 0, 0, 0, "TWD");
+
+    @Test
     @DisplayName("★★ 门店订单详情：先付单没有开票品名时显示菜名；仍算待补开票资料")
     void storeOrderLinesFallBackToTheDishName() {
         var o = foodPrepay(1000);
@@ -157,6 +195,10 @@ class FoodPrepayCounterCollectionTest {
         assertThat(sub(o.so())).isEqualTo("CANCELLED");
         assertThat(jdbc.queryForObject("SELECT exception_reason FROM ord_payment WHERE pay_order_no = ?", String.class,
                 p)).isEqualTo("LATE");
+        var closing = closing(o);
+        assertThat(closing.action()).isEqualTo(Closing.CANCELLED);
+        assertThat(closing.actor()).isEqualTo(new Actor(Actor.SYSTEM, null));
+        assertThat(closing.receipts()).isEmpty();
         verify(events, never()).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderPaid e
                 && e.storeOrderNo().equals(o.so())));
     }
@@ -221,6 +263,37 @@ class FoodPrepayCounterCollectionTest {
         assertThat(closed.status()).isEqualTo("CLOSED");
         assertThat(group(o.pg())).isEqualTo("CLOSED");
         assertThat(sub(o.so())).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForMap("SELECT operator_type, operator_no, label FROM ord_status_log"
+                + " WHERE sub_order_no = ? AND event = 'CANCEL'", o.so()))
+                .containsEntry("operator_type", "MERCHANT").containsEntry("operator_no", "STAFF")
+                .containsEntry("label", "店员取消");
+        assertThat(closing(o).actor()).isEqualTo(new Actor(Actor.STAFF, "STAFF"));
+        verify(events).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderCancelled e
+                && o.so().equals(e.storeOrderNo()) && "CANCEL".equals(e.event())));
+    }
+
+    @Test
+    @DisplayName("从通用订单入口取消先付单：店员取消的记店员，平台代取消的记系统")
+    void theGenericCancelRemembersWhoCancelled() {
+        var byStaff = foodPrepay(1000);
+        orders.cancelByMerchant(byStaff.pg(), "客人不要了", "STAFF");
+        assertThat(sub(byStaff.so())).isEqualTo("CANCELLED");
+        assertThat(closing(byStaff).actor()).isEqualTo(new Actor(Actor.STAFF, "STAFF"));
+
+        var byPlatform = foodPrepay(1000);
+        orders.cancelByPlatform(byPlatform.pg(), "顾客来电", "OP1");
+        assertThat(closing(byPlatform).actor()).isEqualTo(new Actor(Actor.SYSTEM, null));
+    }
+
+    @Test
+    @DisplayName("先付单不走线上单的「确认当面收款」：一直是待付款，当面收的都记在收款行上")
+    void aPrepaidOrderIsNotConfirmedAsPaidAtTheCounter() {
+        var o = foodPrepay(1000);
+        assertThatThrownBy(() -> DataScopeContext.executeWithoutScope(
+                () -> merchantOrders.confirmOfflinePay("FPE", "FPS", o.so(), "STAFF", "CASH")))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.ORDER_STATE_ILLEGAL));
+        assertThat(sub(o.so())).isEqualTo("WAIT_PAY");
     }
 
     @Test
@@ -231,6 +304,10 @@ class FoodPrepayCounterCollectionTest {
         assertThat(settlements.attachCollection(new PaidCollection(p, "FPS", o.so(), "CNY", 1000, "LINEPAY"))).isFalse();
         assertThat(group(o.pg())).isEqualTo("WAIT_PAY");
         verify(events, never()).publish(any(OrderEvents.StoreOrderPaid.class));
+    }
+
+    private Closing closing(Order o) {
+        return industryStoreOrders.closings("FPE", "FPS", List.of(o.so())).getFirst();
     }
 
     record Order(String pg, String so) { }

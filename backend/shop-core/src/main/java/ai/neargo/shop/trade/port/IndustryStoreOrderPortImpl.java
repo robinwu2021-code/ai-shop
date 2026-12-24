@@ -1,17 +1,19 @@
 package ai.neargo.shop.trade.port;
 
-import java.util.Objects;
-import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
-import ai.neargo.shop.trade.payment.OrderPaymentCodes;
-import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.trade.entity.OrdItem;
+import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes;
+import ai.neargo.shop.trade.policy.InvoiceReadinessPolicy;
 import ai.neargo.shop.trade.service.IndustryBenefitOrderService;
+import ai.neargo.shop.trade.service.StoreOrderClosingService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
@@ -25,12 +27,14 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
     private final StoreOrderService orders;
     private final IndustryBenefitOrderService benefits;
     private final OfflinePaymentMapper payments;
+    private final StoreOrderClosingService closings;
 
     public IndustryStoreOrderPortImpl(StoreOrderService orders, IndustryBenefitOrderService benefits,
-            OfflinePaymentMapper payments) {
+            OfflinePaymentMapper payments, StoreOrderClosingService closings) {
         this.orders = orders;
         this.benefits = benefits;
         this.payments = payments;
+        this.closings = closings;
     }
 
     @Override
@@ -52,8 +56,10 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
         var lines = c.lines().stream().map(l -> {
             if (l.quantity() <= 0 || l.amountMinor() < 0) throw BizException.of(ErrorCode.BAD_REQUEST);
             boolean sku = l.skuNo() != null && !l.skuNo().isBlank();
+            if (sku && l.taxClass() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
+            String taxType = l.taxClass() == null ? null : InvoiceReadinessPolicy.taxType(l.taxClass().name());
             return new StoreOrderService.LineCmd(sku ? OrdItem.LINE_SKU : OrdItem.LINE_CUSTOM, sku ? l.skuNo() : null,
-                    l.quantity(), l.amountMinor() / l.quantity(), l.name(), null, null, l.sourceBatchNo(),
+                    l.quantity(), l.amountMinor() / l.quantity(), l.name(), taxType, null, l.sourceBatchNo(),
                     l.amountMinor());
         }).toList();
         var adjustments = c.discountMinor() == 0 ? List.<StoreOrderService.AdjustmentCmd>of()
@@ -86,6 +92,11 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
                 .map(v -> new View(v.storeOrderNo(), v.clientOrderNo(), v.status(), v.currency(), v.totalMinor(),
                         v.paidMinor(), v.refundedMinor(), v.lineMinor() == null ? null
                                 : v.lineMinor() - v.totalMinor())).toList();
+    }
+
+    @Override
+    public List<Closing> closings(String entityNo, String storeNo, List<String> storeOrderNos) {
+        return closings.closings(entityNo, storeNo, storeOrderNos);
     }
 
     @Override

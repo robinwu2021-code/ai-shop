@@ -1,11 +1,15 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
+import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,10 +18,14 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
 
 /**
  * The member-marketing library on its own datasource cannot share the order transaction: capacity taken for an order
@@ -33,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ActivityOrderQuotaSeparateDatabaseTest {
     private static final String TENANT = "MAIN";
     @Autowired ActivityOrderQuota quota;
+    @MockitoSpyBean ActivityOrderFactsPort orders;
     @Autowired @Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberData;
     @Autowired @Qualifier("transactionManager") PlatformTransactionManager mainTx;
     private JdbcTemplate rights;
@@ -62,6 +71,11 @@ class ActivityOrderQuotaSeparateDatabaseTest {
                 String.class, ActivityOrderQuota.TYPE, r.sourceKey());
     }
 
+    private int ledgers(Request r) {
+        return rights.queryForObject("SELECT COUNT(*) FROM pmt_reservation WHERE reservation_type=? AND source_key=?",
+                Integer.class, ActivityOrderQuota.TYPE, r.sourceKey());
+    }
+
     private Request request(String activity, String order) {
         return new Request(Counter.PUBLISHED, TENANT, activity, "V1", "满减", null, "U1", order, "S" + order, "E1", "ST1", "CNY", 1,
                 100L, 0L, 100L, PmtCoupon.REDEEM_ORDER, null, true);
@@ -80,8 +94,83 @@ class ActivityOrderQuotaSeparateDatabaseTest {
             throw new IllegalStateException("order failed after capacity was taken");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(used(activity)).isZero();
-        assertThat(status(r)).isEqualTo("RELEASED");
+        assertThat(ledgers(r)).isZero();
         assertThat(usages(activity)).isZero();
+    }
+
+    /** 行业先付单重试沿用同一个订单号：占到名额后建单失败的，再下一次照样占得到；成了再取消，这张单就不能再占 */
+    @Test void sameOrderTakesTheCapacityAgainAfterAFailureButNotAfterACancellation() {
+        String activity = activity();
+        var r = request(activity, "R" + activity);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
+                quota.reserve(r);
+                throw new IllegalStateException("order failed after capacity was taken");
+            })).isInstanceOf(IllegalStateException.class);
+        }
+        new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r));
+        assertThat(used(activity)).isEqualTo(1);
+        assertThat(status(r)).isEqualTo("COMMITTED");
+        assertThat(usages(activity)).isEqualTo(1);
+
+        quota.reverse(TENANT, rights.queryForObject("SELECT reservation_no FROM pmt_reservation WHERE source_key=?",
+                String.class, r.sourceKey()));
+        assertThat(used(activity)).isZero();
+        assertThat(status(r)).isEqualTo("RELEASED");
+        assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r)))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE));
+        assertThat(used(activity)).isZero();
+    }
+
+    /** 前一次已经回滚、还没收尾，同一单的重试就进来了：名额归重试那一次，前一次的收尾不能退掉它 */
+    @Test void aRetryArrivingBeforeTheFailedAttemptIsCleanedUpKeepsTheCapacity() {
+        String activity = activity();
+        var r = request(activity, "C" + activity);
+        failThen(r, () -> new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r)));
+        assertThat(used(activity)).isEqualTo(1);
+        assertThat(status(r)).isEqualTo("COMMITTED");
+        assertThat(usages(activity)).isEqualTo(1);
+    }
+
+    /** 接手的那一次也失败了：照样退干净 */
+    @Test void aRetryThatAlsoFailsLeavesNothing() {
+        String activity = activity();
+        var r = request(activity, "D" + activity);
+        failThen(r, () -> fails(r));
+        assertThat(used(activity)).isZero();
+        assertThat(ledgers(r)).isZero();
+        assertThat(usages(activity)).isZero();
+    }
+
+    /** 前一次其实成了、只是还没收尾：接手的失败也不能退掉它 */
+    @Test void aFailedRetryKeepsWhatAPlacedOrderUses() {
+        String activity = activity();
+        var r = request(activity, "F" + activity);
+        doReturn(true).when(orders).placed(TENANT, r.orderNo());
+        failThen(r, () -> fails(r));
+        assertThat(used(activity)).isEqualTo(1);
+        assertThat(status(r)).isEqualTo("COMMITTED");
+    }
+
+    /** 占到名额后建单回滚；在它收尾之前（订单事务已经结束）做 {@code meanwhile} */
+    private void failThen(Request r, Runnable meanwhile) {
+        assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCompletion(int status) {
+                    CompletableFuture.runAsync(meanwhile).join();
+                }
+            });
+            quota.reserve(r);
+            throw new IllegalStateException("order failed after capacity was taken");
+        })).isInstanceOf(IllegalStateException.class);
+    }
+
+    private void fails(Request r) {
+        assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
+            quota.reserve(r);
+            throw new IllegalStateException("retry failed too");
+        })).isInstanceOf(IllegalStateException.class);
     }
 
     @Test void committedOrderKeepsAndConfirmsTheCapacity() {

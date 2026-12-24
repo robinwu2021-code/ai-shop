@@ -2,10 +2,8 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
@@ -17,8 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 先付单点套餐加组合加料：下单 → 收款 → 各工位出单 → 开工扣原料 → 退一套。
- * 零售的先付建单还不收套餐与加料（{@code IndustryOrderCompositionFacts}）时，只核对被拒且不留单，其余跳过。
+ * 先付单点套餐加组合加料：下单 → 收款（当面收、顾客线上付）→ 各工位出单 → 开工扣原料 → 退一套。
  */
 @TestPropertySource(properties = {
     "shop.food.bundle-publication-enabled=true",
@@ -74,7 +71,86 @@ class FoodPrepayCompositionNativeIT extends FoodPayFlowNativeSupport {
                 .hasSize(3).allSatisfy(issued -> assertThat(issued).isEqualByComparingTo("2"));
     }
 
-    /** 点两套送单；零售还没放行就在这里停住 */
+    /** 顾客扫桌码点两套、自己线上付：付清才进厨房；退一套后把剩下一套上完，订单走到完成 */
+    @Test
+    void customerPaysOnlineForTheSetThenOneIsRefundedAndTheOtherServed() throws Exception {
+        var dish = customerSet("QR", "DINE_IN");
+        var buyer = buyer();
+        var session = scan(host.table(staff), buyer);
+        assertThat(guestMenus(session.path("sessionNo").asString(), session.path("accessToken").asString(), buyer))
+                .as("顾客看得到套餐那张餐牌").contains(dish.line().get("menuNo").toString());
+        var order = customerPlace(session, buyer, List.of(twoSets(dish)));
+        String batch = order.placed().path("batchNo").asString();
+        String storeOrder = order.placed().path("subOrderNo").asString();
+        payOnline(order);
+        var tasks = sentToStations(batch, dish);
+
+        String line = foodLines(batch).getFirst();
+        var refund = returnLine(batch, line, "CANCEL").path("refund");
+        assertThat(refund.path("status").asString()).as(refund.toString()).isEqualTo("SUCCEEDED");
+        assertThat(refund.path("amountMinor").asLong()).as("退一套就退一套的钱").isEqualTo(SET);
+        assertThat(storeOrderStatus(storeOrder)).as("还有一套没上").isNotEqualTo("COMPLETED");
+
+        var before = onHand();
+        for (var task : tasks)
+            for (String step : List.of("start", "ready")) act(task.get("task_no").toString(), step);
+        assertThat(onHand()).as("只扣剩下那套的三份菜").isEqualByComparingTo(before.subtract(new BigDecimal(3)));
+        serve(batch, line);
+        assertThat(storeOrderStatus(storeOrder)).isEqualTo("COMPLETED");
+    }
+
+    /** 顾客自己下外带、线上付：外带要等库存确认占料才受理，顾客再问一次结果就进厨房，三份菜各到自己的工位 */
+    @Test
+    void customerPaysOnlineForATakeawaySet() throws Exception {
+        var dish = customerSet("H5", "PICKUP");
+        var order = customerPickup(buyer(), List.of(twoSets(dish)));
+        var settlement = payOnline(order);
+        String batch = order.placed().path("batchNo").asString();
+        assertThat(batchStatus(batch)).as("库存还没确认，先不受理").isEqualTo("BOUND");
+
+        host.deliver(event(order.placed().path("orderNo").asString(), "INV_MIRROR_ALLOCATE"), "inventory-lifecycle-svc");
+        var finalized = mp("/mp/x/food/settlements/" + settlement.path("settlementNo").asString() + ":finalize",
+                Map.of(), order.buyer(), null);
+        assertThat(finalized.path("batchStatus").asString()).as(finalized.toString()).isEqualTo("ACCEPTED");
+        kitchenTasks(batch, dish);
+    }
+
+    private String batchStatus(String batch) {
+        return sql.queryForObject("SELECT status FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", String.class,
+                batch);
+    }
+
+    private FoodComplexDishNativeScenario.Dish customerSet(String source, String fulfillment) throws Exception {
+        var scenario = new FoodComplexDishNativeScenario(host);
+        scenario.menuContexts = List.of(Map.of("orderSource", source, "fulfillment", fulfillment));
+        var dish = scenario.bundleWithCombo();
+        host.pricingConfiguration();
+        host.awaitCapabilityWindow();
+        return dish;
+    }
+
+    private static Map<String, Object> twoSets(FoodComplexDishNativeScenario.Dish dish) {
+        var line = new HashMap<>(dish.line());
+        line.put("qty", 2);
+        return line;
+    }
+
+    private JsonNode payOnline(CustomerOrder order) throws Exception {
+        String root = order.placed().path("orderNo").asString();
+        assertThat(order.placed().path("amountMinor").asLong()).isEqualTo(2 * SET);
+        assertThat(dishesInKitchen(order.placed().path("batchNo").asString())).as("没付款不进厨房").isZero();
+        var settlement = settle(order);
+        pay(settlement, order.buyer());
+        assertThat(nearPay.markPaid(root)).as("渠道收到钱").isNotNull();
+        assertThat(host.ok("GET", "/mp/order/" + root + "/pay-result", null, order.buyer().token())
+                .path("status").asString()).isEqualTo("PAID");
+        assertThat(sql.queryForObject("SELECT SUM(amount_minor) FROM ord_payment WHERE store_order_no=?"
+                + " AND purpose='PAY' AND deleted=0", Long.class, order.placed().path("subOrderNo").asString()))
+                .as("线上收的正好是两套的钱").isEqualTo(2 * SET);
+        return settlement;
+    }
+
+    /** 店员点两套送单 */
     private JsonNode place(FoodComplexDishNativeScenario.Dish dish, String fulfillment, Map<String, Object> place)
             throws Exception {
         var cart = host.post("/biz/x/food/cart/create", Map.of("storeNo", STORE, "orderSource", "POS",
@@ -86,18 +162,7 @@ class FoodPrepayCompositionNativeIT extends FoodPayFlowNativeSupport {
                 "version", cart.path("version").asLong(), "line", line), staff, host.key());
         host.pricingConfiguration();
         host.awaitCapabilityWindow();
-        long orders = orders();
-        var result = host.request("POST", "/biz/x/food/batch/place", quoted(cartNo, place), staff, host.key());
-        if (result.path("code").asInt() == ErrorCode.PRICING_OWNER_UNSUPPORTED.code()) {
-            assertThat(orders()).as("被拒不留零售单").isEqualTo(orders);
-            Assumptions.abort("零售的先付建单还不收套餐与加料");
-        }
-        assertThat(result.path("code").asInt()).as(result.toString()).isZero();
-        return result.path("data");
-    }
-
-    private long orders() {
-        return sql.queryForObject("SELECT COUNT(*) FROM ord_pay_group", Long.class);
+        return submit(cartNo, place);
     }
 
     /** 付清后受理、下达厨房，三份菜各到自己的工位 */
@@ -108,6 +173,11 @@ class FoodPrepayCompositionNativeIT extends FoodPayFlowNativeSupport {
         String root = sql.queryForObject("SELECT payment_root_no FROM " + ind("fnb_core_order_binding")
                 + " WHERE batch_no=?", String.class, batch);
         host.deliver(event(root, "INV_MIRROR_ALLOCATE"), "inventory-lifecycle-svc");
+        return kitchenTasks(batch, dish);
+    }
+
+    private List<Map<String, Object>> kitchenTasks(String batch, FoodComplexDishNativeScenario.Dish dish)
+            throws Exception {
         host.deliver(event(batch, "DINING_ORDER_ACCEPTED"), FoodOutboxRouting.KITCHEN_ACCEPTED_HANDLER);
         var tasks = sql.queryForList("SELECT t.task_no,t.station_no,t.qty,c.sku_no FROM " + ind("fnb_kitchen_task")
                 + " t JOIN " + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no JOIN "

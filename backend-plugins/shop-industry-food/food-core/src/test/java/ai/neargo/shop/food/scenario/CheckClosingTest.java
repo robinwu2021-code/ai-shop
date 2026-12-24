@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.config.FoodFeatures;
 import ai.neargo.shop.food.dto.ActionLogVO;
 import ai.neargo.shop.food.dto.CancelCheckReq;
 import ai.neargo.shop.food.dto.CheckVO;
@@ -24,6 +25,7 @@ import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.entity.FnbReturnItem;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.entity.FnbSettlementItem;
+import ai.neargo.shop.food.mapper.FoodBusinessOperationsMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CheckMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.CoreOrderBindingMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
@@ -49,6 +51,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
@@ -72,6 +75,17 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             db.update("INSERT INTO fnb_core_order_binding(tenant_no,entity_no,batch_no,payment_root_no,store_order_no,status) "
                     + "VALUES('MAIN','E',?,?,?,'BOUND')", batch, "O-" + batch, "S-" + batch);
             retail.put("O-" + batch, new Retail(status, owed));
+        }
+
+        /** 不欠钱的一道菜（赠送）和它在厨房的任务 */
+        void dish(String role, String status) {
+            if (retail.isEmpty()) {
+                billed("B1", "WAIT_PAY", 0);
+                db.update("INSERT INTO fnb_order_line(tenant_no,entity_no,batch_no,food_line_no,source_line_ref,qty) "
+                        + "VALUES('MAIN','E','B1','FL1','L1',1)");
+            }
+            db.update("INSERT INTO fnb_kitchen_task(entity_no,food_line_no,task_no,task_role,status) "
+                    + "VALUES('E','FL1',?,?,?)", role, role, status);
         }
 
         void returned(String number, String batch, String status) {
@@ -175,6 +189,11 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             CheckServiceImpl impl = AopTestUtils.getUltimateTargetObject(service);
             impl.setPostpay(beans.getBeanProvider(DiningPostpayCheckout.class));
             impl.setCarts(beans.getBeanProvider(CheckCartService.class));
+            impl.setServiceForms(new FoodBusinessOperationsMapper(db.getDataSource(), db.getDataSource(),
+                    db.getDataSource(), FoodFeatures.of(new MockEnvironment())));
+            db.execute("CREATE TABLE IF NOT EXISTS fnb_kitchen_task (tenant_no VARCHAR(32) DEFAULT 'MAIN',"
+                    + "entity_no VARCHAR(32),food_line_no VARCHAR(32),task_no VARCHAR(32),station_no VARCHAR(32),"
+                    + "task_role VARCHAR(32),status VARCHAR(32),version BIGINT DEFAULT 0,deleted INT DEFAULT 0)");
             var table = base.table(c, "T1");
             var check = service.openCheck("E", "A", "actor", new OpenCheckReq(List.of(table.tableNo()), 2, "POSTPAY", null,
                     List.of(new TableVersionReq(table.tableNo(), table.version())), "EXCLUSIVE", List.of(), null), "open").check();
@@ -198,6 +217,26 @@ class CheckClosingTest extends FoodWriteGuardFixture {
             assertThat(t.service().clearCheck("E", "A", t.no(), "actor", new ClearCheckReq(0L, "客人不吃了", null,
                     List.of(t.text("SELECT occupancy_no FROM fnb_table_occupancy"))), "clear")).isEqualTo(done);
             verify(t.carts(), atLeastOnce()).closeCheckCarts("E", "A", t.no(), "actor");
+        });
+    }
+
+    /** 菜全赠送、一分不欠，厨房还没做完的不能取消开台，哪一步都不行；都上了或退了才能。 */
+    @Test void dishesTheKitchenHasNotFinishedKeepTheTableOpen() {
+        for (String status : List.of("HELD", "QUEUED", "MAKING", "READY")) run(t -> {
+            t.dish("MAKE", "SERVED");
+            t.dish("PACK", status);
+            DiningSessionTest.code(() -> t.clear(status), ErrorCode.FOOD_DISHES_UNFINISHED);
+            t.untouched("OPEN");
+            t.db().update("UPDATE fnb_kitchen_task SET status='VOIDED' WHERE task_role='PACK'");
+            t.clear("done");
+            t.finished("CLEARED");
+        });
+        run(t -> {
+            // 算完欠款之后又回到厨房
+            t.dish("MAKE", "SERVED");
+            t.whileReadingRetail().set(() -> t.db().update("UPDATE fnb_kitchen_task SET status='QUEUED'"));
+            DiningSessionTest.code(() -> t.clear("race"), ErrorCode.FOOD_DISHES_UNFINISHED);
+            t.untouched("OPEN");
         });
     }
 

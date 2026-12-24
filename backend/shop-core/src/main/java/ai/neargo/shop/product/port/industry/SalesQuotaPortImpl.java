@@ -17,7 +17,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,11 +37,14 @@ public class SalesQuotaPortImpl implements SalesQuotaPort {
     private final SalesQuotaMapper quotas;
     private final StockLockMapper locks;
     private final SalesQuotaSqlMapper sql;
+    private final CallerTransaction caller;
 
-    public SalesQuotaPortImpl(SalesQuotaMapper quotas, StockLockMapper locks, SalesQuotaSqlMapper sql) {
+    public SalesQuotaPortImpl(SalesQuotaMapper quotas, StockLockMapper locks, SalesQuotaSqlMapper sql,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager products) {
         this.quotas = quotas;
         this.locks = locks;
         this.sql = sql;
+        this.caller = new CallerTransaction(products);
     }
 
     @Override
@@ -58,9 +63,9 @@ public class SalesQuotaPortImpl implements SalesQuotaPort {
 
     @Override
     public List<Restriction> uncleared(String entityNo, String storeNo, Collection<String> skuNos, boolean lock) {
-        return skuNos.isEmpty() ? List.of() : select(ofStore(entityNo, storeNo)
+        return skuNos.isEmpty() ? List.of() : caller.read(lock, () -> select(ofStore(entityNo, storeNo)
                 .in(PrdSalesQuota::getSkuNo, skuNos).eq(PrdSalesQuota::getStatus, ACTIVE)
-                .orderByAsc(PrdSalesQuota::getRestrictionNo).last(lock, "FOR UPDATE"));
+                .orderByAsc(PrdSalesQuota::getRestrictionNo).last(lock, "FOR UPDATE")));
     }
 
     @Override

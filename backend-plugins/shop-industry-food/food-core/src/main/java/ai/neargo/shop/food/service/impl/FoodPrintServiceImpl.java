@@ -27,12 +27,16 @@ import ai.neargo.shop.food.mapper.FoodMappers.StationMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
+import ai.neargo.shop.food.policy.KitchenTicketWords;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
+import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.FoodPrintService;
+import ai.neargo.shop.food.service.support.NoticeTexts;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.print.api.BusinessPrintFactReady;
 import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintHashes;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
@@ -120,20 +124,22 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     private final Places places;
     private final Supplier<StoreCardQueryPort> stores;
     private final Supplier<GoodsCatalogQueryPort> goods;
+    private final Supplier<CatalogPriceSourcePort> markets;
     private final ObjectMapper json;
     private final TransactionTemplate industry;
     private final TransactionTemplate main;
     private final OutboxPublisher events;
 
     public FoodPrintServiceImpl(PrintFactMapper facts, Kitchen kitchen, Orders orders, Places places,
-            Supplier<StoreCardQueryPort> stores, Supplier<GoodsCatalogQueryPort> goods, ObjectMapper json,
-            PlatformTransactionManager industry, PlatformTransactionManager main, OutboxPublisher events) {
+            Supplier<StoreCardQueryPort> stores, Supplier<GoodsCatalogQueryPort> goods,
+            Supplier<CatalogPriceSourcePort> markets, ObjectMapper json, PlatformTransactionManager industry, PlatformTransactionManager main, OutboxPublisher events) {
         this.facts = facts;
         this.kitchen = kitchen;
         this.orders = orders;
         this.places = places;
         this.stores = stores;
         this.goods = goods;
+        this.markets = markets;
         this.json = json;
         this.industry = new TransactionTemplate(industry);
         this.main = new TransactionTemplate(main);
@@ -168,7 +174,9 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 .eq(FnbKitchenTask::getTaskRole, "MAKE")
                 .orderByAsc(FnbKitchenTask::getId));
         if (made.isEmpty()) return List.of();
-        String original = originalRelease(entity, store, batch);
+        var round = round(entity, store, batch);
+        String original = originalRelease(entity, batch, round);
+        var words = words(entity, store);
         var lines = new HashMap<String, FnbOrderLine>();
         orderLines(entity, List.of(batchNo)).forEach(line -> lines.put(line.getFoodLineNo(), line));
         var titles = titles(entity, store, lines.values().stream().map(FnbOrderLine::getGoodsNo).toList());
@@ -184,9 +192,9 @@ public class FoodPrintServiceImpl implements FoodPrintService {
             fields.put("stationNo", station);
             fields.put("stationName", stationNames.getOrDefault(station, station));
             fields.put("fulfillment", Objects.requireNonNullElse(batch.getFulfillment(), ""));
+            ticketFields(fields, table, batch, round, words);
             if (original == null) {
                 fields.put("releaseNo", head.getTicketNo());
-                fields.put("diningMode", diningMode(batch.getFulfillment()));
             } else {
                 fields.put("additionNo", head.getTicketNo());
                 fields.put("originalReleaseNo", original);
@@ -203,7 +211,7 @@ public class FoodPrintServiceImpl implements FoodPrintService {
                 if ("HELD".equals(task.getStatus())) prependNote(item, "等叫");
                 printed.add(item);
             }
-            orderNote(printed.getFirst(), lines.get(tasks.getFirst().getFoodLineNo()));
+            orderNote(printed.getFirst(), lines.get(tasks.getFirst().getFoodLineNo()), words);
             rows.add(fact(entity, store, original == null ? KITCHEN_RELEASE : KITCHEN_ADDITION, batchNo, station,
                     at, fields, Map.of("lines", printed)));
         });
@@ -267,6 +275,8 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         fields.put("originalReleaseNo", head.getTicketNo());
         fields.put("originalTicketNo", originalFact(entity, batch.getBatchNo(), station, head.getTicketNo()));
         fields.put(NUMBER_FIELD.get(type), eventNo);
+        if (KITCHEN_VOID.equals(type) || KITCHEN_URGE.equals(type))
+            ticketFields(fields, tableLabel(entity, batch), batch, round(entity, store, batch), words(entity, store));
         if (KITCHEN_VOID.equals(type)) fields.put("voidReason", reason == null || reason.isBlank() ? "退菜" : reason);
         var item = new TreeMap<String, Object>();
         item.put("lineRef", taskNo);
@@ -369,6 +379,29 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     public void freezeBatchTransfer(String entity, String store, List<String> batchNos, String transferNo,
             List<String> fromTableNos, List<String> toTableNos) {
         transferBatches(entity, store, batchNos, transferNo, fromTableNos, toTableNos);
+    }
+
+    /**
+     * 厨房四种票的版式要的几样：最大的那行字（几号桌、外带几号）、称呼、用餐方式、是哪一批、第几批。
+     * 完整批次号留在快照里，票上只印末四码。等叫、叫起、换台单还是通用版式，不写这些。
+     */
+    private static void ticketFields(Map<String, Object> fields, String table, FnbOrderBatch batch, List<String> round,
+            KitchenTicketWords words) {
+        String fulfillment = batch.getFulfillment();
+        String mode = diningMode(fulfillment, words);
+        if (takeaway(batch)) {
+            fields.put("placeTitle", mode + " " + shortNo(batch));
+            putText(fields, "callName", OrderedSummary.read(batch.getFrozenRequest()).callName());
+        } else fields.put("placeTitle", table.equals(diningMode(fulfillment)) ? mode : words.table(table));
+        fields.put("diningMode", mode);
+        fields.put("batchNo", batch.getBatchNo());
+        int at = round.indexOf(batch.getBatchNo());
+        fields.put("batchSeq", at < 0 ? round.size() + 1 : at + 1);
+        if (words.traditional()) fields.put("locale", "zh-Hant");
+    }
+
+    private KitchenTicketWords words(String entity, String store) {
+        return KitchenTicketWords.of(NoticeTexts.traditional(markets, entity, store));
     }
 
     /** 还没出完的量：目标量减出品量减撤销量。 */
@@ -572,40 +605,35 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         return heads.isEmpty() ? null : heads.getFirst();
     }
 
-    /**
-     * 这桌第一批的出品单号；这一批就是第一批（或没有桌）时为 null。第一批按受理时间定，
-     * 与这一批晚到还是早到的投递无关；第一批还没建出品单时记它的批次号。
-     * 先付桌没有预点单，只在还在用餐的批次里找，上一桌客人的不算。
-     */
-    private String originalRelease(String entity, String store, FnbOrderBatch batch) {
-        String first = batch.getCheckNo() == null ? firstPrepaid(entity, store, batch)
-                : firstOfCheck(entity, store, batch.getCheckNo());
+    /** 这桌第一批的出品单号；这一批就是第一批（或没有桌）时为 null。第一批还没建出品单时记它的批次号。 */
+    private String originalRelease(String entity, FnbOrderBatch batch, List<String> round) {
+        String first = round.isEmpty() ? null : round.getFirst();
         if (first == null || first.equals(batch.getBatchNo())) return null;
         var head = makeTicket(entity, first);
         return head == null ? first : head.getTicketNo();
     }
 
-    private String firstPrepaid(String entity, String store, FnbOrderBatch batch) {
+    /**
+     * 这桌这一餐受理过的各批，先后按受理时间定，与投递早晚无关。先付桌没有预点单，只在还在用餐的批次里找，
+     * 上一桌客人的不算；没有桌的只有它自己。
+     */
+    private List<String> round(String entity, String store, FnbOrderBatch batch) {
+        if (batch.getCheckNo() != null)
+            return orders.batches().selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
+                    .eq(FnbOrderBatch::getTenantNo, MAIN)
+                    .eq(FnbOrderBatch::getEntityNo, entity)
+                    .eq(FnbOrderBatch::getStoreNo, store)
+                    .eq(FnbOrderBatch::getCheckNo, batch.getCheckNo())
+                    .isNotNull(FnbOrderBatch::getAcceptedAt)
+                    .orderByAsc(FnbOrderBatch::getAcceptedAt, FnbOrderBatch::getId)).stream()
+                    .map(FnbOrderBatch::getBatchNo).toList();
         String table = PrepayDiningBatches.tableOf(batch);
-        if (table == null) return null;
-        var seated = places.dining().dining(entity, store, table).stream()
+        var seated = table == null ? List.<String>of() : places.dining().dining(entity, store, table).stream()
                 .filter(b -> b.getAcceptedAt() != null)
                 .sorted(Comparator.comparing(FnbOrderBatch::getAcceptedAt).thenComparing(FnbOrderBatch::getId))
                 .map(FnbOrderBatch::getBatchNo).toList();
         // 这一批自己已不在用餐范围里（投递晚了很久）：认不出原单，当新单打
-        return seated.contains(batch.getBatchNo()) ? seated.getFirst() : null;
-    }
-
-    private String firstOfCheck(String entity, String store, String checkNo) {
-        var firsts = orders.batches().selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
-                .eq(FnbOrderBatch::getTenantNo, MAIN)
-                .eq(FnbOrderBatch::getEntityNo, entity)
-                .eq(FnbOrderBatch::getStoreNo, store)
-                .eq(FnbOrderBatch::getCheckNo, checkNo)
-                .isNotNull(FnbOrderBatch::getAcceptedAt)
-                .orderByAsc(FnbOrderBatch::getAcceptedAt, FnbOrderBatch::getId)
-                .last("LIMIT 1"));
-        return firsts.isEmpty() ? null : firsts.getFirst().getBatchNo();
+        return seated.contains(batch.getBatchNo()) ? seated : List.of(batch.getBatchNo());
     }
 
     private List<FnbOrderLine> orderLines(String entity, List<String> batchNos) {
@@ -649,11 +677,11 @@ public class FoodPrintServiceImpl implements FoodPrintService {
     }
 
     /** 整单备注没有单独的栏位，印在每张单第一道菜的备注里。 */
-    private void orderNote(Map<String, Object> first, FnbOrderLine line) {
+    private void orderNote(Map<String, Object> first, FnbOrderLine line, KitchenTicketWords words) {
         var display = display(line);
         if (display.orderNote() == null) return;
         first.put("preparationNote", (display.note() == null ? "" : display.note() + "；")
-                + "整单：" + display.orderNote());
+                + words.orderNote() + display.orderNote());
     }
 
     private static void prependNote(Map<String, Object> item, String mark) {
@@ -679,8 +707,15 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         return result;
     }
 
-    /** 批次的桌号：有预点单按现在坐的桌；先付堂食没有预点单，按批次记的桌；都没有写用餐方式。 */
+    /**
+     * 批次的桌号：有预点单按现在坐的桌；先付堂食没有预点单，按批次记的桌；都没有写用餐方式。
+     * 外带没有桌，写店员手机上那个外带号（批次号末四位）和下单时留的称呼，厨房才分得出是谁的。
+     */
     private String tableLabel(String entity, FnbOrderBatch batch) {
+        if (takeaway(batch)) {
+            String name = OrderedSummary.read(batch.getFrozenRequest()).callName();
+            return diningMode(batch.getFulfillment()) + " " + shortNo(batch) + (name == null ? "" : " " + name);
+        }
         String table = batch.getCheckNo() == null ? PrepayDiningBatches.tableOf(batch) : null;
         return table == null ? tableLabel(entity, batch.getCheckNo(), batch.getFulfillment())
                 : tableLabels(entity, List.of(table));
@@ -716,10 +751,29 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         return String.join("+", codes.values());
     }
 
+    /** 外带：没有桌，也没有预点单。 */
+    private static boolean takeaway(FnbOrderBatch batch) {
+        return batch.getCheckNo() == null && pickup(batch.getFulfillment());
+    }
+
+    /** 店员手机上看到的外带号。 */
+    private static String shortNo(FnbOrderBatch batch) {
+        String no = batch.getBatchNo();
+        return no.substring(Math.max(0, no.length() - 4));
+    }
+
+    private static boolean pickup(String fulfillment) {
+        return fulfillment != null && (fulfillment.endsWith("PICKUP") || "TAKEAWAY".equals(fulfillment));
+    }
+
     private static String diningMode(String fulfillment) {
-        if (fulfillment == null || Fulfillments.DINE_IN.equals(fulfillment)) return "堂食";
-        if (fulfillment.endsWith("PICKUP") || "TAKEAWAY".equals(fulfillment)) return "自取";
-        if (fulfillment.endsWith("DELIVERY")) return "外送";
+        return diningMode(fulfillment, KitchenTicketWords.of(false));
+    }
+
+    private static String diningMode(String fulfillment, KitchenTicketWords words) {
+        if (fulfillment == null || Fulfillments.DINE_IN.equals(fulfillment)) return words.dineIn();
+        if (pickup(fulfillment)) return words.takeaway();
+        if (fulfillment.endsWith("DELIVERY")) return words.delivery();
         return fulfillment;
     }
 
