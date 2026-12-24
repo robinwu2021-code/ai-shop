@@ -1,6 +1,5 @@
 package ai.neargo.shop.food.api.biz;
 
-import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
@@ -63,12 +62,7 @@ public class BizSettlementController {
             return expectedDueMinor == null ? null : DiningCheckoutConfirm.due(expectedDueMinor);
         if (grantNo == null)
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.ORDER_REPRICE));
-        var user = SecurityUtils.requireUser();
-        var port = operators.get();
-        if (port == null) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
-        String staffNo = port.staffNo(context.merchantNo(), user.userNo(), user.subjectKind() == SubjectKind.MCH);
-        if (staffNo == null) throw BizException.of(ErrorCode.FORBIDDEN);
-        return new DiningCheckoutConfirm(expectedDueMinor, grantNo, staffNo);
+        return new DiningCheckoutConfirm(expectedDueMinor, grantNo, GrantRequesters.staffNo(context, operators));
     }
     @GetMapping("/biz/x/food/settlements/{settlementNo}")
     @PreAuthorize("@perm.canBiz('" + BizPerms.ORDER_VIEW + "')")

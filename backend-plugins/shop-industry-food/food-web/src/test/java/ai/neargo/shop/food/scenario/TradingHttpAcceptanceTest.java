@@ -13,6 +13,7 @@ import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.api.biz.*;
 import ai.neargo.shop.food.dto.*;
 import ai.neargo.shop.food.service.*;
+import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import java.math.BigDecimal;
@@ -85,7 +86,7 @@ class TradingHttpAcceptanceTest {
             when(pricing.staffQuote("E","A","staff",new DiningQuoteReq("CART1",7,null),"quote-key"))
                     .thenReturn(new QuoteVO("Q1","READY","2026-10-25T12:00:00Z",7,HASH,"CNY",List.of(),null,HASH));
             var place=new CreateStaffDiningOrderReq("BUYER","CART1",7,"Q1",HASH,"POSTPAY");
-            when(orders.staffPlace("E","A","staff",place,"place-key")).thenReturn(batch("UNKNOWN",8));
+            when(orders.staffPlace("E","A","staff",place,"place-key",DiningPlaceAuthority.NONE)).thenReturn(batch("UNKNOWN",8));
             when(orders.staffCancel("E","A","staff","B1",new CancelDiningOrderReq(8L,"withdraw pending"),"cancel-key")).thenReturn(batch("CANCEL_PENDING",9));
             mvc(c).perform(command(c,"/biz/x/food/stores/A/quotes","{\"cartNo\":\"CART1\",\"version\":7}","quote-key"))
                     .andExpect(jsonPath("$.data.quoteNo").value("Q1")).andExpect(jsonPath("$.data.confirmationDigest").value(HASH));
@@ -94,8 +95,36 @@ class TradingHttpAcceptanceTest {
             mvc(c).perform(command(c,"/biz/x/food/batch/cancel","{\"batchNo\":\"B1\",\"version\":8,\"reason\":\"withdraw pending\"}","cancel-key"))
                     .andExpect(jsonPath("$.data.status").value("CANCEL_PENDING")).andExpect(jsonPath("$.data.version").value(9));
             verify(pricing).staffQuote("E","A","staff",new DiningQuoteReq("CART1",7,null),"quote-key");
-            verify(orders).staffPlace("E","A","staff",place,"place-key");
+            verify(orders).staffPlace("E","A","staff",place,"place-key",DiningPlaceAuthority.NONE);
             verify(orders).staffCancel("E","A","staff","B1",new CancelDiningOrderReq(8L,"withdraw pending"),"cancel-key");
+        });
+    }
+
+    /** 餐饮核心不依赖权限模块，{@code ManualDiscounts.PERM_LABEL} 抄了一份；这里改名时那边也要改 */
+    @Test void theRefusalNamesTheSamePermissionAsTheRest() {
+        assertThat(BizPerms.labelOf(BizPerms.ORDER_REPRICE)).isEqualTo("收银时改成交价");
+    }
+
+    /** 谁能给折扣由登录的人决定，不由请求体说；没有改价权限的，把授权单和自己的员工号一起交下去核销 */
+    @Test void placingSaysWhetherTheStaffMayDiscountAndCarriesTheGrant() {
+        runner.run(c -> {
+            var orders = c.getBean(DiningOrderService.class);
+            var place = new CreateStaffDiningOrderReq("BUYER", "CART1", 7, "Q1", HASH, "POSTPAY");
+            when(orders.staffPlace(any(), any(), any(), any(), any(), any())).thenReturn(batch("ACCEPTED", 8));
+            when(c.getBean(StaffOperatorPort.class).staffNo(eq("E"), eq("staff"), anyBoolean()))
+                    .thenReturn("SF1");
+            String path = "/biz/x/food/batch/place", old = "/biz/x/food/stores/A/batches";
+            String granted = staffOrderBody().replace("}", ",\"grantNo\":\"G1\"}");
+            mvc(c).perform(command(c, path, granted, "k1")).andExpect(jsonPath("$.code").value(0));
+            verify(orders).staffPlace("E", "A", "staff", place, "k1", new DiningPlaceAuthority(false, "G1", "SF1"));
+            mvc(c).perform(command(c, old, staffOrderBody(), "k2")).andExpect(jsonPath("$.code").value(0));
+            verify(orders).staffPlace("E", "A", "staff", place, "k2", DiningPlaceAuthority.NONE);
+            for (String url : List.of(path, old)) {
+                mvc(c).perform(post(url).header("Authorization", token(c, "boss")).header("Idempotency-Key", url)
+                                .contentType("application/json").content(staffOrderBody()))
+                        .andExpect(jsonPath("$.code").value(0));
+                verify(orders).staffPlace("E", "A", "boss", place, url, DiningPlaceAuthority.REPRICE);
+            }
         });
     }
 
@@ -299,14 +328,14 @@ class TradingHttpAcceptanceTest {
         @Bean ProductionConsumptionService production() { return mock(ProductionConsumptionService.class); }
         @Bean CheckCollaborationService collaboration() { return mock(CheckCollaborationService.class); }
         @Bean BizBusinessShareController shareController(BusinessShareService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessShareController(s,d,v); }
-        @Bean BizOrderBatchController orderController(DiningOrderService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizOrderBatchController(s,d,v); }
+        @Bean BizOrderBatchController orderController(DiningOrderService s,StoreDirectoryPort d,FoodRequestScopeValidator v,ObjectProvider<StaffOperatorPort> o) { return new BizOrderBatchController(s,d,v,o::getIfAvailable); }
         @Bean BizDiningPricingController pricingController(DiningPricingService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizDiningPricingController(s,d,v); }
         @Bean BizBusinessReturnApprovalController approvalController(BusinessReturnApprovalService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessReturnApprovalController(s,d,v); }
         @Bean BizProductionConsumptionController productionController(ProductionConsumptionService s,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizProductionConsumptionController(s,d,v); }
         @Bean FoodFeeSourceService feeSource() { return mock(FoodFeeSourceService.class); }
         @Bean BizBusinessOperationsController operationsController(CheckCollaborationService s,FoodFeeSourceService fees,StoreDirectoryPort d,FoodRequestScopeValidator v) { return new BizBusinessOperationsController(mock(ServiceFormService.class),fees,mock(QueueNotificationService.class),s,mock(ReservationPreorderService.class),mock(ServiceSlotService.class),mock(BusinessOperationsService.class),d,v); }
         @Override @Bean SecurityFilterChain chain(HttpSecurity http,MemoryTokenStore tokens,ObjectProvider<LiveIdentityResolver> identities) throws Exception {
-            var context=new BizContextFilter((actor,requested) -> new BizContext("E",Set.of(),Set.of(),Set.of("A"),"A",false,Map.of(),Map.of("A",actor.equals("cashier") ? Set.of() : Set.of(BizPerms.VERIFY,BizPerms.ORDER_VIEW,BizPerms.AFTERSALE,BizPerms.STOCK,BizPerms.PRICING_CONFIG_READ,BizPerms.PRICING_CONFIG_PUBLISH))));
+            var context=new BizContextFilter((actor,requested) -> new BizContext("E",Set.of(),Set.of(),Set.of("A"),"A",false,Map.of(),Map.of("A",actor.equals("cashier") ? Set.of() : actor.equals("boss") ? Set.of(BizPerms.VERIFY,BizPerms.ORDER_REPRICE) : Set.of(BizPerms.VERIFY,BizPerms.ORDER_VIEW,BizPerms.AFTERSALE,BizPerms.STOCK,BizPerms.PRICING_CONFIG_READ,BizPerms.PRICING_CONFIG_PUBLISH))));
             // 与基类一致只管 /biz/**；/ops/** 由基类的 opsChain 负责
             return http.securityMatcher("/biz/**").csrf(x -> x.disable()).authorizeHttpRequests(a -> a.anyRequest().authenticated())
                     .exceptionHandling(e -> e.authenticationEntryPoint((q,r,x) -> r.sendError(401)))

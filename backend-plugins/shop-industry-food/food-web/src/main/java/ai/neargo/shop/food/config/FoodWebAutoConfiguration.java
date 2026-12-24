@@ -462,8 +462,8 @@ public class FoodWebAutoConfiguration {
     BizOrderBatchController orderBatchController(
             DiningOrderService service,
             StoreDirectoryPort stores,
-            FoodRequestScopeValidator scope) {
-        return new BizOrderBatchController(service, stores, scope);
+            FoodRequestScopeValidator scope, ObjectProvider<StaffOperatorPort> operators) {
+        return new BizOrderBatchController(service, stores, scope, operators::getIfAvailable);
     }
 
     @Bean

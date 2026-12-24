@@ -2,6 +2,7 @@ package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.food.service.support.PickupReceipts;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.UncookedReturns;
 import ai.neargo.shop.food.entity.FnbReturn;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
@@ -32,6 +33,7 @@ import ai.neargo.shop.food.dto.CreateStaffDiningOrderReq;
 import ai.neargo.shop.food.dto.DiningBatchItemVO;
 import ai.neargo.shop.food.dto.DiningIdentityContracts.StaffPartyReq;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
+import ai.neargo.shop.food.dto.DiningPlaceAuthority;
 import ai.neargo.shop.food.dto.DiningPriceFacts;
 import ai.neargo.shop.food.dto.GetPolicyQuery;
 import ai.neargo.shop.food.dto.KitchenContracts.FrozenRoutes;
@@ -73,6 +75,7 @@ import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.spi.food.DiningOrderAccepted;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.trade.IndustryOrderCompositionFacts;
+import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Command;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Identity;
@@ -199,6 +202,13 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     }
 
     private boolean prepayComposition;
+    private ManualDiscounts discounts;
+
+    /** 先付单的人工折扣：核销店长授权单、记操作记录；没装配时带折扣的报价一律不收 */
+    public DiningOrderServiceImpl withManualDiscounts(ManualDiscounts discounts) {
+        this.discounts = discounts;
+        return this;
+    }
 
     /**
      * 先付单带套餐与收费加料。
@@ -431,9 +441,17 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             Plan inventoryPlan,
             String tableNo,
             @JsonInclude(JsonInclude.Include.NON_NULL) String note,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String partyName) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) String partyName,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ManagerGrantPort.Approval discountApproval) {
+        /** 店长授权了这单的人工折扣；操作人自己能改价时没有 */
+        Frozen withDiscountApproval(ManagerGrantPort.Approval approval) {
+            return new Frozen(schema, facts, quote, policy, kitchenRoutes, inventoryPlan, tableNo, note, partyName,
+                    approval);
+        }
+
         Frozen withInventory(Plan plan) {
-            return new Frozen(schema, facts, quote, policy, kitchenRoutes, plan, tableNo, note, partyName);
+            return new Frozen(schema, facts, quote, policy, kitchenRoutes, plan, tableNo, note, partyName,
+                    discountApproval);
         }
 
         private Frozen(
@@ -442,7 +460,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 QuoteVO quote,
                 StoreOperationPolicyResultVO policy,
                 FrozenRoutes routes) {
-            this(schema, facts, quote, policy, routes, null, null, null, null);
+            this(schema, facts, quote, policy, routes, null, null, null, null, null);
         }
 
         /** 先付堂食没有预点单，桌号冻结在这里，也写到批次的桌号列（TDD-餐饮先付堂食 §2.1）。 */
@@ -455,13 +473,14 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 String tableNo,
                 String note,
                 String partyName) {
-            this(schema, facts, quote, policy, routes, null, tableNo, note, partyName);
+            this(schema, facts, quote, policy, routes, null, tableNo, note, partyName, null);
         }
     }
 
     @Override
     public DiningOrderBatchVO staffPlace(
-            String entity, String store, String actor, CreateStaffDiningOrderReq req, String key) {
+            String entity, String store, String actor, CreateStaffDiningOrderReq req, String key,
+            DiningPlaceAuthority authority) {
         outside();
         CartInputPolicy.key(entity);
         CartInputPolicy.key(store);
@@ -539,6 +558,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     () -> pricing().getStaff(scope, actor, source, req.quoteNo()));
             if (!quote.sourceHash().equals(projection.prices().sourceSnapshotHash()))
                 throw conflict();
+            // 后付的人工折扣在整桌结帐时打，点菜单不收
+            if (quote.manual() != null && !prepay) throw BizException.of(ErrorCode.BAD_REQUEST);
             var policy = policies.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
             // 门店付法管堂食和外送；店员代下的外带每张单自己选
             if (!(pickup && (prepay || takeawayPostpay)) && !req.payMode().equals(policy.payPolicy())) throw conflict();
@@ -548,6 +569,10 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                 throw unsupported();
             if (prepay) requireReady(entity, store, req.tableNo());
             var routes = routes(entity, store, evidence.payload());
+            if (quote.manual() != null && discounts == null) throw unsupported();
+            // 授权单用过就没了，所以放在所有核对之后
+            var approval = quote.manual() == null ? null
+                    : discounts.approvePlacement(entity, store, quote, authority, requestKey);
             // 代客方在它自己的事务里建、按本次送单的键幂等；只记在批次上，不写回购物车，所以已确认的报价不变
             final String party = anonymous
                     ? tableParty(entity, store, actor, cart.getCheckNo(), req.partyName(), requestKey)
@@ -565,7 +590,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                                             new Frozen(
                                                                     2, evidence, quote, policy,
                                                                     routes, req.tableNo(), req.note(),
-                                                                    req.partyName())));
+                                                                    req.partyName())
+                                                                    .withDiscountApproval(approval)));
         }
         if (LOST.contains(batch.getStatus())) return view(batch, null);
         if (FnbReturn.CANCEL_PENDING.equals(batch.getStatus()))
@@ -922,6 +948,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     () -> pricing().revalidateCustomer(source, credentials(access), req.quoteNo(),
                             req.confirmationDigest()),
                     () -> pricing().getCustomer(source, credentials(access), req.quoteNo()));
+            // 人工折扣只有店员能给
+            if (quote.manual() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
             var projection =
                     DiningPricingSourcePolicy.project(
                             sourceFacts,
@@ -1427,6 +1455,8 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                                         binding.setStoreOrderNo(result.subOrderNo());
                                         binding.setStatus("BOUND");
                                         bindings.insert(binding);
+                                        if (frozen.quote().manual() != null)
+                                            discounts.recordPlacement(batch, frozen.quote(), frozen.discountApproval());
                                         batch.setFrozenRequest(
                                                 json.writeValueAsString(
                                                         frozen.withInventory(result.inventoryPlan())));

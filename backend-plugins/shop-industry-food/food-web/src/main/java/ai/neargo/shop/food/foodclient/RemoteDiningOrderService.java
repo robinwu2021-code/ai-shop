@@ -11,6 +11,7 @@ import ai.neargo.shop.food.dto.CancelDiningOrderReq;
 import ai.neargo.shop.food.dto.CreateDiningOrderReq;
 import ai.neargo.shop.food.dto.CreateStaffDiningOrderReq;
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
+import ai.neargo.shop.food.dto.DiningPlaceAuthority;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.spi.DiningOrderInternalApi;
 import ai.neargo.shop.svc.ServiceName;
@@ -49,9 +50,9 @@ public class RemoteDiningOrderService implements DiningOrderService {
         return result;
     }
     @Override public DiningOrderBatchVO staffPlace(String entity, String store, String actor,
-            CreateStaffDiningOrderReq request, String key) {
+            CreateStaffDiningOrderReq request, String key, DiningPlaceAuthority authority) {
         var result = invoke(() -> api.staffPlace(new DiningOrderInternalApi.StaffPlace(
-                entity, store, actor, request, key)));
+                entity, store, actor, request, key, authority)));
         if (!store.equals(result.storeNo()) || !request.cartNo().equals(result.cartNo())
                 || request.version() != result.cartVersion() || !request.quoteNo().equals(result.quoteNo())
                 || !request.payMode().equals(result.payMode())) throw malformed();

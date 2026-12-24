@@ -32,7 +32,8 @@ public class InternalDiningOrderController {
     }
     @PostMapping(DiningOrderInternalApi.ROOT + "/staff/place")
     public DiningOrderBatchVO staffPlace(@RequestBody DiningOrderInternalApi.StaffPlace request) {
-        return service.staffPlace(request.entity(), request.store(), request.actor(), request.request(), request.key());
+        return service.staffPlace(request.entity(), request.store(), request.actor(), request.request(), request.key(),
+                request.authority());
     }
     @PostMapping(DiningOrderInternalApi.ROOT + "/place")
     public DiningOrderBatchVO place(@RequestBody DiningOrderInternalApi.Place r) {

@@ -606,6 +606,14 @@ public class FoodAutoConfiguration {
         return new LinePortions(portions, gifts, returns, json);
     }
 
+    /** 人工折扣：后付结帐与先付下单共用 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    ManualDiscounts manualDiscounts(OperationReceiptMapper receipts, ObjectProvider<ManagerGrantPort> grants,
+            ObjectMapper json) {
+        return new ManualDiscounts(grants::getIfUnique, receipts, json, Clock.systemUTC());
+    }
+
     /** 订单改造 V2：后付一桌结帐建一张门店订单 */
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
@@ -617,7 +625,7 @@ public class FoodAutoConfiguration {
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> publisher,
             OrderComponentMapper components, ReturnMapper returns, ReturnItemMapper returnItems,
-            PickupReceipts pickups, OperationReceiptMapper receipts, ObjectProvider<ManagerGrantPort> grants,
+            PickupReceipts pickups, ManualDiscounts discounts,
             ObjectProvider<CashSteps> cashSteps, LinePortions portions, FeeSourceBindingMapper feeSources,
             ObjectProvider<IndustryTableFeePort> tableFees, Environment environment) {
         var steps = cashSteps.getIfAvailable();
@@ -630,7 +638,7 @@ public class FoodAutoConfiguration {
                 .withPortions(portions)
                 .withTableFees(FoodFeatures.of(environment).fees()
                         ? new TableFees(feeSources, checks, tableFees::getIfUnique) : null)
-                .withManualDiscounts(new ManualDiscounts(grants::getIfUnique, receipts, json, Clock.systemUTC()));
+                .withManualDiscounts(discounts);
     }
 
     @Bean
@@ -696,7 +704,7 @@ public class FoodAutoConfiguration {
             KitchenTaskService kitchen, @Qualifier("foodOutboxPublisher") OutboxPublisher publisher,
             ObjectProvider<DiningCheckoutService> checkout, ObjectProvider<DiningIdentityService> identities,
             ObjectProvider<TableOccupancyOperations> tableOps, ObjectProvider<PrepayTableOccupancy> prepayTables,
-            ObjectProvider<BusinessReturnService> returns, DiningPostpayCheckout postpay,
+            ObjectProvider<BusinessReturnService> returns, DiningPostpayCheckout postpay, ManualDiscounts discounts,
             @Value("${shop.food.takeaway-postpay-enabled:false}") boolean takeawayPostpay,
             @Value("${shop.food.prepay-composition-enabled:false}") boolean prepayComposition) {
         return new DiningOrderServiceImpl(carts, facts, policies, quotas, cartRows, policyRows, batches,
@@ -704,7 +712,8 @@ public class FoodAutoConfiguration {
                 kitchen, publisher, components, actions).withSettlements(checkout::getIfAvailable)
                 .withIdentities(identities::getIfAvailable).withTables(tableOps::getIfAvailable)
                 .withPrepayTables(prepayTables::getIfAvailable).withReturns(returns::getIfAvailable)
-                .withTakeawayPostpay(postpay, takeawayPostpay).withPrepayComposition(prepayComposition);
+                .withTakeawayPostpay(postpay, takeawayPostpay).withPrepayComposition(prepayComposition)
+                .withManualDiscounts(discounts);
     }
 
     @Bean
