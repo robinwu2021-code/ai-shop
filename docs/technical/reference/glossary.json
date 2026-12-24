@@ -37123,6 +37123,90 @@
           "zh-CN": "门店积分账单待确认",
           "en": "Store points statement awaiting confirmation",
           "ar": "كشف نقاط المتجر بانتظار التأكيد"
+        },
+        {
+          "key": "role.platform.clerk",
+          "zh-CN": "收银员",
+          "en": "Cashier",
+          "ar": "أمين الصندوق"
+        },
+        {
+          "key": "role.platform.courier",
+          "zh-CN": "配送员",
+          "en": "Courier",
+          "ar": "مندوب التوصيل"
+        },
+        {
+          "key": "role.platform.cs",
+          "zh-CN": "客服",
+          "en": "Customer service",
+          "ar": "خدمة العملاء"
+        },
+        {
+          "key": "role.platform.finance",
+          "zh-CN": "财务",
+          "en": "Finance",
+          "ar": "المالية"
+        },
+        {
+          "key": "role.platform.fnb_cashier",
+          "zh-CN": "餐饮收银员",
+          "en": "Restaurant cashier",
+          "ar": "أمين صندوق المطعم"
+        },
+        {
+          "key": "role.platform.fnb_manager",
+          "zh-CN": "餐饮店长",
+          "en": "Restaurant manager",
+          "ar": "مدير المطعم"
+        },
+        {
+          "key": "role.platform.fnb_waiter",
+          "zh-CN": "餐饮服务员",
+          "en": "Server",
+          "ar": "نادل"
+        },
+        {
+          "key": "role.platform.manager",
+          "zh-CN": "店长",
+          "en": "Store manager",
+          "ar": "مدير المتجر"
+        },
+        {
+          "key": "role.platform.marketing",
+          "zh-CN": "营销专员",
+          "en": "Marketing",
+          "ar": "التسويق"
+        },
+        {
+          "key": "role.platform.order_taker",
+          "zh-CN": "开单员",
+          "en": "Order taker",
+          "ar": "موظف الطلبات"
+        },
+        {
+          "key": "role.platform.picker",
+          "zh-CN": "理货员",
+          "en": "Stock clerk",
+          "ar": "موظف المخزون"
+        },
+        {
+          "key": "role.platform.product_manager",
+          "zh-CN": "商品管理员",
+          "en": "Product manager",
+          "ar": "مدير المنتجات"
+        },
+        {
+          "key": "role.platform.receptionist",
+          "zh-CN": "前台接待",
+          "en": "Receptionist",
+          "ar": "موظف الاستقبال"
+        },
+        {
+          "key": "role.platform.technician",
+          "zh-CN": "技师",
+          "en": "Technician",
+          "ar": "فني"
         }
       ]
     }
