@@ -17,6 +17,7 @@ import ai.neargo.shop.trade.mapper.PosActivitySaleMapper.Allocation;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteAllocationMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteLineMapper;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Kind;
+import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Owner;
 import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes.Status;
 import ai.neargo.shop.trade.service.CounterQuoteService;
 import ai.neargo.shop.trade.service.StoreOrderService;
@@ -52,10 +53,11 @@ public class PrepaidOrderBenefits {
     /**
      * 在建单事务里、订单与行都写进去之后调。占不到就拒绝，整单回滚；事务没提交成，占用会自己放开。
      *
-     * @param units 报价的收费行，次序不变
+     * @param units            报价的收费行，次序不变
+     * @param manualApprovedBy 整单折扣是谁授权的，记在那一条的凭据里
      */
     void occupy(OrdSubOrder order, String quoteNo, Benefits chosen, List<PricingUnit> units,
-            Map<String, String> categories) {
+            Map<String, String> categories, String manualApprovedBy) {
         if (chosen.discounts() == null || chosen.discounts().isEmpty()) return;
         var picks = new ArrayList<Pick>();
         for (var discount : chosen.discounts()) {
@@ -71,7 +73,7 @@ public class PrepaidOrderBenefits {
         var used = picks.isEmpty() ? List.<Occupied>of() : benefits.occupy(order.getStoreOrderNo(),
                 new Cart(order.getTenantNo(), order.getEntityNo(), order.getStoreNo(), chosen.userNo(),
                         order.getCurrency(), PrepaidBenefits.cart(units, categories)), picks);
-        new Recording(order, quoteNo, chosen).write(used);
+        new Recording(order, quoteNo, chosen, manualApprovedBy).write(used);
         PosSaleQuote.requireLinked(facts.linkOnlineQuote(order.getTenantNo(), order.getStoreOrderNo(),
                 order.getPayGroupNo(), quoteNo));
     }
@@ -80,13 +82,15 @@ public class PrepaidOrderBenefits {
         private final OrdSubOrder order;
         private final String quoteNo;
         private final Benefits chosen;
+        private final String approvedBy;
         private final List<OrdPriceQuoteLine> lines;
         private int next;
 
-        private Recording(OrdSubOrder order, String quoteNo, Benefits chosen) {
+        private Recording(OrdSubOrder order, String quoteNo, Benefits chosen, String approvedBy) {
             this.order = order;
             this.quoteNo = quoteNo;
             this.chosen = chosen;
+            this.approvedBy = approvedBy;
             this.lines = quoteLines.selectList(Wrappers.<OrdPriceQuoteLine>lambdaQuery()
                     .eq(OrdPriceQuoteLine::getTenantNo, order.getTenantNo()).eq(OrdPriceQuoteLine::getQuoteNo, quoteNo)
                     .orderByAsc(OrdPriceQuoteLine::getSortOrder));
@@ -135,7 +139,7 @@ public class PrepaidOrderBenefits {
                         step, item == null ? null : item.useNo(), item == null ? null : item.benefitNo(),
                         item == null ? null : PosSaleQuote.ruleVersion(item.versionNo()),
                         item == null ? null : item.versionNo(), basis[i], minor[i], order.getCurrency(),
-                        chosen.userNo(), name, reason));
+                        chosen.userNo(), Owner.MERCHANT, name, reason, item == null ? approvedBy : null));
             }
         }
     }
