@@ -41,7 +41,9 @@ public class CounterCouponServiceImpl implements CounterCouponService {
     public List<CounterCouponVO> usable(String entityNo, String storeNo, String memberNo) {
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         return DataScopeContext.executeWithoutScope(() -> {
-            String userNo = members.requireUser(TENANT, entityNo, storeNo, memberNo);
+            String userNo = members.userOf(TENANT, entityNo, storeNo, memberNo);
+            // 券都发在顾客账号上，没有账号的会员手里没有券
+            if (userNo == null) return List.of();
             return instances.selectList(Wrappers.<EntInstance>lambdaQuery()
                             .eq(EntInstance::getTenantNo, TENANT)
                             .eq(EntInstance::getUserNo, userNo)

@@ -1,6 +1,6 @@
 # TDD-会员营销走查后补齐
 
-状态：实现中（功能-26、27、15、29、31 已写） · 2026-12-24
+状态：已实现（功能-26、27、15、29、31、30） · 2026-12-24
 
 依据：[会员营销任务清单](会员营销-任务清单.md) §6.3 第五轮。后端 6 件：功能-26、27、15、29、31、30，各一个提交。
 Pocket 的页面由另一条线做，字段名双方已约定，改名要两边一起改。
@@ -21,8 +21,15 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 | AC10 | 线上单整单退完，活动名额和预算加回；重复通知只退一次，不会变成负数 | `AfterSaleActivityReturnConsumer` |
 | AC11 | 只退一部分不退名额；「退款退券」开关关掉就不退 | 同上 |
 | AC12 | 几家店一起付的，哪家整单退完先退哪家的名额 | `OrderActivityService#releaseStoreOrder` |
+| AC13 | 柜台加的、没有顾客账号的会员能选来结账；付清计入单数和消费，退款减回；不替他建账号 | `PosSaleMemberPort#userOf`、`MemberOrderEventConsumer` |
+| AC14 | 这种会员点名的券、要认账号的活动写明原因，零售报价照出，其余优惠照减；新客活动不会误给他 | `StoreOrderBenefitPricing#counter`、`OrderBenefitPort#accountOnly` |
+| AC15 | 餐饮后付、美业结账同样能选他、同样计数；拉黑的会员仍不能选 | `StoreOrderServiceImpl#insert`、`MemberMapper#checkoutPerson` |
 
-**不做**：顾客自己领券时，发完和领满仍都回 `COUPON_SOLD_OUT`（走查另有登记）。
+**不做**：
+
+- 顾客自己领券时，发完和领满仍都回 `COUPON_SOLD_OUT`（走查另有登记）。
+- 餐饮先付单按会员报价、美业预约和到店接待登记、美业门店启用「试算」后的结账：这几处要改行业插件的认人规则，仍要求顾客账号。
+- 收银机离线会员快照：全量快照只给 `ACTIVE` 会员，不含没有账号的。
 
 ## §1 现状与影响面
 
@@ -32,6 +39,8 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 - 自动发券的 `last_error` 与 `scanned_at` 是同一句 UPDATE 写的，时间已经有了，只是没给出来。
   发完和领满都记成 `COUPON_SOLD_OUT`。一轮扫几批时，后一批会把前一批的原因清掉。
 - 「没来的人」只看点没点开推送、有没有经推送链接下单。没点开、直接来店里买的人仍算没来，会被再推一次。
+- 店员在柜台加的会员，本人没登录过就没有顾客账号，状态是 `LEAD`。收银认人只收 `ACTIVE`，又要换成顾客号，两道都过不去，
+  整张报价回 `NOT_FOUND`。
 - 柜台单整单退完会退回活动名额（第三批做的）；线上单和走售后退款的门店单只退券，名额一直占着。
 
 **影响面**：会员名单与人群条件、活动冲突提示、自动发券设置页；直接发券的几个入口（奖励、指定顾客发放）领满时的错误码。
@@ -140,6 +149,45 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 - 名额用完自动结束的活动，名额退回来也不会重新开始，与柜台一样。
 - 退掉名额以后，订单详情仍列出当时用的活动（`appliedOf` 改为连已退回的一起读）。
 
+### 2.6 没有顾客账号的会员结账（功能-30）
+
+**各处按什么认人**
+
+| 环节 | 原来 | 现在 |
+|---|---|---|
+| 零售报价、建单、离线补传 | 会员号换顾客号，换不到就拒绝 | 换不到留空，会员号记在报价事实里 |
+| 餐饮后付、美业结账（没启用试算） | 插件原样传会员号，零售建单时换 | 同上，插件不用改 |
+| 餐饮先付 | 报价的顾客必须就是下单人 | 不变，改回 `MEMBER_ACCOUNT_REQUIRED` |
+| 付清、退款事件 | 只有顾客号 | 没有顾客号时另带会员号 |
+| 会员计数 | 顾客号 → 人档 | 没有顾客号时，会员号 → 人档 |
+| 储值 | 人档号，只收 `ACTIVE` | 不变 |
+
+**会员号存哪**：`ord_price_quote.facts_snapshot.memberNo`，本来就有，**不改库**。原来只有走报价的单才记；
+现在没走报价的单，只要会员没有账号也补一份。订单的 `user_no` 留空。
+
+**能用什么**
+
+| 优惠 | 没有账号的会员 |
+|---|---|
+| 不限人的活动、整单优惠 | 能用 |
+| 会员价 | 能用，按会员号取等级 |
+| 券、限定人群的活动、按人记次数的活动（新模型） | 不能用 |
+| 次卡 | 不能买，回 `MEMBER_ACCOUNT_REQUIRED` |
+| 储值 | 不能用，照旧 |
+
+限定人群的活动一律不给：受众按账号认人，会把他当成「不是会员」，新客价就给了老会员。
+
+**契约**
+
+- 零售报价 `unavailable[].reason` 加取值 `MEMBER_ACCOUNT_REQUIRED`：店员点名的券、活动用不上，报价照出。自动带出时直接跳过，不列。
+- 行业建单和试算沿用「点名的用不上就整笔拒绝」。错误码不变（`COUPON_NOT_APPLICABLE`、`ACTIVITY_CHOICE_UNAVAILABLE`），
+  `data.reason` 带 `MEMBER_ACCOUNT_REQUIRED`。
+- 新错误码 `MEMBER_ACCOUNT_REQUIRED`（40051），四语词条齐全。
+- `STORE_ORDER_PAID`、`STORE_ORDER_REFUNDED`、`AFTER_SALE_REFUNDED` 末尾加 `memberNo`，只在选了会员而他没有账号时有值。
+  旧消费者按名字读，不受影响。
+
+**边界**：会员在付清前被删掉的，这一单不计数，也不报错重试。他后来绑定了账号，之前的单照样在他名下，退款照样减。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 | AC | 测试 |
@@ -154,6 +202,9 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 | AC10 | `MemberMarketingWithoutLegacyTablesTest#onlineRefundReturnsTheCoupon` |
 | AC11 | `AfterSaleActivityReturnConsumerTest` |
 | AC12 | `ActivityOrderQuotaTest#returningOneStoreOrderLeavesTheOthersPaidTogether`、`AfterSaleActivityReturnConsumerTest` |
+| AC13 | `MemberMarketingWithoutLegacyTablesTest#memberWithoutAccountCanCheckOut`、`MemberOrderEventConsumerTest#memberWithoutAccountIsFoundByNumber` |
+| AC14 | `MemberMarketingWithoutLegacyTablesTest#accountOnlyBenefitsAreExplained` |
+| AC15 | `IndustryBenefitOrderScenarioTest#memberWithoutAccountIsCounted`（餐饮）、`StoreOrderServiceImplIndustryCallerTest#memberWithoutAccountIsKeptInTheQuoteFacts`（美业）、`StoreOrderMysqlTest#memberWithoutAccountTravelsWithTheEvents`、`MemberScopeRowsTest` |
 
 真实输出：
 
@@ -172,6 +223,15 @@ MySQL  ReachEffectFlowTest 10，全部通过
 功能-31
 H2     AfterSaleActivityReturnConsumerTest 4、ActivityOrderQuotaTest 5、MemberMarketingWithoutLegacyTablesTest 8、
        ActivityQuotaOrderFlowTest 1、OrderBenefitPortTest 22，全部通过；ArchitectureTest 36（跳过 1）
+MySQL  MemberMarketingSplitDatabaseMysqlTest（按正式迁移建库，含 onlineRefundReturnsTheCoupon）通过
+
+功能-30
+H2     43 个类全部通过，其中 MemberMarketingWithoutLegacyTablesTest 10、IndustryBenefitOrderScenarioTest 8、
+       MemberOrderEventConsumerTest 4、CounterQuoteServiceTest 30、StoreOrderOneQuoteTest 92、
+       MemberScopeRowsTest 12；ArchitectureTest 36（跳过 1）
+MySQL  MemberMarketingSplitDatabaseMysqlTest 11、StoreOrderMysqlTest 163、IndustryServiceOrderMysqlTest 32、
+       MemberOrderEventFlowTest 7，全部通过
+       MemberScopeRowsTest 12 条里 1 条不过：它等的是 H2 对检查约束报的异常类型，MySQL 报的是另一种，与本次改动无关
 ```
 
 ## §6 对账二 · 设计 → 实现
@@ -179,3 +239,4 @@ H2     AfterSaleActivityReturnConsumerTest 4、ActivityOrderQuotaTest 5、Member
 | 设计 | 实际 |
 |---|---|
 | 功能-31 只加退名额 | 多改了 `appliedOf`：它原来只读没退回的记录，名额一退，订单详情就看不到用过哪个活动了 |
+| 功能-30 按任务描述，是没有顾客账号被拒 | 还有一道：柜台加的会员状态是 `LEAD`，收银认人的 SQL 只收 `ACTIVE`。结账另用一条 SQL 放开，储值仍用原来那条 |

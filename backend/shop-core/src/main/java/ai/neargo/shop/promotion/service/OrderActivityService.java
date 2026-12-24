@@ -62,6 +62,11 @@ public interface OrderActivityService {
         return null;
     }
 
+    /** 这几个活动里非有顾客账号不可的：限定了人群，或按人记次数。次序不变 */
+    default List<String> accountOnly(String tenant, List<String> activityNos) {
+        return List.of();
+    }
+
     /** 本店此刻进行中的活动号，柜台试算自动带出时逐个 {@link #evaluate} */
     List<String> running(String tenant, String entity, String store);
 

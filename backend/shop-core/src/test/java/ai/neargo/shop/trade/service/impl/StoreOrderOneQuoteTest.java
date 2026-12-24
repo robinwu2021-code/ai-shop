@@ -188,7 +188,7 @@ class StoreOrderOneQuoteTest {
                         LocalDate.now(), sequence.incrementAndGet())));
         when(ownership.withStoreLock(any(), any(), any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(3)).get());
         when(stock.lock(anyString(), anyList())).thenReturn(List.of());
-        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
+        when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
         when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
             var out = new HashMap<String, SkuSnapshot>();
             a.<List<String>>getArgument(0).forEach(no -> out.put(no, onSale(no)));

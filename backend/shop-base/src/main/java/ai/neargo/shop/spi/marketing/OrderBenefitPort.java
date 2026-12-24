@@ -34,10 +34,21 @@ public interface OrderBenefitPort {
     /**
      * 这一单的顾客与货
      *
-     * @param userNo   顾客；散客为空
+     * @param userNo   顾客；散客、没有顾客账号的会员为空
+     * @param memberNo 店员选的会员；没选、调用方不知道会员号时为空
      * @param currency 每项减额向下取到这个币种收得到的最小一笔。实现自己问 {@code CashSteps}，不另传步长：两个值一起传就可能对不上
      */
-    record Cart(String tenantNo, String entityNo, String storeNo, String userNo, String currency, List<Line> lines) {}
+    record Cart(String tenantNo, String entityNo, String storeNo, String userNo, String currency, List<Line> lines,
+                String memberNo) {
+        public Cart(String tenantNo, String entityNo, String storeNo, String userNo, String currency, List<Line> lines) {
+            this(tenantNo, entityNo, storeNo, userNo, currency, lines, null);
+        }
+
+        /** 选了会员，但他没有顾客账号：会员价照给，要认账号的活动和券用不了 */
+        public boolean memberWithoutAccount() {
+            return userNo == null && memberNo != null;
+        }
+    }
 
     /**
      * @param goodsNo     自订行、查不到的货号为空串：不参与按商品的活动
@@ -130,6 +141,15 @@ public interface OrderBenefitPort {
      *         活动用不上时 {@code data} 带每一个的原因，取值见 {@link ActivityRefusal.Reason}
      */
     Result evaluate(Cart cart, Choice choice);
+
+    /**
+     * 这几个活动里，哪些非有顾客账号不可（限定了人群，或按人记次数）。报价前先拿掉，免得整张报价失败。
+     *
+     * @return 次序同 {@code activityNos}
+     */
+    default List<String> accountOnly(String tenantNo, List<String> activityNos) {
+        return List.of();
+    }
 
     /**
      * 占用。在建单的事务里调，订单要已经写进去：事务没提交成，占用会放开。

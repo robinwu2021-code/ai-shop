@@ -58,6 +58,7 @@ import ai.neargo.shop.trade.service.PricingCheckoutService;
 import ai.neargo.shop.trade.service.PricingManualAdjustmentService;
 import ai.neargo.shop.trade.service.PricingPreparationService;
 import ai.neargo.shop.trade.service.StoreOrderService;
+import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Buyer;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Choice;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Priced;
 import java.time.Clock;
@@ -459,9 +460,13 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
         return Selection.none().equals(selection) ? null : new Asked(selection, userNo);
     }
 
+    /** 先付单按哪位会员报价，就要由他本人的账号下单，所以没有账号的会员选不了，说清楚原因 */
     private String memberUser(Scope scope, Selection selection) {
-        return selection.memberNo() == null ? null : DataScopeContext.executeWithoutScope(() -> members.requireUser(
+        if (selection.memberNo() == null) return null;
+        String user = DataScopeContext.executeWithoutScope(() -> members.userOf(
                 scope.tenantNo(), scope.entityNo(), scope.storeNo(), selection.memberNo()));
+        if (user == null) throw BizException.of(ErrorCode.MEMBER_ACCOUNT_REQUIRED);
+        return user;
     }
 
     private Reduced reduce(Prepared prepared, Asked asked) {
@@ -473,8 +478,8 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
                 .flatMap(f -> f.entries().stream()).mapToLong(e -> e.amountMinor()).reduce(0, Math::addExact);
         var choice = asked.choice();
         var priced = DataScopeContext.executeWithoutScope(() -> pricing.price(
-                new StoreOrderService.Scope(scope.entityNo(), scope.storeNo(), null, false, false), asked.userNo(),
-                currency, PrepaidBenefits.cart(units, categories(scope, units)), choice,
+                new StoreOrderService.Scope(scope.entityNo(), scope.storeNo(), null, false, false),
+                new Buyer(null, asked.userNo()), currency, PrepaidBenefits.cart(units, categories(scope, units)), choice,
                 (base, step) -> manual(asked.selection().manual(), base, step)));
         long due = Math.addExact(priced.receivableMinor(), fee);
         // 整单免费走赠菜，不走折扣：至少收 1 元，与整桌结帐同一个下限

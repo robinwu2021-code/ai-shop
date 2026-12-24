@@ -1,6 +1,7 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -12,8 +13,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.member.service.MemberService;
 import ai.neargo.shop.promotion.dto.ActivityActor;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
+import ai.neargo.shop.promotion.dto.ActivityVOs.AudienceItem;
 import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
 import ai.neargo.shop.promotion.dto.UnifiedActivityViews.SaveDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -110,6 +115,7 @@ class MemberMarketingWithoutLegacyTablesTest {
     @Autowired private StoreOrderSettlementService settlements;
     @Autowired private OutboxDispatcher dispatcher;
     @Autowired private PersonPort people;
+    @Autowired private MemberService members;
     @Autowired private MarketPort markets;
     @Autowired private MerchantQueryPort merchants;
     @MockitoBean private EntitlementScopeValidationService admission;
@@ -286,6 +292,57 @@ class MemberMarketingWithoutLegacyTablesTest {
     }
 
     @Test
+    @DisplayName("柜台加的、没有顾客账号的会员：能开单，付清计入单数和消费，退款减回；不替他建账号")
+    void memberWithoutAccountCanCheckOut() {
+        String memberNo = members.enroll(MERCHANT, "13000320008", null, List.of(), store(), "CLERK").getMemberNo();
+        String order = counterOrder(memberNo, 1);
+        assertThat(trade.queryForObject("SELECT user_no FROM ord_store_order WHERE store_order_no=?", String.class,
+                order)).isNull();
+        long total = trade.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", Long.class, order);
+        String payment = "PYO" + key();
+        assertThat(settlements.attachCollection(new PaidCollection(payment, store(), order, currency(), total, "WX_NATIVE",
+                null, null))).isTrue();
+        drain();
+        assertThat(spend(memberNo)).isEqualTo(List.of(1L, total));
+
+        refund(order, payment, 100);
+        assertThat(spend(memberNo)).isEqualTo(List.of(1L, total - 100));
+        refund(order, payment, total - 100);
+        assertThat(spend(memberNo)).isEqualTo(List.of(0L, 0L));
+        assertThat(people.findByPhone("13000320008").orElseThrow().userNo()).isNull();
+
+        member.update("UPDATE mbr_member SET status='BLOCKED' WHERE member_no=?", memberNo);
+        assertThatThrownBy(() -> counterOrder(memberNo, 1)).as("拉黑的仍不能选").isInstanceOfSatisfying(
+                BizException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("没有顾客账号的会员点了券和要认账号的活动：这两样写明原因，不限人的活动照减，报价照出")
+    void accountOnlyBenefitsAreExplained() {
+        String memberNo = members.enroll(MERCHANT, "13000320009", null, List.of(), store(), "CLERK").getMemberNo();
+        String open = merchantActivity("谁都能用", 200L);
+        String perPerson = publishedActivity(300L);
+        String newcomers = merchantActivity("新客专享", 400L, List.of(new AudienceItem("NON_MEMBER", "ALL")));
+
+        var quote = quotes.create(counter(), new CounterQuoteService.QuoteCmd(key(), currency(),
+                List.of(new CounterQuoteService.LineCmd("SKU", "SK0003", 1, null, null, null, null)), memberNo,
+                CounterQuoteService.ACTIVITY_EXPLICIT, List.of(open, perPerson, newcomers), "UC-ANY", null));
+
+        assertThat(quote.discounts()).filteredOn(d -> CounterQuoteService.DISCOUNT_ACTIVITY.equals(d.kind()))
+                .extracting(CounterQuoteService.DiscountView::refNo).containsExactly(open);
+        assertThat(quote.unavailable()).allSatisfy(u -> assertThat(u.reason())
+                        .isEqualTo(CounterQuoteService.REASON_MEMBER_ACCOUNT_REQUIRED))
+                .extracting(CounterQuoteService.UnavailableView::refNo)
+                .containsExactlyInAnyOrder(perPerson, newcomers, "UC-ANY");
+
+        var auto = quotes.create(counter(), new CounterQuoteService.QuoteCmd(key(), currency(),
+                List.of(new CounterQuoteService.LineCmd("SKU", "SK0003", 1, null, null, null, null)), memberNo,
+                null, null, null, null));
+        assertThat(auto.discounts()).as("自动带出也不给新客价").extracting(CounterQuoteService.DiscountView::refNo)
+                .doesNotContain(newcomers, perPerson);
+    }
+
+    @Test
     @DisplayName("线上带活动和券的单付款后售后退完：券回到券包，活动名额退一份，会员单数和消费跟着减")
     void onlineRefundReturnsTheCoupon() throws Exception {
         String activity = merchantActivity("线上退款", 300L);
@@ -359,10 +416,14 @@ class MemberMarketingWithoutLegacyTablesTest {
 
     /** 不限条件的立减，限 5 份 */
     private String merchantActivity(String name, long off) {
+        return merchantActivity(name, off, List.of());
+    }
+
+    private String merchantActivity(String name, long off, List<AudienceItem> audience) {
         long now = System.currentTimeMillis();
         String no = activities.save(MERCHANT, new ActivityDraft(null, name, "BASKET", null, PmtActivity.TRIGGER_NONE,
                 null, null, PmtActivity.BENEFIT_CUT, off, null, null, PmtActivity.ONE_OFF, now - 1000, now + DAY, null,
-                5, null, List.of(), List.of()), "OP").activityNo();
+                5, null, audience, List.of()), "OP").activityNo();
         running.add(no);
         return no;
     }

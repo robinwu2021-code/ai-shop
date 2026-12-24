@@ -56,6 +56,18 @@ final class StoreOrderBenefitPricing {
     /** @param activityMode 空 = 自动带出 */
     record Choice(String activityMode, List<String> activityNos, String couponNo) {}
 
+    /**
+     * 按谁算
+     *
+     * @param memberNo 店员选的会员；散客、只知道账号的为空
+     * @param userNo   顾客账号；散客、没有账号的会员为空
+     */
+    record Buyer(String memberNo, String userNo) {
+        boolean memberWithoutAccount() {
+            return memberNo != null && userNo == null;
+        }
+    }
+
     /** 应收取到步长时去掉的零头叫这个名字，与人工优惠记在一处。只有标价本身带零头时才有 */
     private static final String ROUNDING = "取整";
 
@@ -83,11 +95,34 @@ final class StoreOrderBenefitPricing {
         this.cashSteps = cashSteps;
     }
 
-    Priced price(Scope scope, String userNo, String currency, List<OrderBenefitPort.Line> cart, Choice choice,
+    /**
+     * 柜台报价：没有顾客账号的会员，点名的券和要认账号的活动先拿掉、写明原因，其余照算。
+     * 行业结账不走这里，点名的用不上仍整笔拒绝，原因随错误带回。
+     */
+    Priced counter(Scope scope, Buyer buyer, String currency, List<OrderBenefitPort.Line> cart, Choice choice,
+            Manual manual) {
+        if (!buyer.memberWithoutAccount()) return price(scope, buyer, currency, cart, choice, manual);
+        var blocked = new ArrayList<UnavailableView>();
+        var asked = choice.activityNos() == null ? List.<String>of() : choice.activityNos();
+        var accountOnly = CounterQuoteService.ACTIVITY_EXPLICIT.equals(choice.activityMode())
+                ? benefits.accountOnly(StoreOrderServiceImpl.TENANT, asked) : List.<String>of();
+        accountOnly.forEach(no -> blocked.add(new UnavailableView(CounterQuoteService.DISCOUNT_ACTIVITY, no,
+                CounterQuoteService.REASON_MEMBER_ACCOUNT_REQUIRED)));
+        if (choice.couponNo() != null) blocked.add(new UnavailableView(CounterQuoteService.DISCOUNT_COUPON,
+                choice.couponNo(), CounterQuoteService.REASON_MEMBER_ACCOUNT_REQUIRED));
+        var priced = price(scope, buyer, currency, cart, new Choice(choice.activityMode(),
+                asked.stream().filter(no -> !accountOnly.contains(no)).toList(), null), manual);
+        blocked.addAll(priced.unavailable());
+        return new Priced(priced.goodsMinor(), priced.activityMinor(), priced.couponMinor(), priced.manualMinor(),
+                priced.receivableMinor(), priced.payable(), priced.activityLines(), priced.discounts(), blocked,
+                priced.itemLines(), priced.memberPrice());
+    }
+
+    Priced price(Scope scope, Buyer buyer, String currency, List<OrderBenefitPort.Line> cart, Choice choice,
             Manual manual) {
         long step = cashSteps.of(currency);
         var used = benefits.evaluate(new OrderBenefitPort.Cart(StoreOrderServiceImpl.TENANT, scope.entityNo(),
-                scope.storeNo(), userNo, currency, cart), new OrderBenefitPort.Choice(mode(choice.activityMode()),
+                scope.storeNo(), buyer.userNo(), currency, cart, buyer.memberNo()), new OrderBenefitPort.Choice(mode(choice.activityMode()),
                 choice.activityNos(), choice.couponNo()));
         long[] amounts = cart.stream().mapToLong(OrderBenefitPort.Line::amountMinor).toArray();
         long goodsMinor = Arrays.stream(amounts).reduce(0, Math::addExact);

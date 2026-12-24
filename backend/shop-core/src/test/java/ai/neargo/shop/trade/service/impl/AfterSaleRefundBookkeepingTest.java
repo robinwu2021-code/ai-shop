@@ -20,6 +20,7 @@ import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
+import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers;
 import ai.neargo.shop.trade.order.StoreOrderValues;
@@ -109,6 +110,7 @@ class AfterSaleRefundBookkeepingTest {
         service.setAfterSales(afterSales);
         ReflectionTestUtils.setField(service, "stock", stock);
         ReflectionTestUtils.setField(service, "itemLines", items);
+        ReflectionTestUtils.setField(service, "posFacts", mock(PosActivitySaleMapper.class));
         ReflectionTestUtils.setField(service, "refundPlans", mock(StoreOrderRefundMapper.class));
         return service;
     }

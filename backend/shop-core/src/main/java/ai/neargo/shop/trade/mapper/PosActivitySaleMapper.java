@@ -127,6 +127,12 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         + " WHERE tenant_no=#{tenant} AND quote_no=#{quoteNo} AND deleted=0")
     int recordFacts(String tenant, String quoteNo, String memberNo);
 
+    /** 建单之后才知道会员是谁：补进订单那张报价。订单没有报价时碰不到任何行 */
+    @Update("UPDATE ord_price_quote SET facts_snapshot=" + FACTS_SNAPSHOT + ",version=version+1"
+        + " WHERE tenant_no=#{tenant} AND quote_no=(SELECT s.quote_no FROM ord_store_order s WHERE s.tenant_no=#{tenant}"
+        + " AND s.store_order_no=#{subNo} AND s.deleted=0) AND engine_spec_version IN " + SALE_ENGINES + " AND deleted=0")
+    int rememberMember(String tenant, String subNo, String memberNo);
+
     @Update("""
         UPDATE ord_store_order SET quote_no=#{quoteNo}
         WHERE tenant_no=#{tenant} AND store_order_no=#{subNo} AND COALESCE(pay_group_no,store_order_no)=#{orderNo}
@@ -209,6 +215,16 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         AND s.admission_kind='STORE_SALE' AND s.deleted=0
         """)
     Facts canonicalFacts(String tenant, String subNo, String orderNo);
+
+    /** 订单上没有买家、但结账时选了会员的，回会员号；散客、有顾客账号的为空 */
+    @Select("""
+        SELECT JSON_VALUE(q.facts_snapshot,'$.memberNo')
+        FROM ord_store_order s JOIN ord_price_quote q ON
+        """ + POS_QUOTE_JOIN + """
+        WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND s.user_no IS NULL
+        AND s.admission_kind='STORE_SALE' AND s.deleted=0
+        """)
+    String memberWithoutAccount(String tenant, String subNo);
 
     @Update("""
         UPDATE ord_price_quote SET facts_snapshot=JSON_SET(facts_snapshot,'$.memberAtPayment',CASE WHEN #{active} THEN 1 ELSE 0 END),

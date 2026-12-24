@@ -70,6 +70,19 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
     }
 
     @Override
+    public List<String> accountOnly(String tenant, List<String> activityNos) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            // 新模型活动按人记次数；其余的看有没有限定人群
+            var ids = new HashSet<>(activityMapper.selectList(Wrappers.<PmtActivity>lambdaQuery()
+                            .eq(PmtActivity::getTenantNo, tenant).in(PmtActivity::getActivityNo, activityNos)
+                            .isNotNull(PmtActivity::getDraftSnapshot)).stream()
+                    .map(PmtActivity::getActivityNo).toList());
+            scopes.audience(activityNos).forEach(r -> ids.add(r.getActivityNo()));
+            return activityNos.stream().filter(ids::contains).toList();
+        });
+    }
+
+    @Override
     @Transactional(value="transactionManager", propagation=Propagation.MANDATORY)
     public Use apply(String tenant, String entity, String store, String orderNo, String subOrderNo,
             String userNo, String currency, String activityNo, long expectedMinor, List<Line> lines) {

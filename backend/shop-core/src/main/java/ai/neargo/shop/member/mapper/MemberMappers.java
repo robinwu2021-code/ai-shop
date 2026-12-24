@@ -33,6 +33,16 @@ public final class MemberMappers {
                 """)
         String posMemberPerson(String tenant,String entity,String store,String member);
 
+        /** 结账能选的会员：比上面多一种，店员在柜台加的、本人还没有顾客账号的（线索）。拉黑的仍不能选 */
+        @org.apache.ibatis.annotations.Select("SELECT m.person_no FROM mbr_member m WHERE m." + MemberRows.ENTITY_SQL + """
+                 AND m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND m.member_no=#{member} AND m.deleted=0
+                AND m.status IN ('""" + MbrMember.ACTIVE + "','" + MbrMember.LEAD + """
+                ') AND (m.first_store_no=#{store} OR EXISTS (
+                    SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.customer_no=m.person_no
+                    AND p.store_no=#{store} AND p.deleted=0))
+                """)
+        String checkoutPerson(String tenant, String entity, String store, String member);
+
         /** 门店离线快照的一行（范围同 {@link #posMemberPerson}：首店是本店或在本店有档案）。 */
         record SnapshotRow(String memberNo, String personNo, String remark, String level, String status,
                            Integer deleted, LocalDateTime updatedAt) {}

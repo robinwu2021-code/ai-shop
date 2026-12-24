@@ -8,6 +8,7 @@ import ai.neargo.shop.spi.trade.OrderEvents.AfterSaleRefunded;
 import ai.neargo.shop.spi.trade.StatusNote;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleContext;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleEvent;
 import ai.neargo.shop.trade.order.machine.aftersale.RefundTerminalProof;
@@ -33,13 +34,15 @@ public class AfterSaleRefundCompletion {
     private final AfterSaleSlots slots;
     private final AfterSaleMapper afterSales;
     private final OutboxEventBus events;
+    private final PosActivitySaleMapper facts;
 
     public AfterSaleRefundCompletion(TradeStatusWriter statuses, AfterSaleSlots slots, AfterSaleMapper afterSales,
-            OutboxEventBus events) {
+            OutboxEventBus events, PosActivitySaleMapper facts) {
         this.statuses = statuses;
         this.slots = slots;
         this.afterSales = afterSales;
         this.events = events;
+        this.facts = facts;
     }
 
     /**
@@ -76,6 +79,8 @@ public class AfterSaleRefundCompletion {
                         cash, null, null, refunded.fullyRefunded(), null, null, null)
                 : new AfterSaleRefunded(afterSale.getAfterSaleNo(), afterSale.getStoreOrderNo(), afterSale.getUserNo(),
                         cash, order.getEntityNo(), order.getStoreNo(), refunded.fullyRefunded(), order.getCurrency(),
-                        order.getPayAmount(), order.getPaidAt()));
+                        order.getPayAmount(), order.getPaidAt(), order.getUserNo() != null ? null
+                                : DataScopeContext.executeWithoutScope(() ->
+                                        facts.memberWithoutAccount(order.getTenantNo(), order.getStoreOrderNo()))));
     }
 }

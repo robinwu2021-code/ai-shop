@@ -35295,6 +35295,12 @@
           "ar": "يتجاوز هذا حد الشراء للشخص الواحد لهذه البطاقة"
         },
         {
+          "key": "err.member.account_required",
+          "zh-CN": "这位会员还没有顾客账号，请他先登录一次再试",
+          "en": "This member has no customer account yet. Ask them to sign in once, then try again",
+          "ar": "ليس لدى هذا العضو حساب عميل بعد. اطلب منه تسجيل الدخول مرة واحدة ثم أعد المحاولة"
+        },
+        {
           "key": "err.member.audience_empty",
           "zh-CN": "所选人群里现在一个人都没有，发布后没有人能享受到，请换一个人群",
           "en": "No one is in the selected audience right now, so no one could use this. Choose another audience",
@@ -49937,6 +49943,7 @@
           "TIMES_CARD_USER_LIMIT",
           "TIMES_CARD_NOT_DEFINED",
           "COUPON_USER_LIMIT",
+          "MEMBER_ACCOUNT_REQUIRED",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
@@ -51744,6 +51751,7 @@
           "QUOTA_USED_UP",
           "BUDGET_SHORT",
           "MEMBER_REQUIRED",
+          "MEMBER_ACCOUNT_REQUIRED",
           "CUSTOMER_NOT_ELIGIBLE",
           "CUSTOMER_LIMIT_REACHED",
           "STORE_NOT_INCLUDED",

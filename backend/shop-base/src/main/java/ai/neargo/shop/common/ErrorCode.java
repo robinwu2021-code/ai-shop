@@ -687,6 +687,8 @@ public enum ErrorCode {
     TIMES_CARD_NOT_DEFINED(40049, "err.marketing.times_card_not_defined"),
     /** 券还有，但这个人已经领到每人上限。与 {@link #COUPON_SOLD_OUT} 分开：那个是谁都发不出去了 */
     COUPON_USER_LIMIT(40050, "err.marketing.coupon_user_limit"),
+    /** 选的会员是店员在柜台加的，本人还没登录过、没有顾客账号；这一步非有账号不可（买次卡、先付单按会员报价） */
+    MEMBER_ACCOUNT_REQUIRED(40051, "err.member.account_required"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
