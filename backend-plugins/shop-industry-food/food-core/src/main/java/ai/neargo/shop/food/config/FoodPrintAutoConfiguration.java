@@ -17,6 +17,7 @@ import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.FoodPrintServiceImpl;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import java.time.Clock;
@@ -46,7 +47,8 @@ public class FoodPrintAutoConfiguration {
             SettlementMapper settlements, TableOccupancyMapper occupancies, TableMapper tables,
             StorePolicyMapper policies, ObjectProvider<StoreOperationService> operations,
             ObjectProvider<TableOccupancyOperations> departures, ObjectProvider<StoreCardQueryPort> stores,
-            ObjectProvider<GoodsCatalogQueryPort> goods, ObjectMapper json,
+            ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<CatalogPriceSourcePort> markets,
+            ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry,
             @Qualifier("transactionManager") PlatformTransactionManager main,
             @Qualifier("foodOutboxPublisher") ObjectProvider<OutboxPublisher> events) {
@@ -55,7 +57,7 @@ public class FoodPrintAutoConfiguration {
         return new FoodPrintServiceImpl(facts, new FoodPrintServiceImpl.Kitchen(tickets, tasks, stations),
                 new FoodPrintServiceImpl.Orders(batches, lines, settlements),
                 new FoodPrintServiceImpl.Places(occupancies, tables, policies, dining), stores::getIfAvailable,
-                goods::getIfAvailable, json, industry, main, events.getIfAvailable());
+                goods::getIfAvailable, markets::getIfAvailable, json, industry, main, events.getIfAvailable());
     }
 
     @Bean

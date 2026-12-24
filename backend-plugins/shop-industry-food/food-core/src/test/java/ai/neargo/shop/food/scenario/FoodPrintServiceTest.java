@@ -41,6 +41,7 @@ import ai.neargo.shop.print.api.PrintFailure;
 import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.print.api.PrintScope;
 import ai.neargo.shop.print.api.PrintSourceReference;
+import ai.neargo.shop.spi.product.CatalogPriceSourcePort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
 import ai.neargo.shop.spi.user.StoreCardQueryPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -69,7 +70,11 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
     private static final LocalDateTime FIRST = LocalDateTime.of(2026, 12, 21, 4, 0);
 
     private record Context(FoodPrintServiceImpl service, FoodPrintSourceFactsPortImpl port, Fixture f,
-            List<BusinessPrintFactReady> published) {
+            List<BusinessPrintFactReady> published, CatalogPriceSourcePort markets) {
+        void taiwan() {
+            when(markets.market(any())).thenReturn(marketOf("TW"));
+        }
+
         long facts() {
             return f.sql().queryForObject("SELECT COUNT(*) FROM fnb_print_fact", Long.class);
         }
@@ -101,6 +106,8 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
                     new GoodsCatalogQueryPort.GoodsSummary("G2", "E", "A", "拍黄瓜", null, true, "OK", 1)));
             StoreCardQueryPort stores = numbers -> Map.of("A", new StoreDirectoryPort.StoreCard("A", "一号店", "E",
                     null, "ACTIVE", true, null, null, null, null, 0, 0));
+            CatalogPriceSourcePort markets = mock(CatalogPriceSourcePort.class);
+            when(markets.market(any())).thenReturn(marketOf("CN"));
             var published = new ArrayList<BusinessPrintFactReady>();
             var manager = context.getBean(PlatformTransactionManager.class);
             var service = new FoodPrintServiceImpl(sql.getMapper(PrintFactMapper.class),
@@ -112,12 +119,12 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
                             sql.getMapper(TableMapper.class), sql.getMapper(StorePolicyMapper.class),
                             new PrepayDiningBatches(sql.getMapper(OrderBatchMapper.class), null,
                                     Clock.fixed(FIRST.plusMinutes(30).toInstant(ZoneOffset.UTC), ZoneOffset.UTC))),
-                    () -> stores, () -> goods, JSON, manager, manager, (event, options) -> {
+                    () -> stores, () -> goods, () -> markets, JSON, manager, manager, (event, options) -> {
                         published.add((BusinessPrintFactReady) event);
                         return new PublishReceipt("EV" + published.size(), true);
                     });
             test.accept(new Context(service, new FoodPrintSourceFactsPortImpl(sql.getMapper(PrintFactMapper.class)),
-                    f, published));
+                    f, published, markets));
         });
     }
 
@@ -255,8 +262,74 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
             var fields = c.document(refs.getFirst()).path("fields");
             assertThat(fields.path("additionNo").asString()).isEqualTo("K2");
             assertThat(fields.path("originalReleaseNo").asString()).isEqualTo("K1");
-            assertThat(fields.has("diningMode")).isFalse();
+            assertThat(fields.path("diningMode").asString()).isEqualTo("堂食");
+            assertThat(fields.path("batchSeq").asInt()).isEqualTo(2);
+            assertThat(fields.path("batchNo").asString()).isEqualTo("B2");
         });
+    }
+
+    /** 厨房四种票要的几样：最大的那行字、用餐方式、第几批、是哪一批；台湾店写繁体，桌号照原样留着。 */
+    @Test void taiwanKitchenTicketsAreWrittenInTraditionalChinese() {
+        run(c -> {
+            c.taiwan();
+            c.f().sql().update("UPDATE fnb_order_line SET display_snapshot='{\"note\":\"不要蔥\",\"orderNote\":\"趕時間\"}'");
+            var made = c.document(c.service().kitchen("E", "A", "B1").getFirst());
+            var fields = made.path("fields");
+            assertThat(fields.path("locale").asString()).isEqualTo("zh-Hant");
+            assertThat(fields.path("placeTitle").asString()).isEqualTo("5 號桌");
+            assertThat(fields.path("tableLabel").asString()).isEqualTo("5");
+            assertThat(fields.path("diningMode").asString()).isEqualTo("內用");
+            assertThat(fields.path("batchSeq").asInt()).isEqualTo(1);
+            assertThat(fields.path("batchNo").asString()).isEqualTo("B1");
+            assertThat(made.path("lines").get(0).path("preparationNote").asString()).isEqualTo("不要蔥；整單：趕時間");
+            for (String action : List.of("VOID", "URGE")) {
+                var event = c.document(c.service().taskEvent("E", "A", "KE-" + action, "TK3", action, BigDecimal.ONE,
+                        null).getFirst()).path("fields");
+                assertThat(event.path("placeTitle").asString()).isEqualTo("5 號桌");
+                assertThat(event.path("diningMode").asString()).isEqualTo("內用");
+                assertThat(event.path("batchSeq").asInt()).isEqualTo(2);
+                assertThat(event.path("batchNo").asString()).isEqualTo("B2");
+            }
+            // 等叫、叫起、结帐单不在这次范围里，内容照旧
+            var held = c.document(c.service().taskEvent("E", "A", "KE-HOLD", "TK3", "HOLD", BigDecimal.ONE, null)
+                    .getFirst()).path("fields");
+            assertThat(held.has("locale") || held.has("placeTitle")).isFalse();
+        });
+    }
+
+    /** 桌码不是纯数字时怎么念：字母加「桌」，本来就是中文名的照写，并台连起来；外带是外带号，称呼另放一栏。 */
+    @Test void placeTitleReadsNaturally() {
+        run(c -> {
+            c.taiwan();
+            var expected = Map.of("A08", "A08 桌", "包廂一", "包廂一");
+            expected.forEach((code, title) -> {
+                c.f().sql().update("DELETE FROM fnb_print_fact");
+                c.f().sql().update("UPDATE fnb_table SET code=?", code);
+                assertThat(c.document(c.service().kitchen("E", "A", "B1").getFirst()).path("fields")
+                        .path("placeTitle").asString()).isEqualTo(title);
+            });
+            c.f().sql().update("DELETE FROM fnb_print_fact");
+            c.f().sql().update("UPDATE fnb_table SET code='5'");
+            c.f().sql().update("INSERT INTO fnb_table(entity_no,table_no,store_no,code) VALUES('E','T2','A','6')");
+            c.f().sql().update("INSERT INTO fnb_table_occupancy(entity_no,occupancy_no,table_no,check_no) "
+                    + "VALUES('E','O2','T2','C1')");
+            assertThat(c.document(c.service().kitchen("E", "A", "B1").getFirst()).path("fields")
+                    .path("placeTitle").asString()).isEqualTo("5+6 號桌");
+            c.f().sql().update("DELETE FROM fnb_print_fact");
+            c.f().sql().update("UPDATE fnb_order_batch SET check_no=NULL,fulfillment='PICKUP',"
+                    + "frozen_request='{\"partyName\":\"王小姐\"}' WHERE batch_no='B1'");
+            var fields = c.document(c.service().kitchen("E", "A", "B1").getFirst()).path("fields");
+            assertThat(fields.path("placeTitle").asString()).isEqualTo("外帶 B1");
+            assertThat(fields.path("callName").asString()).isEqualTo("王小姐");
+            assertThat(fields.path("diningMode").asString()).isEqualTo("外帶");
+        });
+    }
+
+    private static CatalogPriceSourcePort.MarketFacts marketOf(String market) {
+        var at = FIRST.toInstant(ZoneOffset.UTC);
+        return new CatalogPriceSourcePort.MarketFacts(1, "CATALOG_MARKET",
+                new CatalogPriceSourcePort.MarketScope("E", "A"), new CatalogPriceSourcePort.Market(market, "TWD", 2),
+                at, at.plusSeconds(30), "R");
     }
 
     @Test void ticketNotBuiltYetIsRetriedAndScheduledBatchWaits() {
