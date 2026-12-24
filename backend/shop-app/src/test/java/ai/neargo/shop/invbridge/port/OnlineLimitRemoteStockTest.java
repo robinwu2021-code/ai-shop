@@ -95,6 +95,8 @@ class OnlineLimitRemoteStockTest {
     private StockFacts facts;
     private StockPort local;
     private StockPort port;
+    /** 门店同步表（正式库没有）在这个库里也没有 */
+    private OnlineQuotaPort quotaWithoutSyncTable;
     private PresaleStockService presale;
     private PresaleArrivals arrivals;
 
@@ -114,7 +116,8 @@ class OnlineLimitRemoteStockTest {
         config.setMapUnderscoreToCamelCase(true);
         GlobalConfigUtils.setGlobalConfig(config,
                 GlobalConfigUtils.defaults().setBanner(false).setMetaObjectHandler(new AuditMetaObjectHandler()));
-        List.of(GoodsMapper.class, SkuMapper.class, SkuSqlMapper.class, StoreSkuSqlMapper.class, StockLockSqlMapper.class)
+        List.of(GoodsMapper.class, SkuMapper.class, SkuSqlMapper.class, StoreSkuSqlMapper.class, StockLockSqlMapper.class,
+                        StoreStockSyncMapper.class)
                 .forEach(config::addMapper);
         var plugins = new MybatisPlusInterceptor();
         plugins.addInnerInterceptor(new OptimisticLockerInnerInterceptor());   // 与生产一致：锁行按版本更新
@@ -147,6 +150,9 @@ class OnlineLimitRemoteStockTest {
         facts = mock(StockFacts.class);
         when(facts.writebackAllowed("M")).thenReturn(true);
         var quota = new OnlineQuotaPortImpl(sync, managed, mock(InventoryWritebackService.class), merchants, facts);
+        quotaWithoutSyncTable = new OnlineQuotaPortImpl(new StockSyncServiceImpl(null,
+                session.getMapper(StoreStockSyncMapper.class), null, stores, session.getMapper(SkuMapper.class),
+                merchants, null, locks, local), managed, mock(InventoryWritebackService.class), merchants, facts);
 
         service = mock(InventoryReservationClient.class);
         client = mock(InventoryClient.class);
@@ -259,6 +265,18 @@ class OnlineLimitRemoteStockTest {
         when(managed.managedSkus(anyCollection())).thenReturn(Set.of("A"));
         when(facts.writebackAllowed("M")).thenReturn(false);
         port.lockOnline("O3", List.of(need("A", 9)));
+        assertThat(left("A")).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("★★★ 没开写回时改门店库存：不读同步表（正式库没有这张表），交回调用方去库存服务盘点")
+    void quotaDoesNotNeedTheSyncTableWhenWritebackIsOff() {
+        assertThatThrownBy(() -> jdbc.queryForList("SELECT 1 FROM prd_store_stock_sync"))
+                .hasMessageContaining("prd_store_stock_sync");
+        when(facts.writebackAllowed("M")).thenReturn(false);
+        assertThat(quotaWithoutSyncTable.setOnlineQuota("M", "S", "G", "A", 7)).isFalse();
+        assertThat(quotaWithoutSyncTable.left("M", "S", "A")).isNull();
+        quotaWithoutSyncTable.hold("O1", "M", List.of(need("A", 9)));
         assertThat(left("A")).isEqualTo(4);
     }
 
