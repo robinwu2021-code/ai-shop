@@ -1397,7 +1397,7 @@ WHERE a.deleted = 0 AND a.benefit_name IS NULL AND a.allocation_kind IN ('ACTIVI
 | 7.1 | 现在能去的：放回都走 `OrderBenefitPort`；`PosActivityPort` 收回会员营销；两套报价实体留一套；旧报价没有 `itemLines` 的分支 | `OrderServiceImpl`、三个售后类、`QuoteMappers`、`StoreOrderService.Quoted` | 无 | 最后一条等换包 | 不要 |
 | 7.2 | 报价一份事实：建单后正文不留行与优惠；会员号、标价成列；「取整」记成 `WAIVER`；`stage` 统一 | `CounterQuoteServiceImpl`、`PosSaleQuote`、`OnlineSaleQuote`、`PriceQuoteServiceImpl` | **有**：加两列、一个索引 | 上一节丁 | 不要 |
 | 7.3 | 删线上旧算法与开关 | `OrderServiceImpl`、`CampaignPort`、`CouponPort`、`OnlinePricing` | 无 | 第 5 步切 `UNIFIED`，跑稳；S13 | 去掉 `online-pricing` |
-| 7.4 | 计价定义并表，分三组：模板与门店配置、费用规则、改价限额 | 新增一个读写定义的类；`PricingPublicationPolicy`、`PricingRuntimeConfigServiceImpl`、`PricingFeeRuleServiceImpl`、`PricingManualAdjustmentServiceImpl` | **有**：改键与列；旧表有数据才搬 | S11；第 6 步余下两块定下来，否则内容结构要改两遍 | 看 S11，见下 |
+| 7.4 | 计价定义并表，分三组：模板与门店配置（代码已写好，等改表批准，见[短方案](零售-定价定义换表-短方案.md)）、费用规则、改价限额 | 新增一个读写定义的类；`PricingPublicationPolicy`、`PricingRuntimeConfigServiceImpl`、`PricingFeeRuleServiceImpl`、`PricingManualAdjustmentServiceImpl` | **有**：改键与列；旧表有数据才搬 | S11；第 6 步余下两块定下来，否则内容结构要改两遍 | 看 S11，见下 |
 | 7.5 | 费用与改价的结果进分摊；改价审批只留在轻量审批 | `PricingFeeRuleMapper`、`PricingManualAdjustmentServiceImpl` | 无（7.2 已加索引） | 7.2、7.4 | 不要 |
 | 7.6 | 报价头去掉没有位置的列；渠道报价并进来 | `PriceQuoteServiceImpl`、`IndustryChannelOrderStore` | **有**：删列 | 建单收口第 7、8 步；Q19；S14 | 不要 |
 | 7.7 | 收尾：不再补 `POS_SALE_FACTS` 头；去掉 `client-discount`；旧表从代码与建库脚本里去掉 | `PosSaleQuote`、`BizStoreOrderController` | 旧表真的在才要删表，另列 | 建单收口第 3 步；7.4、7.5 跑稳 | 去掉 `client-discount` |

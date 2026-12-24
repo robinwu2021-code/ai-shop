@@ -29,6 +29,7 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.SourceItem;
 import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Unit;
+import ai.neargo.shop.food.dto.KitchenContracts.EventVO;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskVO;
 import ai.neargo.shop.food.dto.OrderExceptionContracts;
 import ai.neargo.shop.food.entity.FnbReturnAction;
@@ -814,6 +815,26 @@ public class BusinessReturnServiceImpl implements BusinessReturnService {
         // 锁里一看已经都开始做了
         if (number == null) return new RefundedStop(null, null, first.waiting());
         return new RefundedStop(number, read(() -> head(entity, store, number, false)).getVersion(), first.waiting());
+    }
+
+    @Override
+    public List<Unfinished> unfinished(String entity, String store, String storeOrderNo, String batchNo) {
+        outside();
+        var batch = read(() -> batch(entity, store, batchNo));
+        if (!"ACCEPTED".equals(batch.getStatus())) return List.of();
+        var paid = paidRefunds.on(batch, storeOrderNo);
+        if (paid == null) return List.of();
+        var sold = paid.lines().stream().map(PaidBatchRefunds.PaidLine::foodLineNo).collect(Collectors.toSet());
+        return kitchen.getObject().queue(entity, store, null, batchNo).stream()
+                .filter(t -> "MAKE".equals(t.taskRole()) && sold.contains(t.foodLineNo())
+                        && !Set.of("SERVED", "VOIDED").contains(t.status()))
+                .map(t -> {
+                    var gone = kitchen.getObject().events(entity, store, t.taskNo()).stream()
+                            .filter(e -> "LOSS".equals(e.action())).map(EventVO::qty)
+                            .reduce(t.servedQty(), BigDecimal::add);
+                    return new Unfinished(t.taskNo(), t.version(), t.foodLineNo(),
+                            t.qty().subtract(t.voidQty()).subtract(gone), t.makingQty().subtract(gone));
+                }).toList();
     }
 
     /** @param waiting 还有菜说不清能不能停：店员的退菜没定案，或单独退过其中一项、凑不成整份 */

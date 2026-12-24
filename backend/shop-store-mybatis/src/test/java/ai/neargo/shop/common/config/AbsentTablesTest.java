@@ -37,13 +37,6 @@ class AbsentTablesTest {
                 + "(SELECT 1 FROM ord_points_refund_execution e WHERE e.after_sale_no=probe_after_sale.no)")
         int guarded();
 
-        /** 美业送审判断「启用试算没有」的那条查询，见 PricingRuntimeConfigServiceImpl#activeHeads */
-        @Select("SELECT id,config_no,entity_no,store_no,industry_code,template_no,status,active_revision_no,"
-                + "draft_template_revision_no,draft_override,draft_schema_version,draft_version,tenant_no,created_at,"
-                + "created_by,updated_at,updated_by,version,deleted FROM ord_store_pricing_config "
-                + "WHERE (tenant_no='MAIN' AND store_no='S1' AND industry_code='BEAUTY_SERVICE' AND deleted=0)")
-        List<java.util.Map<String, Object>> pricingConfigs();
-
         @Insert("INSERT INTO ord_points_refund_execution(after_sale_no) VALUES('AS1')")
         int write();
 
@@ -83,7 +76,6 @@ class AbsentTablesTest {
         assertThat(probe.plain()).isZero();
         assertThat(probe.joined()).containsExactly("AS1", "AS2");
         assertThat(probe.guarded()).isEqualTo(1);
-        assertThat(probe.pricingConfigs()).isEmpty();
         assertThat(AbsentTables.present(jdbc, "ord_points_refund_execution")).isFalse();
     }
 

@@ -5,10 +5,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
-import ai.neargo.shop.auth.Realm;
-import ai.neargo.auth.store.SubjectKind;
-import ai.neargo.shop.auth.LoginUser;
-import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.config.ModuleDataSources;
@@ -500,27 +496,8 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
                 .path("check").path("checkNo").asString();
     }
 
-    /** @param no 商家员工号 */
-    private record Colleague(String no, String token) { }
-
-    private Colleague colleague(String role, String... stores) throws Exception {
-        String no = host.post("/biz/staff", Map.of("loginPhone", "138" + String.format("%08d",
-                System.nanoTime() % 100_000_000), "displayName", "native " + role), staff, host.key())
-                .path("mchAccountNo").asString();
-        for (String store : stores)
-            host.post("/biz/staff/store", Map.of("mchAccountNo", no, "storeNo", store, "role", role, "granted", true),
-                    staff, host.key());
-        return new Colleague(no, tokens.issue(TokenStore.SessionData.of(new LoginUser(Realm.MERCHANT, SubjectKind.MCH,
-                no, "native colleague", List.of(), List.of(), "MAIN", null))));
-    }
-
     /** 能点单结帐、不能改价 */
     private String clerkRole() throws Exception { return role("biz:order:create", "biz:order:view"); }
-
-    private String role(String... perms) throws Exception {
-        return host.post("/biz/roles", Map.of("name", "NC_" + host.key().substring(0, 6), "perms", List.of(perms)),
-                staff, host.key()).path("roleCode").asString();
-    }
 
     private static final String PIN = "2580";
 

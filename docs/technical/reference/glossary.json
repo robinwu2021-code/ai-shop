@@ -37992,20 +37992,6 @@
       "package": "ai.neargo.shop.trade.entity"
     },
     {
-      "table": "ord_pricing_template",
-      "class": "OrdPricingTemplate",
-      "zh": "Pricing publication evidence uses business numbers; immutable revisions are insert/query only.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_pricing_template_revision",
-      "class": "OrdPricingTemplateRevision",
-      "zh": "Pricing publication evidence uses business numbers; immutable revisions are insert/query only.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
       "table": "ord_refund_execution",
       "class": "OrdRefundExecution",
       "zh": "The immutable refund plan survives gateway ambiguity and independent resource recovery.",
@@ -38053,20 +38039,6 @@
       "zh": "商家订单：属于某个商家的那部分，记金额、优惠、履约方式、状态、来源（自有、渠道及外部单号） 表 ord_store_order（门店交易库 n_trade_full）。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_store_pricing_config",
-      "class": "OrdStorePricingConfig",
-      "zh": "Pricing publication evidence uses business numbers; immutable revisions are insert/query only.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
-      "table": "ord_store_pricing_revision",
-      "class": "OrdStorePricingRevision",
-      "zh": "Pricing publication evidence uses business numbers; immutable revisions are insert/query only.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
     },
     {
       "table": "ord_terminal_payment",

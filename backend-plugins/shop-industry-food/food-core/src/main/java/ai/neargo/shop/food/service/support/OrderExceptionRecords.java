@@ -373,6 +373,16 @@ public class OrderExceptionRecords {
         return row != null && OrderExceptionContracts.CLOSE.equals(row.getResolution());
     }
 
+    /** 这批里等着退钱的缺货菜。 */
+    public List<FnbOrderException> openShortages(String entity, String store, String batchNo) {
+        return scoped(() -> exceptions.selectList(Wrappers.<FnbOrderException>lambdaQuery()
+                .eq(FnbOrderException::getEntityNo, entity)
+                .eq(FnbOrderException::getStoreNo, store)
+                .eq(FnbOrderException::getBatchNo, batchNo)
+                .eq(FnbOrderException::getKind, OrderExceptionContracts.SHORTAGE_UNREFUNDED)
+                .eq(FnbOrderException::getStatus, OrderExceptionContracts.OPEN)));
+    }
+
     /** 这张门店订单记过的直接退款，核对中、处理过的都在。批次与预点单给一个。 */
     public List<FnbOrderException> refunds(String entity, String store, String storeOrderNo, String batchNo,
             String checkNo) {

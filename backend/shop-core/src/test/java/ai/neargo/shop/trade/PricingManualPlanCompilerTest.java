@@ -59,10 +59,10 @@ class PricingManualPlanCompilerTest {
                 new MoneyMinor(currency,700),new MoneyMinor(currency,700));
         var snapshot=PricingSourceFacts.freeze(SCOPE,"BUYER",source,"POS","a".repeat(64),
                 List.of(new Component(Kind.MAIN,first),new Component(Kind.MAIN,second)));
-        var rows=PricingRuntimeFixture.rows();
-        var config=PricingRuntimeConfigPolicy.verify(rows.revision(),rows.template(),PricingRuntimeFixture.CAPS);
+        var row = PricingRuntimeFixture.revision();
+        var config=PricingRuntimeConfigPolicy.verify(row,PricingRuntimeFixture.CAPS);
         var runtime=new RuntimeConfig(SCOPE,industry,"CONF","R",1,"TR","PRICING_RULE_SPEC_V5",
-                rows.revision().getRuleCatalogVersion(),config,null,"b".repeat(64));
+                row.ruleCatalogVersion(),config,null,"b".repeat(64));
         var policies=GoodsPricingPolicyFacts.freeze(new GoodsPricingPolicyPort.Scope("MAIN","E","A"),
                 List.of(new GoodsPricingPolicyPort.Policy("P1","G1","S1",1,true,TaxClass.STANDARD),
                         new GoodsPricingPolicyPort.Policy("P2","G2","S2",1,true,TaxClass.STANDARD)));
