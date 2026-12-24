@@ -3,7 +3,7 @@
 -- 用法：把 01 号第 2 步里这个类型的条数之和填进来，再执行；不加 --force：
 --     mysql --default-character-set=utf8mb4 <发件箱所在的库> < 02-archive-print-control.sql
 -- 条数对不上就报 Check constraint 'outbox_archive_guard' is violated 中止，事务没提交，一行都不改。
--- 可重复执行：做完之后填 0 再跑，什么都不改。
+-- 可重复执行：做完之后填 0 再跑，什么都不改。按 README 回退之后也能再归档，每次归档各留一份痕。
 SET @approved_rows = -1; -- 01 号脚本给出的条数
 SET @approval = '';      -- 谁、何时批准
 
@@ -19,10 +19,10 @@ SELECT COUNT(*) INTO @found FROM sys_outbox
    FOR UPDATE;
 INSERT INTO outbox_archive_assertion SELECT @found = @approved_rows AND @approval <> '';
 
--- 留痕：每条一行，记原状态
+-- 留痕：每条一行，记原状态。请求号 32 位（列是 32 或 64 位都放得下），带上时刻，回退后再归档不会重号
 INSERT INTO sys_outbox_operation (request_id, event_no, handler_id, operation, actor, reason,
                                   original_error, original_attempt_count, before_status, after_status, created_at)
-SELECT SHA2(CONCAT('ARCHIVE:', event_no), 256), event_no, '*', 'ARCHIVE', 'MIGRATION',
+SELECT MD5(CONCAT('ARCHIVE:', event_no, ':', NOW(6))), event_no, '*', 'ARCHIVE', 'MIGRATION',
        CONCAT('D33 legacy print control; approved by ', @approval),
        last_error, retry_count, status, 'ARCHIVED', NOW()
   FROM sys_outbox

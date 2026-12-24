@@ -1,6 +1,6 @@
 # 发件箱旧格式行的核对与处置
 
-**没有在正式库执行过，执行要用户批准。** 2026-12-24 在本机 MySQL 9.7、正式库结构上试过：没填条数、条数填错都会中止，一行不改；填对就归档；回退能还原。首店换包时用 [`db.sh outbox`](../food-release/README.md) 执行，它调的就是这两份脚本。
+**没有在正式库执行过，执行要用户批准。** 2026-12-24 在本机 MySQL 9.7、正式库结构上试过上一版：没填条数、条数填错都会中止，一行不改；填对就归档；回退能还原。同日为 D44 改过的三处（01 第 0b 步、02 的请求号、回退语句）只在 H2 上跑过等价语句，**没有在 MySQL 上跑过**。首店换包时用 [`db.sh outbox`](../food-release/README.md) 执行，它调的就是这两份脚本。
 
 统一模式（`SHOP_OUTBOX_PLATFORM_MODE=unified`）启动时，发件箱里只要有一行「没有来源标记、状态是待发或失败」，整个服务就起不来，报 `Outbox source requires reviewed legacy adoption: PLATFORM`。线上单取消、售后退款成功都会写进这种行（D33，原因与代码修复见 [TDD-Outbox统一投递与封装](../../../docs/technical/TDD-Outbox统一投递与封装.md) §8）。
 
@@ -42,12 +42,25 @@
 
 ```sql
 UPDATE sys_outbox o
-  JOIN sys_outbox_operation p ON p.event_no = o.event_no AND p.operation = 'ARCHIVE' AND p.actor = 'MIGRATION'
-   SET o.status = p.before_status
- WHERE o.status = 'ARCHIVED' AND o.source_system IS NULL;
+   SET o.status = (SELECT p.before_status FROM sys_outbox_operation p
+                    WHERE p.event_no = o.event_no AND p.operation = 'ARCHIVE' AND p.actor = 'MIGRATION'
+                    ORDER BY p.id DESC LIMIT 1)
+ WHERE o.status = 'ARCHIVED' AND o.source_system IS NULL
+   AND EXISTS (SELECT 1 FROM sys_outbox_operation p
+                WHERE p.event_no = o.event_no AND p.operation = 'ARCHIVE' AND p.actor = 'MIGRATION');
 ```
 
-还原之后想再归档，要先删掉这几条留痕，否则 `02` 会因留痕重复而中止（一行不改）。
+归档过几次就有几份留痕，按最近一次还原。**留痕不要删**，还原之后可以直接再归档：重跑 01，把新的条数填进 02。
+
+## 请求号的长度（D44）
+
+| 哪里 | `sys_outbox_operation.request_id` |
+|---|---|
+| 迁移 `V471__outbox_delivery.sql`（以它为准） | 64 位 |
+| 设计 DDL `docs/technical/design/schema/ddl/02-n_common.sql` 与 `ddl-target/` | 32 位，与迁移不一致，没有改 |
+| 02 号脚本写进去的 | 原来 64 位，只按事件号算；现在 32 位，带归档时刻 |
+
+用设计 DDL 建、又没跑过 `../industry-release/04-common-outbox.sql` 的库就是 32 位。01 号脚本第 0b 步会查出实际长度。
 
 ## 执行记录
 
