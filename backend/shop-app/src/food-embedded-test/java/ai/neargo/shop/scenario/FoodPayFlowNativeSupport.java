@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
+import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.pay.client.PayCatalogInternalApi.CatalogChannel;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
@@ -211,6 +213,27 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
             ScriptUtils.executeSqlScript(connection, script);
             return null;
         });
+    }
+
+    /** @param no 商家员工号 */
+    record Colleague(String no, String token) { }
+
+    /** 店员：在这些店各给一个角色，直接发登录凭证 */
+    Colleague colleague(String role, String... stores) throws Exception {
+        String no = host.post("/biz/staff", Map.of("loginPhone", "138" + String.format("%08d",
+                System.nanoTime() % 100_000_000), "displayName", "native " + role), staff, host.key())
+                .path("mchAccountNo").asString();
+        for (String store : stores)
+            host.post("/biz/staff/store", Map.of("mchAccountNo", no, "storeNo", store, "role", role, "granted", true),
+                    staff, host.key());
+        return new Colleague(no, tokens.issue(TokenStore.SessionData.of(new LoginUser(Realm.MERCHANT, SubjectKind.MCH,
+                no, "native colleague", List.of(), List.of(), "MAIN", null))));
+    }
+
+    /** 自定义角色，回角色码 */
+    String role(String... perms) throws Exception {
+        return host.post("/biz/roles", Map.of("name", "NC_" + host.key().substring(0, 6), "perms", List.of(perms)),
+                staff, host.key()).path("roleCode").asString();
     }
 
     record Buyer(String userNo, String token) {}

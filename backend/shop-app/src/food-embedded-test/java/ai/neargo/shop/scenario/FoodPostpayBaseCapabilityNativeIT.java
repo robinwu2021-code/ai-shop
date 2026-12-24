@@ -5,11 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** 基础能力整链，先吃后付 */
 class FoodPostpayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport {
+    private static final int NO_PERMISSION = 70006;
+    private static boolean frontReady;
+
     @Override String payPolicy() { return "POSTPAY"; }
 
     @Override Order order() throws Exception {
@@ -35,8 +41,7 @@ class FoodPostpayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport 
     @Test
     void movedTableAndPreBillArePrinted() throws Exception {
         dropLegacyPartyChecks();
-        String printer = printer("front");
-        for (String scene : List.of("TABLE_TRANSFER", "PRE_BILL")) routeAll(scene, printer);
+        frontPrinter();
         var order = order();
         eventually("进厨房", () -> dishesInKitchen(order.batch()) == 2 ? true : null);
 
@@ -54,12 +59,73 @@ class FoodPostpayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport 
         var fact = host.post("/biz/x/food/check/print", Map.of("checkNo", order.check()), staff, host.key());
         assertThat(host.post("/biz/x/food/check/print", Map.of("checkNo", order.check()), staff, host.key()))
                 .as("同一次结帐是同一张").isEqualTo(fact);
-        host.post("/biz/print/requests", Map.of("storeNo", STORE, "scene", "PRE_BILL", "printMode", "EXISTING_FACT",
-                "expectedSourceRevision", fact.path("bizRevision").asString(), "sourceRef", Map.of("type",
-                        fact.path("sourceType").asString(), "no", fact.path("sourceNo").asString(), "factNo",
-                        fact.path("factNo").asString(), "revision", fact.path("bizRevision").asString(), "scene",
-                        "PRE_BILL")), staff, host.key());
+        host.post("/biz/print/requests", printRequest(fact), staff, host.key());
         onlyJob("PRE_BILL", tableLabel(to));
+    }
+
+    /** 三个餐饮角色照 V8 种子给权限：都打得出预结单；只有店长标得了停售；补打给收银员与店长 */
+    @Test
+    void seededRolesPrintThePreBillAndOnlyTheManagerStopsSales() throws Exception {
+        frontPrinter();
+        for (String template : List.of("FNB_WAITER", "FNB_CASHIER", "FNB_MANAGER")) {
+            String clerk = colleague(role(seeded(template)), STORE).token();
+            var order = order();
+            eventually("进厨房", () -> dishesInKitchen(order.batch()) == 2 ? true : null);
+            for (String dish : foodLines(order.batch())) cook(dish, order.batch());
+            serve(order.batch(), foodLines(order.batch()).toArray(String[]::new));
+            host.post("/biz/x/food/checks/checkout", Map.of("checkNo", order.check()), clerk, host.key());
+            var fact = host.post("/biz/x/food/check/print", Map.of("checkNo", order.check()), clerk, host.key());
+            host.post("/biz/print/requests", printRequest(fact), clerk, host.key());
+            onlyJob("PRE_BILL", order.label());
+
+            boolean waiter = template.equals("FNB_WAITER");
+            assertThat(code("GET", "/biz/print/jobs?storeNo=" + STORE, null, clerk)).as(template + " 看打印任务")
+                    .isEqualTo(waiter ? NO_PERMISSION : 0);
+            // 没有真打印机：当作这张已经印好，才能补打
+            var job = sql.queryForMap("SELECT j.job_no,j.version FROM prn_job j JOIN prn_request r"
+                    + " ON r.request_no=j.request_no WHERE r.scene='PRE_BILL' AND j.payload_snapshot LIKE ?",
+                    "%" + order.label() + "%");
+            sql.update("UPDATE prn_job SET delivery_stage='COMPLETED' WHERE job_no=?", job.get("job_no"));
+            assertThat(code("POST", "/biz/print/jobs/" + job.get("job_no") + "/reprints", Map.of("expectedRevision",
+                    job.get("version"), "reason", "native", "riskAcknowledged", false), clerk))
+                    .as(template + " 补打").isEqualTo(waiter ? NO_PERMISSION : 0);
+
+            var soldOut = Map.of("skuNo", menu.skuNo(), "mode", "SOLD_OUT", "reason", "native sold out");
+            if (!template.equals("FNB_MANAGER")) {
+                assertThat(code("POST", stores("/sales-restrictions"), soldOut, clerk)).as(template + " 标停售")
+                        .isEqualTo(NO_PERMISSION);
+                continue;
+            }
+            var rule = host.post(stores("/sales-restrictions"), soldOut, clerk, host.key());
+            host.post(stores("/sales-restrictions"), Map.of("skuNo", menu.skuNo(), "mode", "CLEAR", "restrictionNo",
+                    rule.path("restrictionNo").asString(), "version", rule.path("version").asLong(), "reason",
+                    "native back"), clerk, host.key());
+        }
+    }
+
+    /** 同一家店的打印路由只能建一次，两条用例共用 */
+    private void frontPrinter() {
+        if (frontReady) return;
+        String printer = printer("front");
+        for (String scene : List.of("TABLE_TRANSFER", "PRE_BILL")) routeAll(scene, printer);
+        frontReady = true;
+    }
+
+    private int code(String method, String path, Object body, String token) throws Exception {
+        return host.request(method, path, body, token, host.key()).path("code").asInt();
+    }
+
+    private static String[] seeded(String template) throws Exception {
+        return Pattern.compile("'" + template + "' AS code,\\s*'([a-z:-]+)' AS perm").matcher(Files.readString(
+                Path.of("src/main/resources/db/n_base/V8__food_role_templates.sql"))).results().map(m -> m.group(1))
+                .toArray(String[]::new);
+    }
+
+    private static Map<String, Object> printRequest(JsonNode fact) {
+        return Map.of("storeNo", STORE, "scene", "PRE_BILL", "printMode", "EXISTING_FACT", "expectedSourceRevision",
+                fact.path("bizRevision").asString(), "sourceRef", Map.of("type", fact.path("sourceType").asString(),
+                        "no", fact.path("sourceNo").asString(), "factNo", fact.path("factNo").asString(), "revision",
+                        fact.path("bizRevision").asString(), "scene", "PRE_BILL"));
     }
 
     private Map<String, Object> tableVersion(String table) {
