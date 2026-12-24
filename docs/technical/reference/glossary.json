@@ -52173,6 +52173,16 @@
       {
         "name": "State",
         "values": [
+          "RECORDED",
+          "VOIDED",
+          "NOT_RECORDED"
+        ],
+        "zh": "记上了。",
+        "module": "shop-core"
+      },
+      {
+        "name": "State",
+        "values": [
           "OPEN",
           "APPLIED",
           "VOID"

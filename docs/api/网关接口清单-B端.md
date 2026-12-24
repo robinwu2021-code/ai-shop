@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1357** 个入口：支付 135、零售 762、餐饮 289、服务业 79、库存 46、平台与通用 46。
+共 **1358** 个入口：支付 136、零售 762、餐饮 289、服务业 79、库存 46、平台与通用 46。
 
-## 支付（135）
+## 支付（136）
 
-网关判权：能提前判 92、只要求登录 24、留给入口判 19。构建：默认构建 135。生产：已入网关 69、未部署 66。
+网关判权：能提前判 93、只要求登录 24、留给入口判 19。构建：默认构建 136。生产：已入网关 69、未部署 67。
 
 ### deposit（2）
 
@@ -65,6 +65,12 @@
 | POST | `/biz/merchant/payment` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
 | POST | `/biz/merchant/payment/store/{storeNo}` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
 | POST | `/biz/merchant/payment/{payChannel}/refresh` | `@perm.canBiz('biz:finance')` | 能提前判 | 默认构建 | 已入网关 | BizMerchantController |
+
+### offline-record（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/offline-record/outcome` | `@perm.canAnyBiz('pay:cash:receive', 'mch:pay:offline:record')` | 能提前判 | 默认构建 | 未部署 | BizCollectOutcomeController |
 
 ### order（1）
 

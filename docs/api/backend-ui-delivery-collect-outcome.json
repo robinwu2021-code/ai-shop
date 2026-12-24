@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "stage": "JAVA_BACKEND_UI_DEFERRED",
+  "reason": "按收款键查有没有记上：后端先行，由 Pocket 收银机接入，本仓库的旧 b-app 不接。",
+  "plan": "docs/technical/TDD-收银读端补字段与小修.md",
+  "contract": "docs/api/collect-outcome.openapi.json",
+  "consumerRepository": "pocket",
+  "consumerEvidence": "docs/technical/TDD-收银读端补字段与小修.md",
+  "entries": [
+    {
+      "app": "b-app",
+      "method": "GET",
+      "path": "/biz/offline-record/outcome",
+      "task": "C27-1"
+    }
+  ]
+}

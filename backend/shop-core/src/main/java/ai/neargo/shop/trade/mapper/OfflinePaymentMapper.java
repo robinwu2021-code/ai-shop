@@ -158,7 +158,7 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
     String SCOPE = " source=" + OFFLINE + " AND offline_request_hash IS NOT NULL AND deleted=0 ";
     String PROJECTION = "SELECT id,tenant_no,entity_no,store_no,record_no,amount_minor,currency,"
             + " method AS stored_method,status AS stored_status,"
-            + " store_order_no AS order_no,biz_type,biz_no,note,received_at,corrected,recorded_by,"
+            + " store_order_no AS order_no,split_share_no,biz_type,biz_no,note,received_at,corrected,recorded_by,"
             + " offline_request_hash AS request_hash,offline_history,version,created_at"
             + " FROM ord_payment WHERE ";
     String OWNED = " AND tenant_no=#{tenant} AND entity_no=#{entity} AND store_no=#{store} ";
