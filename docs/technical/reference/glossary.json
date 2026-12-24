@@ -56607,7 +56607,7 @@
       "host": "CommerceRoutePolicy",
       "name": "BIZ",
       "type": "String",
-      "value": "\"END_BIZ_APP\", POS = \"END_APP_POS\", RETAIL = \"END_RETAIL\"",
+      "value": "\"END_BIZ_APP\", POS = \"END_APP_POS\", RETAIL = \"END_RETAIL\", FNB = \"END_FNB\"",
       "zh": "",
       "module": "commerce"
     },

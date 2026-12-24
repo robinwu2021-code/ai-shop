@@ -1383,8 +1383,8 @@
 | POST | `/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizChannelOrderPolicyController |
 | POST | `/biz/stores/{storeNo}/channel-order-policies/{channelStoreKey}/enabled` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 未部署 | BizChannelOrderPolicyController |
 | GET | `/biz/stores/{storeNo}/context` | `@perm.memberOfSelectedStore(#storeNo)` | 留给入口判 | 默认构建 | 已入网关 | BizFoundationController |
-| GET | `/biz/stores/{storeNo}/end-access` | `@perm.canBiz(@commerceRoutePolicy.entryDuty(#endCode))` | 留给入口判 | 默认构建 | 已入网关 | CommerceEndController |
-| POST | `/biz/stores/{storeNo}/end-sessions` | `@perm.canBiz(@commerceRoutePolicy.entryDuty(#body.endCode()))` | 留给入口判 | 默认构建 | 已入网关 | CommerceEndController |
+| GET | `/biz/stores/{storeNo}/end-access` | `@perm.canAnyBiz(@commerceRoutePolicy.entryDuties(#endCode))` | 留给入口判 | 默认构建 | 已入网关 | CommerceEndController |
+| POST | `/biz/stores/{storeNo}/end-sessions` | `@perm.canAnyBiz(@commerceRoutePolicy.entryDuties(#body.endCode()))` | 留给入口判 | 默认构建 | 已入网关 | CommerceEndController |
 | GET | `/biz/stores/{storeNo}/entitlements` | `@perm.memberOfSelectedStore(#storeNo)` | 留给入口判 | 默认构建 | 已入网关 | BizFoundationController |
 | GET | `/biz/stores/{storeNo}/features` | `@perm.memberOfSelectedStore(#storeNo)` | 留给入口判 | 默认构建 | 已入网关 | BizStoreFeatureController |
 | GET | `/biz/stores/{storeNo}/fulfillment/{channel}/impact` | `@perm.canBiz('biz:store')` | 能提前判 | 默认构建 | 已入网关 | BizGoodsShelfController |
