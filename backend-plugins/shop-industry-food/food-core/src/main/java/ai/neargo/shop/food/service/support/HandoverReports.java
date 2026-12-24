@@ -47,6 +47,8 @@ import tools.jackson.databind.ObjectMapper;
  */
 public final class HandoverReports {
     private static final Logger LOG = LoggerFactory.getLogger(HandoverReports.class);
+    /** 零售单到了这两种状态就不会再收 */
+    private static final Set<String> CLOSED = Set.of("CANCELLED", "REFUNDED");
     static final String REPORTED = "HANDOVER_REPORTED";
     private static final String HANDOVER = "CUSTODY_HANDOVER";
     /** 刚交接的留给页面自己报 */
@@ -92,6 +94,12 @@ public final class HandoverReports {
      */
     public Reported report(FnbOrderBatch batch, List<CustodyReceiptVO> all, String operationNo, String actor,
             String key) {
+        return report(batch, all, operationNo, actor, key, false);
+    }
+
+    /** @param late 补报：单已经取消或退完的不再报，记一笔了结；页面当场报的照旧由零售拒绝 */
+    private Reported report(FnbOrderBatch batch, List<CustodyReceiptVO> all, String operationNo, String actor,
+            String key, boolean late) {
         var handovers = until(all, operationNo);
         var selected = handovers.getLast();
         var node = json.readTree(batch.getFrozenRequest()).get("inventoryPlan");
@@ -104,6 +112,10 @@ public final class HandoverReports {
         var reference = new Reference(new Scope("MAIN", batch.getEntityNo(), batch.getStoreNo()), source(batch),
                 selected.orderNo(), selected.storeOrderNo());
         var known = owner.query(reference, actor, key);
+        if (late && CLOSED.contains(known.subOrderStatus())) {
+            record(batch, handovers, actor);
+            return new Reported(known.status(), false, known.fulfillmentNo());
+        }
         if (known.fulfillmentNo() == null) {
             var done = new HashMap<Long, BigDecimal>();
             known.lines().forEach(line -> done.put(line.orderItemId(), line.fulfilledQty()));
@@ -225,7 +237,7 @@ public final class HandoverReports {
                 .eq(FnbOrderBatch::getBatchNo, row.getBatchNo())));
         // 零售核对操作人，要用原来点「已上」的那位
         var reported = report(batch, all, last.operationNo(), last.actorNo(),
-                "HANDOVER_REPORT:" + last.operationNo());
+                "HANDOVER_REPORT:" + last.operationNo(), true);
         // 这批本来就不用报：也记一笔，免得每轮都再看一遍
         if (reported == null) record(batch, until(all, last.operationNo()), last.actorNo());
         return reported == null || !reported.pending();

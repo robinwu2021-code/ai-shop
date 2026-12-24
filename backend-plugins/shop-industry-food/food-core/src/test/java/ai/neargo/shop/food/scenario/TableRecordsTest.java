@@ -444,6 +444,7 @@ class TableRecordsTest extends FoodWriteGuardFixture {
             c.insert("fnb_settlement", "settlement_no,store_no,quote_ref,status,due_amount,currency,created_by,"
                     + "created_at,updated_at", "FS", "S", "BATCH:B1", "SETTLED", 5000, "TWD", "U1", utc(2), local(30));
             c.receipt("R1", "ORDER_BATCH", "B1", "COLLECTED", "U1", null, utc(3));
+            c.receipt("R2", "ORDER_BATCH", "B1", "HANDOVER_REPORTED", "U1", null, utc(4));
             assertThat(c.batch("B1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt,
                     TableRecordVO::actorNo).containsExactly(tuple("PAID", at(3), null),
                     tuple("CHECKOUT_START", at(2), "U1"), tuple("PLACE_ORDER", at(1), "U1"));

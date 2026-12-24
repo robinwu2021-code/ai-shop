@@ -38,7 +38,8 @@
 
 1. 用固定的键（由最后的交接号算出）调零售 `query`，拿到每行已记的份数和最新版本。
 2. 还有没记够的，用同一个键 `fulfill`，操作人用原来点「已上」的那位（零售查询时核对操作人）。
-3. 报错、未决都留到下一轮。一批失败不挡别的批次。
+3. 单已经取消或整单退完的，零售不会再收：不报，记一笔就了结。页面当场报的不走这一条，照旧由零售拒绝。
+4. 报错、未决都留到下一轮。一批失败不挡别的批次。
 
 跨库不开事务：先报零售，再写自己的记录；中间断了，下一轮发现零售已记够，只补记录。
 
@@ -46,7 +47,7 @@
 一直报不进去的不会占住名额。不新增任务、开关、接口、表。
 
 **一直补不进去的**：交接超过 30 分钟还没报成的，批次号写进这个任务的说明（最多列 5 个，另写总数），每次失败记一条 WARN。
-任务不因此算失败。没有记进订单异常：店员处理不了，Pocket 也不认得新的异常种类。
+任务不因此算失败，批数同时写进任务结果的 `backlog`，按积压条数配的告警看这个数；没有就是 0。没有记进订单异常：店员处理不了，Pocket 也不认得新的异常种类。
 待补超过 50 批时，说明里只有这一轮试过的那些。
 
 **并发**：零售按版本号拒绝过期的请求；页面与补报撞上时后一个失败，下一轮再来。
@@ -58,7 +59,8 @@
 | `CustodyFulfillmentPolicy#unreported` | 算每行该记几份 |
 | `OrderBatchMapper#unreportedHandovers` | 找没报的批次（行业库内联表） |
 | `DiningTransactionRecoveryServiceImpl#recoverDue` | 每轮末尾调用补报（和补停作废外带的菜同一处） |
-| `DiningTransactionRecoveryService.Report`、`DiningTransactionRecoveryJob` | 多带一列批次号，写进任务说明 |
+| `DiningTransactionRecoveryService.Report`、`DiningTransactionRecoveryJob` | 多带一列批次号，写进任务说明与 `backlog` |
+| `TableRecords#served` | 跳过 `HANDOVER_REPORTED`：它不是店员的操作，不进整桌操作记录 |
 
 ## §3 旧数据
 
@@ -71,9 +73,12 @@
 - 退菜与上菜交错：先付单累计交接数比剩下的多，零售照收，单走得到完成；后付单封顶后也走得到完成。两种都有整链用例。
 - 收款之后才退菜的后付单，报上去也走不到完成，那是[另一件](零售-后付外带收款后退菜走不到完成.md)，这里补不了。
 
+**会少报的一种**：后付单退菜刚把菜标成报损、厨房那一步还没做成时，正好轮到回报，封顶按已经退掉算，会少报那几份。
+要两步之间恰好撞上，窗口很窄，没有处理。
+
 ## §5 验收
 
-整链在一次性 MySQL 上跑，三库分开、首店开关：先付 12 条、后付 7 条全过。单测 `HandoverReportsTest` 10 条全过。
+整链在一次性 MySQL 上跑，三库分开、首店开关：先付 12 条、后付 7 条全过。单测 `HandoverReportsTest` 11 条全过。
 
 | AC | 测试 |
 |---|---|
@@ -83,6 +88,8 @@
 | 店员先重试成功，补报不再报第二次 | `HandoverReportsTest#theStaffRetryAlreadyReportedItSoItIsOnlyRecorded` |
 | 中间一次没报、最后一次报成了，两次的菜都有 | `HandoverReportsTest#aMissedHandoverOfAnotherDishIsReportedWithTheNextOne` |
 | 一批失败不挡别的批次，超过 30 分钟的列出批次号 | `HandoverReportsTest#oneFailureDoesNotStopTheOthersAndIsNamedAfterHalfAnHour`、`DiningTransactionRecoveryJobTest` |
+| 漏报后整单退款、取消的补报时了结，不再重试 | `HandoverReportsTest#aMissedReportEndsOnceTheOrderIsRefundedOrCancelled` |
+| 报成的记录不出现在整桌操作记录里 | `TableRecordsTest#postpaidPickupIsReadAloneWithItsCollectionTime` |
 | 一直失败的不占住整轮名额 | `HandoverReportsTest#stuckBatchesDoNotHoldTheWholeRound` |
 | 外带、库存自己占的、没有零售订单的批次不被扫到 | `HandoverReportsTest#onlyBatchesThatReportOnServingAreScanned` |
 

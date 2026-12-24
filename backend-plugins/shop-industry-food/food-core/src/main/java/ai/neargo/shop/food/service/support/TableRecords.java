@@ -505,6 +505,8 @@ public final class TableRecords {
                     collected.put(row.getObjectNo(), utc(row.getCreatedAt()));
                     continue;
                 }
+                // 上菜报给零售的记录，不是谁做的操作
+                if (HandoverReports.REPORTED.equals(row.getAction())) continue;
                 receipt(row, true, batches.get(row.getObjectNo()), null, null);
             }
             kitchen();

@@ -23,7 +23,9 @@ public class DiningTransactionRecoveryJob implements JobHandler {
             String detail = "Source projections: claimed=" + result.claimed() + ", synchronized=" + result.complete()
                     + ", pending=" + result.pending() + ", failed=" + result.failed()
                     + unreported(result.unreportedHandovers());
-            return result.failed() == 0 ? JobResult.ok(detail) : JobResult.failed(detail, "FOOD_SOURCE_RECOVERY_PENDING");
+            var round = result.failed() == 0 ? JobResult.ok(detail)
+                    : JobResult.failed(detail, "FOOD_SOURCE_RECOVERY_PENDING");
+            return round.withBacklog(result.unreportedHandovers().size());
         } catch (RuntimeException unavailable) {
             return JobResult.failed("FOOD source recovery unavailable", unavailable.getClass().getSimpleName());
         }

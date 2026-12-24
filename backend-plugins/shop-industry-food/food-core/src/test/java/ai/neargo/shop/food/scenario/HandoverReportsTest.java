@@ -162,6 +162,25 @@ class HandoverReportsTest {
         assertThat(due()).isEmpty();
     }
 
+    /** 没报成就整单退款或取消的，零售不会再收：补报记一笔就了结；页面当场报的照旧被拒 */
+    @Test
+    void aMissedReportEndsOnceTheOrderIsRefundedOrCancelled() {
+        for (String status : List.of("REFUNDED", "CANCELLED")) {
+            batch(status, "PREPAY", "DINE_IN");
+            handover(status, "H-" + status, 40, "A", 1);
+            retail.orders.put("OS-" + status, status);
+            retail.refused.add("OS-" + status);
+            assertThatThrownBy(() -> report(status, "H-" + status, "page")).isInstanceOf(BizException.class);
+            assertThat(recorded(status)).isEmpty();
+        }
+
+        assertThat(reports.recover(50)).isEmpty();
+        assertThat(retail.sent).isEmpty();
+        assertThat(recorded("REFUNDED")).containsExactly("H-REFUNDED");
+        assertThat(recorded("CANCELLED")).containsExactly("H-CANCELLED");
+        assertThat(due()).isEmpty();
+    }
+
     /** 零售记下了命令、还没定：不算报成，下一轮用同一个键再问 */
     @Test
     void anUndecidedReportIsAskedAgainWithTheSameKey() {
@@ -321,6 +340,8 @@ class HandoverReportsTest {
         final List<Fulfill> sent = new ArrayList<>();
         final Set<String> refused = new HashSet<>();
         final Map<String, Fulfill> commands = new HashMap<>();
+        /** 单到了哪一步；没写的还在等履约 */
+        final Map<String, String> orders = new HashMap<>();
         boolean undecided;
         int queries;
 
@@ -349,7 +370,8 @@ class HandoverReportsTest {
         }
 
         private Receipt receipt(Reference reference, String number) {
-            return new Receipt(number, reference, number == null ? "NOT_STARTED" : "PARTIAL", "WAIT_FULFILL", false,
+            return new Receipt(number, reference, number == null ? "NOT_STARTED" : "PARTIAL",
+                    orders.getOrDefault(reference.subOrderNo(), "WAIT_FULFILL"), false,
                     number == null || undecided, null, null, 2, 1, done.entrySet().stream()
                             .map(e -> new FulfilledLine(e.getKey(), "C", e.getValue(), "EA")).toList());
         }
