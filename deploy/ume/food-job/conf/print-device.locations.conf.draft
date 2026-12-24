@@ -7,6 +7,7 @@ location ^~ /shop-api-v2-beauty/device/print/ {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $http_x_real_ip;
     proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+    # 商城靠这个头认 HTTPS，必须覆盖写入；变量的来源见 §5.2
     proxy_set_header X-Forwarded-Proto $twpay_forwarded_proto;
     # 代理一次请求最多等 30 秒、最多发 3 MB
     proxy_read_timeout 35s;
