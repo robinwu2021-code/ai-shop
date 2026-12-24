@@ -1,17 +1,17 @@
 # TDD-交易库迁移补齐在用表
 
-状态：草稿，等用户定 §6；没有写迁移、没有改代码、没有连任何库
+状态：已实现，未合并、未部署；§6 八项用户 2026-12-24 定「都按建议」。需要真 MySQL 的测试没跑
 关联：[零售任务清单](零售-任务清单.md) §87；[会员营销任务清单](会员营销-任务清单.md) 代码-14
 创建：2026-12-24 · 最后更新：2026-12-24
 
-门店交易库的模块迁移（`backend/shop-core/src/main/resources/db/n_trade`）建出来的库，缺代码正在读写的表。用它从零建的库，下单、付款、取消会报错（10500）。本篇先定每张表建不建、照什么结构建，定了再写迁移。
+门店交易库的模块迁移（`backend/shop-core/src/main/resources/db/n_trade`）建出来的库，缺代码正在读写的表。用它从零建的库，下单、付款、取消会报错（10500）。本篇定每张表建不建、照什么结构建，迁移是 V23。
 
 **结论**
 
-- 会员营销线报的 7 张里，**建议建 4 张**：`ord_create_intent`、`ord_status_log`、`ord_industry_order_source`、`ord_payment_resolution`。
-- **建议不建 3 张**：`ord_refund_coupon_scope` 改代码；`ord_ent_order_use`、`ord_ent_payment_seal` 代码已能在没有它们时正常付款、取消。
+- 会员营销线报的 7 张里，**建 4 张**：`ord_create_intent`、`ord_status_log`、`ord_industry_order_source`、`ord_payment_resolution`。
+- **不建 3 张**：`ord_refund_coupon_scope` 改代码；`ord_ent_order_use`、`ord_ent_payment_seal` 代码已能在没有它们时正常付款、取消。
 - **另查出 1 张同样要建**：`ful_verify_log`，自提核销每次都写。
-- 其余缺表 60 张，多数属于默认关闭、只读历史单或别的线的功能，登记，不在这次建（§1.4）。其中 `ful_group_pickup` 例外：现场也没有，有团时拼团会报错，要单独定。
+- 其余缺表 62 张，多数属于默认关闭、只读历史单或别的线的功能，登记，不在这次建（§1.4）。其中 `ful_group_pickup` 例外：现场也没有，有团时拼团会报错，要单独定。
 - 建的 5 张，2026-12-22 的现场表清单里都已经有。所以这次补的是「从零建库」，不是现场故障。
 
 **怎么读证据**：现场情况来自仓库里的 [全库表清单](design/数据库设计/04-全库表清单.tsv)（2026-12-22 对 .61 只读取回），之后有没有变没核。缺表是静态扫描源码得出的，没有在真库上逐条预编译。
@@ -24,7 +24,7 @@
 | AC2 | 已有这些表的库再跑一遍，结构与数据都不变 | 全部 `CREATE TABLE IF NOT EXISTS` |
 | AC3 | 餐饮散客单在新建的库里能写建单记录 | `ck_counter_intent_party` 用放宽后的条文（§2.2） |
 | AC4 | 以后交易库数据源下再用到迁移没建的表，单元测试变红 | `TradeTablesInMigrationTest`（§2.5） |
-| AC5 | 不建 `ord_refund_coupon_scope` 时，商城下单不再写它 | `RefundCouponScopeServiceImpl#freeze` 改为开关开着才写（§6 第 3 项定甲才做） |
+| AC5 | 不建 `ord_refund_coupon_scope` 时，商城下单不再写它 | `RefundCouponScopeServiceImpl#freeze` 开关开着才写 |
 
 **孤立项**：没有。
 
@@ -86,6 +86,8 @@
 | 积分退款 | `ord_points_refund_execution`、`ord_points_refund_binding` | 普通退款会读，没建时读作空表，不报错。写只在退积分单时发生，积分抵扣还没启用 | 不建，见下 |
 | 旧退款 | `ord_refund_execution` | 只剩旧实体挂名，没找到读写它的语句 | 不建 |
 | 渠道订单 | `ord_channel_import`、`ord_channel_policy`、`ord_channel_quote`、`ord_channel_admission_guard`、`retail_channel_import_guard`、`retail_channel_order_source`、`retail_channel_party`、`rtl_channel_selection`、`rtl_channel_selection_revision`、`rtl_channel_selection_command`、`rtl_channel_selection_draft` | 只有渠道单；渠道开关默认关 | 不建，启用渠道时一起定 |
+| 旧候选库的规格取值 | `prd_spec_value_usage` | 开关默认关，给旧候选库用；已定并入 `prd_spec_usage` | 不建 |
+| 支付沙盒 | `sandbox_sku_sale` | 开关默认关，验证用的临时表 | 不建 |
 | 渠道接入 | `cim_*` 18 张 | 开关默认关；另有自己的迁移 `db/commerce-integration` | 不建，归哪个库另定 |
 
 **`ord_points_refund_execution` 单独说明**（会员营销线的真 MySQL 测试也报了它）：
@@ -112,8 +114,8 @@
 |---|---|---|
 | 新增 | `backend/shop-core/src/main/resources/db/n_trade/V23__order_runtime_tables.sql` | 5 条 `CREATE TABLE IF NOT EXISTS`，没有 `ALTER`、没有数据 |
 | 修改 | `docs/technical/design/schema/ddl/flyway-drift-allowlist.tsv` | 见 §2.4 |
-| 新增 | `backend/shop-app/src/test/java/ai/neargo/shop/arch/TradeTablesInMigrationTest.java` 与名单文件 | 见 §2.5 |
-| 修改 | `RefundCouponScopeServiceImpl` 及其单元测试 | 只在 §6 第 3 项定甲时 |
+| 新增 | `backend/shop-app/src/test/java/ai/neargo/shop/arch/TradeTablesInMigrationTest.java`、`backend/known-trade-tables-not-migrated.txt` | 见 §2.5 |
+| 修改 | `RefundCouponScopeServiceImpl` 及其单元测试 | 读同一个开关 `shop.refund.closure.enabled` |
 
 已有同名表但结构不同的库，迁移会跳过、不报错、不修正。所以现场要先按 §2.3 核对。
 
@@ -227,18 +229,18 @@ SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()
 | 表 | 白名单处置 | 说明 |
 |---|---|---|
 | `ord_industry_order_source`、`ord_payment_resolution`、`ful_verify_log` | 尚未实施 | 分别等并入 `ord_store_order`、`ord_payment`、`ord_fulfillment` |
-| `ord_create_intent`、`ord_status_log` | 待定 | 设计文档说法不一，见 §6 第 6 项 |
+| `ord_create_intent`、`ord_status_log` | 改设计 | 用户定长期留交易库，设计 DDL 以后要补 |
 
 `ddl-target` 的白名单同样登记。`gen-trade-entities.py`、`gen-target-ddl.py`、`gen-trade-design-test-schema.py` 的产物都不应变化，跑 `--check` 确认。主库测试建表脚本早已有这几张，也不变。
 
-**闸门现在很可能已经是红的**：V7、V8、V19 建的 6 张表（`ord_pos_hold`、`ord_cash_shift`、`ord_cash_entry`、`ord_cash_count`、`ord_day_close`、`ord_payment_exception_notice`）既不在 `ddl/05-n_trade.sql`，也没登记白名单。这是比对文件得出的，闸门没有跑（它要起一个临时 MySQL，而且不在 pre-push 里）。第二步登记自己的 5 张；这 6 张属于别的任务，不顺手改。
+**闸门在这次之前已经是红的**：V7、V8、V19 建的 6 张表（`ord_pos_hold`、`ord_cash_shift`、`ord_cash_entry`、`ord_cash_count`、`ord_day_close`、`ord_payment_exception_notice`）既不在 `ddl/05-n_trade.sql`，也没登记白名单。第二步跑过闸门：自己的 5 张已登记，剩下的正是这 6 张。它们属于别的任务，没有顺手改。
 
 ### 2.5 守住以后不再缺
 
 `TradeTablesInMigrationTest`，纯读源码，不起 Spring、不连库：
 
 1. 重放 `db/n_trade` 的建表、删表、改名，得到迁移建出的表。
-2. 找出所有实现 `TradeTableMapper`、`TradeSqlMapper`、`ProductTableMapper` 的接口（含行业插件），从实体 `@TableName` 与注解 SQL 取表名；直接注入交易库连接的类取 SQL 字面量里的表名。
+2. 找出所有实现 `TradeTableMapper`、`TradeSqlMapper`、`ProductTableMapper` 的接口（含行业插件），从实体 `@TableName` 与注解 SQL 取表名；直接注入交易库连接的类取 SQL 字面量里的表名。连接由别处传进来的，已知的（零售渠道选品）写在测试里。
 3. 用到而没建的，必须在名单文件里，每行写表名与原因。没登记就失败；登记了但已建出或已没人用，也失败，名单因此只会变短。
 
 名单初始内容就是 §1.4 不建的那些，加上 §1.1 不建的三张。守不住的：运行时拼出来的表名，以及列对不对得上。
@@ -249,13 +251,17 @@ SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()
 
 | AC | 测试 | 跑过 |
 |---|---|---|
-| AC1 | `TradeTablesInMigrationTest`：5 张在迁移建出的表里 | 未写 |
-| AC2 | `TradeSchemaMysqlTest` 加「已有表再跑不变」；要真 MySQL，留到统一测试 | 未写 |
-| AC3 | 同上：餐饮散客一行能写入 `ord_create_intent` | 未写 |
-| AC4 | `TradeTablesInMigrationTest`：拿一段引用未建表的样例源码，检查会报出来 | 未写 |
-| AC5 | `RefundCouponScopeServiceImpl` 单元测试：开关关着不写 | 未写 |
+| AC1 | `TradeTablesInMigrationTest#orderRuntimeTablesAreMigrated` | 过 |
+| AC2 | `TradeSchemaMysqlTest`：已有的 `ord_create_intent` 数据与结构不变 | 已写，**没跑**（要真 MySQL） |
+| AC3 | 同上：餐饮散客一行写得进，别的行业写不进 | 已写，**没跑** |
+| AC4 | `TradeTablesInMigrationTest#everyTradeTableIsMigratedOrRegistered`、`#scannerFindsTablesInEveryPlace` | 过 |
+| AC5 | `RefundCouponScopeServiceImplTest`：先红后绿；`RefundObligationStorageTest` 一起跑 | 过 |
 
-## §6 待用户定
+迁移本身能在 MySQL 上从 V1 跑到 V23：比对闸门在临时库里执行过。
+
+## §6 用户决定
+
+用户 2026-12-24 答复：八项**都按建议**。
 
 | # | 要定的 | 建议 | 另一种选法与代价 |
 |---|---|---|---|
@@ -273,3 +279,4 @@ SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()
 | 日期 | 事件 |
 |---|---|
 | 2026-12-24 | 第一步：查清现状，写本篇，等 §6 |
+| 2026-12-24 | §6 定；第二步实现 |
