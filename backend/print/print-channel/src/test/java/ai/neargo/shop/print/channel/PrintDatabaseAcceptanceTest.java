@@ -1623,6 +1623,45 @@ class PrintDatabaseAcceptanceTest {
         assertEquals("print.invalidAgent", assertThrows(PrintFailure.class, () -> createAgent("none", null)).key());
     }
 
+    private List<PrnJob> jobsOf(String printerNo) {
+        return context.getBean(JobMapper.class).selectList(
+                new QueryWrapper<PrnJob>().eq("printer_no", printerNo).orderByAsc("printer_sequence"));
+    }
+
+    private void passDeadline(PrnJob job) {
+        context.getBean(JobMapper.class).update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<PrnJob>()
+                        .eq("job_no", job.getJobNo())
+                        .set("deadline_at", LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1)));
+    }
+
+    /** 代理停了一阵再回来：过时的票一次清掉，当场领到没过时的那张。 */
+    @Test
+    void claimSkipsStaleJobsAndReturnsTheFreshOne() throws Exception {
+        var phone = new LocalAgent("stale-skip", "ANDROID");
+        for (String job : List.of("old-1", "old-2", "new")) phone.testPrint(job);
+        var queued = jobsOf(phone.printerNo);
+        assertEquals(3, queued.size());
+        queued.subList(0, 2).forEach(this::passDeadline);
+        assertEquals(List.of(queued.get(2).getJobNo()), phone.claim().stream().map(ClaimedAttempt::jobNo).toList());
+        assertEquals(List.of("STALE", "STALE", "ACCEPTED"),
+                jobsOf(phone.printerNo).stream().map(PrnJob::getDeliveryStage).toList());
+    }
+
+    /** 全都过时：一次清完，领不到票，打印机不被占住。 */
+    @Test
+    void claimWithOnlyStaleJobsLeavesThePrinterFree() throws Exception {
+        var phone = new LocalAgent("stale-only", "ANDROID");
+        phone.testPrint("old-1");
+        phone.testPrint("old-2");
+        jobsOf(phone.printerNo).forEach(this::passDeadline);
+        assertTrue(phone.claim().isEmpty());
+        assertEquals(List.of("STALE", "STALE"),
+                jobsOf(phone.printerNo).stream().map(PrnJob::getDeliveryStage).toList());
+        phone.testPrint("new");
+        assertEquals(1, phone.claim().size());
+    }
+
     @Test
     void negativePaginationCannotDisableQueryBounds() {
         var devices = context.getBean(PrintDeviceService.class);

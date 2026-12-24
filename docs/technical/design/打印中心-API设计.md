@@ -233,6 +233,7 @@ claims响应示例：
 ```
 
 - 挡住旧执行方的三道（P2）：① 执行类请求（心跳、领取、回报）的 sessionEpoch 须等于 `prn_agent.session_epoch`，否则 `print.agentSessionLost`；② 执行与续租须打印机运行态 `lease_owner`＝本代理且 `active_attempt_no`＝该投递（条件更新），否则不再续、`executable=false`；③ 投递须属于本代理的打印机。
+- D04 挑票时，过时的任务标 `STALE`、来源不再允许打的标 `CANCELLED` 或 `STALE`，标完接着找下一张，一次最多清 50 张。attempts 为空时照常隔几秒再领。
 - D04幂等由状态给：本代理已持有、租约未过期的投递原样返回，不额外领任务；领取同时把投递与任务置 ACCEPTED。下发完整冻结 PrintLayout 及 hash；代理校验布局/字体 hash，不自行选模板或重新分页。lease 默认60秒，随心跳（每15秒）顺延，D03 的 leases[] 带新 leaseUntil。执行前用 D05 重新确认会话、租约及取消意图。本地发包后失去 lease 只能停止后续发包，不能声称撤回设备中已接收的数据。
 - D03 printers 每项 `{printerNo,connectionRevision,observedAt,health,capabilitySummary}`；服务端不允许通过心跳换绑设备或提高证据等级。命令由状态推出（P3），不再有命令表和命令结果接口：probes[] 是 `health_reason=PROBE_REQUESTED` 的本打印机 `{printerNo,connectionRevision,connection}`，代理探测后在下一次心跳的 printers[] 带回，观测写入即清掉 PROBE_REQUESTED；cancelAttemptNos[] 是任务 `cancel_requested_at` 有值、投递未终结的 attemptNo，代理提交前停下并经 D06 报 CANCELLED，已提交的不撤（UNKNOWN 由服务端兜底），本地从没收到的投递直接报 CANCELLED。
 - D06逐条按当前会话回报；status 是 RECEIVED/SUBMITTING/ACCEPTED/PRINTING/CONFIRMED/NOT_ACCEPTED/UNKNOWN/FAILED/CANCELLED 之一，代理只允许 evidenceLevel=NONE。ACCEPTED 表示整张票已交给本机系统队列：服务端记凭证 `QUEUE_ACCEPTED`，任务完成并放开打印机（2026-12-24，见 [TDD-本地代理连续打印](../TDD-本地代理连续打印.md)）。NOT_ACCEPTED 须带明确未入设备队列的证据；FAILED/CANCELLED 须含 queueTerminated、partialOutput，队列未证实终止时不得释放设备闸门。ACK 只代表证据已持久化，任务最终状态通过 J07/D05 读取。相同 eventNo 返回 DUPLICATE，载荷不同返回 CONFLICT 并告警。
