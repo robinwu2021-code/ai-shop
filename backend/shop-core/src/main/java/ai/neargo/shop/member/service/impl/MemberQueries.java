@@ -200,6 +200,8 @@ class MemberQueries {
                 .eq(q.level() != null && (q.storeNo() == null || q.storeNo().isBlank()),
                         MbrMember::getLevel, q.level())
                 .eq(q.source() != null, MbrMember::getSource, q.source())
+                .eq(q.gradeCode() != null, MbrMember::getGradeCode, q.gradeCode())
+                .isNull(Boolean.TRUE.equals(q.ungraded()), MbrMember::getGradeCode)
                 .le(idleBefore != null && !storeScoped, MbrMember::getLastOrderAt, UtcTime.of(idleBefore))
                 .le(q.lastOrderBefore() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderBefore()))
                 .ge(q.lastOrderAfter() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderAfter()))

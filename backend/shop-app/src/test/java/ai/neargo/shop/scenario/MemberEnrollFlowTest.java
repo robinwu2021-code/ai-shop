@@ -105,7 +105,7 @@ class MemberEnrollFlowTest {
 
     private static ai.neargo.shop.member.dto.MemberVOs.MemberQuery byPhone(String phone) {
         return new ai.neargo.shop.member.dto.MemberVOs.MemberQuery(null, null, null, null, phone, java.util.List.of(),
-                null, null, null, null, 1, 20, null, null, null);
+                null, null, null, null, 1, 20);
     }
 
     private static int seq = 5000;

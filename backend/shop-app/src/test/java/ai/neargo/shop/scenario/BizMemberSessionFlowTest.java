@@ -183,4 +183,14 @@ class BizMemberSessionFlowTest {
         assertThat(call("GET", "/biz/member-reach/task", token, null).get("code").asInt()).isZero();
         assertThat(call("GET", "/biz/members/stats", token, null).get("code").asInt()).isZero();
     }
+
+    @Test
+    @DisplayName("名单按等级筛与只看没有等级的，两个同时给按参数错误拒（10400）")
+    void gradeFiltersAreExclusive() throws Exception {
+        String token = merchant();
+        assertThat(call("GET", "/biz/members?gradeCode=GOLD", token, null).get("code").asInt()).isZero();
+        assertThat(call("GET", "/biz/members?ungraded=true", token, null).get("code").asInt()).isZero();
+        assertThat(call("GET", "/biz/members?gradeCode=GOLD&ungraded=true", token, null).get("code").asInt())
+                .isEqualTo(10400);
+    }
 }

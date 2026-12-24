@@ -1,0 +1,122 @@
+# TDD-会员营销走查后补齐
+
+状态：实现中（功能-26、27、15 已写） · 2026-12-24
+
+依据：[会员营销任务清单](会员营销-任务清单.md) §6.3 第五轮。后端 6 件：功能-26、27、15、29、31、30，各一个提交。
+Pocket 的页面由另一条线做，字段名双方已约定，改名要两边一起改。
+
+## §0 对账一 · 需求 → 设计
+
+| AC | 说明 | 落点 |
+|---|---|---|
+| AC1 | 会员名单能按一个等级筛，也能只看没有等级的；总数、分页按筛后算，门店范围照旧 | `MemberQueries#baseQuery` |
+| AC2 | 「某个等级」和「没有等级」同时给，回参数错误 | `BizMemberController#members` |
+| AC3 | 查活动冲突给了时间，只列真的会同时生效的；没给照旧全列 | `ActivityPeriod`、`ActivityServiceImpl#conflicts` |
+| AC4 | 建团购活动时原来拦的照样拦，日期错开也不放过 | `ActivityServiceImpl#assertNoGroupOverlap` |
+| AC5 | 冲突列表带对方的起止时间、门店、触发方式 | `ConflictVO` |
+| AC6 | 自动发券出错时看得到是什么时候出的错 | `AutoCouponVO.lastErrorAt` |
+| AC7 | 「券发完了」和「这个人领满了」是两个原因码 | `CouponGrantServiceImpl#direct` |
+
+**不做**：顾客自己领券时，发完和领满仍都回 `COUPON_SOLD_OUT`（走查另有登记）。
+
+## §1 现状与影响面
+
+- 会员名单已有等级列（`mbr_member.grade_code`、`grade_name`），没有按它筛的入参。
+- 冲突查询只看「商品相同、活动在进行中」，两场日期错开的活动也报冲突；返回里没有时间，商家判断不了。
+  同一个方法还给建团购活动做拦截用，不能一起放宽。
+- 自动发券的 `last_error` 与 `scanned_at` 是同一句 UPDATE 写的，时间已经有了，只是没给出来。
+  发完和领满都记成 `COUPON_SOLD_OUT`。一轮扫几批时，后一批会把前一批的原因清掉。
+
+**影响面**：会员名单与人群条件、活动冲突提示、自动发券设置页；直接发券的几个入口（奖励、指定顾客发放）领满时的错误码。
+
+## §2 方案
+
+**库表**：不改，不需要迁移。**权限码**：不变。
+
+### 2.1 会员名单按等级筛（功能-26）
+
+`GET /biz/members` 加两个可选参数：
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `gradeCode` | string，1–32 位 | 等级编码，与名单返回的 `gradeCode` 相同 |
+| `ungraded` | boolean，默认 false | true = 只要没有等级的 |
+
+两个同时给回 `BAD_REQUEST`（10400）。
+
+- 「没有等级」= `grade_code` 为空。停用等级会清空这一列，发布新规则会全量重算，所以不必再对照现行规则。
+- 等级按主体定，不分门店；带 `storeNo` 时先按门店范围筛人，再按等级筛。
+- 人群条件是同一个 `MemberQuery`，也带上这两项。没用到时不写进 JSON，已存人群的内容不变。
+
+### 2.2 活动冲突带时间（功能-27）
+
+`POST /biz/activity-conflicts` 入参：
+
+| 字段 | 说明 |
+|---|---|
+| `goodsNos` | 不变 |
+| `startAt`、`endAt` | 可选，毫秒。空 = 那一头不限 |
+| `scheduleRule` | 可选，每周几、几点到几点。与建活动的同名字段同一格式：`{"weekdays":[1,3],"from":"10:00","to":"14:00"}` |
+
+三项都空 = 不看时间。结束不晚于开始回 `BAD_REQUEST`。
+
+「会同时生效」的判断（`ActivityPeriod#overlaps`）：
+
+- 从现在往后，存在一刻两边都生效才算；已经过去的重叠不算，一场结束正好另一场开始也不算。
+- 每周几、几点按市场时区算。每周规则七天一轮，从起始那天看到下周同一天就够。
+- 对方不是每周活动（`schedule_type` 不是 `RECURRING`）时，它身上残留的 `schedule_rule` 不看。
+
+返回 `ConflictVO` 加四个字段：
+
+| 字段 | 说明 |
+|---|---|
+| `startAt`、`endAt` | 对方的起止，毫秒；空 = 不限 |
+| `storeNos` | 对方在哪几家店；**空列表 = 全部门店** |
+| `triggerType` | 对方的触发方式，取值同活动 |
+
+建团购活动的拦截继续用不带时间的那个方法。
+
+### 2.3 自动发券的出错时间与原因（功能-15）
+
+`AutoCouponVO` 加 `lastErrorAt`（毫秒，正常为空），取 `scanned_at`；`lastError` 为空时它也为空。
+
+`lastError` 是**最近一轮里最后一次**发不出去的原因，这一轮后面发得出去也留着；下一轮全部正常才清空，重新保存设置也清空。取值：
+
+| 原因码 | 意思 | 这一轮怎么办 |
+|---|---|---|
+| `COUPON_NOT_ACTIVE` | 券停发或过期 | 停下，下一轮再试 |
+| `COUPON_SOLD_OUT` | 券发完了 | 跳过这个人 |
+| `COUPON_USER_LIMIT`（新，40050） | 这个人已领满 | 跳过这个人 |
+| `COUPON_BUDGET_EXCEEDED` | 券的预算不够 | 跳过这个人 |
+| `NOT_FOUND` | 券不存在了 | 跳过这个人 |
+| `CONFLICT` | 同时有人在改，或门店正在办归属变更 | 跳过这个人 |
+
+- 两样都占时报 `COUPON_SOLD_OUT`：商家补库存才有用。
+- 规则自己的 `totalLimit` 发够了不算出错，看 `issuedCount`。
+- `COUPON_USER_LIMIT` 四语词条齐全。奖励发券、指定顾客发券同走这一处，领满时也回这个码。
+
+## §5 对账三 · 实现 → 需求（测试）
+
+| AC | 测试 |
+|---|---|
+| AC1 | `MemberGradeFlowTest#listFiltersByGrade` |
+| AC2 | `BizMemberSessionFlowTest`（同时给两个条件） |
+| AC3 | `ActivityPeriodTest`、`ActivityGroupBuyTest`、`BizMemberSessionFlowTest`（冲突时间） |
+| AC4 | `ActivityGroupBuyTest` |
+| AC5 | `ActivityGroupBuyTest` |
+| AC6、AC7 | `AutoCouponFlowTest#userLimitAndSoldOutAreDifferentReasons`、`MerchantCouponTemplateFlowTest` |
+
+真实输出：
+
+```text
+H2     11 个类 Tests run: 81, Failures: 0, Errors: 0, Skipped: 0
+       （ActivityPeriodTest 4、ActivityGroupBuyTest 7、MemberGradeFlowTest 8、MemberGradeOnMemberTest 3、
+        MemberEnrollFlowTest 13、BizMemberSessionFlowTest 8、AutoCouponFlowTest 7、
+        MerchantCouponTemplateFlowTest 15、FissionRewardFlowTest 8、RetailMemberIdleRuleFlowTest 1、
+        BackendI18nParityTest 7）
+MySQL  MemberGradeFlowTest 8、AutoCouponFlowTest 7、ActivityGroupBuyTest 7，全部通过
+```
+
+## §6 对账二 · 设计 → 实现
+
+无偏差。
