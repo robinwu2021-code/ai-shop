@@ -59,7 +59,7 @@ final class StoreOrderBenefitPricing {
     /** 应收取到步长时去掉的零头叫这个名字，与人工优惠记在一处。只有标价本身带零头时才有 */
     private static final String ROUNDING = "取整";
 
-    /** 整单优惠：在活动与券之后的金额上算，逐项给出减多少。取到步长、超过剩余金额就拒绝都在 {@link #price} */
+    /** 整单优惠：在活动与券之后的金额上算（{@code base} 不含费用行），逐项给出减多少。取到步长、超过剩余金额就拒绝都在 {@link #price} */
     interface Manual {
         List<DiscountView> off(long base, long step);
     }
@@ -117,10 +117,16 @@ final class StoreOrderBenefitPricing {
             }, item.benefitNo(), item.name(), item.amountMinor()));
         }
         long base = goodsMinor - activityMinor - couponMinor;
-        long manualMinor = manual(manual, base, step, discounts);
+        boolean[] fees = new boolean[remaining.length];
+        long feeMinor = 0;
+        for (int i = 0; i < fees.length; i++) {
+            fees[i] = cart.get(i).fee();
+            if (fees[i]) feeMinor += remaining[i];
+        }
+        long manualMinor = manual(manual.off(base - feeMinor, step), base, step, discounts);
         long receivable = base - manualMinor;
         return new Priced(goodsMinor, activityMinor, couponMinor, manualMinor, receivable,
-                LineShares.allocate(receivable, remaining, step), discounts, used.unused().stream()
+                LineShares.allocate(receivable, remaining, fees, step), discounts, used.unused().stream()
                         .map(no -> new UnavailableView(CounterQuoteService.DISCOUNT_ACTIVITY, no,
                                 CounterQuoteService.REASON_EXCLUSIVE)).toList(), itemLines, memberPrice);
     }
@@ -141,8 +147,7 @@ final class StoreOrderBenefitPricing {
     }
 
     /** 整单优惠逐项取到步长；标价带零头时，剩下的应收再取一次整，去掉的那一点也记成一项 */
-    private static long manual(Manual manual, long base, long step, List<DiscountView> discounts) {
-        var asked = manual.off(base, step);
+    private static long manual(List<DiscountView> asked, long base, long step, List<DiscountView> discounts) {
         if (asked.stream().mapToLong(DiscountView::amountMinor).reduce(0, Math::addExact) > base)
             throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
         long total = 0;

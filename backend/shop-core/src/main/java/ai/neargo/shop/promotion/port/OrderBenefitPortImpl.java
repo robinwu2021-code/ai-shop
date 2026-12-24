@@ -88,7 +88,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         var applied = new ArrayList<Applied>();
         var unused = new ArrayList<String>();
         activities(cart, choice, member, goods, step, left, applied, unused);
-        if (choice.couponNo() != null) applied.add(coupon(cart, choice.couponNo(), step, left));
+        if (choice.couponNo() != null) applied.add(coupon(cart, choice.couponNo(), step, goods.couponable(left)));
         return new Result(applied, unused);
     }
 
@@ -314,6 +314,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         if (chosen.isEmpty()) return out;
         if (chosen.size() > 1 || cart.userNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         var coupon = chosen.getFirst();
+        left = goods.couponable(left);
         long[] shares = couponShares(coupon.amountMinor(), Arrays.stream(left).sum(), left, step);
         // 锁着券行再判一次可用：同一张券已被另一张未取消的单占着，这里回 COUPON_NOT_APPLICABLE，整单回滚
         coupons.markUsed(cart.userNo(), coupon.benefitNo(), storeOrderNo, new CouponPort.Allocation(coupon.amountMinor(),

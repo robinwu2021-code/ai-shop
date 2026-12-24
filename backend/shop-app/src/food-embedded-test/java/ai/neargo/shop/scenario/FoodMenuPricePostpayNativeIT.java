@@ -399,18 +399,16 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
     }
 
     /**
-     * 人工打八折：应收 (80.00 × 0.8) + 30.00 = 94.00，快照里服务费 30.00 都对。
-     * 已知的错：零售把折扣也摊到服务费那行（清单 X20），所以一道菜实付记成 34.00、退 34.00，应该是 32.00。
-     * 零售让服务费行不参加摊分以后，这里要改成 3200、3200、3000。
+     * 人工打八折：应收 (80.00 × 0.8) + 30.00 = 94.00。折扣只摊在两道菜上（清单 X20），退一道就是它实付的 32.00。
      */
     @Test
-    void aManualDiscountRefundsSlightlyTooMuchUntilRetailKeepsTheFeeOut() throws Exception {
+    void aManualDiscountLeavesTheTableFeeWholeWhenADishIsReturned() throws Exception {
         var table = tableWithFee();
         String settlement = settleWithFee(table, Map.of("manual",
                 Map.of("kind", "PERCENT", "payableRateBp", 8000, "reason", "等太久")), 9400);
         assertThat(snapshot(settlement).toString()).contains("等太久", "1600");
-        assertThat(paidShares(orderOf(settlement))).containsExactly(3400L, 3400L, 2600L);
-        assertThat(refundLastDish(table, settlement)).isEqualTo(3400);
+        assertThat(paidShares(orderOf(settlement))).containsExactly(3200L, 3200L, TABLE_FEE);
+        assertThat(refundLastDish(table, settlement)).isEqualTo(3200);
     }
 
     /** 真的签授权单（店长 PIN）再打折：过期的、别家门店签的、用过的都不认；拒绝后这桌还能接着结 */
