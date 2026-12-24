@@ -12,6 +12,7 @@ import ai.neargo.commerce.api.foundation.FoundationQueryFacade.Right;
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade.Source;
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade.StoreContext;
 import ai.neargo.commerce.api.foundation.FoundationQueryFacade.Subscription;
+import ai.neargo.commerce.starter.security.CommerceRoutePolicy;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.portal.biz.feature.StoreFeatureMatrix.FeatureState;
 import ai.neargo.shop.portal.biz.feature.StoreFeatureMatrix.PayActivation;
@@ -317,6 +318,14 @@ class StoreFeatureMatrixTest {
         assertTrue(foodManager.get("FNB_REPORT").canManage(), "日结签核：biz:finance 或 biz:store");
         assertFalse(clerk.get("FNB_REPORT").canManage(), "收银不能关账");
         assertFalse(verifyOnly.get("FNB_REPORT").canManage(), "桌边服务不能关账");
+    }
+
+    @Test
+    @DisplayName("餐饮进端权限 = 餐饮各功能可用权限的并集：看得到入口的人都换得到 END_FNB 会话")
+    void foodEntryDutiesCoverEveryFoodFeature() {
+        var use = Arrays.stream(StoreFeature.values()).filter(f -> f.group() == StoreFeature.Group.FNB)
+                .flatMap(f -> f.usePerms().stream()).collect(Collectors.toSet());
+        assertEquals(use, Set.of(new CommerceRoutePolicy().entryDuties(StoreFeature.Codes.FNB)));
     }
 
     @Test

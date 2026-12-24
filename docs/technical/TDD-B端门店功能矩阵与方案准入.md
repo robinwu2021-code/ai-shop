@@ -203,7 +203,7 @@ GET /biz/stores/{storeNo}/features
 - 读门店权益要走 `FoundationQueryService#store`，它会锁订阅账户行（`mch_subscription_account`，`lockSubscriptionAccount`）。挂到进销存、出品看板这类高频接口上，同一家店的请求会被串行化。
 - 框架里现成的拦截是业务端会话：`POST /biz/stores/{storeNo}/end-sessions` 换一张端上下文令牌，之后请求带令牌头，`CommerceRoutePolicy` 的 `END_PROTECTED` 通道验令牌，不再逐请求查库。这要求 App 先换令牌，现在的 App 还没接，直接把路由改成 `END_PROTECTED` 会让现有门店全部被拒。
 - **落地方案**（App 接入时做，作为后续任务）：
-  1. `CommerceRoutePolicy#endCode / entryPermission` 认识 `END_RETAIL / END_FNB / END_SERVICE / END_MARKETING / END_CHAIN`；
+  1. `CommerceRoutePolicy#endCode / entryPermissions` 认识 `END_RETAIL / END_FNB / END_SERVICE / END_MARKETING / END_CHAIN`（`END_RETAIL`、`END_FNB` 已认，后者见 [TDD-子行业与能力端验收](./TDD-子行业与能力端验收.md) A3）；
   2. 把 `/biz/inventory/**`、`/biz/group*`（零售）、`/biz/x/food/**`（餐饮）、预约与排班接口（服务业）、`/biz/member*` 与营销（营销）登记为 `END_PROTECTED` 并绑对应权益码；
   3. App 在 `/features` 返回某功能 `AVAILABLE` 时调 `end-sessions` 换令牌并缓存到 `nextBoundaryAt`；
   4. 旧模型门店不走这条通道，行为不变。
