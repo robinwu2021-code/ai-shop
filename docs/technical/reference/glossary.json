@@ -46115,6 +46115,20 @@
         "module": "shop-core"
       },
       {
+        "host": "OrdAfterSaleItem",
+        "name": "RESTOCK",
+        "value": "RESTOCK",
+        "zh": "退回来能再卖，加回库存",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdAfterSaleItem",
+        "name": "LOSS",
+        "value": "LOSS",
+        "zh": "退回来不能再卖，不加回库存",
+        "module": "shop-core"
+      },
+      {
         "host": "OrdCreateIntent",
         "name": "PREPARED",
         "value": "PREPARED",

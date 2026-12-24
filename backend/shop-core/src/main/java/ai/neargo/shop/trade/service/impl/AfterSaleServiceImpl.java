@@ -934,14 +934,23 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
         boolean lifecycleV2 = sub != null && Integer.valueOf(2).equals(sub.getInventoryLifecycleVersion());
         boolean restockApproved = legacyRestockApproved;
-        if (lifecycleV2) {
-            if (receiptNo == null || receiptNo.isBlank() || receivedLines == null || receivedLines.isEmpty()) {
-                throw BizException.of(ErrorCode.BAD_REQUEST);
-            }
+        boolean itemized = receivedLines != null && !receivedLines.isEmpty();
+        if (lifecycleV2 && (receiptNo == null || receiptNo.isBlank() || !itemized)) {
+            throw BizException.of(ErrorCode.BAD_REQUEST);
+        }
+        if (itemized) {
             List<StockPort.ReturnLine> accepted = acceptedReturnLines(as, receivedLines);
             restockApproved = accepted.stream().anyMatch(line -> line.quality() == StockPort.ReturnQuality.SALEABLE);
-            // V2 physical receipt is durable independently of the refund callback/resource worker.
-            stockPort.receiveReturn(receiptNo, as.getAfterSaleNo(), as.getPayGroupNo(), as.getStoreOrderNo(), accepted);
+            // 退款成了按这里记的加回库存，不能再卖的不加
+            afterSaleLines.saveQualities(as.getAfterSaleNo(), receivedLines.stream()
+                    .filter(line -> line.receivedQty() > 0)
+                    .collect(java.util.stream.Collectors.toMap(AfterSaleService.ReturnReceiveLine::itemId,
+                            line -> StockPort.ReturnQuality.valueOf(line.quality()))));
+            if (lifecycleV2) {
+                // V2 physical receipt is durable independently of the refund callback/resource worker.
+                stockPort.receiveReturn(receiptNo, as.getAfterSaleNo(), as.getPayGroupNo(), as.getStoreOrderNo(),
+                        accepted);
+            }
         }
         if (as.getReturnReceivedAt() == null) {
             as.setReturnReceivedAt(System.currentTimeMillis());

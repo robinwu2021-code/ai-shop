@@ -434,6 +434,51 @@
 - **店员在柜台按商品退不受影响**，仍按 [TDD-柜台按商品退](TDD-柜台按商品退.md) 回 20011。
 - 旧版的端不认得新码时，显示服务端给的文案即可。
 
+### 2.13 收到退货逐件写能不能再卖，库存照着加回（D34）
+
+零售核心链路验证 D34（2026-12-24）：店员收到退货选「可以再賣」，钱退了，库存没加回。档位 1：一个已有字段在更多订单上生效，写一列原来没写的 `disposition`；没有加端点、字段、权限码、迁移。
+
+**两边现在怎么说。**
+
+| 谁 | 送什么、认什么 |
+|---|---|
+| Pocket（`RemoteAfterSale#receive`） | 只送 `receiptNo` 与逐件的 `lines[{itemId, receivedQty, quality}]` |
+| 接口契约（`docs/api/openapi-b.yaml` 的 `ReceiveReturnReq`、b-app） | 同上，没有 `restockApproved` |
+| 后端，走库存流程第二版的单 | 认逐件的 `quality`，收货时就入库 |
+| 后端，其余的单 | 收下 `lines` 但不看，只认旧字段 `restockApproved`；没送就当「不能再卖」 |
+
+**结论：改后端，Pocket 不用改。** 契约写的就是逐件品质，一张单里也可能有的能再卖、有的不能；整单一个 `restockApproved` 说不清。
+
+**怎么做。**
+
+| 情形 | 处理 |
+|---|---|
+| 送了 `lines` | 不管哪一版都逐件认，并用同一套核对：行要在这张售后里、件数要等于申请的件数、品质只能是 `SALEABLE` 或 `UNSALEABLE`，否则 `BAD_REQUEST` |
+| 没送 `lines`（或是空的），只送 `restockApproved` | 照旧：真 = 全部加回，假 = 都不加 |
+| 两个都送 | 以 `lines` 为准 |
+| 第二版的单没送 `lines` 或收货单号 | 照旧 `BAD_REQUEST` |
+
+- **记在哪**：`ord_after_sale_item.disposition`，能再卖记 `RESTOCK`，不能再卖记 `LOSS`。列与这两个值早就有，交易库基线就带。售后单上的 `restock_approved` 仍写，意思是「至少有一件能再卖」。
+- **加回哪几件只写一处**：`AfterSaleRestock#needs` 去掉记了 `LOSS` 的行。统一退款单、旧执行、积分单三条路都问它；积分单原来自己抄了一份，一起收回来。没记过的（旧字段、以前的售后）全部算能再卖，与以前一样。
+- **怎么加回没变**：仍是退成之后经 `StockPort#restoreOriginal` 还到原来扣的地方，不直接写进销存的表。第二版的单收货时已经入库，不会再加一次。
+- 已经退完的旧售后不会补加，要店员手工改库存。
+
+**改动清单**
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 修改 | `T/service/impl/AfterSaleServiceImpl.java` | `confirmReturnInternal`：送了 `lines` 就逐件认 |
+| 修改 | `T/order/refund/port/AfterSaleLineStore.java`、`impl/MybatisAfterSaleLineStore.java`、`T/order/entity/OrdAfterSaleItem.java` | 写、读每行能不能再卖 |
+| 修改 | `T/api/biz/BizAfterSaleController.java` | `lines` 是空数组时按没送处理，走旧字段 |
+| 修改 | `T/order/aftersale/AfterSaleRestock.java` | `needs` 去掉不能再卖的行 |
+| 修改 | `T/order/aftersale/AfterSaleStoreRefunds.java`、`T/order/refund/service/impl/RefundPreparationServiceImpl.java`、`PointsRefundResourceServiceImpl.java` | 三条路传进去 |
+
+| 要求 | 测试 |
+|---|---|
+| 逐件认、旧字段照旧、不合法的拒绝 | `AfterSaleReturnReceiptTest` |
+| 只加回能再卖的 | `AfterSaleStoreRefundFlowTest`（统一退款单）、`AfterSaleRestockRoutesTest`（旧执行、积分单） |
+| 写进去读得出来 | `AfterSaleRestockRoutesTest`（内存库跑真实 SQL） |
+
 ## §3 选型
 
 | 问题 | 采纳 | 没采纳与理由 |
