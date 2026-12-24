@@ -27,6 +27,7 @@ import ai.neargo.shop.commerce.service.ResourceMappingService;
 import ai.neargo.shop.commerce.service.SyncRunService;
 import ai.neargo.shop.commerce.service.impl.ChannelInboundServiceImpl;
 import ai.neargo.shop.commerce.service.impl.ChannelOrderImportService;
+import ai.neargo.shop.common.pricing.TwInvoiceTax;
 import ai.neargo.shop.spi.commerce.ChannelOrderGateway;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.Identity;
 import ai.neargo.shop.spi.commerce.ChannelResourceIdentityGateway.ObjectType;
@@ -349,10 +350,10 @@ final class FoodChannelVerticalProvisioning {
                         .filter(t -> t.taxBasisRef().equals(sku.price().taxBasisRef()))
                         .findFirst()
                         .orElseThrow();
-        // The original native pricing fixture explicitly establishes zero EXCLUSIVE merchant tax.
-        // Refuse a different owner definition instead of inventing supplier tax arithmetic.
-        assertThat(originalTax.tax().rateBp()).isZero();
-        assertThat(originalTax.tax().priceTaxMode()).isEqualTo("EXCLUSIVE");
+        // 台湾门店标含税价、税率 5%：客人付的就是菜单价，税从里面拆出来，不另加
+        assertThat(document.currency()).isEqualTo("TWD");
+        assertThat(originalTax.tax().rateBp()).isEqualTo(TwInvoiceTax.RATE_BP);
+        assertThat(originalTax.tax().priceTaxMode()).isEqualTo("INCLUSIVE");
         assertThat(originalTax.entityNo()).isEqualTo(entity);
         assertThat(originalTax.storeNo()).isEqualTo(store);
         var offerIdentity =
@@ -428,6 +429,8 @@ final class FoodChannelVerticalProvisioning {
                         original.externalIdentity(),original.quantity(),Math.multiplyExact(original.amountMinor(),mainQuantity)));
             }
         }
+        long tax = TwInvoiceTax.taxIn(amount, TwInvoiceTax.RATE_BP, 100);
+        assertThat(tax).as("金额太小拆不出税，等于没验").isPositive();
         String ref = "vertical-order-" + key();
         var line =
                 new ChannelOrderGateway.Line(
@@ -436,9 +439,9 @@ final class FoodChannelVerticalProvisioning {
                         skuIdentity,
                         Integer.toString(mainQuantity),
                         offer.measurement().unitCode(),
-                        amount,
+                        amount - tax,
                         0,
-                        0,
+                        tax,
                         amount,
                         selections,
                         "Native Mock original invoice");
