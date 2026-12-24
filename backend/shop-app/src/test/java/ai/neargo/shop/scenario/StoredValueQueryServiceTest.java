@@ -1,5 +1,8 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.common.data.scope.DataScopeSpec;
+import ai.neargo.shop.auth.ScopeDim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -23,6 +26,7 @@ import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +70,25 @@ class StoredValueQueryServiceTest {
                 1000, null)).planNo();
         String no = recharges.create(new CreateCmd(entity, store, "U1", id(), plan, null, "MB-" + store)).rechargeNo();
         accountNo = recharges.receive(new ReceiveCmd(entity, store, "U1", no, "CASH", 10000, null, null)).accountNo();
+    }
+
+    /** 真的登入时带着店员自己的数据范围：按会员号充值、看余额、看储值单、撤销都要照常 */
+    @Test
+    void works_under_the_signed_in_staff_data_scope() {
+        DataScopeContext.set(DataScopeSpec.of(ScopeDim.SELF, Set.of("U1")));
+        try {
+            String member = "MB-" + store;
+            assertThat(queries.accountOf(entity, store, "U1", null, member).balanceMinor()).isEqualTo(11000);
+            String plan = plans.create(new StoredValuePlanService.CreateCmd(entity, store, "U1", "充二百", 20000,
+                    0, null)).planNo();
+            String no = recharges.create(new CreateCmd(entity, store, "U1", id(), plan, null, member)).rechargeNo();
+            recharges.receive(new ReceiveCmd(entity, store, "U1", no, "CASH", 20000, null, null));
+            assertThat(queries.accountOf(entity, store, "U1", null, member).balanceMinor()).isEqualTo(31000);
+            assertThat(queries.records(entity, store, accountNo, null, 20).items()).hasSize(2);
+            assertThat(recharges.list(entity, store, member, null, 20)).hasSize(2);
+        } finally {
+            DataScopeContext.clear();
+        }
     }
 
     @Test
