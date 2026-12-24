@@ -75,11 +75,14 @@ public class AfterSaleRequestPlanner {
     public RefundPlan planOriginal(OrdSubOrder sub, List<OrdItem> original, List<RefundLine> items,
             Long amount, String reasonCode, long now, ErrorCode lineBlock) {
         if (!window.isOpen(sub.getCompletedAt(), reasonCode, now)) throw BizException.of(ErrorCode.AFTERSALE_WINDOW_CLOSED);
-        RefundPlan plan = BasicRefundPolicy.select(sub, original, items, amount, cashSteps.of(sub.getCurrency()),
-                lineBlock);
-        if (lineBlock != null && (plan.totalMinor() != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0))
-                && !query.view(sub).partialSupported()) throw BizException.of(ErrorCode.AFTERSALE_CHANNEL_PARTIAL_UNSUPPORTED);
-        return plan;
+        return BasicRefundPolicy.select(sub, original, items, amount, cashSteps.of(sub.getCurrency()), lineBlock);
+    }
+
+    /** 不由统一退款单执行的部分退款，要付款方式支持。按行退的原因更具体，先报那个，再调这里（§2.14） */
+    public void requirePartialChannel(OrdSubOrder sub) {
+        if (!query.view(sub).partialSupported()) {
+            throw BizException.of(ErrorCode.AFTERSALE_CHANNEL_PARTIAL_UNSUPPORTED);
+        }
     }
 
     /** Full server-calculated zero cash still represents physical goods and must retain the same window guard. */

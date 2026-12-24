@@ -462,6 +462,9 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     && (source == null || couponPort != null && couponPort.usedTitleOf(sub.getPayGroupNo()) != null)) {
                 throw BizException.of(lineBlock);
             }
+            if (lineBlock != null) {
+                requestPlanner.requirePartialChannel(sub);
+            }
             var latest = latestOf(subOrderNo);
             if (latest.isPresent()) {
                 var previous = basicRefunds.find(latest.get().getAfterSaleNo());
