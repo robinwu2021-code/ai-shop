@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +37,8 @@ class MerchantOrderPrepareTest {
     private MerchantOrderService merchantOrderService;
     @Autowired
     private StoreOrderMapper subOrderMapper;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private static int seq = 0;
 
@@ -44,7 +47,11 @@ class MerchantOrderPrepareTest {
         String subNo = "SUBPR" + System.nanoTime() % 100_000_000L;
         OrdSubOrder sub = new OrdSubOrder();
         sub.setStoreOrderNo(subNo);
-        sub.setPayGroupNo("ORDPR" + System.nanoTime() % 100_000_000L);
+        String payGroupNo = "ORDPR" + System.nanoTime() % 100_000_000L;
+        // 开始备货会出拣货单，票面的币别读合并支付单
+        jdbc.update("INSERT INTO ord_pay_group (pay_group_no,user_no,status,created_at,updated_at) "
+                + "VALUES (?,'UPR','PAID',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", payGroupNo);
+        sub.setPayGroupNo(payGroupNo);
         sub.setUserNo("UPR" + System.nanoTime() % 100_000_000L);
         sub.setIdentityRevision(1L);
         sub.setEntityNo(entityNo);
