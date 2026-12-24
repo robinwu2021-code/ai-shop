@@ -23,6 +23,7 @@ import ai.neargo.shop.beauty.service.impl.ReceptionReassignment;
 import ai.neargo.shop.beauty.service.impl.ReceptionRecovery;
 import ai.neargo.shop.beauty.service.impl.ReceptionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.RedoAppointments;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.beauty.service.impl.WorkOrderQuery;
@@ -122,9 +123,9 @@ public class BeautyReceptionConfiguration {
     /** 美业所有通知的唯一出口（TDD-美业通知提醒与单据打印）；没有平台事件总线时不发。 */
     @Bean
     BeautyNotices beautyNotices(ObjectProvider<EventPublisher> events, ObjectProvider<GoodsCatalogQueryPort> goods,
-            AppointmentPersistence db,
+            AppointmentPersistence db, StorePrices market,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager industry) {
-        return new BeautyNotices(events, goods, db, industry);
+        return new BeautyNotices(events, goods, db, market, industry);
     }
 
     @Bean

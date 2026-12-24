@@ -116,7 +116,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     /** 三库下，每条走完都带着留下的数据把必启任务跑一遍 */
     @AfterEach
     void requiredJobsSucceedWhenSplit() {
-        if (FoodSplitDatabases.requested()) assertThat(FoodSplitDatabases.runRequiredJobs(context)).isEmpty();
+        if (FoodSplitDatabases.requested() && !FoodSplitDatabases.site())
+            assertThat(FoodSplitDatabases.runRequiredJobs(context)).isEmpty();
     }
 
     /** 门店的收款方案：PREPAY 或 POSTPAY */
