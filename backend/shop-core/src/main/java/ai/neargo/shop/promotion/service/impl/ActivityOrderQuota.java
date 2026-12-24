@@ -169,8 +169,8 @@ public class ActivityOrderQuota {
                     if (status == STATUS_COMMITTED) {
                         run(isolated, () -> confirm(r.tenantNo(), key));
                     } else if (status == STATUS_ROLLED_BACK) {
-                        // 接手来的：前一次可能已经成了，只是还没来得及收尾，先问订单
-                        boolean placed = taken.replayed() && orders.placed(r.tenantNo(), r.orderNo());
+                        // 外层回滚不等于订单没成：交易库可能已提交、只是回应丢了；接手来的，前一次也可能已经成了。先问订单
+                        boolean placed = orders.placed(r.tenantNo(), r.orderNo());
                         run(isolated, () -> placed ? confirm(r.tenantNo(), key)
                                 : rollBack(r.tenantNo(), key, hold.version()));
                     }

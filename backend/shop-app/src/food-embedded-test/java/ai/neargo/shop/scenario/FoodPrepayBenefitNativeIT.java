@@ -3,6 +3,8 @@ package ai.neargo.shop.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
+import ai.neargo.shop.trade.service.OrderService;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -113,7 +115,53 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
         }
     }
 
-    /** 占到名额和券之后，交易库没写成：三个库各自提交，占用也要退回 */
+    /** 到点没付自动关单，与店员取消一样放回 */
+    @Test
+    void closingAtTheDeadlineGivesTheQuotaAndTheCouponBack() throws Exception {
+        String activity = cut500(2);
+        try {
+            var guest = guest();
+            var placed = place(quote(guest.userNo(), chosen(guest, true, Map.of("activities",
+                    Map.of("mode", "EXPLICIT", "activityNos", List.of(activity))))));
+            String order = placed.path("subOrderNo").asString();
+            assertThat(tradeSql().update("UPDATE ord_pay_group SET pay_deadline_at=1 WHERE pay_group_no="
+                    + "(SELECT pay_group_no FROM ord_store_order WHERE store_order_no=?)", order)).isOne();
+            context.getBean(OrderService.class).closeExpiredOrders(System.currentTimeMillis());
+            assertThat(storeOrderStatus(order)).isEqualTo("CANCELLED");
+            host.deliver(event(order, "STORE_ORDER_CANCELLED"), "store-order-cancel-benefit-return");
+            assertThat(used(activity)).isZero();
+            assertThat(couponStatus(guest.coupon(), guest.token())).isEqualTo("UNUSED");
+        } finally {
+            end(activity);
+        }
+    }
+
+    /** 没收到应答，用同一个键再下一次：还是那张单，名额和券只占一次 */
+    @Test
+    void placingAgainWithTheSameKeyOccupiesOnlyOnce() throws Exception {
+        String activity = cut500(2);
+        try {
+            var guest = guest();
+            var quoted = quote(guest.userNo(), chosen(guest, true, Map.of("activities",
+                    Map.of("mode", "EXPLICIT", "activityNos", List.of(activity)))));
+            String key = host.key();
+            var first = host.post("/biz/x/food/batch/place", quoted, staff, key);
+            var again = host.post("/biz/x/food/batch/place", quoted, staff, key);
+            assertThat(again.path("subOrderNo").asString()).isEqualTo(first.path("subOrderNo").asString());
+            assertThat(again.path("amountMinor").asLong()).isEqualTo(8100);
+            assertThat(used(activity)).isOne();
+            assertThat(couponStatus(guest.coupon(), guest.token())).isEqualTo("USED");
+            assertThat(recorded(first.path("subOrderNo").asString()))
+                    .containsExactly("ACTIVITY:500:TWD", "COUPON:1400:TWD");
+        } finally {
+            end(activity);
+        }
+    }
+
+    /**
+     * 占到名额和券之后，交易库没写成：几个库各自提交，占用也要退回。
+     * 批次停在结果不明，恢复任务到点把它了结成作废、放开购物车，同一车重新报价就能下单。
+     */
     @Test
     void anOrderThatFailsAfterOccupyingLeavesNothingOccupied() throws Exception {
         String activity = cut500(2);
@@ -132,10 +180,29 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
             }
             assertThat(used(activity)).isZero();
             assertThat(couponStatus(guest.coupon(), guest.token())).isEqualTo("UNUSED");
-            assertPlaced(guest, true, named, 8100, "ACTIVITY:500:TWD", "COUPON:1400:TWD");
+
+            String cart = quoted.get("cartNo").toString();
+            assertThat(batchStatus(cart)).containsExactly("UNKNOWN");
+            sql.update("UPDATE " + ind("fnb_order_batch") + " SET next_recovery_at=UTC_TIMESTAMP(3)-INTERVAL 1 SECOND"
+                    + " WHERE cart_no=?", cart);
+            tradeSql().update("UPDATE ord_create_intent SET next_attempt_at=1 WHERE status='PREPARED'");
+            context.getBean(DiningTransactionRecoveryService.class).recoverDue(100);
+            assertThat(batchStatus(cart)).containsExactly("CANCELLED");
+            assertThat(used(activity)).isZero();
+
+            var placed = place(quoted(cart, Map.of("buyerNo", guest.userNo(), "tableNo",
+                    quoted.get("tableNo")), Map.of("selection", chosen(guest, true, named))));
+            assertThat(recorded(placed.path("subOrderNo").asString()))
+                    .containsExactly("ACTIVITY:500:TWD", "COUPON:1400:TWD");
+            assertThat(used(activity)).isOne();
         } finally {
             end(activity);
         }
+    }
+
+    private List<String> batchStatus(String cart) {
+        return sql.queryForList("SELECT status FROM " + ind("fnb_order_batch") + " WHERE cart_no=? ORDER BY id",
+                String.class, cart);
     }
 
     private int used(String activity) {

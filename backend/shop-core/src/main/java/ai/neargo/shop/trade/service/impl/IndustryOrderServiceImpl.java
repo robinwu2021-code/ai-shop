@@ -254,15 +254,6 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Value("${shop.inventory.stock-authority:PLATFORM}")
     private String stockAuthority;
 
-    private PlatformTransactionManager platformTransactions;
-
-    /** 手工构造的测试里没有，按单库处理 */
-    @Autowired
-    void setPlatformTransactions(
-            @Qualifier(ModuleDataSources.PLATFORM_TX_MANAGER) PlatformTransactionManager platformTransactions) {
-        this.platformTransactions = platformTransactions;
-    }
-
     public IndustryOrderServiceImpl(
             CreateIntentMapper intents,
             IndustryOrderSourceMapper bindings,
@@ -453,7 +444,10 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         confirmSource(command, prepared.preparationHash(), staff);
         Supplier<Result> write = () -> persist(command, hash, claim.getPayNo(), prepared, quote, guard, staff,
                 fulfillment, declaration.ownsSaleLimit());
-        Result created = quote.discounts() == null ? transaction(write) : inBothTransactions(write);
+        // 占用活动要求在主库事务里：与门店销售单一样，由锁门店归属的那一层主库事务包住交易库事务
+        var at = command.identity();
+        Result created = quote.discounts() == null ? transaction(write)
+                : ownershipWrites.withStoreLock(at.tenantNo(), at.entityNo(), at.storeNo(), () -> transaction(write));
         return command.mode() == Mode.POSTPAY
                 ? acceptUnpaidOriginal(command.identity(), created.orderNo())
                 : created;
@@ -1600,15 +1594,6 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private InventoryReservationPort.Scope inventoryScope(OrdIndustryOrderSource binding) {
         return new InventoryReservationPort.Scope(
                 binding.getTenantNo(), binding.getEntityNo(), binding.getOrderNo());
-    }
-
-    /**
-     * 占用活动要求在主库事务里：外层开主库、内层开交易库，交易库失败时两边一起回滚（与线上下单同一个写法）。
-     * 两者是同一个库时，内层就是加入外层。
-     */
-    private <T> T inBothTransactions(Supplier<T> action) {
-        if (platformTransactions == null) return transaction(action);
-        return new TransactionTemplate(platformTransactions).execute(status -> transaction(action));
     }
 
     private <T> T transaction(Supplier<T> action) {
