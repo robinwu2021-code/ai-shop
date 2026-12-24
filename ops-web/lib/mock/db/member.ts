@@ -2,7 +2,7 @@
 //
 // **手机号只种后四位**：mock 里也不放完整号 —— 演示数据里出现一串真号，
 // 迟早会有人截图发出去，而那正是这一页最不该发生的事。
-import type { MemberLevelPolicy, OpsMember, OpsPromoActivity, OpsPromoCoupon, ReachStat } from "@/lib/types";
+import type { MemberLevelPolicy, OpsCouponIssue, OpsMember, OpsPromoActivity, OpsPromoCoupon, ReachStat } from "@/lib/types";
 
 export const opsMembers: OpsMember[] = [
   {
@@ -104,5 +104,24 @@ export const opsPromoActivities: OpsPromoActivity[] = [
     audienceCount: 1, status: "ENDED", endedReason: "QUOTA", flags: ["ENDED_BY_QUOTA"], quotaReleased: 0,
     documentNo: "PT20260701000013", storeNo: null,
     startAt: Date.parse("2026-07-01T00:00:00Z"), endAt: Date.parse("2026-07-31T16:00:00Z"), goodsCount: 0, categoryCount: 0,
+  },
+];
+
+/** 商家按人群批量发券的记录。平台发给个人的那几条在 marketing.ts 的 couponIssues */
+export const merchantCouponIssues: OpsCouponIssue[] = [
+  {
+    issueNo: "PB-DEMO-2", documentNo: "CI2612220002", couponNo: "PC-DEMO-1", title: "老客回归 · 满 30 减 5",
+    entityNo: "M0001", entityName: "张记生鲜", issueMode: "TARGETED", targetDesc: null, segmentNo: null,
+    audiences: [{ type: "LEVEL", value: "SLEEPING" }, { type: "TAG", value: "TG-1001" }],
+    planned: 60, issued: 37, skipped: 23,
+    skipReasons: [{ reason: "UNREACHABLE", count: 15 }, { reason: "ALREADY_HAS", count: 8 }],
+    maxExposureAmount: 18500, currency: "TWD", operatorNo: "B-1001", issuedAt: Date.now() - 86400_000,
+  },
+  {
+    issueNo: "PB-DEMO-1", documentNo: "CI2612200001", couponNo: "PC-DEMO-9", title: "开业无门槛 10 元",
+    entityNo: "M0002", entityName: "老张粮油店", issueMode: "TARGETED", targetDesc: null, segmentNo: null,
+    audiences: [{ type: "ALL", value: null }],
+    planned: 128, issued: 128, skipped: 0, skipReasons: [],
+    maxExposureAmount: 128000, currency: "TWD", operatorNo: "B-2001", issuedAt: Date.now() - 3 * 86400_000,
   },
 ];

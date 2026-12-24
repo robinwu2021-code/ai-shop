@@ -103,13 +103,13 @@ class RetailItemBenefitNativeMysqlTest {
             for (var result : results) assertThat(result.get(15, TimeUnit.SECONDS)).isTrue();
         }
         assertThat(value("quota_used", "ACT-R01-SAME")).isEqualTo(1);
-        assertThat(value("budget_used_minor", "ACT-R01-SAME")).isEqualTo(300);
+        assertThat(value("budget_used_amount", "ACT-R01-SAME")).isEqualTo(300);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ent_usage WHERE source_order_no='ORDER-SAME'", Long.class))
                 .isEqualTo(1);
         transaction.executeWithoutResult(s -> pricing.release("ORDER-SAME"));
         transaction.executeWithoutResult(s -> pricing.commitItemUsage("U", "ORDER-SAME", "ACT-R01-SAME", "M", 1, 300));
         assertThat(value("quota_used", "ACT-R01-SAME")).isZero();
-        assertThat(value("budget_used_minor", "ACT-R01-SAME")).isZero();
+        assertThat(value("budget_used_amount", "ACT-R01-SAME")).isZero();
     }
 
     @Test
@@ -132,8 +132,9 @@ class RetailItemBenefitNativeMysqlTest {
             transaction.executeWithoutResult(s -> pricing.release(a ? "ORDER-B" : "ORDER-A"));
         }
         assertThat(value("quota_used", "ACT-R01-LAST")).isEqualTo(1);
-        assertThat(value("budget_used_minor", "ACT-R01-LAST")).isEqualTo(300);
-        assertThat(jdbc.queryForObject("SELECT SUM(budget_minor) FROM pmt_reservation WHERE activity_no='ACT-R01-LAST'",
+        assertThat(value("budget_used_amount", "ACT-R01-LAST")).isEqualTo(300);
+        assertThat(jdbc.queryForObject("SELECT SUM(budget_amount) FROM pmt_reservation"
+                + " WHERE activity_no='ACT-R01-LAST'",
                 Long.class)).isEqualTo(300);
     }
 
@@ -162,7 +163,7 @@ class RetailItemBenefitNativeMysqlTest {
     private void activity(String no, int quota, long budget) {
         jdbc.update("INSERT INTO pmt_activity(activity_no,entity_no,name,trigger_type,benefit_type,status,"
                 + "quota,quota_used,"
-                + "budget_minor,budget_used_minor,created_at,updated_at) VALUES(?, 'M', 'R01', 'GOODS', 'PRICE',"
+                + "budget_amount,budget_used_amount,created_at,updated_at) VALUES(?, 'M', 'R01', 'GOODS', 'PRICE',"
                 + "'RUNNING',?,0,?,0,NOW(),NOW())", no, quota, budget);
     }
 

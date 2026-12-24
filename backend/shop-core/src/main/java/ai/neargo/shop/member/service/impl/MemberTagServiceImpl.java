@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Messages;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.BatchTagVO;
 import ai.neargo.shop.member.dto.MemberVOs.MergePreviewVO;
 import ai.neargo.shop.member.dto.MemberVOs.TagVO;
@@ -245,7 +246,7 @@ public class MemberTagServiceImpl implements MemberTagService {
                 row.setTagNo(tagNo);
                 row.setTagType(MbrTag.MCH);
                 row.setTaggedBy(operatorNo);
-                row.setTaggedAt(System.currentTimeMillis());
+                row.setTaggedAt(UtcTime.of(System.currentTimeMillis()));
                 memberTagMapper.insert(row);
             }
         }
@@ -301,7 +302,7 @@ public class MemberTagServiceImpl implements MemberTagService {
                 row.setTagNo(tagNo);
                 row.setTagType(MbrTag.MCH);
                 row.setTaggedBy(operatorNo);
-                row.setTaggedAt(now);
+                row.setTaggedAt(UtcTime.of(now));
                 memberTagMapper.insert(row);
             } else {
                 memberTagMapper.hardDelete(m, tagNo);

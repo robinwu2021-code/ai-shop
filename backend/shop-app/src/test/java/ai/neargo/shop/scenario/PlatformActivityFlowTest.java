@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -89,7 +90,7 @@ class PlatformActivityFlowTest {
         assertThat(e.merchantMaxMinor()).isEqualTo(2000L);
 
         service.review(e.enrollmentNo(), true, null, "OP-1");
-        assertThat(jdbc.queryForObject("select enroll_reserved_minor from pmt_activity where activity_no=?",
+        assertThat(jdbc.queryForObject("select enroll_reserved_amount from pmt_activity where activity_no=?",
                 Long.class, a.activityNo())).as("通过即占预算").isEqualTo(2000L);
 
         assertThat(jdbc.queryForList("select ref_no from pmt_activity_scope where owner_type='ENROLLMENT' and owner_no=?",
@@ -105,7 +106,7 @@ class PlatformActivityFlowTest {
         assertThat(((Number) sub.get("discount_merchant")).longValue()).isEqualTo(1000L);
 
         List<Map<String, Object>> applies = jdbc.queryForList(
-                "select funder, amount_minor from ent_usage where source_order_no=? and activity_no=? order by funder",
+                "select funder, amount from ent_usage where source_order_no=? and activity_no=? order by funder",
                 orderNo, a.activityNo());
         assertThat(applies).hasSize(2);
         assertThat(applies.get(0).get("funder")).isEqualTo("MERCHANT");
@@ -170,7 +171,7 @@ class PlatformActivityFlowTest {
                 .extracting(x -> ((BizException) x).errorCode()).isEqualTo(ErrorCode.ENROLLMENT_OVER_BUDGET);
         assertThat(jdbc.queryForObject("select status from pmt_enrollment where enrollment_no=?",
                 String.class, e.enrollmentNo())).as("拒了就还是待审，没有半通过").isEqualTo("SUBMITTED");
-        assertThat(jdbc.queryForObject("select enroll_reserved_minor from pmt_activity where activity_no=?",
+        assertThat(jdbc.queryForObject("select enroll_reserved_amount from pmt_activity where activity_no=?",
                 Long.class, a.activityNo())).isZero();
     }
 
@@ -195,7 +196,7 @@ class PlatformActivityFlowTest {
         assertThat(again.rejectReason()).as("重报之后不该还挂着上一次的驳回理由").isNull();
 
         jdbc.update("update pmt_activity set enroll_deadline=? where activity_no=?",
-                System.currentTimeMillis() - 1000, a.activityNo());
+                UtcTime.of(System.currentTimeMillis() - 1000), a.activityNo());
         assertThatThrownBy(() -> service.enroll(ENTITY, a.activityNo(), new EnrollCommand(List.of(GOODS), 1)))
                 .isInstanceOf(BizException.class)
                 .extracting(x -> ((BizException) x).errorCode()).isEqualTo(ErrorCode.ENROLLMENT_CLOSED);
@@ -236,7 +237,7 @@ class PlatformActivityFlowTest {
     /** 让活动此刻就在跑（报名在开始之前截止，所以要报完名再把开始时刻挪到过去） */
     private void startNow(String activityNo) {
         jdbc.update("update pmt_activity set start_at=? where activity_no=?",
-                System.currentTimeMillis() - 1000, activityNo);
+                UtcTime.of(System.currentTimeMillis() - 1000), activityNo);
     }
 
     private String buy(String token, String goodsNo, String skuNo, int qty) throws Exception {

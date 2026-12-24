@@ -1,6 +1,7 @@
 package ai.neargo.shop.beauty.booking;
 
 import ai.neargo.shop.beauty.BeautyReasons;
+import ai.neargo.shop.beauty.dto.AssigneeUnavailableReason;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -76,11 +77,13 @@ public interface BeautyBooking {
     Outcome reassignItem(Scope scope, Source source, Target target, String frozenPlan, String nextPlan,
             String itemNo);
 
-    /** 现在调 {@link #handOver} 行不行；只读，提交时会再核。 */
-    boolean canHandOver(Scope scope, String holdNo, String frozenPlan, String itemNo, HandOver change);
+    /** 现在调 {@link #handOver} 为什么不行，行就为空；只读，提交时会再核。 */
+    AssigneeUnavailableReason handOverObstacle(Scope scope, String holdNo, String frozenPlan, String itemNo,
+            HandOver change);
 
-    /** 现在调 {@link #reassignItem} 行不行；只读，提交时会再核。 */
-    boolean canReassignItem(Scope scope, String holdNo, String frozenPlan, String nextPlan, String itemNo);
+    /** 现在调 {@link #reassignItem} 为什么不行，行就为空；{@code to} 是接手的人（资源号）。只读，提交时会再核。 */
+    AssigneeUnavailableReason reassignObstacle(Scope scope, String holdNo, String frozenPlan, String nextPlan,
+            String itemNo, String to);
 
     /**
      * 改一个正在做的项目的预计结束：以最晚的那一段为准改到 {@code endAt}，各段移动同样的分钟数，不早于此刻。多占的那段时间

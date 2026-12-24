@@ -2,10 +2,13 @@ package ai.neargo.shop.product;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.config.PrimaryPersistenceConfiguration;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
@@ -27,7 +30,9 @@ import java.time.LocalDateTime;
 import ai.neargo.shop.product.port.GoodsQueryPortImpl;
 import ai.neargo.shop.product.service.StoreStockReader;
 import ai.neargo.shop.spi.marketing.CampaignPort;
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.Map;
@@ -99,6 +104,20 @@ class DishOfferQueryPortTest {
             assertThat(sql.queryForObject("SELECT sellable_qty FROM prd_store_sku WHERE id=1", Integer.class)).isEqualTo(4);
             sql.update("UPDATE prd_store_sku SET store_no='OTHER' WHERE id=1");
             assertThat(port.getOffers("E", "S", List.of("SKU")).getFirst().available()).isZero();
+        });
+    }
+
+    /** 不记库存的菜不看商城库存：没有数也不算售完，与库存归库存服务管时一样 */
+    @Test void untrackedDishIsNeverSoldOutByPlatformStock() {
+        run((c, sql) -> {
+            sql.update("UPDATE prd_store_sku SET sellable_qty=0,locked_qty=0");
+            var port = c.getBean(DishOfferQueryPortImpl.class);
+            assertThat(port.getOffers("E", "S", List.of("SKU")).getFirst().available()).isZero();
+            doReturn(Set.of()).when(c.getBean(InvManagedPort.class)).managedSkus(any());
+            var offer = port.getOffers("E", "S", List.of("SKU")).getFirst();
+            assertThat(offer.available()).isNull();
+            assertThat(offer.stockStatus()).isEqualTo("UNKNOWN");
+            assertThat(offer.priceMinor()).isEqualTo(500);
         });
     }
 
@@ -179,7 +198,7 @@ class DishOfferQueryPortTest {
                     + "deleted) VALUES(2,'SKU','G','E','TW',900,0)");
             var port = new DishOfferQueryPortImpl(c.getBean(SkuMapper.class), c.getBean(GoodsMapper.class),
                     c.getBean(GoodsQueryPortImpl.class), c.getBean(SkuListPrices.class),
-                    c.getBean(StoreStockReader.class), "PLATFORM");
+                    c.getBean(StoreStockReader.class), c.getBean(InvManagedPort.class), "PLATFORM");
             ReflectionTestUtils.invokeMethod(c.getBean(GoodsQueryPortImpl.class), "setHomeMarket", "TW");
             ReflectionTestUtils.invokeMethod(port, "setHomeMarket", "TW");
             assertThatThrownBy(() -> port.getOffers("E", "S", List.of("SKU")))
@@ -199,7 +218,7 @@ class DishOfferQueryPortTest {
             for (String authority : List.of("DUAL", "INVENTORY", "unexpected")) {
                 var port = new DishOfferQueryPortImpl(c.getBean(SkuMapper.class), c.getBean(GoodsMapper.class),
                         c.getBean(GoodsQueryPortImpl.class), c.getBean(SkuListPrices.class),
-                    c.getBean(StoreStockReader.class), authority);
+                    c.getBean(StoreStockReader.class), c.getBean(InvManagedPort.class), authority);
                 var offer = port.getOffers("E", "S", List.of("SKU")).getFirst();
                 assertThat(offer.available()).isNull();
                 assertThat(offer.stockStatus()).isEqualTo("UNKNOWN");
@@ -249,8 +268,14 @@ class DishOfferQueryPortTest {
             return new GoodsQueryPortImpl(s,g,new ObjectMapper(),p,sg,c,st);
         }
         @Bean DishOfferQueryPortImpl offers(SkuMapper s, GoodsMapper g, GoodsQueryPortImpl p, SkuListPrices l,
-                StoreStockReader st) {
-            return new DishOfferQueryPortImpl(s, g, p, l, st, "PLATFORM");
+                StoreStockReader st, InvManagedPort managed) {
+            return new DishOfferQueryPortImpl(s, g, p, l, st, managed, "PLATFORM");
+        }
+        /** 没另外说的都记库存 */
+        @Bean InvManagedPort managed() {
+            var managed = mock(InvManagedPort.class);
+            when(managed.managedSkus(any())).thenAnswer(call -> Set.copyOf((Collection<String>) call.getArgument(0)));
+            return managed;
         }
     }
 }

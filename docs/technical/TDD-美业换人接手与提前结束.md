@@ -1,9 +1,9 @@
 # TDD-美业换人接手与提前结束
 
-状态：已实现，已推送 v2 与 Pocket main，未部署（2026-12-23）
-关联：[美业-任务清单](美业-任务清单.md) 2.14、2.15；[美业-功能接口库表对齐](美业-功能接口库表对齐.md) Q20；[美业-场景清单](美业-场景清单.md) S21、S22；[TDD-美业服务执行开工完工](TDD-美业服务执行开工完工.md)；[TDD-美业只退一项作废对应任务](TDD-美业只退一项作废对应任务.md)
+状态：已实现，已推送 v2 与 Pocket main，未部署（2026-12-23）；AC15（§10）已实现，未合入（2026-12-24）
+关联：[美业-任务清单](美业-任务清单.md) 2.14、2.15、6.3；[美业-功能接口库表对齐](美业-功能接口库表对齐.md) Q20；[美业-场景清单](美业-场景清单.md) S21、S22；[TDD-美业服务执行开工完工](TDD-美业服务执行开工完工.md)；[TDD-美业只退一项作废对应任务](TDD-美业只退一项作废对应任务.md)
 前提：请假分支 `claude/beauty-schedule-exception-7c09e3` 先合入。本文按它合入后的代码写，实现也排在它之后。
-创建：2026-12-22 · 最后更新：2026-12-23
+创建：2026-12-22 · 最后更新：2026-12-24
 
 技师做到一半走不开，现在没法把这一项交给别人。客人做到一半要走，也只能一直暂停，或把没做的步骤点成做完，记录里看不出实际做了多少。本文补上两个动作：换技师、提前结束。
 
@@ -25,6 +25,7 @@
 | AC12 | 技师只能动自己的任务，能管预约的人可以动本店任何一项 | `biz:service:task:self` 或 `biz:booking:manage` |
 | AC13 | 重复提交只生效一次；两人同时操作只有一个成功 | 请求键、任务版本号 |
 | AC14 | 旧版 Pocket 不出错 | 不加新状态、不改现有字段含义 |
+| AC15 | 接不了手的技师也看得到，并说清是哪一类原因 | `assignee-candidate/list` 加可选参数 `includeUnavailable`，见 §10 |
 
 **没落点的**：没做的部分退不退、退多少归 2.20，本文只给依据。超时和等人接手的提醒归 2.30，业绩怎么分归 2.28。
 
@@ -68,12 +69,12 @@
 
 | 接口 | 参数 |
 |---|---|
-| `GET /biz/x/beauty/service-task/assignee-candidate/list` | `?workOrderNo=&taskNo=` |
+| `GET /biz/x/beauty/service-task/assignee-candidate/list` | `?workOrderNo=&taskNo=&includeUnavailable=`，最后一个可以不传，见 §10 |
 | `POST /biz/x/beauty/service-task/assign` | `{workOrderNo, taskNo, expectedTaskRevision, fromPersonnelNo, toPersonnelNo, reason}` + `Idempotency-Key` |
 | `POST /biz/x/beauty/service-task/stop` | `{workOrderNo, taskNo, expectedTaskRevision, doneQty, reason}` + `Idempotency-Key` |
 
 - 两个写接口都返回现有的服务单详情，与开工、完工相同。
-- 可接手的人返回 `[{personnelNo, displayName}]`，只列现在能接的，不含当前技师。名单只供选择，提交时会再核一次。
+- 可接手的人返回 `[{personnelNo, displayName}]`，只列现在能接的，不含当前技师；带 `includeUnavailable=true` 才把接不了的也列出来（§10）。名单只供选择，提交时会再核一次。
 - `doneQty` 是做了的份数，不小于 0、小于任务的 `qty`，最多两位小数。做满的走完工。
 - `reason` 必填，最多 100 字，只给店里看。
 - `GET /biz/x/beauty/work-order/my-tasks` 每条加 `personnelNo`（本人编号），供技师换人时填 `fromPersonnelNo`。
@@ -215,7 +216,7 @@
 
 ## §5 对账三 · 实现 → 需求（测试）
 
-连本机 MySQL 的在 `ServiceTaskHandoverIT`（换人，20 条）与 `ServiceTaskStopIT`（提前结束，10 条）；没写类名的都在这两个里。Pocket 的写明 Pocket。
+连本机 MySQL 的在 `ServiceTaskHandoverIT`（换人，24 条）与 `ServiceTaskStopIT`（提前结束，10 条）；没写类名的都在这两个里。Pocket 的写明 Pocket。
 
 | AC | 测试 |
 |---|---|
@@ -233,6 +234,7 @@
 | AC12 | `technicianHandlesOnlyOwnTasksAndManagerAny`、`technicianHandsOverOnlyOwnTasks`；路径与内容：`BeautyNoIdPathTest#service_tasks_are_reassigned_and_stopped_through_flat_bodies` |
 | AC13 | `sameKeyStopsOnce`、`sameKeyAppliesOnceEvenAfterHandover`、`handoverAndPauseAtOnceLetOneThrough`、`twoOrdersCannotTakeTheSameTechnician` |
 | AC14 | 没有单独的测试：没加状态，`ServiceTaskStopIT` 核的都是原有的 `DONE`、`VOIDED`。新版显示：Pocket `stoppedTaskShowsHowMuchWasDone`、`handoverAndStopOpenFromMyTasks`、`linksFollowTheTaskState` |
+| AC15 | `thoseWhoCannotTakeOverComeWithTheReason`、`reasonsAreTheSameWhileServing`、`busyRoomIsNotBlamedOnTheTechnician`、`technicianHandsOverOnlyOwnTasks`；参数与返回：`BeautyNoIdPathTest#service_tasks_are_reassigned_and_stopped_through_flat_bodies`；Pocket `candidatesCarryWhyTheyCannot`、`thoseWhoCannotTakeOverAreListedWithTheReason`、`nobodyCanTakeOverSaysWhy` |
 
 结果（2026-12-23，本机）：
 
@@ -272,6 +274,7 @@ ai-shop `9c8c6abd4`，31 个文件，1926 增、174 删；Pocket `dcc6cb70`，23
 | 2026-12-22 | 建档，待评审 | 任务 2.14、2.15 |
 | 2026-12-23 | Q1–Q5 都按建议定，设计不变 | 用户确认 |
 | 2026-12-23 | 实现；「我的任务」加 `personnelNo`，其余差别见 §6 | 技师不知道自己的编号，换不了人 |
+| 2026-12-24 | 补 §10：接不了手的也列出来，带原因（任务 6.3） | 名单为空时店员不知道为什么 |
 | 2026-12-23 | 补 §9：顾客指定的技师写进预约项目（任务 2.39） | 指定标记的源头字段没人写 |
 
 ## §9 顾客指定的技师从哪里来（任务 2.39）
@@ -322,3 +325,52 @@ ai-shop `9c8c6abd4`，31 个文件，1926 增、174 删；Pocket `dcc6cb70`，23
 | 服务中换人，前一位记 1、后一位记 0，原选择不变 | `ServiceTaskHandoverIT#designationBelongsToEachPart` |
 
 2026-12-23 beauty-core 全部测试 491 条，488 条通过。剩下 3 条是 `ServiceTaskStartGateIT` 数向零售查询的次数，多了一次；没改之前的代码上同样失败，与本节无关。
+
+## §10 接不了手的也列出来，说清原因（任务 6.3）
+
+名单为空时，App 只说「現在沒有人能接手」，店员看不出是没排班、不会做，还是剩下的班不够。最常见的是过了预约时间的单：换人后从此刻按原时长重排，接手的人快下班了就不列出来。**规则不改**，只把原因说出来。
+
+### 契约
+
+`GET /biz/x/beauty/service-task/assignee-candidate/list` 加一个可选参数，返回的每一行加一格：
+
+| | 不传 `includeUnavailable`，或传 `false` | `includeUnavailable=true` |
+|---|---|---|
+| 列谁 | 只列现在能接手的，与原来完全相同 | 先列能接手的，再列接不了的；两段各自按名字排 |
+| `personnelNo`、`displayName` | 不变 | 不变 |
+| `unavailableReason` | 没有这一格 | 能接手的没有这一格；接不了的是下表之一 |
+
+用参数而不是直接多列几行：返回体是数组，线上的旧版 App 会把列出来的每一位都当成能接手。新版 App 连旧后端时，参数被忽略，得到的是原来的名单，照旧显示。
+
+| `unavailableReason` | 什么时候 | App 显示 |
+|---|---|---|
+| `OFF_DUTY` | 要接手的那一刻不在班：今天没班、已经下班，或还没上班 | 這段時間不在班 |
+| `SHIFT_TOO_SHORT` | 接手时在班，班次不够做完整项 | 剩下的班次不夠做完 |
+| `ON_LEAVE` | 有班，但请了假。只说请假，不带事由 | 請假 |
+| `SKILL_MISSING` | 不会做这个项目 | 不會做這個項目 |
+| `BUSY` | 那段时间有别的安排。不说是谁的 | 時間被占 |
+| `SHARED_RESOURCE_UNAVAILABLE` | 不是他的问题：整项要重排，而同一项目的房间、设备或另一位技师没空 | 同一項目的房間、設備或另一位技師沒空 |
+| `OTHER` | 其他，例如门店暂停营业 | 現在不能接手 |
+
+App 认不得的原因按 `OTHER` 显示，以后可以再加。
+
+### 规则
+
+1. **原因就是准入第一处不过的地方。** `admitTakeover` 拒绝时带上是哪个资源、为什么；查名单和提交走的是同一段，没有另写判断。一个人有好几处不满足时只说第一处：按时间一格一格先看班表与请假，再看会不会做，最后看有没有被占。
+2. **不过的是别的资源时，不算在这位技师头上**，记 `SHARED_RESOURCE_UNAVAILABLE`。
+3. 几位一起做、由能管预约的人换的，能换下其中任何一位就算能接手；都不行时，说的是换下第一位时的原因。
+4. **不增加查询**：班表和请假原来就读，原因用同一份数据算。带不带参数，每位技师查的次数一样。
+5. 权限不变：看得到原来名单的人，才看得到原因。
+6. 不列的人：正在做这一项的、已停用的、不在本店任职的。
+
+### 模块
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `beauty-api/.../dto/AssigneeUnavailableReason.java` | 原因 |
+| 修改 | `beauty-api/.../dto/AssigneeCandidateVO.java`、`ServiceTaskWorkflowService.java`、`BizWorkOrderController.java` | 加一格、加一个参数 |
+| 修改 | `booking/BeautyBooking.java` 与实现 | `canHandOver`、`canReassignItem` 改为 `handOverObstacle`、`reassignObstacle`：返回为什么不行，行就为空 |
+| 修改 | `TaskReassignment.java` | 名单带原因、按能不能接分两段 |
+| 修改 | Pocket B27（`ServiceTasks.kt`、`ServiceTaskEdit.kt`） | 接不了的置灰、写原因；都不能接时的提示指向下面的原因 |
+
+库表、权限码、配置、错误码都没变。

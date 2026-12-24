@@ -239,15 +239,15 @@ GN-P47	接口	POST /biz/sku-identity/barcode	对上	已实现	GS-33
 GN-P47	表	prd_sku_barcode	对上	已实现	GS-33
 GN-P47	表	prd_sku	对上	已实现	GS-33
 GN-P47	方法	SkuIdentityService#bindBarcode	对上	已实现	GS-33
-GN-P48	接口	POST /biz/sku-identity/barcode/delete	底表外，代码里有	已实现	
+GN-P48	接口	POST /biz/sku-identity/barcode/delete	对上	已实现	
 GN-P48	表	prd_sku_barcode	对上	已实现	
 GN-P48	表	prd_sku	对上	已实现	
 GN-P48	方法	SkuIdentityService#unbindBarcode	对上	已实现	
-GN-P91	接口	POST /biz/sku-identity/barcode/primary/update	底表外，代码里有	已实现	
+GN-P91	接口	POST /biz/sku-identity/barcode/primary/update	对上	已实现	
 GN-P91	表	prd_sku_barcode	对上	已实现	
 GN-P91	表	prd_sku	对上	已实现	
 GN-P91	方法	SkuIdentityService#setPrimaryBarcode	对上	已实现	
-GN-P92	接口	GET /biz/sku-identity/barcode/list	底表外，代码里有	已实现	
+GN-P92	接口	GET /biz/sku-identity/barcode/list	对上	已实现	
 GN-P92	表	prd_sku_barcode	对上	已实现	
 GN-P92	方法	SkuIdentityService#barcodes	对上	已实现	
 GN-P49	接口	GET /biz/sku-identity/export	对上	已实现	
@@ -290,8 +290,8 @@ GN-P56	表	prd_service_definition	对上	已实现
 GN-P56	表	prd_fulfillment_requirement	对上	已实现	
 GN-P56	方法	ServiceDefinitionPort#publish	对上	已实现	
 GN-P57	表	prd_service_definition	对上	未核	
-GN-P58	接口	POST /biz/times-card/create	底表外，代码里有	已实现	
-GN-P58	接口	POST /biz/times-card/update	底表外，代码里有	已实现	
+GN-P58	接口	POST /biz/times-card/create	对上	已实现	
+GN-P58	接口	POST /biz/times-card/update	对上	已实现	
 GN-P58	表	ent_template	底表外，代码里有	已实现	
 GN-P58	方法	TimesCardTemplateService#create	对上	已实现	
 GN-P58	方法	TimesCardTemplateService#update	对上	已实现	
@@ -320,15 +320,15 @@ GN-P65	表	prd_store_catalog	对上	已实现	GS-37
 GN-P65	方法	StoreSalesCatalogService#publish	对上	已实现	GS-37
 GN-P66	表	prd_store_catalog	对上	未核	
 GN-P67	表	prd_store_catalog	对上	未核	
-GN-P68	接口	POST /biz/sale-restriction/pause/update	底表外，代码里有	已实现	GS-37
-GN-P68	接口	POST /biz/sale-restriction/limit/update	底表外，代码里有	已实现	GS-37
-GN-P68	接口	GET /biz/sale-restriction/list	底表外，代码里有	已实现	GS-37
+GN-P68	接口	POST /biz/sale-restriction/pause/update	对上	已实现	GS-37
+GN-P68	接口	POST /biz/sale-restriction/limit/update	对上	已实现	GS-37
+GN-P68	接口	GET /biz/sale-restriction/list	对上	已实现	GS-37
 GN-P68	表	prd_sales_quota	对上	已实现	GS-37
 GN-P68	方法	SaleRestrictionService#pause	对上	已实现	GS-37
 GN-P68	方法	SaleRestrictionService#limit	对上	已实现	GS-37
 GN-P68	方法	SaleRestrictionService#list	对上	已实现	GS-37
-GN-P69	接口	POST /biz/sale-restriction/pause/cancel	底表外，代码里有	已实现	
-GN-P69	接口	POST /biz/sale-restriction/limit/cancel	底表外，代码里有	已实现	
+GN-P69	接口	POST /biz/sale-restriction/pause/cancel	对上	已实现	
+GN-P69	接口	POST /biz/sale-restriction/limit/cancel	对上	已实现	
 GN-P69	表	prd_sales_quota	对上	已实现	
 GN-P69	方法	SaleRestrictionService#resume	对上	已实现	
 GN-P69	方法	SaleRestrictionService#unlimit	对上	已实现	
@@ -364,7 +364,7 @@ GN-P75	表	prd_store_sku	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-06�
 GN-P75	表	prd_catalog_item	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-06、GS-07、GS-08、GS-09、GS-10、GS-11、GS-13、GS-31、GS-32、GS-35
 GN-P75	表	prd_catalog_item_sku	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-06、GS-07、GS-08、GS-09、GS-10、GS-11、GS-13、GS-31、GS-32、GS-35
 GN-P75	方法	MerchantGoodsListService#list	对上	已实现	GS-01、GS-02、GS-03、GS-04、GS-06、GS-07、GS-08、GS-09、GS-10、GS-11、GS-13、GS-31、GS-32、GS-35
-GN-P76	接口	GET /biz/sku-identity/lookup	底表外，代码里有	部分	GS-05
+GN-P76	接口	GET /biz/sku-identity/lookup	对上	部分	GS-05
 GN-P76	表	prd_sku_barcode	对上	部分	GS-05
 GN-P76	表	prd_sku	对上	部分	GS-05
 GN-P76	表	prd_goods	对上	部分	GS-05
@@ -646,7 +646,7 @@ GN-O50	方法	OrderService#payMethods	对上	已实现	GS-15、GS-16、GS-17
 GN-O50	方法	OrderService#payResult	对上	已实现	GS-15、GS-16、GS-17
 GN-O51	表	ord_pay_group	对上	已实现	GS-15、GS-16、GS-17
 GN-O51	方法	OrderService#markPaid	对上	已实现	GS-15、GS-16、GS-17
-GN-O52	接口	POST /biz/order/offline-pay/confirm	底表外，代码里有	已实现	
+GN-O52	接口	POST /biz/order/offline-pay/confirm	对上	已实现	
 GN-O52	接口	POST /biz/order/{subOrderNo}/confirm-offline-pay	对上	已实现	
 GN-O52	表	ord_pay_group	对上	已实现	
 GN-O52	表	ord_store_order	对上	已实现	
@@ -655,7 +655,7 @@ GN-O52	方法	MerchantOrderService#confirmOfflinePay	对上	已实现
 GN-O53	表	ord_pay_group	对上	未核	
 GN-O54	接口	POST /mp/order/{orderNo}/cancel	对上	已实现	
 GN-O54	接口	POST /ops/orders/{orderNo}/proxy-cancel	对上	已实现	
-GN-O54	接口	POST /biz/order/cancel	底表外，代码里有	已实现	
+GN-O54	接口	POST /biz/order/cancel	对上	已实现	
 GN-O54	表	ord_pay_group	对上	已实现	
 GN-O54	方法	OrderService#cancel	对上	已实现	
 GN-O54	方法	OrderService#cancelByMerchant	对上	已实现	
@@ -819,7 +819,7 @@ GN-O88	表	ord_store_order	对上	已实现
 GN-O88	表	ord_item	对上	已实现	
 GN-O88	表	ord_industry_order_source	对上	已实现	
 GN-O88	方法	IndustryStoreOrderPort#get	对上	已实现	
-GN-O179	接口	POST /biz/order/remark/update	底表外，代码里有	已实现	
+GN-O179	接口	POST /biz/order/remark/update	对上	已实现	
 GN-O179	表	ord_store_order	对上	已实现	
 GN-O179	方法	MerchantOrderService#updateRemark	对上	已实现	
 GN-O89	接口	POST /biz/order/{subOrderNo}/prepare	对上	已实现	GS-18、GS-21、GS-22、GS-23
@@ -863,10 +863,11 @@ GN-O99	表	ord_status_log	对上	已实现
 GN-O99	方法	FulfillmentChangeService#change	对上	已实现	
 GN-O99	方法	FulfillmentChangeService#options	对上	已实现	
 GN-O100	表	ord_store_order	对上	部分	
-GN-O100	表	ord_industry_fulfillment	对上	部分	
+GN-O100	表	ord_fulfillment	对上	部分	
+GN-O100	表	ord_fulfillment_unit	对上	部分	
 GN-O100	方法	IndustryFulfillmentPort#fulfill	对上	部分	
 GN-O100	方法	IndustryFulfillmentPort#verifyPickup	对上	部分	
-GN-O101	接口	POST /biz/order/delivery-task/assign	底表外，代码里有	已实现	GS-23
+GN-O101	接口	POST /biz/order/delivery-task/assign	对上	已实现	GS-23
 GN-O101	表	ord_fulfillment	对上	已实现	GS-23
 GN-O101	表	ord_store_order	对上	已实现	GS-23
 GN-O101	方法	CourierTaskService#assign	对上	已实现	GS-23
@@ -876,24 +877,24 @@ GN-O102	方法	CourierTaskService#tasks	对上	已实现	GS-23
 GN-O103	接口	POST /biz/order/delivery-completions	对上	已实现	GS-23
 GN-O103	表	ord_fulfillment	对上	已实现	GS-23
 GN-O103	方法	CourierTaskService#complete	对上	已实现	GS-23
-GN-O168	接口	POST /biz/order/delivery-task/assign	底表外，代码里有	已实现	
+GN-O168	接口	POST /biz/order/delivery-task/assign	对上	已实现	
 GN-O168	表	ord_fulfillment	对上	已实现	
 GN-O168	表	ord_store_order	对上	已实现	
 GN-O168	方法	CourierTaskService#assign	对上	已实现	
-GN-O169	接口	POST /biz/order/delivery-task/cancel	底表外，代码里有	已实现	
+GN-O169	接口	POST /biz/order/delivery-task/cancel	对上	已实现	
 GN-O169	表	ord_fulfillment	对上	已实现	
 GN-O169	方法	CourierTaskService#cancel	对上	已实现	
-GN-O170	接口	POST /biz/order/delivery-task/start	底表外，代码里有	已实现	GS-23
+GN-O170	接口	POST /biz/order/delivery-task/start	对上	已实现	GS-23
 GN-O170	表	ord_fulfillment	对上	已实现	GS-23
 GN-O170	表	ord_store_order	对上	已实现	GS-23
 GN-O170	表	ord_status_log	对上	已实现	GS-23
 GN-O170	方法	CourierTaskService#start	对上	已实现	GS-23
 GN-O170	方法	MerchantOrderService#startDelivery	对上	已实现	GS-23
-GN-O171	接口	GET /biz/order/store-delivery-task/list	底表外，代码里有	已实现	
+GN-O171	接口	GET /biz/order/store-delivery-task/list	对上	已实现	
 GN-O171	表	ord_fulfillment	对上	已实现	
 GN-O171	表	ord_store_order	对上	已实现	
 GN-O171	方法	CourierTaskService#storeTasks	对上	已实现	
-GN-O172	接口	GET /biz/order/delivery-task/courier/list	底表外，代码里有	已实现	GS-23
+GN-O172	接口	GET /biz/order/delivery-task/courier/list	对上	已实现	GS-23
 GN-O172	方法	CourierTaskService#couriers	对上	已实现	GS-23
 GN-O174	表	ord_fulfillment_unit	对上	部分	
 GN-O174	表	ord_store_order	对上	部分	
@@ -963,7 +964,7 @@ GN-O115	表	ord_refund_obligation	对上	已实现
 GN-O115	表	ord_terminal_refund	对上	已实现	
 GN-O115	表	ord_payment	对上	已实现	
 GN-O115	方法	IndustryOrderRefundPort#get	对上	已实现	
-GN-O180	接口	GET /biz/store-order/refund/list	底表外，代码里有	已实现	
+GN-O180	接口	GET /biz/store-order/refund/list	对上	已实现	
 GN-O180	表	ord_refund_obligation	对上	已实现	
 GN-O180	表	ord_terminal_refund	对上	已实现	
 GN-O180	方法	StoreRefundListService#page	对上	已实现	
@@ -1150,25 +1151,12 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	GET /biz/business-types/{typeCode}/feature-matrix	没有节点写到	商品域 /biz	BizStoreFeatureController#matrix
 —	接口（反向）	GET /biz/business-types/{typeCode}/plans	没有节点写到	商品域 /biz	BizFoundationController#plans
 —	接口（反向）	POST /biz/chain/dispatches/preview	没有节点写到	商品域 /biz	BizChainDispatchController#preview
-—	接口（反向）	POST /biz/entitlement-issue-batches	没有节点写到	商品域 /biz	BizEntitlementIssueController#create
-—	接口（反向）	GET /biz/entitlement-issue-batches/{batchNo}	没有节点写到	商品域 /biz	BizEntitlementIssueController#get
-—	接口（反向）	GET /biz/entitlement-templates	没有节点写到	商品域 /biz	BizEntitlementTemplateController#list
-—	接口（反向）	POST /biz/entitlement-templates	没有节点写到	商品域 /biz	BizEntitlementTemplateController#create
-—	接口（反向）	PUT /biz/entitlement-templates/{templateNo}/draft	没有节点写到	商品域 /biz	BizEntitlementTemplateController#draft
-—	接口（反向）	PUT /biz/entitlement-templates/{templateNo}/issue-policy	没有节点写到	商品域 /biz	BizEntitlementTemplateController#policy
-—	接口（反向）	POST /biz/entitlement-templates/{templateNo}/publish	没有节点写到	商品域 /biz	BizEntitlementTemplateController#publish
-—	接口（反向）	PUT /biz/entitlement-templates/{templateNo}/status	没有节点写到	商品域 /biz	BizEntitlementTemplateController#status
 —	接口（反向）	POST /biz/goods/zip-import	没有节点写到	商品域 /biz	BizZipImportController#importZip
 —	接口（反向）	GET /biz/goods/{goodsNo}/pay-mode	没有节点写到	商品域 /biz	BizGoodsShelfController#payMode
 —	接口（反向）	GET /biz/goods/{goodsNo}/skus/{skuNo}/pricing-policy	没有节点写到	商品域 /biz	BizGoodsPricingPolicyController#get
 —	接口（反向）	POST /biz/goods/{goodsNo}/stock	没有节点写到	商品域 /biz	BizGoodsShelfController#stock
 —	接口（反向）	POST /biz/goods/{goodsNo}/store-stock	没有节点写到	商品域 /biz	BizGoodsShelfController#storeStock
-—	接口（反向）	POST /biz/groups	没有节点写到	商品域 /biz	BizCampaignController#createGroup
-—	接口（反向）	POST /biz/management/brands/{brandNo}/stored-value/activities	没有节点写到	商品域 /biz	BizBrandStoredValueActivityController#create
-—	接口（反向）	POST /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/copies	没有节点写到	商品域 /biz	BizBrandStoredValueActivityController#copy
-—	接口（反向）	PUT /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/draft	没有节点写到	商品域 /biz	BizBrandStoredValueActivityController#edit
-—	接口（反向）	POST /biz/management/brands/{brandNo}/stored-value/activities/{activityNo}/submissions	没有节点写到	商品域 /biz	BizBrandStoredValueActivityController#submit
-—	接口（反向）	POST /biz/management/stored-value/activity-approvals/{approvalNo}/decisions	没有节点写到	商品域 /biz	BizStoredValueActivityController#decide
+—	接口（反向）	POST /biz/groups	没有节点写到	商品域 /biz	BizGroupController#createGroup
 —	接口（反向）	POST /biz/platform-activity/{activityNo}/enrollment	没有节点写到	商品域 /biz	BizPlatformActivityController#enroll
 —	接口（反向）	GET /biz/pricing/fee-rules/{ruleNo}	没有节点写到	商品域 /biz	BizPricingFeeRuleController#get
 —	接口（反向）	POST /biz/pricing/fee-rules/{ruleNo}	没有节点写到	商品域 /biz	BizPricingFeeRuleController#save
@@ -1195,39 +1183,12 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /biz/store/{storeNo}/stock-reconcile	没有节点写到	商品域 /biz	BizStockSyncController#reconcile
 —	接口（反向）	GET /biz/store/{storeNo}/stock-sync	没有节点写到	商品域 /biz	BizStockSyncController#state
 —	接口（反向）	PUT /biz/store/{storeNo}/stock-sync	没有节点写到	商品域 /biz	BizStockSyncController#setEnabled
-—	接口（反向）	GET /biz/stored-value/account-directory	没有节点写到	商品域 /biz	BizStoredValueMerchantQueryController#directory
-—	接口（反向）	GET /biz/stored-value/accounts/{accountRef}	没有节点写到	商品域 /biz	BizStoredValueMerchantQueryController#account
-—	接口（反向）	GET /biz/stored-value/context	没有节点写到	商品域 /biz	BizStoredValuePlanController#context
-—	接口（反向）	GET /biz/stored-value/customer-candidates	没有节点写到	商品域 /biz	BizStoredValueCustomerController#candidates
-—	接口（反向）	POST /biz/stored-value/customer-selections	没有节点写到	商品域 /biz	BizStoredValueCustomerController#select
-—	接口（反向）	POST /biz/stored-value/plan-recharges	没有节点写到	商品域 /biz	BizStoredValuePlanRechargeController#create
-—	接口（反向）	POST /biz/stored-value/plan-recharges/cancel-create	没有节点写到	商品域 /biz	BizStoredValuePlanRechargeController#cancelCreation
-—	接口（反向）	POST /biz/stored-value/plan-recharges/confirm-offline	没有节点写到	商品域 /biz	BizStoredValuePlanRechargeController#confirmOffline
-—	接口（反向）	POST /biz/stored-value/plan-recharges/resolve	没有节点写到	商品域 /biz	BizStoredValuePlanRechargeController#resolve
-—	接口（反向）	GET /biz/stored-value/plans	没有节点写到	商品域 /biz	BizStoredValuePlanController#list
-—	接口（反向）	POST /biz/stored-value/plans	没有节点写到	商品域 /biz	BizStoredValuePlanController#create
-—	接口（反向）	GET /biz/stored-value/plans/{planNo}	没有节点写到	商品域 /biz	BizStoredValuePlanController#get
-—	接口（反向）	PUT /biz/stored-value/plans/{planNo}/status	没有节点写到	商品域 /biz	BizStoredValuePlanController#status
-—	接口（反向）	GET /biz/stored-value/records	没有节点写到	商品域 /biz	BizStoredValueMerchantQueryController#records
-—	接口（反向）	GET /biz/stored-value/records/{recordNo}	没有节点写到	商品域 /biz	BizStoredValueMerchantQueryController#record
 —	接口（反向）	GET /biz/stores/{storeNo}/fulfillment/{channel}/impact	没有节点写到	商品域 /biz	BizGoodsShelfController#fulfillmentImpact
 —	接口（反向）	GET /biz/stores/{storeNo}/mall/products	没有节点写到	商品域 /biz	CommerceStorefrontHttpController#products
 —	接口（反向）	POST /biz/stores/{storeNo}/members	没有节点写到	商品域 /biz	BizMemberScopeController#create
-—	接口（反向）	POST /biz/stores/{storeNo}/stored-value/activities	没有节点写到	商品域 /biz	BizStoredValueActivityController#create
-—	接口（反向）	POST /biz/stores/{storeNo}/stored-value/activities/{activityNo}/copies	没有节点写到	商品域 /biz	BizStoredValueActivityController#copy
-—	接口（反向）	PUT /biz/stores/{storeNo}/stored-value/activities/{activityNo}/draft	没有节点写到	商品域 /biz	BizStoredValueActivityController#edit
-—	接口（反向）	POST /biz/stores/{storeNo}/stored-value/activities/{activityNo}/submissions	没有节点写到	商品域 /biz	BizStoredValueActivityController#submit
-—	接口（反向）	GET /biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/accounts	没有节点写到	商品域 /biz	BizStoredValueWalletController#accounts
-—	接口（反向）	GET /biz/stores/{storeNo}/stored-value/customer-selections/{customerRef}/records	没有节点写到	商品域 /biz	BizStoredValueWalletController#records
-—	接口（反向）	POST /biz/stores/{storeNo}/stored-value/issuer-recharges/cancel-create	没有节点写到	商品域 /biz	BizStoredValueIssuerOperationsController#cancelCreate
-—	接口（反向）	POST /biz/stores/{storeNo}/stored-value/issuer-recharges/confirm-offline	没有节点写到	商品域 /biz	BizStoredValueIssuerOperationsController#confirm
-—	接口（反向）	POST /biz/stores/{storeNo}/stored-value/issuer-recharges/resolve	没有节点写到	商品域 /biz	BizStoredValueIssuerOperationsController#resolve
-—	接口（反向）	GET /biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}	没有节点写到	商品域 /biz	BizStoredValueIssuerOperationsController#query
-—	接口（反向）	POST /biz/stores/{storeNo}/stored-value/issuer-recharges/{rechargeNo}/cancel	没有节点写到	商品域 /biz	BizStoredValueIssuerOperationsController#cancel
-—	接口（反向）	GET /biz/stores/{storeNo}/stored-value/issuer-records	没有节点写到	商品域 /biz	BizStoredValueIssuerOperationsController#records
-—	接口（反向）	GET /biz/stores/{storeNo}/stored-value/issuer-records/{recordNo}	没有节点写到	商品域 /biz	BizStoredValueIssuerOperationsController#record
-—	接口（反向）	GET /biz/stores/{storeNo}/stored-value/issuers	没有节点写到	商品域 /biz	BizStoredValueIssuerOperationsController#issuers
-—	接口（反向）	GET /biz/stores/{storeNo}/stored-value/recharge-options	没有节点写到	商品域 /biz	BizStoredValueIssuerOperationsController#options
+—	接口（反向）	GET /biz/times-card/get	没有节点写到	商品域 /biz	BizTimesCardController#get
+—	接口（反向）	GET /biz/times-card/list	没有节点写到	商品域 /biz	BizTimesCardController#list
+—	接口（反向）	POST /biz/times-card/status/update	没有节点写到	商品域 /biz	BizTimesCardController#setStatus
 —	接口（反向）	POST /biz/unified-activity/publish	没有节点写到	商品域 /biz	BizVersionedActivityController#publishDraft
 —	接口（反向）	POST /biz/unified-activity/status/update	没有节点写到	商品域 /biz	BizVersionedActivityController#updateStatus
 —	接口（反向）	POST /biz/unified-activity/update	没有节点写到	商品域 /biz	BizVersionedActivityController#saveDraft
@@ -1241,19 +1202,33 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /biz/x/food/check/line/list	没有节点写到	商品域 /biz	BizCheckController#listLinesByBody
 —	接口（反向）	GET /biz/x/food/checks/{checkNo}/lines	没有节点写到	商品域 /biz	BizCheckController#listLines
 —	接口（反向）	POST /biz/x/food/config-revisions/{revisionNo}:republish	没有节点写到	商品域 /biz	BizConfigRevisionController#republishRevision
+—	接口（反向）	POST /biz/x/food/menu/status/update	没有节点写到	商品域 /biz	BizMenuController#setStatusMenu
+—	接口（反向）	PUT /biz/x/food/menus/{menuNo}	没有节点写到	商品域 /biz	BizMenuController#updateMenu
 —	接口（反向）	PUT /biz/x/food/menus/{menuNo}/definition	没有节点写到	商品域 /biz	BizMenuController#replaceDefinition
+—	接口（反向）	POST /biz/x/food/menus/{menuNo}:disable	没有节点写到	商品域 /biz	BizMenuController#disableMenu
 —	接口（反向）	PUT /biz/x/food/modifiers/{modifierNo}	没有节点写到	商品域 /biz	BizModifierController#updateModifier
 —	接口（反向）	POST /biz/x/food/modifiers/{modifierNo}:publish	没有节点写到	商品域 /biz	BizConfigRevisionController#publishModifier
+—	接口（反向）	POST /biz/x/food/option-group/status/update	没有节点写到	商品域 /biz	BizOptionGroupController#setStatusOptionGroup
+—	接口（反向）	POST /biz/x/food/option-group/update	没有节点写到	商品域 /biz	BizOptionGroupController#updateOptionGroup
 —	接口（反向）	PUT /biz/x/food/option-groups/{groupNo}/items	没有节点写到	商品域 /biz	BizOptionGroupController#replaceOptionGroupItems
 —	接口（反向）	PUT /biz/x/food/recipes/{recipeNo}/definition	没有节点写到	商品域 /biz	BizRecipeController#replaceDefinition
 —	接口（反向）	POST /biz/x/food/recipes/{recipeNo}:publish	没有节点写到	商品域 /biz	BizConfigRevisionController#publishRecipe
+—	接口（反向）	POST /biz/x/food/sku-route/list	没有节点写到	商品域 /biz	BizStationController#listSkuRoutes
 —	接口（反向）	POST /biz/x/food/stores/{storeNo}/batches	没有节点写到	商品域 /biz	BizOrderBatchController#placeByPath
 —	接口（反向）	POST /biz/x/food/stores/{storeNo}/bundles	没有节点写到	商品域 /biz	BizBundleController#createBundle
 —	接口（反向）	POST /biz/x/food/stores/{storeNo}/bundles/{configNo}:publish	没有节点写到	商品域 /biz	BizConfigRevisionController#publishBundle
 —	接口（反向）	GET /biz/x/food/stores/{storeNo}/catalog	没有节点写到	商品域 /biz	BizCatalogController#read
 —	接口（反向）	GET /biz/x/food/stores/{storeNo}/dishes	没有节点写到	商品域 /biz	BizDishController#listDishes
+—	接口（反向）	GET /biz/x/food/stores/{storeNo}/dishes/{goodsNo}	没有节点写到	商品域 /biz	BizDishController#getDish
+—	接口（反向）	PUT /biz/x/food/stores/{storeNo}/dishes/{goodsNo}	没有节点写到	商品域 /biz	BizDishController#saveDish
+—	接口（反向）	GET /biz/x/food/stores/{storeNo}/menus	没有节点写到	商品域 /biz	BizMenuController#listMenus
+—	接口（反向）	POST /biz/x/food/stores/{storeNo}/menus	没有节点写到	商品域 /biz	BizMenuController#createMenu
+—	接口（反向）	GET /biz/x/food/stores/{storeNo}/menus/{configNo}	没有节点写到	商品域 /biz	BizMenuController#getMenu
 —	接口（反向）	POST /biz/x/food/stores/{storeNo}/menus/{configNo}:publish	没有节点写到	商品域 /biz	BizConfigRevisionController#publishMenu
 —	接口（反向）	POST /biz/x/food/stores/{storeNo}/modifiers	没有节点写到	商品域 /biz	BizModifierController#createModifier
+—	接口（反向）	GET /biz/x/food/stores/{storeNo}/option-groups	没有节点写到	商品域 /biz	BizOptionGroupController#listOptionGroups
+—	接口（反向）	POST /biz/x/food/stores/{storeNo}/option-groups	没有节点写到	商品域 /biz	BizOptionGroupController#createOptionGroup
+—	接口（反向）	GET /biz/x/food/stores/{storeNo}/option-groups/{configNo}	没有节点写到	商品域 /biz	BizOptionGroupController#getOptionGroup
 —	接口（反向）	POST /biz/x/food/stores/{storeNo}/option-groups/{configNo}:publish	没有节点写到	商品域 /biz	BizConfigRevisionController#publishOptionGroup
 —	接口（反向）	POST /biz/x/food/stores/{storeNo}/recipes	没有节点写到	商品域 /biz	BizRecipeController#createRecipe
 —	接口（反向）	POST /biz/x/food/stores/{storeNo}/stations/{configNo}:publish	没有节点写到	商品域 /biz	BizConfigRevisionController#publishStation
@@ -1275,6 +1250,8 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /internal/food/catalog/scheduled-cart	没有节点写到	商品域 内部	InternalCatalogController#scheduledCart
 —	接口（反向）	POST /internal/food/checks/lines	没有节点写到	商品域 内部	InternalCheckController#lines
 —	接口（反向）	POST /internal/food/commerce/catalog/capture	没有节点写到	商品域 内部	InternalFoodCatalogSourceController#capture
+—	接口（反向）	POST /internal/food/commerce/sources/disposition	没有节点写到	商品域 内部	InternalFoodSourceWithdrawalController#disposition
+—	接口（反向）	POST /internal/food/commerce/sources/withdrawal	没有节点写到	商品域 内部	InternalFoodSourceWithdrawalController#capture
 —	接口（反向）	POST /internal/food/config-revisions/publish-bundle	没有节点写到	商品域 内部	InternalConfigRevisionController#publishBundle
 —	接口（反向）	POST /internal/food/config-revisions/publish-menu	没有节点写到	商品域 内部	InternalConfigRevisionController#publishMenu
 —	接口（反向）	POST /internal/food/config-revisions/publish-modifier	没有节点写到	商品域 内部	InternalConfigRevisionController#publishModifier
@@ -1282,11 +1259,26 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /internal/food/config-revisions/publish-recipe	没有节点写到	商品域 内部	InternalConfigRevisionController#publishRecipe
 —	接口（反向）	POST /internal/food/config-revisions/publish-station	没有节点写到	商品域 内部	InternalConfigRevisionController#publishStation
 —	接口（反向）	POST /internal/food/config-revisions/republish	没有节点写到	商品域 内部	InternalConfigRevisionController#republishRevision
+—	接口（反向）	POST /internal/food/dishes/get	没有节点写到	商品域 内部	InternalDishController#getDish
 —	接口（反向）	POST /internal/food/dishes/list	没有节点写到	商品域 内部	InternalDishController#listDishes
+—	接口（反向）	POST /internal/food/dishes/save	没有节点写到	商品域 内部	InternalDishController#saveDish
+—	接口（反向）	POST /internal/food/menus/create	没有节点写到	商品域 内部	InternalMenuController#createMenu
+—	接口（反向）	POST /internal/food/menus/disable	没有节点写到	商品域 内部	InternalMenuController#disableMenu
+—	接口（反向）	POST /internal/food/menus/get	没有节点写到	商品域 内部	InternalMenuController#getMenu
+—	接口（反向）	POST /internal/food/menus/list	没有节点写到	商品域 内部	InternalMenuController#listMenus
 —	接口（反向）	POST /internal/food/menus/replace-composition	没有节点写到	商品域 内部	InternalMenuController#replaceComposition
+—	接口（反向）	POST /internal/food/menus/replace-contexts	没有节点写到	商品域 内部	InternalMenuController#replaceContexts
+—	接口（反向）	POST /internal/food/menus/replace-schedule	没有节点写到	商品域 内部	InternalMenuController#replaceSchedule
+—	接口（反向）	POST /internal/food/menus/set-status	没有节点写到	商品域 内部	InternalMenuController#setStatusMenu
+—	接口（反向）	POST /internal/food/menus/update	没有节点写到	商品域 内部	InternalMenuController#updateMenu
 —	接口（反向）	POST /internal/food/modifiers/create	没有节点写到	商品域 内部	InternalModifierController#createModifier
 —	接口（反向）	POST /internal/food/modifiers/update	没有节点写到	商品域 内部	InternalModifierController#updateModifier
+—	接口（反向）	POST /internal/food/option-groups/create	没有节点写到	商品域 内部	InternalOptionGroupController#createOptionGroup
+—	接口（反向）	POST /internal/food/option-groups/get	没有节点写到	商品域 内部	InternalOptionGroupController#getOptionGroup
+—	接口（反向）	POST /internal/food/option-groups/list	没有节点写到	商品域 内部	InternalOptionGroupController#listOptionGroups
 —	接口（反向）	POST /internal/food/option-groups/replace-items	没有节点写到	商品域 内部	InternalOptionGroupController#replaceOptionGroupItems
+—	接口（反向）	POST /internal/food/option-groups/set-status	没有节点写到	商品域 内部	InternalOptionGroupController#setStatusOptionGroup
+—	接口（反向）	POST /internal/food/option-groups/update	没有节点写到	商品域 内部	InternalOptionGroupController#updateOptionGroup
 —	接口（反向）	POST /internal/food/order-authority/delivery	没有节点写到	商品域 内部	InternalDiningOrderAuthorityController#delivery
 —	接口（反向）	POST /internal/food/order-authority/party	没有节点写到	商品域 内部	InternalDiningOrderAuthorityController#party
 —	接口（反向）	POST /internal/food/order-authority/plan	没有节点写到	商品域 内部	InternalDiningOrderAuthorityController#plan
@@ -1296,8 +1288,11 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /internal/food/pricing-sources/customer-cart	没有节点写到	商品域 内部	InternalPricingSourceController#customer
 —	接口（反向）	POST /internal/food/recipes/create	没有节点写到	商品域 内部	InternalRecipeController#createRecipe
 —	接口（反向）	POST /internal/food/recipes/replace-definition	没有节点写到	商品域 内部	InternalRecipeController#replaceDefinition
+—	接口（反向）	POST /internal/food/stations/list-sku-routes	没有节点写到	商品域 内部	InternalStationController#listSkuRoutes
+—	接口（反向）	POST /internal/food/transaction-recovery	没有节点写到	商品域 内部	InternalDiningTransactionRecoveryController#recover
 —	接口（反向）	POST /internal/opskit/introspect	没有节点写到	商品域 内部	OpsKitIntrospectEndpoint#introspect
 —	接口（反向）	POST /internal/product/dish-offers/batch	没有节点写到	商品域 内部	InternalDishOfferEndpoint#lookupBatch
+—	接口（反向）	POST /internal/trade/industry-checkouts/counter-paid-ready	没有节点写到	商品域 内部	InternalIndustryCheckoutEndpoint#counterPaidReady
 —	接口（反向）	POST /internal/trade/industry-checkouts/finalize	没有节点写到	商品域 内部	InternalIndustryCheckoutEndpoint#finalizeCheckout
 —	接口（反向）	POST /internal/trade/industry-checkouts/get	没有节点写到	商品域 内部	InternalIndustryCheckoutEndpoint#get
 —	接口（反向）	POST /internal/trade/industry-checkouts/query-payment	没有节点写到	商品域 内部	InternalIndustryCheckoutEndpoint#query
@@ -1347,7 +1342,13 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /ops/business-types/{typeCode}/plan-publications	没有节点写到	商品域 /ops	CommerceCatalogHttpController#publish
 —	接口（反向）	GET /ops/categories/{categoryNo}/archive-impact	没有节点写到	商品域 /ops	OpsCategoryController#archiveImpact
 —	接口（反向）	GET /ops/category-pay-modes	没有节点写到	商品域 /ops	OpsCategoryPolicyController#categoryPayModes
+—	接口（反向）	GET /ops/content-slots	没有节点写到	商品域 /ops	OpsContentSlotController#list
 —	接口（反向）	POST /ops/content-slots	没有节点写到	商品域 /ops	OpsContentSlotController#save
+—	接口（反向）	POST /ops/content-slots/{slotNo}/archive	没有节点写到	商品域 /ops	OpsContentSlotController#archive
+—	接口（反向）	POST /ops/content-slots/{slotNo}/enabled	没有节点写到	商品域 /ops	OpsContentSlotController#setEnabled
+—	接口（反向）	POST /ops/content-slots/{slotNo}/schedule	没有节点写到	商品域 /ops	OpsContentSlotController#setSchedule
+—	接口（反向）	POST /ops/content-slots/{slotNo}/unarchive	没有节点写到	商品域 /ops	OpsContentSlotController#unarchive
+—	接口（反向）	POST /ops/contents/rankings	没有节点写到	商品域 /ops	OpsContentController#saveRanking
 —	接口（反向）	GET /ops/coverage/distribution	没有节点写到	商品域 /ops	OpsCoverageController#distribution
 —	接口（反向）	GET /ops/coverage/distribution/communities	没有节点写到	商品域 /ops	OpsCoverageController#distributionCommunities
 —	接口（反向）	GET /ops/industries	没有节点写到	商品域 /ops	OpsPlatformController#industries
@@ -1386,12 +1387,13 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	GET /biz/customers	没有节点写到	订单域 /biz	BizDashboardController#customers
 —	接口（反向）	GET /biz/dashboard/stats	没有节点写到	订单域 /biz	BizDashboardController#stats
 —	接口（反向）	GET /biz/dashboard/todo	没有节点写到	订单域 /biz	BizDashboardController#todo
-—	接口（反向）	POST /biz/entitlement-uses/preview	没有节点写到	订单域 /biz	BizEntitlementUseController#preview
 —	接口（反向）	GET /biz/express/companies	没有节点写到	订单域 /biz	BizExpressCompanyController#list
 —	接口（反向）	GET /biz/freight-template/list	没有节点写到	订单域 /biz	BizExpressController#freightTemplates
+—	接口（反向）	GET /biz/group-request/pool	没有节点写到	订单域 /biz	BizQuoteController#pool
 —	接口（反向）	POST /biz/group-request/{requestNo}/quote	没有节点写到	订单域 /biz	BizQuoteController#quote
-—	接口（反向）	POST /biz/group/{groupNo}/dissolve	没有节点写到	订单域 /biz	BizCampaignController#dissolve
+—	接口（反向）	POST /biz/group/{groupNo}/dissolve	没有节点写到	订单域 /biz	BizGroupController#dissolve
 —	接口（反向）	GET /biz/marketing/summary	没有节点写到	订单域 /biz	BizPeriodController#summary
+—	接口（反向）	GET /biz/member/order/list	没有节点写到	订单域 /biz	BizMemberSaleController#orders
 —	接口（反向）	GET /biz/merchant/store-creation-context	没有节点写到	订单域 /biz	BizStoreCreationAccessController#access
 —	接口（反向）	POST /biz/merchant/store-openings	没有节点写到	订单域 /biz	BizMerchantController#openStore
 —	接口（反向）	GET /biz/order/{subOrderNo}/express	没有节点写到	订单域 /biz	BizExpressController#latest
@@ -1422,8 +1424,12 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /biz/quote/{quoteNo}/revise	没有节点写到	订单域 /biz	BizQuoteController#revise
 —	接口（反向）	GET /biz/report/daily	没有节点写到	订单域 /biz	BizReportController#daily
 —	接口（反向）	GET /biz/store/{storeNo}/freight-template	没有节点写到	订单域 /biz	BizExpressController#freightTemplate
-—	接口（反向）	POST /biz/stored-value/consumptions/preview	没有节点写到	订单域 /biz	BizStoredValueController#previewConsumption
-—	接口（反向）	POST /biz/stored-value/consumptions/resolve	没有节点写到	订单域 /biz	BizStoredValueController#resolveConsumption
+—	接口（反向）	POST /biz/stored-value/payment/cancel	没有节点写到	订单域 /biz	BizStoredValuePaymentController#cancel
+—	接口（反向）	POST /biz/stored-value/payment/create	没有节点写到	订单域 /biz	BizStoredValuePaymentController#create
+—	接口（反向）	GET /biz/stored-value/payment/get	没有节点写到	订单域 /biz	BizStoredValuePaymentController#get
+—	接口（反向）	POST /biz/stored-value/payment/refund	没有节点写到	订单域 /biz	BizStoredValuePaymentController#refund
+—	接口（反向）	POST /biz/stored-value/recharge/receive	没有节点写到	订单域 /biz	BizStoredValueRechargeController#receive
+—	接口（反向）	POST /biz/stored-value/recharge/reverse	没有节点写到	订单域 /biz	BizStoredValueRechargeController#reverse
 —	接口（反向）	GET /biz/stores/{storeNo}/mall/offline/orders/{orderNo}/cash-refunds	没有节点写到	订单域 /biz	CommerceOfflineBuyerHttpController#cashRefunds
 —	接口（反向）	GET /biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	没有节点写到	订单域 /biz	CommerceOfflineBuyerHttpController#claims
 —	接口（反向）	POST /biz/stores/{storeNo}/mall/offline/orders/{orderNo}/claims	没有节点写到	订单域 /biz	CommerceOfflineBuyerHttpController#claim
@@ -1464,11 +1470,20 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	POST /internal/food/offline-drafts/state	没有节点写到	订单域 内部	InternalOfflineDraftController#state
 —	接口（反向）	POST /internal/trade/channel-after-sales/read	没有节点写到	订单域 内部	InternalChannelAfterSaleSourceController#read
 —	接口（反向）	POST /internal/trade/industry-after-sales/query-apply	没有节点写到	订单域 内部	InternalIndustryAfterSaleController#queryApply
+—	接口（反向）	POST /internal/trade/industry-orders/statuses	没有节点写到	订单域 内部	InternalIndustryOrderEndpoint#statuses
 —	接口（反向）	POST /internal/trade/industry-orders/store/cancel	没有节点写到	订单域 内部	InternalIndustryOrderEndpoint#cancelForStore
 —	接口（反向）	POST /internal/trade/industry-orders/store/cancel-unpaid	没有节点写到	订单域 内部	InternalIndustryOrderEndpoint#cancelUnpaidForStore
 —	接口（反向）	POST /internal/trade/order-refunds/release-stock	没有节点写到	订单域 内部	InternalIndustryOrderRefundEndpoint#releaseStock
+—	接口（反向）	POST /internal/trade/store-orders/quote	没有节点写到	订单域 内部	InternalIndustryStoreOrderEndpoint#quote
 —	接口（反向）	GET /mp/group-buy/{groupNo}/orders	没有节点写到	订单域 /mp	MpGroupController#groupPickupOrders
-—	接口（反向）	GET /mp/group-request/{requestNo}/quotes	没有节点写到	订单域 /mp	MpGroupController#quotes
+—	接口（反向）	GET /mp/group-request	没有节点写到	订单域 /mp	MpGroupRequestController#requestList
+—	接口（反向）	POST /mp/group-request	没有节点写到	订单域 /mp	MpGroupRequestController#createRequest
+—	接口（反向）	GET /mp/group-request/{requestNo}	没有节点写到	订单域 /mp	MpGroupRequestController#requestDetail
+—	接口（反向）	POST /mp/group-request/{requestNo}/choose	没有节点写到	订单域 /mp	MpGroupRequestController#choose
+—	接口（反向）	POST /mp/group-request/{requestNo}/confirm	没有节点写到	订单域 /mp	MpGroupRequestController#confirmRequest
+—	接口（反向）	POST /mp/group-request/{requestNo}/interest	没有节点写到	订单域 /mp	MpGroupRequestController#toggleInterest
+—	接口（反向）	GET /mp/group-request/{requestNo}/price-history	没有节点写到	订单域 /mp	MpGroupRequestController#priceHistory
+—	接口（反向）	GET /mp/group-request/{requestNo}/quotes	没有节点写到	订单域 /mp	MpGroupRequestController#quotes
 —	接口（反向）	POST /mp/invoice/apply	没有节点写到	订单域 /mp	MpInvoiceController#apply
 —	接口（反向）	GET /mp/invoice/mine	没有节点写到	订单域 /mp	MpInvoiceController#mine
 —	接口（反向）	GET /mp/invoice/order/{orderNo}	没有节点写到	订单域 /mp	MpInvoiceController#ofOrder
@@ -1485,6 +1500,10 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	GET /mp/store/{no}	没有节点写到	订单域 /mp	MpStoreController#home
 —	接口（反向）	GET /mp/store/{no}/frequent	没有节点写到	订单域 /mp	MpStoreController#frequent
 —	接口（反向）	POST /mp/store/{no}/rebuy	没有节点写到	订单域 /mp	MpStoreController#rebuy
+—	接口（反向）	POST /mp/stored-value/payment/confirm	没有节点写到	订单域 /mp	MpStoredValueController#confirm
+—	接口（反向）	GET /mp/stored-value/payment/get	没有节点写到	订单域 /mp	MpStoredValueController#payment
+—	接口（反向）	GET /mp/stored-value/payment/list	没有节点写到	订单域 /mp	MpStoredValueController#payments
+—	接口（反向）	POST /mp/stored-value/payment/reject	没有节点写到	订单域 /mp	MpStoredValueController#reject
 —	接口（反向）	GET /mp/track	没有节点写到	订单域 /mp	MpTrackController#track
 —	接口（反向）	GET /mp/track/mine	没有节点写到	订单域 /mp	MpTrackController#trackMine
 —	接口（反向）	GET /mp/track/mini-link	没有节点写到	订单域 /mp	MpTrackController#miniLink
@@ -1526,7 +1545,8 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	GET /ops/dashboard/merchants	没有节点写到	订单域 /ops	OpsDashboardController#merchantRanking
 —	接口（反向）	GET /ops/dashboard/stores	没有节点写到	订单域 /ops	OpsStoreRankController#storeRanking
 —	接口（反向）	GET /ops/dashboard/trend	没有节点写到	订单域 /ops	OpsDashboardController#trend
-—	接口（反向）	POST /ops/demands/{demandNo}/quotes	没有节点写到	订单域 /ops	OpsGroupController#assignQuote
+—	接口（反向）	GET /ops/demands	没有节点写到	订单域 /ops	OpsQuoteController#demands
+—	接口（反向）	POST /ops/demands/{demandNo}/quotes	没有节点写到	订单域 /ops	OpsQuoteController#assignQuote
 —	接口（反向）	GET /ops/fulfillment/batches	没有节点写到	订单域 /ops	OpsDispatchController#batches
 —	接口（反向）	POST /ops/fulfillment/batches/{batchNo}/status	没有节点写到	订单域 /ops	OpsDispatchController#setBatchStatus
 —	接口（反向）	GET /ops/fulfillment/sorting	没有节点写到	订单域 /ops	OpsDispatchController#sorting
@@ -1563,6 +1583,7 @@ GN-O167	表	ord_channel_policy	对上	已实现
 —	接口（反向）	GET /ops/points/order-integration/refunds/manual	没有节点写到	订单域 /ops	OpsOrderPointsIntegrationController#manualRefunds
 —	接口（反向）	POST /ops/points/order-integration/refunds/{afterSaleNo}/close	没有节点写到	订单域 /ops	OpsOrderPointsIntegrationController#closeRefund
 —	接口（反向）	POST /ops/points/order-integration/refunds/{afterSaleNo}/retry	没有节点写到	订单域 /ops	OpsOrderPointsIntegrationController#retryRefund
+—	接口（反向）	POST /ops/promotion/platform-subsidy/reconcile	没有节点写到	订单域 /ops	OpsPlatformSubsidyController#reconcile
 —	接口（反向）	GET /ops/quotes	没有节点写到	订单域 /ops	OpsQuoteController#list
 —	接口（反向）	POST /ops/quotes/{quoteNo}/breach	没有节点写到	订单域 /ops	OpsQuoteController#breach
 —	接口（反向）	POST /ops/quotes/{quoteNo}/price	没有节点写到	订单域 /ops	OpsQuoteController#price

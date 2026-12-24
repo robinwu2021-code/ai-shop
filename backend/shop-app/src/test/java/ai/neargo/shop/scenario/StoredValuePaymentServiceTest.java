@@ -45,7 +45,7 @@ class StoredValuePaymentServiceTest extends StoredValueOrderScenario {
                 .containsEntry("held_principal_amount", 0L).containsEntry("held_bonus_amount", 0L);
         assertThat(orderStatus(order)).isNotEqualTo("WAIT_PAY");
         assertThat(collected(order)).isEqualTo(5500);
-        assertThat(number("SELECT COUNT(*) FROM ent_usage WHERE operation_no=? AND amount_minor=5500", no))
+        assertThat(number("SELECT COUNT(*) FROM ent_usage WHERE operation_no=? AND amount=5500", no))
                 .isEqualTo(1);
         assertThat(payments.mine(user)).isEmpty();
         assertThat(payments.get(entity, store, no).status()).isEqualTo("SUCCEEDED");

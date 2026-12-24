@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.message.entity.MsgMessage;
@@ -93,7 +94,7 @@ class MemberReachFlowTest {
         assertThat(scheduled.dispatchDue(1)).isZero();
         String joined = registeredMember(e, false);
         memberService.setReachOptOut(e, optOut, true);
-        db.update("UPDATE mbr_reach_task SET scheduled_at=1 WHERE task_no IN (?,?)", no, cancelled);
+        db.update("UPDATE mbr_reach_task SET scheduled_at='1970-01-01 00:00:00' WHERE task_no IN (?,?)", no, cancelled);
         assertThatThrownBy(() -> scheduled.cancel(e, no)).isInstanceOf(BizException.class);
         assertThat(scheduled.dispatchDue(1)).isOne();
         assertThat(reachService.task(e, no).orElseThrow().deliveryStatus()).isEqualTo("SENDING");
@@ -133,7 +134,7 @@ class MemberReachFlowTest {
 
         segmentService.save(e, seg, name, null, new MemberQuery(null, null, null, null, null,
                 List.of(), null, null, 900_000_000L, null, 1, 0));
-        db.update("UPDATE mbr_reach_task SET scheduled_at=1 WHERE task_no=?", no);
+        db.update("UPDATE mbr_reach_task SET scheduled_at='1970-01-01 00:00:00' WHERE task_no=?", no);
         assertThat(scheduled.dispatchDue(5)).isOne();
         assertThat(reachService.task(e, no).orElseThrow().sent()).as("仍按预约时的规则选中他").isOne();
         assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_reach_log WHERE task_no=? AND member_no=? "
@@ -236,7 +237,7 @@ class MemberReachFlowTest {
                 .eq(MbrReachLog::getTaskNo, r.taskNo()).eq(MbrReachLog::getMemberNo, memberNo));
         assertThat(row.getOutcome()).as("跳过的人留下原因").isEqualTo("DAILY_LIMIT");
         assertThat(row.getReachNo()).as("但没有触达号，不算发过").isNull();
-        assertThat(row.getSentAt()).isNull();
+        assertThat(UtcTime.millis(row.getSentAt())).isNull();
     }
 
     @Test

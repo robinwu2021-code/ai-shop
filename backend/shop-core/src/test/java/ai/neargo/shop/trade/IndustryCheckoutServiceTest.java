@@ -16,6 +16,7 @@ import static org.mockito.Mockito.doAnswer;
 
 import ai.neargo.shop.spi.pay.PaymentPort;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.dict.DictType;
@@ -462,6 +463,20 @@ class IndustryCheckoutServiceTest {
         var inventory = stock(InventoryReservationPort.State.HELD, InventoryReservationPort.State.ALLOCATED);
         assertThat(service.counterPaidReady(identity, "O")).isTrue();
         verify(inventory).allocatePaid(new InventoryReservationPort.Scope("MAIN", "E", "O"));
+    }
+    /** 库存不归库存服务管：建单时没扣库存的照样线上付，扣了的不发起 */
+    @Test void platformStockOnlyOpensPaymentForAnOrderThatHoldsNothing() {
+        ReflectionTestUtils.setField(service, "stockAuthority", "PLATFORM");
+        var fixture = ready(null);
+        assertThatThrownBy(() -> service.pay(command("WECHAT"))).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+        verifyNoInteractions(paymentProviders, initiationProviders);
+
+        when(holds.nothing(fixture.binding())).thenReturn(true);
+        var ledger = ledger();
+        when(ledger.success(any())).thenReturn(null);
+        assertThatThrownBy(() -> service.pay(command("WECHAT"))).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).as("过了库存这一关，往下问支付").isEqualTo(ErrorCode.CONFLICT));
     }
     /** 不记库存的没有占用可等：收清就能进厨房；一单里只等记库存的那几件 */
     @Test void counterPaidOrderWaitsOnlyForWhatItReserved() {

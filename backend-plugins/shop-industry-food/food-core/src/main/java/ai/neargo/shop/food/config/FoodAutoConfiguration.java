@@ -591,10 +591,12 @@ public class FoodAutoConfiguration {
             @Qualifier("foodOutboxPublisher") OutboxPublisher publisher, ObjectMapper json,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager, DiningPostpayCheckout postpay,
+            ObjectProvider<PrepayTableOccupancy> prepayTables,
             @Value("${shop.food.h5.return-origins:}") String returnOrigins) {
         var service = new DiningCheckoutServiceImpl(carts, batches, bindings, settlements, items, intents, quotas,
                 core::getIfUnique, publisher, json, Clock.systemUTC(), manager, orderManager);
         service.setPostpay(postpay);
+        service.setPrepayTables(prepayTables::getIfAvailable);
         service.setReturnOrigins(ReturnOrigins.of(List.of(returnOrigins.split(","))));
         return service;
     }

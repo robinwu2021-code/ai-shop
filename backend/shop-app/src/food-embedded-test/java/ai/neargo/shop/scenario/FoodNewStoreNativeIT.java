@@ -135,6 +135,32 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
         builtFromTheTemplate();
     }
 
+    /** 先付店的候位客人：入座时开的空帐单在付款后作废，桌改由先付单占着，不挡清台。 */
+    @Test
+    void queuedPrepayGuestsLeaveNoEmptyCheckBehind() throws Exception {
+        openNewStore("0912000003", "PREPAY");
+        var table = table();
+        String tableNo = table.path("tableNo").asString();
+        String ticket = "/biz/x/food/queue-tickets/"
+                + post("/biz/x/food/queue-tickets", Map.of("partySize", 2)).path("ticketNo").asString();
+        long called = post(ticket + ":call", Map.of("version", 0)).path("version").asLong();
+        String check = post(ticket + ":seat", Map.of("version", called, "check",
+                with(host.openBody(table), Map.of("payMode", "PREPAY")))).path("checkNo").asString();
+
+        var placed = place(Map.of(), Map.of("tableNo", tableNo), "PREPAY");
+        assertThat(checkStatus(check)).as("还没付款，桌还是他们的").isEqualTo("OPEN");
+        paid(placed.path("subOrderNo").asString(), 2 * PRICE);
+        eventually("空帐单作废", () -> "VOIDED".equals(checkStatus(check)));
+        eventually("桌由先付单占着", () -> List.of("PREPAY").equals(sql.queryForList("SELECT source_kind FROM "
+                + ind("fnb_table_occupancy") + " WHERE table_no=? AND ended_at IS NULL", String.class, tableNo)));
+
+        cookAndServe(placed.path("batchNo").asString());
+    }
+
+    private String checkStatus(String check) throws Exception {
+        return post("/biz/x/food/check/get", Map.of("checkNo", check)).path("check").path("status").asString();
+    }
+
     /** 照《零售-餐饮默认定价发布步骤》§4 */
     private void publishFoodTemplate() throws Exception {
         String base = "/ops/pricing-templates";
@@ -195,22 +221,33 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
     private void dish() throws Exception {
         post("/biz/store/categories", Map.of("storeNo", store, "items", List.of(Map.of("categoryNo", CATEGORY))));
         var saved = post("/biz/goods/save", Map.of("categoryNo", CATEGORY, "title", "native rice", "skus",
-                List.of(Map.of("optionValues", List.of(), "price", PRICE, "stock", 30)),
+                List.of(Map.of("optionValues", List.of(), "price", PRICE, "stock", openingStock())),
                 "fulfillments", List.of("STORE_PICKUP", "DINE_IN")));
         goods = saved.path("goodsNo").asString();
         sku = saved.path("skus").path(0).path("skuNo").asString();
         // 课税别与能不能参加优惠要逐个规格设过，不设报不了价
         put("/biz/goods/skus/pricing-policy", Map.of("goodsNo", goods, "skuNo", sku, "promotionEligible", true,
                 "taxClass", "STANDARD", "expectedVersion", 0));
-        // 填的初始库存自己进库存服务，不用再盘；之后在商品页改门店库存也改得动
-        eventually("初始库存到账", () -> onHand() == 30);
-        post("/biz/goods/" + goods + "/store-stock", Map.of("skuNo", sku, "stock", 40));
-        eventually("改过的库存到账", () -> onHand() == 40);
+        stockTheDish();
         post("/biz/goods/" + goods + "/submit", Map.of());
         call("POST", "/ops/goods/" + goods + "/audit", Map.of("approved", true), ops, null);
         post("/biz/goods/" + goods + "/toggle", Map.of("onSale", true));
         put(food("/dishes/" + goods), Map.of("dishKind", "SINGLE", "prepSeconds", 0, "presentation", Map.of(),
                 "measurement", Map.of("unit", "EA", "mode", "COUNT", "scale", 0, "allowedDeviation", 0)));
+    }
+
+    int openingStock() { return 30; }
+
+    /** 填的初始库存自己进库存服务，不用再盘；之后在商品页改门店库存也改得动 */
+    void stockTheDish() throws Exception {
+        eventually("初始库存到账", () -> onHand() == 30);
+        post("/biz/goods/" + goods + "/store-stock", Map.of("skuNo", sku, "stock", 40));
+        eventually("改过的库存到账", () -> onHand() == 40);
+    }
+
+    /** 这道菜改成不记库存 */
+    void leaveUncounted() throws Exception {
+        put("/biz/goods/" + goods + "/inv-mode", Map.of("mode", "OFF", "confirm", true));
     }
 
     private int onHand() throws Exception {

@@ -33401,6 +33401,12 @@
           "ar": null
         },
         {
+          "key": "phase.pendingDesc",
+          "zh-CN": "这个页面的服务还没有上线，菜单里暂时不显示。开放后会重新出现在菜单里。",
+          "en": "The service behind this page is not live yet, so it is hidden from the menu. It will return to the menu once it opens.",
+          "ar": null
+        },
+        {
           "key": "phase.suffix",
           "zh-CN": "阶段功能",
           "en": "phase feature",
@@ -34095,6 +34101,36 @@
           "ar": "قسيمة لزيارتك التالية"
         },
         {
+          "key": "coupon.benefit.cash",
+          "zh-CN": "减 {0} 元",
+          "en": "{0} off",
+          "ar": "خصم {0}"
+        },
+        {
+          "key": "coupon.benefit.free_ship",
+          "zh-CN": "免运费",
+          "en": "Free shipping",
+          "ar": "شحن مجاني"
+        },
+        {
+          "key": "coupon.benefit.gift",
+          "zh-CN": "兑换 {0}",
+          "en": "Redeem {0}",
+          "ar": "استبدال {0}"
+        },
+        {
+          "key": "coupon.benefit.percent",
+          "zh-CN": "{0} 折",
+          "en": "Pay {0}/10 of the price",
+          "ar": "ادفع {0}/10 من السعر"
+        },
+        {
+          "key": "coupon.benefit.times",
+          "zh-CN": "次卡",
+          "en": "Multi-use pass",
+          "ar": "بطاقة متعددة الاستخدام"
+        },
+        {
           "key": "coupon.expiry.audience",
           "zh-CN": "{0} 到期的持券会员",
           "en": "Members holding coupons or cards that expire on {0}",
@@ -34567,6 +34603,12 @@
           "zh-CN": "{0} 还没有库存资料，没有送厨。请到库存里建好，再送单。",
           "en": "{0} has no stock record. The order was not sent. Set it up in Inventory, then send again.",
           "ar": "لا يوجد سجل مخزون للصنف {0}. لم يُرسل الطلب. أنشئ السجل في المخزون ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.dish_stock_unsupported",
+          "zh-CN": "{0} 要扣库存，这家店暂时还不能卖，没有下单。请换一道菜；店家可以把它改成不记库存、不用配方。",
+          "en": "{0} deducts stock, which this store cannot sell yet. The order was not placed. Choose another dish; the store can turn off stock tracking and remove its recipe.",
+          "ar": "الصنف {0} يُخصم من المخزون، وهذا غير متاح للبيع في هذا المتجر بعد. لم يُنشأ الطلب. اختر طبقًا آخر، ويمكن للمتجر إيقاف تتبع مخزونه وإلغاء وصفته."
         },
         {
           "key": "err.food.line_gifted",
@@ -35227,6 +35269,12 @@
           "zh-CN": "这张次卡不能用在这个项目上",
           "en": "This card cannot be used for this item",
           "ar": "لا يمكن استخدام هذه البطاقة لهذا العنصر"
+        },
+        {
+          "key": "err.marketing.times_card_not_defined",
+          "zh-CN": "请先为商品的每个规格设置次卡内容，再上架",
+          "en": "Set up a card for every option of this product before listing it",
+          "ar": "أعد البطاقة لكل خيار من خيارات هذا المنتج قبل عرضه للبيع"
         },
         {
           "key": "err.marketing.times_card_not_on_sale",
@@ -44144,6 +44192,20 @@
         "module": "shop-core"
       },
       {
+        "host": "EntGrant",
+        "name": "EXCEPTION",
+        "value": "EXCEPTION",
+        "zh": "该发而没发出去，原因在 reasonCode。",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "ABORTED",
+        "value": "ABORTED",
+        "zh": "没发出去，之后退款或取消了，不用再发",
+        "module": "shop-core"
+      },
+      {
         "host": "EntInstance",
         "name": "ACTIVE",
         "value": "ACTIVE",
@@ -49916,6 +49978,7 @@
           "TIMES_CARD_SKU_INVALID",
           "TIMES_CARD_SOLD_OUT",
           "TIMES_CARD_USER_LIMIT",
+          "TIMES_CARD_NOT_DEFINED",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
@@ -50141,6 +50204,7 @@
           "FOOD_TABLE_FEE_INVALID",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
+          "FOOD_DISH_STOCK_UNSUPPORTED",
           "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
@@ -51373,6 +51437,7 @@
           "DEVICE_CONFIRMED",
           "PROVIDER_CONFIRMED",
           "MANUAL_CONFIRMED",
+          "QUEUE_ACCEPTED",
           "LOCAL_FALLBACK"
         ],
         "zh": "",
@@ -52496,6 +52561,16 @@
         ],
         "zh": "B 店主、OPS 运营、C 消费者（2026-11-19 加：三端都要能用测试账号从接口验证）。",
         "module": "shop-gateway"
+      },
+      {
+        "name": "TimesCardIssueReason",
+        "values": [
+          "NO_BUYER",
+          "NO_CARD",
+          "ISSUE_FAILED"
+        ],
+        "zh": "付清了的次卡为什么没发出去，记在 ent_grant.reason_code。",
+        "module": "shop-core"
       },
       {
         "name": "TraceStatus",

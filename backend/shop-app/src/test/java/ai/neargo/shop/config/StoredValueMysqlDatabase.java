@@ -113,8 +113,8 @@ public final class StoredValueMysqlDatabase implements AutoCloseable {
         plan.setTemplateNo("PLAN1");
         plan.setTitle("充一百送十块");
         plan.setCurrency("TWD");
-        plan.setPaidAmountMinor(10000L);
-        plan.setBonusAmountMinor(1000L);
+        plan.setPaidAmount(10000L);
+        plan.setBonusAmount(1000L);
         var plans = mock(StoredValuePlanService.class);
         Mockito.when(plans.requireActive(any(), any(), any())).thenReturn(plan);
         return new StoredValueRechargeServiceImpl(mapper(RechargeMapper.class), mapper(LotMapper.class), plans,

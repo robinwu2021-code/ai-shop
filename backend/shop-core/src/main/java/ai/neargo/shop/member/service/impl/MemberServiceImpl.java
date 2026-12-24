@@ -5,6 +5,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs;
 import ai.neargo.shop.member.dto.MemberVOs.GradeThreshold;
 import ai.neargo.shop.member.dto.MemberVOs.MemberDetailVO;
@@ -181,7 +182,7 @@ public class MemberServiceImpl implements MemberService {
         }
         int orders = orderVoided ? 1 : 0;
         long now = System.currentTimeMillis();
-        boolean recent = MemberTotals.recent(paid.getOccurredAt(), now);
+        boolean recent = MemberTotals.recent(UtcTime.millis(paid.getOccurredAt()), now);
         totals.subtractOrder(m, orders, amountMinor, recent, now);
         if (memberMapper.updateById(m) != 1) {
             throw BizException.of(ErrorCode.CONFLICT);
@@ -189,7 +190,7 @@ public class MemberServiceImpl implements MemberService {
         grades.regrade(TENANT, entityNo, m.getMemberNo());
         totals.subtractStoreOrder(m, paid.getStoreNo(), orders, amountMinor, recent, now);
         sources.record(m, orderVoided ? MbrMemberSource.ORDER_VOID : MbrMemberSource.REFUND, paid.getStoreNo(), false,
-                paid.getOccurredAt(), null, refundNo);
+                UtcTime.millis(paid.getOccurredAt()), null, refundNo);
         reachAttribution.onRefunded(entityNo, subOrderNo, amountMinor, orderVoided);
         return true;
     }

@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -429,7 +430,7 @@ class ProxyOrderFlowTest {
         row.setUserNo(userNo);
         row.setEntityNo(merchantNo);
         row.setSource(MktAttribution.STORE_CODE);
-        row.setExpireAt(System.currentTimeMillis() + 30L * 86_400_000L);
+        row.setExpireAt(UtcTime.of(System.currentTimeMillis() + 30L * 86_400_000L));
         row.setTenantNo("MAIN");
         attributionMapper.insert(row);
     }

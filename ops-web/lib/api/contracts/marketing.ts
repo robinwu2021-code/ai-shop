@@ -35,7 +35,6 @@ export interface MarketingApi {
    * 按名字模糊匹配去猜收券人，猜错就是把钱发给了别人。
    */
   issueCoupon(v: { couponNo: string; target: IssueTarget; targetDesc: string; userNo?: string; count: number }): Promise<CouponIssue>;
-  listCouponIssues(q?: PageQ): Promise<Page<CouponIssue>>;
   archiveCoupon(couponNo: string): Promise<Coupon>;
   unarchiveCoupon(couponNo: string): Promise<Coupon>;
 

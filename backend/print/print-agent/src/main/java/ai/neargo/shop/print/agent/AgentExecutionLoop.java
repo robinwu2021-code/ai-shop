@@ -90,13 +90,42 @@ public final class AgentExecutionLoop implements AutoCloseable {
                 store.recordObservationAndAppendEvent(d.attemptNo(), o, event(d.attemptNo(), o));
             }
         }
-        var claim = client.claim(new DeviceClaimReq(session, printerNos, 1, 0));
-        for (var a : claim.attempts()) {
-            if (!a.executeBefore().isAfter(Instant.now()) || a.cancelRequested()) continue;
-            store.receiveAndCommit(a);
-            execute(store.find(a.attemptNo()).orElseThrow());
-        }
         flushEvents();
+        drain(Instant.now().plus(budget.timeBudget()));
+    }
+
+    /** 逐台领、打、回报，有票就接着领，直到都领空或到时间。分台领取：一台卡着不影响别台。 */
+    private void drain(Instant end) {
+        var ready = new ArrayList<>(printerNos);
+        while (!ready.isEmpty() && Instant.now().isBefore(end)) {
+            var running = new ArrayList<Future<?>>();
+            ready.removeIf(printerNo -> !claim(printerNo, running));
+            for (var task : running) await(task, end);
+            flushEvents();
+        }
+    }
+
+    /** 领到一张没见过的票并交给打印线程才算有进展；已经收过的不再打，由未了投递那一段处理。 */
+    private boolean claim(String printerNo, List<Future<?>> running) {
+        int before = running.size();
+        for (var a : client.claim(new DeviceClaimReq(session, List.of(printerNo), 1, 0)).attempts()) {
+            if (!a.executeBefore().isAfter(Instant.now())
+                    || a.cancelRequested()
+                    || store.find(a.attemptNo()).isPresent()) continue;
+            store.receiveAndCommit(a);
+            running.add(execute(store.find(a.attemptNo()).orElseThrow()));
+        }
+        return running.size() > before;
+    }
+
+    private static void await(Future<?> task, Instant end) {
+        try {
+            task.get(Math.max(1, Duration.between(Instant.now(), end).toMillis()), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException unfinished) {
+            // 没打完的留在本地未了投递里，下一轮接着处理
+        }
     }
 
     /** 探测：本机打印队列里有这个队列名即在线；观测带同一连接版本，下次心跳回报。 */
@@ -141,16 +170,16 @@ public final class AgentExecutionLoop implements AutoCloseable {
         store.cancelBeforeSubmittingAndAppendEvent(d.attemptNo(), d.revision(), event(d.attemptNo(), cancelled));
     }
 
-    private void execute(LocalDispatch d) {
-        if (inFlight.add(d.attemptNo()))
-            spool.submit(
-                    () -> {
-                        try {
-                            executeAccepted(d);
-                        } finally {
-                            inFlight.remove(d.attemptNo());
-                        }
-                    });
+    private Future<?> execute(LocalDispatch d) {
+        if (!inFlight.add(d.attemptNo())) return CompletableFuture.completedFuture(null);
+        return spool.submit(
+                () -> {
+                    try {
+                        executeAccepted(d);
+                    } finally {
+                        inFlight.remove(d.attemptNo());
+                    }
+                });
     }
 
     /** 执行前向服务端确认：仍由本代理持有、会话当前、未请求取消才提交到本机队列。 */

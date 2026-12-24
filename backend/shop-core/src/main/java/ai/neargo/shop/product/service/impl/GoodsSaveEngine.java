@@ -103,7 +103,7 @@ public class GoodsSaveEngine {
         if (publishing) {
             // 换版后仍在架 = 新版本此刻要对买家可见，草稿可能换了类目：照上架闸门判一次
             if (on(g.getOnSale())) {
-                gate.requireListable(g.getEntityNo(), listingStore(g), g.getCategoryNo());
+                gate.requireListable(g.getEntityNo(), listingStore(g), g);
             }
             approve(g);
             if (on(g.getOnSale())) {
@@ -112,7 +112,7 @@ public class GoodsSaveEngine {
             effects.apply(g, on(g.getOnSale()));
         } else if (!stayDraft && !support.auditRequired()) {
             if (on(g.getPendingOnSale())) {
-                gate.requireListable(merchantNo, listingStore(g), g.getCategoryNo());
+                gate.requireListable(merchantNo, listingStore(g), g);
                 shelf.openForSale(g, listingStore(g));
             }
             log.info("[免审] goods.audit=off，保存即过审：goods={} merchant={}", g.getGoodsNo(), merchantNo);

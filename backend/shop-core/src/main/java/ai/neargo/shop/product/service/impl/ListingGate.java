@@ -3,12 +3,16 @@ package ai.neargo.shop.product.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.product.policy.GoodsKinds;
 import ai.neargo.shop.product.service.CategoryService;
 import ai.neargo.shop.product.service.CategoryTreeService;
+import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.user.AdmissionPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreCategoryPort;
+import ai.neargo.shop.store.entity.PrdGoods;
+import ai.neargo.shop.store.entity.PrdSku;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +22,8 @@ import org.springframework.stereotype.Component;
 /**
  * 上架闸门（与旧 {@code MerchantGoodsServiceImpl#requireListable} 同口径）：
  * 闸一 类目资质 —— 准入、资质码、资质过期（闸开关 {@code category.gate.enforce} 关着时只记不拦）；
- * 闸二 门店经营类目 —— 上架的商品，类目必须在这家店的经营类目里。
+ * 闸二 门店经营类目 —— 上架的商品，类目必须在这家店的经营类目里；
+ * 闸三 次卡 —— 次卡类商品的每个在用规格都要绑次卡定义，否则收了钱发不出卡。
  */
 @Component
 public class ListingGate {
@@ -31,20 +36,43 @@ public class ListingGate {
     private final MerchantQueryPort merchants;
     private final StoreCategoryPort storeCategories;
     private final PlatformSwitchPort switches;
+    private final GoodsSkuStock stock;
+    private final TimesCardSalePort timesCards;
 
     public ListingGate(CategoryService categories, CategoryTreeService trees, AdmissionPort admission,
-                       MerchantQueryPort merchants, StoreCategoryPort storeCategories, PlatformSwitchPort switches) {
+                       MerchantQueryPort merchants, StoreCategoryPort storeCategories, PlatformSwitchPort switches,
+                       GoodsSkuStock stock, TimesCardSalePort timesCards) {
         this.categories = categories;
         this.trees = trees;
         this.admission = admission;
         this.merchants = merchants;
         this.storeCategories = storeCategories;
         this.switches = switches;
+        this.stock = stock;
+        this.timesCards = timesCards;
     }
 
-    public void requireListable(String merchantNo, String storeNo, String categoryNo) {
+    public void requireListable(String merchantNo, String storeNo, PrdGoods g) {
+        boolean card = GoodsKinds.TYPE_CARD.equals(g.getType());
+        requireListable(merchantNo, storeNo, g.getCategoryNo(), card, card
+                ? stock.allMarketSkus(List.of(g.getGoodsNo())).stream()
+                        .filter(s -> !GoodsKinds.SKU_DISABLED.equals(s.getStatus())).map(PrdSku::getSkuNo).distinct().toList()
+                : List.of());
+    }
+
+    /** 换版之前按草稿判。草稿里新加的规格还没有规格号，次卡类商品要先下架、加好规格、设好次卡再上架 */
+    public void requireListable(String merchantNo, String storeNo, String categoryNo, List<String> skuNos) {
+        requireListable(merchantNo, storeNo, categoryNo,
+                GoodsKinds.TYPE_CARD.equals(categories.categoryTypeOf(categoryNo)), skuNos);
+    }
+
+    private void requireListable(String merchantNo, String storeNo, String categoryNo, boolean card,
+                                 List<String> skuNos) {
         requireCategoryAuthorized(merchantNo, categoryNo);
         requireInStore(merchantNo, storeNo, categoryNo);
+        if (card) {
+            timesCards.requireDefined(merchantNo, skuNos);
+        }
     }
 
     /** 门店是否经营这个类目；门店没配经营类目视为都经营，没归类的商品不卡 */

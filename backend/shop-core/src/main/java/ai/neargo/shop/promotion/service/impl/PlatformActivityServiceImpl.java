@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -122,8 +123,8 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
             a.setEntityNo(PmtActivity.PLATFORM_ENTITY);
             a.setOwner(PmtActivity.OWNER_PLATFORM);
             a.setQuotaUsed(0);
-            a.setBudgetUsedMinor(0L);
-            a.setEnrollReservedMinor(0L);
+            a.setBudgetUsedAmount(0L);
+            a.setEnrollReservedAmount(0L);
             a.setStatus(PmtActivity.DRAFT);
         } else if (PmtActivity.ENDED.equals(a.getStatus())) {
             throw BizException.of(ErrorCode.ACTIVITY_ENDED_IMMUTABLE);
@@ -134,11 +135,11 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
              * 发布之后商家已经照着这套规则报名、算过「最多承担」：只放开报名截止与预算。
              * 预算不能低于已占的 —— 否则已通过的报名占着一笔不存在的钱。
              */
-            if (d.budgetMinor() != null && d.budgetMinor() < nz(a.getEnrollReservedMinor())) {
+            if (d.budgetMinor() != null && d.budgetMinor() < nz(a.getEnrollReservedAmount())) {
                 throw BizException.of(ErrorCode.ACTIVITY_RULE_LOCKED);
             }
-            a.setEnrollDeadline(d.enrollDeadline());
-            a.setBudgetMinor(d.budgetMinor());
+            a.setEnrollDeadline(UtcTime.of(d.enrollDeadline()));
+            a.setBudgetAmount(d.budgetMinor());
         } else {
             apply(a, d);
             assertSane(a);
@@ -159,16 +160,16 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
     private void apply(PmtActivity a, PlatformDraft d) {
         a.setName(d.name() == null ? null : d.name().trim());
         a.setTriggerType(d.triggerType() == null || d.triggerType().isBlank() ? PmtActivity.TRIGGER_NONE : d.triggerType());
-        a.setTriggerAmountMinor(PmtActivity.TRIGGER_AMOUNT.equals(a.getTriggerType()) ? d.triggerAmountMinor() : null);
+        a.setTriggerAmount(PmtActivity.TRIGGER_AMOUNT.equals(a.getTriggerType()) ? d.triggerAmountMinor() : null);
         a.setTriggerQty(PmtActivity.TRIGGER_QTY.equals(a.getTriggerType()) ? d.triggerQty() : null);
         a.setBenefitType(PmtActivity.BENEFIT_CUT);
-        a.setBenefitAmountMinor(d.benefitAmountMinor());
+        a.setBenefitAmount(d.benefitAmountMinor());
         a.setScheduleType(PmtActivity.ONE_OFF);
-        a.setStartAt(d.startAt());
-        a.setEndAt(d.endAt());
-        a.setEnrollDeadline(d.enrollDeadline());
+        a.setStartAt(UtcTime.of(d.startAt()));
+        a.setEndAt(UtcTime.of(d.endAt()));
+        a.setEnrollDeadline(UtcTime.of(d.enrollDeadline()));
         a.setPlatformShareBp(d.platformShareBp() == null ? 0 : d.platformShareBp());
-        a.setBudgetMinor(d.budgetMinor());
+        a.setBudgetAmount(d.budgetMinor());
         a.setEnrollRule(writeRule(d.enrollRule() == null ? EnrollRule.none() : d.enrollRule()));
     }
 
@@ -181,28 +182,28 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         if (a.getName() == null || a.getName().isBlank()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (!CUT_TRIGGERS.contains(a.getTriggerType()) || nz(a.getBenefitAmountMinor()) <= 0) {
+        if (!CUT_TRIGGERS.contains(a.getTriggerType()) || nz(a.getBenefitAmount()) <= 0) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if (PmtActivity.TRIGGER_AMOUNT.equals(a.getTriggerType())
-                && nz(a.getTriggerAmountMinor()) <= nz(a.getBenefitAmountMinor())) {
+                && nz(a.getTriggerAmount()) <= nz(a.getBenefitAmount())) {
             // 满 99 减 100 等于倒贴：门槛必须高于减的钱
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if (PmtActivity.TRIGGER_QTY.equals(a.getTriggerType()) && (a.getTriggerQty() == null || a.getTriggerQty() < 1)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (a.getStartAt() == null || a.getEndAt() == null || a.getEndAt() <= a.getStartAt()) {
+        if (a.getStartAt() == null || a.getEndAt() == null || !a.getEndAt().isAfter(a.getStartAt())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (a.getEnrollDeadline() == null || a.getEnrollDeadline() > a.getStartAt()) {
+        if (a.getEnrollDeadline() == null || a.getEnrollDeadline().isAfter(a.getStartAt())) {
             // 报名要在活动开始前截止：开始之后再有人报进来，审核还没过，货已经在按原价卖了
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         if (!SHARES.contains(a.getPlatformShareBp())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (a.getPlatformShareBp() > 0 && nz(a.getBudgetMinor()) <= 0) {
+        if (a.getPlatformShareBp() > 0 && nz(a.getBudgetAmount()) <= 0) {
             // 平台出钱就要有上限：不设预算等于给所有报名的店开了一张空白支票
             throw BizException.of(ErrorCode.ACTIVITY_ALWAYS_ON_NEEDS_CAP);
         }
@@ -244,7 +245,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
                     .set(PmtEnrollment::getStatus, PmtEnrollment.REJECTED)
                     .set(PmtEnrollment::getRejectReason, reason.trim())
                     .set(PmtEnrollment::getReviewedBy, operatorNo)
-                    .set(PmtEnrollment::getReviewedAt, now)
+                    .set(PmtEnrollment::getReviewedAt, UtcTime.of(now))
                     .eq(PmtEnrollment::getEnrollmentNo, enrollmentNo)
                     .eq(PmtEnrollment::getStatus, PmtEnrollment.SUBMITTED));
             if (moved == 0) {
@@ -252,32 +253,32 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
             }
             return enrollmentVO(reload(enrollmentNo));
         }
-        long need = nz(e.getPlatformMaxMinor());
+        long need = nz(e.getPlatformMaxAmount());
         /*
          * ★ 占平台预算（AC-14）：一条带条件的 UPDATE。「已占 + 这份 ≤ 预算」不成立就 0 行 → 拒。
          * 先读再判的写法在两个运营同时点通过时会两边都判「够」，然后一起把预算打穿。
          */
         int reserved = DataScopeContext.executeWithoutScope(() -> activityMapper.update(null,
                 Wrappers.<PmtActivity>lambdaUpdate()
-                        .setSql("enroll_reserved_minor = enroll_reserved_minor + " + need)
+                        .setSql("enroll_reserved_amount = enroll_reserved_amount + " + need)
                         .eq(PmtActivity::getActivityNo, e.getActivityNo())
                         .eq(PmtActivity::getOwner, PmtActivity.OWNER_PLATFORM)
-                        .and(w -> w.isNull(PmtActivity::getBudgetMinor)
-                                .or().apply("enroll_reserved_minor + {0} <= budget_minor", need))));
+                        .and(w -> w.isNull(PmtActivity::getBudgetAmount)
+                                .or().apply("enroll_reserved_amount + {0} <= budget_amount", need))));
         if (reserved == 0) {
             throw BizException.of(ErrorCode.ENROLLMENT_OVER_BUDGET);
         }
         int moved = enrollmentMapper.update(null, Wrappers.<PmtEnrollment>lambdaUpdate()
                 .set(PmtEnrollment::getStatus, PmtEnrollment.APPROVED)
                 .set(PmtEnrollment::getReviewedBy, operatorNo)
-                .set(PmtEnrollment::getReviewedAt, now)
+                .set(PmtEnrollment::getReviewedAt, UtcTime.of(now))
                 .eq(PmtEnrollment::getEnrollmentNo, enrollmentNo)
                 .eq(PmtEnrollment::getStatus, PmtEnrollment.SUBMITTED));
         if (moved == 0) {
             // 这一刻被别人审掉了 / 商家撤回了：占的预算还回去
             DataScopeContext.executeWithoutScope(() -> activityMapper.update(null,
                     Wrappers.<PmtActivity>lambdaUpdate()
-                            .setSql("enroll_reserved_minor = enroll_reserved_minor - " + need)
+                            .setSql("enroll_reserved_amount = enroll_reserved_amount - " + need)
                             .eq(PmtActivity::getActivityNo, e.getActivityNo())));
             throw BizException.of(ErrorCode.CONFLICT);
         }
@@ -313,7 +314,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
      * 被驳回的仍算「可报名」：改了货或份数可以再报一次（唯一键在活动 × 商家上，重报改的是同一行）。
      */
     private static String tabOf(PmtActivity a, PmtEnrollment m, long now) {
-        boolean over = PmtActivity.ENDED.equals(a.getStatus()) || nz(a.getEndAt()) < now;
+        boolean over = PmtActivity.ENDED.equals(a.getStatus()) || nz(UtcTime.millis(a.getEndAt())) < now;
         if (over) {
             return "ENDED";
         }
@@ -322,7 +323,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         if (live) {
             return "ENROLLED";
         }
-        return nz(a.getEnrollDeadline()) >= now ? "ENROLLABLE" : "ENDED";
+        return nz(UtcTime.millis(a.getEnrollDeadline())) >= now ? "ENROLLABLE" : "ENDED";
     }
 
     @Override
@@ -343,7 +344,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         }
         PmtActivity a = requirePlatform(activityNo);
         long now = System.currentTimeMillis();
-        if (!PmtActivity.RUNNING.equals(a.getStatus()) || nz(a.getEnrollDeadline()) < now) {
+        if (!PmtActivity.RUNNING.equals(a.getStatus()) || nz(UtcTime.millis(a.getEnrollDeadline())) < now) {
             throw BizException.of(ErrorCode.ENROLLMENT_CLOSED);
         }
         if (cmd == null || cmd.quota() <= 0 || cmd.goodsNos() == null || cmd.goodsNos().isEmpty()) {
@@ -353,7 +354,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         assertEligible(entityNo, cmd.goodsNos(), rule);
 
         long perPlatform = perOrderPlatform(a);
-        long perMerchant = nz(a.getBenefitAmountMinor()) - perPlatform;
+        long perMerchant = nz(a.getBenefitAmount()) - perPlatform;
         PmtEnrollment e = mineOf(entityNo).get(activityNo);
         if (e != null && PmtEnrollment.APPROVED.equals(e.getStatus())) {
             // 通过之后预算已经按这份报名占了：改份数要先撤再报，不在这里静默改掉占用
@@ -370,8 +371,8 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         }
         e.setScopeVersionNo(Long.toString(create ? 0L : e.getVersion() + 1));
         e.setQuota(cmd.quota());
-        e.setPlatformMaxMinor(perPlatform * cmd.quota());
-        e.setMerchantMaxMinor(perMerchant * cmd.quota());
+        e.setPlatformMaxAmount(perPlatform * cmd.quota());
+        e.setMerchantMaxAmount(perMerchant * cmd.quota());
         e.setStatus(PmtEnrollment.SUBMITTED);
         e.setRejectReason(null);
         e.setReviewedBy(null);
@@ -384,8 +385,8 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
             int updated = enrollmentMapper.update(null, Wrappers.<PmtEnrollment>lambdaUpdate()
                     .set(PmtEnrollment::getScopeVersionNo, row.getScopeVersionNo())
                     .set(PmtEnrollment::getQuota, row.getQuota())
-                    .set(PmtEnrollment::getPlatformMaxMinor, row.getPlatformMaxMinor())
-                    .set(PmtEnrollment::getMerchantMaxMinor, row.getMerchantMaxMinor())
+                    .set(PmtEnrollment::getPlatformMaxAmount, row.getPlatformMaxAmount())
+                    .set(PmtEnrollment::getMerchantMaxAmount, row.getMerchantMaxAmount())
                     .set(PmtEnrollment::getStatus, PmtEnrollment.SUBMITTED)
                     .set(PmtEnrollment::getRejectReason, null)
                     .set(PmtEnrollment::getReviewedBy, null)
@@ -465,7 +466,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
 
     /** 每单平台最多补贴 = 每单优惠 × 出资比例（向下取整到分，零头归商家） */
     static long perOrderPlatform(PmtActivity a) {
-        return nz(a.getBenefitAmountMinor()) * (a.getPlatformShareBp() == null ? 0 : a.getPlatformShareBp()) / 10_000;
+        return nz(a.getBenefitAmount()) * (a.getPlatformShareBp() == null ? 0 : a.getPlatformShareBp()) / 10_000;
     }
 
     private PlatformActivityVO vo(PmtActivity a, List<PmtEnrollment> es, EnrollmentVO mine) {
@@ -474,12 +475,12 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         int approved = (int) es.stream().filter(e -> PmtEnrollment.APPROVED.equals(e.getStatus())).count();
         int rejected = (int) es.stream().filter(e -> PmtEnrollment.REJECTED.equals(e.getStatus())).count();
         return new PlatformActivityVO(a.getActivityNo(), a.getName(),
-                a.getTriggerType(), a.getTriggerAmountMinor(), a.getTriggerQty(),
-                a.getBenefitType(), a.getBenefitAmountMinor(),
-                a.getStartAt(), a.getEndAt(), a.getEnrollDeadline(),
-                a.getPlatformShareBp() == null ? 0 : a.getPlatformShareBp(), a.getBudgetMinor(),
-                nz(a.getEnrollReservedMinor()),
-                perPlatform, nz(a.getBenefitAmountMinor()) - perPlatform,
+                a.getTriggerType(), a.getTriggerAmount(), a.getTriggerQty(),
+                a.getBenefitType(), a.getBenefitAmount(),
+                UtcTime.millis(a.getStartAt()), UtcTime.millis(a.getEndAt()), UtcTime.millis(a.getEnrollDeadline()),
+                a.getPlatformShareBp() == null ? 0 : a.getPlatformShareBp(), a.getBudgetAmount(),
+                nz(a.getEnrollReservedAmount()),
+                perPlatform, nz(a.getBenefitAmount()) - perPlatform,
                 readRule(a.getEnrollRule()), a.getStatus(), submitted, approved, rejected, mine).withDocumentNo(a.getDocumentNo());
     }
 
@@ -489,9 +490,9 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         return new EnrollmentVO(e.getEnrollmentNo(), e.getActivityNo(), e.getEntityNo(),
                 m.map(MerchantQueryPort.MerchantBrief::merchantName).orElse(""),
                 goods, e.getQuota() == null ? 0 : e.getQuota(), e.getQuotaUsed() == null ? 0 : e.getQuotaUsed(),
-                nz(e.getPlatformMaxMinor()), nz(e.getMerchantMaxMinor()),
+                nz(e.getPlatformMaxAmount()), nz(e.getMerchantMaxAmount()),
                 m.map(MerchantQueryPort.MerchantBrief::rating).orElse(0d),
-                e.getStatus(), e.getRejectReason(), e.getReviewedAt(),
+                e.getStatus(), e.getRejectReason(), UtcTime.millis(e.getReviewedAt()),
                 e.getCreatedAt() == null ? 0L : e.getCreatedAt().atZone(ZONE).toInstant().toEpochMilli());
     }
 

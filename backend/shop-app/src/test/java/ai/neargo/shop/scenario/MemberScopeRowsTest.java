@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import ai.neargo.shop.member.dto.MemberVOs.MemberVO;
 import ai.neargo.shop.member.dto.MemberVOs.OpsMemberVO;
@@ -17,6 +18,7 @@ import ai.neargo.shop.member.service.OpsMemberService;
 import ai.neargo.shop.spi.org.ScopeCodes;
 import ai.neargo.shop.spi.org.ScopeRef;
 import ai.neargo.shop.spi.org.ScopeType;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -77,7 +79,7 @@ class MemberScopeRowsTest {
     }
 
     private void row(String memberNo, String scopeType, String scopeNo, String personNo, String level) {
-        long now = System.currentTimeMillis();
+        LocalDateTime now = UtcTime.of(System.currentTimeMillis());
         jdbc.update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,person_no,status,source,"
                 + "level,first_store_no,last_order_at,joined_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", TENANT, memberNo, scopeType, scopeNo,

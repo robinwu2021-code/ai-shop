@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 人群：一组筛选条件。
@@ -36,5 +37,5 @@ public class MbrSegment extends BaseEntity {
     private Integer isCurrent;
 
     private Integer lastCount;
-    private Long countedAt;
+    private LocalDateTime countedAt;
 }

@@ -757,6 +757,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 lineMinor.get(sub.getStoreOrderNo()))).toList();
     }
 
+    /** 开票品名没填时给菜名、服务名（先付单建单时只有它）；要不要补开票资料仍只看开票品名 */
+    private static String shownName(OrdItem line) {
+        return line.getInvoiceName() != null ? line.getInvoiceName() : blankToNull(line.getTitle());
+    }
+
     private StoreSaleView view(Scope scope, OrdSubOrder sub) {
         var lines = unscoped(() -> linesOf(sub.getStoreOrderNo()));
         var missing = InvoiceReadinessPolicy.missing(lines);
@@ -771,7 +776,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         for (int i = 0; i < lines.size(); i++) {
             var l = lines.get(i);
             String taxType = InvoiceReadinessPolicy.taxType(l.getTaxClass());
-            lineViews.add(new LineView(i + 1, l.getLineKind(), blankToNull(l.getSkuNo()), l.getInvoiceName(), taxType,
+            lineViews.add(new LineView(i + 1, l.getLineKind(), blankToNull(l.getSkuNo()), shownName(l), taxType,
                     l.getQty(), l.getPrice(), l.getAmount(), l.getInvoiceName() != null && taxType != null,
                     payable == null ? null : l.getAmount() - payable.get(i), payable == null ? null : payable.get(i)));
         }

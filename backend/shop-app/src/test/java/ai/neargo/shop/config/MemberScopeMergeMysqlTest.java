@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.api.FlywayException;
@@ -59,7 +60,7 @@ class MemberScopeMergeMysqlTest {
         assertThat(brand).containsEntry("scope_type", "BRAND").containsEntry("scope_no", "B1")
                 .containsEntry("person_no", "P1").containsEntry("status", "BLOCKED").containsEntry("entity_no", null)
                 .containsEntry("first_store_no", "S1").containsEntry("version", 3)
-                .containsEntry("joined_at", 1_767_225_600_123L).containsEntry("source", null);
+                .containsEntry("joined_at", LocalDateTime.parse("2026-01-01T00:00:00.123")).containsEntry("source", null);
         assertThat(count("member_no = 'MSM3' AND deleted = 1")).isEqualTo(1);
         Map<String, Object> entity = db.queryForMap("SELECT * FROM mbr_member WHERE member_no = 'MB1'");
         assertThat(entity).containsEntry("scope_no", "E1").containsEntry("tenant_no", "MAIN");

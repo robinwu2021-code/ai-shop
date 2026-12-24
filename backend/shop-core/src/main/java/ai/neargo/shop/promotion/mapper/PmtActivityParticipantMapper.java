@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Update;
 
 /** Every path locks the activity budget first, keeping personal capacity and global capacity in one order. */
 public interface PmtActivityParticipantMapper extends MemberMarketingTableMapper<PmtActivityParticipant> {
-    /** 这个人还没有计数行就补一行。表上没有唯一约束，靠调用方先锁住总量行来排队 */
+    /** 这个人还没有计数行就补一行。调用方先锁住总量行来排队；唯一键 uk_quota_target 兜底 */
     @Insert("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,quota_dimension,activity_no,user_no,quota_held,quota_used,"
             + "version,deleted,created_at,updated_at,created_by,updated_by) "
             + "SELECT #{tenant},REPLACE(UUID(),'-',''),'ACTIVITY',#{activity},'PER_USER',#{activity},#{user},0,0,0,0,CURRENT_TIMESTAMP(3),CURRENT_TIMESTAMP(3),'SYSTEM','SYSTEM' "

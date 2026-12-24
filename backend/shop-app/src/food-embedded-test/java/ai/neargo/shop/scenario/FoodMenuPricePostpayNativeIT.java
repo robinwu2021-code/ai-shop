@@ -530,7 +530,7 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         String no = "MB" + host.key().replace("-", "").substring(0, 20);
         new JdbcTemplate(memberData).update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,"
                 + "person_no,status,source,first_store_no,joined_at,created_at,updated_at)"
-                + " VALUES('MAIN',?,'ENTITY','M0001','M0001',?,'ACTIVE','MANUAL',?,1,UTC_TIMESTAMP(),UTC_TIMESTAMP())",
+                + " VALUES('MAIN',?,'ENTITY','M0001','M0001',?,'ACTIVE','MANUAL',?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(),UTC_TIMESTAMP())",
                 no, people.findByPhone(phone).orElseThrow().personNo(), STORE);
         return no;
     }

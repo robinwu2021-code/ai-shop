@@ -48,4 +48,12 @@ class ClientMetaTest {
     void proxyWithoutRealIpFallsBackToRemote() {
         assertThat(ClientMeta.clientIp(req("127.0.0.1", null, "6.6.6.6"))).isEqualTo("127.0.0.1");
     }
+
+    @Test
+    @DisplayName("★★ 认不出外面的客户端时结果是内网地址，按 IP 计数的地方据此区分")
+    void internalAddressMeansTheClientIsUnknown() {
+        assertThat(ClientMeta.isInternalAddress(ClientMeta.clientIp(req("192.168.3.166", null, "6.6.6.6")))).isTrue();
+        assertThat(ClientMeta.isInternalAddress(ClientMeta.clientIp(req("192.168.3.166", "203.0.113.5", null))))
+                .isFalse();
+    }
 }

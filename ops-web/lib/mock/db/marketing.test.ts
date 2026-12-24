@@ -1,6 +1,7 @@
 // 营销域规则测试（P-7）。锁的是**花钱的边界**与**场次不重叠**这两条。
 import { beforeEach, describe, expect, it } from "vitest";
 import { marketingMock } from "@/lib/api/mocks/marketing";
+import { memberMock } from "@/lib/api/mocks/member";
 import { platformSlots, contentSlots, couponIssues, coupons } from "./marketing";
 
 const C0 = JSON.parse(JSON.stringify(coupons)) as typeof coupons;
@@ -41,10 +42,11 @@ describe("券预算（P-7.1.3）", () => {
     expect(rec.amount).toBe(3_200);
     const page = await marketingMock.listCoupons({ keyword: "CP9002" });
     expect(page.records[0].issuedAmount).toBe(120_000);
-    const issues = await marketingMock.listCouponIssues({ keyword: "梧桐苑" });
-    expect(issues.records[0].count).toBe(4);
+    const issues = await memberMock.listOpsCouponIssues({ couponNo: "CP9002", size: 50 });
+    const issue = issues.records.find((x) => x.targetDesc === "梧桐苑")!;
+    expect(issue.issued).toBe(4);
     // 操作人必须留痕：客服也能发补偿券
-    expect(issues.records[0].operator).toBeTruthy();
+    expect(issue.operatorNo).toBeTruthy();
   });
 
   it("非启用状态的券不能发放", async () => {

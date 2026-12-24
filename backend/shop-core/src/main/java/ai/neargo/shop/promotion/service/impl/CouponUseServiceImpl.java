@@ -154,9 +154,9 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
             intent.setPeriodKey("NONE");
             intent.setUnits(1);
             intent.setCurrency(currency(i, rule(i)));
-            intent.setDiscountMinor(allocation.totalDiscount());
+            intent.setDiscountAmount(allocation.totalDiscount());
             intent.setReversedUnits(0);
-            intent.setReversedDiscountMinor(0L);
+            intent.setReversedDiscountAmount(0L);
             intent.setStatus(EntUseIntent.HELD);
             intent.setExpiresAt(now.plusMinutes(HOLD_MINUTES));
             changed(intents.insert(intent));
@@ -196,7 +196,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         }
         EntUsage usage = usage(usageNo, i, now);
         usage.setOperationNo(operation);
-        usage.setAmountMinor(intent.getDiscountMinor());
+        usage.setAmount(intent.getDiscountAmount());
         usage.setSourceOrderNo(intent.getSourceNo());
         changed(usages.insert(usage));
         move(i, -1, -1, EntLedger.USE, operation, i.getOrderNo(), now);
@@ -226,7 +226,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         if (intents.update(Wrappers.<EntUseIntent>lambdaUpdate().eq(EntUseIntent::getId, intent.getId())
                 .eq(EntUseIntent::getStatus, EntUseIntent.COMMITTED).eq(EntUseIntent::getReversedUnits, 0)
                 .set(EntUseIntent::getReversedUnits, intent.getUnits())
-                .set(EntUseIntent::getReversedDiscountMinor, intent.getDiscountMinor())) == 0) {
+                .set(EntUseIntent::getReversedDiscountAmount, intent.getDiscountAmount())) == 0) {
             return;
         }
         EntUsage original = usages.selectOne(Wrappers.<EntUsage>lambdaQuery().eq(EntUsage::getTenantNo, TENANT)
@@ -237,7 +237,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         back.setUsageType(EntUsage.REVERSAL);
         back.setOperationNo(intent.getOperationNo());
         back.setOriginUsageNo(intent.getUsageNo());
-        back.setAmountMinor(intent.getDiscountMinor());
+        back.setAmount(intent.getDiscountAmount());
         back.setSourceOrderNo(intent.getSourceNo());
         changed(usages.insert(back));
         move(i, 1, 0, EntLedger.REVERSE, intent.getOperationNo(), orderLeft(i, intent), null);
@@ -348,7 +348,7 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         usage.setOperationNo(operation);
         usage.setUnits(c.units());
         // 兑换的不是钱，金额记 0
-        usage.setAmountMinor(0L);
+        usage.setAmount(0L);
         usage.setStoreNo(c.storeNo());
         usage.setOperatorNo(c.operatorNo());
         changed(usages.insert(usage));
@@ -372,9 +372,9 @@ public class CouponUseServiceImpl implements CouponUseService, CouponRedeemServi
         intent.setPeriodKey("NONE");
         intent.setUnits(c.units());
         intent.setCurrency(usage.getCurrency());
-        intent.setDiscountMinor(0L);
+        intent.setDiscountAmount(0L);
         intent.setReversedUnits(0);
-        intent.setReversedDiscountMinor(0L);
+        intent.setReversedDiscountAmount(0L);
         intent.setCommandSnapshot(c.goodsNo() == null ? null : json.writeValueAsString(Map.of("goodsNo", c.goodsNo())));
         intent.setStatus(EntUseIntent.COMMITTED);
         intent.setCommittedAt(usage.getOccurredAt());

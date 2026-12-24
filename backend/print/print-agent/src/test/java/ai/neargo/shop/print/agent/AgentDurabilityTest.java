@@ -19,6 +19,10 @@ class AgentDurabilityTest {
     final AgentJson json = new AgentJson();
 
     ClaimedAttempt dispatch() {
+        return dispatch("A1", "P1");
+    }
+
+    ClaimedAttempt dispatch(String attemptNo, String printerNo) {
         var pages = List.<PrintPage>of();
         var layout =
                 new PrintLayout(
@@ -29,9 +33,9 @@ class AgentDurabilityTest {
                         pages,
                         json.freeze(pages).sha256());
         return new ClaimedAttempt(
-                "A1",
-                "J1",
-                "P1",
+                attemptNo,
+                "J" + attemptNo.substring(1),
+                printerNo,
                 1,
                 Instant.now().plusSeconds(120),
                 Instant.now().plusSeconds(120),
@@ -294,5 +298,95 @@ class AgentDurabilityTest {
         }
         var e = assertThrows(IllegalStateException.class, () -> new SqliteLocalDispatchStore(file));
         assertEquals("AGENT_STORE_SCHEMA_OUTDATED", e.getMessage());
+    }
+
+    /** 服务端按打印机排队：队头被收下才换下一张；{@code stuck} 的那台一直占着原来那张。 */
+    static final class QueueServer implements AgentHttpClient {
+        final Map<String, Deque<ClaimedAttempt>> queues = new TreeMap<>();
+        final Set<String> stuck = new HashSet<>();
+        final List<String> reported = new ArrayList<>();
+
+        public DeviceEnrollVO enroll(DeviceEnrollReq r) {
+            throw new AssertionError();
+        }
+
+        public DeviceOpenSessionVO openSession(DeviceOpenSessionReq r) {
+            throw new AssertionError();
+        }
+
+        public DeviceHeartbeatVO heartbeat(DeviceHeartbeatReq r) {
+            return new DeviceHeartbeatVO(true, Instant.now(), false, List.of(), List.of(), List.of());
+        }
+
+        public DeviceClaimVO claim(DeviceClaimReq r) {
+            // 与服务端一致：按编号逐台看，第一台有票的就返回
+            for (var no : new TreeSet<>(r.printerNos())) {
+                var head = queues.getOrDefault(no, new ArrayDeque<>()).peek();
+                if (head != null) return new DeviceClaimVO(List.of(head));
+            }
+            return new DeviceClaimVO(List.of());
+        }
+
+        public DeviceAttemptVO getAttempt(String attemptNo) {
+            var at =
+                    queues.values().stream()
+                            .flatMap(Collection::stream)
+                            .filter(a -> a.attemptNo().equals(attemptNo))
+                            .findFirst()
+                            .orElseThrow();
+            return new DeviceAttemptVO(at, "ACCEPTED", true, false);
+        }
+
+        public DeviceResultVO reportResult(String attemptNo, DeviceResultReq r) {
+            reported.add(attemptNo + ":" + r.status());
+            if (r.status() == ObservedPrintStatus.ACCEPTED)
+                queues.forEach(
+                        (no, q) -> {
+                            if (!stuck.contains(no) && !q.isEmpty() && q.peek().attemptNo().equals(attemptNo)) q.poll();
+                        });
+            return new DeviceResultVO(r.eventNo(), "ACK");
+        }
+    }
+
+    @Test
+    void oneTickPrintsTheWholeQueueOnceAndAStuckPrinterDoesNotBlockTheOthers() {
+        var store = new SqliteLocalDispatchStore(temp.resolve("drain.db"));
+        var server = new QueueServer();
+        server.queues.put("P1", new ArrayDeque<>(List.of(dispatch("A1", "P1"), dispatch("A2", "P1"))));
+        server.queues.put(
+                "P2", new ArrayDeque<>(List.of(dispatch("A3", "P2"), dispatch("A4", "P2"), dispatch("A5", "P2"))));
+        server.stuck.add("P1");
+        var printed = Collections.synchronizedList(new ArrayList<String>());
+        DesktopPrintExecutor executor =
+                new DesktopPrintExecutor() {
+                    public QueueObservation submit(LocalDispatch d) {
+                        printed.add(d.attemptNo());
+                        return new QueueObservation(
+                                ObservedPrintStatus.ACCEPTED,
+                                null,
+                                false,
+                                false,
+                                PrintEvidenceLevel.NONE,
+                                json.freeze(Map.of("queueTerminated", false, "partialOutput", false)));
+                    }
+
+                    public QueueObservation query(LocalDispatch d) {
+                        throw new AssertionError("ACCEPTED_IS_FINAL_LOCALLY");
+                    }
+
+                    public QueueObservation cancel(LocalDispatch d) {
+                        throw new AssertionError();
+                    }
+                };
+        try (var loop = new AgentExecutionLoop(server, store, executor, 7, List.of("P1", "P2"), List.of())) {
+            var budget = new PrintWorkerBudget(10, Duration.ofSeconds(5), "acceptance");
+            loop.tick(budget);
+            // P1 的队头一直没放开：只打一次；P2 三张一轮打完
+            assertEquals(List.of("A1", "A3", "A4", "A5"), printed.stream().sorted().toList());
+            loop.tick(budget);
+        }
+        assertEquals(4, printed.size());
+        assertTrue(store.unresolved(100).isEmpty());
+        assertTrue(server.reported.stream().noneMatch(e -> e.endsWith("UNKNOWN")));
     }
 }

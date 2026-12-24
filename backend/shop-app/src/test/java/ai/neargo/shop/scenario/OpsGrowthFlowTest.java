@@ -167,38 +167,41 @@ class OpsGrowthFlowTest {
     // ---------------------------------------------------------------- 冲突策略与窗口期（9.1.2 / 9.1.4）
 
     @Test
-    @DisplayName("★ 冲突策略真的在裁决：KEEP_FIRST 不覆盖并留 KEPT 痕，OVERWRITE 覆盖")
+    @DisplayName("★ 冲突策略只在同一商家内裁决：KEEP_FIRST 不覆盖并留 KEPT 痕，OVERWRITE 覆盖；别的商家各记各的")
     void conflictPolicyDecidesAndLeavesTrace() throws Exception {
         String ops = opsLogin();
         String storeA = merchantNoOf(merchant("18600530020", "增长·冲突 A 店"));
         String storeB = merchantNoOf(merchant("18600530021", "增长·冲突 B 店"));
 
-        // ---- KEEP_FIRST：先到先得
-        saveRule(ops, DEFAULT_PRIORITY, 30, "KEEP_FIRST", "\"DEVICE\",\"PHONE\"");
+        // ---- KEEP_FIRST：先到先得，更强的来源也不覆盖
+        String inviterNo = userNoOf(login("13000530033"));
         String keeper = login("13000530031");
         String keeperNo = userNoOf(keeper);
-        report(keeper, storeA, null, null);
-        JsonNode kept = report(keeper, storeB, null, null);
-        assertThat(kept.get("merchantNo").asString())
-                .as("KEEP_FIRST 下扫第二家店不该改归属").isEqualTo(storeA);
+        invited(ops, keeper, storeA, inviterNo);
+        saveRule(ops, DEFAULT_PRIORITY, 30, "KEEP_FIRST", "\"DEVICE\",\"PHONE\"");
+        JsonNode kept = report(keeper, storeA, null, null);
+        assertThat(kept.get("source").asString())
+                .as("KEEP_FIRST 下先记的是邀请，再扫同一家的店铺码不改").isEqualTo("INVITER");
         /*
          * 「为什么没算我的」与「为什么算了我的」是同样多的提问。
          * KEPT 这条痕不写的话，只能回答一半。
          */
         assertThat(traceOf(ops, keeperNo).get("decision").asString()).isEqualTo("KEPT");
 
-        // ---- OVERWRITE：后扫的赢（既有 M6a 用例钉住的行为，见 TDD §D4）
-        saveRule(ops, DEFAULT_PRIORITY, 30, "OVERWRITE", "\"DEVICE\",\"PHONE\"");
+        // 一人每个主体一条（库-11）：第二家是另一条，不受第一家影响
+        assertThat(report(keeper, storeB, null, null).get("merchantNo").asString()).isEqualTo(storeB);
+        assertThat(traceOf(ops, keeperNo).get("decision").asString()).isEqualTo("CREATED");
+
+        // ---- OVERWRITE：同一商家里后来的赢
         String mover = login("13000530032");
         String moverNo = userNoOf(mover);
-        report(mover, storeA, null, null);
-        JsonNode replaced = report(mover, storeB, null, null);
-        assertThat(replaced.get("merchantNo").asString())
-                .as("OVERWRITE 下后扫的那家胜出").isEqualTo(storeB);
+        invited(ops, mover, storeA, inviterNo);
+        saveRule(ops, DEFAULT_PRIORITY, 30, "OVERWRITE", "\"DEVICE\",\"PHONE\"");
+        assertThat(report(mover, storeA, null, null).get("source").asString())
+                .as("OVERWRITE 下更强的来源胜出").isEqualTo("STORE_CODE");
         JsonNode trace = traceOf(ops, moverNo);
         assertThat(trace.get("decision").asString()).isEqualTo("REPLACED");
-        assertThat(trace.get("prevRef").asString())
-                .as("被覆盖的那一家要留在痕里 —— 这正是 B1 说的争议场景").isEqualTo(storeA);
+        assertThat(trace.get("prevSource").asString()).as("被覆盖的那一条要留在痕里").isEqualTo("INVITER");
     }
 
     @Test
@@ -319,6 +322,12 @@ class OpsGrowthFlowTest {
                 .andReturn().getResponse().getContentAsString();
         JsonNode records = json.readTree(body).get("data").get("records");
         return records.isEmpty() ? null : records.get(0);
+    }
+
+    /** 在这家店记下一条邀请来的归属：规则先把邀请排在最前，记完由用例换成要测的规则 */
+    private void invited(String ops, String buyer, String merchantNo, String inviterNo) throws Exception {
+        saveRule(ops, "\"INVITER\",\"STORE_CODE\",\"CHANNEL\"", 30, "OVERWRITE", "\"DEVICE\",\"PHONE\"");
+        assertThat(reportSource(buyer, merchantNo, inviterNo)).isEqualTo("INVITER");
     }
 
     private JsonNode report(String buyer, String merchantNo, String inviterNo, String channel)

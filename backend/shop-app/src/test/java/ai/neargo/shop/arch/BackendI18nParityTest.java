@@ -76,6 +76,16 @@ class BackendI18nParityTest {
         }
     }
 
+    /** 繁体只登记已经翻译的几条，其余回落简体，所以不要求键集一致；登记了的要对得上简体那条 */
+    @Test
+    @DisplayName("★ 繁体词条：不重复、不多出、占位符与简体一致")
+    void traditionalChineseEntriesMatchTheBase() throws IOException {
+        String path = "i18n/messages_zh_TW.properties";
+        assertThat(allKeysOf(path)).doesNotHaveDuplicates();
+        assertThat(keysOf(path)).isNotEmpty().isSubsetOf(keysOf(BASE));
+        assertThat(placeholdersOf(BASE)).containsAllEntriesOf(placeholdersOf(path));
+    }
+
     @Test
     @DisplayName("★ 词条不能是空值 —— 空串会渲染成一个什么都不说的提示框")
     void noEmptyValues() throws IOException {

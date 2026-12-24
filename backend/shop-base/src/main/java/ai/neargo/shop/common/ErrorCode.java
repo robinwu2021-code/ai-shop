@@ -683,6 +683,8 @@ public enum ErrorCode {
     TIMES_CARD_SOLD_OUT(40047, "err.marketing.times_card_sold_out"),
     /** 这个人买的张数会超过每人限购 */
     TIMES_CARD_USER_LIMIT(40048, "err.marketing.times_card_user_limit"),
+    /** 次卡类商品有规格没绑次卡定义：卖出去发不了卡，不能上架 */
+    TIMES_CARD_NOT_DEFINED(40049, "err.marketing.times_card_not_defined"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
@@ -1690,6 +1692,8 @@ public enum ErrorCode {
     FOOD_DISH_SOLD_OUT(80137, "err.food.dish_sold_out"),
     /** 点菜被拒：剩下的不够点这么多，参数是菜名、还剩几份 */
     FOOD_DISH_LEFT_SHORT(80138, "err.food.dish_left_short"),
+    /** 下单被拒：这道菜要扣库存，这个环境还没有启用库存服务，参数是菜名。不复用 FOOD_DISH_STOCK_SHORT：补库存没有用 */
+    FOOD_DISH_STOCK_UNSUPPORTED(80145, "err.food.dish_stock_unsupported"),
     /** 这张桌快到预约时间了，不能安排别的客人，参数是桌名、预约几点。不复用 CONFLICT：下一步是换一张桌，不是重试 */
     FOOD_TABLE_RESERVED(80139, "err.food.table_reserved"),
 

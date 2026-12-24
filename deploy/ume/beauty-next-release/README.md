@@ -1,4 +1,4 @@
-# .81 美业下一次换包：执行单
+# .81 美业换包：执行单
 
 状态：**第 0–7 步已执行（2026-12-24，用户批准）**，.81 现在是 `66755bacf-beauty`；第 8 步真机回归走了一半，3 处不通过。创建：2026-12-23。
 
@@ -9,6 +9,38 @@
 | 新包 `shop-app-v2-66755bacf-beauty.jar` | `663754729a6ab9057a7d83b8e11940cdf4224d0e5f628568dda428cd62ccb784` |
 | 库存服务 `inventory-svc-9b42c5a.jar`（先发） | `3d88c3efc4e2776f418e61db12ea8b600609bcd522eb1e11d49838aa9559e819` |
 | 现包 `shop-app-v2-f830faff9-beauty.jar`（退回用） | `82f48cc1821e97fedf348751d0291b299fd7f1334c2b1a4f91bf4511ba9ce937` |
+
+## 再下一次换包（2026-12-24 整理，**没有执行，没有打包**）
+
+从 `66755bacf-beauty` 换到新的 `v2`，带上 5.45、5.46、5.48、5.51 和执行批次第一批。**和餐饮首店共用同一次换包**：打包参数、`55`、发件箱核对、`HOLD=1` 都以[餐饮执行单](../food-release/README.md)为准，这里只写它没有的。只换美业、不开餐饮时，餐饮那 13 份里只有 `55` 必须跑。
+
+**比 `66755bacf1` 多出来的库脚本**（12-24 按提交 `a97283e2f0` 比对，定下打包提交后要重比）
+
+| 序 | 库 | 脚本 | 何时跑 | 不跑会怎样 |
+|---|---|---|---|---|
+| 1 | `n_trade_full` | [`55`](../v2-166-release/55-trade-pricing-definition-versions.sql)（代码 `V22`） | 换包前，旧包照常营业 | 美业每次送审都报错。不要再跑 `V22` 本身，两者是同一份改动 |
+| 2 | `n_member` | [`V13`](../../../backend/shop-core/src/main/resources/db/n_member/V13__target_constraints.sql) | 换包前，旧包照常营业；先跑每条「核对」，都应没有结果 | 新旧包都能跑在它上面 |
+| 3 | `n_member` | [`V14`](../../../backend/shop-core/src/main/resources/db/n_member/V14__amount_columns.sql)、[`V15`](../../../backend/shop-core/src/main/resources/db/n_member/V15__time_columns.sql) | **停了旧包、起新包之前**；V15 的 24 条核对在停机前先跑一遍 | 会员、活动、储值全部报错 |
+| — | `n_base` | [`56`](../v2-166-release/56-platform-user-address.sql) 顾客地址 | 等用户定放哪个库 | 正式库现在就没有这张表，不是这次新增的问题，不挡换包 |
+
+配置只多一项 `SHOP_PRICING_DEFAULT_CONFIG_INDUSTRIES`，默认 `FOOD`，不用配。**不要加 `BEAUTY_SERVICE`**，加了美业送审会换一条路走。
+
+**停机那几分钟的顺序**
+
+1. 停机前：备份 `n_member`、跑 V13、跑 V15 的核对语句、`bash db.sh outbox`（餐饮目录那份）为 0。
+2. `HOLD=1 bash swap.sh …` 停掉旧包后会停住等人，**在这里**跑 V14、V15，再查一次发件箱。
+3. 两份都成功、发件箱是 0，才在 `swap.sh` 里敲 `0` 起新包。
+4. V14 或 V15 中途报错：不起新包，也不起旧包；从报错那一步接着跑，或恢复 `n_member` 备份后再起旧包。
+
+**动手前要先补的**
+
+- **先核对 .61 有没有挡改名的 CHECK 约束**：MySQL 9.7 不许给 CHECK 引用到的列改名，V14 会在那张表停下。仓库的正式迁移里没有这种约束，测试建表稿里有（`pmt_brand_cost_source.total_minor`），正式库实际怎样没核对过。停机前只读跑：`SELECT constraint_name, check_clause FROM information_schema.check_constraints WHERE constraint_schema = 'n_member' AND check_clause LIKE '%\_minor%';` 应当没有结果。
+- **`swap.sh` 120 秒起不来会自动退回旧包，但 V14、V15 跑过以后旧包读不了会员营销库。** 要加一个「不自动退回」的开关，或接受退回后会员功能报错、随即恢复备份。
+- 退回只能整库恢复 `n_member`，会丢掉换包后新写的会员数据；仓库里没有 V14、V15 的反向脚本。
+- V13–V15 还没收进任何一份 `db.sh`、`pack.sh`，也没在正式库结构上连着旧包演练过。
+- .61 的 MySQL 只有 2 GB，备份逐个库做，不并行。
+
+**要用户逐项批准**：`55`；V13；停机跑 V14、V15；换包。换包后真机复验见[任务清单](../../../docs/technical/美业-任务清单.md) §1.00。
 
 ## 执行记录（2026-12-24，UTC）
 
@@ -38,7 +70,9 @@
 | G 批 | 1、2 通过；3 部分通过（5.52）；4 没测到（缺会员） |
 | H 批 | 3 通过；4 一半；1、2 没测到（缺会员） |
 
-**还没恢复的测试数据**：QA Beauty Tech 停用着，绑着店主，并多了周四、周五班次和服务项目；新增的技师 QA1224T、预约 `BTA261224CQXJA0HB53` 还在。
+**1009 先不测**（用户 12-24 定）：主流程 6、补做 4–5、H-4 的后一半没测到，店主兼技师 3–4 也没走完。
+
+**还没恢复的测试数据**（要用店主账号登录才能恢复）：1009 现在是测试角色 `QA1224Role`（`R26122474BJ7RVDZF`），要改回收銀員并删掉这个角色；QA Beauty Tech 停用着，绑着店主，并多了周四、周五班次和服务项目；新增的技师 QA1224T、预约 `BTA261224CQXJA0HB53` 还在。
 
 ## 要执行哪几份
 

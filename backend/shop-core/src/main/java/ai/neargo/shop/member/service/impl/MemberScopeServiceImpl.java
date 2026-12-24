@@ -5,6 +5,7 @@ import static ai.neargo.shop.member.service.MemberScopeRepository.s;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.service.MemberScopeModels;
@@ -85,7 +86,7 @@ public class MemberScopeServiceImpl implements MemberScopeService {
                 row.put("person_no", customer);
                 row.put("first_store_no", store);
                 row.put("status", identity(tenant, customer).userNo() == null ? MbrMember.LEAD : MbrMember.ACTIVE);
-                row.put("joined_at", now.getTime());
+                row.put("joined_at", UtcTime.of(now.getTime()));
                 db.insert("mbr_member", row);
             }
             touchProfile(tenant, store, customer, actor, remark, legacy, now);
