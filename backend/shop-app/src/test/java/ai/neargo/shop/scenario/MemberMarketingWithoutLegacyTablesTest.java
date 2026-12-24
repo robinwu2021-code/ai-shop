@@ -24,6 +24,7 @@ import ai.neargo.shop.event.OutboxDispatcher;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.promotion.service.EntitlementScopeValidationService;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.OpenCollectionPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
@@ -42,6 +43,7 @@ import ai.neargo.shop.trade.service.CounterQuoteService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService.OrderRefund;
+import ai.neargo.shop.trade.service.impl.AfterSaleActivityReturnConsumer;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitReturnConsumer;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -103,6 +105,8 @@ class MemberMarketingWithoutLegacyTablesTest {
     @Autowired private CounterQuoteService quotes;
     @Autowired private StoreOrderService storeOrders;
     @Autowired private StoreOrderBenefitReturnConsumer returns;
+    @Autowired private AfterSaleActivityReturnConsumer activityReturns;
+    @Autowired private OrderBenefitPort benefits;
     @Autowired private StoreOrderSettlementService settlements;
     @Autowired private OutboxDispatcher dispatcher;
     @Autowired private PersonPort people;
@@ -282,7 +286,7 @@ class MemberMarketingWithoutLegacyTablesTest {
     }
 
     @Test
-    @DisplayName("线上带活动和券的单付款后售后退完：券回到券包，活动名额不退，会员单数和消费跟着减")
+    @DisplayName("线上带活动和券的单付款后售后退完：券回到券包，活动名额退一份，会员单数和消费跟着减")
     void onlineRefundReturnsTheCoupon() throws Exception {
         String activity = merchantActivity("线上退款", 300L);
         String token = TestLogin.consumer(mvc, json, otp, "13000320007");
@@ -291,6 +295,8 @@ class MemberMarketingWithoutLegacyTablesTest {
         JsonNode order = order(token, held);
         String orderNo = order.get("subOrders").get(0).get("orderNo").asString();
         assertThat(used(activity)).containsExactly(1L, 300L);
+        benefits.releaseActivities(order.get("payOrderNo").asString(), "SO-OTHER");
+        assertThat(used(activity)).as("别家的单退完，不动这一家占的").containsExactly(1L, 300L);
 
         new CashReceiptFixture(context).pay(token, order.get("payOrderNo").asString());
         drain();
@@ -311,9 +317,15 @@ class MemberMarketingWithoutLegacyTablesTest {
                 .isEqualTo("REFUNDED");
         assertThat(status(token, held)).isEqualTo("UNUSED");
         assertThat(spend(memberNo)).isEqualTo(List.of(0L, 0L));
-        // 线上整单退款只退券，活动名额不退（会员营销-节点清单与流程 N26）
-        assertThat(used(activity)).containsExactly(1L, 300L);
-        assertThat(records(activity)).containsExactly("USE COMMITTED 300");
+        assertThat(used(activity)).containsExactly(0L, 0L);
+        assertThat(records(activity)).containsExactly("USE REVERTED 300", "REVERSAL COMMITTED 300");
+        String event = trade.queryForObject("SELECT after_sale_no FROM ord_after_sale WHERE store_order_no=?",
+                String.class, orderNo);
+        activityReturns.consumePayload("EV-" + key(), event, json.writeValueAsString(new OrderEvents.AfterSaleRefunded(
+                event, orderNo, null, paid, MERCHANT, store(), true, currency(), paid, null)));
+        assertThat(used(activity)).as("重复投递不多退").containsExactly(0L, 0L);
+        assertThat(detail(token, orderNo).get("discountLines")).as("退回之后仍看得到当时用的活动")
+                .anySatisfy(line -> assertThat(line.get("name").asString()).isEqualTo("线上退款"));
     }
 
     private SettlePort.PaymentReceipt receipt(String payGroup) {

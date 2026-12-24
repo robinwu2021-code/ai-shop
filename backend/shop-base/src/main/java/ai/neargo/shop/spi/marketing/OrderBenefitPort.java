@@ -148,6 +148,12 @@ public interface OrderBenefitPort {
      */
     void releaseActivities(String storeOrderNo);
 
+    /**
+     * 线上一次提交了几家店，其中一家的单整单退完：只放回那一张单占的活动名额与预算；重复调用只放一次。
+     * 没记是哪张门店单的旧记录不放，整笔都退完时用 {@link #releaseActivities(String)}。
+     */
+    void releaseActivities(String payGroupNo, String storeOrderNo);
+
     /** 放回这一单占的券；重复调用只放一次。单号与什么时候调同 {@link #releaseActivities} */
     void releaseCoupon(String storeOrderNo);
 

@@ -378,6 +378,11 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     }
 
     @Override
+    public void releaseActivities(String payGroupNo, String storeOrderNo) {
+        activities.releaseStoreOrder(payGroupNo, storeOrderNo);
+    }
+
+    @Override
     public void releaseCoupon(String storeOrderNo) {
         coupons.release(storeOrderNo);
     }

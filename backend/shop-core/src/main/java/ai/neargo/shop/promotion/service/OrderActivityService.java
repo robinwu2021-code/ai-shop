@@ -18,6 +18,15 @@ public interface OrderActivityService {
     void release(String orderNo);
 
     /**
+     * 只退一次提交里某一家门店那张单占的。没记是哪家门店单的旧记录不动，等整笔都退完由 {@link #release} 退。幂等
+     *
+     * @param orderNo 占用时给的单号，线上是合并支付单号
+     */
+    default void releaseStoreOrder(String orderNo, String storeOrderNo) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
      * 试算时一个活动能减多少（TDD-零售柜台服务端算价 §2.6）。{@code orderOffer} 为真是整单类，一单至多一个
      *
      * @param versionNo    按哪一版规则算的；规则没变时与 {@link Use#versionNo} 相同

@@ -1,6 +1,6 @@
 # TDD-会员营销走查后补齐
 
-状态：实现中（功能-26、27、15、29 已写） · 2026-12-24
+状态：实现中（功能-26、27、15、29、31 已写） · 2026-12-24
 
 依据：[会员营销任务清单](会员营销-任务清单.md) §6.3 第五轮。后端 6 件：功能-26、27、15、29、31、30，各一个提交。
 Pocket 的页面由另一条线做，字段名双方已约定，改名要两边一起改。
@@ -18,6 +18,9 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 | AC7 | 「券发完了」和「这个人领满了」是两个原因码 | `CouponGrantServiceImpl#direct` |
 | AC8 | 推送后来店里买过的人不算「没来的人」；买了又整单退掉的仍算没来 | `ReachLogMapper#ABSENT_SQL` |
 | AC9 | 推送列表、推送详情的「没来」人数，和点进去看到的名单是同一批人 | `MemberReachServiceImpl`、`MemberQueries#baseQuery` |
+| AC10 | 线上单整单退完，活动名额和预算加回；重复通知只退一次，不会变成负数 | `AfterSaleActivityReturnConsumer` |
+| AC11 | 只退一部分不退名额；「退款退券」开关关掉就不退 | 同上 |
+| AC12 | 几家店一起付的，哪家整单退完先退哪家的名额 | `OrderActivityService#releaseStoreOrder` |
 
 **不做**：顾客自己领券时，发完和领满仍都回 `COUPON_SOLD_OUT`（走查另有登记）。
 
@@ -29,6 +32,7 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 - 自动发券的 `last_error` 与 `scanned_at` 是同一句 UPDATE 写的，时间已经有了，只是没给出来。
   发完和领满都记成 `COUPON_SOLD_OUT`。一轮扫几批时，后一批会把前一批的原因清掉。
 - 「没来的人」只看点没点开推送、有没有经推送链接下单。没点开、直接来店里买的人仍算没来，会被再推一次。
+- 柜台单整单退完会退回活动名额（第三批做的）；线上单和走售后退款的门店单只退券，名额一直占着。
 
 **影响面**：会员名单与人群条件、活动冲突提示、自动发券设置页；直接发券的几个入口（奖励、指定顾客发放）领满时的错误码。
 
@@ -116,6 +120,26 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 - 字段不变。**含义变了**：「点开的」加「没来的」不再一定等于「发出的」，差的是没点开、但自己来买过的人。
 - 没有顾客账号的会员收不到推送，不在这里；功能-30 做好之前他们的消费也没有记。
 
+### 2.5 线上单整单退款退回活动名额（功能-31）
+
+这条改掉 [第三批](TDD-会员营销通用能力-第三批.md) 原来「两种不退名额」的规则。
+
+| 情形 | 退不退名额 |
+|---|---|
+| 整单退完，门店订单已是「已退款」 | 退 |
+| 只退一部分 | 不退 |
+| 「退款退券」开关（`refund.return-coupon`）关着 | 不退，与柜台一样 |
+| 钱退完了，订单状态却没转成「已退款」 | 不退，留给人工核对 |
+| 本次上线前已经退完的老单 | 不补退 |
+
+- 新消费者 `AfterSaleActivityReturnConsumer`（`after-sale-activity-return`）收 `AFTER_SALE_REFUNDED`。
+  柜台那个消费者收的是 `STORE_ORDER_REFUNDED`，同一笔退款只会发其中一种。券仍由售后退款自己退，这里不碰。
+- 几家店一起付：按使用记录上的门店单号（`ent_usage.sub_order_no`）只退这一家。
+  旧算价方式下的单没记门店单号，分不清是哪家，等一起付的几张单都退完或取消了才退。
+- 不多退：每次占用只能从「已占」变成「已退」一次，计数的更新带着「够减才减」的条件。
+- 名额用完自动结束的活动，名额退回来也不会重新开始，与柜台一样。
+- 退掉名额以后，订单详情仍列出当时用的活动（`appliedOf` 改为连已退回的一起读）。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 | AC | 测试 |
@@ -127,6 +151,9 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 | AC5 | `ActivityGroupBuyTest` |
 | AC6、AC7 | `AutoCouponFlowTest#userLimitAndSoldOutAreDifferentReasons`、`MerchantCouponTemplateFlowTest` |
 | AC8、AC9 | `ReachEffectFlowTest#whoeverBoughtAfterwardsIsNotAbsent` |
+| AC10 | `MemberMarketingWithoutLegacyTablesTest#onlineRefundReturnsTheCoupon` |
+| AC11 | `AfterSaleActivityReturnConsumerTest` |
+| AC12 | `ActivityOrderQuotaTest#returningOneStoreOrderLeavesTheOthersPaidTogether`、`AfterSaleActivityReturnConsumerTest` |
 
 真实输出：
 
@@ -141,8 +168,14 @@ MySQL  MemberGradeFlowTest 8、AutoCouponFlowTest 7、ActivityGroupBuyTest 7，�
 功能-29
 H2     ReachEffectFlowTest 10、MemberReachFlowTest 14、ReachSnapshotCacheTest 3、MemberScopeFlowTest 5，全部通过
 MySQL  ReachEffectFlowTest 10，全部通过
+
+功能-31
+H2     AfterSaleActivityReturnConsumerTest 4、ActivityOrderQuotaTest 5、MemberMarketingWithoutLegacyTablesTest 8、
+       ActivityQuotaOrderFlowTest 1、OrderBenefitPortTest 22，全部通过；ArchitectureTest 36（跳过 1）
 ```
 
 ## §6 对账二 · 设计 → 实现
 
-无偏差。
+| 设计 | 实际 |
+|---|---|
+| 功能-31 只加退名额 | 多改了 `appliedOf`：它原来只读没退回的记录，名额一退，订单详情就看不到用过哪个活动了 |
