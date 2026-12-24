@@ -1627,7 +1627,7 @@ class StoreOrderMysqlTest {
         var cancelled = create(CLERK, "POS-LIST-3", "K-LIST-3", List.of(custom(1, 700, "清潔用品", "TAXABLE")), List.of(), null);
         orders.cancel(CLERK, cancelled.storeOrderNo(), null);
         var over = create(CLERK, "POS-LIST-4", "K-LIST-4", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
-        pay(over, 1200);
+        assertTrue(settlements.attachCollection(collection("PYO-LIST-4", "S1", over.storeOrderNo(), "TWD", 1200)));
         var refs = java.util.stream.Stream.of(split, discounted, cancelled, over)
                 .map(v -> new IndustryStoreOrderPort.Ref("E1", "S1", v.storeOrderNo())).toList();
 
@@ -1678,10 +1678,12 @@ class StoreOrderMysqlTest {
     }
 
     @Test
-    void overpaymentIsAcceptedAndRecordedAsPaidMinor() {
+    void cashOverTheDueIsRefusedButAnOverpaidCollectionIsRecorded() {
         var view = create(CLERK, "POS-P2-OVER", "K-P2-OVER", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(),
                 null);
-        pay(view, 1200);
+        assertCode(ErrorCode.STORE_ORDER_PAYMENT_OVER_DUE, () -> pay(view, 1200));
+        assertEquals(0, orders.get(CLERK, view.storeOrderNo()).paidMinor());
+        assertTrue(settlements.attachCollection(collection("PYO-OVER", "S1", view.storeOrderNo(), "TWD", 1200)));
         var paid = orders.get(CLERK, view.storeOrderNo());
         assertEquals(List.of("PAID", 1000L, 1200L), List.of(paid.status(), paid.totalMinor(), paid.paidMinor()));
         // 付清后再来的现金不挂（挂上就作废不掉）；后到的收款码照记（钱已经收了），不再转状态、不再发事件

@@ -1,7 +1,7 @@
 # TDD Pocket 只读数据补充
 
-状态：已实现（2026-12-23 已合入 v2，未部署；Pocket 未接；带真库的测试没跑）
-档位：1（返回里加可空字段与一个待办取数条件；不加端点、权限码、库表、配置）
+状态：已实现（§2.1–2.6 2026-12-23 已合入 v2；§2.7、§2.8 与 §7 2026-12-24 已合入 v2；都未部署；Pocket 只接了 §2.1–2.6；带真库的测试没跑）
+档位：2（§7.2 新增一个查询端点 `GET /biz/store-order/refund/list`、两个错误码；其余是返回里加可空字段、一个待办取数条件，§2.7 收紧备货与发货；不加权限码、库表、配置）。收款与退款的补齐（2026-12-24）单列在 §7
 关联：[零售-任务清单](零售-任务清单.md) §57.2、§57.3、§57.7、§58.3 #5、§60；[TDD-售后退款走统一退款单](TDD-售后退款走统一退款单.md) §2.8、§2.9；[TDD-试算与报价统一](TDD-试算与报价统一.md) §6.10；[TDD-班次钱箱日结上服务端](TDD-班次钱箱日结上服务端.md) §2.4
 创建：2026-12-23 · 基线 v2@6434190d2c
 
@@ -20,12 +20,14 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC7 | 按日汇总有退款笔数与优惠合计 | `money-summary` 的 `refundedCount`、`discountMinor` |
 | AC8 | 订单详情有付款状态 | `MerchantOrderFullVO.payState` |
 | AC9 | 挂单清单有挂单人、时间、短号 | `PosHoldService.Ticket` |
+| AC10 | 线上单退过一部分后，备货、发货、取货只算没退的件；都退完了不能再发 | `OrdItem#remainingQty`、`TradeStatusWriter#requireGoodsLeft`，§2.7 |
+| AC11 | 配送待办有收货人、电话、地址，看得到的人不比订单详情多 | `CourierTaskService.Task`、`StoreTask` 的 `receiver`，§2.8 |
 
 没有落点的要求：离线快照带等级折扣（已定先不带，§2.4）；待办改轻量行（只评估，§2.2）。
 
 ## 1 约束
 
-- 只加字段，旧字段不改名、不改含义。旧版 Pocket、b-app 不认得新字段时忽略即可。
+- 除 §2.7 外只加字段，旧字段不改名、不改含义。旧版 Pocket、b-app 不认得新字段时忽略即可。
 - `OrderVO` 与顾客端共用，新字段只在商家端填，没填就不出现在 JSON 里。
 - 不加迁移：要用的列都已存在。
 
@@ -79,7 +81,41 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 
 ### 2.6 付款状态与挂单（AC8、AC9）
 
-`payState` 与订单列表是同一列。挂单表已有建单人与建单时间：`parkedBy` 是员工号，`parkedByName` 是显示名，`parkedAt` 是毫秒时间戳，`shortNo` 是挂单号末四位，只用来认单，不保证唯一。
+`payState` 与订单列表是同一列。挂单表已有建单人与建单时间：`parkedBy` 是员工号，`parkedByName` 是显示名，`parkedAt` 是带时区的 ISO 时间字串（如 `2026-12-23T03:20:11Z`），不是毫秒时间戳，`shortNo` 是挂单号末四位，只用来认单，不保证唯一。
+
+### 2.7 备货、发货、取货按没退的件数（零售 §68.3 #2，不只是只读）
+
+线上单能退一部分之后（[TDD-售后退款走统一退款单](TDD-售后退款走统一退款单.md) §2.9），剩下的件要照常发，退掉的不能再备、再发。
+「还要交几件」只写一处：`OrdItem#remainingQty`，买的减去已退的。
+
+| 地方 | 现在 |
+|---|---|
+| 快递发货 `ShipHandler` | 只绑定还有剩的行，`shipped_qty` 记剩余件数；退完的行不绑定，重放同一单号时也不算漏发。端上传行号时只传还有剩的行，多传少传都报 `CONFLICT` |
+| 更正运单 | 发出去之后才退的行仍跟着这次发货，发了几件不改 |
+| 拣货单、配送交接单 | 只列还有剩的行与件数；小票照原单 |
+| 自提台、团长核销、分拣汇总 | 没交的单只列还有剩的；交完以后再看，是当时的件数 |
+| 配送员看的订单件数 `itemQty` | 减去已退的 |
+| 备货、发货、开始配送、核销、送达 | 零售单各行都退完了就不许再走，报 `ORDER_STATE_ILLEGAL`，在 `TradeStatusWriter#requireGoodsLeft` 一处 |
+
+- 整单退完时订单通常已经是「已退款」，状态机本来就不让发；最后那道拦的是件数退完、收尾还没做完的空档。
+- 行业单（餐饮、美业）由自己的履约记录收尾，不在这里拦。
+- 到货登记不拦：它按批做，一张单报错会连累同一批。
+- 库存不用改：退款时已放掉退了的占用，发货出库出的是剩下的占用。
+- 订单行上的 `qty` 仍是买的件数，端上要显示「还要备几件」时用 `qty − refundedQty`。
+
+### 2.8 配送待办带收货地址与电话（零售 §68.3 #2）
+
+两个列表与指派的返回，每条任务多一个可空的 `receiver`：`name`、`phone`、`address`、`salutation`，与订单详情的 `receiver` 同一个结构。
+
+| 接口 | 权限（没动） |
+|---|---|
+| `GET /biz/order/delivery-tasks`（店员自己的） | `biz:delivery:self` |
+| `GET /biz/order/store-delivery-task/list`（全店的）、`POST /biz/order/delivery-task/assign` | `biz:ship` |
+
+- **谁看得到**：这个人在当前门店有「看订单」`biz:order:view` 才给，也就是在订单详情里本来就看得到的人。没有的不给，字段不出现。
+- **打不打码**：与订单详情同一处判断（`MerchantOrderServiceImpl#receiverFor`），自送给完整电话。
+- **只有「本人配送任务」权限的店员仍看不到地址**：他现在也打不开订单详情，给他就是放宽。要不要给，见 [TDD-自送配送任务指派](TDD-自送配送任务指派.md) §2.7 的待定项。
+- 收件人按订单号一次查完，不逐条查。
 
 ## 5 验证
 
@@ -96,6 +132,8 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC7 | `MoneySummaryDayBoundaryTest` |
 | AC8 | `StoreSaleFullDetailTest` |
 | AC9 | `PosHoldOrderTest` |
+| AC10 | `ShipHandlerTest`、`VerifyBlockedByOpenAfterSaleTest`、`OrderPrintFactRecorderTest`、`GenericIndustryFulfillmentGuardTest`、`CourierOrderViewTest` |
+| AC11 | `CourierTaskTest`、`OnlineOrderDeskTest` |
 
 ## 6 对账
 
@@ -104,3 +142,121 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | 接口文档 | openapi 等生成物随本分支重出 |
 | 代码 | §2 各处 |
 | 测试 | §5 |
+
+## 7 收款与退款补齐（2026-12-24）
+
+状态：已实现（未合并、未部署；没跑的测试见 §7.6）。来源：[零售-任务清单](零售-任务清单.md) §68.3 #1、#3。
+
+| AC | 要求 | 落点 |
+|---|---|---|
+| AC10 | 记付款时，加上已收的超过应收就拒绝，说清还差多少；两台机器同时收也不多收；同一把幂等键重送仍只记一笔 | `POST /biz/payment/offline-records` 与它的更正，错误码 `20044` |
+| AC11 | 店员查得到本店的退款单：新的在前，可按状态、日期筛，能翻页，每笔有金额、方式、失败原因、经手人、订单号与支付单号 | `GET /biz/store-order/refund/list` |
+| AC12 | 支付退款列表带订单号与支付单号 | `GET /biz/payment/refund` 的 `storeOrderNo`、`payOrderNo` |
+| AC13 | 门店成员调得到退款进度的新地址 | `GET /biz/store-orders/refund`（查证后本来就通，补一条用例守住） |
+| AC14 | 一张门店订单收过的每一笔都看得到：方式、金额、状态、时间、收款人、能不能作废 | `GET /biz/order/full` 的 `receipts` |
+| AC15 | 交班当场拿得到整张交班单；另给本班卖掉几单、刷卡里外接刷卡机占多少 | `ShiftView` 的 `moneyByMethod`、`discountMinor`、`orderCount`、`externalCard` |
+
+### 7.1 拒绝超额（AC10）
+
+**规则。** 店里自己记的付款（现金、转账、外接刷卡机、其他）挂在门店订单上时，记完之后已收合计不能超过应收。超过就回 `20044 STORE_ORDER_PAYMENT_OVER_DUE`，整笔回滚，不留记录。
+更正也走同一条。已经付清的单仍然先回 `20024`，端上现有的提示不变。没有挂订单的收款没有应收，不限。
+
+**只拦店员自己记的。** 收款码、付款链接、收款终端到账时钱已经收了，拒绝只会让账上少一笔，所以照旧记下来并记异常。
+
+**找零不受影响。** 请求里的 `amountMinor` 一直是「这笔单收了多少」，不是「顾客给了多少」；Pocket 送的是应收额，找零在本机算。顾客给 1000 付 800，送的就是 800。
+
+**并发。** 不加新机制。写流水之前已经锁了订单行，锁内插入再加总，后到的那台看得到先到的那笔：刚好付清了回 `20024`，还没付清但会超回 `20044`。
+
+**还差多少。** 错误返回没有 `data`，差额写在提示语里（如「TWD 400」）。端上要数字时重读订单，用 `totalMinor − paidMinor`。
+
+### 7.2 门店退款单列表（AC11–AC13）
+
+**为什么加一个端点。** 现有两个都补不成列表：
+
+| 现有的 | 为什么不行 |
+|---|---|
+| `GET /biz/store-orders/refund` | 必须给订单号，回一次退款的进度，还会顺便向渠道回查。改成回列表会破坏已接的端 |
+| `GET /biz/payment/refund` | 数据在 near-pay，只有渠道退款、最近 50 笔；没有现金、转账、储值，也不能筛 |
+
+所以加 `GET /biz/store-order/refund/list`。查询参数：
+
+| 参数 | 说明 |
+|---|---|
+| `state` | 可给多个；不传 = 全部。取值见下 |
+| `from`、`to` | 发起日期，门店当地的日子，含当天；不传 = 今天；最多跨 93 天，与收款列表相同 |
+| `cursor`、`size` | 游标翻页，`size` 默认 20、最多 50；返回 `items`、`nextCursor`，不给总数 |
+
+**一行是一次退款**，按发起时间倒序。一次退款可能退到几笔收款，逐笔放在 `legs`：
+
+| 字段 | 说明 |
+|---|---|
+| `refundNo`、`origin` | 退款单号；从哪来，决定去哪查进度：`ORDER` 用 `GET /biz/store-orders/refund`，`TERMINAL` 用 `GET /biz/store-order/terminal-refund`，`RECORD` 已退完、没有进度 |
+| `storeOrderNo`、`afterSaleNo` | 订单号，没挂订单的收款退回时为空；替售后退的才有售后单号 |
+| `amountMinor`、`currency` | 各笔合计，失败的也算在内 |
+| `state` | `TO_CONFIRM` 待确认、`TERMINAL_REQUIRED` 待到收款终端操作、`PROCESSING` 处理中、`FAILED` 失败、`SUCCEEDED` 已退。有几笔时取排在前面的那个；词与订单列表的 `refundState` 相同 |
+| `operatorNo`、`operatorName` | 经手人的员工号与店里的显示名 |
+| `requestedAt`、`finishedAt` | 毫秒；还没结束时 `finishedAt` 为空 |
+| `legs[]` | `kind`、`paymentMethod`（与退款进度同一口径，外接刷卡机是 `EXTERNAL_POS`）、`payOrderNo`、`amountMinor`、`state`、`failCode`、`failMessage` |
+
+当面退的（现金、转账）退完就是 `SUCCEEDED`，不像退款进度那样一直回 `CASH_TO_RETURN`。
+
+**数据来源。** 一家店退出去的钱记在三处，拼成一份，同一笔只出现一次：统一退款单（含售后走统一退款的）；直接在收款终端发起的；只有退款流水的（线下收款整笔退、在支付那边退的）。
+
+不列的：异常收款的退回（有自己的待办）；不用再付钱的按行退；线上售后走旧执行的（钱只记在售后单上）；没挂门店订单的渠道退款（只在 near-pay，仍看 `GET /biz/payment/refund`）。
+
+**只读本库**，不向渠道回查，整页拉不会触发一串渠道请求。
+
+**权限**与退款进度相同：能退任何一种，或能收款。在控制器里判。
+
+**索引。** 退款单表没有按时间的索引，要从门店的订单找过去；数据多了会慢。建议以后加 `ord_refund_obligation(created_at)`，属改表结构，这次不做。
+
+**`GET /biz/payment/refund` 的两个字段。** near-pay 只给支付单的数字 id。商城按退款单号从自己的流水、终端退款、退款单里查回 `storeOrderNo` 与 `payOrderNo`；没挂门店订单的两个都为空，要补得 near-pay 自己给。
+
+**`GET /biz/store-orders/refund` 的登记。** 查证：`ShopStoreMemberRoutes` 从 2026-12-22 的 `38a572420b` 起就有它，写成 `/biz/store-orders/(?:refund|split-plan)`，按整串搜不到，所以清单写成了「没登记」。不用改，也没有动权限数据。
+
+### 7.3 整单的全部收款（AC14）
+
+不开新端点，`GET /biz/order/full` 加一个可空的 `receipts`。原有的 `payments` 不变：它只列算数的收款，端上拿它算已收与退款路径，往里加作废的、异常的会算错。
+
+`receipts` 按收款时间排。不是在门店收款的单（顾客线上付的商城单）为空，仍看 `payments`；门店单还没收过钱时是空数组。
+
+| 字段 | 说明 |
+|---|---|
+| `recordNo` | 收款记录号，作废、更正时用。核对不过、没记进订单的刷卡为空 |
+| `source` | `OFFLINE` 店员记的；`STORE_COLLECT` 收款码、付款链接、收款终端、储值；`ONLINE` 顾客线上付 |
+| `paymentMethod`、`payChannel`、`payEntry`、`payOrderNo` | 方式、渠道、入口、支付单号。店员记的外接刷卡机是 `EXTERNAL_POS`，收款终端刷卡是 `CARD` |
+| `amountMinor`、`currency` | 这一笔收了多少 |
+| `status` | `RECEIVED` 已收、`PARTIAL_REFUNDED` 退了一部分、`REFUNDED` 已退完、`VOIDED` 已作废、`ABNORMAL` 异常收款待退回、`RETURNED` 异常收款已退回 |
+| `exceptionReason` | 异常收款的原因。多收（`AMOUNT_MISMATCH`）只有超出的部分不算这张单的，所以状态仍按已收算 |
+| `refundedMinor`、`returnedMinor` | 从这一笔退掉多少；当异常收款退回多少 |
+| `at`、`operatorNo`、`operatorName` | 收款时间（毫秒）、收款人；顾客自己付的没有收款人 |
+| `voidable`、`version` | 现在能不能作废，作废与更正时原样带回的版本号 |
+
+`voidable` 与作废接口同一个条件：店员记的、还没作废或退掉、订单没付清、没过更正期限。期限的判断两处调同一个方法。它只看单据，不看当前这个人有没有作废的权限；订单付清后要还钱走退款。
+
+### 7.4 班次（AC15）
+
+`GET` 单个班、当前班，以及**交班**的返回都带下面四个字段（交班原来不带前两个）。已交的班再交一次，返回也一样。开班与按日清单照旧不带。
+
+| 字段 | 说明 |
+|---|---|
+| `moneyByMethod`、`discountMinor` | 同 §2.5 |
+| `orderCount` | 这个班卖掉几单。与 `discountMinor` 是同一批订单：成交的单，算在收到最后一笔钱的那个班，几个班加起来不重复 |
+| `externalCard` | `moneyByMethod` 里 `CARD` 的一部分：用店里自己的外接刷卡机收、店员记下的。形状与 `moneyByMethod` 的一项相同，`method` 是 `EXTERNAL_POS`，没有时各数是 0 |
+
+`CARD` 那一项的含义不变，仍是全部刷卡，已接的端不会算错。减去 `externalCard` 就是经收款平台收的卡：收款终端刷的，加上顾客在付款链接里刷的。全额优惠、没收过钱的单不属于任何班，不计入 `orderCount`。
+
+分得出是因为外接刷卡机的钱是店员记的（`source=OFFLINE`），不用加列。按日汇总没有改。
+
+### 7.6 验证
+
+| AC | 测试 |
+|---|---|
+| AC10 | `OfflineOverpaymentTest` |
+| AC11 | `StoreRefundListTest`（直接跑 SQL）、`BizStoreRefundReadsTest`（参数、权限、准入） |
+| AC12 | `StoreRefundListTest`、`BizStoreRefundReadsTest` |
+| AC13 | `BizStoreRefundReadsTest` |
+| AC14 | `StoreOrderReceiptsTest`（直接跑 SQL） |
+| AC15 | `CashShiftCloseViewTest`、`CashShiftMoneyTest`（直接跑 SQL） |
+
+带真库或整个 Spring 的留到统一完整测试：`StoreOrderMysqlTest`、`StoreOrderSplitCollectionTest`、`BizOfflineRecordFlowTest`（前两个的预期已按新规则改）。

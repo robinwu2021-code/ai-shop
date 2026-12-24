@@ -36351,6 +36351,12 @@
           "ar": "مبلغ الاسترداد غير صحيح (يجب أن يكون أكبر من 0 ولا يتجاوز المبلغ المدفوع)"
         },
         {
+          "key": "err.trade.aftersale_cash_return_required",
+          "zh-CN": "这笔款里有当面收的现金，要由店员在售后单上确认退款，把现金退给顾客",
+          "en": "Part of this payment was taken in cash. A staff member must confirm the refund on the after-sale case and hand the cash back.",
+          "ar": "جزء من هذه الدفعة حُصِّل نقدًا. يجب أن يؤكد أحد الموظفين الاسترداد في طلب ما بعد البيع ويعيد النقد إلى العميل."
+        },
+        {
           "key": "err.trade.aftersale_channel_partial_unsupported",
           "zh-CN": "这笔订单的付款方式不支持部分退款，可改用积分补偿或线下退款",
           "en": "This payment method does not support partial refunds; use points compensation or an offline refund instead",
@@ -36607,6 +36613,12 @@
           "zh-CN": "这笔收款所属的门店订单已付清，不能作废或更正；如需退钱请走退款",
           "en": "The store order this payment belongs to is already paid, so the payment cannot be voided or corrected; use a refund instead",
           "ar": "طلب المتجر المرتبط بهذه الدفعة مدفوع بالكامل، لذا لا يمكن إلغاء الدفعة أو تصحيحها؛ استخدم الاسترداد بدلًا من ذلك"
+        },
+        {
+          "key": "err.trade.store_order_payment_over_due",
+          "zh-CN": "这一笔超过了订单还差的金额（还差 {0}），没有记下，请重新核对金额",
+          "en": "This payment is more than the amount still due ({0}). It was not recorded; check the amount and try again",
+          "ar": "هذه الدفعة أكبر من المبلغ المتبقي على الطلب ({0}). لم يتم تسجيلها، راجع المبلغ وحاول مرة أخرى"
         },
         {
           "key": "err.trade.store_order_refund_required",
@@ -46514,6 +46526,69 @@
         "module": "shop-core"
       },
       {
+        "host": "StoreRefundCodes",
+        "name": "MANUAL_CONFIRM",
+        "value": "MANUAL_CONFIRM",
+        "zh": "near-pay 给的处理中子原因：待人工确认。",
+        "module": "shop-core"
+      },
+      {
+        "host": "State",
+        "name": "TO_CONFIRM",
+        "value": "TO_CONFIRM",
+        "zh": "结果待人工确认",
+        "module": "shop-core"
+      },
+      {
+        "host": "State",
+        "name": "TERMINAL_REQUIRED",
+        "value": "TERMINAL_REQUIRED",
+        "zh": "待到收款终端上操作",
+        "module": "shop-core"
+      },
+      {
+        "host": "State",
+        "name": "PROCESSING",
+        "value": "PROCESSING",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "State",
+        "name": "FAILED",
+        "value": "FAILED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "State",
+        "name": "SUCCEEDED",
+        "value": "SUCCEEDED",
+        "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "Origin",
+        "name": "ORDER",
+        "value": "ORDER",
+        "zh": "统一退款单，进度查 GET /biz/store-orders/refund",
+        "module": "shop-core"
+      },
+      {
+        "host": "Origin",
+        "name": "TERMINAL",
+        "value": "TERMINAL",
+        "zh": "直接在收款终端发起，进度查终端退款",
+        "module": "shop-core"
+      },
+      {
+        "host": "Origin",
+        "name": "RECORD",
+        "value": "RECORD",
+        "zh": "只有退款流水（线下记录整笔退、在支付那边退的），已经退完，没有进度可查",
+        "module": "shop-core"
+      },
+      {
         "host": "InvoiceReadinessPolicy",
         "name": "NOT_PAID",
         "value": "NOT_PAID",
@@ -47743,6 +47818,13 @@
         "name": "LEFT",
         "value": "LEFT",
         "zh": "离职：不能恢复。",
+        "module": "shop-merchant"
+      },
+      {
+        "host": "MchPersonnelStore",
+        "name": "ACTIVE",
+        "value": "ACTIVE",
+        "zh": "在用。",
         "module": "shop-merchant"
       },
       {
@@ -49150,6 +49232,15 @@
         "module": "shop-base"
       },
       {
+        "name": "CashReturnStatus",
+        "values": [
+          "PENDING",
+          "RETURNED"
+        ],
+        "zh": "售后要退的当面现金退了没有",
+        "module": "shop-core"
+      },
+      {
         "name": "Cell",
         "values": [
           "ALLOW",
@@ -49633,6 +49724,7 @@
           "STORE_ORDER_PAYMENT_LOCKED",
           "STORE_ORDER_CURRENCY_MISMATCH",
           "STORE_ORDER_AMOUNT_EXCEEDS_DUE",
+          "STORE_ORDER_PAYMENT_OVER_DUE",
           "STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS",
           "STORE_ORDER_COLLECTION_IN_PROGRESS",
           "STORE_ORDER_TERMINAL_UNAVAILABLE",
@@ -49640,6 +49732,7 @@
           "PAYMENT_COVERS_OTHER_STORES",
           "STORE_ONLINE_PAY_NOT_OPEN",
           "STORE_ORDER_REFUND_REQUIRED",
+          "AFTERSALE_CASH_RETURN_REQUIRED",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -50448,9 +50541,12 @@
         "name": "LinkState",
         "values": [
           "LINKED",
-          "UNLINKED"
+          "UNLINKED",
+          "NOT_IN_STORE",
+          "SUSPENDED",
+          "NOT_EFFECTIVE"
         ],
-        "zh": "",
+        "zh": "只有 LINKED 带人员。",
         "module": "shop-base"
       },
       {
@@ -51445,6 +51541,17 @@
         "module": "shop-core"
       },
       {
+        "name": "RefundRoute",
+        "values": [
+          "POINTS",
+          "FORMER_STARTED",
+          "STORE_REFUND",
+          "FORMER"
+        ],
+        "zh": "这张售后的钱走哪条路退",
+        "module": "shop-core"
+      },
+      {
         "name": "RejectReason",
         "values": [
           "UNKNOWN_BIZ",
@@ -51775,6 +51882,22 @@
         ],
         "zh": "",
         "module": "shop-base"
+      },
+      {
+        "name": "StaffRefundBlock",
+        "values": [
+          "REFUND_OFF",
+          "REFUND_IN_PROGRESS",
+          "FORMER_REFUND_FAILED",
+          "WAITING_RETURN",
+          "PLATFORM_DECIDING",
+          "NOT_STAFF_STEP",
+          "EXCHANGE",
+          "TIMES_CARD_USED",
+          "ENDED"
+        ],
+        "zh": "店员现在为什么不能同意或确认这张售后的退款。",
+        "module": "shop-core"
       },
       {
         "name": "Stage",
@@ -52158,6 +52281,19 @@
         ],
         "zh": "商户 App 的功能注册表（TDD-B端门店功能矩阵与方案准入 §2）。",
         "module": "shop-gateway"
+      },
+      {
+        "name": "StoreReceiptStatus",
+        "values": [
+          "RECEIVED",
+          "PARTIAL_REFUNDED",
+          "REFUNDED",
+          "VOIDED",
+          "ABNORMAL",
+          "RETURNED"
+        ],
+        "zh": "订单详情里一笔收款对外的状态（TDD-Pocket只读数据补充 §7.3）",
+        "module": "shop-core"
       },
       {
         "name": "StoreStatus",
@@ -61375,6 +61511,78 @@
       "type": "String",
       "value": "\"(p.received_at >= #{days.startUtc} AND #{days.endUtc} > p.received_at)\"",
       "zh": "实收时间落在 days 里",
+      "module": "shop-core"
+    },
+    {
+      "host": "State",
+      "name": "URGENT_FIRST",
+      "type": "List<String>",
+      "value": "List.of(TO_CONFIRM, TERMINAL_REQUIRED, PROCESSING, FAILED, SUCCEEDED)",
+      "zh": "一次退款有几笔时，整次的状态取排在前面的那个",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "TO_CONFIRM",
+      "type": "String",
+      "value": "\"'\" + State.TO_CONFIRM + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "TERMINAL_REQUIRED",
+      "type": "String",
+      "value": "\"'\" + State.TERMINAL_REQUIRED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "PROCESSING",
+      "type": "String",
+      "value": "\"'\" + State.PROCESSING + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "FAILED",
+      "type": "String",
+      "value": "\"'\" + State.FAILED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "SUCCEEDED",
+      "type": "String",
+      "value": "\"'\" + State.SUCCEEDED + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "ORDER",
+      "type": "String",
+      "value": "\"'\" + Origin.ORDER + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "TERMINAL",
+      "type": "String",
+      "value": "\"'\" + Origin.TERMINAL + \"'\"",
+      "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "Sql",
+      "name": "RECORD",
+      "type": "String",
+      "value": "\"'\" + Origin.RECORD + \"'\"",
+      "zh": "",
       "module": "shop-core"
     },
     {

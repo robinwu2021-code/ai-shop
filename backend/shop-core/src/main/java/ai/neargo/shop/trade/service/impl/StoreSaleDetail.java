@@ -32,7 +32,9 @@ public class StoreSaleDetail {
     static final String PAYMENT_EXCEPTION = "PAYMENT_EXCEPTION";
     /** 异常收款整笔退回顾客（B5） */
     static final String EXCEPTION_RETURNED = "EXCEPTION_RETURNED";
-    private static final Set<String> EXCEPTIONAL = Set.of("EXCEPTION", "RETURNED");
+    /** 终端收款尝试的状态：异常收款已退回 */
+    static final String RETURNED = "RETURNED";
+    static final Set<String> EXCEPTIONAL = Set.of("EXCEPTION", RETURNED);
 
     /** 服务端本地时间的列：建单、建行、终端收款尝试表 */
     private static long local(LocalDateTime at) {
@@ -42,6 +44,11 @@ public class StoreSaleDetail {
     /** 流水那一行的时刻：实收时间，旧行没有的用建行时间 */
     private static long moment(LocalDateTime receivedAt, LocalDateTime createdAt) {
         return receivedAt == null ? local(createdAt) : OrderPaymentTimes.instant(receivedAt).toEpochMilli();
+    }
+
+    /** 一笔收款的付款时间：终端回查的时间优先，见 {@link OfflinePaymentMapper.SalePayment} */
+    static long paidAt(LocalDateTime attemptPaidAt, LocalDateTime receivedAt, LocalDateTime createdAt) {
+        return attemptPaidAt != null ? local(attemptPaidAt) : moment(receivedAt, createdAt);
     }
 
     public List<MerchantOrderFullVO.Operation> operations(OrdSubOrder sub) {
@@ -75,7 +82,7 @@ public class StoreSaleDetail {
                 sub.getStoreOrderNo())) {
             result.add(new MerchantOrderFullVO.Operation(local(x.paidAt()), PAYMENT_EXCEPTION, null, null, "異常收款",
                     null, null));
-            if ("RETURNED".equals(x.status()) && x.settledAt() != null) {
+            if (RETURNED.equals(x.status()) && x.settledAt() != null) {
                 result.add(new MerchantOrderFullVO.Operation(local(x.settledAt()), EXCEPTION_RETURNED, null, null,
                         "退回異常收款", null, null));
             }
@@ -91,8 +98,7 @@ public class StoreSaleDetail {
                     boolean offline = p.payOrderNo() == null;
                     return new MerchantOrderFullVO.Payment(offline ? "OFFLINE" : "ONLINE",
                             offline ? ai.neargo.shop.common.PayChannels.OFFLINE : p.payChannel(), p.amountMinor(),
-                            p.attemptPaidAt() != null ? local(p.attemptPaidAt())
-                                    : moment(p.receivedAt(), p.createdAt()), p.channelTradeNo(), sub.getStoreOrderNo(), offline ? p.actor() : null,
+                            paidAt(p.attemptPaidAt(), p.receivedAt(), p.createdAt()), p.channelTradeNo(), sub.getStoreOrderNo(), offline ? p.actor() : null,
                             offline ? OfflineReceiptCodes.shownMethod(p.paymentMethod()) : p.paymentMethod(), p.payEntry(), p.refundRoute());
                 }).sorted(Comparator.comparing(MerchantOrderFullVO.Payment::at)).toList();
     }

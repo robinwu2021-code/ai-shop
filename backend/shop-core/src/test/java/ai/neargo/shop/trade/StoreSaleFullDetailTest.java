@@ -63,6 +63,7 @@ class StoreSaleFullDetailTest {
         var subs = mock(StoreOrderMapper.class);
         when(subs.selectOne(any())).thenReturn(sub);
         var partly = line(3);
+        partly.setId(7L);
         partly.setRefundedQty(2);
         partly.setRefundedMinor(180L);
         var items = mock(OrderItemMapper.class);
@@ -73,8 +74,10 @@ class StoreSaleFullDetailTest {
         assertThat(service.detail("E1", "S1", "OS1").items())
                 .extracting(OrderVO.ItemVO::refundedQty, OrderVO.ItemVO::refundedMinor)
                 .containsExactly(tuple(2, 180L), tuple(0, 0L));
+        // 售后的退货行按行号对回来
+        assertThat(service.detail("E1", "S1", "OS1").items().getFirst().itemId()).isEqualTo(7);
         var shopper = new OrderVO.ItemVO("G1", "E1", "K1", "茶", null, null, 90, 3, 270, "GOODS", false);
-        assertThat(JsonMapper.builder().build().writeValueAsString(shopper)).doesNotContain("refunded");
+        assertThat(JsonMapper.builder().build().writeValueAsString(shopper)).doesNotContain("refunded", "itemId");
     }
 
     private static OrdItem line(int qty) {

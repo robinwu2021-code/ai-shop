@@ -195,10 +195,13 @@ public class FulfillmentQueryPortImpl implements FulfillmentQueryPort {
     }
 
     private PickupOrder toPickupOrder(OrdSubOrder s) {
+        // 还没交的单，自提台与分拣按没退的件数看；交完的照当时的件数显示
+        boolean open = OrdSubOrder.WAIT_FULFILL.equals(s.getStatus()) || OrdSubOrder.FULFILLING.equals(s.getStatus());
         List<PickupOrder.Item> items = itemMapper.selectList(Wrappers.<OrdItem>lambdaQuery()
                         .eq(OrdItem::getStoreOrderNo, s.getStoreOrderNo())).stream()
+                .filter(i -> !open || i.remainingQty() > 0)
                 .map(i -> new PickupOrder.Item(i.getGoodsNo(), i.getSkuNo(), i.getTitle(),
-                        i.getCover(), i.getSpec(), i.getQty() == null ? 0 : i.getQty()))
+                        i.getCover(), i.getSpec(), open ? i.remainingQty() : i.getQty() == null ? 0 : i.getQty()))
                 .toList();
 
         var buyer = userPort.find(s.getUserNo());

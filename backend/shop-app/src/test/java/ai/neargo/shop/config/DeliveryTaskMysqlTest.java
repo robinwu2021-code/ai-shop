@@ -102,11 +102,11 @@ class DeliveryTaskMysqlTest {
                 .containsEntry("fulfillment_kind", "SELF_DELIVERY").containsEntry("status", Status.PENDING)
                 .containsEntry("stage", "RIDER_ASSIGNED").containsEntry("rider_ref", "MCH_ACTOR:A")
                 .containsEntry("created_by", "boss");
-        assertThat(mine("A", order)).containsExactly(new Task(order, "FULFILLING", Status.PENDING));
+        assertThat(mine("A", order)).containsExactly(new Task(order, "FULFILLING", Status.PENDING, null));
         assertThat(mine("B", order)).isEmpty();
 
         tx.executeWithoutResult(s -> tasks.start("E1", "S1", "A", order));
-        assertThat(mine("A", order)).containsExactly(new Task(order, "FULFILLING", Status.DOING));
+        assertThat(mine("A", order)).containsExactly(new Task(order, "FULFILLING", Status.DOING, null));
         tx.executeWithoutResult(s -> tasks.complete("E1", "S1", "A", order));
         assertThat(mine("A", order)).isEmpty();
         assertThat(tasks.storeTasks(BOSS, order, Status.DELIVERED, 1, 20)).satisfies(page -> {

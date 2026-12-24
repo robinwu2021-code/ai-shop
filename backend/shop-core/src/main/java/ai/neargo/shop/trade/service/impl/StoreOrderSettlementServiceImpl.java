@@ -32,7 +32,9 @@ import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -180,6 +182,7 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         if (!sub.getCurrency().equals(record.getCurrency()))
             throw BizException.of(ErrorCode.STORE_ORDER_CURRENCY_MISMATCH);
         requireNoTerminalCharge(sub);
+        requireWithinDue(sub, record.getAmountMinor());
         if (split != null)
             split.applyPayment(sub.getStoreOrderNo(), record.getRecordNo(), record.getAmountMinor(), shareNo, null);
         settle(sub, offline(sub) ? receivedAt.toEpochMilli() : System.currentTimeMillis());
@@ -196,8 +199,26 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     /**
+     * 店员记的收款不能让已收超过应收。订单行已锁、这一笔已写进流水：两台机器同时收，后拿到锁的一定看得见先提交的那笔。
+     * 找零不受影响：收银端报的是实际收下的金额，不是顾客给的。顾客自己付的已经到帐、拒不了，多收另记异常（{@link #attachCollection}）。
+     */
+    private void requireWithinDue(OrdSubOrder sub, long amountMinor) {
+        long over = paidMinor(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo(), sub.getCurrency())
+                - sub.getPayAmount();
+        if (over > 0) {
+            throw BizException.of(ErrorCode.STORE_ORDER_PAYMENT_OVER_DUE, money(amountMinor - over, sub.getCurrency()));
+        }
+    }
+
+    /** 给店员看的金额，如 {@code TWD 400}、{@code CNY 12.5} */
+    private static String money(long minor, String currency) {
+        var amount = BigDecimal.valueOf(minor, Currency.getInstance(currency).getDefaultFractionDigits());
+        return currency + " " + amount.stripTrailingZeros().toPlainString();
+    }
+
+    /**
      * 订单改造 C5：终端收款进行中不收现金 —— 终端按记现金之前的应付收款，再收现金就多收。在订单已锁的事务里判断（与终端建单互斥），
-     * 拒绝时整笔现金记录随事务回滚。多付的现金照旧接受（记入已收，找零不另记）。
+     * 拒绝时整笔现金记录随事务回滚。
      */
     private void requireNoTerminalCharge(OrdSubOrder sub) {
         var terminal = terminalPayments == null ? null : terminalPayments.getIfAvailable();
@@ -214,11 +235,14 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
     }
 
     @Override
-    public void afterOfflineChanged(String entityNo, String storeNo, String orderNo) {
-        var sub = lockStoreSale(entityNo, storeNo, orderNo);
+    public void afterOfflineChanged(OfflineReceipt changed) {
+        var sub = lockStoreSale(changed.getEntityNo(), changed.getStoreNo(), changed.getOrderNo());
         if (sub == null) return;
-        var split = splits == null ? null : splits.getIfAvailable();
-        if (split != null && OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) split.ledgerChanged(sub.getStoreOrderNo());
+        if (OrdSubOrder.WAIT_PAY.equals(sub.getStatus())) {
+            requireWithinDue(sub, changed.getAmountMinor());
+            var split = splits == null ? null : splits.getIfAvailable();
+            if (split != null) split.ledgerChanged(sub.getStoreOrderNo());
+        }
         settle(sub);
     }
 

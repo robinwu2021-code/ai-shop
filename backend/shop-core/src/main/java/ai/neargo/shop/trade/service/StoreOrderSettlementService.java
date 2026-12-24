@@ -7,7 +7,8 @@ import ai.neargo.shop.trade.payment.OfflineReceipt;
  * 门店零售单的收款挂单与付清（TDD-统一订单与开票资料 AC7 / AC16）。
  *
  * <p><b>键是子单号</b>：现金记录的 {@code orderNo}、收款码 / 付款链接支付单的 {@code biz_no} 都填子单号（POS 已这么送）。
- * 挂上的收款 = 未作废的现金记录 + 已成功的收款码 / 付款链接；同币别加总 ≥ 订单总额即付清（多收不拒，POS 找零）。
+ * 挂上的收款 = 未作废的现金记录 + 已成功的收款码 / 付款链接；同币别加总 ≥ 订单总额即付清。
+ * 店员记的收款不能超过应收（找零由 POS 算，不报上来）；收款码、付款链接的钱已经到帐，多收照记并标异常。
  *
  * <p><b>只认门店零售单</b>（{@code admission_kind='STORE_SALE'}）：其他订单号一律不碰，现金记录对它们仍按决策 D3「只记、不改订单」。
  *
@@ -23,7 +24,7 @@ public interface StoreOrderSettlementService {
      * 现金记录写进本店、挂在 {@code orderNo} 上之后（调用方事务内、记录已插入）：是门店零售单就校验状态与币别并跑付清判断。
      * 不是门店零售单什么都不做。门店零售单已付清或已取消回 {@code STORE_ORDER_STATE_INVALID}，币别不同回
      * {@code STORE_ORDER_CURRENCY_MISMATCH}（调用方事务随之回滚，记录不落）。
-     * 有生效分帐时记到份额上，金额不能让合计超过应收。
+     * 加上已收的超过应收回 {@code STORE_ORDER_PAYMENT_OVER_DUE}，带还差多少。有生效分帐时记到份额上。
      * @param record  刚插入的记录：金额、记录号、订单号、币别
      * @param shareNo 收的是哪一份；不按份收为空。给了就必须正好等于这一份还没收的
      * @param receivedAt 实收时间：离线补传的单付清时间取它，其余按现在
@@ -36,8 +37,8 @@ public interface StoreOrderSettlementService {
      */
     void requireMutable(String entityNo, String storeNo, String orderNo);
 
-    /** 作废 / 更正之后重算（更正成更大的金额可能就此付清）。不是门店零售单什么都不做。 */
-    void afterOfflineChanged(String entityNo, String storeNo, String orderNo);
+    /** 作废 / 更正之后重算（更正成更大的金额可能就此付清，超过应收同样拒绝）。不是门店零售单什么都不做。 */
+    void afterOfflineChanged(OfflineReceipt changed);
 
     /** 在收款退款交易中鎖定子單、核對付款與發票，並標記全額退款。 */
     void refundCash(OfflineReceipt record, String actorNo);

@@ -1,8 +1,8 @@
 # TDD-售后退款走统一退款单
 
-状态：第 1–3 步已实现，开关默认关，已合入 v2、未部署；§2.8 当面收的现金进班次已实现，走同一个开关，2026-12-23 已合入 v2、未部署；§2.9 没发货的零售线上单只退款按行退一部分已实现，走同一个开关，2026-12-23 已合入 v2、未部署；第 4 步以后未做。§7 第 1 项已定，其余待用户定
+状态：第 1–3 步已实现，开关默认关，已合入 v2、未部署；§2.8 当面收的现金进班次已实现，走同一个开关，2026-12-23 已合入 v2、未部署；§2.9 没发货的零售线上单只退款按行退一部分已实现，走同一个开关，2026-12-23 已合入 v2、未部署；§2.10 给店员看的几项已实现，2026-12-24 在分支上、未合入；第 4 步以后未做。§7 第 1 项已定，其余待用户定
 关联：[零售-任务清单](零售-任务清单.md) G33（差距 D49）、T3.18、T8.6；[泛零售-领域对象-订单域](泛零售-领域对象-订单域.md)；[TDD-订单改造C8-统一退款](TDD-订单改造C8-统一退款.md)；[TDD-付清后按商品种类交接](TDD-付清后按商品种类交接.md) 步骤 5；[TDD-退款后归还补全](TDD-退款后归还补全.md)
-创建：2026-12-23 · 最后更新：2026-12-23
+创建：2026-12-23 · 最后更新：2026-12-24
 
 售后只决定要不要退、退多少；决定之后，由同一张门店退款单去执行、重试、落帐（用户 2026-12-22 定）。
 
@@ -27,6 +27,7 @@
 | AC5 | 存量没做完的售后执行有去处 | 第 4 步，§2.6 |
 | AC6 | 旧路 `POST /biz/payment/refund` 关掉 | 第 5 步 |
 | AC7 | 「退款成功」的路径列全，供付清后交接的步骤 5 用 | §1.4 |
+| AC8 | 店员看售后时知道现在能不能退、每行退多少、现金退了没有 | §2.10 |
 
 **孤立项**：无。
 
@@ -327,6 +328,71 @@
 | 修改 | `T/order/refund/service/BasicRefundPolicy.java`、`AfterSaleRequestPlanner.java` | 能退一部分的单只认行实付，不再要求逐行券额 |
 | 修改 | `T/service/impl/AfterSaleServiceImpl.java` | 申请时问一次 `refundsLines` |
 
+### 2.10 给店员看的：能不能退、退多少、等不等收现金
+
+零售 §68.3 #2，Pocket 接售后时缺的几项。档位 1：加可空字段与一个错误码，没有加端点、权限码、库表、配置。
+
+**现在能不能退。** 商家看单张（`by-order`、详情）与待办（`worklist`）时，每条售后多一个 `staffRefund`：
+
+| 字段 | 含义 |
+|---|---|
+| `allowed` | 店员现在点同意、确认收货或确认退款，走不走得下去。退货退款的「同意」只是让买家寄回，也算走得下去 |
+| `reason` | 走不下去的原因，走得下去时不出现 |
+
+| `reason` | 什么时候 |
+|---|---|
+| `REFUND_OFF` | 开关关着，这张也不是关之前就由统一退款单退着的 |
+| `REFUND_IN_PROGRESS` | 退款正在办，等结果 |
+| `FORMER_REFUND_FAILED` | 旧执行（`RF-`）退失败，店员再点也不会重新退；开关开着也一样，随 §2.6 处理 |
+| `WAITING_RETURN` | 等买家寄回 |
+| `PLATFORM_DECIDING` | 平台裁决中 |
+| `NOT_STAFF_STEP` | 协商中、线下退款登记中 |
+| `EXCHANGE` | 换货不退钱 |
+| `TIMES_CARD_USED` | 单里的次卡用过了 |
+| `ENDED` | 已退款、已驳回、已关闭 |
+
+- **走哪条路只判一次**：`AfterSaleServiceImpl#routeOf`。真正退的时候（同意、确认收货、确认退款、平台裁决）与这个字段问的是同一个方法；开关与「已经由统一退款单退着」在 `AfterSaleStoreRefunds#takes`。次卡用的就是放款前那一关。
+- **只给提示，不多拦一道**：开关关着时点同意，服务端照旧受理、走旧执行、停在退款中，与以前一样。要不要直接拒绝见 §7。
+- **不预先判收款够不够**：退了才知道，看 `refundExecution.errorCode`。
+- 顾客端、旧的整列（`GET /biz/after-sale`）、同意等动作的返回里没有这个字段。
+
+**这次退多少。** 三个字段，端上不用自己算：
+
+| 字段 | 含义 | 取自 |
+|---|---|---|
+| 售后 `returnItems[].amountMinor` | 这一行这次退多少，不含运费 | 申请时存下的 `ord_after_sale_item.refund_minor` |
+| 售后 `refundFreightMinor` | 这次一并退的运费；0 = 不退运费；算不出来时不出现 | 已定方案的读方案（`AfterSaleRefundPlan`）；没定的调定方案的同一段 `select`，不锁单 |
+| 订单行 `items[].itemId` | 订单行号，与 `returnItems[].itemId` 是同一个 | `ord_item.id`，只在商家端给 |
+
+- 台币只退整元，所以「各行之和 + 运费」可能比 `refundMinor`（或 `approvedMinor`）多出不到一元，零头留到最后一次退。**实际退款额以 `approvedMinor`、`refundMinor` 为准。**
+- `refundFreightMinor` 与 `staffRefund` 出现在同样的几个接口；`amountMinor` 跟着 `returnItems` 走，顾客端也有。
+
+**当面收的现金退了没有。** 要退的有一部分是当面收的现金、而这次没有店员在场时，原来报 `PAY_REFUND_EXCEEDS`，与「可退的不够」分不开。现在：
+
+| 情形 | `refundExecution.status` | `errorCode` | `cashReturnStatus` |
+|---|---|---|---|
+| 等店员确认退款、退现金 | `FAILED` | `AFTERSALE_CASH_RETURN_REQUIRED`（20045，新增，三语文案齐） | `PENDING` |
+| 店员已退现金，其余也退完 | `SUCCEEDED` | 无 | `RETURNED` |
+| 店员已退现金，另一笔线上退款失败 | `FAILED` | 那一笔的失败码 | `RETURNED` |
+| 加上现金也不够退 | `FAILED` | `PAY_REFUND_EXCEEDS` | 不出现 |
+| 这次不用退现金 | 照旧 | 照旧 | 不出现 |
+
+- `cashReturnStatus` 与旧执行的 `cashStatus` 无关，那个字段留给结清进度。
+- 判断只在 `StoreOrderRefundServiceImpl#planAfterSale` 一处：自己能退回去的不够、加上当面收的现金就够，才报新码。
+- 柜台登记的现金仍不替售后退（§2.5），那种报 `PAY_REFUND_EXCEEDS`。
+- 改之前已经失败的那几笔，存的还是旧码；店员再点一次确认退款就按新的走。
+
+**改动清单**
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `T/order/aftersale/StaffRefundBlock.java`、`CashReturnStatus.java` | 两个枚举 |
+| 修改 | `T/service/impl/AfterSaleServiceImpl.java` | `routeOf` 走哪条路只判一次；商家看的几个返回加字段 |
+| 修改 | `T/order/aftersale/AfterSaleStoreRefunds.java` | `takes`、`freightMinor`；进度带现金退了没有 |
+| 修改 | `T/service/impl/StoreOrderRefundServiceImpl.java`、`RefundFailMessages.java` | 等店员退现金单独一个码 |
+| 修改 | `T/dto/AfterSaleVO.java`、`T/dto/OrderVO.java`、`T/service/impl/MerchantOrderServiceImpl.java` | 字段；订单行给行号 |
+| 修改 | `ErrorCode.java`、三份 `messages*.properties` | `AFTERSALE_CASH_RETURN_REQUIRED` |
+
 ## §3 选型
 
 | 问题 | 采纳 | 没采纳与理由 |
@@ -381,6 +447,8 @@
 **现金进班次（§2.8）**：`AfterSaleCashShiftTest`，9 条，流水、班次、统计跑内存库的真实 SQL：归退款人的班次（三种服务器时区）、没有班次、只记一次、部分退、一笔付款两张订单、转账不当现金退、收款统计。`AfterSaleStoreRefundFlowTest` 加 2 条，`AfterSaleRefundSuccessPathsTest` 加 1 条。新用例先红后绿；转账那条改前改后都绿。没有在 MySQL 上跑过，没有在应用里点过。
 
 **按商品行退（§2.9）**：`AfterSaleLineApplyTest`，4 条，申请入口：按行实付算、开关关着照旧拒绝、退货退款不放开、上一张没了结不能开下一张。`AfterSaleStoreRefundFlowTest` 加 3 条：退一件只放掉一件的占用；同一 SKU 几行合成一个数；只放开零售线上单。`BasicPartialRefundPolicyTest` 加 1 条：有优惠的单分两次退，运费在第二次。先用空壳方法看着新用例红，再填实现；「照旧拒绝」「退货退款不放开」两条钉的是不变的行为，本来就该绿。没有在 MySQL 上跑过，没有在应用里点过。
+
+**给店员看的几项（§2.10）**：`AfterSaleDeskReadsTest` 加 15 条（含参数化）、`AfterSaleStoreRefundFlowTest` 加 3 条并改 2 条断言、`StoreSaleFullDetailTest`、`RefundFailMessagesTest` 各加断言；`AfterSaleRefundSuccessPathsTest`、`AfterSaleCashShiftTest`、`IndustryAfterSaleServiceTest` 照旧全过。用例与实现一起写，没有先单独看它红。没有在 MySQL 上跑过，没有在应用里点过。
 
 除「记账没成」、现金进班次与按商品行退，§5.2 的新测试是与实现一起写的，没有逐条看着它先红。
 
@@ -474,6 +542,7 @@ WHERE tenant_no = 'MAIN' AND kind = 'CASH' AND execution_no LIKE 'RF-%' AND stat
 | 10 | 店员在哪里点售后的同意与确认退款 | Pocket（main `8779e9ef`）没有调用 `/biz/after-sale/*`，只有旧的 `b-app` 有这几个按钮。打开开关前要在 Pocket 补上，否则当面收的现金没有人能点退 |
 | 11 | 已发货的单能不能按行只退款；没发货时退过一件、剩下的发了货之后，剩下的还能不能走售后 | 能。发了货的按行实付退，不还库存；运费沿用 10-14 定的：只有损坏、质量、错发、少发才退。不定这条，开关打开后退过一件的单发货后就没有售后可走 |
 | 12 | 买赠的单，只退付了钱的那几件时赠品怎么办 | 赠品要一起退，不一起选就拒绝并说明。定之前带赠品的单不能退一部分，只能整单退 |
+| 13 | 开关关着时，店员点同意要不要直接拒绝（§2.10） | 要。现在照旧受理，走旧执行、停在退款中，之后打开开关也不会自己转过来。这次没改，端上先按 `staffRefund` 不给点 |
 
 ## §8 完成情况
 
@@ -484,6 +553,7 @@ WHERE tenant_no = 'MAIN' AND kind = 'CASH' AND execution_no LIKE 'RF-%' AND stat
 - [x] 报表里一笔退款只算一次（§2.7）
 - [x] 线上单当面收的现金，退的时候进班次（§2.8）
 - [x] 没发货的零售线上单，只退款能按商品行退一部分（§2.9）
+- [x] 店员看得到能不能退、退多少、现金退了没有（§2.10）
 - [ ] 打开开关之前：现场核对（§5.3）、测试商户真退一笔
-- [ ] §7 第 2–12 项待确认
+- [ ] §7 第 2–13 项待确认
 - [ ] 第 4–6 步

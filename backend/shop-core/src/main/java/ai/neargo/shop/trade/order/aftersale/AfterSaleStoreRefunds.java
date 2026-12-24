@@ -19,6 +19,7 @@ import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper;
 import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper.Leg;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
+import ai.neargo.shop.trade.order.refund.model.RefundLine;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import ai.neargo.shop.trade.order.refund.port.AfterSaleLineStore;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
@@ -120,6 +121,11 @@ public class AfterSaleStoreRefunds {
         return intent == null ? null : intent.getStockAuthority();
     }
 
+    /** 现在决定退款的话，由不由这里执行：开关开着，或者已经由这里退着 */
+    public boolean takes(String afterSaleNo) {
+        return enabled || owns(afterSaleNo);
+    }
+
     /** 这张售后的退款是不是由统一退款单执行 */
     public boolean owns(String afterSaleNo) {
         return find(afterSaleNo) != null;
@@ -140,7 +146,7 @@ public class AfterSaleStoreRefunds {
      */
     public boolean accept(OrdAfterSale afterSale, String operatorNo, String cashierNo) {
         String afterSaleNo = afterSale.getAfterSaleNo();
-        if (!enabled && !owns(afterSaleNo)) {
+        if (!takes(afterSaleNo)) {
             return false;
         }
         var order = unscoped(() -> orders.lockOrder(afterSale.getStoreOrderNo()));
@@ -193,8 +199,7 @@ public class AfterSaleStoreRefunds {
             var orderItems = items.lockItems(order);
             var saved = lines.lines(afterSale.getAfterSaleNo());
             long step = cashSteps.of(order.getCurrency());
-            var plan = BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null, step,
-                    refundsLines(order, orderItems));
+            var plan = select(order, orderItems, saved, step);
             long cash = BasicRefundPolicy.payable(order, orderItems, plan, step);
             long approved = afterSale.getApprovedMinor() == null ? afterSale.getRefundMinor()
                     : afterSale.getApprovedMinor();
@@ -216,6 +221,34 @@ public class AfterSaleStoreRefunds {
                     AfterSaleRestock.required(afterSale, order, orderItems)
                             ? AfterSaleRestock.needs(order, orderItems, plan) : List.of(),
                     stockAuthority(order));
+        });
+    }
+
+    private RefundPlan select(OrdSubOrder order, List<OrdItem> orderItems, List<RefundLine> saved, long step) {
+        return BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null, step,
+                refundsLines(order, orderItems));
+    }
+
+    /**
+     * 这次一并退的运费：定了方案的读方案；没定的用定方案的同一段算法先看一眼，不锁单。
+     *
+     * @return {@code null} = 算不出来，比如驳回之后订单又变了
+     */
+    public Long freightMinor(OrdAfterSale afterSale, OrdSubOrder order) {
+        var row = find(afterSale.getAfterSaleNo());
+        if (row != null) {
+            return json.readValue(row.payload(), AfterSaleRefundPlan.class).plan().freightMinor();
+        }
+        if (order == null || OrdAfterSale.EXCHANGE.equals(afterSale.getType())) {
+            return null;
+        }
+        return unscoped(() -> {
+            try {
+                return select(order, items.items(order), lines.lines(afterSale.getAfterSaleNo()),
+                        cashSteps.of(order.getCurrency())).freightMinor();
+            } catch (BizException changed) {
+                return null;
+            }
         });
     }
 
@@ -260,7 +293,17 @@ public class AfterSaleStoreRefunds {
         return new RefundExecutionProgress(last == null ? AfterSaleRefundPlan.planNo(afterSaleNo) : last.executionNo(),
                 last == null ? null : last.refundNo(), status, OrdRefundExecution.CASH, failure,
                 AfterSaleRefundMapper.DONE.equals(row.state()) ? OrdRefundExecution.DONE : OrdRefundExecution.PENDING,
-                row.errorCode(), row.finishedAt(), open ? last.nextAttemptAt() : null);
+                row.errorCode(), row.finishedAt(), open ? last.nextAttemptAt() : null)
+                .withCashReturn(cashReturn(legs, failure));
+    }
+
+    private static CashReturnStatus cashReturn(List<Leg> legs, String failure) {
+        var cash = legs.stream().filter(leg -> OrdRefundExecution.CASH.equals(leg.kind())).toList();
+        if (cash.stream().anyMatch(AfterSaleStoreRefunds::paid)) {
+            return CashReturnStatus.RETURNED;
+        }
+        return !cash.isEmpty() || ErrorCode.AFTERSALE_CASH_RETURN_REQUIRED.name().equals(failure)
+                ? CashReturnStatus.PENDING : null;
     }
 
     private AfterSaleRefundMapper.Row find(String afterSaleNo) {

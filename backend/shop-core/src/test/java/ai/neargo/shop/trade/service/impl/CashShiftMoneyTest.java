@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.trade.mapper.CashShiftMapper;
+import ai.neargo.shop.trade.mapper.CashShiftMapper.Sales;
 import ai.neargo.shop.trade.mapper.CashShiftMapper.ShiftRow;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Purpose;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.RefundKind;
@@ -106,7 +107,7 @@ class CashShiftMoneyTest {
     }
 
     @Test
-    void theDiscountGoesToTheShiftThatTookTheLastPayment() {
+    void ordersAndDiscountGoToTheShiftThatTookTheLastPayment() {
         order("SO1", 100, "COMPLETED");
         order("SO2", 40, "COMPLETED");
         order("SO3", 7000, "CANCELLED");
@@ -117,8 +118,23 @@ class CashShiftMoneyTest {
         cash("SO3", 300, "SF-1", 3);
         cash("SO1", -50, "SF-1", 4);           // 退款不影响优惠
 
-        assertThat(shifts.discount(DESK, MORNING, CLOSED)).isEqualTo(100);
-        assertThat(shifts.discount(DESK, EVENING, CashShiftServiceImpl.OPEN_END)).isEqualTo(40);
+        assertThat(shifts.sales(DESK, MORNING, CLOSED)).isEqualTo(new Sales(1, 100));
+        assertThat(shifts.sales(DESK, EVENING, CashShiftServiceImpl.OPEN_END)).isEqualTo(new Sales(1, 40));
+    }
+
+    /** 收款终端与外接刷卡机在库里都是 CARD，看钱是不是店员记的 */
+    @Test
+    void theExternalCardMachineIsToldApartFromTheTerminal() {
+        card("SO1", 2000, "SF-1", 1);
+        assertThat(shifts.externalCard(DESK, MORNING, CLOSED)).isNull();
+        session.clearCache();
+        row("SO2", null, 700, "CARD", Source.OFFLINE, Purpose.PAY, null, "SF-1", 1);
+        row("SO2", null, -200, "CARD", Source.OFFLINE, Purpose.REFUND, RefundKind.REFUND, "SF-1", 2);
+        row("SO3", null, 900, "CARD", Source.OFFLINE, Purpose.PAY, null, "SF-2", 1);     // 别人记的
+        cash("SO4", 50, "SF-1", 1);
+
+        assertThat(shifts.externalCard(DESK, MORNING, CLOSED)).isEqualTo(new MethodMoney("CARD", 1, 700, 200, 0, 1));
+        assertThat(shifts.moneyByMethod(DESK, MORNING, CLOSED)).contains(new MethodMoney("CARD", 2, 2700, 200, 0, 1));
     }
 
     private static ShiftRow shift(String no, String cashier, LocalDateTime openedAt) {

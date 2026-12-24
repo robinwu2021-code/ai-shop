@@ -36,7 +36,7 @@ package ai.neargo.shop.trade.dto;
  * @param status      展示状态，端上按它筛「待自送」
  * @param fulfillment 履约方式。配送员只该看到自送单，但这一层不做过滤（过滤是查询的事），
  *                    字段留着让端上能判
- * @param itemQty     总件数。<b>只有件数没有品名</b> —— 他要知道搬几件，不需要知道搬的是什么
+ * @param itemQty     要送几件，已退的不算。<b>只有件数没有品名</b> —— 他要知道搬几件，不需要知道搬的是什么
  * @param createdAt   下单时间，用来排先后
  */
 public record CourierOrderVO(String orderNo,
@@ -60,7 +60,8 @@ public record CourierOrderVO(String orderNo,
      */
     public static CourierOrderVO of(OrderVO o) {
         int qty = o.items() == null ? 0
-                : o.items().stream().mapToInt(OrderVO.ItemVO::qty).sum();
+                : o.items().stream().mapToInt(
+                        i -> i.qty() - (i.refundedQty() == null ? 0 : i.refundedQty())).sum();
         return new CourierOrderVO(o.orderNo(), o.status(), o.fulfillment(), qty, o.createdAt(),
                 // 收件人**原样带过来**：脱敏与否已经在装配 OrderVO 时按履约方式定过了，
                 // 在这里再判一次就是两处规则，而两处迟早分叉

@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.mapper;
 
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.DEPOSIT;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.OFFLINE;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.PAY;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
 
@@ -212,14 +213,21 @@ public interface CashShiftMapper extends TradeSqlMapper {
     List<MethodMoney> moneyByMethod(@Param("c") Counter c, @Param("s") ShiftRow s,
                                     @Param("until") LocalDateTime until);
 
-    /** 这个班卖掉的订单一共优惠多少。一单分几次收、跨了班，算在收到最后一笔的那个班，几个班加起来不会重复 */
-    @Select("<script>SELECT COALESCE(SUM(o.discount_amount),0) FROM (SELECT DISTINCT p.store_order_no AS no" + SHIFT_ROWS
+    /** {@link #moneyByMethod} 的刷卡里，用店里自己的外接刷卡机、由店员记下的那部分；没有返回 {@code null} */
+    @Select("SELECT 'CARD' AS method," + MoneySummaryMapper.SUMS + SHIFT_ROWS
+            + "AND p.source=" + OFFLINE + " AND " + MoneySummaryMapper.METHOD + "='CARD' GROUP BY p.source")
+    MethodMoney externalCard(@Param("c") Counter c, @Param("s") ShiftRow s, @Param("until") LocalDateTime until);
+
+    record Sales(long orderCount, long discountMinor) {}
+
+    /** 这个班卖掉几单、一共优惠多少。一单分几次收、跨了班，算在收到最后一笔的那个班，几个班加起来不会重复 */
+    @Select("<script>SELECT COUNT(*) AS order_count,COALESCE(SUM(o.discount_amount),0) AS discount_minor FROM (SELECT DISTINCT p.store_order_no AS no" + SHIFT_ROWS
             + "AND p.amount_minor>0 AND NOT EXISTS (SELECT 1 FROM ord_payment q WHERE q.tenant_no='MAIN'"
             + " AND q.store_order_no=p.store_order_no AND q.deleted=0 AND q.amount_minor>0"
             + " AND q.status IN (" + CONFIRMED + "," + REVERSED + ") AND q.received_at>p.received_at)) x"
             + " JOIN ord_store_order o ON o.tenant_no='MAIN' AND o.store_order_no=x.no AND o.deleted=0"
             + " WHERE " + TransactedOrders.SQL_SCRIPT + "</script>")
-    long discount(@Param("c") Counter c, @Param("s") ShiftRow s, @Param("until") LocalDateTime until);
+    Sales sales(@Param("c") Counter c, @Param("s") ShiftRow s, @Param("until") LocalDateTime until);
 
     /** 把规则命中、还没写班次号的现金行写上班次号。只动这一列。 */
     @Update("UPDATE ord_payment p SET p.cash_shift_no=#{s.shiftNo} WHERE" + CASH_ROWS

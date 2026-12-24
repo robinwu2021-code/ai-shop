@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.service.StoreRefundListService;
 import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.PayBizInternalApi.StoreMethods;
 import ai.neargo.shop.auth.BizContext;
@@ -230,6 +231,9 @@ public class BizPaymentController {
     @Autowired(required = false)
     private StoreOrderSettlementService settlements;
 
+    @Autowired(required = false)
+    private StoreRefundListService storeRefunds;
+
     /**
      * 停用收款码：码号在请求体里（09-API设计 §0.6）。停用后扫不开，已打开的付款页还能付完；要立即停就带
      * {@code voidUnpaid=true}，同时作废这张码还没付的单
@@ -252,7 +256,14 @@ public class BizPaymentController {
     @PreAuthorize("@apiActionGuard.check()")
     @GetMapping("/biz/payment/refund")
     public List<RefundView> refunds() {
-        return app.refunds(BizContext.requireStoreNo());
+        var recent = app.refunds(BizContext.requireStoreNo());
+        if (storeRefunds == null || recent.isEmpty()) return recent;
+        var sources = storeRefunds.paySources(BizContext.requireMerchantNo(),
+                recent.stream().map(RefundView::payRefundNo).toList());
+        return recent.stream().map(r -> {
+            var source = sources.get(r.payRefundNo());
+            return source == null ? r : r.from(source.storeOrderNo(), source.payOrderNo());
+        }).toList();
     }
 
     // ---- 本店收款日流水（F43）。day 不传 = 门店市场的「今天」 ----

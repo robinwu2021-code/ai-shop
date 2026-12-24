@@ -10,7 +10,10 @@ import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleEvent;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleMachine;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
+import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
+import ai.neargo.shop.trade.order.StoreOrderValues;
+import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.service.ship.OrderDispatch;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
@@ -73,6 +76,14 @@ public class TradeStatusWriter {
         this.stock = stock;
     }
 
+    private OrderItemMapper items;
+
+    /** 手工构造的测试里可以没有，那时不看件数 */
+    @Autowired(required = false)
+    public void setItems(OrderItemMapper items) {
+        this.items = items;
+    }
+
     private final StateTransitionGate gate;
     private final StatusCasMapper casMapper;
     private final OrderStatusLogMapper channelLogs;
@@ -109,6 +120,9 @@ public class TradeStatusWriter {
                                                 String operatorNo, String reason, OrderContext ctx) {
         if (event == OrderEvent.PREPARE) {
             return prepareOrder(sub, actor, operatorNo, reason, ctx);
+        }
+        if (HANDS_OVER.contains(event)) {
+            requireGoodsLeft(sub);
         }
         if (HANDS_OVER.contains(event) && stock != null && stock.awaitingArrival(sub.getStoreOrderNo())) {
             throw BizException.of(ErrorCode.PRESALE_NOT_ARRIVED);
@@ -195,6 +209,21 @@ public class TradeStatusWriter {
                 || casMapper.countOpenAfterSales(subOrderNo) > 0);
     }
 
+    /**
+     * 件数都退完的零售单，没有东西可备、可交。平常这时订单已经是「已退款」，走不到这里；
+     * 运费还没退、收尾还没做完的，靠这一关。行业单由自己的履约记录收尾，不在这里判。
+     */
+    private void requireGoodsLeft(OrdSubOrder sub) {
+        if (items == null || sub.getCaller() != null && !StoreOrderValues.Caller.RETAIL.equals(sub.getCaller())) {
+            return;
+        }
+        List<OrdItem> lines = DataScopeContext.executeWithoutScope(() -> items.selectList(
+                Wrappers.<OrdItem>lambdaQuery().eq(OrdItem::getStoreOrderNo, sub.getStoreOrderNo())));
+        if (!lines.isEmpty() && lines.stream().allMatch(line -> line.remainingQty() == 0)) {
+            throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
+        }
+    }
+
     /** 调用方持事务；当前读与条件写先完成，门只为实际首次备货记一次流水。 */
     private Fired<OrderStatus, OrderEvent> prepareOrder(OrdSubOrder sub, Actor actor,
                                                        String operatorNo, String reason, OrderContext ctx) {
@@ -212,6 +241,7 @@ public class TradeStatusWriter {
             return new Fired<>(status, status, OrderEvent.PREPARE, actor, List.of());
         }
         OrderMachine.MACHINE.fire(status, OrderEvent.PREPARE, actor, ctx);
+        requireGoodsLeft(current);
         long at = System.currentTimeMillis();
         int rows = DataScopeContext.executeWithoutScope(
                 () -> casMapper.prepareIfEligible(sub.getStoreOrderNo(), at));
