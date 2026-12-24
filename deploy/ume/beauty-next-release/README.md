@@ -1,12 +1,13 @@
 # .81 美业下一次换包：执行单
 
-状态：**未执行，材料已备好，等 G 批合入后重打正式包**。创建：2026-12-23。
+状态：**未执行，正式包已打好并重核（2026-12-24）**，等核对 .81 指纹和批准。创建：2026-12-23。
 
-从现包 `f830faff9-beauty` 换到含 D–G 批的 `v2`。本单按 `v2` 的 `4039d21fc7`（D、E、F 批）核对；**G 批还没合入**，正式包打出后先做「正式包出来后要重核」那一节。
+从现包 `f830faff9-beauty` 换到 `v2` 的 `66755bacf1`（D–H 批）。包和脚本都在本机 `~/releases/beauty-next/`，还没传到服务器。
 
 | 包 | sha256 |
 |---|---|
-| 新包 `shop-app-v2-<新标签>.jar` | 待打 |
+| 新包 `shop-app-v2-66755bacf-beauty.jar` | `663754729a6ab9057a7d83b8e11940cdf4224d0e5f628568dda428cd62ccb784` |
+| 库存服务 `inventory-svc-9b42c5a.jar`（先发） | `3d88c3efc4e2776f418e61db12ea8b600609bcd522eb1e11d49838aa9559e819` |
 | 现包 `shop-app-v2-f830faff9-beauty.jar`（退回用） | `82f48cc1821e97fedf348751d0291b299fd7f1334c2b1a4f91bf4511ba9ce937` |
 
 ## 要执行哪几份
@@ -62,12 +63,13 @@
 |---|---|---|---|
 | 0a | .81 控制台 | **用户**在 .81 本机（不经 .166）执行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` | 指纹是 `SHA256:Xl2DrKAUqqdinpSUZvtM8jlJDJNNvwCB1QxMDLtVsW0`。**不一致就停**，之前连的可能不是 .81 |
 | 0b | .81 | 先问「美业换包与真机验证（前三批）」会话是否已测完；再只读看锁、`release-ref`、`run.sh` 时间；只列环境键名，不打印值 | 对方确认可以停；没有锁；标签 `f830faff9-beauty`；上次换包后没人动过；没有 `SHOP_TRADE_ONLINE_PRICING` |
-| 1 | 本机 | `bash pack.sh <目录>`，传到 `.61:~/backup/beauty-next/`；新包传到 `.81:~/shop-app-v2-<新标签>.jar`，[`swap.sh`](../v2-166-release/beauty81/swap.sh) 传到 .81 | `SHA256SUMS` 里 V12 以 `a0c9f6f5` 开头，V21 以 `2b0a983c` 开头 |
+| 1 | 本机 | 把 `~/releases/beauty-next/db/`（`pack.sh` 已生成）传到 `.61:~/backup/beauty-next/`；新包传到 `.81:~/shop-app-v2-66755bacf-beauty.jar`，[`swap.sh`](../v2-166-release/beauty81/swap.sh) 传到 .81 | `SHA256SUMS` 里 V12 以 `a0c9f6f5` 开头，V21 以 `2b0a983c` 开头 |
 | 2 | .61 | `bash db.sh check` | 7 行 `ok` |
 | 3 | .61 | `bash db.sh backup` | `n_industry`、`n_trade_full` 都有含数据的表 |
 | 4 | .61 | `bash db.sh apply V12`，再 `bash db.sh apply V21` | 每份后面都跟着 `ok` |
 | 5 | .61 | `bash db.sh verify` | 三行 `ok`，行数一致或只多不少 |
-| 6 | .81 | `bash swap.sh <新标签> <新包 sha256> f830faff9-beauty` | 「已起」和新标签 |
+| 5a | .81 | 先换库存服务：备份 `/data0/app/inventory-shop` 的 `inventory-svc.jar`、`release-ref`，换上新包，`release-ref` 写 `inventory@9b42c5a`，`run.sh restart` | `run.sh health` 是 UP、`SHOP`；没有新库表 |
+| 6 | .81 | `bash swap.sh 66755bacf-beauty 663754729a6ab9057a7d83b8e11940cdf4224d0e5f628568dda428cd62ccb784 f830faff9-beauty` | 「已起」和新标签 |
 | 7 | 外网 | 冒烟，见下 | |
 | 8 | 真机 | 装新 Pocket，走回归清单 | |
 
@@ -103,7 +105,7 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
    | 正在收场的结账 | 旧包续不了也取消不了 | 在新包上收完场 |
    | 店主绑成技师的人员 | 旧包停用不了这位技师，能解绑 | 可以先不管 |
 
-2. 旧包放回 `.81:~/shop-app-v2-f830faff9-beauty.jar`，执行 `bash swap.sh f830faff9-beauty 82f48cc1821e97fedf348751d0291b299fd7f1334c2b1a4f91bf4511ba9ce937 <新标签>`。中断约 1 分钟。
+2. 旧包放回 `.81:~/shop-app-v2-f830faff9-beauty.jar`，执行 `bash swap.sh f830faff9-beauty 82f48cc1821e97fedf348751d0291b299fd7f1334c2b1a4f91bf4511ba9ce937 66755bacf-beauty`。中断约 1 分钟。
 
 两列不用删，旧包在执行后的结构上本机起过。不要用备份整库还原，会丢掉换包后的业务。
 
@@ -203,18 +205,24 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
 | 3 | 前台 | 送出时断网，关掉 App 再开 | 有「接著確認」，确认后只有一张服务单 |
 | 4 | 没绑账号的技师、没有权限的员工 | 打开「我的服務任務」 | 各自说明原因 |
 
-## 正式包出来后要重核
+## 正式包重核结果（2026-12-24，`66755bacf1`）
+
+| 查什么 | 结果 |
+|---|---|
+| 新脚本 | 换包前要跑的仍只有 `V12`、`V21`；换包后的三份见上 |
+| 配置 | 没有必须新增的；只多一个默认关的 `shop.job.store-order-projection.fix-old-dine-batches` |
+| .61 结构 | 12-24 重新只读导出 10230 列，与 12-23 演练时完全一致 |
+| 包内容 | 依赖库与现包相同；含 `V21`、不含 `V22`；含 H 批的原因码、新版库存客户端 |
+| 语句对正式结构试编译 | 相对现包没有新增缺列。工具报的缺列都是代码常量被当成列名，换成实际值后 63 条全过。餐饮缺的表不算，.81 没开餐饮 |
+| 本机试起 | 补好两份脚本后，新包 9.2 秒、现包 9.0 秒起好，都没有缺表缺列；餐饮接口 404 |
+| 库存服务包 | 比 .81 现用的多一个提交，没有库脚本；新接口用例 3 条通过 |
+
+**库存服务为什么先换**：给还没有库存账本的商家同步商品时，新包会调它新加的 `PUT /api/inventory/v1/system/owners/{externalRef}`。没先换的话，那些商家的商品事件会一直重试，换上后自己好。已有账本的商家不受影响。
 
 > **12-24 餐饮会话补充：打包的提交决定要不要多跑一份脚本。** 定价换表（1.5）已合进 `v2`，美业每次送审也会读 `ord_pricing_definition` 的新列，列不在就会报错。二选一：
 >
 > 1. 用它合入之前的提交打包：本单不变。**用 `66755bacf1`**，它含美业 H 批（5.42、5.43）、不含 `V22`；`4f1763be41` 没有 H 批。
 > 2. 用更新的 `v2` 打包：换包前先在 `n_trade_full` 执行 [`55`](../v2-166-release/55-trade-pricing-definition-versions.sql)（代码迁移 `V22`；表里 0 行，结构已批准，执行要用户另外批准）。
-
-1. `git diff --name-status <核对过的 4039d21fc7> <新提交> -- '*.sql'`：有新脚本就补进本单、`db.sh` 与 `pack.sh`。
-2. 新增的配置键。
-3. `scripts/check-mapper-schema.py` 对执行后的结构再跑一次。
-4. 新包在补了脚本的结构上试起。
-5. 库存服务（餐饮第四批带进来的）：给还没有库存账本的商家同步商品时，新包会调库存服务新加的 `PUT /api/inventory/v1/system/owners/{externalRef}`（`../inventory` 的 `9b42c5a`）。要先换库存服务，再换这个包；没换的话，那些商家的商品事件会一直重试，补上后自己好。已有账本的商家不受影响。本机打包前先拉 `../inventory` 并 `mvn install`，否则编译不过。
 
 ## 要用户批准的，逐项分开
 
@@ -222,6 +230,7 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
 |---|---|---|
 | 1 | 用户自己核对 .81 主机指纹（第 0a 步） | 只读 |
 | 2 | .61 用 root 备份并执行 `V12`、`V21` | 正式库加两列；不停机 |
+| 2a | .81 换库存服务 | 库存服务重启期间短暂不可用；没有库脚本，旧包放回即可退 |
 | 3 | .81 换包 | 中断约 1 分钟 |
 | 4 | 发新 Pocket | 装到真机 |
 | 5 | 在真机上撤掉 QA1223A 并造回归测试数据 | 写正式库的测试店 |
@@ -265,4 +274,5 @@ V9 自带的核对里「预约」会报 2 行：那是 12-23 的两笔预约，�
 - .81 的现场状态和环境键名：主机指纹没人核验过，所以没有登录。
 - 约 285 条动态语句，核对工具展不开。
 - 登录之后的业务流程：试起时没有数据，留给真机回归。
-- G 批。
+- 登录后的业务，H 批也只跑过用例。
+- .81 上库存服务现在的版本和开关：文档记的是 `e0d5796`，换之前只读看一眼 `release-ref`。
