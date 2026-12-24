@@ -13,11 +13,13 @@ import ai.neargo.shop.product.service.StoreStockReader;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,13 +62,14 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
     private final GoodsQueryPort prices;
     private final SkuListPrices listPrices;
     private final StoreStockReader stock;
+    private final InvManagedPort managed;
     private final String authority;
 
     public DishOfferQueryPortImpl(SkuMapper skus, GoodsMapper goods, GoodsQueryPort prices,
-            SkuListPrices listPrices, StoreStockReader stock,
+            SkuListPrices listPrices, StoreStockReader stock, InvManagedPort managed,
             @Value("${shop.inventory.stock-authority:PLATFORM}") String authority) {
         this.skus = skus; this.goods = goods; this.prices = prices; this.listPrices = listPrices;
-        this.stock = stock; this.authority = authority;
+        this.stock = stock; this.managed = managed; this.authority = authority;
     }
 
     @Override
@@ -98,8 +101,10 @@ public class DishOfferQueryPortImpl implements DishOfferQueryPort {
         var variants = skus.selectList(Wrappers.<PrdSku>lambdaQuery().select(PrdSku::getSkuNo)
                 .in(PrdSku::getSkuNo, authorized)).stream()
                 .collect(Collectors.groupingBy(PrdSku::getSkuNo, Collectors.counting()));
-        var safeStock = "PLATFORM".equals(authority) ? authorized.stream()
-                .filter(n -> variants.getOrDefault(n, 0L) == 1L).toList() : List.<String>of();
+        // 不记库存的菜不看商城库存，与库存归库存服务管时一样显示为不计数；看了会读到 0，被当成售完
+        var tracked = "PLATFORM".equals(authority) ? managed.managedSkus(authorized) : Set.<String>of();
+        var safeStock = authorized.stream()
+                .filter(n -> tracked.contains(n) && variants.getOrDefault(n, 0L) == 1L).toList();
         var quantities = safeStock.isEmpty() ? Map.<String,Integer>of() : stock.available(safeStock, store);
         if (quantities == null) throw new IllegalStateException("Missing original stock response");
         String currency = homeCurrency();

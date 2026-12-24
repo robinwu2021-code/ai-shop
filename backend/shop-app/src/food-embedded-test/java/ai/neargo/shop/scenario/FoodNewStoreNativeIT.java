@@ -195,22 +195,33 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
     private void dish() throws Exception {
         post("/biz/store/categories", Map.of("storeNo", store, "items", List.of(Map.of("categoryNo", CATEGORY))));
         var saved = post("/biz/goods/save", Map.of("categoryNo", CATEGORY, "title", "native rice", "skus",
-                List.of(Map.of("optionValues", List.of(), "price", PRICE, "stock", 30)),
+                List.of(Map.of("optionValues", List.of(), "price", PRICE, "stock", openingStock())),
                 "fulfillments", List.of("STORE_PICKUP", "DINE_IN")));
         goods = saved.path("goodsNo").asString();
         sku = saved.path("skus").path(0).path("skuNo").asString();
         // 课税别与能不能参加优惠要逐个规格设过，不设报不了价
         put("/biz/goods/skus/pricing-policy", Map.of("goodsNo", goods, "skuNo", sku, "promotionEligible", true,
                 "taxClass", "STANDARD", "expectedVersion", 0));
-        // 填的初始库存自己进库存服务，不用再盘；之后在商品页改门店库存也改得动
-        eventually("初始库存到账", () -> onHand() == 30);
-        post("/biz/goods/" + goods + "/store-stock", Map.of("skuNo", sku, "stock", 40));
-        eventually("改过的库存到账", () -> onHand() == 40);
+        stockTheDish();
         post("/biz/goods/" + goods + "/submit", Map.of());
         call("POST", "/ops/goods/" + goods + "/audit", Map.of("approved", true), ops, null);
         post("/biz/goods/" + goods + "/toggle", Map.of("onSale", true));
         put(food("/dishes/" + goods), Map.of("dishKind", "SINGLE", "prepSeconds", 0, "presentation", Map.of(),
                 "measurement", Map.of("unit", "EA", "mode", "COUNT", "scale", 0, "allowedDeviation", 0)));
+    }
+
+    int openingStock() { return 30; }
+
+    /** 填的初始库存自己进库存服务，不用再盘；之后在商品页改门店库存也改得动 */
+    void stockTheDish() throws Exception {
+        eventually("初始库存到账", () -> onHand() == 30);
+        post("/biz/goods/" + goods + "/store-stock", Map.of("skuNo", sku, "stock", 40));
+        eventually("改过的库存到账", () -> onHand() == 40);
+    }
+
+    /** 这道菜改成不记库存 */
+    void leaveUncounted() throws Exception {
+        put("/biz/goods/" + goods + "/inv-mode", Map.of("mode", "OFF", "confirm", true));
     }
 
     private int onHand() throws Exception {
