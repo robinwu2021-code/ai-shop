@@ -1,8 +1,8 @@
 # TDD-收银读端补字段与小修
 
-状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10、§2.11 同日补，未合入）
+状态：已实现（2026-12-23 已合入 v2，未部署；§2.8 同日补，已合入；§2.9 同日补，已合入 v2，Q1、Q2 用户已定，其余口径待确认；§2.10、§2.11 同日补，未合入；§2.12 于 2026-12-24 补，用户已选做法，未合入）
 关联需求：[零售-任务清单](./零售-任务清单.md)；Pocket 仓库的 `docs/NearShop-Pocket按码找商品-2026-12-23.md` §10、`NearShop-Pocket停售与限量-2026-12-23.md` §11、`NearShop-Pocket挂单按报价建单-2026-12-23.md` §10
-创建：2026-12-23 · 最后更新：2026-12-23
+创建：2026-12-23 · 最后更新：2026-12-24
 
 Pocket 把收银接到服务端后列出的几条读端小项，加上合入核对时记下的两处小缺陷。只加返回字段、收紧两处入参长度、修并发丢改、把停售与限量的拒绝提前到试算；不加接口、迁移、权限码、错误码。
 
@@ -27,6 +27,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - AC17：Given 店员点名的活动用不上 When 柜台试算 Then 仍回 40035，`data` 列出每一个用不上的活动与原因；差门槛的带差多少；分不清的是 `UNKNOWN`。
 - AC18：Given 试算之后名额被别人用完，或活动规则改了 When 按报价建单 Then 仍回 40035，`data` 与试算被拒时同一个结构。
 - AC19：When 自动带出 Then 用不上的活动照旧跳过，返回与以前相同，也不多查一次。
+- AC20：Given 本店货架把「蔬菜」改名「本地时鲜」、「饮料」没改名 When 没有商品权限的收银员读 `/biz/register/products` Then 两类商品分别带「本地时鲜」「饮料」和店主排的顺序，与 `/biz/store/categories` 的名字相同；不在本店货架上的只带类目号。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -42,6 +43,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC10 到 AC13 | §2.9 `SaleRestrictionBook`、`CounterQuoteServiceImpl#create` |
 | AC14 到 AC16 | §2.10 `StoreSaleDiscounts`、`MerchantOrderServiceImpl`、`StoreOrderServiceImpl#view` |
 | AC17 到 AC19 | §2.11 `ActivityRefusal`、`OrderBenefitPortImpl` |
+| AC20 | §2.12 `RegisterShelves`、`BizRegisterController` |
 
 **孤立项**：没有。
 
@@ -59,6 +61,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 8 | 柜台试算不看停售与限量，建单时才由 `SaleRestrictionBook#sell` 拒，而且只说第一件，见 §2.9 |
 | 9 | `/biz/order/full` 的柜台单有优惠总额，`discountLines` 恒为空（它按合并支付单号查，柜台单没有），行上只有原金额；`/biz/store-order` 连优惠总额也没有，见 §2.10 |
 | 10 | 点名的活动用不上，一律回不带 `data` 的 40035。会员营销内部判了十几种情况，都折成「空」，见 §2.11 |
+| 11 | 收银清单不带分类；`/biz/store/categories` 要店铺装修权限，Pocket 因此没替收银员调，分类表是空的，商品全归「其他」，见 §2.12 |
 
 不受影响的：挂单的状态机与租约长度、限量怎么扣、金额怎么算、b-app 与 H5 的请求。
 
@@ -300,7 +303,24 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 餐饮渠道单（跨服务） | 内部接口只传错误码的名字，原因过不去 |
 | 券用不上（40002） | 仍不带原因 |
 
-### 2.12 行业先付单的应付、行名与付款明细（X41，2026-12-24）
+### 2.12 收银商品清单带本店分类（D37）
+
+零售核心链路验证 D37（2026-12-24）：收银员看到的商品分类只剩「其他」。`RegisterProduct` 加三个字段，不动任何权限，也不加端点：
+
+| 字段 | 含义 |
+|---|---|
+| `categoryNo` | 商品的平台类目号，与 `/biz/goods` 的同名字段相同；没有为空 |
+| `categoryName` | 本店货架上的名字：店主改过名用改的，没改用平台类目名。与 `/biz/store/categories` 的 `name` 同一个口径。**不在本店货架上为空**，收银端归「其他」，与有商品权限的人看到的一样 |
+| `categorySort` | 店主排的顺序，小的在前；不在货架上为空 |
+
+- 货架经 `StoreCategoryPort#shelvesOf` 读，平台类目名经 `CategoryUsagePort#nameOf` 读，都是已有的；只问这一页商品用到的、店主没改名的类目，归档了的类目也有名字。
+- 收银端用整份清单里出现过的分类组成分类栏，所以没有在售商品的货架不会出现。
+- 三个字段总会出现，没有值给 `null`，不省略：商品没有类目三个都是 `null`；有类目但不在本店货架上，只有 `categoryNo` 有值。归不归「其他」看 `categoryName` 是不是空。
+- 收银端按 `categoryNo` 归组，不按名字：两个类目可以改成同一个名字。同一页里同一个类目号的名字和顺序一定相同；翻页途中店主改了货架，前后页可能不同，以后取到的那一页为准。
+- 分类按 `categorySort` 从小到大排；数字相同的再按 `categoryNo` 排，免得每次载入次序不一样。「其他」排最后。
+- 没选的做法：另开分类端点（多一条权限规则和迁移，商品上仍要补类目号）；放宽 `/biz/store/categories` 的权限；给收银员装修权限（会连配送规则一起放开）。
+
+### 2.13 行业先付单的应付、行名与付款明细（X41，2026-12-24）
 
 行业先付单指餐饮堂食 / 自取先付、美业到店服务先付：由行业端口建，不是门店销售单（`STORE_SALE`）。
 
@@ -312,7 +332,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 **不改的，口径如此**：先付单的行 `payableMinor` 为空（没有柜台报价给它分摊优惠）；线下收款的 `payEntry` 为空（没有入口可言）。顾客线上付的 `paymentMethod`、`payEntry` 仍为空：付款结果里没有带到交易库，要另立项。
 
-### 2.13 台湾店看到繁体（X42，2026-12-24）
+### 2.14 台湾店看到繁体（X42，2026-12-24）
 
 以前服务端只认简体、英文、阿文，`zh-Hant`、`zh-TW` 都落到简体。现在 `I18nConfig` 把 `zh-Hant*`、`zh-TW`、`zh-HK`、`zh-MO` 归到繁体，读 `messages_zh_TW.properties`；**没有繁体词条的回落简体**，这次只放了两组：
 
@@ -328,7 +348,7 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 
 ### 契约变更
 
-- **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
+- **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.12 `/biz/register/products` 的商品加三个返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
 - **库表、迁移、权限码、词条、配置项**：没有。
 - **接口文档**：新增 `docs/api/register.openapi.json`；`store-order.openapi.json` 的取消原因上限跟着改；`unsellable` 的结构登记在 `sale-restriction.openapi.json` 的 `SaleRefusal`，`counter-quote.openapi.json` 的试算与确认引用它；§2.10 的字段在 `online-order.openapi.json`（完整详情）与 `store-order.openapi.json`（`StoreSaleView`）；§2.11 的结构在 `counter-quote.openapi.json` 的 `ActivityRefusal`。
 
@@ -352,6 +372,8 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | 新增 | `shop-base/…/spi/marketing/ActivityRefusal.java` | §2.11 原因与差多少，取值只在这里登记 |
 | 修改 | `PosActivityPort.java`、`ActivityPricingServiceImpl.java`、`UnifiedOrderActivityPricingServiceImpl.java`、`PmtActivity.java` | §2.11 判断的同时给原因 |
 | 修改 | `shop-core/…/promotion/port/OrderBenefitPortImpl.java` | §2.11 收齐原因，组成 `data` |
+| 新增 | `shop-core/…/product/service/RegisterShelves.java` | §2.12 这一页商品在本店叫什么分类、排第几 |
+| 修改 | `shop-core/…/product/api/biz/BizRegisterController.java` | §2.12 投影加三个字段 |
 
 ## §3 没做的，各自先要定什么
 
@@ -383,8 +405,9 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC17 | `ActivityRefusalTest` 七条（每条都核对给原因时求值为空）；`OrderBenefitPortTest#everyNamedActivityThatFailsSaysWhy`、`#theSmallerOrderActivityIsExclusive`、`#linesTakenByAnItemOffer`、`#repricedLinesAreNamedAsTheReason` | ✅ |
 | AC18 | `OrderBenefitPortTest#occupyingSaysWhyToo`、`StoreOrderOneQuoteTest#theLastPieceGoneBetweenQuoteAndOrderIsRefused` | ✅ |
 | AC19 | `OrderBenefitPortTest#theSmallerOrderActivityIsExclusive` | ✅ |
-| §2.12 | `FoodPrepayCounterCollectionTest#merchantDetailShowsTheFeeAndEveryCounterReceipt`、`#storeOrderLinesFallBackToTheDishName`，修之前这两条是红的 | ✅ H2 与 MySQL 9.7 |
-| §2.13 | `TraditionalChineseTest`、`CouponBenefitTextTest`、`M6bCouponFlowTest#benefitTextFollowsTheRequestLanguage`、`BackendI18nParityTest#traditionalChineseEntriesMatchTheBase`，修之前都是红的 | ✅ |
+| AC20 | `RegisterShelvesTest`、`RegisterProductTest#registerProductsCarryTheirShelf` | ✅ |
+| §2.13 | `FoodPrepayCounterCollectionTest#merchantDetailShowsTheFeeAndEveryCounterReceipt`、`#storeOrderLinesFallBackToTheDishName`，修之前这两条是红的 | ✅ H2 与 MySQL 9.7 |
+| §2.14 | `TraditionalChineseTest`、`CouponBenefitTextTest`、`M6bCouponFlowTest#benefitTextFollowsTheRequestLanguage`、`BackendI18nParityTest#traditionalChineseEntriesMatchTheBase`，修之前都是红的 | ✅ |
 
 ## §6 对账二 · 设计 → 实现
 
@@ -393,3 +416,5 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 §2.9（2026-12-23）改到的文件与模块设计一致。`StoreOrderOneQuoteTest`、`StoreSalePlacementTest` 只跟着改了构造参数，钉住的金额一个没变。没有验证：真 MySQL 上两台收银机同时抢最后一件时清单是否列全（`SaleRestrictionMysqlTest` 没跑）、经 HTTP 的真实响应、与 Pocket 联调。
 
 §2.10、§2.11（2026-12-23）改到的文件与模块设计一致。没有验证：两台收银机同时抢最后一份时 40035 的原因、经 HTTP 的真实响应、真 MySQL、与 Pocket 联调。
+
+§2.12（2026-12-24）改到的文件与模块设计一致。没有验证：经 HTTP 的真实响应、真 MySQL、与 Pocket 联调。Pocket 要改成用这三个字段组成分类栏，改之前仍显示「其他」。

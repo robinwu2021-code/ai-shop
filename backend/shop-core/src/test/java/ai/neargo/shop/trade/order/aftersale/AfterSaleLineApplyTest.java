@@ -42,6 +42,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -111,37 +113,53 @@ class AfterSaleLineApplyTest {
     /** 退 A 一件：只退这一件的实付 900，运费不退 */
     @Test
     void oneOfTwoPiecesIsPricedFromWhatThatLinePaid() {
-        when(unified.refundsLines(order, List.of(a, b))).thenReturn(true);
+        when(unified.lineRefundBlock(order, List.of(a, b))).thenReturn(null);
 
         apply(OrdAfterSale.REFUND_ONLY, new ApplyCommand.ItemQty(7, 1));
 
         assertThat(saved()).containsExactly(new RefundLine(7, 1, 900));
     }
 
-    /** 开关关着（或不归这条路的单）：照旧拒绝，什么都不留 */
-    @Test
-    void refusedAsBeforeWhenLineRefundsAreNotOpen() {
-        refused(OrdAfterSale.REFUND_ONLY);
+    /** 这张单不能只退一部分：说清是哪一种原因（D39），有没有优惠都一样；什么都不留 */
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"AFTERSALE_LINES_NOT_OPEN", "AFTERSALE_LINES_FREE_ITEM",
+            "AFTERSALE_LINES_STOCK_RESERVED"})
+    void refusedWithTheReasonWhenLineRefundsAreNotOpen(ErrorCode reason) {
+        when(unified.lineRefundBlock(order, List.of(a, b))).thenReturn(reason);
+        refused(OrdAfterSale.REFUND_ONLY, reason);
 
-        // 没有优惠的单也一样
         order.setDiscountAmount(0L);
         order.setDiscountMerchant(0L);
         order.setDiscountPlatform(0L);
-        refused(OrdAfterSale.REFUND_ONLY);
+        refused(OrdAfterSale.REFUND_ONLY, reason);
+    }
+
+    /** 用了积分的单只能整单退 */
+    @Test
+    void pointsAreTheReasonWhenTheOrderUsedThem() {
+        order.setPointsDeduct(50);
+        refused(OrdAfterSale.REFUND_ONLY, ErrorCode.AFTERSALE_LINES_POINTS_USED);
     }
 
     /** 货还没发出去，退货退款按行没有货可寄 */
     @Test
     void returningGoodsByLineStaysClosed() {
-        when(unified.refundsLines(order, List.of(a, b))).thenReturn(true);
+        refused(OrdAfterSale.RETURN_REFUND, ErrorCode.AFTERSALE_LINES_REFUND_ONLY);
+    }
 
-        refused(OrdAfterSale.RETURN_REFUND);
+    /** 金额真的对不上，才说金额不正确 */
+    @Test
+    void aWrongAmountIsStillCalledThat() {
+        assertThatThrownBy(() -> service.applyForBuyer("SO1", "U1", new ApplyCommand(OrdAfterSale.REFUND_ONLY, "不想要了",
+                null, 901L, null, List.of(new ApplyCommand.ItemQty(7, 1)))))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.AFTERSALE_AMOUNT_INVALID));
     }
 
     /** 上一张的库存、券还没归还完，不能接着开下一张 */
     @Test
     void theNextOneWaitsUntilThePreviousOneIsSettled() {
-        when(unified.refundsLines(order, List.of(a, b))).thenReturn(true);
+        when(unified.lineRefundBlock(order, List.of(a, b))).thenReturn(null);
         var previous = new OrdAfterSale();
         previous.setAfterSaleNo("AS0");
         previous.setStatus(OrdAfterSale.REFUNDED);
@@ -153,10 +171,10 @@ class AfterSaleLineApplyTest {
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
     }
 
-    private void refused(String type) {
+    private void refused(String type, ErrorCode reason) {
         assertThatThrownBy(() -> apply(type, new ApplyCommand.ItemQty(7, 1)))
                 .isInstanceOfSatisfying(BizException.class,
-                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.AFTERSALE_AMOUNT_INVALID));
+                        e -> assertThat(e.errorCode()).isEqualTo(reason));
         verify(lines, never()).saveLines(any(), any(), any());
     }
 

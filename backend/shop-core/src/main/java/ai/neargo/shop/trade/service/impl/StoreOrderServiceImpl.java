@@ -690,7 +690,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         saleRestrictions.sell(new SaleRestrictionPort.Sale(scope.entityNo(), scope.storeNo(), subOrderNo,
                 offline == null ? java.time.Instant.now() : offline.orderedAt(),
                 lines.stream().map(l -> new SaleRestrictionPort.Line(l.getSkuNo(), l.getTitle(), l.getQty(),
-                        offline == null && StoreOrderIndustryPolicy.coreStock(cmd.source().caller(), l))).toList()));
+                        offline == null && StoreOrderIndustryPolicy.saleRestricted(cmd.source().caller(), l))).toList()));
     }
 
     /**

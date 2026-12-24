@@ -45,15 +45,15 @@ public final class BasicRefundPolicy {
      */
     public static RefundPlan select(OrdSubOrder sub, List<OrdItem> items, List<RefundLine> requested, Long amount,
             long step) {
-        return select(sub, items, requested, amount, step, false);
+        return select(sub, items, requested, amount, step, ErrorCode.AFTERSALE_AMOUNT_INVALID);
     }
 
     /**
-     * @param byPaidShare 真 = 有优惠的单也能退一部分，只认行实付（优惠已经摊在里面）；
-     *                    假 = 有优惠的单要逐行对得上券额才行
+     * @param lineBlock {@code null} = 有优惠的单也能退一部分，只认行实付（优惠已经摊在里面）；
+     *                  有值 = 有优惠的单要逐行对得上券额才行，对不上就报这个原因
      */
     public static RefundPlan select(OrdSubOrder sub, List<OrdItem> items, List<RefundLine> requested, Long amount,
-            long step, boolean byPaidShare) {
+            long step, ErrorCode lineBlock) {
         boolean untouched = nz(sub.getRefundedMinor()) == 0 && items.stream().allMatch(i ->
                 nz(i.getRefundedQty()) == 0 && nz(i.getRefundedMinor()) == 0);
         if (untouched && (requested == null || requested.isEmpty()
@@ -69,10 +69,10 @@ public final class BasicRefundPolicy {
             throw BizException.of(ErrorCode.ORDER_STATE_ILLEGAL);
         }
         boolean discounted = nz(sub.getDiscountAmount()) != 0 || nz(sub.getDiscountPlatform()) != 0 || nz(sub.getDiscountMerchant()) != 0;
-        if (items.isEmpty() || sub.getPayAmount() == null || sub.getPayAmount() < 0
-                || (discounted && !byPaidShare && !hasOriginalCoupon(sub, items)) || nz(sub.getPointsDeduct()) != 0
-                || nz(sub.getPointsDeductMinor()) != 0 || nz(sub.getPointsFeeMinor()) != 0)
-            throw invalid();
+        if (items.isEmpty() || sub.getPayAmount() == null || sub.getPayAmount() < 0) throw invalid();
+        if ((discounted && lineBlock != null && !hasOriginalCoupon(sub, items)) || usedPoints(sub)) {
+            throw lineBlock == null ? invalid() : BizException.of(lineBlock);
+        }
         Map<Long, OrdItem> originals = new HashMap<>();
         long originalGoods = 0, refundedGoods = 0;
         for (OrdItem item : items) {
@@ -125,6 +125,10 @@ public final class BasicRefundPolicy {
         if (last) return sub.getPayAmount() - nz(sub.getRefundedMinor());
         long before = items.stream().mapToLong(i -> nz(i.getRefundedMinor())).sum();
         return (before + plan.goodsMinor()) / step * step - before / step * step + plan.freightMinor();
+    }
+
+    public static boolean usedPoints(OrdSubOrder sub) {
+        return nz(sub.getPointsDeduct()) != 0 || nz(sub.getPointsDeductMinor()) != 0 || nz(sub.getPointsFeeMinor()) != 0;
     }
 
     public static boolean hasOriginalCoupon(OrdSubOrder sub, List<OrdItem> items) {
