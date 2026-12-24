@@ -270,7 +270,6 @@ export const zhTW: Messages = {
   platformSlotType: { SECKILL: "秒殺", FLASH: "限時特價", FULL_REDUCE: "滿減", GIFT: "買贈", NEWCOMER: "新人禮包" },
   platformSlotStatus: { DRAFT: "草稿", SCHEDULED: "待開始", RUNNING: "進行中", ENDED: "已結束" },
   slotKind: { HOME_FLOOR: "首頁樓層", BANNER: "Banner", CHANNEL: "頻道位" },
-  issueTarget: { ALL: "全體使用者", NEW_USER: "新客", COMMUNITY: "指定社群", SINGLE_USER: "指定使用者" },
   reviewStatus: { PENDING: "待稽核", PASSED: "已通過", REJECTED: "已下架" },
   appealStatus: { PENDING: "待裁決", UPHELD: "申訴成立", REJECTED: "維持原評價" },
   riskFlag: { SAME_DEVICE: "同裝置", SAME_IP: "同 IP", TEXT_DUP: "文案雷同", BURST: "短時集中" },

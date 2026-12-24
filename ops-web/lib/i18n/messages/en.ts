@@ -271,7 +271,6 @@ export const en: Messages = {
   platformSlotType: { SECKILL: "Flash sale", FLASH: "Limited-time price", FULL_REDUCE: "Spend & save", GIFT: "Buy & get", NEWCOMER: "New-customer bundle" },
   platformSlotStatus: { DRAFT: "Draft", SCHEDULED: "Scheduled", RUNNING: "Running", ENDED: "Ended" },
   slotKind: { HOME_FLOOR: "Home floor", BANNER: "Banner", CHANNEL: "Channel slot" },
-  issueTarget: { ALL: "All users", NEW_USER: "New customers", COMMUNITY: "Selected communities", SINGLE_USER: "Selected users" },
   reviewStatus: { PENDING: "Pending review", PASSED: "Published", REJECTED: "Taken down" },
   appealStatus: { PENDING: "Pending decision", UPHELD: "Appeal upheld", REJECTED: "Review stands" },
   riskFlag: { SAME_DEVICE: "Same device", SAME_IP: "Same IP", TEXT_DUP: "Duplicate text", BURST: "Burst in time" },

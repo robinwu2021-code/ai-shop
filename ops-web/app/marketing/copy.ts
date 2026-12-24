@@ -160,9 +160,6 @@ const zh = {
   toastCardStatus: "会员卡状态已更新",
   memberReadOnlyWhat: "会员卡与权益",
 
-  targetAll: "全体用户",
-  targetNewUser: "新客",
-  targetCommunity: "指定社区",
   targetSingleUser: "指定用户",
 
   /** `{n}` 是折扣数，如 8.5 */
@@ -275,13 +272,12 @@ const zh = {
   fieldRemainBudget: "剩余预算",
   /** `{value}` 是单张面额 */
   perCoupon: "（单张 {value}）",
-  fieldTarget: "发放对象",
   fieldUserNo: "收券人 userNo",
   userNoPlaceholder: "如：U202608...",
   // 只有这一种能真发：其余三种的收件人在入口处就给不出来
-  userNoHint: "从工单或订单详情里复制。目前只有「指定用户」这一种能真正发出去。",
+  userNoHint: "从工单或订单详情里复制。",
   fieldTargetDesc: "定向说明",
-  targetDescPlaceholder: "如：锦绣花园 / 海棠（售后补偿）",
+  targetDescPlaceholder: "如：海棠（售后补偿）",
   fieldCount: "发放张数",
   countHint: "超出剩余预算会被拒绝，不会部分发放。",
 
@@ -489,9 +485,6 @@ const en: typeof zh = {
   toastCardStatus: "Card state updated",
   memberReadOnlyWhat: "membership cards and benefits",
 
-  targetAll: "All users",
-  targetNewUser: "New customers",
-  targetCommunity: "Selected communities",
   targetSingleUser: "Selected users",
 
   discountValue: "{n}% off",
@@ -596,12 +589,11 @@ const en: typeof zh = {
   btnConfirmIssue: "Confirm issue",
   fieldRemainBudget: "Remaining budget",
   perCoupon: " ({value} each)",
-  fieldTarget: "Issue to",
   fieldUserNo: "Recipient userNo",
   userNoPlaceholder: "e.g. U202608...",
-  userNoHint: "Copy it from the ticket or order detail. Only \"single user\" actually sends today.",
+  userNoHint: "Copy it from the ticket or order detail.",
   fieldTargetDesc: "Targeting note",
-  targetDescPlaceholder: "e.g. Jinxiu Garden / Haitang (after-sales goodwill)",
+  targetDescPlaceholder: "e.g. Haitang (after-sales goodwill)",
   fieldCount: "Number of coupons",
   countHint: "Exceeding the remaining budget is rejected outright — nothing is partially issued.",
 

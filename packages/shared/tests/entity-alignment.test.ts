@@ -14,25 +14,16 @@
 //
 // 真实规模：这条守卫第一次跑起来时，`stl_bill` 的实体落后库 8 列，
 // 另有 5 张表**根本没有实体**（共 73 列）。全部是 V20 之后加的。
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- 生成器是 .mjs，没有类型声明；它是 DDL 解析的唯一真源
-import { readSchema, AUDIT, MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
+import { readSchema, AUDIT, MIGRATION_DIR, MEMBER_MIGRATION_DIR } from "../../../scripts/lib/ddl.mjs";
 
+import { BACKEND, BASE_FIELDS, ROOT, camel, scanEntities } from "./helpers/java-entities";
 // @ts-expect-error -- shared evidence validator is an ES module without declarations
 import { persistenceOwners } from "../../../scripts/lib/persistence-owners.mjs";
 
-const ROOT = join(import.meta.dirname, "../../..");
-const BACKEND = join(ROOT, "backend");
-
-/** BaseEntity 已经提供的字段，实体自己不再声明 */
-const BASE_FIELDS = new Set([
-  "id", "tenantNo", "createdAt", "createdBy", "updatedAt", "updatedBy", "version", "deleted",
-]);
-
-const camel = (s: string) =>
-  s.split("_").map((p, i) => (i ? p[0]!.toUpperCase() + p.slice(1) : p)).join("");
 
 /**
  * 还没有实体的表，**必须登记在这里并写清为什么**。
@@ -161,63 +152,23 @@ function unregisteredBusinessTables(
     .filter((t) => !IGNORE.test(t) && !entities.has(t) && !sqlOwners.has(t) && !Object.hasOwn(registrations, t));
 }
 
-/** 收集 backend 下所有 `@TableName("xxx")` 的实体，键是表名 */
-function scanEntities(dir: string, out = new Map<string, { file: string; fields: Set<string>; source: string }>()) {
-  for (const e of readdirSync(dir)) {
-    if (e === "target" || e === "node_modules") continue;
-    const p = join(dir, e);
-    if (statSync(p).isDirectory()) scanEntities(p, out);
-    else if (e.endsWith(".java")) {
-      let src = readFileSync(p, "utf8");
-      const t = src.match(/@TableName\("(\w+)"\)/)?.[1];
-      if (!t) continue;
-      const seen = new Set<string>([p]);
-      let child = src;
-      let childFile = p;
-      for (;;) {
-        const parent = child.match(/\bclass\s+\w+\s+extends\s+(\w+)/)?.[1];
-        if (!parent || parent === "BaseEntity") break;
-        const imported = child.match(new RegExp(`import\\s+([\\w.]+\\.${parent});`))?.[1];
-        const samePackage = join(childFile, "..", `${parent}.java`);
-        const parentFile = existsSync(samePackage) ? samePackage : imported
-          ? join(childFile.slice(0, childFile.indexOf("/src/main/java/")), "src/main/java", ...imported.split(".")) + ".java" : null;
-        if (!parentFile || !existsSync(parentFile)) throw new Error(`Cannot resolve entity parent ${parent}: ${p}`);
-        if (seen.has(parentFile)) throw new Error(`Cyclic entity inheritance: ${p}`);
-        seen.add(parentFile);
-        childFile = parentFile;
-        child = readFileSync(parentFile, "utf8");
-        src += "\n" + child;
-      }
-      // `private Long x;` / `private List<String> y;` / `private Map<String, X> z;`
-      // `@TableField("col")` 显式映射优先 —— 全库改名（merchant_no→entity_no）后
-      // 字段名与列名分离是常态，对齐要按**实际映射到的列**算。
-      // Getter/Setter 等字段注解可以位于 TableField 与字段之间，必须整组读取。
-      const fields = new Set(
-        [...src.matchAll(
-          /((?:@[\w.]+(?:\([^)]*\))?\s*)*)private\s+[\w.]+(?:<[^>]*>)?(?:\[\])?\s+(\w+)\s*;/g,
-        )].map((m) => {
-          const column = m[1]!.match(/@(?:[\w]+\.)*TableField\(\s*"(\w+)"\s*\)/)?.[1];
-          return column ? camel(column) : m[2]!;
-        }),
-      );
-      /*
-       * 同一张表可能有两个实体：过渡期老实体只改了表名、新实体在新模块里（TDD-物流模块 批 1：
-       * FulShipment 与 LgsWaybill 都映射 lgs_waybill）。这条检查要回答的是「这一列有没有人读得到」，
-       * 所以按**所有实体字段的并集**对账 —— 只取最后扫到的那个，会因为目录顺序误报过渡用的那一个。
-       */
-      const prev = out.get(t);
-      out.set(t, prev
-        ? { file: `${prev.file} + ${p.slice(ROOT.length + 1)}`, fields: new Set([...prev.fields, ...fields]), source: prev.source + "\n" + src }
-        : { file: p.slice(ROOT.length + 1), fields, source: src });
-    }
-  }
-  return out;
-}
-
 const schema: Map<string, { cols: { name: string }[] }> = existsSync(BACKEND)
   ? readSchema(ROOT, [MIGRATION_DIR])
   : new Map();
 const entities = existsSync(BACKEND) ? scanEntities(BACKEND) : new Map();
+/*
+ * 会员营销的表在自己的库（db/n_member），由 member-entity-alignment.test.ts 对；这里从两边都拿掉。
+ * 旧库里同前缀、已没有实体的表是搬库前的旧结构，也不再归本文件管。
+ * 求团询价（mkt_request / mkt_quote）、集单期（pmt_period）、内容位（mkt_content_slot）不是会员营销的，照旧在这里报。
+ */
+for (const table of readSchema(ROOT, [MEMBER_MIGRATION_DIR]).keys()) {
+  schema.delete(table);
+  entities.delete(table);
+}
+for (const table of [...schema.keys()]) {
+  if (/^(mbr|pmt|ent|sv|mkt)_/.test(table) && !/^(mkt_(request|quote|content_slot)|pmt_period$)/.test(table)
+      && !entities.has(table)) schema.delete(table);
+}
 const sqlOwners = persistenceOwners(ROOT, JSON.parse(readFileSync(join(ROOT, "scripts/lib/persistence-owners.json"), "utf8")));
 for (const table of sqlOwners) {
   if (!schema.has(table)) throw new Error(`Persistence owner names a missing table: ${table}`);
