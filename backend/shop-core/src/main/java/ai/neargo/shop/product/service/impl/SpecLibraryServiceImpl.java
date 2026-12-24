@@ -1044,11 +1044,13 @@ public class SpecLibraryServiceImpl implements SpecLibraryService {
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.PRODUCT_TX_MANAGER)
-    public void saveOverrides(String merchantNo, String categoryNo,
+    public void saveOverrides(String merchantNo, String requestedCategory,
                               List<OverrideCommand> dims) {
-        if (merchantNo == null || merchantNo.isBlank() || categoryNo == null || categoryNo.isBlank()) {
+        if (merchantNo == null || merchantNo.isBlank() || requestedCategory == null || requestedCategory.isBlank()) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
+        // 与读取同一级：建品页传的是商品自己的类目，规格可能挂在它的父类目上。存在子类目上就读不回来
+        String categoryNo = specCategoryOf(requestedCategory);
         List<PrdSpecUsage> bindings = activeBindings(categoryNo);
         Map<String, PrdSpecDim> submitted = overriddenDims(merchantNo, bindings, dims == null ? List.of() : dims);
         // 整份替换。真删而不是软删 —— 唯一键不含 deleted，软删会挡住重新插入（V195 那个坑）

@@ -1026,6 +1026,7 @@ class IndustryServiceOrderMysqlTest {
         activity("ACT-P7", 5_000);
         var quote = quoteWith("W-P7", chosen(null, null, new Manual("PERCENT", null, 9_000, "熟客"), "ACT-P7"));
         assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> place("W-P7", quote, null));
+        assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> place("W-P7", quote, " "));
         assertEquals(0, ordersOf("W-P7"));
         verify(activities, never()).apply(any(), any(), any(), any(), any(), any(), any(), eq("ACT-P7"),
                 org.mockito.ArgumentMatchers.anyLong(), anyList());

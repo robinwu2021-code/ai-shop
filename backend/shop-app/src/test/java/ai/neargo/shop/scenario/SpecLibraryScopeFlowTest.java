@@ -15,9 +15,11 @@ import ai.neargo.shop.product.service.SpecLibraryService.OverrideCommand;
 import ai.neargo.shop.product.service.SpecLibraryService.SaveDimCommand;
 import ai.neargo.shop.product.service.SpecLibraryService.SaveValueCommand;
 import ai.neargo.shop.product.service.SpecLibraryService.ValueOverrideCommand;
+import ai.neargo.shop.store.entity.PrdCategory;
 import ai.neargo.shop.store.entity.PrdSpecDim;
 import ai.neargo.shop.store.entity.PrdSpecUsage;
 import ai.neargo.shop.store.entity.PrdSpecValue;
+import ai.neargo.shop.store.mapper.GoodsMappers.CategoryMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
@@ -60,6 +62,8 @@ class SpecLibraryScopeFlowTest {
     private SpecValueMapper values;
     @Autowired
     private SpecUsageMapper usages;
+    @Autowired
+    private CategoryMapper categories;
 
     @ParameterizedTest
     @ValueSource(strings = {"MCH_OPTION", "MCH_MODIFIER", "MCH_BUNDLE"})
@@ -168,6 +172,36 @@ class SpecLibraryScopeFlowTest {
         bind(own);
         override(OTHER, own);
         missing(() -> override(OTHER, own, ownValue));
+    }
+
+    @Test
+    @DisplayName("★★ 商品放在子类目、规格挂在父类目：保存本店设置与读取认同一级，存完读得回来")
+    void aChildCategorySavesWhereItReads() {
+        String child = "CAT-CHILD-" + System.nanoTime();
+        PrdCategory row = new PrdCategory();
+        row.setCategoryNo(child);
+        row.setParentNo(CATEGORY);
+        row.setName("子类目");
+        DataScopeContext.executeWithoutScope(() -> categories.insert(row));
+        String kept = dim("PLATFORM", "份量" + System.nanoTime());
+        String dropped = dim("PLATFORM", "甜度" + System.nanoTime());
+        String shared = dim("MERCHANT", "产地" + System.nanoTime());
+        String keptValue = value(kept, "PLATFORM", "大份");
+        value(dropped, "PLATFORM", "少糖");
+        String sharedValue = value(shared, "PLATFORM", "云南");
+        Stream.of(kept, dropped, shared).forEach(this::bound);
+        assertThat(offeredIn(child)).containsExactlyInAnyOrder(kept, dropped, shared);
+
+        // shared 是别家自建、由运营绑在父类目上的：按子类目找不到绑定，就会当成不存在
+        library.saveOverrides(OTHER, child, List.of(
+                new OverrideCommand(kept, true, null, List.of(new ValueOverrideCommand(keptValue, true))),
+                new OverrideCommand(shared, true, null, List.of(new ValueOverrideCommand(sharedValue, true)))));
+
+        assertThat(offeredIn(child)).containsExactlyInAnyOrder(kept, shared);
+    }
+
+    private List<String> offeredIn(String category) {
+        return library.templatesForCategory(OTHER, category).stream().map(SpecTemplateVO::templateNo).toList();
     }
 
     @Test

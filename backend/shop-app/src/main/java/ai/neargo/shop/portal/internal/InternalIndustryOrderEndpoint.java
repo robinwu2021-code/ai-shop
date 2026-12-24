@@ -57,7 +57,7 @@ public class InternalIndustryOrderEndpoint {
     @PostMapping(IndustryOrderInternalApi.ROOT + "/store/dining-room/place")
     public ResponseEntity<?> placeForDiningRoom(@RequestBody IndustryOrderInternalApi.Place request,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
-        return InternalServiceResponses.invoke(token, given,
+        return InternalServiceResponses.invokeCoded(token, given,
                 () -> orders.placeForDiningRoom(request.command(), request.key()));
     }
     @PostMapping(IndustryOrderInternalApi.ROOT + "/store/place")

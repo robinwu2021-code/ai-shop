@@ -42,6 +42,15 @@ class StoreOrderCancelBenefitReturnConsumerTest {
     }
 
     @Test
+    @DisplayName("活动名额一直放不回：券照样放回，异常仍抛出去让事件重投")
+    void theCouponComesBackEvenWhileTheActivityCannot() {
+        cancelled("FOOD", StoreOrderValues.Admission.LEGACY_FUNDED, 3_000);
+        doThrow(new IllegalStateException("活动名额放不回")).when(activities).release("SO1");
+        assertThrows(IllegalStateException.class, this::consume);
+        verify(coupons).release("SO1");
+    }
+
+    @Test
     @DisplayName("没带优惠的先付单、柜台单、零售线上单、还没转成已取消的：都不放")
     void leavesTheOthersAlone() {
         cancelled("FOOD", StoreOrderValues.Admission.LEGACY_FUNDED, 0);

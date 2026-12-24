@@ -381,7 +381,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var prepared = prepareSource(command, staff);
         authorizedSource(command, prepared, staff);
         var quote = revalidate(command, staff);
-        if (quote.manual() != null && command.manualApprovedBy() == null)
+        if (quote.manual() != null
+                && (command.manualApprovedBy() == null || command.manualApprovedBy().isBlank()))
             throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
         if (quote.discounts() != null) sameMember(command, prepared);
         var party = command.identity().partyNo() == null ? null : sources.party(command);

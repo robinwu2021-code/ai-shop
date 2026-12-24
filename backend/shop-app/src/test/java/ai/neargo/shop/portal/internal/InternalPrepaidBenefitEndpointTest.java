@@ -31,6 +31,7 @@ class InternalPrepaidBenefitEndpointTest {
         when(pricing.revalidateCustomer(any(), any(), any(), any())).thenThrow(refusal);
         when(orders.place(any(), any())).thenThrow(refusal);
         when(orders.placeForStore(any(), any())).thenThrow(refusal);
+        when(orders.placeForDiningRoom(any(), any())).thenThrow(refusal);
         when(orders.placeForService(any(), any(), any(), anyBoolean())).thenThrow(refusal);
         var quote = new InternalPricingCheckoutEndpoint(pricing, "wire");
         var place = new InternalIndustryOrderEndpoint(orders, "wire");
@@ -42,6 +43,7 @@ class InternalPrepaidBenefitEndpointTest {
                 quote.revalidateCustomer(new PricingCheckoutInternalApi.CustomerRead(null, null, null, null), "wire"),
                 place.place(new IndustryOrderInternalApi.Place(null, null), "wire"),
                 place.placeForStore(new IndustryOrderInternalApi.Place(null, null), "wire"),
+                place.placeForDiningRoom(new IndustryOrderInternalApi.Place(null, null), "wire"),
                 place.placeForService(new IndustryOrderInternalApi.ServicePlace(null, null, null, true), "wire"))) {
             assertThat(response.getStatusCode().value()).isEqualTo(500);
             assertThat(response.getHeaders().getFirst(InternalServiceResponses.ERROR_CODE_HEADER))
