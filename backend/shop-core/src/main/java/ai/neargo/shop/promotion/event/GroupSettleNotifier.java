@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.event;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupMemberMapper;
@@ -59,7 +60,7 @@ public class GroupSettleNotifier {
         long now = System.currentTimeMillis();
         boolean mine = DataScopeContext.executeWithoutScope(() ->
                 groupMapper.update(null, Wrappers.<MktGroupBuy>lambdaUpdate()
-                        .set(MktGroupBuy::getNotifiedAt, now)
+                        .set(MktGroupBuy::getNotifiedAt, UtcTime.of(now))
                         .eq(MktGroupBuy::getGroupNo, groupNo)
                         .isNull(MktGroupBuy::getNotifiedAt))) > 0;
         if (!mine) {

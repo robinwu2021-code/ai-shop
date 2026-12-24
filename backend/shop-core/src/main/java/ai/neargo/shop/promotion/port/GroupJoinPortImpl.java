@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupMemberMapper;
 import ai.neargo.shop.promotion.entity.MktGroupBuy;
@@ -81,7 +82,7 @@ public class GroupJoinPortImpl implements GroupJoinPort {
             String sku = g.getSkuNo() != null && !g.getSkuNo().isBlank() ? g.getSkuNo()
                     : requireOnSale(g.getGoodsNo()).skuNo();
             return new GroupQuote(g.getGroupNo(), g.getActivityNo(), g.getGoodsNo(), sku,
-                    g.getEntityNo(), nz(g.getGroupPriceMinor()), g.getPickupNo());
+                    g.getEntityNo(), nz(g.getGroupPriceAmount()), g.getPickupNo());
         }
         if (!openGroup) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -128,14 +129,14 @@ public class GroupJoinPortImpl implements GroupJoinPort {
         g.setEntityNo(snap.merchantNo());
         g.setTitle(snap.title());
         g.setCover(snap.cover());
-        g.setGroupPriceMinor(rule.groupPriceMinor());
-        g.setOriginPriceMinor(snap.price());
+        g.setGroupPriceAmount(rule.groupPriceMinor());
+        g.setOriginPriceAmount(snap.price());
         g.setMinCount(Math.max(2, rule.minCount()));
         g.setJoinedCount(0);
         g.setPickupNo(pickupNo);
         // 与商家开团走同一个审核开关：两条建团路径少管一条，开关就等于没开
         g.setStatus(switchPort.bool("group.audit", false) ? MktGroupBuy.PENDING : MktGroupBuy.OPEN);
-        g.setEndAt(System.currentTimeMillis() + Duration.ofHours(rule.groupHours()).toMillis());
+        g.setEndAt(UtcTime.of(System.currentTimeMillis() + Duration.ofHours(rule.groupHours()).toMillis()));
         DataScopeContext.executeWithoutScope(() -> groupMapper.insert(g));
         return g;
     }
@@ -186,7 +187,7 @@ public class GroupJoinPortImpl implements GroupJoinPort {
         m.setUserNo(userNo);
         m.setSubOrderNo(subOrderNo);
         m.setNickname(userPort.find(userNo).map(UserQueryPort.UserBrief::nickname).orElse(null));
-        m.setJoinedAt(System.currentTimeMillis());
+        m.setJoinedAt(UtcTime.of(System.currentTimeMillis()));
         try {
             DataScopeContext.executeWithoutScope(() -> memberMapper.insert(m));
         } catch (DuplicateKeyException e) {
@@ -237,7 +238,7 @@ public class GroupJoinPortImpl implements GroupJoinPort {
 
     /** 能参 = 进行中且没过截止。已成团也不再接新人：成了就是成了，再参是另一个团 */
     private static void requireJoinable(MktGroupBuy g, long now) {
-        if (!MktGroupBuy.OPEN.equals(g.getStatus()) || nz(g.getEndAt()) <= now) {
+        if (!MktGroupBuy.OPEN.equals(g.getStatus()) || nz(UtcTime.millis(g.getEndAt())) <= now) {
             throw BizException.of(ErrorCode.GROUP_CLOSED);
         }
     }

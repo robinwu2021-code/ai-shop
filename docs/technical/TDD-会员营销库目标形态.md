@@ -1,6 +1,6 @@
 # TDD · 会员营销库目标形态（约束、金额列、时间列）
 
-> 状态：第一批已实现（未部署）；第二、三批未开始 · 2026-12-23 · 档位：1（动库表）
+> 状态：三批都已实现，未部署 · 2026-12-24 · 档位：1（动库表）
 > 依据：[会员营销任务清单](会员营销-任务清单.md) 库-14；[库表目标形态清单](库表目标形态-迁移与改名清单.md)；[列写法约定与规则](design/schema/ddl-target/README.md)
 > 边界：对外 JSON 字段名不变；V1 冻结；不改其他库；现场由 root 执行，本文没有连任何现场库。
 
@@ -13,8 +13,8 @@
 | AC3 | 每条约束前有只读核对语句；有脏数据时能查出来，硬跑会停下且不丢行 | 同上 | 一 |
 | AC4 | 现有写入都还能写：改券出新版本、一个活动多个顾客、待发触达没有触达号 | 同上，Java 逻辑不改 | 一 |
 | AC5 | 测试建表与 V13 一致 | `schema-test-extra.sql`、`schema-mysql-test.sql` | 一 |
-| AC6 | 金额列统一 `_amount`，接口字段名不变 | 第二批迁移 | 二 |
-| AC7 | 毫秒时间列换成 `datetime(3)`（UTC），存量换算不丢 | 第三批迁移 | 三 |
+| AC6 | 金额列统一 `_amount`，接口字段名不变 | `V14__amount_columns.sql` | 二 |
+| AC7 | 毫秒时间列换成 `datetime(3)`（UTC），存量换算不丢，接口仍收发毫秒 | `V15__time_columns.sql` | 三 |
 
 不做：待迁出的 `rvw_*`、`prd_topic*` 5 张表；设计评审里没有提的可空列（见 §1 末）。
 
@@ -86,6 +86,8 @@
 ### 契约变化
 
 - **库表**：`db/n_member/V13__target_constraints.sql`。列名都不变，新旧程序都能跑在 V13 的结构上，可以先执行脚本再换包。
+- **库表**：`db/n_member/V14__amount_columns.sql`。41 个金额列改名，类型、可空、取值都不变。**新旧程序不能同时跑**：停机，执行脚本，换包，再启动。要退回旧包，得先把列名改回去。
+- **库表**：`db/n_member/V15__time_columns.sql`。24 个毫秒列换成 `datetime(3)`，存 UTC。同样**新旧程序不能同时跑**，和 V14 放在同一次停机里做。
 - 端点、权限码、词条、配置：无。
 
 ### 怎么执行
@@ -109,6 +111,23 @@
 | `MemberSchemaMysqlTest` | `TOUCHED_TABLES` 改为取 V1 全部表（V13 几乎每张都改） |
 | `MemberTargetSchemaMysqlTest` | 新增 |
 | `PmtActivityParticipantMapper` | 只改注释 |
+
+### 第二批怎么改的
+
+- 实体字段跟着列改名（`totalSpentMinor` → `totalSpentAmount`），出入参对象和接口 JSON 字段名（`xxxMinor`）不动，两边在原来的赋值处对上。
+- 手写 SQL 换列名；返回给记录类的别名（如 `AS amount_minor`）不动。
+- `pmt_brand_cost_source.total_minor` 改了名，同一服务里的核算单、事实两张表不在本库范围，列名不变。
+- 测试建表：`schema-test-extra.sql` 末尾统一改名，`pmt_quota`、`pmt_reservation` 直接按新名建。
+- 不改的：旧主库的触发器和一次性盘点、对账、割接脚本（`scripts/member-marketing-inventory.sql`、`scripts/sql/stored-value-*`），它们只对旧主库的列名。
+
+### 第三批怎么改的
+
+- 迁移照交易库 V11：旧列改名 `_ms`、加新列、从固定的 UTC 起点按毫秒相加、去旧列并把 11 个索引加回。会话时区不影响结果，`updated_at` 不动。脚本开头有 24 条核对，查出不是正常毫秒时间的值。
+- 实体字段换成 `LocalDateTime`；接口、出入参、事件仍是毫秒，只经 `UtcTime` 换算，不用 JVM 默认时区。
+- 条件构造器的参数不受编译器检查，24 列的比较和赋值已逐处核对；字符串列名的两处（`MemberLevelServiceImpl` 的 `occurred_at`、`AttributionPortImpl` 的 `at`）也改了。
+- 活动规则摘要仍按毫秒算，存量活动的版本摘要不变。
+- 以前写 0 表示「还没发」的触达任务，换算后是 1970-01-01，接口仍返回 0。
+- `backend/scripts/job-backlog-check.sql` 的团购、触达两条改按 `datetime` 比，要在 V15 之后用。
 
 ### 第二、三批的影响面（静态统计，开工时再核）
 
@@ -134,6 +153,12 @@
 | AC1、AC2、AC3 | `MemberTargetSchemaMysqlTest`：先迁到 V13 之前，存量行、空值、更新时间保留；21 组脏数据逐组能被核对语句查出、迁移停下、行数不变 | **未跑** |
 | AC1 | `MemberSchemaMysqlTest`、`MemberScopeMergeMysqlTest`（空库与只记基线的存量库） | **未跑** |
 | AC4、AC5 | `ActivityOrderQuotaTest`、`ActivityParticipationTransactionTest`、`MerchantCouponTemplateFlowTest`、`MemberReachFlowTest`、`MemberGradeFlowTest`（H2） | 45 条全过 |
+| AC6 | V1–V14 在本机 9.7.4 的临时空库按顺序跑 | 通过；跑前核对语句查出 41 列，跑后为空 |
+| AC6 | 活动、券、触达、会员消费、储值、平台补贴等 36 个直接相关的测试类（H2） | 只有 `MemberMarketingWithoutLegacyTablesTest.counterOrderWithPublishedActivity` 一条不过；改动前的 v2（`0457bd22e6`）上同样不过，见 §6 |
+| AC6 | `MemberTargetSchemaMysqlTest.amountColumnsAreRenamedAndValuesStay`：存量金额改名后不变 | **未跑** |
+| AC7 | V1–V15 在本机 9.7.4 的临时库按顺序跑，V15 在 +8 会话时区下执行；结构与 `ddl/07` 比 | 通过；毫秒 1767225600123 换成 2026-01-01 00:00:00.123，空值仍空，`updated_at` 不变；负数能被核对语句查出 |
+| AC7 | 会员、触达、归因、裂变、拼团、活动、平台活动、储值等相关测试类（H2），共 574 条，其中 24 条要真 MySQL、跳过 | 剩 3 条不过，改动前的 v2 上同样不过，见 §6 |
+| AC7 | `MemberTargetSchemaMysqlTest.millisecondColumnsBecomeUtcTimes`；`CustomerReportingMysqlTest`、`MemberScopeMergeMysqlTest`、`FoodMenuPricePostpayNativeIT` 跟着改了 | **未跑** |
 | 文档一致 | `check-ddl-vs-flyway.py --lib n_member --check`、`check-generated-docs.mjs` | 通过 |
 
 最后统一测试时要补跑：上面两行未跑的，`StoredValue*MysqlTest`、`MemberMarketingMysqlDualDatabaseTest`，以及次卡、裂变、自动发券、平台活动的场景测试。
@@ -143,3 +168,5 @@
 
 - 设计之外多改了 `schema-product-test.sql`：它由设计 DDL 生成，三张表的 `updated_at` 跟着变。
 - `ddl-target/05-n_trade.sql` 和交易库的字段文档也有改动：生成器此前因失效规则跑不起来，这次补上了交易库已落地的迁移，本批没有改交易库的表。
+- `MemberMarketingWithoutLegacyTablesTest.counterOrderWithPublishedActivity` 期望减 150、实际减 100，合入前的 v2 就有，本批没有处理。
+- 同样在 v2 上就不过、没有处理的还有 `OpsGrowthFlowTest.conflictPolicyDecidesAndLeavesTrace` 和 `SchemaSeedReplayTest`（测试建表重复执行时停在 `sv_account.user_no`）。后者修好以后，`schema-test-extra.sql` 里第一批的加约束和第二批的改列名也不能重复执行，要一起处理。

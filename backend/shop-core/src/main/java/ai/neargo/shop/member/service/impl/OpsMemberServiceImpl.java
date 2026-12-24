@@ -4,6 +4,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.OpsMemberVO;
 import ai.neargo.shop.member.dto.MemberVOs.OpsPersonVO;
 import ai.neargo.shop.member.dto.MemberVOs.ReachStatVO;
@@ -152,7 +153,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
         // 「给这个人配了只看某商家」在这一页上完全不生效，而页面上没有任何线索。
         Map<String, Integer> sent = new HashMap<>();
         for (MbrReachLog r : reachMapper.selectList(Wrappers.<MbrReachLog>lambdaQuery()
-                .ge(MbrReachLog::getSentAt, since))) {
+                .ge(MbrReachLog::getSentAt, UtcTime.of(since)))) {
             sent.merge(r.getEntityNo(), 1, Integer::sum);
         }
         Map<String, int[]> members = new HashMap<>();
@@ -167,7 +168,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
         // 批次头（批 C 起才有）：触达次数与跳过。之前发的没有批次头，这两列从上线那天起算
         Map<String, int[]> tasks = new HashMap<>();
         for (MbrReachTask t : taskMapper.selectList(Wrappers.<MbrReachTask>lambdaQuery()
-                .ge(MbrReachTask::getSentAt, since))) {
+                .ge(MbrReachTask::getSentAt, UtcTime.of(since)))) {
             int[] c = tasks.computeIfAbsent(t.getEntityNo(), k -> new int[3]);
             c[0]++;
             c[1] += t.getSkippedCount() == null ? 0 : t.getSkippedCount();
@@ -211,8 +212,8 @@ public class OpsMemberServiceImpl implements OpsMemberService {
                         .orElse(null);
         return new OpsMemberVO(m.getMemberNo(), m.getPersonNo(), tail,
                 m.getEntityNo(), entityName(m.getEntityNo()), m.getStatus(), m.getSource(),
-                m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentMinor()),
-                m.getReachOptOut() != null && m.getReachOptOut() == 1, nz(m.getJoinedAt()));
+                m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentAmount()),
+                m.getReachOptOut() != null && m.getReachOptOut() == 1, nz(UtcTime.millis(m.getJoinedAt())));
     }
 
     private String entityName(String entityNo) {

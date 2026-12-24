@@ -203,14 +203,14 @@ class MemberMarketingWithoutLegacyTablesTest {
     @Test
     @DisplayName("柜台带新模型活动：会员单能下，额度占一份，取消退回")
     void counterOrderWithPublishedActivity() throws Exception {
-        String activity = publishedActivity(150L);
+        String activity = publishedActivity(200L);
         var order = counterOrder(memberOf("13000320004"), 1);
-        assertThat(quota(activity)).containsExactly(1L, 150L);
-        assertThat(records(activity)).containsExactly("USE COMMITTED 150");
+        assertThat(quota(activity)).containsExactly(1L, 200L);
+        assertThat(records(activity)).containsExactly("USE COMMITTED 200");
 
         storeOrders.cancel(counter(), order, "客人不要了");
         assertThat(quota(activity)).containsExactly(0L, 0L);
-        assertThat(records(activity)).containsExactly("USE REVERTED 150", "REVERSAL COMMITTED 150");
+        assertThat(records(activity)).containsExactly("USE REVERTED 200", "REVERSAL COMMITTED 200");
     }
 
     @Test
@@ -275,7 +275,7 @@ class MemberMarketingWithoutLegacyTablesTest {
     }
 
     private List<Long> spend(String memberNo) {
-        return member.queryForObject("SELECT order_count, total_spent_minor FROM mbr_member WHERE member_no=?",
+        return member.queryForObject("SELECT order_count, total_spent_amount FROM mbr_member WHERE member_no=?",
                 (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), memberNo);
     }
 
@@ -336,8 +336,8 @@ class MemberMarketingWithoutLegacyTablesTest {
         String person = people.findByPhone(phone).orElseThrow().personNo();
         String no = "MB" + key();
         member.update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,person_no,status,source,"
-                + "first_store_no,joined_at,created_at,updated_at) VALUES('MAIN',?,'ENTITY',?,?,?,'ACTIVE','MANUAL',?,1,"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no, MERCHANT, MERCHANT, person, store());
+                + "first_store_no,joined_at,created_at,updated_at) VALUES('MAIN',?,'ENTITY',?,?,?,'ACTIVE','MANUAL',?,"
+                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no, MERCHANT, MERCHANT, person, store());
         return no;
     }
 
@@ -350,17 +350,17 @@ class MemberMarketingWithoutLegacyTablesTest {
     }
 
     private List<Long> used(String activity) {
-        return member.queryForObject("SELECT quota_used, budget_used_minor FROM pmt_activity WHERE activity_no=?",
+        return member.queryForObject("SELECT quota_used, budget_used_amount FROM pmt_activity WHERE activity_no=?",
                 (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), activity);
     }
 
     private List<Long> quota(String activity) {
-        return member.queryForObject("SELECT quota_used, budget_used_minor FROM pmt_quota WHERE target_no=? "
+        return member.queryForObject("SELECT quota_used, budget_used_amount FROM pmt_quota WHERE target_no=? "
                 + "AND quota_dimension='TOTAL'", (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), activity);
     }
 
     private List<String> records(String activity) {
-        return member.query("SELECT usage_type, status, amount_minor FROM ent_usage WHERE activity_no=? ORDER BY id",
+        return member.query("SELECT usage_type, status, amount FROM ent_usage WHERE activity_no=? ORDER BY id",
                 (rs, n) -> rs.getString(1) + " " + rs.getString(2) + " " + rs.getLong(3), activity);
     }
 

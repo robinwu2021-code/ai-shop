@@ -99,8 +99,8 @@ public class StoredValueRechargeServiceImpl implements StoredValueRechargeServic
         r.setStoreNo(cmd.storeNo());
         r.setStoreName(merchants.storeNames(List.of(cmd.storeNo())).get(cmd.storeNo()));
         r.setCurrency(plan.getCurrency());
-        r.setPrincipalAmount(plan.getPaidAmountMinor());
-        r.setBonusAmount(plan.getBonusAmountMinor());
+        r.setPrincipalAmount(plan.getPaidAmount());
+        r.setBonusAmount(plan.getBonusAmount());
         r.setStatus(SvRecharge.WAIT_COLLECTION);
         r.setOperatorNo(cmd.operatorNo());
         r.setCreatedAt(now);

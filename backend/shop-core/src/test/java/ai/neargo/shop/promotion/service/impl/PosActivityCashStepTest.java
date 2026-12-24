@@ -70,7 +70,7 @@ class PosActivityCashStepTest {
         a.setStatus(PmtActivity.RUNNING);
         a.setTriggerType(trigger);
         a.setBenefitType(benefit);
-        a.setBenefitAmountMinor(amountMinor);
+        a.setBenefitAmount(amountMinor);
         when(heads.selectOne(any())).thenReturn(a);
         return a;
     }

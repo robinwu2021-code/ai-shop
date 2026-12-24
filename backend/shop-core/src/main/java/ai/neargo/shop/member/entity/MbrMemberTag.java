@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /** 谁被打了哪个标签。<b>只存 {@code tagNo}</b>，文本在字典里。 */
 @Getter
@@ -22,5 +23,5 @@ public class MbrMemberTag extends BaseEntity {
     /** 谁打的：经办人号，自动打的是 {@link #BY_SYSTEM} */
     private String taggedBy;
 
-    private Long taggedAt;
+    private LocalDateTime taggedAt;
 }

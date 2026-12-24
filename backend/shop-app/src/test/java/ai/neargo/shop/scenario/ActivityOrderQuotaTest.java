@@ -38,7 +38,7 @@ class ActivityOrderQuotaTest {
     private String activity(Long quotaLimit, Long budgetLimit, int perUser) {
         String activity = "A" + id();
         jdbc.update("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,activity_no,quota_dimension,user_no,currency,"
-                + "quota_limit,quota_held,quota_used,budget_limit_minor,budget_held_minor,budget_used_minor,per_user_limit,"
+                + "quota_limit,quota_held,quota_used,budget_limit_amount,budget_held_amount,budget_used_amount,per_user_limit,"
                 + "deleted,version,created_at,updated_at,created_by,updated_by) VALUES (?,?,'ACTIVITY',?,?,'TOTAL','','CNY',?,0,0,?,0,0,?,0,0,"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')", TENANT, "Q" + id(), activity, activity, quotaLimit, budgetLimit, perUser);
         return activity;
@@ -50,10 +50,10 @@ class ActivityOrderQuotaTest {
     }
 
     private long[] total(String activity) {
-        var row = jdbc.queryForMap("SELECT quota_used,quota_held,budget_used_minor,budget_held_minor FROM pmt_quota "
+        var row = jdbc.queryForMap("SELECT quota_used,quota_held,budget_used_amount,budget_held_amount FROM pmt_quota "
                 + "WHERE target_no=? AND quota_dimension='TOTAL'", activity);
         return new long[] {((Number) row.get("quota_used")).longValue(), ((Number) row.get("quota_held")).longValue(),
-                ((Number) row.get("budget_used_minor")).longValue(), ((Number) row.get("budget_held_minor")).longValue()};
+                ((Number) row.get("budget_used_amount")).longValue(), ((Number) row.get("budget_held_amount")).longValue()};
     }
 
     private long personal(String activity, String user) {

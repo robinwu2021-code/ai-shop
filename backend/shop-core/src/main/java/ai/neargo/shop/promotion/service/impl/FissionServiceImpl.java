@@ -102,8 +102,8 @@ public class FissionServiceImpl implements FissionService {
             row.setScheduleType(PmtActivity.ALWAYS_ON);
             row.setStatus(PmtActivity.DRAFT);
             row.setQuotaUsed(0);
-            row.setBudgetUsedMinor(0L);
-            row.setEnrollReservedMinor(0L);
+            row.setBudgetUsedAmount(0L);
+            row.setEnrollReservedAmount(0L);
         }
         row.setName(cmd.name().trim());
         // 奖励只能是券（ADR-004：不用现金买增长）—— 不从入参取，免得端上传别的值
