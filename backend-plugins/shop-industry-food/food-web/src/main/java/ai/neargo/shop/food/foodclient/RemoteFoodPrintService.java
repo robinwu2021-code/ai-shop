@@ -9,6 +9,7 @@ import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
 
+import ai.neargo.shop.spi.food.DiningServiceEvent;
 import java.util.function.Supplier;
 import java.math.BigDecimal;
 import java.util.List;
@@ -47,6 +48,11 @@ public class RemoteFoodPrintService implements FoodPrintService {
             BigDecimal qty, String reason) {
         call(() -> api.taskEvent(new FoodPrintFactsInternalApi.TaskEvent(entityNo, storeNo, eventNo, taskNo, action,
                 qty, reason)));
+    }
+
+    @Override
+    public void freezeFire(String entityNo, String storeNo, String eventNo, List<DiningServiceEvent.Fired> fired) {
+        call(() -> api.fire(new FoodPrintFactsInternalApi.Fire(entityNo, storeNo, eventNo, fired)));
     }
 
     @Override

@@ -52673,6 +52673,15 @@
         "zh": "覆盖项的生效状态。"
       },
       {
+        "name": "AbnormalPaymentStatus",
+        "client": "ops-web",
+        "values": [
+          "PENDING",
+          "RETURNED"
+        ],
+        "zh": ""
+      },
+      {
         "name": "ActivityRuleKind",
         "client": "shared",
         "values": [
@@ -56142,6 +56151,29 @@
         "zh": "开业审核结论。"
       },
       {
+        "name": "StoreOrderKind",
+        "client": "ops-web",
+        "values": [
+          "NORMAL",
+          "QUICK_PAY",
+          "DINE_BATCH"
+        ],
+        "zh": ""
+      },
+      {
+        "name": "StoreOrderPayState",
+        "client": "ops-web",
+        "values": [
+          "UNPAID",
+          "PAID",
+          "PARTIAL_REFUNDED",
+          "REFUNDED",
+          "CANCELLED",
+          "PLATFORM_PAID"
+        ],
+        "zh": ""
+      },
+      {
         "name": "StorePauseReason",
         "client": "ops-web",
         "values": [
@@ -56313,6 +56345,15 @@
           "OPEN",
           "CLOSED",
           "ARCHIVED"
+        ],
+        "zh": ""
+      },
+      {
+        "name": "TerminalExceptionStatus",
+        "client": "ops-web",
+        "values": [
+          "EXCEPTION",
+          "RETURNED"
         ],
         "zh": ""
       },

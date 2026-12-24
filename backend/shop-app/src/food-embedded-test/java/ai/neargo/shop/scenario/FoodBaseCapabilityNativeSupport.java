@@ -34,11 +34,18 @@ import tools.jackson.databind.JsonNode;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
+import java.security.spec.MGF1ParameterSpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.TimeZone;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -49,6 +56,10 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import javax.crypto.Cipher;
+import javax.crypto.spec.OAEPParameterSpec;
+import javax.crypto.spec.PSource;
+
 /**
  * 基础能力整链：开台、下单、进厨房、打印、推送、提醒、异常、补做。主库、交易库、行业库分开，
  * 发件箱照线上那样自己投递（不在用例里手动投），先付、先吃后付各跑一遍。
@@ -56,7 +67,8 @@ import java.util.function.Supplier;
  * <p>打印看到「打印任务分到哪台打印机、单上写什么」为止，不验真机出纸；渠道退款是替身。
  */
 @TestPropertySource(properties = {FoodSplitDatabases.ALLOW_JOB_STORE, "shop.outbox.enabled=true",
-        "shop.realtime.enabled=true"})
+        "shop.realtime.enabled=true", "shop.print.agent.require-https=false",
+        "shop.print.artifacts.root=target/print-private"})
 @Import(PaymentInvoicePrintEndToEndTest.Cloud.class)
 abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport {
     private static final List<String> KITCHEN_SCENES = List.of("KITCHEN", "KITCHEN_ADD", "KITCHEN_VOID", "URGE",
@@ -330,6 +342,225 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
 
     /** 送单时另带的参数，配 {@link #openCart()} 刚开的那张桌 */
     abstract Map<String, Object> placeArgs() throws Exception;
+
+    /** 把这单换到 {@code to} 那张桌 */
+    abstract void move(Order order, String to) throws Exception;
+
+    /**
+     * 叫起、换桌从手机打开自动列印起走到出票：分站规则照抄厨房单。一次叫起三道，两个出品站各一张、一道都不重复，
+     * 先退的不印；换桌单写「旧桌 → 新桌」，只列还没上桌的，做好没端走的也在。
+     */
+    @Test
+    void firedDishesAndMovedTablesReachThePhone() throws Exception {
+        var phone = new Phone();
+        String hotPhone = phone.printer("fire-hot", "192.168.1.60:9100");
+        String coldPhone = phone.printer("fire-cold", "192.168.1.61:9100");
+        var rules = List.of(printRule("pocket-st-" + hot, 100, hot, hotPhone),
+                printRule("pocket-st-" + cold, 100, cold, coldPhone), printRule("pocket-default", 0, null, hotPhone));
+        var fireRules = savedRules("KITCHEN_FIRE");
+        var moveRules = savedRules("TABLE_TRANSFER");
+        try {
+            saveRules("KITCHEN_FIRE", rules);
+            savePolicy("KITCHEN_FIRE", "KITCHEN_FIRED");
+            saveRules("TABLE_TRANSFER", rules);
+            savePolicy("TABLE_TRANSFER", "FOOD_TABLE_TRANSFERRED");
+
+            cookAt(hot);
+            var first = order();
+            inKitchen(first);
+            cookAt(cold);
+            var added = addTo(first);
+            inKitchen(added);
+            var tasks = List.of(makeTask(first, 0), makeTask(first, 1), makeTask(added, 0), makeTask(added, 1));
+            for (String task : tasks) step(task, "hold");
+            step(tasks.get(3), "void");
+
+            var picked = tasks.subList(0, 3).stream()
+                    .map(task -> Map.of("taskNo", task, "version", host.taskVersion(task))).toList();
+            String key = host.key();
+            var fired = host.post("/biz/x/food/task/batch/fire", Map.of("tasks", picked), staff, key);
+            assertThat(fired.path("events")).hasSize(3);
+            assertThat(host.post("/biz/x/food/task/batch/fire", Map.of("tasks", picked), staff, key))
+                    .as("网络断了重送是同一次").isEqualTo(fired);
+            assertThat(host.request("POST", "/biz/x/food/task/batch/fire", Map.of("tasks", picked), staff, host.key())
+                    .path("code").asInt()).as("已经叫起的不能再叫").isNotZero().isNotEqualTo(10500);
+            assertThat(ticket(phone, hotPhone, "叫起單", first.label())).containsSubsequence("做 1", "做 1");
+            assertThat(ticket(phone, coldPhone, "叫起單", first.label())).containsOnlyOnce("做 1");
+            assertThat(jobs("KITCHEN_FIRE", first.label())).as("每个出品站一张").isEqualTo(2);
+
+            // 第一道上桌了，第二道做好还没端走；换桌单只写第二道
+            for (String dish : foodLines(first.batch())) cook(dish, first.batch());
+            serve(first.batch(), foodLines(first.batch()).getFirst());
+            String to = host.table(staff).path("tableNo").asString();
+            move(first, to);
+            String both = first.label() + " → " + tableLabel(to);
+            assertThat(ticket(phone, hotPhone, "換桌單", both)).containsOnlyOnce("送 1");
+            assertThat(ticket(phone, coldPhone, "換桌單", both)).containsOnlyOnce("送 1");
+            assertThat(jobs("TABLE_TRANSFER", tableLabel(to))).isEqualTo(2);
+            assertThat(jobs("KITCHEN_FIRE", first.label())).as("后面的事件也没有再补出叫起单").isEqualTo(2);
+        } finally {
+            saveRules("KITCHEN_FIRE", fireRules);
+            if (moveRules != null) saveRules("TABLE_TRANSFER", moveRules);
+            cookAt(hot);
+        }
+    }
+
+    /** 这台领到的下一张票上的字：第一行是票种，最大的一行有桌号；印完回报，再领没有了 */
+    private String ticket(Phone phone, String printer, String kind, String place) throws Exception {
+        var claimed = eventually("领到" + kind, () -> phone.claim(printer));
+        var texts = claimed.path("layout").findValuesAsString("text").stream().filter(t -> !t.isBlank()).toList();
+        assertThat(texts.getFirst()).startsWith(kind);
+        assertThat(String.join("", texts).replace(" ", "")).contains(place.replace(" ", ""));
+        assertThat(phone.confirm(claimed)).isEqualTo("ACK");
+        assertThat(phone.claim(printer)).as("只有一张" + kind).isNull();
+        return String.join("\n", texts);
+    }
+
+    private long jobs(String scene, String label) {
+        return sql.queryForObject("SELECT COUNT(*) FROM prn_job j JOIN prn_request r ON r.request_no=j.request_no"
+                + " WHERE r.scene=? AND j.payload_snapshot LIKE ?", Long.class, scene, "%" + label + "%");
+    }
+
+    // ------------------------------------------------------------------ 列印主機手机与「廚房列印」页
+
+    /** 一台当列印主機的手机：只用它真正会发的请求 */
+    final class Phone {
+        final String agentNo;
+        final String credential;
+        final long epoch;
+        final List<Map<String, Object>> known = new ArrayList<>();
+        private int events;
+
+        Phone() throws Exception {
+            var generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            var keys = generator.generateKeyPair();
+            String open = Base64.getEncoder().encodeToString(keys.getPublic().getEncoded());
+            agentNo = result(host.post("/biz/print/agents", Map.of("storeNo", STORE, "name", "native phone",
+                    "platform", "ANDROID"), staff, host.key())).path("agentNo").asString();
+            String code = unseal(result(host.post("/biz/print/agent/enrollments", Map.of("agentNo", agentNo,
+                    "expectedRevision", 0, "clientPublicKey", open), staff, host.key()))
+                    .path("sealedEnrollment").asString(), keys.getPrivate());
+            credential = unseal(host.post("/device/print/v1/pair", Map.of("agentNo", agentNo, "enrollmentCode", code,
+                    "clientPublicKey", open, "platform", "ANDROID", "softwareVersion", "native"), null, null)
+                    .path("sealedCredential").asString(), keys.getPrivate());
+            epoch = device("sessions", Map.of("softwareVersion", "native")).path("sessionEpoch").asLong();
+        }
+
+        JsonNode device(String path, Object body) throws Exception {
+            return host.post("/device/print/v1/" + path, body, credential, null);
+        }
+
+        /** 先在心跳里报地址，再登记、启用 */
+        String printer(String name, String address) throws Exception {
+            String ref = name + "-" + agentNo;
+            known.add(Map.of("physicalRegistrationRef", ref, "queueName", address));
+            device("heartbeat", Map.of("sessionEpoch", epoch, "printers", List.of(), "localPendingCount", 0,
+                    "discoveredPrinters", known));
+            String no = result(host.post("/biz/print/printers", Map.of("storeNo", STORE, "name", name, "paperWidthMm", 80,
+                    "connection", Map.of("type", "LOCAL", "adapterCode", "LOCAL_SYSTEM_QUEUE", "agentNo", agentNo,
+                            "config", Map.of("queueName", address), "physicalRegistrationRef", ref,
+                            "credentials", Map.of())), staff, host.key())).path("printerNo").asString();
+            long revision = host.ok("GET", "/biz/print/printer?printerNo=" + no, null, staff).path("printer")
+                    .path("revision").asLong();
+            host.post("/biz/print/printer/status-changes", Map.of("printerNo", no, "expectedRevision", revision,
+                    "status", "ACTIVE", "reason", "native"), staff, host.key());
+            return no;
+        }
+
+        JsonNode claim(String printerNo) throws Exception {
+            var got = device("claims", Map.of("sessionEpoch", epoch, "printerNos", List.of(printerNo), "maxJobs", 1,
+                    "waitSeconds", 0)).path("attempts");
+            return got.isEmpty() ? null : got.get(0);
+        }
+
+        String confirm(JsonNode ticket) throws Exception {
+            String details = "{\"partialOutput\":false,\"queueTerminated\":true}";
+            return device("attempts/" + ticket.path("attemptNo").asString() + "/result", Map.of("sessionEpoch", epoch,
+                    "eventNo", agentNo + "-" + ++events, "sequence", events, "status", "CONFIRMED",
+                    "evidenceLevel", "DEVICE_CONFIRMED", "occurredAt", Instant.now().toString(),
+                    "details", Map.of("canonicalJson", details, "sha256", PrintHashes.sha256(details))))
+                    .path("status").asString();
+        }
+    }
+
+    private static String unseal(String sealed, PrivateKey key) throws Exception {
+        var cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
+        cipher.init(Cipher.DECRYPT_MODE, key, new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256,
+                PSource.PSpecified.DEFAULT));
+        return new String(cipher.doFinal(Base64.getDecoder().decode(sealed)), StandardCharsets.UTF_8);
+    }
+
+    /** 打印的写入都回「操作」，内容在 result 的 JSON 字串里 */
+    private JsonNode result(JsonNode operation) {
+        return json.readTree(operation.path("result").path("canonicalJson").asString());
+    }
+
+    private JsonNode routeHead(String scene) throws Exception {
+        return host.ok("GET", "/biz/print/routes?storeNo=" + STORE + "&page=1&size=100", null, staff).path("records")
+                .valueStream().filter(r -> scene.equals(r.path("scene").asString())).findFirst().orElse(null);
+    }
+
+    /** 生效中的规则；还没有路由回 null */
+    JsonNode savedRules(String scene) throws Exception {
+        var head = routeHead(scene);
+        if (head == null) return null;
+        return host.ok("GET", "/biz/print/route/versions?routeNo=" + head.path("routeNo").asString()
+                + "&page=1&size=20", null, staff).path("records").valueStream()
+                .filter(v -> v.path("versionNo").asInt() == head.path("currentVersionNo").asInt()).findFirst()
+                .orElseThrow().path("rules");
+    }
+
+    static List<String> stationsOf(JsonNode rules) {
+        return rules.findValues("all").stream().filter(all -> !all.isEmpty())
+                .map(all -> all.get(0).path("value").asString()).toList();
+    }
+
+    /** 与 Pocket {@code RemotePrintSetupRepository.saveRules} 同样的三步 */
+    void saveRules(String scene, Object rules) throws Exception {
+        var head = routeHead(scene);
+        String no = head != null ? head.path("routeNo").asString() : result(host.post("/biz/print/routes",
+                Map.of("storeNo", STORE, "scene", scene), staff, host.key())).path("routeNo").asString();
+        var version = result(host.post("/biz/print/route/versions", Map.of("routeNo", no, "expectedRevision",
+                head == null ? 0 : head.path("revision").asLong(), "rules", rules), staff, host.key()));
+        host.post("/biz/print/route/version/publish", Map.of("routeNo", no, "versionNo",
+                version.path("versionNo").asInt(), "expectedRevision", version.path("revision").asLong(),
+                "expectedRouteRevision", head == null ? 0 : head.path("currentRevision").asLong()), staff, host.key());
+    }
+
+    /** 与 Pocket {@code PrintRules} 同样的规则；{@code station} 空 = 预设 */
+    static Map<String, Object> printRule(String key, int priority, String station, String printer) {
+        var template = new HashMap<String, Object>(Map.of("mode", "SCENE_DEFAULT", "variantCode", "STANDARD_80"));
+        template.put("templateNo", null);
+        template.put("templateVersion", null);
+        return Map.of("ruleKey", key, "priority", priority, "match", Map.of("all", station == null ? List.of()
+                        : List.of(Map.of("field", "stationNo", "op", "EQ", "value", station))),
+                "targets", List.of(Map.of("targetKey", "main", "printerNo", printer, "copies", 1, "required", true,
+                        "templateSelection", template)));
+    }
+
+    /** 与 Pocket {@code PrintRules.policy} 的预设值相同 */
+    void savePolicy(String scene, String trigger) throws Exception {
+        long revision = host.ok("GET", "/biz/print/scene-policies?storeNo=" + STORE, null, staff).valueStream()
+                .filter(p -> scene.equals(p.path("scene").asString())).findFirst()
+                .map(p -> p.path("revision").asLong()).orElse(0L);
+        var policy = new HashMap<String, Object>(Map.of("enabled", true, "critical", false, "triggerTypes",
+                List.of(trigger), "submitTimeoutSeconds", 15, "resultTimeoutSeconds", 120, "maxRetryCount", 5,
+                "backlogAlertSeconds", 60, "staleAfterSeconds", 600, "notificationPolicy", Map.of("onBatchResolved",
+                        true, "onIncident", true, "recipientRoleKeys", List.of("STORE_MANAGER"), "channels",
+                        List.of("IN_APP")), "outputOptions", Map.of("pdfEnabled", true, "pdfProfile",
+                        "ORIGINAL_ROLL")));
+        policy.put("fallbackPrinterNo", null);
+        // 进程不是 UTC 时存的策略，之后的单照样要自动出
+        var zone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Taipei"));
+        try {
+            host.post("/biz/print/scene-policy/update", Map.of("storeNo", STORE, "scene", scene, "expectedRevision",
+                    revision, "policy", policy), staff, host.key());
+        } finally {
+            TimeZone.setDefault(zone);
+        }
+    }
 
     // ------------------------------------------------------------------ 共用动作
 

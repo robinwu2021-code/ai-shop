@@ -35,6 +35,16 @@ class FoodPrepayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport {
         return Map.of("buyerNo", buyer().userNo(), "tableNo", host.table(staff).path("tableNo").asString());
     }
 
+    @Override void move(Order order, String to) throws Exception {
+        assertThat(host.post("/biz/x/food/table/transfer", Map.of("fromTableNo", order.table(), "fromVersion",
+                tableVersion(order.table()), "toTableNo", to, "toVersion", tableVersion(to), "reason", "native transfer"),
+                staff, host.key()).path("operation").path("status").asString()).isEqualTo("SUCCEEDED");
+    }
+
+    private long tableVersion(String table) {
+        return sql.queryForObject("SELECT version FROM " + ind("fnb_table") + " WHERE table_no=?", Long.class, table);
+    }
+
     private Order paid(Order at) throws Exception {
         var order = at.again(staffPlace(Map.of(), Map.of("buyerNo", buyer().userNo(), "tableNo", at.table())));
         collect(order.storeOrder(), order.amount());
