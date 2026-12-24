@@ -55,7 +55,6 @@ import ai.neargo.shop.beauty.dto.WorkOrderVO;
 import ai.neargo.shop.beauty.server.api.InternalBeautyGuestController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyOperationController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyReceptionController;
-import ai.neargo.shop.beauty.server.api.InternalBeautySubmissionController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyTraceController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyWorkOrderController;
 import ai.neargo.shop.beauty.service.AppointmentService;
@@ -270,13 +269,6 @@ class BeautyBm04MachineTransportTest {
                         "W",
                         new BeautyReceptionInternalApi.WorkOrderRef("W")),
                 new WireCase(
-                        "getSubmission",
-                        "BAPI-072",
-                        "GET_SUBMISSION",
-                        "MERCHANT",
-                        "SUB",
-                        new BeautyReceptionInternalApi.SubmissionRef("SUB")),
-                new WireCase(
                         "getTrace",
                         "BAPI-137",
                         "GET_TRACE",
@@ -399,8 +391,6 @@ class BeautyBm04MachineTransportTest {
                                     "submitServices",
                                     "getBill" ->
                                     "WorkOrderService";
-                            case "getSubmission" ->
-                                    "ServiceSubmissionService";
                             case "getTrace" -> "WorkOrderBillService";
                             case "openWorkOrderFromAppointment" -> "AppointmentService";
                             case "getOperation" -> "ServiceOperationQueryService";
@@ -1309,7 +1299,6 @@ class BeautyBm04MachineTransportTest {
         InternalBeautyGuestController.class,
         InternalBeautyOperationController.class,
         InternalBeautyReceptionController.class,
-        InternalBeautySubmissionController.class,
         InternalBeautyTraceController.class,
         InternalBeautyWorkOrderController.class,
         GlobalExceptionHandler.class,

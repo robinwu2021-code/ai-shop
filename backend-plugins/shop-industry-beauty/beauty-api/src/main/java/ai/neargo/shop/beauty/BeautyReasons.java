@@ -33,7 +33,6 @@ public final class BeautyReasons {
     /** 预留已经不在了（过期或已放掉）。 */
     public static final String HOLD_NOT_LIVE = "HOLD_NOT_LIVE";
     /** 预留还没到期，不能按过期释放。 */
-    public static final String HOLD_NOT_EXPIRED = "HOLD_NOT_EXPIRED";
     /** 早于预约的开始时间。 */
     public static final String ACTUAL_OUTSIDE_BOOKING = "ACTUAL_OUTSIDE_BOOKING";
     /** 这个时段的技师或房间已经占满。 */

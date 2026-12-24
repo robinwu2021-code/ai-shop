@@ -32,7 +32,7 @@ N401	送审建单	已有	POST /biz/x/beauty/service-submission/create	送审、�
 N402	收款	已有	零售 POST /biz/payment/offline-records；零售 POST /biz/store-order/terminal-payment/create；零售 POST /biz/store-orders/collections	收款						Pocket	
 N403	付清回写	已有	事件 STORE_ORDER_PAID	送审	送审:PAID	bty_service_submission				—	
 N404	试算与改价	已有	POST /biz/x/beauty/service-submission/create；零售 POST /biz/pricing-manual-adjustments	试算单、工单		bty_work_order	bty_service_submission bty_source_allocation_guard bty_trade_binding bty_service_task=同一个接口接着建单，见 N401		PricingCheckoutPort.quoteStaff	Pocket	规则=未接=Q14
-N405	看账单	已有	GET /biz/x/beauty/work-order/bill；GET /biz/x/beauty/service-submission/get	送审				bty_service_submission bty_trade_binding	IndustryStoreOrderPort.get	Pocket	端=未接=Q14
+N405	看账单	已有	GET /biz/x/beauty/work-order/bill	送审				bty_service_submission bty_trade_binding	IndustryStoreOrderPort.get	Pocket	
 N406	未付的单取消回写	已有	事件 STORE_ORDER_CANCELLED	送审、服务任务	送审:CANCELLED	bty_service_submission bty_service_task bty_work_order				—	
 N407	收款前算应收	已有	POST /biz/x/beauty/service-submission/quote	工单、门店订单					IndustryStoreOrderPort.quote	Pocket	
 N408	接着做没走完的结账	已有	GET /biz/x/beauty/service-submission/list；POST /biz/x/beauty/service-submission/resume	送审、门店订单	送审:AWAITING_PAYMENT 送审:CANCELLED 送审:REJECTED	bty_service_submission bty_source_allocation_guard bty_trade_binding bty_service_task bty_work_order	bty_appointment bty_appointment_item rsv_booking rsv_booking_unit rsv_resource_bucket=顺带查到已退款时按 N702 处理		IndustryStoreOrderPort.create	Pocket	
