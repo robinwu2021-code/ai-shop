@@ -43,8 +43,10 @@ class FoodNativeHost {
     @Bean
     static BeanDefinitionRegistryPostProcessor onlyFakeNearPayAnswers() {
         return registry -> List.of("remoteEntitlementCapabilityPort",
-                        "remoteOrdinaryPaymentPort", "remoteOrdinaryPaymentInitiationPort")
-                .forEach(registry::removeBeanDefinition);
+                        "remoteOrdinaryPaymentPort", "remoteOrdinaryPaymentInitiationPort",
+                        // 现场走新收单（shop.pay.acquiring.mode=v2），换成这两个
+                        "acquiringPaymentPort", "acquiringPaymentInitiationPort")
+                .stream().filter(registry::containsBeanDefinition).forEach(registry::removeBeanDefinition);
     }
 
     /** 让「库存已入账、回执丢了」能在真端口外面注入；端口本身仍是走服务的那一个 */

@@ -9,6 +9,8 @@
 | # | 挡在哪 | 要谁定 |
 |---|---|---|
 | 1 | 上线用哪个 `v2` 提交还没定，正式包没打。主流程用 `ff0b3a7016` 验过；之后的 `v2` 要看改了什么，再定要不要重跑 | 第八批收尾时定 |
+| 2 | **库存归谁管**。餐饮只认库存服务（`INVENTORY`），`.81` 现在是 `PLATFORM`。挡 F，不挡 C、D、E | 零售出方案（X43），用户定 |
+| 3 | **任务库放哪、叫什么**。没有它，定时任务开不了；不开任务，每台打印机只能自动打出一张，见 §5。挡 F | 用户定 |
 
 原先挡着的都解开了：新商家主体审核（X32）已修；美业 `V12`、零售 `V21` 和库存服务换包，12-24 随[美业换包](../beauty-next-release/README.md)做完。
 
@@ -16,12 +18,12 @@
 
 | 步 | 做什么 | 影响营业吗 | 能退吗 |
 |---|---|---|---|
-| A | 只读核对，备份 | 不影响 | 不用退 |
-| B | 核对库存服务版本。**12-24 已换好，不用再换** | 不影响 | 不用退 |
+| A | 只读核对 `.61` 的库和 `.81` 的配置，备份 | 不影响 | 不用退 |
+| B | 核对库存服务版本（已并进 A 的配置核对）。**12-24 已换好，不用再换** | 不影响 | 不用退 |
 | C | 跑 13 份库脚本，餐饮仍关着 | 两份会让下单等一下，见 §3 | 12 份能退，`V8` 只能停用 |
 | D | 后端换包并核对配置，餐饮仍关着 | 中断约 1 分钟 | 换回旧包，库不用退 |
 | E | 发布餐饮默认定价模板，餐饮仍关着 | 不影响 | 不能取消，只能改版；做完后 `55` 不能再退 |
-| F | 打开餐饮开关，重启 | 再中断约 1 分钟 | 关掉开关 |
+| F | 用 `food-switch.sh` 改启动参数，打开餐饮，重启 | 再中断约 1 分钟 | 起不来自动退回；起来后用 `food-switch.sh off` 关 |
 | G | 装新版 App；给首店通过、开通入口、设好 | 只影响首店 | 收回入口 |
 | H | 真机验收 | 只影响首店 | — |
 
@@ -54,9 +56,35 @@ bash db.sh backup
 
 一个库一个库地备份会被改到的 12 张旧表，并记下行数。新建的表没有旧数据，不用备份。没有备份，后面的命令不给执行。
 
+### 核对 `.81` 的配置
+
+把 [`site-check.sh`](site-check.sh) 传到 `.81`，由批准执行的人跑，要 `sudo`：
+
+```bash
+bash site-check.sh 66755bacf-beauty
+```
+
+只读，什么都不改。它只显示键名、写在哪里，以及 `true`、`unified` 这类开关值；地址只说「有值」或「没设」，口令和令牌一律不显示。同一项写在几处时，它报真正算数的那个。
+
+**有一行 `✗` 就停，后面的步骤都不做**，把输出发给餐饮会话。它核对：
+
+| 看什么 | 要是什么 |
+|---|---|
+| 商城标签 | `66755bacf-beauty` |
+| 库存服务的 `release-ref`（要 `sudo` 才读得到） | `inventory@9b42c5a` |
+| `SHOP_OUTBOX_ENABLED`、`SHOP_OUTBOX_MAINTENANCE`、`SHOP_OUTBOX_PLATFORM_MODE`、`SHOP_OUTBOX_LEGACY_SCAN` | 没有被关、没有停着、`unified`、不是 `true`。不对的话，付款、进厨房的消息不会投，见 §5 |
+| `SHOP_INVENTORY_SERVICE_BASE_URL` 和两个凭证 | 有值 |
+| §4 表里的配置 | 照那张表 |
+| `SHOP_FOOD_ENABLED` | 不是 `true` |
+| `SHOP_JOB_ENABLED` | 没开；开了就要有任务库的地址 |
+
+`SHOP_PRINT_ENABLED`、`SHOP_REALTIME_ENABLED`、库存归谁管，只列出现在的值，不算对错。最后列出现场设过的同类键名，用来发现本文没提到的。
+
+**本文哪些是副本值**：只有这几项在 12-24 现场看过：商城标签、餐饮关、美业开、库存 `PLATFORM`、投递的三个开关。其余写到 `.81` 命令行的地方（例如 §4 带 † 的三项），都来自仓库里的 [`run.sh` 副本](../v2-166-release/beauty81/run.sh)，现场可能不同。`conf` 下的 env 文件和 properties 没有人看过。都以上面这条命令的输出为准。
+
 ### B：核对库存服务
 
-`.81` 上看 `/data0/app/inventory-shop/release-ref`，要是 `inventory@9b42c5a`，健康检查是 UP。是就往下；不是就停，先问美业会话谁换过。
+上面的输出里「库存服务」一行是 `✓`，并且库存服务健康检查是 UP，就往下。不是就停，先问美业会话谁换过。
 
 ## 3 C：库脚本
 
@@ -108,9 +136,21 @@ bash db.sh verify
 
 **美业送审不受影响**：旧包送审查的是另一张表 `ord_store_pricing_config`，正式库没有它，旧包按「没启用试算」处理。13 份脚本也没有建这张表。**反过来不行**：新包每次送审都读 `55` 加的列，所以 C 没做完不能换包。
 
-这是对照代码和执行前后的表结构得出的，没有拿旧包在执行后的库上实际起过。所以 C 做完后，先在 `.81` 看几分钟日志，没有缺列、违反约束的报错，再做 D。C 和 D 可以隔天做。
+也实际起过（12-24，本机）：旧包从 `66755bacf1` 重编，配置照仓库里的 `run.sh`，餐饮关着。13 份脚本在它开着、持续下单时执行，每份 0.4 到 1.4 秒，没有脚本引起的失败。执行前、执行后不重启、执行后重启，同一套 51 步的返回码完全一样，日志没有新增的缺表、缺列。
+
+**执行后、换包前，运营端角色模板会从 11 个变成 14 个**，多出三个餐饮角色；零售店的商家端看不到。
+
+正式库的数据和负载与本机不同，所以 C 做完后，仍先在 `.81` 看几分钟日志，没有缺列、违反约束的报错，再做 D。C 和 D 可以隔天做。
 
 ## 4 D：后端换包
+
+**打包要带四个 profile**，缺 `food-embedded` 包里就没有餐饮，只带它又会丢掉美业和零售的扩展：
+
+```bash
+mvn -o -pl shop-app -am clean package -DskipTests -P beauty-embedded,commerce-embedded,retail-commerce-embedded,food-embedded
+```
+
+在干净的工作树的 `backend/` 下执行，写法与[上次换包](../v2-166-release/README.md)相同。
 
 换包动作照美业用过的 [`swap.sh`](../v2-166-release/beauty81/swap.sh)，起不来会自动退回：
 
@@ -118,46 +158,115 @@ bash db.sh verify
 bash swap.sh <新标签> <新包 sha256> 66755bacf-beauty
 ```
 
-`release-ref` 不是 `66755bacf-beauty`，说明又有人换过包，`swap.sh` 会停下。换之前先核对配置，**只看键名和下列值，不打印口令**：
+`release-ref` 不是 `66755bacf-beauty`，说明又有人换过包，`swap.sh` 会停下。换之前再跑一次 `site-check.sh`，下表每项都要是 `✓`。
+
+**先看 `run.sh` 的命令行，再看环境变量**：同一项两边都有时，命令行的算数，改环境变量没有用。下表带 † 的，`run.sh` 副本里写在命令行上（`--shop.master-data.common-dictionary-enabled`、`--shop.modules.risk.datasource`、`--shop.risk.banned-word-table`），要改就改 `run.sh`。
 
 | 环境变量 | 要是什么 | 不对会怎样 |
 |---|---|---|
 | `SHOP_PERM_ROLE_MEMBER_TABLE` | `sys_grant` | 读正式库没有的旧表，应用起不来 |
 | `SHOP_NUMBERING_REGISTER_TABLE` | `sys_document_number` | 建单失败 |
 | `SHOP_AUDIT_TABLE_SHAPE` | `design` | 每次记操作记录都报缺列 `staff_no` |
-| `SHOP_MASTER_DATA_COMMON_DICTIONARY_ENABLED` | `true` | 主体审核认不出公司类型 |
-| `SHOP_MODULES_RISK_DATASOURCE`、`SHOP_RISK_BANNED_WORD_TABLE` | 服务库的数据源名、`risk_banned_word` | 商品提交不了审核 |
+| `SHOP_MASTER_DATA_COMMON_DICTIONARY_ENABLED` † | `true` | 主体审核认不出公司类型 |
+| `SHOP_MODULES_RISK_DATASOURCE`、`SHOP_RISK_BANNED_WORD_TABLE` † | 服务库的数据源名、`risk_banned_word` | 商品提交不了审核 |
 | `SHOP_PAY_ENTITY_PROFILES_ENABLED` | `true` | 主体审核的结果传不过来，主体一直不是 `ACTIVE` |
 | `COMMERCE_ENABLED`、`COMMERCE_STORE_CREATION_ENABLED` | `true` | 新店不是新模型（`STORE_V1`），餐饮入口开不了 |
 | `shop.inventory.remote-stock-sync.enabled` | **保持关**，不设就是关 | 打开会读写正式库没有的 `prd_store_stock_sync`，改门店库存报 500 |
 
-起来以后：健康检查正常，日志没有 `Unknown column`、`doesn't exist`；零售、美业各走一单。餐饮接口此时应回「不可用」或 404。
+起来以后：健康检查正常，日志没有 `Unknown column`、`doesn't exist`；零售、美业各走一单。餐饮接口此时应回 404。
+
+**换包后所有门店都会变的一件事**：给一张单累计记的收款超过应收，会被拒绝（错误码 20044）。以前能多记，美业、零售也一样会变。换包前告诉门店：收多了先退，不要再记一笔。
 
 ## 5 E、F：发布定价模板，打开餐饮
 
 **先发布，再打开**：发布只认运营端超级管理员和那份种子文件，不看餐饮开关。先发布好，餐饮一打开就能报价，不会有送单回 40190 的空档。
 
 1. 照[默认定价发布步骤](../../../docs/technical/零售-餐饮默认定价发布步骤.md) 4.1 到 4.5，只发布餐饮一份。台湾门店不用设税。**做完这一步，`55` 就不能再退**：表里有数据，回退脚本会停下。D 有问题要退库，得在这之前。
-2. 照下表设好，重启。首店的 App 开 26 个餐饮开关（用户 12-24 定），后端要对得上；其余说明见[上线开关清单](../../../docs/technical/餐饮-上线开关清单.md) §1。
+2. 定好库存归谁管（下面 F0），再用脚本打开餐饮（F1）。
+3. 开定时任务（F2），逐个手动触发，成功后再启用。
 
-| 环境变量 | 首店 | 说明 |
+### F0：库存归谁管
+
+**按 X43 的结论做，没定之前不能打开餐饮。** 餐饮下单、扣料、退回都只认库存服务；`.81` 的命令行写着 `--shop.inventory.stock-authority=PLATFORM`。这一项对零售、美业也生效，所以不归餐饮改，下面的脚本看到不是 `INVENTORY` 就停。
+
+切过去时还要有库存服务的地址和凭证（`conf/inventory-svc-client.env`），缺了应用起不来。
+
+### F1：打开餐饮
+
+`.81` 的 `run.sh` 把 `--shop.food.enabled=false` 写在命令行上，**设 `SHOP_FOOD_ENABLED=true` 不会生效**，要改 `run.sh`。把 [`food-switch.sh`](food-switch.sh) 传到 `.81`，先看：
+
+```bash
+bash food-switch.sh check <现标签>
+```
+
+只读，列出会改哪几个参数、前提齐不齐。没问题再执行：
+
+```bash
+bash food-switch.sh on <现标签>
+```
+
+它备份 `run.sh`，改参数，检查语法，重启，等健康检查，再确认餐饮接口回 401（没登录）而不是 404。120 秒不成就自动换回原来的 `run.sh` 并重启。服务中断约一分钟。它改这 8 个命令行参数，已有的改值，没有的加上：
+
+| 参数 | 改成 | 说明 |
 |---|---|---|
-| `SHOP_FOOD_ENABLED` | `true` | 餐饮总开关 |
-| `SHOP_FOOD_BUSINESS_CLOSE_ENABLED` | `true` | 日结。行业库脚本 `10` 要先跑（§3 第 6 份） |
-| `SHOP_FOOD_TAKEAWAY_POSTPAY_ENABLED` | `true` | 店员代客外带后付，对应 App 的 `takeoutPostpay`。交易库 `53` 要先跑 |
-| `SHOP_REALTIME_ENABLED` | `true` | 新单、催菜、订单异常推给店员。打开后提醒改存服务库的 `rt_inbox`，不再写餐饮自己的 `fnb_notice_delivery`；要先确认通知模块的数据源指到服务库 |
-| `SHOP_PRINT_ENABLED` | `true` | 不开就不打印，三个餐饮角色也不会出现在门店的角色列表里 |
-| `SHOP_OUTBOX_PLATFORM_MODE` | `unified` | 不设就不能开台、下单。`.81` 美业换包时已设，核对即可 |
-| `SHOP_JOB_ENABLED`、`SHOP_JOB_INTERNAL_TOKEN` | `true`、与任务进程相同 | 不设，补做任务都不跑 |
-| `SHOP_FOOD_MENU_PUBLICATION_ENABLED`、`SHOP_FOOD_STATION_PUBLICATION_ENABLED`、`SHOP_FOOD_RECIPE_PUBLICATION_ENABLED` | `true` | 不开就发布不了菜单、工位、配方。**首店先不要建配方**：小数用量扣过一次库存后，库存服务当天的快照对所有商家都会失败，修好前（清单第 47 项）不用 |
-| `shop.food.fees.enabled` | 保持关 | 服务费、茶位费。打开会读正式库没有的表 |
-| `SHOP_FOOD_BUNDLE_PUBLICATION_ENABLED`、`SHOP_FOOD_PREPAY_COMPOSITION_ENABLED` | 保持关 | 套餐与加料，表还没建 |
-| `shop.food.<名>.enabled`：`service-forms`、`delivery`、`reservation-preorders`、`operation-cases`、`queue-notices`、`offline-drafts`、`service-entitlements`、`channel` | 保持关 | 除预点外都缺表；预点的表由 `15` 建好，但首店先不开 |
-| `POSTPAY_DEFER_RETAIL_ORDER`（门店能力，不是环境变量） | 保持关 | 后付不建零售订单 |
-| `SHOP_FOOD_H5_TABLE_URL`、`SHOP_FOOD_H5_RETURN_ORIGINS`、`SHOP_OTP_LOGIN_SEND_ENABLED` | 先不设 | 顾客扫码点餐暂停 |
+| `--shop.food.enabled` | `true`（现在是 `false`） | 餐饮总开关 |
+| `--shop.food.business-close.enabled` | `true` | 日结。行业库脚本 `10` 要先跑（§3 第 6 份） |
+| `--shop.food.takeaway-postpay-enabled` | `true` | 店员代客外带后付，对应 App 的 `takeoutPostpay`。交易库 `53` 要先跑 |
+| `--shop.food.menu-publication-enabled` | `true` | 不开就发布不了菜单 |
+| `--shop.food.station-publication-enabled` | `true` | 不开就发布不了工位 |
+| `--shop.food.recipe-publication-enabled` | `true` | 不开就发布不了配方。**首店先不要建配方**：小数用量扣过一次库存后，库存服务当天的快照对所有商家都会失败，修好前（清单第 47 项）不用 |
+| `--shop.print.enabled` | `true` | 不开就不打印，三个餐饮角色也不会出现在门店的角色列表里 |
+| `--shop.realtime.enabled` | `true` | 新单、催菜、订单异常推给店员。提醒存服务库的 `rt_inbox`，要先确认通知模块的数据源指到服务库 |
 
-   启动日志会写「[餐饮] 有 N 个开关没开」：只剩上面顾客扫码那三项就对了，多出别的要补。
-3. 照[上线开关清单](../../../docs/technical/餐饮-上线开关清单.md) §3 逐个手动触发定时任务，成功后再启用。`order-auto-close` 对全站生效，启用前先看积压。
+开了这些，首店 App 的 26 个餐饮开关（用户 12-24 定）后端才对得上；其余说明见[上线开关清单](../../../docs/technical/餐饮-上线开关清单.md) §1。
+
+**这些保持不设**：
+
+| 配置 | 为什么 |
+|---|---|
+| `shop.food.fees.enabled` | 服务费、茶位费。打开会读正式库没有的表 |
+| `SHOP_FOOD_BUNDLE_PUBLICATION_ENABLED`、`SHOP_FOOD_PREPAY_COMPOSITION_ENABLED` | 套餐与加料，表还没建 |
+| `shop.food.<名>.enabled`：`service-forms`、`delivery`、`reservation-preorders`、`operation-cases`、`queue-notices`、`offline-drafts`、`service-entitlements`、`channel` | 除预点外都缺表；预点的表由 `15` 建好，但首店先不开 |
+| `POSTPAY_DEFER_RETAIL_ORDER`（门店能力，不是环境变量） | 后付不建零售订单 |
+| `SHOP_FOOD_H5_TABLE_URL`、`SHOP_FOOD_H5_RETURN_ORIGINS`、`SHOP_OTP_LOGIN_SEND_ENABLED` | 顾客扫码点餐暂停 |
+
+启动日志会写「[餐饮] 有 N 个开关没开」。只剩上面顾客扫码那三项就对了；没开任务时会多出任务的两项。
+
+**付款、进厨房的消息由谁投**：由 `.81` 的应用自己投，不用改。它在事务提交后马上投，另外每 5 秒扫一次漏掉的。`SHOP_OUTBOX_PUMP=false` 关的是旧的投递方式，`SHOP_OUTBOX_LEGACY_SCAN=false` 是 `unified` 要求的值，改成 `true` 应用起不来。只有两件事会让它停：`SHOP_OUTBOX_ENABLED=false`，或进了 `SHOP_OUTBOX_MAINTENANCE`。脚本会查第一件；第二件人工看一眼。
+
+### F2：定时任务
+
+**任务开关不能单独开**：`SHOP_JOB_ENABLED=true` 而没有配任务库，应用起不来。做法见[定时任务上线手册](../../../docs/technical/定时任务-上线手册.md)，顺序是：
+
+1. 用户定任务库的位置和名字。手册建议放 `.61`、叫 `n_job`；定了先登记进[正式数据库清单](../../../docs/technical/reference/正式数据库清单.md)。
+2. 建库，用有建表权限的帐号依次执行 `backend/job/job-store/src/main/resources/db/job/` 的 `V1`、`V2`，再给应用帐号读写权限。
+3. 在 `.81` 建 `conf/food-job.env`（权限 600），写这几个键：
+
+   | 键 | 值 |
+   |---|---|
+   | `SHOP_JOB_ENABLED` | `true` |
+   | `SHOP_JOB_INTERNAL_TOKEN` | 与调度进程的 `JOB_TOKEN` 相同 |
+   | `SHOP_JOB_DATASOURCE_URL`、`SHOP_JOB_DATASOURCE_USERNAME`、`SHOP_JOB_DATASOURCE_PASSWORD` | 任务库 |
+   | `SHOP_JOB_FLYWAY_ENABLED` | `false`，表已在第 2 步建好 |
+
+   有这个文件，`food-switch.sh on` 会把它一起带上；缺键就停，不会重启。餐饮已经开着时，补好文件再跑一次 `on` 即可。
+4. **另外起一个调度进程**（`backend/job/job-worker`，配置样例 `deploy/env-templates/job.env.example`），`JOB_TARGET_PLATFORM` 写 `http://192.168.3.81:18190`，只走内网。没有它，任务只能手动触发，不会自己跑。不要给业务进程加 `worker` profile，否则同一个任务会触发两次。
+5. 照[上线开关清单](../../../docs/technical/餐饮-上线开关清单.md) §3 逐个手动触发，成功后再启用。`order-auto-close` 对全站生效，启用前先看积压。
+
+**`.61` 上的 `ai_shop_ume_job_pilot` 不建议拿来用。** 按名字和仓库里的记录，它是以前试跑留下的库，有 4 个任务定义，不在正式数据库清单里。它的表是不是最新结构、有没有别的进程还在写，都没有查过。建一个新库更省事。
+
+**首店当天先不开任务，能不能撑一天**：要自动打印就不能。每台打印机打完一张，要靠任务处理回执才放开，不跑就领不到下一张。完全不用打印、厨房看屏、有人盯着异常，可以勉强撑一天，不建议这样开业。
+
+| 不跑的任务 | 当天会怎样 | 人工能不能顶 |
+|---|---|---|
+| `print-lifecycle` | 每台打印机打出一张后就停；云打印不投，漏单不补 | 不能：逐张确认已打印只有接口，三端和 App 都没有页面 |
+| `food-transaction-recovery` | 正常付款不受影响，当场处理。付款或退款结果没回来的单会卡住，锁住的购物车、占着的限量不放，漏建的厨房单不补 | 不能，要我们处理 |
+| `industry-transaction-recovery` | 零售侧同上：收到钱但订单不知道 | 不能 |
+| `order-auto-close` | 先付没付款的单不关，一直占着库存和限量 | 店员逐张取消 |
+| `food-table-recovery` | 先付的桌到时间不转待清；中断的开台、换台不补 | 店员手动清桌 |
+| `food-return-amendment-recovery`、`industry-non-payment-recovery` | 退菜后应收没当场改成的，账单一直不减 | 不能 |
+| `food-production-recovery` | 开工扣料失败的不补。首店不建配方，影响不到 | 不用 |
+| `food-batch-stock-recovery` | 只在「后付不建零售订单」时用，首店关着 | 不用 |
 
 ## 6 G：首店
 
@@ -168,10 +277,12 @@ bash swap.sh <新标签> <新包 sha256> 66755bacf-beauty
 | 3 | 门店从「待开业」通过 | 运营端「商户 → 门店」 | 不能营业 |
 | 4 | 设先付或后付、营业日、时区 | App | 后面几项都设不了；平台也开不了先付堂食 |
 | 5 | 建商品，**每个规格设课税别和是否参加优惠** | App | 点菜报价失败（40190） |
-| 6 | 核对库存数。**换包后新建的商品不用再盘**，填的初始库存会自己进库存服务；**换包前建的要盘一次**，原来不记库存、后来改成记的也要盘一次 | App | 没盘的那些，库存服务里是 0，送单报库存不足（80130） |
+| 6 | 核对库存数。**换包后新建的商品不用再盘**，填的初始库存会自己进库存服务；**换包前建的要盘一次**，原来不记库存、后来改成记的也要盘一次。**以上只在库存归库存服务管（`INVENTORY`）时成立**，见 §5 F0 | App | 没盘的那些，库存服务里是 0，送单报库存不足（80130） |
 | 7 | 工位、菜单、桌台、打印机与打印策略，发布 | App | 见开关清单 §4 |
 | 8 | 店员分角色 | App | 店员做不了事 |
 | 9 | 查 `commerce_model` 是 `STORE_V1`，再开通餐饮入口 | `.61`，照[开通步骤](../food-entry/README.md) | App 看不到餐饮 |
+
+**跟店员说**：给一张单累计记的收款超过应收会被拒绝（20044），收多了先退。
 
 **食材成本暂时没有数字**：库存已经扣对了，但物料没有币别，库存服务就不给成本。币别只能调 `/biz/inventory/items/{item}/valuation` 设，三端和 App 都没有页面。不影响点单、收款和库存。
 
@@ -183,10 +294,21 @@ bash swap.sh <新标签> <新包 sha256> 66755bacf-beauty
 
 | 想回到 | 做什么 |
 |---|---|
-| 首店不用餐饮 | 收回入口（[脚本](../food-entry/README.md) §5）；要彻底停，关餐饮开关并重启 |
-| 所有店都没有餐饮 | `SHOP_FOOD_ENABLED=false`，重启。库不用动 |
+| 首店不用餐饮 | 收回入口（[脚本](../food-entry/README.md) §5）；要彻底停，照下一行 |
+| 所有店都没有餐饮 | `bash food-switch.sh off <现标签>`，会重启。只把 `--shop.food.enabled` 改回 `false`，打印、实时推送和任务仍开着。库不用动 |
+| 打开餐饮之前的启动参数 | 手工退回，见下 |
 | 旧的后端包 | `swap.sh` 换回 `66755bacf-beauty`，库不用动 |
 | 库也恢复原样 | 先换回旧包，再倒着一份份退：`55`、`53`、`03`、`15`、`13`、`11`、`10`、`09`、`08`、`07`、`05`、`01` |
+
+手工退回启动参数：`food-switch.sh` 每次改之前都把原来的 `run.sh` 存到 `~/backup/ai-shop-v2-beauty-food-on-<时间>/`，结束时会打印这一行：
+
+```bash
+sudo cp -p ~/backup/ai-shop-v2-beauty-food-on-<时间>/run.sh /data0/app/ai-shop-v2-beauty/run.sh && sudo /data0/app/ai-shop-v2-beauty/run.sh restart
+```
+
+重启后看 `http://192.168.3.81:18190/actuator/health` 是 UP。要换回旧包，先关餐饮再换：旧包里的餐饮代码对不上新的表。
+
+退库：
 
 ```bash
 bash db.sh rollback 55
@@ -212,6 +334,15 @@ bash db.sh rollback 55
 - 没过的 3 条是用例本身写的是默认开关，不是缺陷：一条验「外带后付默认关着」，这次开了；两条到 `fnb_notice_delivery` 找提醒，这次提醒按设计进了 `rt_inbox`，已看到行。上一轮用默认开关、同样的正式结构，这 3 条都过。
 - 零售修好 X32、X33、X34、X35 后，用 `ff0b3a7016` 重建三个库、重跑新店 3 条，全过，不再绕行：`qual_no` 是正式的 32 位，两家店都写进了 32 位的编号；填 30 件，不盘点库存服务里就是 30；在商品页改成 40 也到账；`prd_store_stock_sync` 不存在，写回开关关着。这次没有重跑那两组整链用例。
 
-没验的：旧包在执行后的库上实际运行；正式库的真实数据量与当时的负载；`.61`、`.81` 上的实际命令；真机、真实刷卡与扫码、打印机；§4 里 `.81` 现在的配置值。
+- `food-switch.sh` 在本机用仓库里的 `run.sh` 和假的 `docker`、`curl` 走过 15 种情形，全对：打开、关掉、带任务打开、起不来自动退回、餐饮没加载自动退回、退回也起不来会提示人工处理；库存没切换、标签不符、有发布锁、任务缺库、投递被关、参数出现两次，都会停下，`run.sh` 一个字没变。没在 `.81` 上跑过。
+- **用现场的启动参数走完两家新店**（`f04b4b6de7`，`FoodNewStoreNativeIT` 3 条全过）：包带 §4 的四个 profile，参数取自 `food-switch.sh` 改完后进程真正收到的那一串，不开任务，三个库是执行完 13 份脚本的正式结构，库存按已切到 `INVENTORY` 算。换成本机的只有地址、端口、库连接、口令，支付服务用假的。`run.sh` 用的是仓库那份，关键的几项和 12-24 现场只读看到的一致；`conf` 下四个 env 文件的内容没人看过，所以没带进来。
+- 那次跑出两件不挡开业的事：
+  - 先吃后付每单上完菜，会多一条「扣库存核对」失败（`fulfillment-stock-issue`，`OUTCOME_UNKNOWN`）。库存扣得是对的（40 份点 2 份剩 38）。原因是商城拿规格号去比库存服务的物料号，永远对不上。属零售代码，已交回。
+  - 新单的厨房单有时晚 10 秒才打：打印比厨房建单快一步时，要等下一次重试。
+
+- `site-check.sh` 在本机用仓库里的 `run.sh` 和假的配置文件走过 12 种情形，全对；放进去的假口令一个都没有显示出来。没在 `.81` 上跑过。
+- 旧包在执行后的库上实际起过，结果见 §3。它是重编的，不是正式那个 jar，核对不了校验值；库是只含结构的正式库导出加样例数据，补了美业 `V12`、零售 `V21`；对外连接全部封住。那次没有验真实付款与退款、定时任务、异步投递、库存服务和退回脚本。
+
+没验的：正式库的真实数据量与当时的负载；`.61`、`.81` 上的实际命令；真机、真实刷卡与扫码、打印机；`.81` 现在的配置值（A 步核对）。
 
 执行记录：无。
