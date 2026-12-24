@@ -29,7 +29,7 @@ describe("券预算（P-7.1.3）", () => {
   it("超预算发券被拒绝 —— 不做部分发放", async () => {
     // CP9002 预算 1200 元，已发 1168 元，单张 8 元 → 最多再发 4 张
     await expect(
-      marketingMock.issueCoupon({ couponNo: "CP9002", target: "ALL", targetDesc: "全体", count: 10 }),
+      marketingMock.issueCoupon({ couponNo: "CP9002", target: "SINGLE_USER", targetDesc: "海棠", userNo: "U1", count: 10 }),
     ).rejects.toThrow(/超出预算/);
     const page = await marketingMock.listCoupons({ keyword: "CP9002" });
     // 失败不能留下任何痕迹：金额与张数都不该变
@@ -38,12 +38,12 @@ describe("券预算（P-7.1.3）", () => {
   });
 
   it("预算内发券：扣预算 + 留痕", async () => {
-    const rec = await marketingMock.issueCoupon({ couponNo: "CP9002", target: "COMMUNITY", targetDesc: "梧桐苑", count: 4 });
+    const rec = await marketingMock.issueCoupon({ couponNo: "CP9002", target: "SINGLE_USER", targetDesc: "梧桐", userNo: "U1", count: 4 });
     expect(rec.amount).toBe(3_200);
     const page = await marketingMock.listCoupons({ keyword: "CP9002" });
     expect(page.records[0].issuedAmount).toBe(120_000);
     const issues = await memberMock.listOpsCouponIssues({ couponNo: "CP9002", size: 50 });
-    const issue = issues.records.find((x) => x.targetDesc === "梧桐苑")!;
+    const issue = issues.records.find((x) => x.targetDesc === "梧桐")!;
     expect(issue.issued).toBe(4);
     // 操作人必须留痕：客服也能发补偿券
     expect(issue.operatorNo).toBeTruthy();
@@ -51,10 +51,10 @@ describe("券预算（P-7.1.3）", () => {
 
   it("非启用状态的券不能发放", async () => {
     await expect(
-      marketingMock.issueCoupon({ couponNo: "CP9004", target: "ALL", targetDesc: "全体", count: 1 }),
+      marketingMock.issueCoupon({ couponNo: "CP9004", target: "SINGLE_USER", targetDesc: "海棠", userNo: "U1", count: 1 }),
     ).rejects.toThrow(/启用中/);
     await expect(
-      marketingMock.issueCoupon({ couponNo: "CP9003", target: "ALL", targetDesc: "全体", count: 1 }),
+      marketingMock.issueCoupon({ couponNo: "CP9003", target: "SINGLE_USER", targetDesc: "海棠", userNo: "U1", count: 1 }),
     ).rejects.toThrow(/启用中/);
   });
 

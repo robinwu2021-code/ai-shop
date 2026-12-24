@@ -119,8 +119,8 @@ export interface CouponSaveReq {
   validTo: number;
 }
 
-/** 发放对象类型（P-7.1.2 发放留痕）。 */
-export type IssueTarget = "ALL" | "NEW_USER" | "COMMUNITY" | "SINGLE_USER";
+/** 发放对象类型（P-7.1.2 发放留痕）。后端只支持发给单个用户；全体、新客、社区没有收件人来源，不提供 */
+export type IssueTarget = "SINGLE_USER";
 
 export interface CouponIssue {
   /** Human-facing document number; null or absent for historical unmapped records. */
@@ -133,7 +133,7 @@ export interface CouponIssue {
   couponName: string;
   /** 发放对象类型 */
   target: IssueTarget;
-  /** 定向说明：社区名 / 用户昵称 / 人群名 */
+  /** 定向说明：用户昵称或发放原因 */
   targetDesc: string;
   /** 本次发放张数 */
   count: number;

@@ -4341,12 +4341,8 @@ components:
       description: "建券 / 改券入参（TDD-营销预算前置）。只建平台券——`funder` 不开放。\n\n与 `Coupon`（读模型）分开是因为写侧要按类型拆开的原始字段（`faceMinor`/ `discountRate`/`maxDiscountMinor`），读侧的 `value` 是按类型合并展示的那个数。"
     IssueTarget:
       type: "string"
-      enum:
-        - "ALL"
-        - "NEW_USER"
-        - "COMMUNITY"
-        - "SINGLE_USER"
-      description: "发放对象类型（P-7.1.2 发放留痕）。"
+      const: "SINGLE_USER"
+      description: "发放对象类型（P-7.1.2 发放留痕）。后端只支持发给单个用户；全体、新客、社区没有收件人来源，不提供"
     CouponIssue:
       type: "object"
       properties:
@@ -4369,7 +4365,7 @@ components:
           description: "发放对象类型"
         targetDesc:
           type: "string"
-          description: "定向说明：社区名 / 用户昵称 / 人群名"
+          description: "定向说明：用户昵称或发放原因"
         count:
           type: "number"
           description: "本次发放张数"
