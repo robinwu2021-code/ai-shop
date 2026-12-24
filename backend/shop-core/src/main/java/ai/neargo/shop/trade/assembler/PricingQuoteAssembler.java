@@ -131,8 +131,10 @@ public class PricingQuoteAssembler {
             require(
                     portion.equals(eligibility.portion())
                             && eligibility.status() == ScopeStatus.OPEN);
+            // 经会员营销算的优惠与整桌结帐同一口径，不看商品的促销资格（TDD-试算与报价统一：活动与券都不看它）
             require(
-                    eligibility.promotionEligible()
+                    request.benefits() != null
+                            || eligibility.promotionEligible()
                             || amounts.activityDiscountMinor() == 0
                                     && amounts.couponDiscountMinor() == 0);
             if (eligibility.bundleGroup() != null && amounts.goodsMinor() > 0) {
@@ -242,6 +244,7 @@ public class PricingQuoteAssembler {
         resultEvidence.put("funding", funding);
         resultEvidence.put("remainingDueMinor", remaining);
         if (request.feePlan() != null) resultEvidence.put("feePlan", request.feePlan());
+        if (request.benefits() != null) resultEvidence.put("benefits", request.benefits());
         String result = canonical(resultEvidence);
         var economics = new TreeMap<String, Object>();
         economics.put("facts", json.readTree(facts));
@@ -254,8 +257,9 @@ public class PricingQuoteAssembler {
         economics.put("phase", request.phase());
         economics.put("plan", json.readTree(plan));
         economics.put("result", json.readTree(result));
-        String requestHash =
-                hash(canonical(Map.of("source", request.source(), "intent", request.intent())));
+        var asked = new TreeMap<String, Object>(Map.of("source", request.source(), "intent", request.intent()));
+        if (request.benefits() != null) asked.put("selection", request.benefits().selection());
+        String requestHash = hash(canonical(asked));
         return new Prepared(
                 hash(facts),
                 requestHash,
@@ -411,6 +415,7 @@ public class PricingQuoteAssembler {
         command.put("allocations", request.allocations());
         command.put("orchestrationHash", request.orchestrationHash());
         if (request.feePlan() != null) command.put("feePlan", request.feePlan());
+        if (request.benefits() != null) command.put("benefits", request.benefits());
         return hash(canonical(command));
     }
 

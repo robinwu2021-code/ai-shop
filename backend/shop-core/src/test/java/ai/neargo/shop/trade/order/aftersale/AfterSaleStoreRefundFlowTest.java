@@ -22,6 +22,7 @@ import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
@@ -100,6 +101,7 @@ class AfterSaleStoreRefundFlowTest {
     private final CollectionRefundPort pay = mock(CollectionRefundPort.class);
     private final StockPort stock = mock(StockPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
+    private final OrderActivityService activities = mock(OrderActivityService.class);
     private final AfterSaleRefundCompletion completion = mock(AfterSaleRefundCompletion.class);
     private final RefundLedgerMapper ledger = mock(RefundLedgerMapper.class);
     private final StatusCasMapper orders = mock(StatusCasMapper.class);
@@ -411,6 +413,22 @@ class AfterSaleStoreRefundFlowTest {
                         e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.CONFLICT));
     }
 
+    /** 行业先付单的券与活动名额占在门店订单号上：整单退完按它放回 */
+    @Test
+    void aFullyRefundedIndustryPrepayOrderGivesItsBenefitsBack() {
+        order.setCaller("FOOD");
+        order.setOrderKind("NORMAL");
+        order.setAdmissionKind("LEGACY_FUNDED");
+        source(ONLINE, "R1", "PAY1", 2000);
+        replies(new Result("PR1", "SUCCEEDED", null));
+
+        accept();
+
+        assertClosed(2000, true, false);
+        verify(coupons).release("SO1");
+        verify(activities).release("SO1");
+    }
+
     /**
      * 按行退一部分（§2.9）：两件实付 2000、运费 100、减了 300。先退一件 1000，再退一件带上运费 1100，合计正好退完；
      * 占着货没出库的单只放掉退了的那一件，不能把整张单的占用都放掉。
@@ -660,7 +678,7 @@ class AfterSaleStoreRefundFlowTest {
         when(siblings.selectOne(any())).thenReturn(order);
         when(siblings.selectList(any())).thenReturn(List.of(order));
         var resources = new AfterSaleResourceReturn(stock, siblings, provider(OrderBenefitPort.class,
-                new OrderBenefitPortImpl(null, coupons, null, null)),
+                new OrderBenefitPortImpl(activities, coupons, null, null)),
                 provider(PlatformSwitchPort.class, null), inventory);
         return new AfterSaleRefundSettlement(session.getMapper(AfterSaleRefundMapper.class), afterSales, orders,
                 orderItems, ledger, completion, resources, provider(OrderPrintFactService.class, null),
