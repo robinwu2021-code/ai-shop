@@ -3103,6 +3103,14 @@ components:
             - "string"
             - "null"
           description: "不能核销时的原因码：`EXPIRED` / `USED_UP` / `REVOKED` / `NOT_STORE_CODE` / `COUPON_INACTIVE`"
+        kind:
+          type: "string"
+          description: "`PAID_CARD` 次卡 / `STORE_EXCHANGE` 兑换券"
+        goodsNos:
+          type: "array"
+          items:
+            type: "string"
+          description: "次卡只能用在这几个商品上；空 = 不限。限了不止一种时，核销要带上用在哪个"
       required:
         - "userCouponNo"
         - "couponNo"
@@ -3258,6 +3266,15 @@ components:
           items:
             type: "string"
           description: "他身上的商家标签名（名单卡片第二行）。只在名单接口里有"
+        gradeCode:
+          type: "string"
+          description: "权益等级（金卡、银卡，商家自己定的），与 `level` 是两回事；没定级不给"
+        gradeName:
+          type: "string"
+          description: "等级名字，取当前生效的规则"
+        payableRateBp:
+          type: "number"
+          description: "会员价付标价的几成（万分比），95 折 = 9500；这一级不打折、或不是正式会员时不给"
       required:
         - "memberNo"
         - "personNo"
@@ -3397,6 +3414,11 @@ components:
             - "string"
             - "null"
           description: "评定该会员等级所用的规则版本号。"
+        birthday:
+          type:
+            - "string"
+            - "null"
+          description: "生日，格式 `MM-DD`（不存年份）；没登记为空"
         member:
           "$ref": "#/components/schemas/Member"
           description: "会员本身"
@@ -3444,6 +3466,11 @@ components:
         count:
           type: "number"
           description: "打了多少人。服务端 COUNT 出来的，不是冗余列"
+        autoIdleDays:
+          type:
+            - "number"
+            - "null"
+          description: "自动打标签：满多少天没来就打上；空 = 不自动"
       required:
         - "tagNo"
         - "name"
@@ -3756,18 +3783,27 @@ components:
       properties:
         code:
           type: "string"
+          description: "等级编码，同一家商家内不重复；会员的 `gradeCode` 指的就是它"
         name:
           type:
             - "string"
             - "null"
+          description: "等级名字，如「金卡」"
         minOrders:
           type:
             - "number"
             - "null"
+          description: "达到这一级要的单数；按消费定级时没有"
         minSpentMinor:
           type:
             - "number"
             - "null"
+          description: "达到这一级要的累计消费（分）；按单数定级时没有"
+        payableRateBp:
+          type:
+            - "number"
+            - "null"
+          description: "这一级的会员价：付标价的几成（万分比），95 折 = 9500；空或 10000 = 不打折"
       required:
         - "code"
       additionalProperties: false
@@ -3777,11 +3813,13 @@ components:
       properties:
         versionNo:
           type: "string"
+          description: "规则版本号。每次改规则出一个新版本"
         basis:
           type: "string"
           enum:
             - "ORDER_COUNT"
             - "SPEND"
+          description: "按什么定级：`ORDER_COUNT` 单数 / `SPEND` 累计消费"
         tiers:
           type: "array"
           items:
@@ -3789,6 +3827,7 @@ components:
           description: "从低到高"
         effectiveAt:
           type: "number"
+          description: "从什么时候开始生效（毫秒）"
       required:
         - "versionNo"
         - "basis"
@@ -4186,6 +4225,11 @@ components:
         expiresAt:
           type: "string"
           description: "凭证失效时间，ISO 8601 UTC。"
+        memberNo:
+          type:
+            - "string"
+            - "null"
+          description: "他在这家店的会员号，柜台报价直接用；不是这家店的会员（含线索、已拉黑）时为空，当散客收银"
       required:
         - "customerRef"
         - "maskedName"

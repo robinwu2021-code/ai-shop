@@ -59,6 +59,21 @@ const OWNER_COLUMNS = [
  * 业务数据的答案永远是会。
  */
 const EXEMPT: Record<string, string> = {
+  // 会员营销的历史表：只剩旧迁移里的建表语句，代码 0 引用，正式的会员营销库（db/n_member）没有
+  mbr_guest_registration: "历史表，代码不再读写；散客登记改用行业库 ind_guest_registration",
+  mbr_identity_ticket: "历史表，代码不再读写；会员码与顾客引用票据改用平台基础库 auth_ticket",
+  mkt_coupon: "历史表，代码不再读写；券模板改用 ent_template（已登记）",
+  mkt_coupon_issue: "历史表，代码不再读写；发放批次改用 ent_issue_batch（已登记）",
+  mkt_user_coupon: "历史表，代码不再读写；用户券改用 ent_instance",
+  pmt_apply: "历史表，代码不再读写；活动占用改用 pmt_reservation",
+  pmt_coupon: "历史表，代码不再读写；券模板改用 ent_template（已登记）",
+  pmt_coupon_version: "历史表，代码不再读写；ent_template 每发布一次一行，版本就在它上面",
+  pmt_coupon_issue: "历史表，代码不再读写；发放批次改用 ent_issue_batch（已登记）",
+  pmt_user_coupon: "历史表，代码不再读写；用户券改用 ent_instance",
+  notify_stored_value_task: "历史表，代码不再读写；储值提醒的旧任务表",
+  // 在用、但没有可裁的列表
+  pmt_group_member: "只按团号或本人取；运营的拼团列表走已登记的 pmt_group",
+  pmt_invite: "邀请台账，按邀请人或活动取，发奖任务内部扫描；没有运营列表",
   mch_personnel_account: "平台换表前的历史人员账号关联，在线关联已并入 mch_personnel 的受信主体行",
   mch_service_area: "平台换表前的历史服务范围，在线运营查询由已登记的 mch_store_service_area 执行",
   usr_mp_session: "历史小程序会话表，在线 SessionDao 按令牌摘要读取 usr_session",
@@ -84,22 +99,20 @@ const EXEMPT: Record<string, string> = {
   pts_store_statement: "原门店及路线结算持仓，运营先校验门店，账务恢复不能隐藏原责任。",
   // 独立Pay库不能依赖Core请求线程的数据域拦截器；这些API以可信EntitlementContext、
   // userNo/entityNo/storeNo显式隔离，运营使用OperatorEntityScope；原生Writer与内部HTTP测试覆盖拒绝。
-  ent_grant: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  ent_instance: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  ent_issue_batch: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  ent_issue_recipient: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  ent_sale_reservation: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  ent_template: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  ent_usage: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  ent_use_intent: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  ent_use_proposal: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
+  ent_grant: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
+  ent_instance: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
+  ent_issue_recipient: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
+  ent_sale_reservation: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
+  ent_usage: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
+  ent_use_intent: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
+  ent_use_proposal: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
   pay_ent_exception: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
   pay_ent_recon_diff: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
   pay_ent_recon_run: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
   pay_ent_source_fence: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  sv_account: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  sv_recharge: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
-  sv_user_store_index: "Pay领域显式tenant/主体/本人或OperatorEntityScope过滤；不依赖Core请求线程数据域，远程场景同样校验。",
+  sv_account: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
+  sv_recharge: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
+  sv_user_store_index: "商家端按会话主体、顾客端按本人显式过滤；运营端没有直接列这张表的页面（券列表走已登记的 ent_template、ent_issue_batch）。",
   // Core协调记录不是通用运营列表：按可信订单/活动源、本人授权及实际主体读取，
   // 远程恢复与Outbox不携带Web数据域；自动追加SELF过滤会破坏商家代办和原号恢复。
   ord_card_sale_snapshot: "Core协调/投影记录，先校验可信订单或活动主体/本人，再按tenant与原业务号读取；无通用跨主体列表。",
@@ -150,7 +163,7 @@ const EXEMPT: Record<string, string> = {
    * 不带归属参数的全量列表，届时按第三批的做法登记 + 去绕过。
    */
   mkt_attribution: "只有 find(userNo) 一处读，按用户号取一行；没有列表就没有可裁的集合",
-  mkt_attribution_log: "留痕表，全仓只有写、一处 select 都没有",
+  mkt_attribution_log: "归因留痕。运营读它的只有 /ops/attribution-traces，要跨商家看「这个人是谁带来的」，按商家裁会截断链路（理由同 ops-data-scope 的登记）",
 
   /*
    * ── 2026-08-31：权限解析自己读的两张 —— **登记它们是循环依赖** ──
