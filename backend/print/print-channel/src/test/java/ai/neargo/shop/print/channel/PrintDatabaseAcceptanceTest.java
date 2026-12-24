@@ -138,6 +138,11 @@ class PrintDatabaseAcceptanceTest {
             plugins.addInnerInterceptor(new com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor());
             c.addInterceptor(plugins);
             f.setConfiguration(c);
+            // 与正式环境同一个审计填充：更新时会把 updated_at 换成进程时区的时间
+            f.setGlobalConfig(
+                    com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils.defaults()
+                            .setBanner(false)
+                            .setMetaObjectHandler(new ai.neargo.shop.common.AuditMetaObjectHandler()));
             return f.getObject();
         }
 
@@ -1841,6 +1846,54 @@ class PrintDatabaseAcceptanceTest {
         var moved = phone.claim().getFirst();
         assertEquals(held.connectionRevision() + 1, moved.connectionRevision());
         assertEquals(next, phone.codec.tree(moved.connection()).path("config").path("queueName").asText());
+    }
+
+    /** 进程不是 UTC 时，开关存过第二次，之后的单照样自动出；存之前的单仍然不补。 */
+    @Test
+    void savingThePolicyAgainDoesNotSilenceTicketsOutsideUtc() {
+        var zone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Taipei"));
+        try {
+            var actor = new PrintActor("MAIN", "EZONE", "SZONE", "MERCHANT", "ADMIN", "zone", Set.of("biz:print:device",
+                    "biz:print:config", "biz:print:read", "SOURCE_ORDER_READ"));
+            var devices = context.getBean(PrintDeviceService.class);
+            var printer = devices.createPrinter(new CreatePrinterReq("SZONE", "Zone", 58,
+                    new Connection("CLOUD", context.getBean(FakeCloud.class).adapterCode(), "testuser", "ZONESN01", null,
+                            Map.of(), null, Map.of("user", "testuser", "ukey", "testkey"))), proofAction(actor, "zone-printer"))
+                    .targetNo();
+            devices.changeStatus(printer, new ChangeStatusReq(devices.getPrinter(printer, actor).printer().revision(),
+                    "ACTIVE", "acceptance"), proofAction(actor, "zone-active"));
+            var routes = context.getBean(PrintRouteService.class);
+            var route = routes.createRoute(new CreateRouteReq("SZONE", "ORDER_PAID"), proofAction(actor, "zone-route")).targetNo();
+            routes.createRouteVersion(route, new CreateRouteVersionReq(0L, List.of(new RouteRule("default", 0,
+                    new RoutePredicate(List.of()), List.of(new RouteTarget("main", printer, 1, true,
+                            new TemplateSelection(TemplateSelectionMode.SCENE_DEFAULT, "STANDARD_58", null, null)))))),
+                    proofAction(actor, "zone-version"));
+            routes.publishRoute(route, 1, new PublishRouteReq(1L, 0L), proofAction(actor, "zone-publish"));
+            var trigger = context.getBean(PrintSceneRegistry.class).require("ORDER_PAID").definition()
+                    .path("triggers").get(0).asText();
+            // 新建后的版本号也是 0，两次都带 0：第一次新建，第二次更新
+            for (int save = 1; save <= 2; save++)
+                context.getBean(PrintScenePolicyService.class).saveScenePolicy("ORDER_PAID",
+                        new SaveScenePolicyReq("SZONE", 0L, new Policy(true, false, Set.of(trigger), null, 15, 120, 3,
+                                60, 600, Map.of(), new PrintOutputOptions(false, PdfOutputProfile.ORIGINAL_ROLL))),
+                        proofAction(actor, "zone-policy-" + save));
+
+            var facade = context.getBean(PrintFacade.class);
+            assertEquals(1, facade.onFact(zoneFact("AFTER", trigger, Instant.now().plusSeconds(2))).jobNos().size());
+            assertTrue(facade.onFact(zoneFact("BEFORE", trigger, Instant.now().minusSeconds(60))).jobNos().isEmpty());
+        } finally {
+            TimeZone.setDefault(zone);
+        }
+    }
+
+    private PrintFactRef zoneFact(String no, String trigger, Instant at) {
+        var payload = context.getBean(PrintJsonCodec.class)
+                .freeze(context.getBean(PrintSceneRegistry.class).require("ORDER_PAID").example());
+        var ref = new PrintFactRef("MAIN", "EZONE", "SZONE", "SUB_ORDER", no, "1", "ORDER_PAID", payload.sha256());
+        context.getBean(FakeSource.class).fact = new PrintFact(ref, "ORDER-" + no, "SUB-" + no, trigger, "PAY-" + no, at, 1,
+                payload, Printability.READY, null, List.of());
+        return ref;
     }
 
     @Test
