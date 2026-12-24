@@ -3,15 +3,19 @@ package ai.neargo.shop.trade.order.machine;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.product.StockPort;
+import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.StoreOrderValues;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.machine.order.OrderMachine;
 import ai.neargo.shop.trade.order.machine.order.OrderStatus;
+import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
 import ai.neargo.shop.trade.order.statemachine.Actor;
 import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -108,6 +112,42 @@ class VerifyBlockedByOpenAfterSaleTest {
         }
         verify(cas, never()).casOrder(any(), any(), any(), any());
         when(stock.awaitingArrival("S1")).thenReturn(false);
+        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已取货",
+                OrderContext.authorizedOnly()).to()).isEqualTo(OrderStatus.COMPLETED);
+    }
+
+    /** 零售单的件数都退完了：不能再备货、发货、核销、送达。还剩一件就照常；行业单由自己的履约收尾，不在这里拦 */
+    @Test
+    void nothingLeftToHandOverStopsEveryStep() {
+        StatusCasMapper cas = mock(StatusCasMapper.class);
+        when(cas.orderStatus(any())).thenReturn("FULFILLING");
+        when(cas.casOrder(any(), any(), any(), any())).thenReturn(1);
+        when(cas.markOrderCompleted(any(), anyLong())).thenReturn(1);
+        OrdItem item = new OrdItem();
+        item.setQty(2);
+        item.setRefundedQty(2);
+        OrderItemMapper items = mock(OrderItemMapper.class);
+        when(items.selectList(any())).thenReturn(List.of(item));
+        TradeStatusWriter writer = new TradeStatusWriter(cas, mock(OrderStatusLogMapper.class));
+        writer.setItems(items);
+        OrdSubOrder sub = new OrdSubOrder();
+        sub.setStoreOrderNo("S1");
+        sub.setStatus("WAIT_FULFILL");
+        when(cas.lockOrder("S1")).thenReturn(sub);
+        for (OrderEvent event : new OrderEvent[] {OrderEvent.PREPARE, OrderEvent.SHIPPED, OrderEvent.SHIP_BY_MERCHANT,
+                OrderEvent.VERIFIED, OrderEvent.DELIVERED_BY_MERCHANT}) {
+            assertThatThrownBy(() -> writer.order(sub, event, Actor.MERCHANT, "STAFF", "", OrderContext.authorizedOnly()))
+                    .as(event.name()).isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.ORDER_STATE_ILLEGAL);
+        }
+        verify(cas, never()).casOrder(any(), any(), any(), any());
+
+        sub.setCaller(StoreOrderValues.Caller.BEAUTY);
+        assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已完成",
+                OrderContext.authorizedOnly()).to()).isEqualTo(OrderStatus.COMPLETED);
+
+        sub.setCaller(StoreOrderValues.Caller.RETAIL);
+        item.setRefundedQty(1);
         assertThat(writer.order(sub, OrderEvent.VERIFIED, Actor.MERCHANT, "STAFF", "已取货",
                 OrderContext.authorizedOnly()).to()).isEqualTo(OrderStatus.COMPLETED);
     }

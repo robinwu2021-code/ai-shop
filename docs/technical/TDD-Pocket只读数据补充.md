@@ -1,7 +1,7 @@
 # TDD Pocket 只读数据补充
 
-状态：已实现（2026-12-23 已合入 v2，未部署；Pocket 未接；带真库的测试没跑）
-档位：1（返回里加可空字段与一个待办取数条件；不加端点、权限码、库表、配置）。收款与退款的补齐（2026-12-24）单列在 §7
+状态：已实现（§2.1–2.6 2026-12-23 已合入 v2；§2.7、§2.8 与 §7 2026-12-24 已合入 v2；都未部署；Pocket 只接了 §2.1–2.6；带真库的测试没跑）
+档位：2（§7.2 新增一个查询端点 `GET /biz/store-order/refund/list`、两个错误码；其余是返回里加可空字段、一个待办取数条件，§2.7 收紧备货与发货；不加权限码、库表、配置）。收款与退款的补齐（2026-12-24）单列在 §7
 关联：[零售-任务清单](零售-任务清单.md) §57.2、§57.3、§57.7、§58.3 #5、§60；[TDD-售后退款走统一退款单](TDD-售后退款走统一退款单.md) §2.8、§2.9；[TDD-试算与报价统一](TDD-试算与报价统一.md) §6.10；[TDD-班次钱箱日结上服务端](TDD-班次钱箱日结上服务端.md) §2.4
 创建：2026-12-23 · 基线 v2@6434190d2c
 
@@ -20,12 +20,14 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC7 | 按日汇总有退款笔数与优惠合计 | `money-summary` 的 `refundedCount`、`discountMinor` |
 | AC8 | 订单详情有付款状态 | `MerchantOrderFullVO.payState` |
 | AC9 | 挂单清单有挂单人、时间、短号 | `PosHoldService.Ticket` |
+| AC10 | 线上单退过一部分后，备货、发货、取货只算没退的件；都退完了不能再发 | `OrdItem#remainingQty`、`TradeStatusWriter#requireGoodsLeft`，§2.7 |
+| AC11 | 配送待办有收货人、电话、地址，看得到的人不比订单详情多 | `CourierTaskService.Task`、`StoreTask` 的 `receiver`，§2.8 |
 
 没有落点的要求：离线快照带等级折扣（已定先不带，§2.4）；待办改轻量行（只评估，§2.2）。
 
 ## 1 约束
 
-- 只加字段，旧字段不改名、不改含义。旧版 Pocket、b-app 不认得新字段时忽略即可。
+- 除 §2.7 外只加字段，旧字段不改名、不改含义。旧版 Pocket、b-app 不认得新字段时忽略即可。
 - `OrderVO` 与顾客端共用，新字段只在商家端填，没填就不出现在 JSON 里。
 - 不加迁移：要用的列都已存在。
 
@@ -79,7 +81,41 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 
 ### 2.6 付款状态与挂单（AC8、AC9）
 
-`payState` 与订单列表是同一列。挂单表已有建单人与建单时间：`parkedBy` 是员工号，`parkedByName` 是显示名，`parkedAt` 是毫秒时间戳，`shortNo` 是挂单号末四位，只用来认单，不保证唯一。
+`payState` 与订单列表是同一列。挂单表已有建单人与建单时间：`parkedBy` 是员工号，`parkedByName` 是显示名，`parkedAt` 是带时区的 ISO 时间字串（如 `2026-12-23T03:20:11Z`），不是毫秒时间戳，`shortNo` 是挂单号末四位，只用来认单，不保证唯一。
+
+### 2.7 备货、发货、取货按没退的件数（零售 §68.3 #2，不只是只读）
+
+线上单能退一部分之后（[TDD-售后退款走统一退款单](TDD-售后退款走统一退款单.md) §2.9），剩下的件要照常发，退掉的不能再备、再发。
+「还要交几件」只写一处：`OrdItem#remainingQty`，买的减去已退的。
+
+| 地方 | 现在 |
+|---|---|
+| 快递发货 `ShipHandler` | 只绑定还有剩的行，`shipped_qty` 记剩余件数；退完的行不绑定，重放同一单号时也不算漏发。端上传行号时只传还有剩的行，多传少传都报 `CONFLICT` |
+| 更正运单 | 发出去之后才退的行仍跟着这次发货，发了几件不改 |
+| 拣货单、配送交接单 | 只列还有剩的行与件数；小票照原单 |
+| 自提台、团长核销、分拣汇总 | 没交的单只列还有剩的；交完以后再看，是当时的件数 |
+| 配送员看的订单件数 `itemQty` | 减去已退的 |
+| 备货、发货、开始配送、核销、送达 | 零售单各行都退完了就不许再走，报 `ORDER_STATE_ILLEGAL`，在 `TradeStatusWriter#requireGoodsLeft` 一处 |
+
+- 整单退完时订单通常已经是「已退款」，状态机本来就不让发；最后那道拦的是件数退完、收尾还没做完的空档。
+- 行业单（餐饮、美业）由自己的履约记录收尾，不在这里拦。
+- 到货登记不拦：它按批做，一张单报错会连累同一批。
+- 库存不用改：退款时已放掉退了的占用，发货出库出的是剩下的占用。
+- 订单行上的 `qty` 仍是买的件数，端上要显示「还要备几件」时用 `qty − refundedQty`。
+
+### 2.8 配送待办带收货地址与电话（零售 §68.3 #2）
+
+两个列表与指派的返回，每条任务多一个可空的 `receiver`：`name`、`phone`、`address`、`salutation`，与订单详情的 `receiver` 同一个结构。
+
+| 接口 | 权限（没动） |
+|---|---|
+| `GET /biz/order/delivery-tasks`（店员自己的） | `biz:delivery:self` |
+| `GET /biz/order/store-delivery-task/list`（全店的）、`POST /biz/order/delivery-task/assign` | `biz:ship` |
+
+- **谁看得到**：这个人在当前门店有「看订单」`biz:order:view` 才给，也就是在订单详情里本来就看得到的人。没有的不给，字段不出现。
+- **打不打码**：与订单详情同一处判断（`MerchantOrderServiceImpl#receiverFor`），自送给完整电话。
+- **只有「本人配送任务」权限的店员仍看不到地址**：他现在也打不开订单详情，给他就是放宽。要不要给，见 [TDD-自送配送任务指派](TDD-自送配送任务指派.md) §2.7 的待定项。
+- 收件人按订单号一次查完，不逐条查。
 
 ## 5 验证
 
@@ -96,6 +132,8 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC7 | `MoneySummaryDayBoundaryTest` |
 | AC8 | `StoreSaleFullDetailTest` |
 | AC9 | `PosHoldOrderTest` |
+| AC10 | `ShipHandlerTest`、`VerifyBlockedByOpenAfterSaleTest`、`OrderPrintFactRecorderTest`、`GenericIndustryFulfillmentGuardTest`、`CourierOrderViewTest` |
+| AC11 | `CourierTaskTest`、`OnlineOrderDeskTest` |
 
 ## 6 对账
 

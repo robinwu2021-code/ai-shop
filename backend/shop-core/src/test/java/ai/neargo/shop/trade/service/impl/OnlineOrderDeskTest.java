@@ -20,6 +20,7 @@ import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.ShipmentTraceQueryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
+import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
@@ -93,6 +94,21 @@ class OnlineOrderDeskTest {
                 .isLessThan(Duration.ofMinutes(1));
         verify(orders).markPaid("PG1", PayModes.OFFLINE, "OFFLINE:" + CLERK);
         assertThat(payment.getOfflineConfirmedBy()).isEqualTo(CLERK);
+    }
+
+    /** 配送待办的收件人与订单详情同一处判断：自送给完整电话，其余只给后四位；没填的不出现 */
+    @Test
+    void receiversFollowTheSameMaskingAsTheOrder() {
+        first.setReceiverName("王先生");
+        first.setReceiverPhone("13800001234");
+        first.setReceiverAddress("文三路 100 号");
+        first.setFulfillment(OrdSubOrder.MERCHANT_DELIVERY);
+
+        assertThat(service.receivers("E1", "S1", List.of("SO1", "SO2"))).containsOnlyKeys("SO1")
+                .extractingByKey("SO1").isEqualTo(new OrderVO.Receiver("王先生", "13800001234", "文三路 100 号"));
+
+        first.setFulfillment(OrdSubOrder.STORE_PICKUP);
+        assertThat(service.receivers("E1", "S1", List.of("SO1")).get("SO1").phone()).isEqualTo("****1234");
     }
 
     @Test

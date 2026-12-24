@@ -148,6 +148,44 @@ class ShipHandlerTest {
                 .isInstanceOf(BizException.class);
     }
 
+    /** 部分退款之后：退完的行不发，剩一件的只记发一件 */
+    @Test
+    void shipsOnlyWhatWasNotRefunded() {
+        OrdItem partly = read.items.getFirst();
+        partly.setQty(3);
+        partly.setRefundedQty(1);
+        OrdItem gone = read.items.getLast();
+        gone.setRefundedQty(1);
+
+        handler.ship("ORD1", "STO", "773445089430765", List.of(1L), Operator.merchant("M1"));
+
+        assertThat(write.bound).containsExactly(partly);
+        assertThat(partly.getShippedQty()).isEqualTo(2);
+        assertThat(gone.getShipmentNo()).isNull();
+        // 同一个单号再点一次：退完的行没有发货归属是正常的，不当成漏发
+        assertThat(handler.ship("ORD1", "STO", "773445089430765", null, Operator.merchant("M1"))).isEqualTo("SH1");
+    }
+
+    @Test
+    void nothingLeftToShipIsRefused() {
+        read.items.forEach(i -> i.setRefundedQty(1));
+        assertThatThrownBy(() -> handler.ship("ORD1", "STO", "773445089430765", null, Operator.merchant("M1")))
+                .isInstanceOf(BizException.class);
+        assertThat(write.bound).isNull();
+    }
+
+    /** 发出去之后才退的，改单号时发了几件不变 */
+    @Test
+    void correctionKeepsHowManyWereShipped() {
+        shipped("SH0");
+        read.items.forEach(i -> i.setShippedQty(1));
+        read.items.getFirst().setRefundedQty(1);
+
+        handler.ship("ORD1", "STO", "773445089430766", null, Operator.merchant("M1"));
+
+        assertThat(write.bound).hasSize(2).allMatch(i -> i.getShippedQty() == 1);
+    }
+
     private void shipped(String shipmentNo) {
         read.items.forEach(i -> i.setShipmentNo(shipmentNo));
         read.order.setStatus(OrdSubOrder.FULFILLING);
