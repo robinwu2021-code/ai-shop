@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.shop.media.MediaRefColumn;
 import ai.neargo.shop.media.MediaRefSource;
+import ai.neargo.shop.support.RenamedMediaTables;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -56,10 +57,21 @@ class MediaHostMigrationTest {
             "V586__media_host_brand_logo.sql",
             "V661__media_host_payment_evidence.sql");
 
+    /** 随内嵌支付删除的表（2026-12-03）：当年换过域名，现在主应用不读写，也不再登记 */
+    private static final Set<String> RETIRED = Set.of(
+            "stl_payment_operation.evidence_ref", "stl_purchase_invoice.image_url");
+
+    /**
+     * 换域名（2026-09-25）之后才有、旧主库里不存在的列，旧库迁移覆盖不到也不该覆盖。
+     * 加进来之前先确认它没有接过换域名之前的数据：prd_goods.industry_ext 是门店交易库的新列，
+     * 内容来自 2026-10-20 才建的菜品表 fnb_dish.presentation。
+     */
+    private static final Set<String> ADDED_AFTER = Set.of("prd_goods.industry_ext");
+
     @Autowired ApplicationContext ctx;
     @Autowired JdbcTemplate jdbc;
 
-    /** 迁移文件里的每条 UPDATE：「表.列」→ 那条 SQL。 */
+    /** 迁移文件里的每条 UPDATE：「现在的表名.列」→ 那条 SQL（表改过名的，SQL 也换成现在的表名）。 */
     private static Map<String, String> statements() throws Exception {
         /*
          * V347 是主迁移；**后来新增的图片列各带一条补充迁移** —— V347 已应用，
@@ -77,7 +89,9 @@ class MediaHostMigrationTest {
         while (m.find()) {
             assertThat(m.group(3)).as("旧前缀").isEqualTo(OLD);
             assertThat(m.group(4)).as("新前缀").isEqualTo(NEW);
-            out.put(m.group(1) + "." + m.group(2), m.group());
+            String table = RenamedMediaTables.currentName(m.group(1));
+            out.put(table + "." + m.group(2),
+                    m.group().replaceFirst("UPDATE " + m.group(1), "UPDATE " + table));
         }
         return out;
     }
@@ -96,6 +110,10 @@ class MediaHostMigrationTest {
         Set<String> migrated = new TreeSet<>(statements().keySet());
 
         assertThat(registered).as("登记表本身不能是空的 —— 空集会让下面这条断言恒真").hasSizeGreaterThan(20);
+        assertThat(migrated).as("退役名单里有迁移没覆盖过的列，删掉").containsAll(RETIRED);
+        migrated.removeAll(RETIRED);
+        assertThat(registered).as("新增列名单里有已不登记的列，删掉").containsAll(ADDED_AFTER);
+        registered.removeAll(ADDED_AFTER);
         assertThat(migrated).isEqualTo(registered);
     }
 
@@ -139,6 +157,9 @@ class MediaHostMigrationTest {
         List<String> exercised = new ArrayList<>();
 
         for (MediaRefColumn c : registry()) {
+            if (ADDED_AFTER.contains(c.table() + "." + c.column())) {
+                continue;
+            }
             /*
              * keyColumn 不保证只对应一行：ord_item 一个 sub_order_no 有多件。
              * 直接 LIMIT 1 再按它去 queryForObject，碰上「这一单有两件」就抛 IncorrectResultSize，
