@@ -11,6 +11,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.PayScenes;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
@@ -19,8 +20,10 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
+import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.InvManagedPort;
@@ -66,6 +69,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
@@ -151,6 +155,16 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Autowired
     public void setSaleRestrictions(SaleRestrictionPort saleRestrictions) {
         this.saleRestrictions = saleRestrictions;
+    }
+
+    /** 先付单的开票资料取商品课税别与门店默认（{@link LineInvoiceFacts}）；手工构造的测试里没有 */
+    private GoodsPricingPolicyPort goodsPolicies;
+    private ObjectProvider<InvoicePort> invoices;
+
+    @Autowired(required = false)
+    public void setInvoiceFacts(GoodsPricingPolicyPort goodsPolicies, ObjectProvider<InvoicePort> invoices) {
+        this.goodsPolicies = goodsPolicies;
+        this.invoices = invoices;
     }
 
     private ai.neargo.shop.trade.stock.IndustryStockOwnerRouter stockOwners;
@@ -1026,6 +1040,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             item.setWeighed(unit.quantity().stripTrailingZeros().scale() > 0);
             item.setRefundedQty(0);
             item.setRefundedMinor(0L);
+            if (guard.invoice() != null) guard.invoice().freeze(item, unit.sourceLineNo());
             items.insert(item);
             if (item.getId() == null) throw conflict();
             String digest =
@@ -1266,7 +1281,27 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 minutes,
                 party,
                 delivery,
-                deliveryOrigin);
+                deliveryOrigin,
+                mode == Mode.PREPAY ? invoiceFacts(identity, prepared.source()) : null);
+    }
+
+    /**
+     * 加料、套餐里的菜跟着它那道主菜的课税别，与后付结帐单一致：结帐单上一道菜就是一行。
+     * 后付的点菜单不开票（开的是结帐单），不照门店订单开票的行业也不取。
+     */
+    private InvoiceFacts invoiceFacts(Identity identity, Snapshot source) {
+        if (goodsPolicies == null || !StoreOrderIndustryPolicy.prepayInvoicedAsSale(source.source().sourceSystem()))
+            return null;
+        var dishes = source.composition().stream().filter(c -> c.kind() == Kind.MAIN).map(c -> c.unit())
+                .collect(Collectors.toMap(u -> u.sourceLineNo(), u -> u.skuNo()));
+        var bySku = goodsPolicies.taxClasses(new GoodsPricingPolicyPort.Scope(identity.tenantNo(),
+                identity.entityNo(), identity.storeNo()), Set.copyOf(dishes.values()));
+        var port = dishes.values().stream().map(bySku::get).allMatch(LineInvoiceFacts::usable) ? null
+                : invoices.getIfAvailable();
+        var byLine = new HashMap<String, TaxClass>();
+        dishes.forEach((line, sku) -> byLine.put(line, bySku.get(sku)));
+        return new InvoiceFacts(byLine, port == null ? null : port.storeSettings(new InvoicePort.Scope(
+                identity.tenantNo(), identity.entityNo(), identity.storeNo(), identity.actorNo())).defaultTaxType());
     }
 
     private MarketPort markets;
@@ -1869,7 +1904,17 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             int minutes,
             Party party,
             Delivery delivery,
-            MerchantQueryPort.DeliveryOrigin deliveryOrigin) {}
+            MerchantQueryPort.DeliveryOrigin deliveryOrigin,
+            InvoiceFacts invoice) {}
+
+    /** @param taxClasses 来源行 → 那道主菜的商品课税别 */
+    private record InvoiceFacts(Map<String, TaxClass> taxClasses, String defaultTaxType) {
+        void freeze(OrdItem item, String sourceLineNo) {
+            item.setLineKind(OrdItem.LINE_SKU);
+            if (LineInvoiceFacts.goods(item, item.getTitle(), taxClasses.get(sourceLineNo)))
+                LineInvoiceFacts.storeDefault(item, defaultTaxType);
+        }
+    }
 
     private record DeliveryEvidence(Delivery source, MerchantQueryPort.DeliveryOrigin origin) {}
 
