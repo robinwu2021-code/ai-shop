@@ -358,15 +358,12 @@ public class RemoteInventoryStockPort implements StockPort, ReservationOwner {
                 .anyMatch(sku -> products.isManaged(merchant, sku.goodsNo()));
     }
 
-    /** 建商品那一刻服务上还没有物料（投影是异步的），初始数设不进去：只记日志，不挡建商品 */
+    /**
+     * 这一刻服务上还没有物料（投影在提交之后），设不进去。初始库存随 {@code SKU_UPSERTED} 带出去，
+     * 由 {@code ServiceItemProjectionConsumer} 建好物料后经 {@link NewSkuStock} 设。
+     */
     @Override
     public void seedOnHand(String skuNo, String storeNo, int onHand, String reason) {
-        try {
-            setOnHand(skuNo, storeNo, onHand, reason);
-        } catch (BizException e) {
-            if (e.errorCode() != ErrorCode.NOT_FOUND) throw e;
-            log.warn("新商品的初始库存没有设进库存服务 sku={} qty={}", skuNo, onHand);
-        }
     }
 
     @Override
