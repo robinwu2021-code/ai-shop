@@ -193,4 +193,16 @@ class BizMemberSessionFlowTest {
         assertThat(call("GET", "/biz/members?gradeCode=GOLD&ungraded=true", token, null).get("code").asInt())
                 .isEqualTo(10400);
     }
+
+    @Test
+    @DisplayName("活动冲突：时间可以不给；结束早于开始按参数错误拒（10400）")
+    void conflictPeriodIsOptionalButMustBeOrdered() throws Exception {
+        String token = merchant();
+        assertThat(call("POST", "/biz/activity-conflicts", token, "{\"goodsNos\":[\"G1\"]}").get("code").asInt())
+                .isZero();
+        assertThat(call("POST", "/biz/activity-conflicts", token, "{\"goodsNos\":[\"G1\"],\"startAt\":1000,"
+                + "\"endAt\":2000,\"scheduleRule\":\"{\\\"weekdays\\\":[3]}\"}").get("code").asInt()).isZero();
+        assertThat(call("POST", "/biz/activity-conflicts", token,
+                "{\"goodsNos\":[\"G1\"],\"startAt\":2000,\"endAt\":1000}").get("code").asInt()).isEqualTo(10400);
+    }
 }

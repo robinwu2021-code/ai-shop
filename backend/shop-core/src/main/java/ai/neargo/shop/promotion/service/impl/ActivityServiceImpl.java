@@ -12,6 +12,7 @@ import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityVO;
 import ai.neargo.shop.promotion.dto.ActivityVOs.AudienceItem;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ConflictVO;
+import ai.neargo.shop.promotion.entity.ActivityPeriod;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityRule;
 import ai.neargo.shop.promotion.entity.PmtActivityAudience;
@@ -238,6 +239,8 @@ public class ActivityServiceImpl implements ActivityService {
      * <p><b>只管团购之间</b>。团购与限时特价撞在一起是另一件事
      *（那要算「哪个价优先」），这一轮不碰 —— 见方案 §6.2：
      * 「暂时」的意思是这条限制可以将来放开，但放开时要先想清楚两个价怎么显示。
+     *
+     * <p>这里<b>不看时间</b>：两个团日期错开也不行。带时间的那种查法只给界面提示用。
      *
      * <p>改自己不算撞：编辑一个已有的团购活动时要把它自己排除掉，
      * 否则第二次保存必失败，而报错说的是「这件货已经在别的团里」。
@@ -654,6 +657,11 @@ public class ActivityServiceImpl implements ActivityService {
 
     @Override
     public List<ConflictVO> conflicts(String entityNo, List<String> goodsNos) {
+        return conflicts(entityNo, goodsNos, null);
+    }
+
+    @Override
+    public List<ConflictVO> conflicts(String entityNo, List<String> goodsNos, ActivityPeriod period) {
         if (goodsNos == null || goodsNos.isEmpty()) {
             return List.of();
         }
@@ -667,8 +675,12 @@ public class ActivityServiceImpl implements ActivityService {
             if (a == null || !PmtActivity.RUNNING.equals(a.getStatus())) {
                 continue;
             }
-            out.add(new ConflictVO(g.getRefNo(), a.getActivityNo(), a.getName(),
-                    a.getBenefitType()));
+            if (period != null && !a.overlaps(period, System.currentTimeMillis(), marketZone())) {
+                continue;
+            }
+            out.add(new ConflictVO(g.getRefNo(), a.getActivityNo(), a.getName(), a.getBenefitType(),
+                    UtcTime.millis(a.getStartAt()), UtcTime.millis(a.getEndAt()),
+                    a.getStoreNo() == null ? List.of() : List.of(a.getStoreNo()), a.getTriggerType()));
         }
         return out;
     }
