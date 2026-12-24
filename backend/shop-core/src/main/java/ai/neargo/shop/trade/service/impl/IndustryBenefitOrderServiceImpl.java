@@ -29,6 +29,7 @@ import ai.neargo.shop.trade.service.StoreOrderService.LineCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Body;
+import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Buyer;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Priced;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import java.util.ArrayList;
@@ -150,8 +151,8 @@ public class IndustryBenefitOrderServiceImpl implements IndustryBenefitOrderServ
                     StoreOrderIndustryPolicy.fee(order.source().caller(), line.kind())));
         }
         String userNo = order.memberNo() == null ? order.source().buyerUserNo()
-                : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), order.memberNo());
-        var priced = pricing.price(scope, userNo, order.currency(), cart,
+                : members.userOf(TENANT, scope.entityNo(), scope.storeNo(), order.memberNo());
+        var priced = pricing.price(scope, new Buyer(order.memberNo(), userNo), order.currency(), cart,
                 StoreOrderBenefitPricing.choice(benefit.activityMode(), benefit.activityNos(), benefit.couponNo()),
                 (base, step) -> manual(order.adjustments(), benefit.manual(), base, step));
         // 优惠把一张有价的单减到 0：门店订单没有 0 元结清的入口，建出来付不清，先拒绝

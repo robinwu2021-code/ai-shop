@@ -187,7 +187,8 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
                 null,
                 q.tagNos() == null ? List.of() : q.tagNos(),
                 q.lastOrderBefore(), q.lastOrderAfter(), q.spentMin(), q.spentMax(), 1, 0,
-                q.reachTaskNo(), q.reachOutcome(), q.idleDays());
+                q.reachTaskNo(), q.reachOutcome(), q.idleDays(),
+                q.gradeCode(), q.ungraded());
     }
 
     @Override
@@ -239,7 +240,8 @@ public class MemberSegmentServiceImpl implements MemberSegmentService {
                     .map(t -> t.equals(fromTagNo) ? toTagNo : t).distinct().toList();
             MemberQuery next = new MemberQuery(q.storeNo(), q.level(), q.source(), q.status(), q.phone(),
                     tags, q.lastOrderBefore(), q.lastOrderAfter(), q.spentMin(), q.spentMax(),
-                    q.page(), q.size(), q.reachTaskNo(), q.reachOutcome(), q.idleDays());
+                    q.page(), q.size(), q.reachTaskNo(), q.reachOutcome(), q.idleDays(),
+                    q.gradeCode(), q.ungraded());
             nextVersion(row, row.getName(), row.getScopeStoreNo(), json.writeValueAsString(next),
                     row.getLastCount() == null ? 0 : row.getLastCount(), System.currentTimeMillis());
             n++;

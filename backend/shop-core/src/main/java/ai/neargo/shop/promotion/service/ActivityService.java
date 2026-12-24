@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityVO;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ConflictVO;
+import ai.neargo.shop.promotion.entity.ActivityPeriod;
 
 import java.util.List;
 
@@ -39,4 +40,7 @@ public interface ActivityService {
      * 商家建第二个特价活动时，多半是忘了第一个还在跑。
      */
     List<ConflictVO> conflicts(String entityNo, List<String> goodsNos);
+
+    /** 同上，但只列与这段时间真的会同时生效的 */
+    List<ConflictVO> conflicts(String entityNo, List<String> goodsNos, ActivityPeriod period);
 }

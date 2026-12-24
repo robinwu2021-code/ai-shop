@@ -200,6 +200,8 @@ class MemberQueries {
                 .eq(q.level() != null && (q.storeNo() == null || q.storeNo().isBlank()),
                         MbrMember::getLevel, q.level())
                 .eq(q.source() != null, MbrMember::getSource, q.source())
+                .eq(q.gradeCode() != null, MbrMember::getGradeCode, q.gradeCode())
+                .isNull(Boolean.TRUE.equals(q.ungraded()), MbrMember::getGradeCode)
                 .le(idleBefore != null && !storeScoped, MbrMember::getLastOrderAt, UtcTime.of(idleBefore))
                 .le(q.lastOrderBefore() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderBefore()))
                 .ge(q.lastOrderAfter() != null, MbrMember::getLastOrderAt, UtcTime.of(q.lastOrderAfter()))
@@ -241,13 +243,15 @@ class MemberQueries {
          */
         if (q.reachTaskNo() != null && !q.reachTaskNo().isBlank()) {
             String outcome = q.reachOutcome();
-            List<String> nos = reachLogMapper.selectList(Wrappers.<MbrReachLog>lambdaQuery()
+            // 「没来的」与效果页上的人数用同一段查询
+            List<String> nos = MemberQuery.REACH_NOT_OPENED.equals(outcome)
+                    ? reachLogMapper.absentMembers(entityNo, q.reachTaskNo())
+                    : reachLogMapper.selectList(Wrappers.<MbrReachLog>lambdaQuery()
                             .eq(MbrReachLog::getEntityNo, entityNo)
                             .eq(MbrReachLog::getTaskNo, q.reachTaskNo())
-                            .eq(MbrReachLog::getOutcome, "SENT")
+                            .eq(MbrReachLog::getOutcome, MbrReachLog.SENT)
                             .isNotNull(MemberQuery.REACH_ORDERED.equals(outcome), MbrReachLog::getOrderedAt)
-                            .isNotNull(MemberQuery.REACH_OPENED.equals(outcome), MbrReachLog::getOpenedAt)
-                            .isNull(MemberQuery.REACH_NOT_OPENED.equals(outcome), MbrReachLog::getOpenedAt))
+                            .isNotNull(MemberQuery.REACH_OPENED.equals(outcome), MbrReachLog::getOpenedAt))
                     .stream().map(MbrReachLog::getMemberNo).distinct().toList();
             w.in(MbrMember::getMemberNo, nos.isEmpty() ? List.of("__none__") : nos);
         }

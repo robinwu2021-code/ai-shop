@@ -1119,7 +1119,7 @@ class StoreOrderMysqlTest {
     /** §23.3 遗留、T2.3 AC7 / AC8：按报价建、用了券的单，部分退不退券；整单退完券退回，能再用 */
     @Test
     void t23QuotedOrderGivesTheCouponBackOnlyWhenTheWholeOrderIsRefunded() {
-        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
         coupons.amounts.put("CP-RF", 200L);
         var order = quotedOrder(counter.create(CLERK, quoteCmd("POS-CP-RF", "M1", "NONE", "CP-RF", quoteSku("SKU-A", 2))),
                 "K-CP-RF");
@@ -1875,7 +1875,7 @@ class StoreOrderMysqlTest {
 
     @Test
     void quotedOrderLandsTheQuotedAmountsCommitsTheActivityAndConsumesTheQuote() {
-        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("ACT-Q1"));
         when(activities.evaluate(org.mockito.ArgumentMatchers.eq("MAIN"), org.mockito.ArgumentMatchers.eq("E1"),
                 org.mockito.ArgumentMatchers.eq("S1"), org.mockito.ArgumentMatchers.eq("U-M1"),
@@ -1942,7 +1942,7 @@ class StoreOrderMysqlTest {
 
     @Test
     void couponHeldByAnOpenOrderRefusesTheSecondOrderUntilTheFirstIsCancelled() {
-        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
         coupons.amounts.put("CP-1", 200L);
         // 试算不占券：两张报价都带得上同一张券
         var one = counter.create(CLERK, quoteCmd("POS-CP-1", "M1", "NONE", "CP-1", quoteSku("SKU-A", 1)));
@@ -2008,7 +2008,7 @@ class StoreOrderMysqlTest {
 
     @Test
     void claimedHoldIsQuotedWithMemberActivityAndCouponThenPaidByCard() {
-        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
+        when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("ACT-H1"));
         when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("U-M1"), eq("TWD"), eq("ACT-H1"), anyList()))
                 .thenReturn(new OrderActivityService.Offer("ACT-H1", "滿額折", 300, new long[] {5000}, true));
@@ -2144,7 +2144,7 @@ class StoreOrderMysqlTest {
 
     @Test
     void posQuoteLinesPaymentMembershipAndRepeatedCashRefundUseOriginalOrder() {
-        when(members.requireUser("MAIN","E1","S1","M1")).thenReturn("U-M1");
+        when(members.userOf("MAIN","E1","S1","M1")).thenReturn("U-M1");
         when(members.active("MAIN","E1","S1","M1")).thenReturn(true);
         when(activities.apply(any(),any(),any(),any(),any(),any(),any(),any(),org.mockito.ArgumentMatchers.anyLong(),any()))
                 .thenReturn(new OrderActivityService.Use("USE-POS","AV1",new long[]{2500,0},true));
@@ -2543,6 +2543,36 @@ class StoreOrderMysqlTest {
                 offlineTable("OFF-H1-T", "A1", at, 1800))).map(r -> List.<Object>of(r.subOrderNo(), r.duplicate())).get());
     }
 
+    /** 会员没有顾客账号（这里的替身没给他账号）：订单上没有买家，会员号随报价事实带进付清、退款事件；那桌的帐单原来没有报价，补一份 */
+    @Test
+    void memberWithoutAccountTravelsWithTheEvents() {
+        var bill = orders.create(CLERK, new CreateCmd("K-LEAD-TABLE", "FSET-LEAD-TABLE", null, "TWD",
+                List.of(new LineCmd("SKU", "SKU-A", 2, 900, null, null, null, "B1", 1800L)), List.of(), null, null, null,
+                null, null, new Source("FOOD", "DINE_IN", null), null));
+        tableBills.byTable.put("A7", bill.storeOrderNo());
+        var cmd = offlineTable("OFF-LEAD-T", "A7", Instant.now(), 1800);
+        cmd = new StoreOrderService.OfflineImportCmd(cmd.idempotencyKey(), cmd.clientOrderNo(), cmd.localNo(),
+                cmd.deviceId(), cmd.staffNo(), cmd.orderedAt(), cmd.currency(), cmd.totalMinor(), "M-LEAD", false,
+                cmd.tableCode(), cmd.lines());
+        orders.importOffline(CLERK, cmd);
+        var receipt = cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-LEAD-T", 1800, "TWD", "CASH",
+                bill.storeOrderNo(), null, null, null));
+        cash.refundCash(cashScope(), receipt.recordNo(), new OfflineRecordService.RefundCmd(1800, "整單退",
+                receipt.version()));
+        for (String type : List.of("STORE_ORDER_PAID", "STORE_ORDER_REFUNDED")) {
+            var event = storeEvent(bill, type);
+            assertTrue(event.path("userNo").isNull(), type);
+            assertEquals("M-LEAD", event.path("memberNo").asString(), type);
+        }
+
+        var plain = createKind("POS-LEAD-P", null, null, "M-LEAD", List.of(sku("SKU-A", 1, 2500)));
+        pay(plain, 2500);
+        assertEquals("M-LEAD", storeEvent(plain, "STORE_ORDER_PAID").path("memberNo").asString(), "没走报价的单也记");
+        var walkIn = createKind("POS-LEAD-W", null, null, null, List.of(sku("SKU-A", 1, 2500)));
+        pay(walkIn, 2500);
+        assertTrue(storeEvent(walkIn, "STORE_ORDER_PAID").path("memberNo").isNull(), "散客");
+    }
+
     /** 对不上那桌的帐（换了客人、金额不同）：钱已经收了，照旧单独记一张 */
     @Test
     void h1OfflineTableWithoutAMatchingBillIsStillRecorded() {
@@ -2651,7 +2681,7 @@ class StoreOrderMysqlTest {
 
     @Test
     void od1CreateWritesKindRemarkOperatorAndMember() {
-        when(members.requireUser("MAIN", "E1", "S1", "M-OD1")).thenReturn("USER-OD1");
+        when(members.userOf("MAIN", "E1", "S1", "M-OD1")).thenReturn("USER-OD1");
         var quick = createKind("POS-OD1-Q", "QUICK_PAY", "二號桌", "M-OD1", List.of(custom(1, 500, null, null)));
         var normal = createKind("POS-OD1-N", null, null, null, List.of(sku("SKU-A", 1, 2500)));
         assertEquals(List.of("QUICK_PAY", "二號桌", "NORMAL"),

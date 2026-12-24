@@ -1,5 +1,7 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.member.dto.MemberVOs.MemberVO;
+import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -207,5 +209,39 @@ class MemberGradeFlowTest {
                     .extracting(e -> ((BizException) e).errorCode()).isEqualTo(ErrorCode.BAD_REQUEST);
         }
         assertThat(grades.active(MAIN, entity)).isEmpty();
+    }
+
+    private static MemberQuery byGrade(String storeNo, String gradeCode, Boolean ungraded, long page, long size) {
+        return new MemberQuery(storeNo, null, null, null, null, List.of(), null, null, null, null, page, size,
+                null, null, null, gradeCode, ungraded);
+    }
+
+    @Test
+    @DisplayName("名单按等级筛：总数和分页按筛后的算，门店范围照旧；没有等级的单独能筛")
+    void listFiltersByGrade() {
+        String entity = entity();
+        for (int i = 0; i < 3; i++) {
+            pay(buyer(entity), 100);
+        }
+        Buyer gold = buyer(entity);
+        pay(gold, 100);
+        pay(gold, 100);
+        Buyer none = buyer(entity);
+        members.enroll(entity, "1371300" + seq, null, List.of(), "ST-GRD", "OP");
+        Buyer otherStore = buyer(entity);
+        members.onOrderPaid("SUB-GRD-" + (++seq), otherStore.user(), otherStore.person(), entity, "ST-GRD2", 100,
+                System.currentTimeMillis());
+        grades.publish(MAIN, entity, Basis.ORDER_COUNT, List.of(orders("SILVER", 1), orders("GOLD", 2)), null, "OP");
+
+        var silver = members.list(entity, byGrade(null, "SILVER", null, 2, 3));
+        assertThat(silver.total()).isEqualTo(4);
+        assertThat(silver.records()).singleElement().extracting(MemberVO::gradeCode).isEqualTo("SILVER");
+        assertThat(members.list(entity, byGrade("ST-GRD", "SILVER", null, 1, 20)).total()).isEqualTo(3);
+        assertThat(members.list(entity, byGrade("ST-GRD2", "GOLD", null, 1, 20)).total()).isZero();
+        String ungraded = members.find(entity, none.person()).orElseThrow().getMemberNo();
+        for (String store : new String[] {null, "ST-GRD"}) {
+            assertThat(members.list(entity, byGrade(store, null, true, 1, 20)).records())
+                    .extracting(MemberVO::memberNo).containsExactly(ungraded);
+        }
     }
 }

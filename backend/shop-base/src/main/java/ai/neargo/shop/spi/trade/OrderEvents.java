@@ -19,11 +19,19 @@ public final class OrderEvents {
      * 门店订单付清（订单状态机 P1；订单改造 K2）。带 {@code caller}，行业（餐饮、美业）按它认领自己的单（K5）。
      * 与 {@link SubOrderPaid} 并存，旧消费方不动。
      *
-     * @param userNo 买家的顾客号，散客为空。柜台单的 {@link OrderPaid} 仍为空：那条会给买家发「凭取货码自提」
+     * @param userNo   买家的顾客号，散客为空。柜台单的 {@link OrderPaid} 仍为空：那条会给买家发「凭取货码自提」
+     * @param memberNo 选了会员、但他没有顾客账号时才有：没有顾客号，只能按会员号认他。其余为空
      */
     public record StoreOrderPaid(String storeOrderNo, String payGroupNo, String caller, String entityNo,
                                  String storeNo, long payAmount, String payChannel, String userNo,
-                                 String currency, Long paidAt) implements DomainEvent {
+                                 String currency, Long paidAt, String memberNo) implements DomainEvent {
+
+        public StoreOrderPaid(String storeOrderNo, String payGroupNo, String caller, String entityNo, String storeNo,
+                              long payAmount, String payChannel, String userNo, String currency, Long paidAt) {
+            this(storeOrderNo, payGroupNo, caller, entityNo, storeNo, payAmount, payChannel, userNo, currency, paidAt,
+                    null);
+        }
+
         @Override public String aggregateType() { return AGG_STORE_ORDER; }
         @Override public String aggregateId() { return storeOrderNo; }
         @Override public String eventType() { return "STORE_ORDER_PAID"; }
@@ -45,18 +53,19 @@ public final class OrderEvents {
      * @param refundOrderNo 这笔钱属于哪一次退款，与 {@code IndustryOrderRefundPort.View#refundNo} 同一个号：行业侧据此认出
      *                      是不是自己发起的。直接在终端或收款记录上退的、终端结果比退款单先到的为空
      * @param lines         整单退完时，没按行退过的那些份；没退完的为 null —— 只按金额退，说不清是哪几份
+     * @param memberNo      同 {@link StoreOrderPaid}
      */
     public record StoreOrderRefunded(String storeOrderNo, String payGroupNo, String caller, String entityNo,
                                      String storeNo, String refundNo, long refundMinor, long refundedMinorTotal,
                                      boolean full, String userNo, String currency, Long payAmount,
-                                     Long paidAt, String refundOrderNo, List<RefundedLine> lines)
+                                     Long paidAt, String refundOrderNo, List<RefundedLine> lines, String memberNo)
             implements DomainEvent {
 
         public StoreOrderRefunded(String storeOrderNo, String payGroupNo, String caller, String entityNo,
                                   String storeNo, String refundNo, long refundMinor, long refundedMinorTotal,
                                   boolean full, String userNo, String currency, Long payAmount, Long paidAt) {
             this(storeOrderNo, payGroupNo, caller, entityNo, storeNo, refundNo, refundMinor, refundedMinorTotal, full,
-                    userNo, currency, payAmount, paidAt, null, null);
+                    userNo, currency, payAmount, paidAt, null, null, null);
         }
 
         @Override public String aggregateType() { return AGG_STORE_ORDER; }
@@ -400,11 +409,18 @@ public final class OrderEvents {
         }
     }
 
-    /** 售后退款到账。{@code full}：这张门店订单已全部退完；付清金额与时间的用处同 {@link StoreOrderRefunded} */
+    /** 售后退款到账。{@code full}：这张门店订单已全部退完；付清金额、时间与 {@code memberNo} 同 {@link StoreOrderRefunded} */
     public record AfterSaleRefunded(
             String afterSaleNo, String subOrderNo, String userNo, long refundMinor, String entityNo,
-            String storeNo, Boolean full, String currency, Long payAmount, Long paidAt)
+            String storeNo, Boolean full, String currency, Long payAmount, Long paidAt, String memberNo)
             implements DomainEvent {
+
+        public AfterSaleRefunded(String afterSaleNo, String subOrderNo, String userNo, long refundMinor,
+                                 String entityNo, String storeNo, Boolean full, String currency, Long payAmount,
+                                 Long paidAt) {
+            this(afterSaleNo, subOrderNo, userNo, refundMinor, entityNo, storeNo, full, currency, payAmount, paidAt,
+                    null);
+        }
 
         @Override
         public String eventType() {

@@ -94,7 +94,7 @@ class CounterQuoteServiceTest {
         });
         // 建单读回的就是试算时存下的那一张
         when(quotes.selectOne(any())).thenAnswer(a -> saved);
-        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
+        when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
     }
 
     private static LineCmd sku(String skuNo, int qty) {

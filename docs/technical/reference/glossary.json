@@ -35163,6 +35163,12 @@
           "ar": "يجب أن يكون العدد الإجمالي أكبر من 0"
         },
         {
+          "key": "err.marketing.coupon_user_limit",
+          "zh-CN": "这个人已领满这张券",
+          "en": "This person has already reached the limit for this coupon",
+          "ar": "بلغ هذا الشخص الحد الأقصى من هذه القسيمة"
+        },
+        {
           "key": "err.marketing.enrollment_closed",
           "zh-CN": "报名已截止或不满足报名门槛",
           "en": "Enrollment has closed, or the store does not meet the requirements",
@@ -35287,6 +35293,12 @@
           "zh-CN": "超过这种次卡的每人限购张数",
           "en": "This exceeds the purchase limit per person for this card",
           "ar": "يتجاوز هذا حد الشراء للشخص الواحد لهذه البطاقة"
+        },
+        {
+          "key": "err.member.account_required",
+          "zh-CN": "这位会员还没有顾客账号，请他先登录一次再试",
+          "en": "This member has no customer account yet. Ask them to sign in once, then try again",
+          "ar": "ليس لدى هذا العضو حساب عميل بعد. اطلب منه تسجيل الدخول مرة واحدة ثم أعد المحاولة"
         },
         {
           "key": "err.member.audience_empty",
@@ -42249,7 +42261,7 @@
         "host": "MemberQuery",
         "name": "REACH_NOT_OPENED",
         "value": "NOT_OPENED",
-        "zh": "某次触达里：没来的（没点进店）",
+        "zh": "某次触达里：没来的（没点进店，到统计截止也没买过）",
         "module": "shop-core"
       },
       {
@@ -42404,6 +42416,13 @@
         "name": "SCENE_COUPON",
         "value": "COUPON",
         "zh": "发券通知",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrReachLog",
+        "name": "SENT",
+        "value": "SENT",
+        "zh": "outcome：真的发出去了",
         "module": "shop-core"
       },
       {
@@ -49923,6 +49942,8 @@
           "TIMES_CARD_SOLD_OUT",
           "TIMES_CARD_USER_LIMIT",
           "TIMES_CARD_NOT_DEFINED",
+          "COUPON_USER_LIMIT",
+          "MEMBER_ACCOUNT_REQUIRED",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
@@ -51730,6 +51751,7 @@
           "QUOTA_USED_UP",
           "BUDGET_SHORT",
           "MEMBER_REQUIRED",
+          "MEMBER_ACCOUNT_REQUIRED",
           "CUSTOMER_NOT_ELIGIBLE",
           "CUSTOMER_LIMIT_REACHED",
           "STORE_NOT_INCLUDED",

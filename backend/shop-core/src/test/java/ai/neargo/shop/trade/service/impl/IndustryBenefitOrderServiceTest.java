@@ -65,7 +65,7 @@ class IndustryBenefitOrderServiceTest {
                         mock(ai.neargo.shop.spi.member.MemberQueryPort.class)), members, orders, ownership,
                 JsonMapper.builder().build(), CashStepsFixture.taiwan(), 300);
         when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of());
-        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
+        when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
         when(ownership.withStoreLock(any(), any(), any(), any()))
                 .thenAnswer(a -> a.<Supplier<?>>getArgument(3).get());
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))

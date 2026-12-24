@@ -26,6 +26,8 @@ public record ActivityRefusal(Reason reason, Long shortMinor, Integer shortQty) 
         BUDGET_SHORT,
         /** 这一单没有顾客，而活动要看是谁 */
         MEMBER_REQUIRED,
+        /** 选了会员，但他还没有顾客账号，而活动要看是谁、或要按人数次数 */
+        MEMBER_ACCOUNT_REQUIRED,
         /** 这位顾客不在活动的人群里 */
         CUSTOMER_NOT_ELIGIBLE,
         /** 这位顾客已经用满每人的次数 */

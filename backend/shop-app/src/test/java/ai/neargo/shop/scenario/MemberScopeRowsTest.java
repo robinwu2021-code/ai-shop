@@ -136,6 +136,11 @@ class MemberScopeRowsTest {
                 .extracting(MemberMapper.SnapshotRow::memberNo).containsExactly(ENTITY_MEMBER);
         assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, STORE, ENTITY_MEMBER)).isEqualTo(PERSON);
         assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, STORE, BRAND_MEMBER)).isNull();
+        assertThat(memberMapper.checkoutPerson(TENANT, ENTITY, STORE, BRAND_MEMBER)).isNull();
+
+        jdbc.update("UPDATE mbr_member SET status='LEAD' WHERE member_no=?", ENTITY_MEMBER);
+        assertThat(memberMapper.checkoutPerson(TENANT, ENTITY, STORE, ENTITY_MEMBER)).isEqualTo(PERSON);
+        assertThat(memberMapper.posMemberPerson(TENANT, ENTITY, STORE, ENTITY_MEMBER)).as("储值仍不收").isNull();
     }
 
     /** 别的门店加过的会员，在这家店又加了一次、还没在这家店买过：档案只有人档号，名单和柜台都要认得他。 */

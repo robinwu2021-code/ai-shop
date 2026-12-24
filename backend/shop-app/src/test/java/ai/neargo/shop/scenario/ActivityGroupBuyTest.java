@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.promotion.entity.ActivityPeriod;
 import ai.neargo.shop.store.mapper.GoodsMappers;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
@@ -166,5 +167,48 @@ class ActivityGroupBuyTest {
         assertThat(activityService.save(e, flash, "OP").activityNo())
                 .as("这一条只管团购之间；限时特价与团购的优先级是另一件事，不该在这儿悄悄拦掉")
                 .isNotBlank();
+    }
+
+    private static ActivityDraft weekly(String goods, String rule) {
+        return new ActivityDraft(null, "每周特价 " + (++seq), "CLEAR", null,
+                PmtActivity.TRIGGER_GOODS, null, null, PmtActivity.BENEFIT_PRICE, 700L, null, null,
+                PmtActivity.RECURRING, NOW, NOW + 30 * DAY, rule, 100, null, List.of(), List.of(goods));
+    }
+
+    @Test
+    @DisplayName("冲突提示给了时间：星期碰不到的不列；没给时间照旧全列，并带上起止、门店、触发方式")
+    void conflictsWithATimeOnlyListWhatRunsTogether() {
+        String e = "M-GB-" + (++seq);
+        String goods = owned(e, "G-F" + seq);
+        ActivityVO wednesday = activityService.save(e, weekly(goods, "{\"weekdays\":[3]}"), "OP");
+
+        assertThat(activityService.conflicts(e, List.of(goods))).singleElement().satisfies(c -> {
+            assertThat(c.activityNo()).isEqualTo(wednesday.activityNo());
+            assertThat(c.startAt()).isEqualTo(NOW);
+            assertThat(c.endAt()).isEqualTo(NOW + 30 * DAY);
+            assertThat(c.storeNos()).isEmpty();
+            assertThat(c.triggerType()).isEqualTo(PmtActivity.TRIGGER_GOODS);
+        });
+        assertThat(activityService.conflicts(e, List.of(goods),
+                ActivityPeriod.of(NOW, NOW + 30 * DAY, "{\"weekdays\":[4]}"))).isEmpty();
+        assertThat(activityService.conflicts(e, List.of(goods),
+                ActivityPeriod.of(NOW, NOW + 30 * DAY, "{\"weekdays\":[3,4]}"))).hasSize(1);
+        assertThat(activityService.conflicts(e, List.of(goods),
+                ActivityPeriod.of(NOW + 31 * DAY, null, null))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("建团购仍然不看时间：两个团日期错开，第二个照样存不进去")
+    void groupsStillCannotShareGoodsAtDifferentTimes() {
+        String e = "M-GB-" + (++seq);
+        String goods = owned(e, "G-G" + seq);
+        activityService.save(e, group(2, 900L, List.of(goods)), "OP");
+        ActivityDraft later = new ActivityDraft(null, "下个月的团 " + seq, "CLEAR", null,
+                PmtActivity.TRIGGER_GROUP, null, 2, PmtActivity.BENEFIT_PRICE, 800L, null, null,
+                PmtActivity.ONE_OFF, NOW + 30 * DAY, NOW + 31 * DAY, null, 100, null, List.of(), List.of(goods));
+
+        assertThat(activityService.conflicts(e, List.of(goods),
+                ActivityPeriod.of(later.startAt(), later.endAt(), null))).isEmpty();
+        assertThatThrownBy(() -> activityService.save(e, later, "OP")).isInstanceOf(BizException.class);
     }
 }

@@ -202,7 +202,7 @@ class StoreSalePlacementTest {
             return List.of();
         });
         doAnswer(a -> note("放库存" + a.getArgument(0))).when(stock).release(anyString());
-        when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
+        when(members.userOf("MAIN", "E1", "S1", "M1")).thenReturn("USER-1");
         when(goods.snapshot(anyList(), anyMap())).thenAnswer(a -> {
             var out = new HashMap<String, SkuSnapshot>();
             a.<List<String>>getArgument(0).forEach(no -> out.put(no, sku(no)));

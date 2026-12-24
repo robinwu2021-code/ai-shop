@@ -28,6 +28,8 @@ public interface CounterQuoteService {
     String MANUAL_AMOUNT = "AMOUNT", MANUAL_PERCENT = "PERCENT";
     /** 自动带出的活动里能用但这一单没用上的原因：与已生效的活动不同用（同一行只用一个、整单类只取减得最多的） */
     String REASON_EXCLUSIVE = "EXCLUSIVE";
+    /** 店员点名的券、活动没用上的原因：这位会员还没有顾客账号。其余优惠照算，报价照出 */
+    String REASON_MEMBER_ACCOUNT_REQUIRED = "MEMBER_ACCOUNT_REQUIRED";
 
     /**
      * 试算并存一张报价；同一端上单号再试算，上一张作废。店员点名的活动（{@link #ACTIVITY_EXPLICIT}）或券用不上，
@@ -113,7 +115,10 @@ public interface CounterQuoteService {
     /** @param refNo 活动号 / 等级编码 / 券号；人工优惠为空 */
     record DiscountView(String kind, String refNo, String name, long amountMinor) {}
 
-    /** 自动带出时没用上的活动（{@link #REASON_EXCLUSIVE}），给收银员看「还有这个活动」 */
+    /**
+     * 没用上的活动、券，给收银员看。自动带出时没用上的是 {@link #REASON_EXCLUSIVE}；
+     * 会员没有顾客账号、点名的用不了是 {@link #REASON_MEMBER_ACCOUNT_REQUIRED}
+     */
     record UnavailableView(String kind, String refNo, String reason) {}
 
     record Totals(long goodsMinor, long discountMinor, long receivableMinor) {}

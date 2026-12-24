@@ -79,6 +79,9 @@ public interface MemberService {
     /** 这个人在这家店是不是会员（C 端店铺页那张卡、营销的受众判断都读它） */
     Optional<MbrMember> find(String entityNo, String personNo);
 
+    /** 按会员号找。没有顾客账号的会员在订单上只留下会员号 */
+    Optional<MbrMember> findByNo(String entityNo, String memberNo);
+
     /** 这个主体的会员经营口径。没配过就是按主体 —— 多数商家只有一家店，那也是对的默认 */
     default ai.neargo.shop.member.dto.MemberVOs.MemberSettingVO settings(String entityNo) {
         return settings("MAIN", entityNo);

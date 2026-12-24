@@ -53,6 +53,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -272,16 +273,31 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 cmd.orderedAt(), cmd.currency(), cmd.totalMinor())).orElse(null);
         if (no == null) return null;
         String memberUser = cmd.memberNo() == null ? null
-                : posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
-        int marked = unscoped(() -> subOrders.update(null, new UpdateWrapper<OrdSubOrder>()
-                .eq("tenant_no", TENANT).eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
-                .eq("store_order_no", no).eq("status", OrdSubOrder.WAIT_PAY).isNull("pay_scene")
-                .set("pay_scene", SCENE_OFFLINE).set("operation_no", keyHash).set("invoice_timing", "MANUAL")
-                .set("operator_no", cmd.staffNo()).set("remark", offlineRemark(cmd))
-                .set("checkout_at", java.time.LocalDateTime.ofInstant(cmd.orderedAt(), java.time.ZoneId.systemDefault()))
-                .set(memberUser != null, "user_no", memberUser)));
+                : posMembers.userOf(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
+        int marked = unscoped(() -> writes.execute(tx -> {
+            int changed = subOrders.update(null, new UpdateWrapper<OrdSubOrder>()
+                    .eq("tenant_no", TENANT).eq("entity_no", scope.entityNo()).eq("store_no", scope.storeNo())
+                    .eq("store_order_no", no).eq("status", OrdSubOrder.WAIT_PAY).isNull("pay_scene")
+                    .set("pay_scene", SCENE_OFFLINE).set("operation_no", keyHash).set("invoice_timing", "MANUAL")
+                    .set("operator_no", cmd.staffNo()).set("remark", offlineRemark(cmd))
+                    .set("checkout_at", java.time.LocalDateTime.ofInstant(cmd.orderedAt(), java.time.ZoneId.systemDefault()))
+                    .set(memberUser != null, "user_no", memberUser));
+            if (changed == 1 && cmd.memberNo() != null && memberUser == null) rememberMember(no, cmd.memberNo());
+            return changed;
+        }));
         // 同时被别的离线单认走、或刚被付清取消：照旧另记一张
         return marked == 0 ? null : new OfflineImportResult(no, no, cmd.memberNo(), false);
+    }
+
+    /** 餐饮结帐建的单不知道会员是谁：补进它的报价事实，没有报价的补一份。只在会员没有顾客账号时用，有账号的直接记成买家 */
+    private void rememberMember(String storeOrderNo, String memberNo) {
+        if (posFacts.rememberMember(TENANT, storeOrderNo, memberNo) == 1) return;
+        var order = subOrders.selectOne(new QueryWrapper<OrdSubOrder>().eq("tenant_no", TENANT)
+                .eq("store_order_no", storeOrderNo));
+        var lines = items.selectList(new QueryWrapper<OrdItem>().eq("tenant_no", TENANT)
+                .eq("store_order_no", storeOrderNo).orderByAsc("id"));
+        PosSaleQuote.record(posFacts, order, memberNo, StoreOrderBenefitPricing.FACTS_VERSION, lines, List.of(),
+                List.of(), null, cashSteps.of(order.getCurrency()));
     }
 
     /** 离线单最早补 30 天前的；比服务端快 5 分钟以上当机台时间不准 */
@@ -502,8 +518,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var cardSkus = lines.stream().filter(l -> TimesCardSalePort.GOODS_TYPE.equals(l.getCategoryType()))
                 .map(OrdItem::getSkuNo).distinct().toList();
         if (timesCards != null && !cardSkus.isEmpty()) {
-            timesCards.requireSellable(scope.entityNo(), cardSkus,
-                    cmd.memberNo() != null || cmd.source().buyerUserNo() != null);
+            requireCardsSellable(scope, cmd, cardSkus);
         }
         long discountMinor = 0;
         for (var adjustment : cmd.adjustments()) discountMinor = Math.subtractExact(discountMinor, adjustment.amountMinor());
@@ -538,6 +553,19 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         return result;
     }
 
+    /** 次卡发在顾客账号上：没选人、选的会员没有账号都卖不了，两种说法不同 */
+    private void requireCardsSellable(Scope scope, CreateCmd cmd, List<String> cardSkus) {
+        boolean memberOnly = cmd.memberNo() != null && unscoped(() ->
+                posMembers.userOf(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo())) == null;
+        try {
+            timesCards.requireSellable(scope.entityNo(), cardSkus,
+                    cmd.memberNo() != null && !memberOnly || cmd.source().buyerUserNo() != null);
+        } catch (BizException refused) {
+            throw memberOnly && refused.errorCode() == ErrorCode.TIMES_CARD_BUYER_REQUIRED
+                    ? BizException.of(ErrorCode.MEMBER_ACCOUNT_REQUIRED) : refused;
+        }
+    }
+
     static boolean sellsHere(Scope scope, SkuSnapshot sku) {
         return sku != null && scope.entityNo().equals(sku.merchantNo())
                 && (sku.storeNo() == null || scope.storeNo().equals(sku.storeNo()));
@@ -548,14 +576,15 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         var subNo = numbers.takeReserved(DocumentType.TRADE_SUBORDER);
         String memberNo = cmd.memberNo();
         String memberUser = memberNo == null ? null
-                : posMembers.requireUser(TENANT, scope.entityNo(), scope.storeNo(), memberNo);
+                : posMembers.userOf(TENANT, scope.entityNo(), scope.storeNo(), memberNo);
         var sub = new OrdSubOrder();
         sub.setTenantNo(TENANT);
         sub.setStoreOrderNo(subNo.value());
         sub.setPayGroupNo(null);   // 订单改造 K3：单店没有合并支付单
         sub.setOperationNo(keyHash);
         sub.setClientOrderNo(cmd.clientOrderNo());
-        // 买家：柜台按会员号换 userNo；H5（行业代顾客下单）直接给 userNo。两者至多一个（policy 已判）
+        // 买家：柜台按会员号换 userNo（没有顾客账号的会员换不出来，留空，会员号记在报价事实里）；
+        // H5（行业代顾客下单）直接给 userNo。两者至多一个（policy 已判）
         sub.setUserNo(memberUser != null ? memberUser : cmd.source().buyerUserNo());
         sub.setInvoiceTiming(cmd.invoiceTiming());
         sub.setCurrency(cmd.currency());
@@ -628,7 +657,8 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 new OrderBenefitPort.Cart(TENANT, scope.entityNo(), scope.storeNo(), sub.getUserNo(), cmd.currency(),
                         plan.lines().stream().map(l -> new OrderBenefitPort.Line(l.getGoodsNo(), l.getCategoryNo(),
                                 l.getQty(), l.getAmount(), false, false,
-                                StoreOrderIndustryPolicy.fee(cmd.source().caller(), l.getLineKind()))).toList()),
+                                StoreOrderIndustryPolicy.fee(cmd.source().caller(), l.getLineKind()))).toList(),
+                        memberNo),
                 picks);
         if (used.stream().anyMatch(u -> u.kind().beforeCoupon())) {
             long[] activityTotals = PosSaleQuote.activityTotals(used, plan.lines().size());
@@ -649,8 +679,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                     .set("status", PriceQuoteStatus.CONSUMED).set("retained_ref", subNo.value())
                     .setSql("version=version+1")) != 1) throw BizException.of(ErrorCode.CHECKOUT_QUOTE_STALE);
         }
-        if (cmd.activityFactsVersion() != null) {
-            PosSaleQuote.record(posFacts, sub, memberNo, cmd.activityFactsVersion(), plan.lines(), used,
+        // 会员没有顾客账号时，他是谁只记在这份事实里：没走报价的单也补一份，付清、退款才能计到他名下
+        if (cmd.activityFactsVersion() != null || memberNo != null && memberUser == null) {
+            PosSaleQuote.record(posFacts, sub, memberNo, Objects.requireNonNullElse(cmd.activityFactsVersion(),
+                    StoreOrderBenefitPricing.FACTS_VERSION), plan.lines(), used,
                     cmd.adjustments(), quoted, cashStep);
         }
         numbers.bindReserved(new DocumentSource(TENANT, "CORE", "TRADE_SUBORDER", subNo.value()), subNo);

@@ -2,6 +2,7 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Counter;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota.Request;
@@ -26,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ActivityOrderQuotaTest {
     private static final String TENANT = "MAIN";
     @Autowired ActivityOrderQuota quota;
+    @Autowired OrderActivityService activities;
     @Autowired JdbcTemplate jdbc;
 
     private final String run = id();
@@ -98,6 +100,22 @@ class ActivityOrderQuotaTest {
         assertThat(personal(activity, "U1")).isZero();
         assertThat(status(r)).isEqualTo("RELEASED");
         assertThatThrownBy(() -> quota.reserve(r)).isInstanceOf(BizException.class);
+    }
+
+    @Test void returningOneStoreOrderLeavesTheOthersPaidTogether() {
+        String activity = activity(10L, 1000L, 5);
+        String paid = order("O1");
+        for (String store : List.of("SO-A", "SO-B")) {
+            quota.reserve(new Request(Counter.PUBLISHED, TENANT, activity, "V1", "满减", null, "U1", paid, paid + store, "E1",
+                    store, "CNY", 1, 100, 0L, 100, PmtCoupon.REDEEM_ORDER, null, true));
+        }
+        activities.releaseStoreOrder(paid, paid + "SO-A");
+        activities.releaseStoreOrder(paid, paid + "SO-A");
+        assertThat(total(activity)).containsExactly(1, 0, 100, 0);
+        assertThat(personal(activity, "U1")).isEqualTo(1);
+        activities.release(paid);
+        activities.release(paid);
+        assertThat(total(activity)).containsExactly(0, 0, 0, 0);
     }
 
     @Test void recoveryConfirmsPlacedOrdersAndForgetsTheOnesThatWereNever() {

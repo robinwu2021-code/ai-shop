@@ -27,6 +27,7 @@ import ai.neargo.shop.trade.service.StoreOrderService.CreateCmd;
 import ai.neargo.shop.trade.service.StoreOrderService.Scope;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Body;
+import ai.neargo.shop.trade.service.impl.StoreOrderBenefitPricing.Buyer;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import java.time.ZoneOffset;
@@ -128,8 +129,8 @@ public class CounterQuoteServiceImpl implements CounterQuoteService {
                                 sent.get(i).quantity())).toList());
             }
             String userNo = cmd.memberNo() == null ? null
-                    : members.requireUser(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
-            var priced = pricing.price(scope, userNo, cmd.currency(), cart,
+                    : members.userOf(TENANT, scope.entityNo(), scope.storeNo(), cmd.memberNo());
+            var priced = pricing.counter(scope, new Buyer(cmd.memberNo(), userNo), cmd.currency(), cart,
                     new StoreOrderBenefitPricing.Choice(cmd.activityMode(), cmd.activityNos(), cmd.couponNo()),
                     (base, step) -> manual(scope, cmd.manual(), base, step));
             long[] payable = priced.payable();

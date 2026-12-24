@@ -13243,6 +13243,10 @@ _无字段_
 | `activityNo` | `string` | 是 | 活动号 |
 | `activityName` | `string` | 是 | 活动名 |
 | `benefitType` | `string` | 是 | 优惠方式 |
+| `startAt` | `number,null` | 否 | 开始时刻（毫秒），空 = 没有开始限制 |
+| `endAt` | `number,null` | 否 | 结束时刻（毫秒），空 = 长期 |
+| `storeNos` | `string`\[\] | 是 | 在哪几家门店，空数组 = 全部门店 |
+| `triggerType` | `string` | 是 | 触发方式 |
 
 ### ActivityRuleItem
 
