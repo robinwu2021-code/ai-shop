@@ -241,6 +241,20 @@ claims响应示例：
 - D06逐条按当前会话回报；status 是 RECEIVED/SUBMITTING/ACCEPTED/PRINTING/CONFIRMED/NOT_ACCEPTED/UNKNOWN/FAILED/CANCELLED 之一。evidenceLevel 填 `NONE`；只有安卓代理报 CONFIRMED 时可以填 `DEVICE_CONFIRMED`，表示打印机印完后回话确认过，任务完成、凭证记 `DEVICE_CONFIRMED` 并放开打印机，先前报过 UNKNOWN 的也照样改成完成。其他组合一律回 REJECTED，不改任务。ACCEPTED 表示整张票已交给本机系统队列（安卓代理：已送进打印机，但这台不会回话）：服务端记凭证 `QUEUE_ACCEPTED`，任务完成并放开打印机（2026-12-24，见 [TDD-本地代理连续打印](../TDD-本地代理连续打印.md)）。NOT_ACCEPTED 须带明确未入设备队列的证据；FAILED/CANCELLED 须含 queueTerminated、partialOutput，队列未证实终止时不得释放设备闸门。ACK 只代表证据已持久化，任务最终状态通过 J07/D05 读取。相同 eventNo 返回 DUPLICATE，载荷不同返回 CONFLICT 并告警。
 - 领取（受理）不是打印完成；探测成功也不是任何业务票完成。ACCEPTED 只证明进了系统队列，不证明出纸；提交后不确定有没有进队列的报 UNKNOWN，由人工核实。
 
+### 5.1 代理怎么认错误（电脑与 Pocket 相同）
+
+出错时响应体是 `{code,msg,data}`，具体原因在 `data.key` 里（下表第一列）；认证过滤器挡下的 401 没有 `data`。
+
+| 原因 | HTTP | code | 代理该做什么 |
+|---|---|---|---|
+| （没有 `data`，任何要凭证的接口） | 401 | 10401 | 凭证失效、代理已停用或已改由别台配对、或没走 HTTPS。停止领票，提示重新配对；不要一直重试 |
+| `print.agentUnauthorized` | 401 | 10401 | 配对：配对码错、过期，或 platform 和登记的不一致。重新取配对材料 |
+| `print.agentSessionLost` | 422 | 82001 | 别处开了新会话。重新 `sessions`，先处理本地没了结的投递再领票 |
+| `print.attemptNotFound`、`print.forbidden` | 404、403 | 10404、10403 | 投递不属于这台代理。不要打 |
+| `print.protocolLimit`、`print.invalidDiscovery`、`print.invalidEvent` | 422 | 82001 | 参数不合规，改程序，重试没用 |
+
+回报结果（D06）还要看返回体的 `status`：`ACK` 已收、`DUPLICATE` 同一个 eventNo 已收过，两者都算报成功；`CONFLICT` 同一个 eventNo 内容不同；`REJECTED` 不收：凭证级别和状态的组合不对、`details` 的摘要算错，或投递不属于这台代理。
+
 ## 6. 云端回调与内部合同
 
 ### 6.1 回调
