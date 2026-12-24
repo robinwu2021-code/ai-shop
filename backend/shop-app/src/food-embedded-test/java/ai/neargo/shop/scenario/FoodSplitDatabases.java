@@ -53,6 +53,9 @@ import javax.sql.DataSource;
  * <p>再给 {@code FOOD_CHAIN_PROD_TABLES=<库名、表名两列的文件>}，各库只留正式库有的表，会员营销库也单独开一个：
  * 代码用到而正式库没有的表当场报缺表。{@code FOOD_CHAIN_EXTRA_TABLES}（逗号分隔）是已知缺、先留着的，好看到后面还缺什么。
  * 加上 {@code FOOD_CHAIN_WATCH=1} 就不删，只把用到的记成日志 {@code [absent]}，一次列全。
+ *
+ * <p>{@code FOOD_CHAIN_REAL_STRUCTURE=true}：同一个 MySQL 上已有照正式结构建好、跑过上线脚本的
+ * {@code n_base}、{@code n_trade_full}、{@code n_industry}，把各库的同名表换成它们的结构（见 {@link #realStructure}）。
  */
 final class FoodSplitDatabases {
     /**
@@ -158,6 +161,10 @@ final class FoodSplitDatabases {
         }
 
         keep(source(""), table -> !RETAIL_ON_TRADE.test(table) && !table.startsWith("fnb_"));
+        // 应用一启动就读的表，正式配置下换了名字的（如 sys_grant）先建出来
+        if (real())
+            for (String table : tables(new JdbcTemplate(base())))
+                main.execute("CREATE TABLE IF NOT EXISTS `" + table + "` LIKE `n_base`.`" + table + "`");
         // 收费功能正式环境关着，建表脚本不含它的两张表（代码经主库句柄读写）；整套放三库跑时有打开收费的类，这里补建
         if (requested()) new ResourceDatabasePopulator(new ClassPathResource(FEE_SCRIPT)).execute(source(""));
     }
@@ -187,8 +194,54 @@ final class FoodSplitDatabases {
                 || extra.contains(table) && RETAIL_ON_TRADE.test(table));
         keep(source(""), table -> base.contains(table) || NOT_LISTED.test(table)
                 || extra.contains(table) && !RETAIL_ON_TRADE.test(table));
+        if (real()) realStructure();
         // 演示数据读过的表，「在不在」已经记住了；删完重新认
         ((Map<?, ?>) ReflectionTestUtils.getField(AbsentTables.class, "PRESENT")).clear();
+    }
+
+    private static DataSource base() {
+        String root = root();
+        return new DriverManagerDataSource(root.substring(0, root.lastIndexOf('/') + 1) + "n_base" + OPTIONS,
+                FoodEmbeddedStartupIT.databaseUser(), FoodEmbeddedStartupIT.databasePassword());
+    }
+
+    static boolean real() {
+        return "true".equals(System.getenv("FOOD_CHAIN_REAL_STRUCTURE"));
+    }
+
+    /**
+     * 上线演练用：表换成正式结构，已有的行照同名列搬过去，触发器一起建。搬不过去就失败，不悄悄丢。
+     */
+    private static void realStructure() {
+        Map.of("", "n_base", "_trd", "n_trade_full", "_ind", "n_industry").forEach((suffix, real) -> {
+            try (var connection = source(suffix).getConnection()) {
+                var sql = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+                sql.execute("SET FOREIGN_KEY_CHECKS=0");
+                var present = tables(sql);
+                for (String table : sql.queryForList("SELECT table_name FROM information_schema.tables"
+                        + " WHERE table_schema=? AND table_type='BASE TABLE'", String.class, real)) {
+                    boolean had = present.contains(table);
+                    if (had) sql.execute("RENAME TABLE `" + table + "` TO `old_" + table + "`");
+                    sql.execute("CREATE TABLE `" + table + "` LIKE `" + real + "`.`" + table + "`");
+                    if (!had) continue;
+                    String columns = String.join(",", sql.queryForList("SELECT CONCAT('`', n.column_name, '`')"
+                            + " FROM information_schema.columns n JOIN information_schema.columns o"
+                            + " ON o.table_schema=n.table_schema AND o.column_name=n.column_name AND o.table_name=?"
+                            + " WHERE n.table_schema=DATABASE() AND n.table_name=? AND n.generation_expression=''",
+                            String.class, "old_" + table, table));
+                    sql.execute("INSERT INTO `" + table + "` (" + columns + ") SELECT " + columns + " FROM `old_"
+                            + table + "`");
+                    sql.execute("DROP TABLE `old_" + table + "`");
+                }
+                for (var trigger : sql.queryForList("SELECT trigger_name n, action_timing t, event_manipulation e,"
+                        + " event_object_table o, action_statement s FROM information_schema.triggers"
+                        + " WHERE trigger_schema=?", real))
+                    sql.execute("CREATE TRIGGER `" + trigger.get("n") + "` " + trigger.get("t") + " " + trigger.get("e")
+                            + " ON `" + trigger.get("o") + "` FOR EACH ROW " + trigger.get("s"));
+            } catch (SQLException e) {
+                throw new IllegalStateException(e);
+            }
+        });
     }
 
     /** 只看不删时，这个库里正式库没有的表。 */
