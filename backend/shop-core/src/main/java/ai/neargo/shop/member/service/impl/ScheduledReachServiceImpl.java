@@ -77,7 +77,7 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
         long at = r.localTime().toInstant(offsets.getFirst()).toEpochMilli();
         if (at <= System.currentTimeMillis()) throw BizException.of(ErrorCode.BAD_REQUEST);
         var estimate = resolver.resolve(entityNo, r.audiences(), r.scene());
-        MbrReachTask t = new MbrReachTask();
+        MbrReachTask t = newTask();
         t.setTaskNo(BizKey.next(BizKey.REACH));
         t.setEntityNo(entityNo);
         t.setDeliveryStatus("SCHEDULED");
@@ -115,7 +115,7 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
         String replay = requestKey == null ? null : previous(entityNo, requestKey, hash);
         if (replay != null) return replay;
         String no = BizKey.next(BizKey.REACH);
-        MbrReachTask t = new MbrReachTask();
+        MbrReachTask t = newTask();
         t.setTaskNo(no);
         t.setEntityNo(entityNo);
         t.setAudienceJson(json.writeValueAsString(r.audiences()));
@@ -141,6 +141,15 @@ public class ScheduledReachServiceImpl implements ScheduledReachService {
         long deadline = System.nanoTime() + budget.toNanos();
         deliver(no, sent -> System.nanoTime() < deadline);
         return no;
+    }
+
+    /** 三个计数在正式库必填且没有默认值，建任务时从 0 起 */
+    private static MbrReachTask newTask() {
+        MbrReachTask t = new MbrReachTask();
+        t.setSentCount(0);
+        t.setPushedCount(0);
+        t.setSkippedCount(0);
+        return t;
     }
 
     private String previous(String entityNo, String key, String hash) {
