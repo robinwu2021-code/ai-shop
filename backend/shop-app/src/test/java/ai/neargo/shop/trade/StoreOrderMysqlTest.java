@@ -2136,9 +2136,18 @@ class StoreOrderMysqlTest {
             int r = round;
             var outcomes = race(() -> pay(view, 600), () -> settlements.attachCollection(
                     collection("PYO-RACE-" + r, "S1", view.storeOrderNo(), "TWD", 600)));
-            assertTrue(outcomes.stream().noneMatch(o -> o instanceof Throwable), outcomes.toString());
+            // 收款码的钱已经到帐，先后都要记下；现金后到会超过应收，回 20044 且不落库，店员改收差额
+            assertEquals(true, outcomes.get(1), outcomes.toString());
+            boolean cashLate = outcomes.getFirst() instanceof BizException e
+                    && e.errorCode() == ErrorCode.STORE_ORDER_PAYMENT_OVER_DUE;
+            if (cashLate) {
+                assertEquals(600, orders.get(CLERK, view.storeOrderNo()).paidMinor());
+                pay(view, 400);
+            } else {
+                assertFalse(outcomes.getFirst() instanceof Throwable, outcomes.toString());
+            }
             var paid = orders.get(CLERK, view.storeOrderNo());
-            assertEquals(List.of("PAID", 1200L), List.of(paid.status(), paid.paidMinor()));
+            assertEquals(List.of("PAID", cashLate ? 1000L : 1200L), List.of(paid.status(), paid.paidMinor()));
             assertEquals(3, events(view).size(), "一次付清、一组事件");
         }
         // 两笔各自足额的现金同时到：一笔付清，另一笔回 20024 且不落库
