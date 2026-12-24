@@ -113,6 +113,31 @@ class FoodPrepayBenefitNativeIT extends FoodBenefitNativeSupport {
         }
     }
 
+    /** 占到名额和券之后，交易库没写成：三个库各自提交，占用也要退回 */
+    @Test
+    void anOrderThatFailsAfterOccupyingLeavesNothingOccupied() throws Exception {
+        String activity = cut500(2);
+        try {
+            var named = Map.<String, Object>of("activities",
+                    Map.of("mode", "EXPLICIT", "activityNos", List.of(activity)));
+            var guest = guest();
+            var quoted = quote(guest.userNo(), chosen(guest, true, named));
+            tradeSql().execute("CREATE TRIGGER trg_refuse_allocation BEFORE INSERT ON ord_price_quote_allocation"
+                    + " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='refused by test'");
+            try {
+                var failed = host.request("POST", "/biz/x/food/batch/place", quoted, staff, host.key());
+                assertThat(failed.path("code").asInt()).as(failed.toString()).isNotZero();
+            } finally {
+                tradeSql().execute("DROP TRIGGER trg_refuse_allocation");
+            }
+            assertThat(used(activity)).isZero();
+            assertThat(couponStatus(guest.coupon(), guest.token())).isEqualTo("UNUSED");
+            assertPlaced(guest, true, named, 8100, "ACTIVITY:500:TWD", "COUPON:1400:TWD");
+        } finally {
+            end(activity);
+        }
+    }
+
     private int used(String activity) {
         return activities.detail("M0001", activity).quotaUsed();
     }
