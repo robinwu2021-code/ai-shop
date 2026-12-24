@@ -24,8 +24,10 @@ import ai.neargo.shop.beauty.service.DayOverviewService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.ServiceHistoryService;
+import ai.neargo.shop.beauty.service.StaleAppointmentService;
 import ai.neargo.shop.beauty.service.StoreAuditService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
+import ai.neargo.shop.beauty.service.impl.AppointmentBoardReader;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.BeautyAudit;
 import ai.neargo.shop.beauty.service.impl.BeautyNoticeScan;
@@ -40,6 +42,7 @@ import ai.neargo.shop.beauty.service.impl.ServiceHistoryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.PricedCheckout;
+import ai.neargo.shop.beauty.service.impl.StaleAppointmentServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StoreAuditServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
@@ -162,6 +165,13 @@ public class BeautySourceConfiguration {
     DayOverviewService dayOverviewService(AppointmentPersistence db, AppointmentAccess access, StorePrices prices,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new DayOverviewServiceImpl(db, access, prices, clock);
+    }
+
+    /** 隔天没收尾的预约（TDD-美业隔天没收尾的单）。 */
+    @Bean
+    StaleAppointmentService staleAppointmentService(AppointmentPersistence db, AppointmentAccess access,
+            AppointmentBoardReader board, StorePrices prices, @Qualifier("beautyReceptionClock") Clock clock) {
+        return new StaleAppointmentServiceImpl(db, access, board, prices, clock);
     }
 
     /** 会员与顾客本人的服务历史（TDD-美业当日概览与服务历史）。 */

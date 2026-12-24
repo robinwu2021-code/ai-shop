@@ -100,5 +100,5 @@
 <path d="M663,390L663,467L287,467" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
 <text x="480" y="460" font-size="11.5" fill="#52606d" text-anchor="start">全退、都没开工</text>
 <rect x="20" y="500" width="1140" height="40" rx="7" fill="#f5f7fa" stroke="#cbd2d9"/>
-<text x="34" y="525" font-size="12.5" fill="#1f2933" text-anchor="start">F11 恢复：结果不明的系统会查清；隔天没收尾的单没人管（断点）　·　F13 随单商品、F15 通知打印：通　·　F14 只有事实　·　F12 储值次卡：没做</text>
+<text x="34" y="525" font-size="12.5" fill="#1f2933" text-anchor="start">F11 恢复：结果不明的系统会查清；隔天没收尾的单列在待處理　·　F13 随单商品、F15 通知打印：通　·　F14 只有事实　·　F12 储值次卡：没做</text>
 </svg>

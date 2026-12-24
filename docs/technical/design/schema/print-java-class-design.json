@@ -2425,7 +2425,7 @@
         {
           "api": "J20",
           "requestType": "ReleaseStaleReq",
-          "fields": "expectedRevision,reason,expectedSourceRevision",
+          "fields": "expectedRevision,reason,expectedSourceRevision?",
           "resultType": "PrintOperation",
           "resultContract": "Operation；resolve"
         },
@@ -9634,7 +9634,7 @@
       "id": "J20",
       "httpMethod": "POST",
       "path": "/biz/print/jobs/{jobNo}/stale-releases",
-      "request": "expectedRevision,reason,expectedSourceRevision",
+      "request": "expectedRevision,reason,expectedSourceRevision?",
       "response": "Operation；resolve",
       "controllerSignature": "PrintOperation releaseStale(String jobNo, ReleaseStaleReq request, String idempotencyKey)",
       "controller": "BizPrintJobCommandController",
