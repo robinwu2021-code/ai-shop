@@ -495,12 +495,14 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                             Wrappers.<FnbCheck>lambdaQuery()
                                     .eq(FnbCheck::getEntityNo, entity)
                                     .eq(FnbCheck::getCheckNo, number));
-                    if (check == null || handingOver(check)) return false;
+                    if (check == null || handingOver(check)) return null;
+                    // 并桌做到一半断了：客人是换过去的，不是先走
+                    if (CheckSettlementState.MERGED.equals(check.getStatus())) return "MOVED";
                     var paid = paidTables.get();
-                    if (paid != null) return paid.releasable(check);
-                    // 结帐中的客人还在桌上，不算放台（只有已关、作废、合并，或服务状态不再开着才算）。
-                    return !(CheckSettlementState.live(check.getStatus())
-                                    && "OPEN".equals(check.getServiceState()));
+                    // 结帐中的客人还在桌上，不算放台（只有已关、作废，或服务状态不再开着才算）。
+                    boolean left = paid != null ? paid.releasable(check)
+                            : !(CheckSettlementState.live(check.getStatus()) && "OPEN".equals(check.getServiceState()));
+                    return left ? "CLEARED" : null;
                 });
     }
 

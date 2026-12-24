@@ -253,6 +253,19 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(state(f,t)).isEqualTo("TO_CLEAN");
         });
     }
+    /** 并桌做到一半断了，由后台收尾：帐单是并走的记成换走，其他的照旧是清台。 */
+    @Test void aMergeFinishedInTheBackgroundIsRecordedAsMovedToo() {
+        for(var example:java.util.Map.of("MERGED","MOVED","VOIDED","CLEARED").entrySet()) run(c -> {
+            var f=fixture(c);var t=table(c,"T1");
+            CheckServiceImpl impl=AopTestUtils.getUltimateTargetObject(c.getBean(CheckService.class));
+            impl.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open");
+            f.sql().update("UPDATE fnb_check SET status=?,service_state='RELEASED'",example.getKey());
+            assertThat(impl.recoverClosings(100)).isOne();
+            assertThat(f.sql().queryForObject("SELECT end_reason FROM fnb_table_occupancy",String.class))
+                    .isEqualTo(example.getValue());
+            assertThat(state(f,t)).isEqualTo("TO_CLEAN");
+        });
+    }
     /** 预约、候位入座的先付桌：没付款时帐单照旧占着；付了款，空帐单作废，同一段占用转给先付单，坐下的时间不变。 */
     @Test void aPaidOrderTakesOverTheSeatOfAnEmptyPrepayCheck() {
         for(boolean interrupted:List.of(false,true)) run(c -> {
