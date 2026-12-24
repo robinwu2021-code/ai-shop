@@ -631,6 +631,7 @@ class FoodPostpayFlowNativeIT extends FoodPayFlowNativeSupport {
         assertThat(await("SETTLED", "SELECT status FROM fnb_settlement WHERE settlement_no=?", settlementNo))
                 .isEqualTo("SETTLED");
         assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check)).isEqualTo("CLOSED");
+        assertThat(newOrderNotices(settlement.path("storeOrderNo").asString())).as("菜早就做过，付清不算新单").isEmpty();
         // 同一张桌单的事件按发生顺序投：开台、结帐中都不动会话，关单才收回
         var events = sql.queryForList("SELECT event_no FROM sys_outbox WHERE aggregate_id=?"
                 + " AND event_type='FOOD_CHECK_CHANGED' ORDER BY id", String.class, check);
