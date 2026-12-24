@@ -1928,9 +1928,9 @@ AND #{actorNo} IS NOT NULL AND LENGTH(TRIM(#{actorNo}))>0 AND #{updatedAt} IS NO
      * 与资源占用同一事务落定为生效或资源拒绝。只做持久化原语，不校验操作者权限；调用者在行业事务里先锁预约单。
      */
     public interface AppointmentArrangementMapper extends IndustryTableMapper<BtyAppointmentArrangement> {
-        /** 预约单仍可变更：占位或已确认；已到店的只能「到店后改」且还没开单。p = 预约单，#{action} = 这次变更的动作。 */
+        /** 预约单仍可变更：占位或已确认；已到店的只能「到店后改」或取消（谁能取消由调用者判断），且还没开单。p = 预约单，#{action} = 这次变更的动作。 */
         String ROOT_OPEN = "(p.status IN ('${@ai.neargo.shop.beauty.entity.BtyAppointment@HELD}','${@ai.neargo.shop.beauty.entity.BtyAppointment@CONFIRMED}') OR (p.status='${@ai.neargo.shop.beauty.entity.BtyAppointment@ARRIVED}'"
-                + " AND #{action}='RECEPTION_CHANGE' AND p.work_order_no IS NULL))";
+                + " AND #{action} IN ('RECEPTION_CHANGE','CANCEL') AND p.work_order_no IS NULL))";
 
         @Select(
                 """

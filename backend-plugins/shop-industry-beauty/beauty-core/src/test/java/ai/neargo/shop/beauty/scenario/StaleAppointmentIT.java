@@ -4,19 +4,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.AppointmentSummaryVO;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
+import ai.neargo.shop.beauty.dto.CancellationVO;
 import ai.neargo.shop.beauty.dto.CloseWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
+import ai.neargo.shop.beauty.dto.ReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.RecordNoShowReq;
+import ai.neargo.shop.beauty.dto.ResolveReceptionExceptionReq;
 import ai.neargo.shop.beauty.dto.StaleAppointmentVO;
+import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.entity.BtyAppointment;
+import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.service.StaleAppointmentService;
+import ai.neargo.shop.beauty.service.TradeExceptionService;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -25,12 +32,17 @@ import ai.neargo.shop.common.PageData;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /** 隔天没收尾的预约（TDD-美业隔天没收尾的单；真实 MySQL）。门店在台北，UTC 16:00 是当地零点。 */
 class StaleAppointmentIT extends StoreSaleFixture {
@@ -181,26 +193,169 @@ class StaleAppointmentIT extends StoreSaleFixture {
         });
     }
 
-    /** AC6：签到后没开单的，过了时段开单、取消、记爽约都不行（TDD §1 的提案定了要改这一条）。 */
+    /** AC6、AC9：签到后没开单的，过了时段不能开单、不能记爽约，顾客也不能自己取消；商家能取消，之后消失。 */
     @Test
-    void arrivedWithoutWorkOrderCannotBeSettledYet() {
+    void arrivedWithoutWorkOrderIsSettledByCancelling() {
         business().run(context -> {
-            String number = book(context, 1, CreateMyAppointmentReq.AT_STORE, "BOOK").appointmentNo();
-            login(LoginUser.merchant("A", "operator"));
-            context.getBean(ReceptionService.class).checkIn("E", "S", "A",
-                    request(number, appointmentRevision(number)), "ARRIVE");
+            String number = arrivedOnly(context, "BOOK", start);
             neglected(number);
             long revision = appointmentRevision(number);
             var service = context.getBean(AppointmentService.class);
 
             refused(() -> service.openWorkOrderFromAppointment("E", "S", "A", number,
                     new OpenAppointmentWorkOrderReq(revision, List.of()), "OPEN"));
-            refused(() -> service.cancelAppointment("E", "S", "A", number,
-                    new CancelAppointmentReq(revision, "走了"), "CANCEL"));
             refused(() -> service.recordNoShow("E", "S", "A", number, new RecordNoShowReq(revision, "走了", null),
                     "NO_SHOW"));
+            login(LoginUser.consumer("USR1", "customer"));
+            refused(() -> service.cancelMyAppointment("USR1", number, new CancelAppointmentReq(revision, "走了"),
+                    "MINE"));
             assertThat(stale(context)).containsExactly(number + ":NOT_OPENED");
+
+            login(LoginUser.merchant("A", "operator"));
+            var reception = context.getBean(ReceptionService.class);
+            String issue = reception.coordinateReceptionException("E", "S", "A", new ReceptionExceptionReq(number,
+                    "UNAVAILABLE", "KEEP_WAITING", "等不到", revision), "ISSUE").requestNo();
+            var cancelled = cancel(context, number, revision, "CANCEL");
+            assertThat(cancelled.status()).isEqualTo(BtyAppointment.CANCELLED);
+            assertThat(stale(context)).isEmpty();
+            assertThat(cancel(context, number, revision, "CANCEL")).isEqualTo(cancelled);
+            refused(() -> cancel(context, number, revision, "AGAIN"));
+            assertThat(count("SELECT COUNT(*) FROM bty_appointment_revision WHERE appointment_no=? AND action='CANCEL'",
+                    number)).isOne();
+            assertThat(audits).filteredOn(line -> line.contains("BEAUTY_APPOINTMENT_CANCEL")).hasSize(1);
+            // 登记过的接待异常不跟着了结，与取消已确认的预约一样，由店里自己了结
+            assertThat(reception.listReceptionExceptions("E", "S", "A", true, number)).hasSize(1);
+            reception.resolveReceptionException("E", "S", "A", new ResolveReceptionExceptionReq(issue,
+                    ResolveReceptionExceptionReq.CANCELLED, null));
+            assertThat(reception.listReceptionExceptions("E", "S", "A", true, number)).isEmpty();
         });
+    }
+
+    /** AC9、AC10：当天签到后走了，取消就放出时段，同一位技师同一时间能再约；报表仍算来过，不算取消。 */
+    @Test
+    void cancelledAfterArrivalFreesTheSlotAndStillCountsAsVisited() {
+        business().run(context -> {
+            String number = arrivedOnly(context, "BOOK", start);
+            assertThatThrownBy(() -> book(context, 1, CreateMyAppointmentReq.AT_STORE, "TAKEN", start))
+                    .isInstanceOf(BizException.class);
+            login(LoginUser.merchant("A", "operator"));
+            assertThat(context.getBean(AppointmentService.class).getAppointment("E", "S", "A", number)
+                    .availableActions()).containsExactly("CANCEL");
+            cancel(context, number, appointmentRevision(number), "CANCEL");
+            assertThat(context.getBean(AppointmentService.class).getAppointment("E", "S", "A", number)
+                    .availableActions()).isEmpty();
+
+            var counted = context.getBean(BeautyMappers.AppointmentMapper.class).reportStatusCounts("E", "S",
+                    start.toLocalDateTime().minusDays(1), start.toLocalDateTime().plusDays(1));
+            assertThat(counted).singleElement().satisfies(row -> assertThat(row.values())
+                    .extracting(String::valueOf).containsExactlyInAnyOrder(BtyAppointment.ARRIVED, "1"));
+            assertThat(sql.queryForObject("SELECT checked_in_at FROM bty_appointment WHERE appointment_no=?",
+                    LocalDateTime.class, number)).isNotNull();
+
+            assertThat(book(context, 1, CreateMyAppointmentReq.AT_STORE, "NEXT", start).status())
+                    .isEqualTo(BtyAppointment.CONFIRMED);
+        });
+    }
+
+    /** AC9：开了单的照旧拒绝，说得出原因，顾客还没付的那张单也不动；没付的预约取消时一起取消，付过的留着、进待办。 */
+    @Test
+    void openedIsRefusedAndMoneyFollowsTheUsualCancellation() {
+        business().run(context -> {
+            var opened = book(context, 1, CreateMyAppointmentReq.ONLINE, "OPENED", start);
+            arrive(context, opened.appointmentNo());
+            login(LoginUser.merchant("A", "operator"));
+            conflict(() -> cancel(context, opened.appointmentNo(), appointmentRevision(opened.appointmentNo()), "C1"),
+                    BeautyReasons.WORK_ORDER_OPENED);
+            assertThat(cancels).isEmpty();
+            assertThat(appointmentStatus(opened.appointmentNo())).isEqualTo(BtyAppointment.ARRIVED);
+
+            var unpaid = book(context, 1, CreateMyAppointmentReq.ONLINE, "UNPAID", start.plusHours(2));
+            checkIn(context, unpaid.appointmentNo());
+            cancel(context, unpaid.appointmentNo(), appointmentRevision(unpaid.appointmentNo()), "C2");
+            assertThat(cancels).hasSize(1);
+
+            var prepaid = book(context, 1, CreateMyAppointmentReq.ONLINE, "PREPAID", start.plusHours(4));
+            paid(context, prepaid.payment().storeOrderNo(), 1000);
+            checkIn(context, prepaid.appointmentNo());
+            cancel(context, prepaid.appointmentNo(), appointmentRevision(prepaid.appointmentNo()), "C3");
+            assertThat(cancels).hasSize(1);
+            assertThat(context.getBean(TradeExceptionService.class).list("E", "S", "A")).singleElement()
+                    .satisfies(item -> {
+                        assertThat(item.kind()).isEqualTo(TradeExceptionVO.PAID_UNUSED);
+                        assertThat(item.appointmentNo()).isEqualTo(prepaid.appointmentNo());
+                    });
+        });
+    }
+
+    /** AC11：取消和开单同时到，只成一个；取消成了就没有服务单，开单成了预约仍是已到店。 */
+    @Test
+    void cancellingAndOpeningTogetherOnlyOneWins() {
+        business().run(context -> {
+            String number = arrivedOnly(context, "BOOK", start);
+            long revision = appointmentRevision(number);
+            var ready = new CountDownLatch(2);
+            var go = new CountDownLatch(1);
+            try (var pool = Executors.newFixedThreadPool(2);
+                    var connection = database.industryHandle().getConnection()) {
+                connection.setAutoCommit(false);
+                try (var lock = connection.prepareStatement(
+                        "SELECT id FROM bty_appointment WHERE appointment_no=? FOR UPDATE")) {
+                    lock.setString(1, number);
+                    lock.executeQuery().close();
+                }
+                var cancelling = pool.submit(() -> wins(ready, go, () -> cancel(context, number, revision, "CANCEL")));
+                var opening = pool.submit(() -> wins(ready, go, () -> context.getBean(AppointmentService.class)
+                        .openWorkOrderFromAppointment("E", "S", "A", number,
+                                new OpenAppointmentWorkOrderReq(revision, List.of()), "OPEN")));
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+                go.countDown();
+                // 两边都读过「已到店、没开单」，停在预约的锁上，再一起放开
+                Thread.sleep(1500);
+                assertThat(cancelling.isDone() || opening.isDone()).isFalse();
+                connection.commit();
+                boolean cancelled = cancelling.get(20, TimeUnit.SECONDS);
+                assertThat(cancelled ^ opening.get(20, TimeUnit.SECONDS)).isTrue();
+                assertThat(appointmentStatus(number)).isEqualTo(cancelled ? BtyAppointment.CANCELLED
+                        : BtyAppointment.ARRIVED);
+                assertThat(count("SELECT COUNT(*) FROM bty_work_order")).isEqualTo(cancelled ? 0 : 1);
+            } catch (Exception failure) {
+                throw new AssertionError(failure);
+            }
+        });
+    }
+
+    private boolean wins(CountDownLatch ready, CountDownLatch go, Runnable call) throws InterruptedException {
+        login(LoginUser.merchant("A", "operator"));
+        ready.countDown();
+        go.await();
+        try {
+            call.run();
+            return true;
+        } catch (BizException lost) {
+            assertThat(lost.errorCode()).isEqualTo(ErrorCode.CONFLICT);
+            return false;
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private void checkIn(ApplicationContext context, String number) {
+        login(LoginUser.merchant("A", "operator"));
+        context.getBean(ReceptionService.class).checkIn("E", "S", "A", request(number, appointmentRevision(number)),
+                "ARRIVE-" + number);
+    }
+
+    /** 约好并签到，没开服务单。 */
+    private String arrivedOnly(ApplicationContext context, String key, OffsetDateTime at) {
+        String number = book(context, 1, CreateMyAppointmentReq.AT_STORE, key, at).appointmentNo();
+        checkIn(context, number);
+        return number;
+    }
+
+    private CancellationVO cancel(ApplicationContext context, String number, long revision, String key) {
+        login(LoginUser.merchant("A", "operator"));
+        return context.getBean(AppointmentService.class).cancelAppointment("E", "S", "A", number,
+                new CancelAppointmentReq(revision, "走了"), key);
     }
 
     private static void refused(ThrowingCallable call) {
