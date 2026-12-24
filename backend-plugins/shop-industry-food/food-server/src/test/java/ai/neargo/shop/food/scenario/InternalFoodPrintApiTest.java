@@ -20,6 +20,9 @@ import ai.neargo.shop.print.api.PrintFactRef;
 import ai.neargo.shop.print.api.PrintFailure;
 import ai.neargo.shop.spi.printing.PrintSourceFactsPort;
 import ai.neargo.shop.svc.InternalHttp;
+import ai.neargo.shop.spi.food.DiningServiceEvent.Fired;
+import java.math.BigDecimal;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
@@ -59,6 +62,10 @@ class InternalFoodPrintApiTest {
             perform(mvc, "/checkout", "{\"entityNo\":\"E\",\"storeNo\":\"A\",\"settlementNo\":\"FS1\"}")
                     .andExpect(status().isOk()).andExpect(jsonPath("$.ready").value(true));
             verify(prints).freezeCheckout("E", "A", "FS1");
+            perform(mvc, "/fire", "{\"entityNo\":\"E\",\"storeNo\":\"A\",\"eventNo\":\"KE1\","
+                    + "\"fired\":[{\"taskNo\":\"TK1\",\"qty\":2}]}")
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.ready").value(true));
+            verify(prints).freezeFire("E", "A", "KE1", List.of(new Fired("TK1", BigDecimal.TWO)));
             when(prints.preBill("E", "A", "C1")).thenThrow(BizException.of(ErrorCode.CONFLICT));
             perform(mvc, "/pre-bill", "{\"entityNo\":\"E\",\"storeNo\":\"A\",\"checkNo\":\"C1\"}")
                     .andExpect(status().isConflict());

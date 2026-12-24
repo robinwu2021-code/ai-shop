@@ -4,6 +4,7 @@ import ai.neargo.shop.food.policy.SalesRestrictionPolicy;
 import ai.neargo.shop.spi.inventory.MaterialCatalogFacts;
 import ai.neargo.shop.spi.product.CatalogRevisionDeserializer;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -30,6 +31,13 @@ public final class KitchenContracts {
             @JsonDeserialize(using=SalesRestrictionPolicy.DecimalDeserializer.class) @NotNull BigDecimal qty,
             @Size(max=255) String reason) {
         @JsonAnySetter public void unknown(String name,Object value) { throw new IllegalArgumentException(name); }
+    }
+    /** 一次叫起几道菜：都在同一桌（或同一张外带单），要么全部叫起，要么都不动；厨房每个出品站一张叫起单。 */
+    public record BatchFireReq(@NotNull @Size(min=1,max=100) List<@Valid @NotNull FireItem> tasks) { }
+    public record FireItem(@NotBlank @Size(max=32) String taskNo,
+            @JsonDeserialize(using=CatalogRevisionDeserializer.class) @NotNull Long version) { }
+    public record BatchFireVO(List<EventVO> events) {
+        public BatchFireVO { events=List.copyOf(events); }
     }
     public record RemakeReq(@JsonDeserialize(using=CatalogRevisionDeserializer.class) @NotNull Long version,
             @JsonDeserialize(using=SalesRestrictionPolicy.DecimalDeserializer.class) @NotNull BigDecimal qty,

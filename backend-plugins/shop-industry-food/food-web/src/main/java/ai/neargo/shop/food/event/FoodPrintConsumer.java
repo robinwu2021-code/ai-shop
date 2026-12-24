@@ -69,7 +69,10 @@ public class FoodPrintConsumer implements OutboxHandler {
                     prints.freezeCheckout(changed.entityNo(), changed.storeNo(), changed.settlementNo());
             } else if (SERVICE.equals(event.eventType())) {
                 var service = json.readValue(event.payload(), DiningServiceEvent.class);
-                if (PRINTED.contains(service.action()))
+                if (service.fired() != null) {
+                    if (!service.fired().isEmpty())
+                        prints.freezeFire(service.entityNo(), service.storeNo(), service.eventNo(), service.fired());
+                } else if (PRINTED.contains(service.action()))
                     prints.freezeTaskEvent(service.entityNo(), service.storeNo(), service.eventNo(), service.taskNo(),
                             service.action(), service.qty(), service.reason());
             } else if (CHECK.equals(event.eventType())) {
