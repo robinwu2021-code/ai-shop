@@ -287,7 +287,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             current.setMethod(cmd.method());
             current.setReceivedAt(toAt);
             current.setCorrected(true);
-            return afterChange(scope, update(current, event));
+            return afterChange(update(current, event));
         });
         return views(List.of(row), market).getFirst();
     }
@@ -302,7 +302,7 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
             OfflineReceiptEvent event = event(recordNo, OfflineReceiptEvent.VOID, scope.actorNo(), now);
             event.setReason(cmd.reason());
             current.setStatus(OfflineReceipt.VOIDED);
-            return afterChange(scope, update(current, event));
+            return afterChange(update(current, event));
         });
         return views(List.of(row), market).getFirst();
     }
@@ -387,9 +387,9 @@ public class OfflineRecordServiceImpl implements OfflineRecordService {
     }
 
     /** 作废 / 更正后，挂的若是门店零售单就重算付清（更正成更大的金额可能就此付清）。 */
-    private OfflineReceipt afterChange(Scope scope, OfflineReceipt changed) {
+    private OfflineReceipt afterChange(OfflineReceipt changed) {
         if (changed.getOrderNo() != null) {
-            storeSettlements.afterOfflineChanged(scope.entityNo(), scope.storeNo(), changed.getOrderNo());
+            storeSettlements.afterOfflineChanged(changed);
         }
         return changed;
     }
