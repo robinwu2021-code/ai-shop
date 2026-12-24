@@ -700,8 +700,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
             t.f.sql().execute("DROP TABLE fnb_order_batch");
             for (var type : List.of(FnbOrderBatch.class, FnbOrderLine.class, FnbSettlement.class))
                 create(t.f.sql(), type);
-            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,check_no,batch_no,status,version,deleted) "
-                    + "VALUES('E','A','CHECK','B1','ACCEPTED',0,0)");
+            t.f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,check_no,batch_no,status,fulfillment,"
+                    + "version,deleted) VALUES('E','A','CHECK','B1','ACCEPTED','DINE_IN',0,0)");
             for (String no : List.of("L1", "L2"))
                 t.f.sql().update("INSERT INTO fnb_order_line(entity_no,batch_no,food_line_no,qty,version,deleted) "
                         + "VALUES('E','B1',?,1,0,0)", no);
@@ -745,6 +745,8 @@ class CartServiceTest extends FoodWriteGuardFixture {
             assertThat(waiting.sessionCount()).isEqualTo(1);
             assertThat(views.checkOfBatch("E", "B1")).isEqualTo("CHECK");
             assertThat(views.checkOfBatch("E", "NONE")).isNull();
+            assertThat(views.fulfillmentOfBatch("E", "B1")).isEqualTo("DINE_IN");
+            assertThat(views.fulfillmentOfBatch("E", "NONE")).isNull();
             // 凭证不对、会话撤了都认不出
             assertThatThrownBy(() -> views.customerAccess(new CartAccess("G1", "wrong", null)))
                     .isInstanceOf(BizException.class);
