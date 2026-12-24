@@ -978,7 +978,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         i.getAmount() == null ? 0L : i.getAmount(), i.getCategoryType(),
                         Boolean.TRUE.equals(i.getIsGift())).withPhysicalQuantity(i.getSaleQuantity(),
                                 i.getQuantityUnit(), i.getSourceComponentRef())
-                        .withRefunded(i.getRefundedQty() == null ? 0 : i.getRefundedQty(), nz(i.getRefundedMinor()));
+                        .withRefunded(i.getRefundedQty() == null ? 0 : i.getRefundedQty(), nz(i.getRefundedMinor()))
+                        .withItemId(i.getId());
             items.add(payable == null ? item : item.withPayable(payable.get(n)));
         }
 

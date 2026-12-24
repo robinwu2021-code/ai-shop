@@ -1065,10 +1065,11 @@ public class AfterSaleServiceImpl implements AfterSaleService {
     private static final Set<String> STAFF_STEPS = Set.of(OrdAfterSale.APPLIED, OrdAfterSale.RETURNING,
             OrdAfterSale.WAIT_RECEIPT);
 
-    /** 商家看的售后：多一项「现在能不能由店员退」 */
+    /** 商家看的售后：多出「现在能不能由店员退」与这次退的运费 */
     private AfterSaleVO deskView(OrdAfterSale as) {
         AfterSaleVO vo = detailOf(as);
-        return vo.withStaffRefund(AfterSaleVO.StaffRefund.of(blockOf(as, vo.refundExecution())));
+        return vo.withDesk(AfterSaleVO.StaffRefund.of(blockOf(as, vo.refundExecution())),
+                storeRefunds == null ? null : storeRefunds.freightMinor(as, subOrderOf(as.getStoreOrderNo())));
     }
 
     private StaffRefundBlock blockOf(OrdAfterSale as, AfterSaleVO.RefundExecutionProgress progress) {
@@ -1417,7 +1418,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         return afterSaleLines.lines(as.getAfterSaleNo()).stream().map(line -> {
             OrdItem item = orderItemMapper.selectById(line.itemId());
             return new AfterSaleVO.ReturnItem(line.itemId(), item == null ? null : item.getSkuNo(),
-                    item == null ? "商品" : item.getTitle(), line.qty());
+                    item == null ? "商品" : item.getTitle(), line.qty(), line.amountMinor());
         }).toList();
     }
 

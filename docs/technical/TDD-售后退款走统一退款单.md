@@ -355,6 +355,17 @@
 - **不预先判收款够不够**：退了才知道，看 `refundExecution.errorCode`。
 - 顾客端、旧的整列（`GET /biz/after-sale`）、同意等动作的返回里没有这个字段。
 
+**这次退多少。** 三个字段，端上不用自己算：
+
+| 字段 | 含义 | 取自 |
+|---|---|---|
+| 售后 `returnItems[].amountMinor` | 这一行这次退多少，不含运费 | 申请时存下的 `ord_after_sale_item.refund_minor` |
+| 售后 `refundFreightMinor` | 这次一并退的运费；0 = 不退运费；算不出来时不出现 | 已定方案的读方案（`AfterSaleRefundPlan`）；没定的调定方案的同一段 `select`，不锁单 |
+| 订单行 `items[].itemId` | 订单行号，与 `returnItems[].itemId` 是同一个 | `ord_item.id`，只在商家端给 |
+
+- 台币只退整元，所以「各行之和 + 运费」可能比 `refundMinor`（或 `approvedMinor`）多出不到一元，零头留到最后一次退。**实际退款额以 `approvedMinor`、`refundMinor` 为准。**
+- `refundFreightMinor` 与 `staffRefund` 出现在同样的几个接口；`amountMinor` 跟着 `returnItems` 走，顾客端也有。
+
 ## §3 选型
 
 | 问题 | 采纳 | 没采纳与理由 |

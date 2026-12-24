@@ -423,6 +423,33 @@ class AfterSaleStoreRefundFlowTest {
                 List.of(new RefundLine(7, 1, 0)), null, 100, true), 100)).isEqualTo(1100);
     }
 
+    /** 退一件不带运费，退完最后一件才带；定了方案就读方案，之后订单再变也不变 */
+    @Test
+    void theFreightShownIsTheFreightRefunded() {
+        discounted();
+        saved.add(new RefundLine(7, 1, 1000));
+        assertThat(storeRefunds.freightMinor(afterSale, order)).isZero();
+
+        saved.clear();
+        saved.add(new RefundLine(7, 2, 2000));
+        assertThat(storeRefunds.freightMinor(afterSale, order)).isEqualTo(100);
+
+        source(ONLINE, "R1", "PAY1", 2100);
+        afterSale.setRefundMinor(2100L);
+        replies(new Result("PR1", "SUCCEEDED", null));
+        accept();
+        item.setRefundedQty(2);
+        assertThat(storeRefunds.freightMinor(afterSale, order)).isEqualTo(100);
+    }
+
+    /** 还没定方案、订单已经不能这样退了：不给，不报错 */
+    @Test
+    void noFreightWhenTheOrderHasMovedOn() {
+        saved.add(new RefundLine(7, 1, 1000));
+        order.setStatus(OrdSubOrder.COMPLETED);
+        assertThat(storeRefunds.freightMinor(afterSale, order)).isNull();
+    }
+
     /** 同一个 SKU 的正价行与赠品行，放货时合成一个累计数 */
     @Test
     void releaseTargetsAreCumulativePerSku() {
@@ -674,6 +701,7 @@ class AfterSaleStoreRefundFlowTest {
         when(afterSales.updateById(any(OrdAfterSale.class))).thenReturn(1);
         var query = mock(RefundableQuery.class);
         when(query.lockItems(order)).thenReturn(List.of(item));
+        when(query.items(order)).thenReturn(List.of(item));
         var evidence = mock(OriginalRefundEvidenceService.class);
         when(evidence.freeze(any(), any(), any())).thenAnswer(call -> call.getArgument(2));
         var intents = mock(CreateIntentMapper.class);

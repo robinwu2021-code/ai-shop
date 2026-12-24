@@ -198,6 +198,22 @@ class AfterSaleDeskReadsTest {
         assertThat(staffRefund().reason()).isEqualTo(StaffRefundBlock.EXCHANGE);
     }
 
+    /** 每行退多少取申请时存下的，运费单独一项 */
+    @Test
+    void eachLineSaysHowMuchGoesBackAndTheFreightStandsApart() {
+        when(part(OrderItemMapper.class).selectById(7L)).thenReturn(tea);
+        when(lines.lines("AS1")).thenReturn(List.of(new RefundLine(7, 1, 90)));
+        when(storeRefunds.freightMinor(afterSale, order)).thenReturn(60L);
+
+        var view = service.merchantActiveForOrder("E1", "S1", "SO1");
+
+        assertThat(view.refundFreightMinor()).isEqualTo(60);
+        assertThat(view.returnItems()).singleElement().satisfies(line -> {
+            assertThat(line.itemId()).isEqualTo(7);
+            assertThat(line.amountMinor()).isEqualTo(90);
+        });
+    }
+
     private void progress(String status) {
         when(storeRefunds.progress("AS1")).thenReturn(new AfterSaleVO.RefundExecutionProgress("SRX1", null, status,
                 OrdRefundExecution.CASH, null, OrdRefundExecution.PENDING, null, null, null));

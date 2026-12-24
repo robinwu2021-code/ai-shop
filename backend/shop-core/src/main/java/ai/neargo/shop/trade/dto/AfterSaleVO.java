@@ -65,19 +65,22 @@ public record AfterSaleVO(String afterSaleNo,
                           /** 独立于退款资金状态的退货库存处理结果。 */
                           String returnInventoryStatus, String documentNo,
                           /** 店员现在能不能同意或确认退款；只在商家看单张、看待办时给 */
-                          @JsonInclude(JsonInclude.Include.NON_NULL) StaffRefund staffRefund) {
+                          @JsonInclude(JsonInclude.Include.NON_NULL) StaffRefund staffRefund,
+                          /** 这次一并退的运费；只与 {@code staffRefund} 一起给，算不出来（驳回之后订单又变了）时不给 */
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Long refundFreightMinor) {
     public AfterSaleVO(String afterSaleNo, String subOrderNo, String orderNo, String type, String status, String reason, List<String> images, long refundMinor, boolean instant, String merchantReply, String returnExpressNo, String liability, long createdAt, long updatedAt, List<TimelineNode> timeline, RefundImpact impact, String refundMode, Long refundPoints, Long approvedMinor, String fulfillStage, boolean waitReceipt, boolean canEscalate, RefundExecutionProgress refundExecution, List<ReturnItem> returnItems, String returnInventoryStatus) {
-        this(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, null, null);
+        this(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, null, null, null);
     }
     public AfterSaleVO withDocumentNo(String number) {
-        return new AfterSaleVO(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, number, staffRefund);
+        return new AfterSaleVO(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, number, staffRefund,
+                refundFreightMinor);
     }
 
-    public AfterSaleVO withStaffRefund(StaffRefund value) {
+    public AfterSaleVO withDesk(StaffRefund staff, Long freightMinor) {
         return new AfterSaleVO(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant,
                 merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode,
                 refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems,
-                returnInventoryStatus, documentNo, value);
+                returnInventoryStatus, documentNo, staff, freightMinor);
     }
 
     /** {@code reason} 只在不能退时有值。收款够不够退不在这里判，退了才知道，看 {@code refundExecution.errorCode} */
@@ -111,8 +114,12 @@ public record AfterSaleVO(String afterSaleNo,
         }
     }
 
-    /** Original return lines and quantities to cap physical receipt; never inferred from cash amount. */
-    public record ReturnItem(Long itemId, String skuNo, String title, int requestedQty) { }
+    /**
+     * Original return lines and quantities to cap physical receipt; never inferred from cash amount.
+     *
+     * @param amountMinor 这一行这次退多少，申请时按行实付定下的；不含运费
+     */
+    public record ReturnItem(Long itemId, String skuNo, String title, int requestedQty, long amountMinor) { }
 
     /** 整单退款会一并退回的券与积分；开关关掉的那一项为空 / 0 */
     public record RefundImpact(String couponTitle, long pointsReturn, long pointsRevoke) {
@@ -126,7 +133,7 @@ public record AfterSaleVO(String afterSaleNo,
                 refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt,
                 updatedAt, timeline, i == null || i.isEmpty() ? null : i,
                 refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate,
-                refundExecution, returnItems, returnInventoryStatus, documentNo, staffRefund);
+                refundExecution, returnItems, returnInventoryStatus, documentNo, staffRefund, refundFreightMinor);
     }
 
     public record TimelineNode(String status, String label, long at) {

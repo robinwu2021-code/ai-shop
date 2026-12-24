@@ -19,6 +19,7 @@ import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper;
 import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper.Leg;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.StatusCasMapper;
+import ai.neargo.shop.trade.order.refund.model.RefundLine;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import ai.neargo.shop.trade.order.refund.port.AfterSaleLineStore;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundPolicy;
@@ -198,8 +199,7 @@ public class AfterSaleStoreRefunds {
             var orderItems = items.lockItems(order);
             var saved = lines.lines(afterSale.getAfterSaleNo());
             long step = cashSteps.of(order.getCurrency());
-            var plan = BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null, step,
-                    refundsLines(order, orderItems));
+            var plan = select(order, orderItems, saved, step);
             long cash = BasicRefundPolicy.payable(order, orderItems, plan, step);
             long approved = afterSale.getApprovedMinor() == null ? afterSale.getRefundMinor()
                     : afterSale.getApprovedMinor();
@@ -221,6 +221,34 @@ public class AfterSaleStoreRefunds {
                     AfterSaleRestock.required(afterSale, order, orderItems)
                             ? AfterSaleRestock.needs(order, orderItems, plan) : List.of(),
                     stockAuthority(order));
+        });
+    }
+
+    private RefundPlan select(OrdSubOrder order, List<OrdItem> orderItems, List<RefundLine> saved, long step) {
+        return BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null, step,
+                refundsLines(order, orderItems));
+    }
+
+    /**
+     * 这次一并退的运费：定了方案的读方案；没定的用定方案的同一段算法先看一眼，不锁单。
+     *
+     * @return {@code null} = 算不出来，比如驳回之后订单又变了
+     */
+    public Long freightMinor(OrdAfterSale afterSale, OrdSubOrder order) {
+        var row = find(afterSale.getAfterSaleNo());
+        if (row != null) {
+            return json.readValue(row.payload(), AfterSaleRefundPlan.class).plan().freightMinor();
+        }
+        if (order == null || OrdAfterSale.EXCHANGE.equals(afterSale.getType())) {
+            return null;
+        }
+        return unscoped(() -> {
+            try {
+                return select(order, items.items(order), lines.lines(afterSale.getAfterSaleNo()),
+                        cashSteps.of(order.getCurrency())).freightMinor();
+            } catch (BizException changed) {
+                return null;
+            }
         });
     }
 
