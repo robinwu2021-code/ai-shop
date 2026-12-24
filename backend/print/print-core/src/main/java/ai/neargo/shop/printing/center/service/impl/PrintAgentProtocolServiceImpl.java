@@ -18,6 +18,7 @@ import ai.neargo.shop.print.core.persistence.mapper.PrnTableMappers.JobMapper;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -338,6 +339,20 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
         return new DeviceAttemptVO(v, at.getStatus(), rt != null && !v.cancelRequested(), v.cancelRequested());
     }
 
+    /** 代理报 ACCEPTED 即整张票已进本机系统队列；凭证级别由服务端定，代理自己只能报 NONE。 */
+    private static PrintEvidenceLevel evidence(DeviceResultReq r) {
+        return r.status() == ObservedPrintStatus.ACCEPTED ? PrintEvidenceLevel.QUEUE_ACCEPTED : r.evidenceLevel();
+    }
+
+    /** 当场处理，下一次领取就能拿到下一张；没处理成的回执还在，由 print-lifecycle 接着处理。 */
+    private void applyNow(PrintScope scope, String receiptNo) {
+        try {
+            receipts.applyNow(scope, receiptNo);
+        } catch (RuntimeException later) {
+            LoggerFactory.getLogger(getClass()).warn("回执 {} 没有当场处理，留给定时任务", receiptNo, later);
+        }
+    }
+
     public DeviceResultVO reportResult(String attemptNo, DeviceResultReq r, PrintAgentIdentity i) {
         current(i, r.sessionEpoch());
         require(r.eventNo() != null && r.eventNo().matches("[A-Za-z0-9_-]{1,64}"), "print.invalidEvent");
@@ -353,10 +368,11 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                     r.eventNo(),
                                     at.getAttemptNo(),
                                     r.status(),
-                                    r.evidenceLevel(),
+                                    evidence(r),
                                     r.sequence(),
                                     r.occurredAt(),
                                     r.details()));
+            if ("ACK".equals(ack.status())) applyNow(scope(i), ack.receiptNo());
             return new DeviceResultVO(r.eventNo(), ack.status());
         } catch (PrintFailure f) {
             return new DeviceResultVO(

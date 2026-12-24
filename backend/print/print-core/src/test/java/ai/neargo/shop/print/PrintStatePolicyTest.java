@@ -120,4 +120,27 @@ class PrintStatePolicyTest {
         assertEquals(PrintJobStatus.FAILED, r.status());
         assertFalse(r.safeToRetry());
     }
+
+    @Test
+    void agentQueueAcceptanceCompletesAndReleasesThePrinter() {
+        for (var before : new PrintJobStatus[] {PrintJobStatus.ACCEPTED, PrintJobStatus.UNKNOWN}) {
+            var r = observe(before, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.QUEUE_ACCEPTED, false, false);
+            assertEquals(PrintJobStatus.COMPLETED, r.status());
+            assertTrue(r.releaseGate());
+            assertFalse(r.safeToRetry());
+        }
+        var partial =
+                observe(PrintJobStatus.ACCEPTED, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.QUEUE_ACCEPTED, false, true);
+        assertEquals(PrintJobStatus.UNKNOWN, partial.status());
+        assertFalse(partial.releaseGate());
+    }
+
+    @Test
+    void submittingIsProgressNotAnUnknownResult() {
+        for (var status : new ObservedPrintStatus[] {ObservedPrintStatus.RECEIVED, ObservedPrintStatus.SUBMITTING}) {
+            var r = observe(PrintJobStatus.ACCEPTED, status, PrintEvidenceLevel.NONE, false, false);
+            assertEquals(PrintJobStatus.ACCEPTED, r.status());
+            assertFalse(r.releaseGate());
+        }
+    }
 }
