@@ -1316,7 +1316,6 @@
 ② POST /biz/x/food/checks/checkout
 ② POST /biz/x/food/config-revision/republish
 ② POST /biz/x/food/course/act
-② POST /biz/x/food/course/fire
 ② POST /biz/x/food/device/stations
 ② POST /biz/x/food/device/status
 ② POST /biz/x/food/device/voice/acknowledge
@@ -1355,7 +1354,6 @@
 ② POST /biz/x/food/table-area/set-status
 ② POST /biz/x/food/table/set-status
 ② POST /biz/x/food/table/share
-② POST /biz/x/food/task/fire
 ② POST /biz/x/food/task/hold
 ② POST /biz/x/food/task/loss
 ② POST /biz/x/food/task/ready
