@@ -292,15 +292,13 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payMode)));
     }
 
-    /** 等消息自己送到厨房，做好、打包、上桌 */
+    /** 等消息自己送到厨房，做好、上桌；内用没有打包任务 */
     private void cookAndServe(String batch) throws Exception {
-        eventually("进厨房", () -> tasks(batch).size() == 4);
-        for (String role : List.of("MAKE", "PACK"))
-            for (String step : List.of("start", "ready"))
-                for (var task : tasks(batch))
-                    if (role.equals(task.path("taskRole").asString()))
-                        post("/biz/x/food/tasks/" + task.path("taskNo").asString() + ":" + step, Map.of("version",
-                                task.path("version").asLong(), "qty", 1, "reason", "native"));
+        eventually("进厨房", () -> tasks(batch).size() == 2);
+        for (String step : List.of("start", "ready"))
+            for (var task : tasks(batch))
+                post("/biz/x/food/tasks/" + task.path("taskNo").asString() + ":" + step, Map.of("version",
+                        task.path("version").asLong(), "qty", 1, "reason", "native"));
         var lines = post("/biz/x/food/batch/get", Map.of("batchNo", batch)).path("items").valueStream()
                 .map(dish -> Map.of("foodLineNo", dish.path("foodLineNo").asString(), "qty", 1)).toList();
         assertThat(lines).hasSize(2);
