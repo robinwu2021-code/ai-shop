@@ -9,7 +9,7 @@
 |---|---|---|---|
 | `01-n_industry-create.sql` | `n_industry` | 建 15 张：先付 9、先吃后付再加 5、操作防重 1 | 餐饮切库时 |
 | `02-n_industry-later.sql` | `n_industry` | 建 4 张：外送地址 1、外卖平台 3 | 开外送或接外卖平台时 |
-| `03-n_trade_full-create.sql` | `n_trade_full` | 建 8 张：结账 3、退菜 3、分开付 1、退菜操作记录 1 | [审查单](../../../docs/technical/审查单-交易库-餐饮结账与退菜8张表-2026-12-22.md)批准后 |
+| `03-n_trade_full-create.sql` | `n_trade_full` | 建 8 张：结账 3、退菜 3、分开付 1、退菜操作记录 1。代码迁移 `V24` 是同一份条文，两边一起改 | [审查单](../../../docs/technical/审查单-交易库-餐饮结账与退菜8张表-2026-12-22.md)批准后 |
 | `04-n_industry-drop-banquet-plan.sql` | `n_industry` | 删 `fnb_banquet_plan` | 见 §4，换包之后 |
 | `05-n_industry-occupancy-history.sql` | `n_industry` | `fnb_table_occupancy` 加列：先付的桌也留占用历史 | 换包之前；旧代码照样能写 |
 | `06-n_trade_full-menu-columns.sql` | `n_trade_full` | `prd_stock_lock` 加一列 `claim_qty`（[审查单](06-审查单.md)，结构 12-23 已批准，执行另批） | **换包之前**；新包按实体查这张表时带这一列 |

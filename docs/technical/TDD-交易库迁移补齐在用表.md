@@ -1,6 +1,6 @@
 # TDD-交易库迁移补齐在用表
 
-状态：已实现，未合并、未部署；§6 八项用户 2026-12-24 定「都按建议」。需要真 MySQL 的测试没跑
+状态：已实现，未合并、未部署；§6 八项用户 2026-12-24 定「都按建议」。V24（餐饮 8 张）同日补上
 关联：[零售任务清单](零售-任务清单.md) §87；[会员营销任务清单](会员营销-任务清单.md) 代码-14
 创建：2026-12-24 · 最后更新：2026-12-24
 
@@ -79,8 +79,9 @@
 | 旧人工收款单 | `ord_manual_service_admission` | 只在看、退旧的人工收款单时读；这种单不再新建，空库里不会有 | 不建 |
 | 团购代收 | `ful_group_pickup` | **会**：只要有团，团列表与开团就要查它。**现场也没有**，拼团在现场同样会报错 | 等定（§6 第 8 项） |
 | 分拣 | `ful_batch` | 运营端分拣页。现场也没有 | 不建，随 `ord_fulfillment` 归并定 |
-| 餐饮结账与退菜 | `fnb_settlement`、`fnb_settlement_item`、`fnb_charge_intent`、`fnb_business_share_plan`、`fnb_return`、`fnb_return_item`、`fnb_return_action`、`fnb_return_amendment` | 开餐饮就会。建表语句在 `deploy/ume/food-tables/03-n_trade_full-create.sql`，待执行 | 交餐饮线，应补进模块迁移 |
-| 餐饮套餐与加料 | `fnb_bundle`、`fnb_bundle_group`、`fnb_bundle_choice`、`fnb_modifier`、`fnb_modifier_component`、`fnb_menu_channel_binding` | 开餐饮就会。设计是并入商品表 | 交餐饮线定 |
+| 餐饮结账与退菜 | `fnb_settlement`、`fnb_settlement_item`、`fnb_charge_intent`、`fnb_business_share_plan`、`fnb_return`、`fnb_return_item`、`fnb_return_action`、`fnb_return_amendment` | 开餐饮就会 | **已补进 V24**（§2.6） |
+| 餐饮套餐与加料 | `fnb_bundle`、`fnb_bundle_group`、`fnb_bundle_choice`、`fnb_modifier`、`fnb_modifier_component` | 不会。已并入商品表 `prd_bundle_*`、`prd_spec_*`，代码不再读写（[TDD-餐饮F1商品并入prd](TDD-餐饮F1商品并入prd.md) §8） | **不建**，已从名单去掉 |
+| 餐饮餐牌与外卖渠道 | `fnb_menu_channel_binding` | 只有餐牌绑了外卖渠道，或直接调绑定接口时 | 不建。启用外卖渠道时改用 V1 已有的 `chn_connection`、`chn_resource_mapping`（§2.6） |
 | 旧权益支付 | `ord_ent_authorization`、`ord_ent_source_decision`、`ord_ent_service_order` | 只有旧权益入口 | 不建 |
 | 行业计价 | `ord_pricing_fee_rule`、`_revision`、`_scope`、`_application`、`_advice`、`_reconciliation`（前缀同为 `ord_pricing_fee`）、`ord_pricing_funding_source`、`ord_manual_price_adjustment` | 行业试算带费用、人工改价时；带费用的行业单开发票也会读 | 不建，等启用行业试算时一起定。12-23 批准不建的五张里没有这几张 |
 | 积分退款 | `ord_points_refund_execution`、`ord_points_refund_binding` | 普通退款会读，没建时读作空表，不报错。写只在退积分单时发生，积分抵扣还没启用 | 不建，见下 |
@@ -245,6 +246,15 @@ SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()
 
 名单初始内容就是 §1.4 不建的那些，加上 §1.1 不建的三张。守不住的：运行时拼出来的表名，以及列对不对得上。
 
+### 2.6 餐饮结账与退菜（V24）
+
+`V24__food_settlement_and_return.sql` 建 8 张表。条文取自 `deploy/ume/food-tables/03-n_trade_full-create.sql`（用户 2026-12-22 批准），逐字相同，只多了 `IF NOT EXISTS`。`TradeTablesInMigrationTest` 比对两份文本，改了一份另一份没跟上就失败。
+
+- **现场**：仍由人执行 `03`，这条迁移不在现场跑（`shop.trade.flyway.enabled` 默认关）。`03` 没有 `IF NOT EXISTS`：先跑 `03` 再跑 V24 没有影响，反过来 `03` 会报表已存在。
+- **比对闸门**：8 张在两份白名单登记「尚未实施」，它们的目标是并入订单、售后与付款（`db-split-manifest.csv`）。
+- **套餐与加料 5 张不建**：已并入商品表。新代码用到的 `prd_bundle_group`、`prd_bundle_choice`、`prd_spec_dim`、`prd_spec_value`、`prd_spec_usage` 都在 V1，正式库也已经有。
+- **`fnb_menu_channel_binding` 不建**：代码还在（绑定接口、餐牌定义与发布），但餐牌没绑渠道时不读它，三端也没有页面调绑定接口。它记的是「哪张餐牌对应外卖平台的哪家店」，`chn_connection` 记平台门店、`chn_resource_mapping`（`object_type='MENU'`）记餐牌，两张都已在交易库。启用外卖渠道前把读写改过去，再删旧实体。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 开发期只跑新增或改到的单元测试类。
@@ -252,10 +262,12 @@ SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()
 | AC | 测试 | 跑过 |
 |---|---|---|
 | AC1 | `TradeTablesInMigrationTest#orderRuntimeTablesAreMigrated` | 过 |
-| AC2 | `TradeSchemaMysqlTest`：已有的 `ord_create_intent` 数据与结构不变 | 已写，**没跑**（要真 MySQL） |
-| AC3 | 同上：餐饮散客一行写得进，别的行业写不进 | 已写，**没跑** |
+| AC2 | `TradeSchemaMysqlTest`：已有的 `ord_create_intent` 数据与结构不变 | 过（2026-12-24，本机 MySQL 9.7） |
+| AC3 | 同上：餐饮散客一行写得进，别的行业写不进 | 过（同上） |
 | AC4 | `TradeTablesInMigrationTest#everyTradeTableIsMigratedOrRegistered`、`#scannerFindsTablesInEveryPlace` | 过 |
 | AC5 | `RefundCouponScopeServiceImplTest`：先红后绿；`RefundObligationStorageTest` 一起跑 | 过 |
+
+V24：`TradeTablesInMigrationTest#foodTablesMatchTheApprovedScript` 比文本；`TradeSchemaMysqlTest` 比空库跑完迁移与 `03` 建出来的完整建表语句，并核对已有的表和数据不变。两条都过。
 
 迁移本身能在 MySQL 上从 V1 跑到 V23：比对闸门在临时库里执行过。
 
@@ -280,3 +292,4 @@ SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()
 |---|---|
 | 2026-12-24 | 第一步：查清现状，写本篇，等 §6 |
 | 2026-12-24 | §6 定；第二步实现 |
+| 2026-12-24 | 餐饮线补 V24：结账与退菜 8 张；套餐与加料 5 张已并表，从名单去掉 |

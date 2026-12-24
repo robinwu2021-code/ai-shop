@@ -29,16 +29,6 @@ ord_manual_price_adjustment | 行业试算的人工改价；试算未启用
 ful_group_pickup | 团购代收点。现场也没有，有团时拼团会报错；用户 2026-12-24 定先不建，拼团开不开另定
 ful_batch | 运营端分拣批次。现场也没有；随 ord_fulfillment 归并定
 
-# 餐饮（交餐饮线补进模块迁移；建表语句在 deploy/ume/food-tables/03-n_trade_full-create.sql）
-fnb_settlement | 餐饮结账与退菜；待餐饮线补迁移
-fnb_settlement_item | 餐饮结账与退菜；待餐饮线补迁移
-fnb_charge_intent | 餐饮结账与退菜；待餐饮线补迁移
-fnb_business_share_plan | 餐饮结账与退菜；待餐饮线补迁移
-fnb_return | 餐饮结账与退菜；待餐饮线补迁移
-fnb_return_item | 餐饮结账与退菜；待餐饮线补迁移
-fnb_return_action | 餐饮结账与退菜；待餐饮线补迁移
-fnb_return_amendment | 餐饮结账与退菜；待餐饮线补迁移
-
 # 餐饮餐牌与外卖渠道的对应（渠道未启用）
 fnb_menu_channel_binding | 餐饮菜单与渠道的对应；设计并入 chn_resource_mapping
 
