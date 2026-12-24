@@ -39836,23 +39836,9 @@
       },
       {
         "host": "BizKey",
-        "name": "SCOPE_MEMBER",
-        "value": "MSM",
-        "zh": "品牌、门店范围会员的旧号，不再发（新号用 MEMBER）。",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "STORE_MEMBER_PROFILE",
         "value": "MSP",
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "MEMBER_SCOPE_LINK",
-        "value": "MSL",
-        "zh": "旧对照表的号，不再发",
         "module": "shop-base"
       },
       {

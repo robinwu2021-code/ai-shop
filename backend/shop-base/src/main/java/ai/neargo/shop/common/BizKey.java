@@ -87,11 +87,7 @@ public final class BizKey {
     public static final String STORED_VALUE_PAYMENT = "SVT";
     /** 轻量审批单（{@code sys_approval}）：店内、商户侧的快速审批 */
     public static final String LIGHT_APPROVAL = "LAP";
-    /** 品牌、门店范围会员的旧号，不再发（新号用 {@link #MEMBER}）；存量重发完再删 */
-    public static final String SCOPE_MEMBER = "MSM";
     public static final String STORE_MEMBER_PROFILE = "MSP";
-    /** 旧对照表的号，不再发 */
-    public static final String MEMBER_SCOPE_LINK = "MSL";
     /** 会员来源明细。每一次来源一行 */
     public static final String MEMBER_SOURCE = "MS";
     /** 会员标签。号不可变，名字可改 —— 关系表存的是它 */
