@@ -1507,6 +1507,122 @@ class PrintDatabaseAcceptanceTest {
                                 AgentRequestPurpose.REPORT_RESULT));
     }
 
+    /** 走完建代理、配对、开会话、登记打印机的一台代理；每个用例自带前缀，互不相干。 */
+    final class LocalAgent {
+        final PrintAgentProtocolService protocol = context.getBean(PrintAgentProtocolService.class);
+        final PrintDeviceService device = context.getBean(PrintDeviceService.class);
+        final PrintJsonCodec codec = context.getBean(PrintJsonCodec.class);
+        final String key;
+        final String agentNo;
+        final PrintAgentIdentity identity;
+        final long epoch;
+        final String printerNo;
+        private int sequence;
+
+        LocalAgent(String key, String platform) throws Exception {
+            this.key = key;
+            var generator = java.security.KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            var pair = generator.generateKeyPair();
+            String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+            agentNo = createAgent(key, platform);
+            String code = enrollmentCode(key, agentNo, pair);
+            var enrolled =
+                    protocol.enroll(new DeviceEnrollReq(agentNo, code, publicKey, platform, "acceptance"));
+            var credential = new OpaqueAgentCredential(unseal(enrolled.sealedCredential(), pair.getPrivate()));
+            var auth = context.getBean(PrintAgentAuthenticationService.class);
+            identity = auth.authenticate(credential, AgentRequestPurpose.OPEN_SESSION);
+            epoch = protocol.openSession(new DeviceOpenSessionReq("acceptance", null), identity).sessionEpoch();
+            String queue = "192.168.1.50:9100";
+            protocol.heartbeat(
+                    new DeviceHeartbeatReq(epoch, List.of(), 0, List.of(new DiscoveredPrinter(key + "-SERIAL", queue))),
+                    identity);
+            printerNo =
+                    device.createPrinter(
+                                    new CreatePrinterReq("S2", key, 80, new Connection(
+                                            "LOCAL", "LOCAL_SYSTEM_QUEUE", null, null, agentNo,
+                                            Map.of("queueName", queue), key + "-SERIAL", Map.of())),
+                                    flowActor(key + "-printer"))
+                            .targetNo();
+            device.changeStatus(printerNo, new ChangeStatusReq(revision(), "ACTIVE", "acceptance"), flowActor(key + "-active"));
+        }
+
+        private long revision() {
+            return device.getPrinter(printerNo, flowActor("read")).printer().revision();
+        }
+
+        void testPrint(String job) {
+            device.testPrint(printerNo, new TestPrintReq(revision(), "STANDARD"), flowActor(key + "-" + job));
+        }
+
+        List<ClaimedAttempt> claim() {
+            return protocol.claim(new DeviceClaimReq(epoch, List.of(printerNo), 1, 0), identity).attempts();
+        }
+
+        String report(ClaimedAttempt attempt, ObservedPrintStatus status, PrintEvidenceLevel evidence) {
+            sequence++;
+            return protocol.reportResult(
+                            attempt.attemptNo(),
+                            new DeviceResultReq(epoch, key + "-EV" + sequence, sequence, status, evidence, null, Instant.now(),
+                                    codec.freeze(Map.of("queueTerminated", false, "partialOutput", false))),
+                            identity)
+                    .status();
+        }
+    }
+
+    private String createAgent(String key, String platform) {
+        return context.getBean(PrintAgentService.class)
+                .createAgent(new CreateAgentReq("S2", key, platform), flowActor(key + "-create"))
+                .targetNo();
+    }
+
+    private String enrollmentCode(String key, String agentNo, java.security.KeyPair pair) throws Exception {
+        String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+        var issued =
+                context.getBean(PrintAgentService.class)
+                        .issueEnrollment(agentNo, new IssueEnrollmentReq(0L, publicKey), flowActor(key + "-pair"));
+        return unseal(
+                context.getBean(PrintJsonCodec.class).tree(issued.result()).path("sealedEnrollment").asText(),
+                pair.getPrivate());
+    }
+
+    private PrnJob jobRow(String jobNo) {
+        return context.getBean(JobMapper.class).selectOne(new QueryWrapper<PrnJob>().eq("job_no", jobNo));
+    }
+
+    @Test
+    void androidAgentPairsClaimsAndReportsLikeTheDesktopOne() throws Exception {
+        var phone = new LocalAgent("android-flow", "ANDROID");
+        phone.testPrint("t1");
+        phone.testPrint("t2");
+        var first = phone.claim().getFirst();
+        assertEquals("ACK", phone.report(first, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.NONE));
+        assertEquals("COMPLETED", jobRow(first.jobNo()).getDeliveryStage());
+        assertEquals("QUEUE_ACCEPTED", jobRow(first.jobNo()).getResultEvidence());
+        assertNotEquals(first.jobNo(), phone.claim().getFirst().jobNo());
+    }
+
+    /** 登记成哪种平台就只能用哪种平台配对；配错不消耗配对码。 */
+    @Test
+    void enrollmentPlatformMustMatchTheRegisteredOne() throws Exception {
+        var protocol = context.getBean(PrintAgentProtocolService.class);
+        for (var platforms : List.of(List.of("ANDROID", "WINDOWS"), List.of("WINDOWS", "ANDROID"))) {
+            String key = "mismatch-" + platforms.getFirst();
+            var generator = java.security.KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            var pair = generator.generateKeyPair();
+            String publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
+            String agent = createAgent(key, platforms.getFirst());
+            String code = enrollmentCode(key, agent, pair);
+            assertEquals("print.agentUnauthorized", assertThrows(PrintFailure.class,
+                    () -> protocol.enroll(new DeviceEnrollReq(agent, code, publicKey, platforms.getLast(), "acceptance"))).key());
+            assertEquals(agent, protocol.enroll(
+                    new DeviceEnrollReq(agent, code, publicKey, platforms.getFirst(), "acceptance")).agentNo());
+        }
+        assertEquals("print.invalidAgent", assertThrows(PrintFailure.class, () -> createAgent("ios", "IOS")).key());
+        assertEquals("print.invalidAgent", assertThrows(PrintFailure.class, () -> createAgent("none", null)).key());
+    }
+
     @Test
     void negativePaginationCannotDisableQueryBounds() {
         var devices = context.getBean(PrintDeviceService.class);

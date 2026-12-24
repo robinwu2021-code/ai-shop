@@ -80,6 +80,9 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                 p.getSize());
     }
 
+    /** 电脑代理与 Pocket 安卓代理（TDD-安卓打印代理）；配对时报的平台要和这里登记的一致。 */
+    private static final Set<String> PLATFORMS = Set.of("WINDOWS", "ANDROID");
+
     public PrintOperation createAgent(CreateAgentReq r, PrintActor a) {
         return ops.execute(
                 a,
@@ -88,7 +91,8 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                 () -> {
                     require(
                             a.storeNo().equals(r.storeNo())
-                                    && "WINDOWS".equals(r.platform())
+                                    && r.platform() != null
+                                    && PLATFORMS.contains(r.platform())
                                     && r.name() != null
                                     && !r.name().isBlank()
                                     && r.name().length() <= 64,

@@ -87,7 +87,7 @@ status=ACTIVE/PAUSED/RETIRED；暂停仅阻止新投递，不默认清空队列�
 | ID | 方法与路径 | 请求 | 返回/权限 |
 |---|---|---|---|
 | A01 | GET /biz/print/agents | storeNo,status?,page,size | PageData<AgentVO>；device |
-| A02 | POST /biz/print/agents | storeNo,name,platform | Operation→agentNo、配对材料；device |
+| A02 | POST /biz/print/agents | storeNo,name,platform（`WINDOWS`＝电脑代理，`ANDROID`＝Pocket；其他值回 `print.invalidAgent`） | Operation→agentNo、配对材料；device |
 | A03 | GET /biz/print/agents/{agentNo} | — | AgentDetailVO；device |
 | A04 | POST /biz/print/agents/{agentNo}/enrollments | expectedRevision,clientPublicKey | Operation→加密配对码；device |
 | A05 | POST /biz/print/agents/{agentNo}/revocations | expectedRevision,reason | Operation；device＋resolve |
@@ -207,7 +207,7 @@ J14返回result.batchNos和按sourceJobNo映射的新jobNos；单票J13保留单
 
 | ID | 方法与路径 | 请求 | 返回 |
 |---|---|---|---|
-| D01 | POST /device/print/v1/pair | agentNo,enrollmentCode,clientPublicKey,platform,softwareVersion | agentNo、sealedCredential、credentialVersion；单次消费配对码 |
+| D01 | POST /device/print/v1/pair | agentNo,enrollmentCode,clientPublicKey,platform,softwareVersion；platform 要和 A02 登记的一致，不一致回 `print.agentUnauthorized`，配对码不消耗 | agentNo、sealedCredential、credentialVersion；单次消费配对码 |
 | D02 | POST /device/print/v1/sessions | softwareVersion,previousSessionEpoch? | sessionEpoch、heartbeatIntervalSeconds=15、serverTime；每次开新会话，旧会话失去执行权 |
 | D03 | POST /device/print/v1/heartbeat | sessionEpoch,printers[],localPendingCount,discoveredPrinters[] | accepted、serverTime、revoked、leases[]、probes[]、cancelAttemptNos[]；兼续租 |
 | D04 | POST /device/print/v1/claims | sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25 | attempts[]；领取即受理，单机最多一张 |

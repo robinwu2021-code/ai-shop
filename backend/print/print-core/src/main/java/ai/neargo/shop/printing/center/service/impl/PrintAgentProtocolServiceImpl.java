@@ -159,7 +159,8 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
                                     && locked.getEnrollmentExpiresAt() != null
                                     && locked.getEnrollmentExpiresAt().isAfter(now())
                                     && secrets.matches(r.enrollmentCode(), locked.getEnrollmentHash())
-                                    && "WINDOWS".equals(r.platform()),
+                                    && r.platform() != null
+                                    && r.platform().equals(locked.getPlatform()),
                             "print.agentUnauthorized");
                     int version = locked.getCredentialVersion() + 1;
                     String token = locked.getAgentNo() + "." + version + "." + secrets.random();
