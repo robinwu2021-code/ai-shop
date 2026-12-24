@@ -5,12 +5,16 @@ import ai.neargo.shop.product.mapper.IndustryCatalogSqlMapper;
 import ai.neargo.shop.product.mapper.SalesQuotaSqlMapper;
 import ai.neargo.shop.product.mapper.StationRouteSqlMapper;
 import ai.neargo.shop.product.mapper.StoreMenuSqlMapper;
+import ai.neargo.shop.product.port.industry.BundlePortImpl;
 import ai.neargo.shop.product.port.industry.IndustryGoodsPortImpl;
+import ai.neargo.shop.product.port.industry.ModifierPortImpl;
 import ai.neargo.shop.product.port.industry.OptionSpecPortImpl;
 import ai.neargo.shop.product.port.industry.SalesQuotaPortImpl;
 import ai.neargo.shop.product.port.industry.StationRoutePortImpl;
 import ai.neargo.shop.product.port.industry.StoreMenuPortImpl;
+import ai.neargo.shop.spi.product.industry.BundlePort;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
+import ai.neargo.shop.spi.product.industry.ModifierPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
 import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
 import ai.neargo.shop.spi.product.industry.StationRoutePort;
@@ -22,6 +26,8 @@ import ai.neargo.shop.store.mapper.CatalogMappers.SalesQuotaMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StockLockMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StoreCatalogMapper;
 import ai.neargo.shop.store.mapper.CatalogMappers.StoreCategoryMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.BundleChoiceMapper;
+import ai.neargo.shop.store.mapper.GoodsMappers.BundleGroupMapper;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
@@ -47,7 +53,8 @@ public final class ProductTables {
     private static final Path SCHEMA = Path.of("../../../backend/shop-app/src/test/resources/schema-product-test.sql");
     private static final String[] TABLES = {"prd_goods", "prd_spec_dim", "prd_spec_value", "prd_spec_usage",
         "prd_fulfillment_requirement", "prd_store_catalog", "prd_store_category", "prd_catalog_item",
-        "prd_catalog_item_sku", "prd_catalog_schedule", "prd_sales_quota", "prd_stock_lock"};
+        "prd_catalog_item_sku", "prd_catalog_schedule", "prd_sales_quota", "prd_stock_lock", "prd_bundle_group",
+        "prd_bundle_choice"};
 
     private ProductTables() { }
 
@@ -145,6 +152,16 @@ public final class ProductTables {
                 mapper(template, IndustryCatalogSqlMapper.class), json);
     }
 
+    public static BundlePort bundles(SqlSessionTemplate template, ObjectMapper json) {
+        return new BundlePortImpl(mapper(template, SpecDimMapper.class), mapper(template, BundleGroupMapper.class),
+                mapper(template, BundleChoiceMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json);
+    }
+
+    public static ModifierPort modifiers(SqlSessionTemplate template, ObjectMapper json) {
+        return new ModifierPortImpl(mapper(template, SpecDimMapper.class), mapper(template, SpecValueMapper.class),
+                mapper(template, IndustryCatalogSqlMapper.class), json);
+    }
+
     static <T> T mapper(SqlSessionTemplate template, Class<T> type) {
         if (!template.getConfiguration().hasMapper(type)) {
             template.getConfiguration().addMapper(type);
@@ -177,6 +194,16 @@ public final class ProductTables {
 
         @Bean SalesQuotaPort salesQuotaPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
             return quotas(template);
+        }
+
+        @Bean BundlePort bundlePort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
+                ObjectMapper json) {
+            return bundles(template, json);
+        }
+
+        @Bean ModifierPort modifierPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
+                ObjectMapper json) {
+            return modifiers(template, json);
         }
 
         @Bean DishProfiles dishProfiles(IndustryGoodsPort goods, ObjectMapper json) {
