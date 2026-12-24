@@ -28,6 +28,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.TableOccupancyMapper;
 import ai.neargo.shop.food.policy.OrderLineDisplay;
+import ai.neargo.shop.food.policy.OrderedSummary;
 import ai.neargo.shop.food.service.FoodPrintService;
 import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.print.api.BusinessPrintFactReady;
@@ -679,8 +680,17 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         return result;
     }
 
-    /** 批次的桌号：有预点单按现在坐的桌；先付堂食没有预点单，按批次记的桌；都没有写用餐方式。 */
+    /**
+     * 批次的桌号：有预点单按现在坐的桌；先付堂食没有预点单，按批次记的桌；都没有写用餐方式。
+     * 外带没有桌，写店员手机上那个外带号（批次号末四位）和下单时留的称呼，厨房才分得出是谁的。
+     */
     private String tableLabel(String entity, FnbOrderBatch batch) {
+        if (batch.getCheckNo() == null && pickup(batch.getFulfillment())) {
+            String no = batch.getBatchNo();
+            String name = OrderedSummary.read(batch.getFrozenRequest()).callName();
+            return diningMode(batch.getFulfillment()) + " " + no.substring(Math.max(0, no.length() - 4))
+                    + (name == null ? "" : " " + name);
+        }
         String table = batch.getCheckNo() == null ? PrepayDiningBatches.tableOf(batch) : null;
         return table == null ? tableLabel(entity, batch.getCheckNo(), batch.getFulfillment())
                 : tableLabels(entity, List.of(table));
@@ -716,9 +726,13 @@ public class FoodPrintServiceImpl implements FoodPrintService {
         return String.join("+", codes.values());
     }
 
+    private static boolean pickup(String fulfillment) {
+        return fulfillment != null && (fulfillment.endsWith("PICKUP") || "TAKEAWAY".equals(fulfillment));
+    }
+
     private static String diningMode(String fulfillment) {
         if (fulfillment == null || Fulfillments.DINE_IN.equals(fulfillment)) return "堂食";
-        if (fulfillment.endsWith("PICKUP") || "TAKEAWAY".equals(fulfillment)) return "自取";
+        if (pickup(fulfillment)) return "自取";
         if (fulfillment.endsWith("DELIVERY")) return "外送";
         return fulfillment;
     }

@@ -393,6 +393,32 @@ class FoodPrintServiceTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 外带没有桌：每张厨房单都写批次号末四位，和店员手机上的外带号对得上；先付、后付一样，还没有门店订单号也写得出。 */
+    @Test void takeawayKitchenTicketsCarryTheNumberStaffSee() {
+        run(c -> {
+            for (String mode : List.of("PREPAY", "POSTPAY")) {
+                String batch = "FBAT2612240000" + ("PREPAY".equals(mode) ? "7K3M" : "9XQ2");
+                String ticket = "K-" + mode, task = "TK-" + mode;
+                c.f().sql().update("INSERT INTO fnb_order_batch(entity_no,batch_no,store_no,status,fulfillment,pay_mode,"
+                        + "accepted_at,frozen_request) VALUES('E',?,'A','ACCEPTED','PICKUP',?,?,?)", batch, mode, FIRST,
+                        "PREPAY".equals(mode) ? "{\"partyName\":\"王小姐\"}" : "{\"partyName\":\"0912-345-678\"}");
+                line(c.f().sql(), "FL-" + mode, batch, "G1", "S1", "1");
+                ticket(c.f().sql(), ticket, batch, "QUEUED");
+                task(c.f().sql(), task, ticket, "FL-" + mode, "ST1", "1");
+                // 称呼像电话的不印，和叫号同一条规则
+                String expected = "PREPAY".equals(mode) ? "自取 7K3M 王小姐" : "自取 9XQ2";
+                var made = c.service().kitchen("E", "A", batch);
+                assertThat(made).extracting(PrintFactRef::scene).containsExactly("KITCHEN");
+                assertThat(c.document(made.getFirst()).path("fields").path("tableLabel").asString()).isEqualTo(expected);
+                for (String action : List.of("VOID", "URGE", "HOLD", "FIRE")) {
+                    var refs = c.service().taskEvent("E", "A", "KE-" + mode + action, task, action, BigDecimal.ONE, null);
+                    assertThat(c.document(refs.getFirst()).path("fields").path("tableLabel").asString())
+                            .as(action).isEqualTo(expected);
+                }
+            }
+        });
+    }
+
     /** P2b：换台按工位出单，只列没出完的量；出完的工位不出；整桌出完一张都不出。按换台操作号去重。 */
     @Test void tableTransferListsOnlyUnfinishedDishesPerStation() {
         run(c -> {
