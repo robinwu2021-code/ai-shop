@@ -46,7 +46,7 @@ class RetailStatusLiteralGuardTest {
             Map.entry("WAIT_RECEIPT", Set.of("OrdAfterSale.java")),
             Map.entry("ARBITRATING", Set.of("OrdAfterSale.java")),
             Map.entry("WAIT_RETURN", Set.of("OrdAfterSale.java")),
-            Map.entry("PROOF_VALIDATED", Set.of("OrdIndustryFulfillment.java")),
+            Map.entry("PROOF_VALIDATED", Set.of("IndustryFulfillmentCodes.java")),
             Map.entry("HANDOVER_COMPLETE", Set.of("IndustryFulfillmentPort.java")),
             Map.entry("BUYER_CONFIRM_PENDING", Set.of("IndustryFulfillmentPort.java")),
             Map.entry("SUSPEND_REQUESTED", Set.of("BtyServiceTask.java")),

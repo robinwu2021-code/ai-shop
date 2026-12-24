@@ -9,6 +9,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.service.MerchantOrderService;
+import ai.neargo.shop.trade.entity.OrdAfterSale;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -109,6 +110,7 @@ public class OpsStoreStatsController {
         Long n = afterSaleMapper.selectCount(com.baomidou.mybatisplus.core.toolkit.Wrappers
                 .<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
                 .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStoreOrderNo, subOrderNos)
+                .apply(OrdAfterSale.CUSTOMER_ONLY)
                 .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStatus,
                         List.of(ai.neargo.shop.trade.entity.OrdAfterSale.APPLIED,
                                 ai.neargo.shop.trade.entity.OrdAfterSale.ARBITRATING)));

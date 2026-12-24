@@ -12,11 +12,12 @@ import ai.neargo.shop.spi.trade.IndustryChannelFulfillmentSourcePort.Query;
 import ai.neargo.shop.spi.trade.IndustryChannelOrderPort.Scope;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.RetailChannelFulfillmentSealed;
+import ai.neargo.shop.store.entity.OrdFulfillment;
 import ai.neargo.shop.trade.entity.OrdChannelFulfillmentEvidence;
 import ai.neargo.shop.trade.entity.OrdChannelImport;
-import ai.neargo.shop.trade.entity.OrdIndustryFulfillment;
 import ai.neargo.shop.trade.mapper.ChannelFulfillmentEvidenceMapper;
 import ai.neargo.shop.trade.policy.ChannelFulfillmentDeltaPolicy;
+import ai.neargo.shop.trade.support.IndustryFulfillmentCodes;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
@@ -51,7 +52,7 @@ public final class ChannelFulfillmentEvidenceStore {
     }
 
     public Optional<RetailChannelFulfillmentSealed> seal(
-            OrdIndustryFulfillment original,
+            OrdFulfillment original,
             IndustryFulfillmentPort.Fulfill command,
             InventoryDemandPlanPort.Receipt inventory,
             Map<Long, BigDecimal> before) {
@@ -61,14 +62,14 @@ public final class ChannelFulfillmentEvidenceStore {
                 "RETAIL".equals(ref.source().sourceSystem())
                         && "CHANNEL_ORDER".equals(ref.source().sourceType())
                         && List.of(
-                                        "PARTIAL",
-                                        "VERIFIED",
-                                        OrdIndustryFulfillment.BUYER_CONFIRM_PENDING,
-                                        OrdIndustryFulfillment.HANDOVER_COMPLETE)
-                                .contains(original.getStatus())
+                                        IndustryFulfillmentCodes.PARTIAL,
+                                        IndustryFulfillmentCodes.VERIFIED,
+                                        IndustryFulfillmentCodes.BUYER_CONFIRM_PENDING,
+                                        IndustryFulfillmentCodes.HANDOVER_COMPLETE)
+                                .contains(original.getStage())
                         && List.of("PICKUP", "DELIVERY_HANDOVER").contains(command.kind())
-                        && original.getInventoryReceiptJson() != null
-                        && original.getRequestHash().equals(PricingSnapshotHash.of(command)));
+                        && original.getInventoryReceiptJson() != null);
+        String requestHash = PricingSnapshotHash.of(command);
         var q =
                 new Query(
                         new Scope(
@@ -88,7 +89,6 @@ public final class ChannelFulfillmentEvidenceStore {
                                 .eq("source_system", "RETAIL")
                                 .eq("source_no", q.sourceOrderRef())
                                 .eq("source_version", ref.source().sourceVersion())
-                                .eq("source_hash", original.getSourceHash())
                                 .eq("order_no", ref.orderNo())
                                 .eq("sub_order_no", ref.subOrderNo())
                                 .eq("status", "ACCEPTED")
@@ -99,7 +99,6 @@ public final class ChannelFulfillmentEvidenceStore {
                         && !accepted.getImportRef().isBlank()
                         && accepted.getAllocationsJson() != null
                         && command.planHash().equals(inventory.planHash())
-                        && original.getPlanHash().equals(command.planHash())
                         && original.getInventoryReceiptJson()
                                 .equals(source.json.writeValueAsString(inventory)));
         validate(q);
@@ -145,7 +144,7 @@ public final class ChannelFulfillmentEvidenceStore {
         var inventoryHash = PricingSnapshotHash.of(inventory);
         if (prior != null) {
             require(
-                    prior.getRequestHash().equals(original.getRequestHash())
+                    prior.getRequestHash().equals(requestHash)
                             && prior.getInventoryReceiptHash().equals(inventoryHash));
             checked(q, prior);
             return Optional.empty();
@@ -158,8 +157,8 @@ public final class ChannelFulfillmentEvidenceStore {
                         lines,
                         now,
                         BizKey.next("OCF"),
-                        original.getSourceHash(),
-                        original.getRequestHash(),
+                        accepted.getSourceHash(),
+                        requestHash,
                         command.planHash(),
                         inventoryHash,
                         accepted.getImportRef());

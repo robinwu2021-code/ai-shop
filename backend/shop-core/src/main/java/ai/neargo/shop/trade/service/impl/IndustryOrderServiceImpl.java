@@ -85,6 +85,7 @@ import ai.neargo.shop.trade.service.PricingSourceService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.stock.IndustryStockHolds;
+import ai.neargo.shop.trade.support.DerivedNumbers;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -990,6 +991,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             audit(item, identity);
             item.setPayGroupNo(orderNo);
             item.setStoreOrderNo(sub.getStoreOrderNo());
+            item.setLineNo(DerivedNumbers.line(sub.getStoreOrderNo(), unit.sourceLineNo() + "|" + unit.componentRef()));
             item.setGoodsNo(unit.goodsNo());
             item.setSkuNo(unit.skuNo());
             item.setTitle(sku.title());

@@ -27,8 +27,9 @@ class FoodPrepayTimeoutNativeIT extends FoodPayFlowNativeSupport {
         assertThat(orders.closeExpiredOrders(System.currentTimeMillis())).as("自动关单任务做的就是这一步").isPositive();
         assertThat(await("CANCELLED", "SELECT status FROM " + ind("fnb_order_batch") + " WHERE batch_no=?", batch))
                 .isEqualTo("CANCELLED");
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_table_occupancy")
-                + " WHERE table_no=? AND ended_at IS NULL", Long.class, table)).as("桌子放回").isZero();
+        // 放桌在批次作废之后另做一步，要等
+        assertThat(await("0", "SELECT COUNT(*) FROM " + ind("fnb_table_occupancy")
+                + " WHERE table_no=? AND ended_at IS NULL", table)).as("桌子放回").isEqualTo("0");
 
         var again = staffPlace(Map.of(), place);
         collect(again.path("subOrderNo").asString(), again.path("amountMinor").asLong());

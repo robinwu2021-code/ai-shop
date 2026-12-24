@@ -54,15 +54,31 @@ public interface BusinessReturnService {
     /**
      * 餐饮退菜在这张门店订单上发起的每一笔退款，按零售的最新结果；没退成的、要去终端退还没去的不在里面。
      *
+     * @param refundNos 零售给这些退款的单号，与退款事件里的 {@code refundOrderNo} 同号
      * @param unknown 有退款发出去了还不知道结果，金额也说不准
      * @param done 已经退成的各笔金额
      * @param processing 通道还在处理的各笔金额
      */
-    record OwnRefunds(boolean unknown,List<Long> done,List<Long> processing) {}
+    record OwnRefunds(List<String> refundNos,boolean unknown,List<Long> done,List<Long> processing) {}
     /** 退菜按 {@code batchNos} 和预点单（可空）找；会向零售查询，不能在事务里调。 */
     default OwnRefunds ownRefunds(String entity,String store,String storeOrderNo,List<String> batchNos,String checkNo) {
         throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
     }
+    /**
+     * 门店订单已在别处整单退完：把这批里算在那张单上、还没开始做的菜建成一张退菜，不再退钱，批准后停做、放回库存。
+     * 做过的不在里面。同一批重复调，接着上一张没停完的，不会停两次。会向零售查询，不能在事务里调。
+     *
+     * @param currency 那张单的币种
+     */
+    default RefundedStop stopRefunded(String entity,String store,String storeOrderNo,String batchNo,String currency) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
+    /**
+     * @param returnNo 等批准的那张退菜；没有要停的为空
+     * @param version 批准时带上
+     * @param waiting 还有菜现在停不了（店员的退菜没定案、上一张还在停），之后要再试
+     */
+    record RefundedStop(String returnNo,Long version,boolean waiting) {}
     /** 顾客凭扫码会话（或登录）申请退自己桌的菜，等店员批准；不需要登录。 */
     CustomerReturnVO customerApply(CartAccess access,CustomerApplyReq request,String key);
     CustomerReturnVO customerGet(CartAccess access,String returnNo);

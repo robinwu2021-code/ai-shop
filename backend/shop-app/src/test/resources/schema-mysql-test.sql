@@ -27412,6 +27412,8 @@ ALTER TABLE ord_item MODIFY COLUMN pay_group_no varchar(64) NULL
 $$
 ALTER TABLE ord_after_sale MODIFY COLUMN pay_group_no varchar(64) NULL
 $$
+ALTER TABLE ord_after_sale MODIFY COLUMN user_no varchar(32) NULL
+$$
 ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY'
 $$
 ALTER TABLE ord_store_order MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY'

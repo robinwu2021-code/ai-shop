@@ -1,11 +1,12 @@
 package ai.neargo.shop.trade.order.mapper;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
-import ai.neargo.shop.trade.entity.OrdIndustryFulfillment;
+import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
+import ai.neargo.shop.trade.support.IndustryFulfillmentCodes;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -44,7 +45,7 @@ public interface StatusCasMapper extends TradeSqlMapper {
      * 占位上线之前开出的售后只有行没有占位，只看占位会把它们当成「没有售后」。
      */
     @Select("SELECT COUNT(*) FROM ord_after_sale WHERE store_order_no = #{no} AND deleted = 0 "
-            + "AND status NOT IN " + AfterSaleStatus.ENDED_SQL)
+            + "AND status NOT IN " + AfterSaleStatus.ENDED_SQL + " AND " + OrdAfterSale.CUSTOMER_ONLY)
     long countOpenAfterSales(@Param("no") String no);
 
     /** 备货是原地事实：条件成功的一方才有资格记事件，不忽略0行。 */
@@ -101,21 +102,20 @@ public interface StatusCasMapper extends TradeSqlMapper {
             + "AND EXISTS (SELECT 1 FROM ord_channel_import i WHERE i.tenant_no=s.tenant_no "
             + "AND i.entity_no=s.entity_no AND i.store_no=s.store_no AND i.order_no=s.pay_group_no "
             + "AND i.sub_order_no=s.store_order_no AND i.status='ACCEPTED' AND i.acceptance_receipt_ref IS NOT NULL) "
-            + "AND EXISTS (SELECT 1 FROM ord_industry_fulfillment f WHERE f.tenant_no=s.tenant_no "
-            + "AND f.entity_no=s.entity_no AND f.store_no=s.store_no AND f.sub_order_no=s.store_order_no "
-            + "AND f.order_no=s.pay_group_no AND f.fulfillment_no=#{fulfillmentNo} AND f.fulfillment_kind=#{kind} "
-            + "AND f.status='" + OrdIndustryFulfillment.PROOF_VALIDATED + "' AND f.inventory_receipt_json IS NOT NULL "
+            + "AND EXISTS (SELECT 1 FROM ord_fulfillment f WHERE f.tenant_no=s.tenant_no "
+            + "AND f.entity_no=s.entity_no AND f.store_no=s.store_no AND f.store_order_no=s.store_order_no "
+            + "AND f.pay_group_no=s.pay_group_no AND f.fulfillment_no=#{fulfillmentNo} AND f.fulfillment_kind=#{kind} "
+            + "AND f.stage='" + IndustryFulfillmentCodes.PROOF_VALIDATED + "' AND f.inventory_receipt_json IS NOT NULL "
             + "AND EXISTS (SELECT 1 FROM ord_channel_import i WHERE i.tenant_no=f.tenant_no "
-            + "AND i.entity_no=f.entity_no AND i.store_no=f.store_no AND i.order_no=f.order_no "
-            + "AND i.sub_order_no=f.sub_order_no AND i.source_system=f.source_system "
+            + "AND i.entity_no=f.entity_no AND i.store_no=f.store_no AND i.order_no=f.pay_group_no "
+            + "AND i.sub_order_no=f.store_order_no AND i.source_system=f.source_system "
             + "AND i.source_no=f.source_no AND i.source_version=f.source_version "
             + "AND i.status='ACCEPTED' AND i.acceptance_receipt_ref IS NOT NULL) "
             + "AND EXISTS (SELECT 1 FROM ord_industry_order_source x WHERE x.tenant_no=f.tenant_no "
-            + "AND x.entity_no=f.entity_no AND x.store_no=f.store_no AND x.order_no=f.order_no "
-            + "AND x.sub_order_no=f.sub_order_no AND x.order_mode='CHANNEL' "
+            + "AND x.entity_no=f.entity_no AND x.store_no=f.store_no AND x.order_no=f.pay_group_no "
+            + "AND x.sub_order_no=f.store_order_no AND x.order_mode='CHANNEL' "
             + "AND x.source_system=f.source_system AND x.source_type=f.source_type "
-            + "AND x.source_no=f.source_no AND x.source_version=f.source_version "
-            + "AND x.source_hash=f.source_hash AND x.demand_plan_hash=f.plan_hash))")
+            + "AND x.source_no=f.source_no AND x.source_version=f.source_version))")
     int casChannelFulfillment(@Param("no") String no, @Param("fulfillmentNo") String fulfillmentNo,
             @Param("kind") String kind, @Param("from") String from, @Param("to") String to,
             @Param("now") LocalDateTime now, @Param("completedAt") long completedAt);

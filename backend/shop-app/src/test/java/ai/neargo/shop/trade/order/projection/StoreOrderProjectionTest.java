@@ -1,26 +1,44 @@
 package ai.neargo.shop.trade.order.projection;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.job.JobSupport;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Batch;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Share;
+import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Status;
 import ai.neargo.shop.trade.order.mapper.StoreOrderProjectionMapper;
 import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.OrderPageQueryService;
 import ai.neargo.shop.trade.service.OrderPageQueryService.Query;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 订单改造 D2：门店订单投影列的刷新（TDD-订单改造D2-门店订单加列与双写 §4）。 */
 @SpringBootTest
@@ -32,6 +50,22 @@ class StoreOrderProjectionTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private OrderPageQueryService pages;
     @Autowired private MerchantOrderService merchantOrders;
+    @Autowired private DineBatchPayStates dineBatches;
+    @Autowired private JobSupport jobs;
+    @Autowired @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) private PlatformTransactionManager trade;
+    @MockitoBean private IndustryBatchCollectionPort food;
+
+    /** 批次号 → 餐饮说这批由谁收；没写的批次餐饮不认得 */
+    private final Map<String, List<Share>> shares = new HashMap<>();
+
+    @BeforeEach
+    void foodAnswers() {
+        when(food.collections(any(), any(), any())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).as("不在收款事务里问餐饮").isFalse();
+            return call.<List<String>>getArgument(2).stream().filter(shares::containsKey)
+                    .map(no -> new Batch(no, shares.get(no))).toList();
+        });
+    }
 
     @Test
     @DisplayName("★★★ 线上自提单待付款：抄合并支付单的付款字段，未付、新订单")
@@ -99,6 +133,152 @@ class StoreOrderProjectionTest {
         projection.storeOrder(bill);
         projection.storeOrder(batch);
         assertThat(row(batch).get("PAY_STATE")).isEqualTo("PAID");
+    }
+
+    @Test
+    @DisplayName("★★★ 一批拆到两桌：第一桌付清仍是未付，两桌都付清才变 PAID；日志写两张结帐单，重复通知不重复写")
+    void splitBatchIsPaidOnlyWhenBothTablesPaid() {
+        String batch = newBatch();
+        String first = bill(batch, "COMPLETED");
+        String second = bill(batch, "WAIT_PAY");
+        shares.put(batchNo(batch), List.of(share(Status.COLLECTING, first, 400), share(Status.OPEN, null, 0)));
+        projection.storeOrder(first);
+        assertThat(row(batch).get("PAY_STATE")).as("另一桌还没收").isEqualTo("UNPAID");
+        assertThat(labels(batch)).isEmpty();
+
+        shares.put(batchNo(batch), List.of(share(Status.SETTLED, first, 400), share(Status.COLLECTING, second, 600)));
+        jdbc.update("UPDATE ord_store_order SET status='COMPLETED' WHERE store_order_no=?", second);
+        projection.storeOrder(second);
+        projection.storeOrder(second);
+        projection.storeOrder(first);
+        assertThat(row(batch).get("PAY_STATE")).isEqualTo("PAID");
+        assertThat(row(batch).get("STATUS")).as("履约状态不动").isEqualTo("WAIT_FULFILL");
+        assertThat(labels(batch)).containsExactly("已并入整桌结帐 " + first + "、" + second);
+    }
+
+    @Test
+    @DisplayName("★★★ 收款事务提交后才问餐饮；事务回滚就不问、不标")
+    void asksFoodAfterTheReceiptCommits() {
+        String batch = newBatch();
+        String bill = bill(batch, "WAIT_PAY");
+        shares.put(batchNo(batch), List.of(share(Status.COLLECTING, bill, 1000)));
+        var tx = new TransactionTemplate(trade);
+        tx.executeWithoutResult(status -> {
+            jdbc.update("UPDATE ord_store_order SET status='COMPLETED' WHERE store_order_no=?", bill);
+            projection.storeOrder(bill);
+            status.setRollbackOnly();
+        });
+        verifyNoInteractions(food);
+        tx.executeWithoutResult(status -> {
+            jdbc.update("UPDATE ord_store_order SET status='COMPLETED' WHERE store_order_no=?", bill);
+            projection.storeOrder(bill);
+            verifyNoInteractions(food);
+        });
+        assertThat(row(batch).get("PAY_STATE")).isEqualTo("PAID");
+    }
+
+    @Test
+    @DisplayName("★★★ 付清那一刻餐饮不通：收款不受影响，补扫标上；没付的不动、重复跑结果不变")
+    void sweepFixesWhatWasMissed() {
+        long before = maxId();
+        String open = newBatch();
+        String missed = newBatch();
+        shares.put(batchNo(open), List.of(share(Status.OPEN, null, 0)));
+        String bill = bill(missed, "COMPLETED");
+        doThrow(new IllegalStateException("food down")).when(food).collections(any(), any(), any());
+        projection.storeOrder(bill);
+        assertThat(row(bill).get("PAY_STATE")).isEqualTo("PAID");
+        assertThat(row(missed).get("PAY_STATE")).isEqualTo("UNPAID");
+        assertThat(sweep(before, false).failedStores).isEqualTo(2);
+
+        reset(food);
+        foodAnswers();
+        shares.put(batchNo(missed), List.of(share(Status.SETTLED, bill, 1000)));
+        assertThat(sweep(before, false).paid).isEqualTo(1);
+        assertThat(sweep(before, false).paid).isZero();
+        assertThat(row(missed).get("PAY_STATE")).isEqualTo("PAID");
+        assertThat(row(open).get("PAY_STATE")).isEqualTo("UNPAID");
+        assertThat(labels(missed)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("★★ 补扫记住扫到哪里：前面一整段都是真没付的，下一轮仍轮到后面漏标的")
+    void unpaidOnesDoNotBlockLaterOnes() {
+        long before = maxId();
+        for (int n = 0; n < IndustryBatchCollectionPort.MAX_BATCHES; n++)
+            shares.put(batchNo(newBatch()), List.of(share(Status.OPEN, null, 0)));
+        String missed = newBatch();
+        shares.put(batchNo(missed), List.of(share(Status.SETTLED, bill(missed, "COMPLETED"), 1000)));
+
+        var first = sweep(before, false);
+        assertThat(first.paid).isZero();
+        assertThat(first.next).isPositive();
+        var second = sweep(first.next, false);
+        assertThat(second.paid).isEqualTo(1);
+        assertThat(second.next).as("扫到底，下一轮从头").isZero();
+    }
+
+    @Test
+    @DisplayName("★★★ 整桌作废、菜全退光：标 CANCELLED 并写明原因，再刷新不变回 UNPAID；履约状态不动")
+    void uncollectedBatchesStayCancelled() {
+        long before = maxId();
+        String writtenOff = newBatch();
+        String returned = newBatch();
+        shares.put(batchNo(writtenOff), List.of(share(Status.WRITTEN_OFF, null, 0), share(Status.NOTHING_DUE, null, 0)));
+        shares.put(batchNo(returned), List.of(share(Status.NOTHING_DUE, null, 0)));
+        assertThat(sweep(before, false).cancelled).isEqualTo(2);
+        for (String s : List.of(writtenOff, returned)) {
+            projection.storeOrder(s);
+            projection.payGroup((String) row(s).get("PAY_GROUP_NO"));
+            assertThat(row(s).get("PAY_STATE")).isEqualTo("CANCELLED");
+            assertThat(row(s).get("STATUS")).as("放库存跟履约状态走").isEqualTo("WAIT_FULFILL");
+        }
+        assertThat(labels(writtenOff)).containsExactly("整桌已作废，未收");
+        assertThat(labels(returned)).containsExactly("菜已全退，没有应收");
+    }
+
+    @Test
+    @DisplayName("★★ 7 天前的旧点菜单默认只统计不改，任务结果里说清几张；开了开关才真改")
+    void oldOrdersAreOnlyCountedUntilAllowed() {
+        String old = newBatch();
+        jdbc.update("UPDATE ord_store_order SET created_at=? WHERE store_order_no=?", LocalDateTime.now().minusDays(8), old);
+        shares.put(batchNo(old), List.of(share(Status.SETTLED, bill(old, "COMPLETED"), 1000)));
+
+        assertThat(cycle(false)).contains("旧点菜单该标已付 1 张").contains("只统计没有改");
+        assertThat(row(old).get("PAY_STATE")).isEqualTo("UNPAID");
+        assertThat(cycle(true)).contains("补标已付 1 张");
+        assertThat(row(old).get("PAY_STATE")).isEqualTo("PAID");
+    }
+
+    /** 从头扫一遍，回最后一轮的结果 */
+    private String cycle(boolean fixOld) {
+        var job = new StoreOrderProjectionJob(mapper, jobs, dineBatches, fixOld);
+        String all = "";
+        int rounds = jdbc.queryForObject("SELECT COUNT(*) FROM ord_store_order WHERE order_kind='DINE_BATCH'",
+                Integer.class) / IndustryBatchCollectionPort.MAX_BATCHES + 1;
+        for (int n = 0; n < rounds; n++) all += job.run(null).detail();
+        return all;
+    }
+
+    private DineBatchPayStates.Sweep sweep(long after, boolean fixOld) {
+        return dineBatches.sweep(after, LocalDateTime.now().minusDays(7), fixOld);
+    }
+
+    private long maxId() {
+        return jdbc.queryForObject("SELECT COALESCE(MAX(id),0) FROM ord_store_order", Long.class);
+    }
+
+    private String newBatch() {
+        return batch("B-" + UUID.randomUUID().toString().substring(0, 18));
+    }
+
+    private static Share share(Status status, String bill, long amount) {
+        return new Share("C" + UUID.randomUUID(), status, bill, amount, "JPY");
+    }
+
+    private List<String> labels(String storeOrderNo) {
+        return jdbc.queryForList("SELECT label FROM ord_status_log WHERE sub_order_no=? ORDER BY id", String.class,
+                storeOrderNo);
     }
 
     @Test

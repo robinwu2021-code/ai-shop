@@ -37818,13 +37818,6 @@
       "package": "ai.neargo.shop.store.entity"
     },
     {
-      "table": "ord_industry_fulfillment",
-      "class": "OrdIndustryFulfillment",
-      "zh": "Original-source fulfillment metadata; no payment state or inventory ledger is duplicated.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
-    },
-    {
       "table": "ord_industry_order_source",
       "class": "OrdIndustryOrderSource",
       "zh": "Source-to-original-order binding metadata; monetary truth remains in the original order and quote tables.",
@@ -43932,6 +43925,13 @@
         "module": "shop-core"
       },
       {
+        "host": "StoreCatalogStages",
+        "name": "PREVIOUS",
+        "value": "PREVIOUS",
+        "zh": "上一版：每个餐牌只留一行",
+        "module": "shop-core"
+      },
+      {
         "host": "TopicTypes",
         "name": "TOPIC",
         "value": "TOPIC",
@@ -45339,6 +45339,13 @@
         "module": "shop-core"
       },
       {
+        "host": "IndustryLineProgress",
+        "name": "SOURCE_KIND",
+        "value": "INDUSTRY_ORDER",
+        "zh": "source_kind：行业单的交付进度",
+        "module": "shop-core"
+      },
+      {
         "host": "CartItemVO",
         "name": "REASON_OFF_SHELF",
         "value": "OFF_SHELF",
@@ -45550,6 +45557,20 @@
       },
       {
         "host": "OrdAfterSale",
+        "name": "RETURN_DISH",
+        "value": "RETURN_DISH",
+        "zh": "行业单退菜：只减应收，不退钱。",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdAfterSale",
+        "name": "AMEND",
+        "value": "AMEND",
+        "zh": "行业单改费用：只改应收，不退钱",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdAfterSale",
         "name": "REASON_NOT_WANTED",
         "value": "NOT_WANTED",
         "zh": "── 售后原因（`reason` 列）────────────────────────────────────────── 收编到实体上，与上面两组取值域同处。",
@@ -45664,13 +45685,6 @@
         "host": "OrdExpressPickup",
         "name": "FAILED",
         "value": "FAILED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdIndustryFulfillment",
-        "name": "PROOF_VALIDATED",
-        "value": "PROOF_VALIDATED",
         "zh": "",
         "module": "shop-core"
       },
@@ -47037,6 +47051,48 @@
         "name": "LEGACY",
         "value": "LEGACY_INVENTORY",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "status：已受理，库存还没出",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "DOING",
+        "value": "DOING",
+        "zh": "status：结果不明，等补做。",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "DELIVERED",
+        "value": "DELIVERED",
+        "zh": "status：办完了，结果看 stage",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "PARTIAL",
+        "value": "PARTIAL",
+        "zh": "stage：交了一部分",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "VERIFIED",
+        "value": "VERIFIED",
+        "zh": "stage：全部交完，订单已完成",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "PROOF_VALIDATED",
+        "value": "PROOF_VALIDATED",
+        "zh": "stage：渠道单的出库凭据已核对，只在推进订单状态的那个事务里出现",
         "module": "shop-core"
       },
       {
@@ -51399,16 +51455,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "ReductionColumn",
-        "values": [
-          "QUANTITY",
-          "PHYSICAL",
-          "CANCEL"
-        ],
-        "zh": "",
-        "module": "shop-core"
       },
       {
         "name": "RefundProgress",
@@ -60939,6 +60985,14 @@
     },
     {
       "host": "OrdAfterSale",
+      "name": "CUSTOMER_ONLY",
+      "type": "String",
+      "value": "\"COALESCE(type,'') NOT IN ('RETURN_DISH','AMEND')\"",
+      "zh": "只看顾客售后：退菜和改费用也写在这张表，但不进商家待办、平台工单、时效处理， 也不算「有进行中的售后」。",
+      "module": "shop-core"
+    },
+    {
+      "host": "OrdAfterSale",
       "name": "REASONS",
       "type": "List<String>",
       "value": "List.of( REASON_NOT_WANTED, REASON_DAMAGED, REASON_MISSING, REASON_WRONG_ITEM, REASON_QUALITY, REASON_EXPIRED, REASON_OTHER)",
@@ -60951,22 +61005,6 @@
       "type": "List<String>",
       "value": "List.of(CREATED, ACCEPTED, PICKED)",
       "zh": "进行中的几种：同一子单同时只能有一张",
-      "module": "shop-core"
-    },
-    {
-      "host": "OrdIndustryFulfillment",
-      "name": "BUYER_CONFIRM_PENDING",
-      "type": "String",
-      "value": "ai.neargo.shop.spi.trade.IndustryFulfillmentPort.BUYER_CONFIRM_PENDING",
-      "zh": "状态取值（零售域状态短值换值表）：只在这里写字面量，别处引用本常量。",
-      "module": "shop-core"
-    },
-    {
-      "host": "OrdIndustryFulfillment",
-      "name": "HANDOVER_COMPLETE",
-      "type": "String",
-      "value": "ai.neargo.shop.spi.trade.IndustryFulfillmentPort.HANDOVER_COMPLETE",
-      "zh": "",
       "module": "shop-core"
     },
     {
@@ -61031,6 +61069,22 @@
       "type": "String",
       "value": "Fulfillments.STORE_VERIFY",
       "zh": "到店核销（服务品类）。",
+      "module": "shop-core"
+    },
+    {
+      "host": "IndustryOrderAmendmentMapper",
+      "name": "TYPES",
+      "type": "String",
+      "value": "\"('\" + OrdAfterSale.RETURN_DISH + \"','\" + OrdAfterSale.AMEND + \"')\"",
+      "zh": "行业单的改单，拼进别处的条件用",
+      "module": "shop-core"
+    },
+    {
+      "host": "IndustryOrderAmendmentMapper",
+      "name": "APPLIED",
+      "type": "String",
+      "value": "\"a.type IN \" + TYPES + \" AND a.status='\" + AfterSaleStatus.CLOSED.name() + \"'\"",
+      "zh": "已经算进应收的改单",
       "module": "shop-core"
     },
     {
@@ -61655,6 +61709,22 @@
       "type": "Set<String>",
       "value": "Set.of(\"TO_POINTS\", OrdOrder.POINTS_PENDING)",
       "zh": "支付单积分待确认：短值 TO_POINTS，旧值 POINTS_PENDING",
+      "module": "shop-core"
+    },
+    {
+      "host": "IndustryFulfillmentCodes",
+      "name": "BUYER_CONFIRM_PENDING",
+      "type": "String",
+      "value": "IndustryFulfillmentPort.BUYER_CONFIRM_PENDING",
+      "zh": "stage：全部交完，等顾客确认",
+      "module": "shop-core"
+    },
+    {
+      "host": "IndustryFulfillmentCodes",
+      "name": "HANDOVER_COMPLETE",
+      "type": "String",
+      "value": "IndustryFulfillmentPort.HANDOVER_COMPLETE",
+      "zh": "stage：全部交给骑手",
       "module": "shop-core"
     },
     {

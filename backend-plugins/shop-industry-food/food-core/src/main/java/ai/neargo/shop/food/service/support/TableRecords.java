@@ -192,7 +192,7 @@ public final class TableRecords {
             moved(attached);
             if ("CLOSED".equals(check.getStatus()) && check.getClosedAt() != null)
                 released(seats(number).stream().filter(s -> "CLEARED".equals(s.getEndReason())
-                        && !s.getEndedAt().isBefore(check.getClosedAt())).toList());
+                        && !s.getEndedAt().isBefore(check.getClosedAt()) && !clearedByStaff(s)).toList());
             cleaned(seats(number));
             cart(carts);
             served();
@@ -432,19 +432,29 @@ public final class TableRecords {
         private void cleaned(List<FnbTableOccupancy> stays) {
             for (var stay : stays) {
                 if (stay.getEndedAt() == null || "COMPENSATED".equals(stay.getEndReason())) continue;
-                var row = orders.receipts().selectOne(Wrappers.<FnbOperationReceipt>lambdaQuery()
-                        .eq(FnbOperationReceipt::getEntityNo, entity)
-                        .eq(FnbOperationReceipt::getStoreNo, store)
-                        .eq(FnbOperationReceipt::getObjectType, "TABLE")
-                        .eq(FnbOperationReceipt::getObjectNo, stay.getTableNo())
-                        .eq(FnbOperationReceipt::getAction, "CLEAN_TABLE")
-                        // 先付客人提早离开时，占用结束与清台在同一个事务，差几毫秒
-                        .ge(FnbOperationReceipt::getCreatedAt, RowTimes.local(utc(stay.getEndedAt()).minusSeconds(1)))
-                        .orderByAsc(FnbOperationReceipt::getCreatedAt)
-                        .orderByAsc(FnbOperationReceipt::getId)
-                        .last("LIMIT 1"));
+                var row = cleanedAfter(stay);
                 if (row != null) receipt(row, false, null, code(List.of(stay.getTableNo())), null);
             }
+        }
+
+        /** 占用是店员清台时结束的：两者在同一个事务，差几毫秒。 */
+        private boolean clearedByStaff(FnbTableOccupancy stay) {
+            var row = cleanedAfter(stay);
+            return row != null && !row.getCreatedAt().isAfter(RowTimes.local(utc(stay.getEndedAt()).plusSeconds(1)));
+        }
+
+        private FnbOperationReceipt cleanedAfter(FnbTableOccupancy stay) {
+            return orders.receipts().selectOne(Wrappers.<FnbOperationReceipt>lambdaQuery()
+                    .eq(FnbOperationReceipt::getEntityNo, entity)
+                    .eq(FnbOperationReceipt::getStoreNo, store)
+                    .eq(FnbOperationReceipt::getObjectType, "TABLE")
+                    .eq(FnbOperationReceipt::getObjectNo, stay.getTableNo())
+                    .eq(FnbOperationReceipt::getAction, "CLEAN_TABLE")
+                    // 付过钱的客人离开时，占用结束与清台在同一个事务，差几毫秒
+                    .ge(FnbOperationReceipt::getCreatedAt, RowTimes.local(utc(stay.getEndedAt()).minusSeconds(1)))
+                    .orderByAsc(FnbOperationReceipt::getCreatedAt)
+                    .orderByAsc(FnbOperationReceipt::getId)
+                    .last("LIMIT 1"));
         }
 
         private void served() {

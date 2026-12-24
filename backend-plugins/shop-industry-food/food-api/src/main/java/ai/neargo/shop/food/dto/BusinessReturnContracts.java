@@ -133,7 +133,9 @@ public final class BusinessReturnContracts {
             @JsonInclude(JsonInclude.Include.NON_NULL) RefundVO refund) {}
 
     /** 列表里的一行。origin：STAFF 店员申请，CUSTOMER 顾客申请，SHORTAGE 厨房缺货自动生成，
-     * UNCOOKED 没进厨房的整批转来的（批准前可以撤回、驳回，之后异常重新打开）。 */
+     * UNCOOKED 没进厨房的整批转来的（批准前可以撤回、驳回，之后异常重新打开），
+     * REFUNDED 钱已在订单页整单退完、系统自动停做的（不再退钱）。
+     * portions：分到几桌的菜退的是哪几份，审核中也有；没分过的菜不在里面，都没分过就不带。 */
     public record ReturnSummaryVO(
             String returnNo,
             String checkNo,
@@ -146,7 +148,8 @@ public final class BusinessReturnContracts {
             String actorNo,
             Instant requestedAt,
             List<SummaryLine> lines,
-            @JsonInclude(JsonInclude.Include.NON_NULL) RefundVO refund) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) RefundVO refund,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<PortionReturn> portions) {
         public ReturnSummaryVO {
             lines = List.copyOf(lines);
         }

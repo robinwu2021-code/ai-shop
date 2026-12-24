@@ -66,7 +66,6 @@ shop-core/src/main/java/ai/neargo/shop/promotion/service/impl/PlatformActivitySe
 shop-core/src/main/java/ai/neargo/shop/trade/api/biz/BizOrderController.java 2
 shop-core/src/main/java/ai/neargo/shop/trade/api/mp/MpTradeController.java 1
 shop-core/src/main/java/ai/neargo/shop/trade/api/ops/OpsAbnormalPaymentController.java 2
-shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdIndustryFulfillment.java 2
 shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdSubOrder.java 1
 shop-core/src/main/java/ai/neargo/shop/trade/order/points/OrderPointsCoordinator.java 1
 shop-core/src/main/java/ai/neargo/shop/trade/order/points/OrderPointsOutboxConsumer.java 1

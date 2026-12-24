@@ -6,6 +6,7 @@ import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.job.api.TriggerType;
+import ai.neargo.shop.common.config.AbsentTables;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import org.springframework.context.ApplicationContext;
@@ -17,6 +18,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -187,6 +189,8 @@ final class FoodSplitDatabases {
                 || extra.contains(table) && RETAIL_ON_TRADE.test(table));
         keep(source(""), table -> base.contains(table) || NOT_LISTED.test(table)
                 || extra.contains(table) && !RETAIL_ON_TRADE.test(table));
+        // 演示数据读过的表，「在不在」已经记住了；删完重新认
+        ((Map<?, ?>) ReflectionTestUtils.getField(AbsentTables.class, "PRESENT")).clear();
     }
 
     /** 只看不删时，这个库里正式库没有的表。 */

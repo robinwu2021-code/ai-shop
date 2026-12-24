@@ -10,6 +10,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class IndustryFulfillmentDataScopeRegistration implements DataScopeRegistrar {
     @Override public void register(DataScopeTableRegistry registry) {
-        registry.register("ord_industry_fulfillment",Map.of(ScopeDim.MERCHANT,"entity_no"));
+        registry.register("ord_fulfillment", Map.of(ScopeDim.MERCHANT, "entity_no"));
     }
 }

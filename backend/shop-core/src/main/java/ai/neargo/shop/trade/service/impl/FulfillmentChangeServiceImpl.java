@@ -203,7 +203,8 @@ public class FulfillmentChangeServiceImpl implements ai.neargo.shop.trade.servic
     private boolean openAfterSale(String subOrderNo) {
         return DataScopeContext.executeWithoutScope(() -> afterSales.selectCount(
                 Wrappers.<OrdAfterSale>lambdaQuery().eq(OrdAfterSale::getStoreOrderNo, subOrderNo)
-                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED))) > 0;
+                        .notIn(OrdAfterSale::getStatus, AfterSaleStatus.ENDED)
+                        .apply(OrdAfterSale.CUSTOMER_ONLY))) > 0;
     }
 
     private Long targetFee(OrdSubOrder sub, String target, List<OrdItem> lines,

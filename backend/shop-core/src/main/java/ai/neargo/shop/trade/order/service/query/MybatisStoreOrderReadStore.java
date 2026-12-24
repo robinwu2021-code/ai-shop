@@ -28,6 +28,20 @@ import org.springframework.stereotype.Repository;
 /** The buyer owns the child and its payment; malformed historical links never widen the read scope. */
 @Repository
 public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
+    /** 在店里结帐、收先吃后付点菜单的那张单，已付清 */
+    private static final String PAID_BILL = "%1$s.pay_group_no IS NULL AND %1$s.order_kind='NORMAL' AND %1$s.order_channel='STORE'"
+            + " AND %1$s.pay_state IN ('PAID','PARTIAL_REFUNDED','REFUNDED')";
+    /** 结帐单没有合并支付单，买家只记在自己身上（店员选了会员才有） */
+    private static final String MY_BILL = PAID_BILL.formatted("ord_store_order") + " AND ord_store_order.guest_no IS NULL"
+            + " AND EXISTS (SELECT 1 FROM ord_item i WHERE i.store_order_no=ord_store_order.store_order_no"
+            + " AND i.source_batch_no IS NOT NULL)";
+    /** 收它的结帐单也记着这位顾客，就只列结帐单；没记着的照列点菜单，否则他什么都看不到 */
+    private static final String NOT_BILLED_TO_ME = "(ord_store_order.order_kind <> 'DINE_BATCH' OR NOT EXISTS ("
+            + "SELECT 1 FROM ord_store_order b JOIN ord_item i ON i.store_order_no=b.store_order_no"
+            + " JOIN ord_create_intent c ON c.idem_key=i.source_batch_no"
+            + " WHERE c.pay_no=ord_store_order.pay_group_no AND b.tenant_no=ord_store_order.tenant_no"
+            + " AND b.store_no=ord_store_order.store_no AND b.user_no={0} AND " + PAID_BILL.formatted("b") + "))";
+
     private final StoreOrderMapper orders;
     private final PaymentMapper payments;
     private final OrderItemMapper items;
@@ -66,7 +80,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
 
     private PageData<StoreOrderMaterial> pageReadableLocal(
             CustomerReadScope scope, StoreOrderQuery query, long page, long size) {
-        var filter = readable(scope);
+        var filter = readable(scope).apply(NOT_BILLED_TO_ME, scope.userNo());
         List<String> statuses = OrderStatusView.toStored(query == null ? null : query.status());
         if (!statuses.isEmpty()) {
             filter.in(OrdSubOrder::getStatus, statuses);
@@ -89,14 +103,16 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         }
         return Wrappers.<OrdSubOrder>lambdaQuery()
                 .eq(OrdSubOrder::getTenantNo, "MAIN")
+                .eq(OrdSubOrder::getUserNo, scope.userNo())
                 .apply(
-                        "EXISTS (SELECT 1 FROM ord_pay_group p WHERE p.tenant_no=ord_store_order.tenant_no"
+                        "(EXISTS (SELECT 1 FROM ord_pay_group p WHERE p.tenant_no=ord_store_order.tenant_no"
                                 + " AND p.pay_group_no=ord_store_order.pay_group_no AND p.deleted=0"
                                 + " AND p.customer_kind=ord_store_order.customer_kind"
                                 + " AND (p.identity_revision=ord_store_order.identity_revision"
                                 + " OR (p.identity_revision IS NULL AND ord_store_order.identity_revision IS NULL))"
                                 + " AND p.customer_kind='USER' AND p.user_no={0} AND ord_store_order.user_no={0}"
-                                + " AND p.guest_no IS NULL AND ord_store_order.guest_no IS NULL)",
+                                + " AND p.guest_no IS NULL AND ord_store_order.guest_no IS NULL)"
+                                + " OR (" + MY_BILL + "))",
                         scope.userNo());
     }
 
@@ -163,6 +179,18 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         return PageData.of(load(result.getRecords(), buyer), result.getTotal(), result.getCurrent(), result.getSize());
     }
 
+    /** 结帐单在店里直接收款，付款信息在它自己身上 */
+    private static OrdOrder billPayment(OrdSubOrder bill) {
+        var payment = new OrdOrder();
+        payment.setTenantNo(bill.getTenantNo());
+        payment.setUserNo(bill.getUserNo());
+        payment.setStatus(OrdOrder.PAID);
+        payment.setCurrency(bill.getCurrency());
+        payment.setPaidAt(bill.getPaidAt());
+        payment.setPayAmount(bill.getPayAmount());
+        return payment;
+    }
+
     private List<StoreOrderMaterial> load(List<OrdSubOrder> rows, String buyer) {
         return load(rows, buyer, null);
     }
@@ -172,7 +200,7 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
         if (rows.isEmpty()) {
             return List.of();
         }
-        List<String> payNos = rows.stream().map(OrdSubOrder::getPayGroupNo).distinct().toList();
+        List<String> payNos = rows.stream().map(OrdSubOrder::getPayGroupNo).filter(Objects::nonNull).distinct().toList();
         var parentQuery =
                 Wrappers.<OrdOrder>lambdaQuery()
                         .eq(OrdOrder::getTenantNo, "MAIN")
@@ -184,12 +212,13 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
                     .isNull(OrdOrder::getGuestNo);
         }
         Map<String, OrdOrder> parents =
-                payments.selectList(parentQuery).stream()
+                (payNos.isEmpty() ? List.<OrdOrder>of() : payments.selectList(parentQuery)).stream()
                         .filter(parent -> scope == null || readableParent(parent, scope))
                         .collect(Collectors.toMap(OrdOrder::getPayGroupNo, Function.identity()));
         List<OrdSubOrder> owned =
                 rows.stream()
-                        .filter(row -> matchingParent(parents.get(row.getPayGroupNo()), row))
+                        .filter(row -> scope != null && row.getPayGroupNo() == null
+                                || matchingParent(parents.get(row.getPayGroupNo()), row))
                         .toList();
         if (owned.isEmpty()) {
             return List.of();
@@ -205,7 +234,8 @@ public class MybatisStoreOrderReadStore implements StoreOrderReadStore {
                 .filter(Objects::nonNull).filter(no -> !no.isBlank()).distinct().toList();
         Map<String, String> names = stores.isEmpty() ? Map.of()
                 : DataScopeContext.executeWithoutScope(() -> merchants.storeNames(stores));
-        return owned.stream().map(row -> new StoreOrderMaterial(row, parents.get(row.getPayGroupNo()),
+        return owned.stream().map(row -> new StoreOrderMaterial(row,
+                row.getPayGroupNo() == null ? billPayment(row) : parents.get(row.getPayGroupNo()),
                 lines.getOrDefault(row.getStoreOrderNo(), List.of()),
                 timeline.getOrDefault(row.getStoreOrderNo(), List.of()),
                 row.getStoreNo() == null ? null : names.get(row.getStoreNo()))).toList();

@@ -93,13 +93,15 @@ public class PricingFeeScopePersistenceTest {
                 "CREATE TABLE ord_price_quote(tenant_no VARCHAR(32),entity_no VARCHAR(32),store_no"
                         + " VARCHAR(32),quote_no VARCHAR(32),result_snapshot VARCHAR(100000))");
         ddl.execute(
-                "CREATE TABLE ord_industry_amendment(tenant_no VARCHAR(32),entity_no"
-                        + " VARCHAR(32),store_no VARCHAR(32),order_no VARCHAR(32),sub_order_no"
-                        + " VARCHAR(32),amendment_no VARCHAR(32),source_hash VARCHAR(64),status"
-                        + " VARCHAR(16))");
+                "CREATE TABLE ord_after_sale(tenant_no VARCHAR(32),entity_no"
+                        + " VARCHAR(32),store_no VARCHAR(32),pay_group_no VARCHAR(32),store_order_no"
+                        + " VARCHAR(32),after_sale_no VARCHAR(32),source_system VARCHAR(32),type"
+                        + " VARCHAR(16),status VARCHAR(24))");
         ddl.execute(
-                "CREATE TABLE ord_industry_amendment_line(amendment_no VARCHAR(32),order_item_id"
-                        + " BIGINT,source_component_ref VARCHAR(64),quantity DECIMAL(24,6))");
+                "CREATE TABLE ord_after_sale_item(after_sale_no VARCHAR(32),item_id"
+                        + " BIGINT,line_kind VARCHAR(16),quantity DECIMAL(24,6))");
+        ddl.execute("CREATE TABLE ord_item(id BIGINT,source_component_ref VARCHAR(64))");
+        ddl.execute("INSERT INTO ord_item VALUES(1,'')");
         String sql =
                 Files.readString(
                         Path.of(
@@ -274,9 +276,9 @@ public class PricingFeeScopePersistenceTest {
         assertThat(service.ofQuote(scope, "Q1")).isEqualTo(plan);
         assertThat(service.ofQuote(scope, "MISSING")).isNull();
         db.update(
-                "INSERT INTO ord_industry_amendment"
-                        + " VALUES('MAIN','E','S','O1','S1','AM1','HASH','CONFIRMED')");
-        db.update("INSERT INTO ord_industry_amendment_line VALUES('AM1',1,'',1)");
+                "INSERT INTO ord_after_sale"
+                        + " VALUES('MAIN','E','S','O1','S1','AM1','FOOD','RETURN_DISH','CLOSED')");
+        db.update("INSERT INTO ord_after_sale_item VALUES('AM1',1,'GOODS',1)");
         var ref =
                 new Reference(
                         scope,
@@ -327,7 +329,7 @@ public class PricingFeeScopePersistenceTest {
                 + "source_system,source_type,source_no,source_version,allocations_json)"
                 + " VALUES('E','S','O1','S1','Q1','BOUND','FOOD','CART','C1',0,'{}')");
         db.update("INSERT INTO ord_price_quote VALUES('MAIN','E','S','Q1','{\"lines\":[]}')");
-        db.update("INSERT INTO ord_industry_amendment VALUES('MAIN','E','S','O1','S1','AM1','HASH','CONFIRMED')");
+        db.update("INSERT INTO ord_after_sale VALUES('MAIN','E','S','O1','S1','AM1','FOOD','RETURN_DISH','CLOSED')");
         for (String table : List.of("ord_pricing_fee_reconciliation", "ord_pricing_fee_advice",
                 "ord_pricing_fee_application", "ord_pricing_fee_scope")) {
             db.execute("DROP TABLE " + table);

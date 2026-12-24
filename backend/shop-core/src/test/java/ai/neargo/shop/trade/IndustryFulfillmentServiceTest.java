@@ -17,13 +17,14 @@ import ai.neargo.shop.spi.trade.IndustryOrderPort.Allocation;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
-import ai.neargo.shop.trade.entity.OrdIndustryFulfillment;
+import ai.neargo.shop.store.entity.OrdFulfillment;
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentMapper;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.mapper.IndustryFulfillmentMapper;
-import ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper;
+import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
@@ -62,6 +63,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -75,13 +77,15 @@ class IndustryFulfillmentServiceTest {
     static void metadata() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "industry-test"),
                 OrdSubOrder.class);
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "industry-journal"),
+                OrdFulfillment.class);
     }
 
     private OrdSubOrder fixtureSub;
     private OrdOrder fixtureOrder;
     private OrdItem fixtureItem;
     private OrdCreateIntent fixtureIntent;
-    private final IndustryFulfillmentMapper journal=mock(IndustryFulfillmentMapper.class);
+    private final FulfillmentMapper journal=mock(FulfillmentMapper.class);
     private final IndustryOrderSourceMapper sources=mock(IndustryOrderSourceMapper.class);
     private final PaymentMapper orders=mock(PaymentMapper.class);
     private final StoreOrderMapper subs=mock(StoreOrderMapper.class);
@@ -121,7 +125,7 @@ class IndustryFulfillmentServiceTest {
         var service=service(); fixture(false);
         assertThatThrownBy(() -> service.verifyPickup(new VerifyPickup(reference,"actor",0,"999999"),"key"))
                 .isInstanceOf(BizException.class);
-        verify(journal,never()).insert(any(OrdIndustryFulfillment.class));
+        verify(journal,never()).insert(any(OrdFulfillment.class));
         verify(inventory,never()).issue(any(),anyString());
     }
     @Test void originalAfterSaleSlotBlocksIssue() {
@@ -132,11 +136,10 @@ class IndustryFulfillmentServiceTest {
     }
     @Test void legacyPickupRejectsAnotherOperationWhileBuyerConfirmationPending() {
         var service=service(); fixture(false);
-        var pending=new OrdIndustryFulfillment(); pending.setStatus("BUYER_CONFIRM_PENDING");
-        when(journal.selectList(any())).thenReturn(List.of(pending));
+        when(journal.selectCount(any())).thenReturn(1L);
         assertThatThrownBy(() -> service.verifyPickup(new VerifyPickup(reference,"actor",0,"123456"),"new-key"))
                 .isInstanceOf(BizException.class);
-        verify(journal,never()).insert(any(OrdIndustryFulfillment.class));
+        verify(journal,never()).insert(any(OrdFulfillment.class));
         verify(inventory,never()).issue(any(),anyString());
     }
     @Test void originalAbsentCodeIsExplicitReadinessInsteadOfFabrication() {
@@ -164,12 +167,12 @@ class IndustryFulfillmentServiceTest {
     }
     private void wireSuccessfulIssue(boolean buyerConfirm) {
         fixtureSub.setRequireBuyerConfirm(buyerConfirm?1:0);
-        var holder=new AtomicReference<OrdIndustryFulfillment>();
+        var holder=new AtomicReference<OrdFulfillment>();
         when(journal.selectOne(any())).thenAnswer(i -> holder.get());
-        when(journal.insert(any(OrdIndustryFulfillment.class))).thenAnswer(i -> {
-            OrdIndustryFulfillment row=i.getArgument(0); row.setId(1L); holder.set(row); return 1;
+        when(journal.insert(any(OrdFulfillment.class))).thenAnswer(i -> {
+            OrdFulfillment row=i.getArgument(0); row.setId(1L); holder.set(row); return 1;
         });
-        when(journal.updateById(any(OrdIndustryFulfillment.class))).thenReturn(1);
+        when(journal.updateById(any(OrdFulfillment.class))).thenReturn(1);
         var scope=new InventoryReservationPort.Scope("MAIN","E","O");
         var lines=List.of(new InventoryReservationPort.ReservedLine("SKU",1,"SUB"));
         when(inventory.query(scope)).thenReturn(new InventoryReservationPort.Snapshot(scope,"RES",
@@ -324,9 +327,10 @@ class IndustryFulfillmentServiceTest {
         var fish=new OrdItem(); fish.setId(11L); fish.setQty(1); fish.setRefundedQty(0); fish.setQuantityUnit("EA");
         fish.setSaleQuantity(BigDecimal.ONE); fish.setSourceComponentRef("e".repeat(64));
         when(items.selectList(any())).thenReturn(List.of(fixtureItem,fish));
-        var partials=mock(IndustryPartialFulfillmentMapper.class);
-        when(partials.quantity(any(),any(),any(),eq(11L),any())).thenReturn(BigDecimal.ONE);
-        service.configurePartial(partials,mock(ObjectProvider.class));
+        var lines=mock(IndustryLineProgress.class);
+        when(lines.of(any())).thenAnswer(i -> done(Long.valueOf(11).equals(((OrdItem)i.getArgument(0)).getId())
+                ? BigDecimal.ONE : BigDecimal.ZERO));
+        service.configurePartial(lines,mock(IndustryOrderAmendmentMapper.class),mock(ObjectProvider.class));
         var receipt=service.fulfill(new Fulfill(reference,"actor",0,"DINE_IN","OP",null,null,null,null,
                 List.of(new ItemTarget(11L,"e".repeat(64),BigDecimal.ONE,"EA"))),"k");
         assertThat(receipt.status()).isEqualTo("VERIFIED");
@@ -344,13 +348,13 @@ class IndustryFulfillmentServiceTest {
     }
     /** 服务单没有外部调用：做不成就整笔不留痕，不能留下未决记录把这一单以后的履约都挡住 */
     @Test void aFailedServiceRecordLeavesNothingPendingBehind() {
-        var service=service(); demo(); var partials=mock(IndustryPartialFulfillmentMapper.class);
-        when(partials.advance(any(),any(),any(),any(),any(),any(),any(),any(),any()))
-                .thenThrow(new IllegalStateException("database"));
-        service.configurePartial(partials,mock(ObjectProvider.class));
+        var service=service(); demo(); var lines=mock(IndustryLineProgress.class);
+        when(lines.of(any())).thenReturn(done(BigDecimal.ZERO));
+        doThrow(new IllegalStateException("database")).when(lines).deliver(any(),any(),any(),any());
+        service.configurePartial(lines,mock(IndustryOrderAmendmentMapper.class),mock(ObjectProvider.class));
         assertThatThrownBy(() -> service.fulfill(serviceDone(0,"1"),"k")).isInstanceOf(IllegalStateException.class);
-        verify(journal,never()).insert(any(OrdIndustryFulfillment.class));
-        verify(journal,never()).updateById(any(OrdIndustryFulfillment.class));
+        verify(journal,never()).insert(any(OrdFulfillment.class));
+        verify(journal,never()).updateById(any(OrdFulfillment.class));
     }
     @Test void storeServiceQueryReportsProgressBeforeAnythingIsRecorded() {
         var service=service(); demo(); progress(service);
@@ -369,7 +373,7 @@ class IndustryFulfillmentServiceTest {
                 "a".repeat(64),null,null,null,planned.lines()),"k"),ErrorCode.BAD_REQUEST);
         fixtureSub.setFulfillment("DINE_IN");
         assertCode(() -> service.fulfill(serviceDone(0,"1"),"k"),ErrorCode.CONFLICT);
-        verify(journal,never()).insert(any(OrdIndustryFulfillment.class));
+        verify(journal,never()).insert(any(OrdFulfillment.class));
     }
     @Test void undeclaredSourceCannotRecordFulfillment() {
         var service=service();
@@ -409,27 +413,29 @@ class IndustryFulfillmentServiceTest {
         return demoReference();
     }
     @SuppressWarnings("unchecked") private AtomicReference<BigDecimal> progress(IndustryFulfillmentServiceImpl service) {
-        var partials=mock(IndustryPartialFulfillmentMapper.class); var done=new AtomicReference<BigDecimal>();
-        when(partials.quantity(any(),any(),any(),any(),any())).thenAnswer(i -> done.get());
-        when(partials.advance(any(),any(),any(),any(),any(),any(),any(),org.mockito.ArgumentMatchers.notNull(),any()))
-                .thenAnswer(i -> { done.set(i.getArgument(5)); return 1; });
-        service.configurePartial(partials,mock(ObjectProvider.class));
+        var lines=mock(IndustryLineProgress.class); var done=new AtomicReference<>(BigDecimal.ZERO);
+        when(lines.of(any())).thenAnswer(i -> done(done.get()));
+        doAnswer(i -> { done.set(i.getArgument(2)); return null; }).when(lines).deliver(any(),any(),any(),any());
+        service.configurePartial(lines,mock(IndustryOrderAmendmentMapper.class),mock(ObjectProvider.class));
         when(subs.update(any(),any())).thenReturn(1);
         return done;
     }
+    private static IndustryLineProgress.Progress done(BigDecimal quantity) {
+        return new IndustryLineProgress.Progress(quantity,BigDecimal.ZERO);
+    }
     private void wireJournal(boolean buyerConfirm) {
         fixtureSub.setRequireBuyerConfirm(buyerConfirm?1:0);
-        var rows=new ArrayList<OrdIndustryFulfillment>(); var next=new AtomicReference<OrdIndustryFulfillment>();
+        var rows=new ArrayList<OrdFulfillment>(); var next=new AtomicReference<OrdFulfillment>();
         when(journal.selectOne(any())).thenAnswer(i -> next.get());
-        when(journal.insert(any(OrdIndustryFulfillment.class))).thenAnswer(i -> {
-            OrdIndustryFulfillment row=i.getArgument(0); row.setId(rows.size()+1L); rows.add(row);
+        when(journal.insert(any(OrdFulfillment.class))).thenAnswer(i -> {
+            OrdFulfillment row=i.getArgument(0); row.setId(rows.size()+1L); rows.add(row);
             // 一次就记成终态的（服务单）不会再更新，下一个新键同样查不到
-            next.set("PREPARED".equals(row.getStatus())?row:null); return 1;
+            next.set("PENDING".equals(row.getStatus())?row:null); return 1;
         });
-        when(journal.updateById(any(OrdIndustryFulfillment.class))).thenAnswer(i -> {
-            OrdIndustryFulfillment row=i.getArgument(0);
+        when(journal.updateById(any(OrdFulfillment.class))).thenAnswer(i -> {
+            OrdFulfillment row=i.getArgument(0);
             // 每个操作键各查各的：这一次记完后，下一个新键查不到
-            if (!"PREPARED".equals(row.getStatus())) next.set(null);
+            if (!"PENDING".equals(row.getStatus())) next.set(null);
             return 1;
         });
         doAnswer(i -> {

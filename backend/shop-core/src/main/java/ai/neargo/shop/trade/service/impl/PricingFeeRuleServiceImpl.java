@@ -343,7 +343,7 @@ public class PricingFeeRuleServiceImpl
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, propagation = Propagation.MANDATORY)
     public void reconcileOnAmendment(
             IndustryFulfillmentPort.Reference ref, String amendment, String sourceHash) {
-        var evidence = one(mapper.amendmentSource(ref, amendment, sourceHash));
+        var evidence = one(mapper.amendmentSource(ref, amendment));
         // 建单时没有费用计划就没有累计可退；正式交易库还没有费用累计那几张表
         if (ofQuote(ref.scope(), (String) evidence.get("quote_no")) == null) return;
         List<Allocation> allocations =

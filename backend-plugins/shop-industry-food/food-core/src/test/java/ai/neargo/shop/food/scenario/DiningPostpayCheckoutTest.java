@@ -221,7 +221,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     sql.getMapper(SettlementMapper.class), sql.getMapper(SettlementItemMapper.class), () -> roots,
                     () -> storeOrders, new ObjectMapper(), Clock.systemUTC(), context.getBean(PlatformTransactionManager.class));
             test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate,
-                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service),
+                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), sql.getMapper(CheckMapper.class), service),
                     sql.getMapper(CheckMapper.class), sql, roots));
         });
     }
@@ -622,6 +622,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             occupy(c.f(), "T1", "C2", SEATED);
             assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isEmpty();
             assertThat(c.settlements().selectCount(null)).isZero();
+            // 拼桌的另一桌付清了、还在等菜：不会再付一次，收的就是没付的那桌
+            c.f().sql().update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C2','A','CLOSED','POSTPAY')");
+            assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isPresent();
         });
     }
 
@@ -1980,6 +1983,19 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(code(() -> g.gifts().gift("E", "A", "CLERK", new GiftReq("C1", 1L,
                     List.of(new CheckGiftContracts.Item("FL3", null, null)), "熟客", "G1"), "N1", "k2")))
                     .as("同一张授权单不能赠第二次").isEqualTo(ErrorCode.MANAGER_GRANT_INVALID);
+        });
+    }
+
+    /** 店长当场授权的撤销：当场的回应和赠菜纪录都带那位店长 */
+    @Test void aRevokedGiftShowsWhoApprovedIt() {
+        gifting(g -> {
+            var gift = g.give("g1", "FL1", "1").gifts().getFirst().giftNo();
+            var undone = g.gifts().revoke("E", "A", "CLERK",
+                    new RevokeReq("C1", 1L, List.of(gift), "点错了", "G1"), "N1", "r1");
+            assertThat(undone.gifts().getFirst().revokeApproverNo()).isEqualTo("BOSS");
+            var listed = g.gifts().list("E", "A", "BOSS", new CheckGiftContracts.ListReq("C1", null, null, null, null));
+            assertThat(listed.records()).singleElement()
+                    .satisfies(r -> assertThat(r.revokeApproverNo()).isEqualTo("BOSS"));
         });
     }
 

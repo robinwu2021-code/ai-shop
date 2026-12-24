@@ -786,6 +786,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         Long n = DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectCount(
                 Wrappers.<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
                         .eq(ai.neargo.shop.trade.entity.OrdAfterSale::getStoreOrderNo, subOrderNo)
+                        .apply(OrdAfterSale.CUSTOMER_ONLY)
                         .notIn(ai.neargo.shop.trade.entity.OrdAfterSale::getStatus,
                                 ai.neargo.shop.trade.entity.OrdAfterSale.REFUNDED,
                                 ai.neargo.shop.trade.entity.OrdAfterSale.REJECTED,
@@ -902,7 +903,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // Sort before LIMIT. Fetching a recent-orders page and sorting it in the app hides older refunds.
         String active = "EXISTS (SELECT 1 FROM ord_after_sale a WHERE a.store_order_no = "
                 + "ord_store_order.store_order_no AND a.deleted = 0 AND "
-                + "a.status IN ('APPLIED','RETURNING','" + OrdAfterSale.WAIT_RECEIPT + "'))";
+                + OrdAfterSale.CUSTOMER_ONLY + " AND a.status IN ('APPLIED','RETURNING','"
+                + OrdAfterSale.WAIT_RECEIPT + "'))";
         String offlineDue = "EXISTS (SELECT 1 FROM ord_pay_group main WHERE main.pay_group_no = "
                 + "ord_store_order.pay_group_no AND main.status = '" + OrdOrder.WAIT_OFFLINE_PAY + "' AND main.deleted = 0)";
         var w = Wrappers.<OrdSubOrder>lambdaQuery().eq(OrdSubOrder::getEntityNo, merchantNo);
@@ -926,6 +928,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectList(
                     Wrappers.<ai.neargo.shop.trade.entity.OrdAfterSale>lambdaQuery()
                             .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStoreOrderNo, nos)
+                            .apply(OrdAfterSale.CUSTOMER_ONLY)
                             .in(ai.neargo.shop.trade.entity.OrdAfterSale::getStatus,
                                     ai.neargo.shop.trade.entity.OrdAfterSale.APPLIED,
                                     ai.neargo.shop.trade.entity.OrdAfterSale.RETURNING,
@@ -1082,7 +1085,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         int toStock = 0;
         if (storeNos == null || !storeNos.isEmpty()) {
             for (OrdSubOrder o : scan(merchantNo, storeNos,
-                    w -> w.eq(OrdSubOrder::getStatus, OrdSubOrder.WAIT_FULFILL))) {
+                    MerchantOrderServiceImpl::toFulfill)) {
                 // 已发货（FULFILLING）不再是待办 —— 剩下的是买家收货，商家没事可做
                 String f = o.getFulfillment();
                 if (PICKUP_FULFILLMENTS.contains(f)) {
@@ -1242,6 +1245,11 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         return out;
     }
 
+    /** 商家的待履约单，与商家订单列表同一条件：堂食点菜单看厨房，不在这里 */
+    private static void toFulfill(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<OrdSubOrder> w) {
+        w.eq(OrdSubOrder::getStatus, OrdSubOrder.WAIT_FULFILL).apply(OrderPageQueryService.WITHOUT_DINE_BATCHES);
+    }
+
     @Override
     public java.util.Map<String, TodoCounts> todoByStore(String merchantNo,
                                                          java.util.Collection<String> storeNos) {
@@ -1251,7 +1259,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // [toShip, toDeliver, toStock]。自提点维度的两项不在这里 —— 见接口注释
         java.util.Map<String, int[]> cells = new java.util.LinkedHashMap<>();
         for (OrdSubOrder o : scan(merchantNo, storeNos,
-                w -> w.eq(OrdSubOrder::getStatus, OrdSubOrder.WAIT_FULFILL))) {
+                MerchantOrderServiceImpl::toFulfill)) {
             if (o.getStoreNo() == null || o.getStoreNo().isBlank()) {
                 continue;
             }
@@ -1767,7 +1775,9 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         List<OrdSubOrder> live = subOrderMapper.selectList(
                 Wrappers.<OrdSubOrder>lambdaQuery()
                         .in(OrdSubOrder::getStatus, OrdSubOrder.WAIT_PAY,
-                                OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING));
+                                OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING)
+                        // 堂食点菜单一直停在待履约，不是卡住
+                        .apply(OrderPageQueryService.WITHOUT_DINE_BATCHES));
 
         List<OrderExceptionVO> out = new java.util.ArrayList<>();
         for (OrdSubOrder o : live) {
