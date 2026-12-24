@@ -23716,16 +23716,6 @@ WHERE point_code IN (
 $$
 UPDATE pts_point_type SET name=type_code WHERE name IS NULL OR TRIM(name)=''
 $$
-UPDATE sv_account SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE sv_recharge SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE sv_statement SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE sv_user_store_index SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE mbr_identity_ticket SET customer_no=user_no WHERE customer_no IS NULL
-$$
 INSERT IGNORE INTO sys_function_point
  (point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,sort,created_at,updated_at)
 SELECT 'OPS_POINTS__TAB_EARNING_RULES','OPS_POINTS','赠送规则','积分配置','/points/earning-rules',
@@ -26464,8 +26454,6 @@ FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/day-close/list'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
 $$
-UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL
-$$
 INSERT IGNORE INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:ship','BIZ_ROLE_PERMS','发货与标记送达','biz:ship','IMPLEMENTED',1,'INLINE','ACTION',310,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
@@ -28140,103 +28128,74 @@ ALTER TABLE ent_usage RENAME COLUMN amount_minor TO amount
 $$
 ALTER TABLE mbr_reach_log RENAME COLUMN ordered_amount_minor TO ordered_amount
 $$
-ALTER TABLE pmt_brand_cost_source RENAME COLUMN total_minor TO total_amount
+DROP TABLE IF EXISTS pmt_brand_cost_source
 $$
-ALTER TABLE mbr_member DROP COLUMN first_order_at
+CREATE TABLE pmt_brand_cost_source (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) NOT NULL,
+    source_type VARCHAR(16) NOT NULL,
+    source_no VARCHAR(64) NOT NULL,
+    resource_version VARCHAR(64) NOT NULL,
+    order_no VARCHAR(64) NOT NULL,
+    sub_order_no VARCHAR(64) NOT NULL,
+    consumer_entity_no VARCHAR(64) NOT NULL,
+    store_no VARCHAR(64) NOT NULL,
+    total_amount BIGINT NOT NULL,
+    basis_json TEXT NOT NULL,
+    refund_state_json TEXT NULL,
+    payload_hash CHAR(64) NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    CONSTRAINT uk_brand_cost_source UNIQUE (tenant_no,source_type,source_no),
+    CHECK (total_amount>0)
+)
 $$
-ALTER TABLE mbr_member ADD COLUMN first_order_at datetime(3) DEFAULT NULL
+ALTER TABLE mbr_member MODIFY COLUMN first_order_at datetime(3) NULL
 $$
-ALTER TABLE mbr_member DROP COLUMN last_order_at
+ALTER TABLE mbr_member MODIFY COLUMN last_order_at datetime(3) NULL
 $$
-ALTER TABLE mbr_member ADD COLUMN last_order_at datetime(3) DEFAULT NULL
+ALTER TABLE mbr_member MODIFY COLUMN joined_at datetime(3) NULL
 $$
-ALTER TABLE mbr_member DROP COLUMN joined_at
+ALTER TABLE mbr_member MODIFY COLUMN claimed_at datetime(3) NULL
 $$
-ALTER TABLE mbr_member ADD COLUMN joined_at datetime(3) DEFAULT NULL
+ALTER TABLE mbr_member_source MODIFY COLUMN occurred_at datetime(3) NOT NULL
 $$
-ALTER TABLE mbr_member DROP COLUMN claimed_at
+ALTER TABLE mbr_store_profile MODIFY COLUMN first_order_at datetime(3) NULL
 $$
-ALTER TABLE mbr_member ADD COLUMN claimed_at datetime(3) DEFAULT NULL
+ALTER TABLE mbr_store_profile MODIFY COLUMN last_order_at datetime(3) NULL
 $$
-ALTER TABLE mbr_member_source DROP COLUMN occurred_at
+ALTER TABLE mbr_member_tag MODIFY COLUMN tagged_at datetime(3) NOT NULL
 $$
-ALTER TABLE mbr_member_source ADD COLUMN occurred_at datetime(3) NOT NULL
+ALTER TABLE mbr_segment MODIFY COLUMN counted_at datetime(3) NULL
 $$
-ALTER TABLE mbr_store_profile DROP COLUMN first_order_at
+ALTER TABLE pmt_activity MODIFY COLUMN start_at datetime(3) NULL
 $$
-ALTER TABLE mbr_store_profile ADD COLUMN first_order_at datetime(3) DEFAULT NULL
+ALTER TABLE pmt_activity MODIFY COLUMN end_at datetime(3) NULL
 $$
-ALTER TABLE mbr_store_profile DROP COLUMN last_order_at
+ALTER TABLE pmt_activity MODIFY COLUMN enroll_deadline datetime(3) NULL
 $$
-ALTER TABLE mbr_store_profile ADD COLUMN last_order_at datetime(3) DEFAULT NULL
+ALTER TABLE pmt_enrollment MODIFY COLUMN reviewed_at datetime(3) NULL
 $$
-ALTER TABLE mbr_member_tag DROP COLUMN tagged_at
+ALTER TABLE pmt_group MODIFY COLUMN end_at datetime(3) NOT NULL
 $$
-ALTER TABLE mbr_member_tag ADD COLUMN tagged_at datetime(3) NOT NULL
+ALTER TABLE pmt_group MODIFY COLUMN notified_at datetime(3) NULL
 $$
-ALTER TABLE mbr_segment DROP COLUMN counted_at
+ALTER TABLE pmt_group_member MODIFY COLUMN joined_at datetime(3) NOT NULL
 $$
-ALTER TABLE mbr_segment ADD COLUMN counted_at datetime(3) DEFAULT NULL
+ALTER TABLE mbr_reach_task MODIFY COLUMN scheduled_at datetime(3) NULL
 $$
-ALTER TABLE pmt_activity DROP COLUMN start_at
+ALTER TABLE mbr_reach_task MODIFY COLUMN sent_at datetime(3) NOT NULL
 $$
-ALTER TABLE pmt_activity ADD COLUMN start_at datetime(3) DEFAULT NULL
+ALTER TABLE mbr_reach_task MODIFY COLUMN stats_until datetime(3) NOT NULL
 $$
-ALTER TABLE pmt_activity DROP COLUMN end_at
+ALTER TABLE mbr_reach_log MODIFY COLUMN sent_at datetime(3) NULL
 $$
-ALTER TABLE pmt_activity ADD COLUMN end_at datetime(3) DEFAULT NULL
+ALTER TABLE mbr_reach_log MODIFY COLUMN opened_at datetime(3) NULL
 $$
-ALTER TABLE pmt_activity DROP COLUMN enroll_deadline
+ALTER TABLE mbr_reach_log MODIFY COLUMN ordered_at datetime(3) NULL
 $$
-ALTER TABLE pmt_activity ADD COLUMN enroll_deadline datetime(3) DEFAULT NULL
+ALTER TABLE mkt_attribution MODIFY COLUMN expire_at datetime(3) NOT NULL
 $$
-ALTER TABLE pmt_enrollment DROP COLUMN reviewed_at
-$$
-ALTER TABLE pmt_enrollment ADD COLUMN reviewed_at datetime(3) DEFAULT NULL
-$$
-ALTER TABLE pmt_group DROP COLUMN end_at
-$$
-ALTER TABLE pmt_group ADD COLUMN end_at datetime(3) NOT NULL
-$$
-ALTER TABLE pmt_group DROP COLUMN notified_at
-$$
-ALTER TABLE pmt_group ADD COLUMN notified_at datetime(3) DEFAULT NULL
-$$
-ALTER TABLE pmt_group_member DROP COLUMN joined_at
-$$
-ALTER TABLE pmt_group_member ADD COLUMN joined_at datetime(3) NOT NULL
-$$
-ALTER TABLE mbr_reach_task DROP COLUMN scheduled_at
-$$
-ALTER TABLE mbr_reach_task ADD COLUMN scheduled_at datetime(3) DEFAULT NULL
-$$
-ALTER TABLE mbr_reach_task DROP COLUMN sent_at
-$$
-ALTER TABLE mbr_reach_task ADD COLUMN sent_at datetime(3) NOT NULL
-$$
-ALTER TABLE mbr_reach_task DROP COLUMN stats_until
-$$
-ALTER TABLE mbr_reach_task ADD COLUMN stats_until datetime(3) NOT NULL
-$$
-ALTER TABLE mbr_reach_log DROP COLUMN sent_at
-$$
-ALTER TABLE mbr_reach_log ADD COLUMN sent_at datetime(3) DEFAULT NULL
-$$
-ALTER TABLE mbr_reach_log DROP COLUMN opened_at
-$$
-ALTER TABLE mbr_reach_log ADD COLUMN opened_at datetime(3) DEFAULT NULL
-$$
-ALTER TABLE mbr_reach_log DROP COLUMN ordered_at
-$$
-ALTER TABLE mbr_reach_log ADD COLUMN ordered_at datetime(3) DEFAULT NULL
-$$
-ALTER TABLE mkt_attribution DROP COLUMN expire_at
-$$
-ALTER TABLE mkt_attribution ADD COLUMN expire_at datetime(3) NOT NULL
-$$
-ALTER TABLE mkt_attribution_log DROP COLUMN at
-$$
-ALTER TABLE mkt_attribution_log ADD COLUMN at datetime(3) NOT NULL
+ALTER TABLE mkt_attribution_log MODIFY COLUMN at datetime(3) NOT NULL
 $$
 CREATE PROCEDURE t_nullable(IN p_table VARCHAR(64), IN p_columns TEXT)
 BEGIN
