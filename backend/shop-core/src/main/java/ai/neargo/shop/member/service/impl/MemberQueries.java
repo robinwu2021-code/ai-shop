@@ -212,8 +212,9 @@ class MemberQueries {
          * 完整号先经人档解析成 personNo，再按它精确匹配；号不存在时返回空页而不是报错。
          */
         if (q.phone() != null && !q.phone().isBlank()) {
-            String personNo = personPort.resolveOrCreateByPhone(q.phone()).personNo();
-            w.eq(MbrMember::getPersonNo, personNo);
+            // 只查不建：查一个没来过的号码不该替他留一份人档
+            String personNo = personPort.findByPhone(q.phone()).map(PersonPort.PersonView::personNo).orElse(null);
+            w.eq(personNo != null, MbrMember::getPersonNo, personNo).apply(personNo == null, "1 = 0");
         }
         /*
          * 标签取交集：选两个标签是「都要满足」。并集会算出比单选任何一个都大的人群 ——

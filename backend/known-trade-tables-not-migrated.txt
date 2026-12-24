@@ -16,8 +16,6 @@ ord_refund_execution | 只剩旧实体挂名，没有语句读写它；待删实
 ord_manual_service_admission | 只有看、退旧的人工收款单才读；这种单不再新建，新库里没有
 
 # 行业试算（未启用，启用时整组定）
-ord_pricing_fee_rule | 行业试算的费用规则与应用；试算未启用
-ord_pricing_fee_revision | 行业试算的费用规则与应用；试算未启用
 ord_pricing_fee_scope | 行业试算的费用规则与应用；试算未启用
 ord_pricing_fee_application | 行业试算的费用规则与应用；试算未启用
 ord_pricing_fee_advice | 行业试算的费用规则与应用；试算未启用

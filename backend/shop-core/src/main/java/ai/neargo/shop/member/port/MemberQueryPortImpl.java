@@ -1,5 +1,6 @@
 package ai.neargo.shop.member.port;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
@@ -27,20 +28,26 @@ import java.util.Optional;
 @Component
 public class MemberQueryPortImpl implements MemberQueryPort, PosSaleMemberPort {
     @Override public String requireUser(String tenant,String entity,String store,String memberNo) {
-        var person = memberMapper.posMemberPerson(tenant, entity, store, memberNo);
+        var person = personOf(tenant, entity, store, memberNo);
         if (person == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return personPort.find(person).map(PersonPort.PersonView::userNo)
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
     }
 
     @Override public String requirePerson(String tenant, String entity, String store, String memberNo) {
-        String person = memberMapper.posMemberPerson(tenant, entity, store, memberNo);
+        String person = personOf(tenant, entity, store, memberNo);
         if (person == null) throw BizException.of(ErrorCode.NOT_FOUND);
         return person;
     }
 
     @Override public boolean active(String tenant,String entity,String store,String memberNo) {
-        return memberNo != null && memberMapper.posMemberPerson(tenant, entity, store, memberNo) != null;
+        return memberNo != null && personOf(tenant, entity, store, memberNo) != null;
+    }
+
+    /** 租户、主体、门店都在条件里；店员登录时按数据范围再收一次会收成查不到人 */
+    private String personOf(String tenant, String entity, String store, String memberNo) {
+        return DataScopeContext.executeWithoutScope(() ->
+                memberMapper.posMemberPerson(tenant, entity, store, memberNo));
     }
 
 
