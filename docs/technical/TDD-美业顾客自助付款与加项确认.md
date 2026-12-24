@@ -1,0 +1,412 @@
+# TDD-美业顾客自助付款与加项确认
+
+状态：已确认（2026-12-24，§3 八项都按建议），未实现
+档位：2（新表、跨端、牵涉零售与支付）· 需求见 §0 的 AC，没有现成 PRD，不另建
+关联：[美业-任务清单](美业-任务清单.md) 1.21、1.26、1.30、2.16、2.18；[TDD-美业结账改走零售门店订单](TDD-美业结账改走零售门店订单.md)；[TDD-美业加项撤单与排班维护](TDD-美业加项撤单与排班维护.md)；[TDD-美业顾客预约后端补齐](TDD-美业顾客预约后端补齐.md)
+代码基线：ai-shop `e05eec9e54`；near-pay `da62a166`；ai-shop-fnb-h5 `40f9f87`（后两个只读）
+创建：2026-12-24 · 最后更新：2026-12-24
+
+本篇是顾客网页**第二版**的后端：预约线上付完能跳回网页；到店后的服务单由顾客自己付（2.18）；中途加项由顾客本人确认（2.16）。首版网页（看项目、预约、改约、取消、到店付）由另一篇设计，这里只写需要它提供什么（§2.8）。
+
+**先说结论**
+
+- 三件都不用改交易库。行业库加两张表。
+- 付款沿用现在的「一次送审一张零售门店订单」和零售的收款占用，不另做一套收款。
+- 跳回要零售与支付一起加一个可空字段。它们没改完之前，顾客照样能付，只是付完要自己回到网页。
+- 服务单自己付、加项确认都是门店开关，默认关。没有网页的门店与现在完全一样。
+
+## §0 对账一 · 需求 → 设计
+
+| AC | Given / When / Then | 落点 |
+|---|---|---|
+| AC1 | 带登记过的跳回地址去付款，付完能回到那个地址；没登记的来源回 10400，不发起付款 | §2.1 |
+| AC2 | 跳回地址里写什么都不影响结果；付没付只看后端查到的 | §2.1、§2.4 |
+| AC3 | 不带跳回地址，或支付侧还没升级，照样能付 | §2.1 |
+| AC4 | 顾客能看自己服务单的应付、已付，付没付的部分 | §2.2 |
+| AC5 | 顾客与柜台同时收，最多收成一笔 | §2.3 |
+| AC6 | 付款中、结果不明时不再发起第二笔；付了部分只收余额；付完再加项只收新项；退过的不再收 | §2.4 |
+| AC7 | 免费补做与 0 元不发起付款 | §2.4 |
+| AC8 | 会员登录看自己的；散客扫店员出示的码；别人的单号、作废的码一律 10404 | §2.5 |
+| AC9 | 门店开了确认，加项要顾客看过项目、价格、增加的时间并同意才生效 | §2.6 |
+| AC10 | 拒绝、超时，原来的服务单一点不变 | §2.6 |
+| AC11 | 店员能代确认，要选原因，留操作纪录 | §2.6 |
+| AC12 | 门店没开这两个开关，接口行为与现在一致 | §2.7 |
+
+**孤立项**：没有。
+
+**不做**：页面原型；顾客选优惠券、改价、分开付、订金；短信通知；自助签到。
+
+## §1 现状与影响面
+
+`BC` = `backend-plugins/shop-industry-beauty/beauty-core/src/main/java/ai/neargo/shop/beauty`。
+
+### 1.1 付款与跳回
+
+| 事 | 现状 | 位置 |
+|---|---|---|
+| 预约线上付 | `POST /mp/x/beauty/appointment/pay`，只收 `appointmentNo`；回 `storeOrderNo`、`payUrl`、`expireAt`，链接 30 分钟 | `MpAppointmentController`、`AppointmentPaymentLinkVO`、`BC/service/impl/StoreSaleCheckout.java` 的 `link` |
+| 要链接 | `StoreOrderCollectionPort.LinkCommand` 没有跳回地址 | `backend/shop-base` 的 `spi/trade`；实现 `StoreOrderCollectionPortImpl` → `StoreOrderCollectionService#unattendedLink` → `RemoteBizPaymentAppService#collectStoreOrderUnattended` |
+| 发给支付 | `PayBizInternalApi.CollectReq` 没有跳回地址 | `backend/pay/pay-api`；near-pay 有同名的一份 |
+| 付款页 | 本仓 `checkout-h5/src/views/result.ts` 只显示成功、处理中、失败，没有回商家网页的按钮 | near-pay 的 `checkout-h5` 已有，见下 |
+| 付款结果 | 零售事件推给美业，`StoreSaleCheckout#onPaid`；也能主动问零售，`#refresh` | 顾客查预约时**不会**主动问，只读本地记的进度 |
+
+**near-pay 只做了一半。** 发起付款带跳回地址（`InternalOrderPort.StartOrder.returnUrl`）已经支持：渠道先回 near-pay 结果页，再回商家地址，不附付款结果；来源由 `near-pay.acq.return-url.allowed-origins.MALL`、`.FOOD` 限定。但美业走的是**付款链接**，这条路明确没做：`AcqCheckoutService` 发起时，商家地址传的是空。near-pay 的方案文档 §6.4 已写好后续做法：`CollectReq` 加同名字段，存进收银会话的 `scope_json`，不用改表。
+
+### 1.2 餐饮的跳回，能不能共用
+
+餐饮的 `ReturnOrigins`（`shop.food.h5.return-origins`）按协议、主机、端口精确比，只收 https（本机 `localhost` 可用 http），配置写错就起不来。规则没有餐饮的内容，只有报错文字写死了配置名。
+
+**结论：规则抽成通用类，名单美业自己配一份。**
+
+- 比法是安全规则，抄两份迟早不一样。
+- 名单不共用：两个行业各自开关、可以分开部署；美业去读 `shop.food.*`，会让餐饮改配置影响美业。现在两边填的是同一个站点，多填一行而已。
+
+另外，餐饮把地址传到 `OrdinaryPaymentInitiationPort#initiateIndustry(request, returnUrl)` 就断了：`AcquiringPaymentInitiationPort` 没有实现带地址的那个方法。这是餐饮的事，本篇不修，见 §2.9。
+
+### 1.3 收款怎么防重复
+
+- **美业**：送审行锁住服务单。同一项已在一次没了结的结账里，再送审回 `CHECKOUT_IN_PROGRESS`；付过的回 `TASK_BILLED`（`ServiceSubmissionServiceImpl#requireNotInCheckout`）。
+- **零售**（ADR-071）：同一张门店订单同时只有一笔收款。柜台收现金、刷卡机、储值之前，都先作废顾客的链接；作废不了（顾客可能正在付）就回 `STORE_ORDER_COLLECTION_IN_PROGRESS`，不收。刷卡机正在收时，顾客要链接回 `STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS`。
+
+顾客自己付只要用同一张订单，就落在这套保护里，不必另加锁。
+
+### 1.4 顾客能看到什么
+
+`GET /mp/x/beauty/work-order/get` 只给本人，或认领过的散客；别人的回 10404（`WorkOrderServiceImpl#getMyWorkOrder`）。返回里没有金额，也不能付。店员的账单 `/biz/x/beauty/work-order/bill` 带来源和阻断原因，不适合直接给顾客。
+
+散客没有账号。认领（`/biz/x/beauty/guest-registration/claim`）由店员做，会改变归属。到店码（`bty_arrival_challenge`）只证明人在店里，不对应哪张服务单，不能拿来付款。
+
+### 1.5 中途加项（任务 1.30）
+
+`POST /biz/x/beauty/work-order-item/create`（`WorkOrderItemServiceImpl#addItem`）由店员直接生效：试排 → 取消未付的单 → 占时段、排人、加项目 → 之后再收钱。顾客没有参与。
+
+**开工之前要先付清**：没付清回 `TRADE_ORDER_UNPAID`。所以加项的完整顺序是：顾客同意 → 排人占时段 → 收钱 → 开工。
+
+### 1.6 影响面
+
+- 会改：美业插件；`StoreOrderCollectionPort` 到 `CollectReq` 一条线；near-pay 付款链接；餐饮只换一个类的引用。
+- 不受影响：零售建单、退款、收款占用规则；预约首版；不开开关的门店；没有网页的门店。
+
+## §2 方案
+
+![顾客自己付服务单](./diagrams/beauty-customer-selfpay.svg)
+
+### 2.1 跳回地址
+
+`appointment/pay` 与新的 `work-order/pay` 都加可空的 `returnUrl`，最长 512 字。
+
+1. **美业先核**。来源不在 `shop.beauty.h5.return-origins` 就回 10400，不建单、不要链接。名单为空时，带地址的一律拒。不带地址照常付款。
+2. **往下传**。`LinkCommand` → `unattendedLink` → `collectStoreOrderUnattended` → `CollectReq`，都是可空字段，为空不发送。
+3. **near-pay 再核一次**，用它自己的名单。美业的付款链接在 near-pay 记的调用方是 `BIZ`，现在的名单只认 `MALL`、`FOOD`，要加 `BIZ`。
+4. **付完**。渠道先回 near-pay 结果页，再回这个地址，地址后面不加任何结果。不离开付款页的方式（如 Apple Pay）没有「回来」这一步，付款页自己的结果画面也要给返回按钮。
+5. **地址不参与幂等**。不进请求键，也不进金额核对。同一个键、同一笔没付完的付款，用第一次的地址。
+
+网页回来之后**只向后端查单**，地址里的参数一概不看。没跳回来也一样：顾客重新打开网页就能看到结果；没人打开，也由支付通知和补查入账。
+
+**上线顺序**：near-pay 支持并配好名单 → 商城传字段 → 美业配名单 → 网页开始带地址。反过来会让带地址的付款被拒。没升级的 near-pay 会忽略这个字段，只是不跳回。
+
+### 2.2 顾客看账单、付款
+
+编号都不放路径。
+
+| 接口 | 入参 | 返回 |
+|---|---|---|
+| `GET /mp/x/beauty/work-order/bill` | `workOrderNo` | `revision`、`currency`、各项名称、数量、金额与付没付、`dueMinor`、`paidMinor`、`refundedMinor`、`payState`、`blockReason`、待确认的加项 |
+| `POST /mp/x/beauty/work-order/pay` | `workOrderNo`、`expectedRevision`、`expectedDueMinor`、`returnUrl?`；头 `Idempotency-Key` | `storeOrderNo`、`payUrl`、`expireAt`、`payMinor`、`remainingMinor` |
+
+`payState`：
+
+| 值 | 意思 | 网页怎么做 |
+|---|---|---|
+| `PAYABLE` | 能付，`dueMinor` 是要付的 | 显示付款 |
+| `PROCESSING` | 正在建单、正在收、结果不明 | 继续查，不给付款按钮 |
+| `PAID` | 都付清了 | 显示已付 |
+| `NONE` | 没有要付的（免费补做、都退了） | 不显示付款 |
+| `STAFF_ONLY` | 要到柜台付，原因见 `blockReason` | 请顾客到柜台 |
+
+**付哪一张单**，锁住服务单后按顺序判断：
+
+1. 预约时线上付的单还没挂到服务单上，先补挂（沿用 `bindAppointmentOrder`）。
+2. 有未付的门店订单，就付它。柜台建的、已经用了优惠或改了价的也一样，顾客付的就是柜台定的价。有好几张时从最早的付起，`remainingMinor` 是还剩多少，付完一张再付下一张。
+3. 没有，就用全部没结的项目和没结的商品建一张。项目由后端选，顾客不能只挑一部分。
+
+建单沿用送审：`action` 仍是 `STORE_SALE`，冻结内容里的 `realm`、`subjectKind`、`actorNo` 本来就有，记顾客自己。会员的单照旧挂在会员名下；散客单不挂到付款人名下，付款不改变归属。顾客不经过 `ServiceSubmissionAccess#authorize`（它只认店员），另开一个内部入口，两边共用选任务、写送审行的代码。
+
+`expectedDueMinor` 是顾客看到的数。对不上（价格刚改、刚加了项）回 10409 `DUE_CHANGED`，不要链接，网页重读账单。
+
+门店启用了试算结账（`PricedCheckout#enabled`）的，现在的试算不支持商品，也不核对应付，顾客不能自己建单，回 `STAFF_ONLY`；柜台已经建好的单仍能付。
+
+### 2.3 顾客与柜台同时收
+
+| 情形 | 结果 |
+|---|---|
+| 两边同时建单 | 锁住服务单，只有一边建成；另一边重读，付同一张 |
+| 顾客拿着链接没付，柜台收现金、刷卡、储值 | 零售先作废链接再收；顾客那边链接失效，回网页看到已付 |
+| 顾客正在付，柜台要收 | 作废不了，柜台回「正在收款」，等结果。**不能强收** |
+| 刷卡机正在收，顾客点付款 | 回 `PAYMENT_IN_PROGRESS`，网页显示处理中 |
+| 顾客开两个页面 | 同键回同一条链接；换键则旧链接作废，只有新的能付 |
+| 柜台要给优惠，但顾客已建了未付的单 | 店员用零售现有的 `/biz/store-orders/{storeOrderNo}/cancel` 取消那张未付的单，任务回到未结，再重新结账 |
+
+### 2.4 各种付款情形
+
+| 情形 | 处理 |
+|---|---|
+| 付款中 | `PROCESSING`。网页每 2 秒查一次，60 秒后改成手动刷新，并写明「不用再付一次」 |
+| 结果不明 | 同上。单子仍被占着，两边都不能再收；由现有的恢复任务和零售对账查清 |
+| 链接过期、放弃 | 单仍未付，占用放开后回到 `PAYABLE`，换新键再要链接，金额按余额算 |
+| 付了部分 | 只收余额，已收多少以零售为准。这时**不能**加项或改商品，现有规则回 `ALREADY_PAID`；先付清再加 |
+| 付完才加项 | 新建一张只含新项的单，付过的那张不动 |
+| 全额退款 | 没开工的任务已作废，不再收；开工了的归售后。都不会变回待付 |
+| 按项退款 | 退掉的那项作废，其余不变 |
+| 免费补做 | 原来那一项不算钱，不进应付；到店后加的照收。全是免费的回 `NONE` |
+| 0 元 | 不建单、不要链接，回 `STAFF_ONLY`，原因 `ZERO_AMOUNT` |
+
+0 元要单独说：零售能建 0 元的门店订单，但没有 0 元结清的办法（`IndustryBenefitOrderServiceImpl` 的注释写明），付款链接也会以 `STORE_ORDER_STATE_INVALID` 拒绝。所以标价 0 元的项目现在多半结不了，也就开不了工。这是原有的缺口，不是自己付带来的，见 §2.9。
+
+**查单要主动问零售。** `work-order/bill` 和单笔的 `appointment/get` 在本地进度是待付时，先调一次 `StoreSaleCheckout#refresh` 再回答；零售问不到就回本地进度，不报错。清单接口不问，免得一次查很多张。
+
+### 2.5 顾客怎么进到服务单
+
+| 顾客 | 怎么进 | 能做什么 |
+|---|---|---|
+| 会员、预约过的 | 登录后从「我的预约」进 | 看、付、确认加项 |
+| 认领过的散客 | 同上，沿用现有归属 | 同上 |
+| 没认领的散客 | 扫店员出示的服务单码，手机短信登录 | 只对这一张：看、付、确认加项 |
+| 别人帮忙付 | 扫会员那张单的码 | 只能看和付，**不能**确认加项 |
+| 不想登录、没手机 | 到柜台付 | — |
+
+**服务单码**：
+
+- 店员在服务单上点「出示付款码」：`POST /biz/x/beauty/work-order-pass/issue`。权限与加项相同（`BizPerms.BOOKING_MANAGE`），不加权限码。
+- 码是 43 位随机字符，5 分钟内有效，只能用一次。库里只存摘要，日志不写原文。再出一张，没用过的旧码作废。
+- 顾客登录后兑换：`POST /mp/x/beauty/work-order-pass/redeem`，码放请求体。网页地址把码放在 `#` 后面，不进服务器日志。
+- 兑换后，这个账号能看这一张服务单，到关单为止，最长 24 小时。店员可以收回。
+- 兑换**不等于认领**：不改归属，也看不到这位散客的其他单。账单不显示姓名和电话。
+
+`work-order/get`、`bill`、`pay`、加项确认都用同一个判断：本人、认领过的散客、兑换过码的账号；都不是就回 10404。码写错、过期、用过、收回，也一律 10404，不说是哪一种。兑换要限流。
+
+**为什么要登录**：付款和同意加项要知道是谁，兑换后换页也不用再扫。代价是散客多一步短信。
+
+### 2.6 加项确认
+
+![中途加项由顾客确认](./diagrams/beauty-item-confirm.svg)
+
+**谁发起**：店员。顾客不能自己加，因为时长和技师要店员判断。
+
+| 接口 | 谁 | 说明 |
+|---|---|---|
+| `POST /biz/x/beauty/item-proposal/create` | 店员 | 入参与现在的加项相同；试排一次，记下价格、增加的时间，10 分钟有效 |
+| `POST /biz/x/beauty/item-proposal/withdraw` | 店员 | 收回 |
+| `POST /mp/x/beauty/item-proposal/confirm`、`/decline` | 顾客 | 只要 `proposalNo` |
+| `POST /biz/x/beauty/work-order-item/create`（已有） | 店员 | 加两个可空字段 `confirmReason`、`proposalNo`，用来代确认 |
+
+顾客看到：项目、价格、预计增加多少分钟、预计几点做完、谁来做，还有加了以后一共要付多少。
+
+**等确认时不占时段。** 只试排，不写占用。理由：等的时间短；顾客不回应，不会白占技师；现有的预留是给新预约用的，服务中的单要再加一套预留。代价是同意时可能已经被约走，那就不加，请店员重新发起。
+
+**顾客同意时**：
+
+1. 锁住这条待确认加项，核对没过期、没处理过。
+2. 按当时的门店价和排班再算一次。店员没指定时间的，接在正在做的项目后面重算；指定的时间已经过了，就不加。
+3. 价格变了，或增加的时间变长了，回 10409 `ITEM_TERMS_CHANGED`，不加。变短可以。
+4. 走现有加项：先取消未付的单，再在同一个事务里占时段、排人、加项目，并把这条标成已确认。
+5. 网页接着显示账单，顾客付款，付清才能开工。
+
+顾客正在付之前那张单时，第 4 步回 `PAYMENT_IN_PROGRESS`，这条仍等着，付完再点同意。
+
+| 顾客的反应 | 处理 |
+|---|---|
+| 不同意 | 记下，通知前台；原来的单、时段、应付都不变 |
+| 不回应 | 10 分钟后失效，同上。**不回应不算同意** |
+| 当面口头同意、不方便用手机 | 店员代确认 |
+
+**店员代确认**：`confirmReason` 只有三个值：`VERBAL`（口头同意）、`NO_PHONE`（不方便用手机）、`OTHER`（要写说明）。写操作纪录「代顧客確認加項」，带服务单号、项目、价格、原因和操作人。顾客确认的记在待确认加项那一行（谁、什么时候、看到的价格和时间），不写进店员的操作纪录。
+
+代确认与顾客同意同时发生，锁住同一行，只加一次；晚到的看到已经加好。
+
+一张服务单同时只能有一条待确认。撤单、关单时一并失效。通知：会员收站内通知；散客没有账号可发，由店员出示服务单码。
+
+### 2.7 门店开关
+
+沿用门店规则里的 `capabilities`（现在只有 `CHECKOUT_BENEFIT`），加两个值，都默认关：
+
+| 值 | 开了以后 |
+|---|---|
+| `CUSTOMER_PAY` | 顾客能自己付：预约和服务单 |
+| `ITEM_CONFIRM` | 加项要顾客确认；直接加必须带 `confirmReason`，否则回 10409 `ITEM_CONFIRM_REQUIRED` |
+
+不开 `ITEM_CONFIRM`，加项接口与现在一样，旧版 Pocket 照用。开的门店要先升级 Pocket，否则旧版加不了项。
+
+两件部署时要注意的事：
+
+- 旧包不认识新的开关值，读到会报错。要退回旧包，先关掉这两个开关。
+- 发布规则时不带 `capabilities` 表示不改，带了就是整组替换。Pocket 保存「結帳優惠」开关时，要把读到的其他值一起带回去，否则会关掉新开关。
+
+`CUSTOMER_PAY` 也管预约线上付，这会改变 `appointment/pay` 和 `availableActions` 里的 `PAY`：现在不看开关。C 端接口清单记着这个接口「端上没有声明」，现在改影响最小。用户已定这样做（§3 第 2 项）。
+
+### 2.8 需要首版网页（beauty-booking-h5）提供的
+
+1. 短信登录后能回到原来要去的页面。
+2. 预约详情有固定地址，地址里带预约号，付完回到它。
+3. 首版不显示线上付款，即使 `availableActions` 里有 `PAY`。
+4. 金额、时间的格式和拒绝原因的词条能复用。
+5. 站点来源（正式网址）定下来后告诉后端，用来登记。
+
+第二版再加三个画面：服务单账单、扫码进入、加项确认。这些画面的原型另做。
+
+### 2.9 牵涉零售、支付、餐饮的部分
+
+| 事 | 归哪个会话 | 要改什么 | 不做会怎样 |
+|---|---|---|---|
+| 付款链接带跳回地址 | 零售 | `StoreOrderCollectionPort.LinkCommand`、`StoreOrderCollectionService#unattendedLink`、`BizPaymentAppService#collectStoreOrderUnattended`、ai-shop 的 `CollectReq` 各加一个可空字段 | 能付，不跳回 |
+| 付款链接支持跳回 | 支付（near-pay） | 它的 `CollectReq` 加字段；`AcqBizCollectService` 存进会话，重新出链接时沿用第一次的；`AcqCheckoutService` 发起时带上；付款页自己的结果画面也给返回按钮；名单加 `BIZ`。不改表 | 同上 |
+| 没有店员的付款链接，真机联调（1.26） | 支付、美业 | 登录后实测 | 顾客线上付不能上线 |
+| `ReturnOrigins` 抽成通用类 | 美业抽到 `shop-base`，餐饮确认引用 | 规则不变，配置名由使用方传入 | 要抄一份 |
+| 餐饮的跳回地址没传到支付 | 餐饮 | `AcquiringPaymentInitiationPort` 实现带地址的方法 | 餐饮付完不跳回；与美业无关 |
+| 0 元门店订单怎么结清 | 零售 | 先查清柜台能不能结，再定做法 | 0 元项目只能找柜台，可能仍开不了工 |
+
+**交易库**：不改表、不加列、不改数据，所以没有审查单。做的时候如果发现非改不可，先停下，按「改什么、为什么、影响哪些表和旧包、怎么退回」列审查单，独立审查并经用户批准。
+
+### 2.10 契约变更
+
+**行业库**（`n_industry`），一份新迁移，编号用动手时的下一个可用号（现在到 V12，别的会话也可能在用 V13）：
+
+`bty_work_order_pass` 服务单码
+
+| 列 | 说明 |
+|---|---|
+| `tenant_no`、`entity_no`、`store_no`、`pass_no`、`work_order_no` | 归属；`pass_no` 唯一 |
+| `code_hash` | 码的摘要，唯一 |
+| `issued_by`、`issued_at`、`expires_at` | 谁出的、什么时候、5 分钟后过期 |
+| `redeemed_by`、`redeemed_at`、`access_until` | 哪个账号兑换的、能看到什么时候；没兑换为空 |
+| `revoked_at` | 收回的时间 |
+
+索引：（`work_order_no`、`redeemed_by`）查能不能看。
+
+`bty_item_proposal` 待确认加项
+
+| 列 | 说明 |
+|---|---|
+| `tenant_no`、`entity_no`、`store_no`、`proposal_no`、`work_order_no`、`appointment_no` | 归属；`proposal_no` 唯一 |
+| `sku_no`、`personnel_no`、`requested_personnel_no`、`start_at` | 店员填的；没指定的为空 |
+| `price_minor`、`currency`、`added_minutes`、`planned_end_at` | 顾客看到的 |
+| `status` | `PENDING`、`CONFIRMED`、`DECLINED`、`EXPIRED`、`WITHDRAWN` |
+| `open_key` | 等待中填服务单号，其余为空；唯一，保证同时只有一条 |
+| `expires_at`、`created_by` | 10 分钟后过期 |
+| `decided_kind`、`decided_by`、`decided_at`、`confirm_reason`、`confirm_note` | 谁确认的：`CUSTOMER`、`STAFF` |
+| `request_key_hash`、`request_hash`、`version` | 幂等与并发 |
+
+只有 `PENDING` 能变成其他四种，之后不再变。过期在读和确认时判断，不加定时任务；再发起一条时，把过期的那条先标成 `EXPIRED`。
+
+**配置**
+
+| 项 | 默认 |
+|---|---|
+| `shop.beauty.h5.return-origins`（`SHOP_BEAUTY_H5_RETURN_ORIGINS`） | 空：不收跳回地址 |
+| 限流：`work-order/pay`、`work-order-pass/redeem` | 每分钟 20、10 |
+
+**原因码**（10409 明细）：`DUE_CHANGED`、`ZERO_AMOUNT`、`ITEM_TERMS_CHANGED`、`ITEM_CONFIRM_REQUIRED`、`PROPOSAL_CLOSED`、`CUSTOMER_PAY_OFF`。同步 `BeautyReasons`、`beauty-reasons.txt`、`ops-web/lib/beauty-reason.ts`、`checkout-h5/src/beauty-reason.ts`、Pocket 和顾客网页。其余沿用现有的。
+
+**权限码**：不加。**送审与预约的状态**：不加。**操作纪录**：`BeautyAudit.Action` 加「代顧客確認加項」「出示付款碼」。
+
+### 2.11 失败怎么恢复
+
+| 断在哪里 | 现在是什么状态 | 怎么恢复 |
+|---|---|---|
+| 送审行写了，零售没回应 | 建单中或不明，账单显示处理中 | 现有恢复任务按同一个号认回来；顾客同键重送也会推一次 |
+| 单建好了，链接没要到 | 未付 | 再点付款，用同一张单 |
+| 付成了，通知没到 | 本地仍是待付 | 查单时主动问零售；恢复任务兜底 |
+| 付成了，没跳回来 | 已付 | 重新打开网页就能看到 |
+| 同意加项，未付单取消了，排人却没成 | 原来的项目回到未结，新项没加 | 顾客重看账单照常付；加项重新发起。与现在店员加项一样 |
+| 同意加项，已加好但没收到回应 | 已确认 | 再点一次，回已加好的结果，不会加两次 |
+| 服务单码兑换了，没收到回应 | 已兑换 | 同一账号再兑换，回同一结果；别的账号 10404 |
+
+### 2.12 开发任务与先后
+
+| 序 | 任务 | 归谁 | 依赖 |
+|---|---|---|---|
+| 1 | near-pay 付款链接支持跳回，名单加 `BIZ` | 支付 | 已批准，可以开始 |
+| 2 | 商城一条线加可空的跳回地址 | 零售 | 可与 1 同时；上线在 1 之后 |
+| 3 | `ReturnOrigins` 抽成通用；`appointment/pay` 收跳回地址；单笔查预约时主动问零售 | 美业 | 2 |
+| 4 | 开关 `CUSTOMER_PAY`；`work-order/bill`、`/pay`（会员） | 美业 | 不等 1、2 |
+| 5 | 服务单码：建表、出码、兑换、收回 | 美业 | 4 |
+| 6 | 待确认加项：建表、发起、确认、拒绝、代确认；开关 `ITEM_CONFIRM` | 美业 | 顾客端要 4；散客要 5 |
+| 7 | Pocket：出示付款码、发起与代确认加项、两个开关 | Pocket | 5、6 |
+| 8 | 顾客网页：账单、扫码进入、加项确认（先出原型） | 顾客网页 | 首版上线；4、5、6 |
+| 9 | 真机联调（含 1.26） | 支付、美业 | 1 至 8 |
+
+建议先做 4，再做 1 至 3、5，最后做 6。
+
+### 2.13 模块设计
+
+| 动作 | 路径 | 说明 |
+|---|---|---|
+| 新增 | `backend/shop-base` 的 `common/ReturnOrigins` | 从餐饮移来 |
+| 修改 | `beauty-web` 的 `MpAppointmentController`、`MpWorkOrderController`、`BizWorkOrderController` | 新字段、新接口 |
+| 新增 | `beauty-web` 的 `MpWorkOrderPassController`、`BizWorkOrderPassController`、`MpItemProposalController`、`BizItemProposalController` | 新接口 |
+| 新增 | `beauty-core` 的 `CustomerCheckout` | 选单、建单、要链接 |
+| 新增 | `beauty-core` 的 `WorkOrderVisitors` | 谁能看这张服务单，四处共用 |
+| 新增 | `beauty-core` 的 `WorkOrderPassServiceImpl`、`ItemProposalServiceImpl` | — |
+| 修改 | `StoreSaleCheckout`、`ServiceSubmissionServiceImpl` | 链接带地址；拆出两边共用的选任务与写送审行 |
+| 修改 | `WorkOrderItemServiceImpl` | 加项拆成「核权限」和「加上去」，顾客确认走后者 |
+| 修改 | `PublishStorePolicyVersionReq.Policy`、`AppointmentBoardReader`、`BeautyAudit`、`BeautyNotices`、`BeautyReasons` | 开关、可付判断、纪录、通知、原因码 |
+
+## §3 用户已定（2026-12-24，八项都按建议）
+
+| # | 事项 | 决定 | 不这样的后果 |
+|---|---|---|---|
+| 1 | 散客扫码后要不要短信登录 | 要 | 不登录更快，但谁同意、谁付的查不到，还要另开不用登录的接口 |
+| 2 | 预约线上付与服务单自己付，要不要共用一个门店开关 | 共用，默认关 | 分开的话，预约线上付现在没有开关，所有门店都能付 |
+| 3 | 等顾客确认加项时，占不占时段 | 不占 | 占的话不会被约走，但要多一套预留和到点释放 |
+| 4 | 加项等多久失效 | 10 分钟 | 太长，技师和价格更容易变 |
+| 5 | 店员能不能代确认 | 能，要选原因并留纪录 | 不能的话，顾客手机没电就加不了 |
+| 6 | 别人能不能扫会员的单帮忙付 | 能付，不能同意加项 | 不许的话，会员单只有本人能付 |
+| 7 | 顾客自己付能不能用券 | 这版不能；要优惠先由柜台建单 | 要做就得加试算和选券，范围大一截 |
+| 8 | near-pay 与商城加跳回地址，是否批准 | 已批准改代码，由支付、零售会话各做各的；部署另外批准 | 付完要自己回网页 |
+
+已知限制不必现在定：顾客自己建的单按门店价，不会自动套活动。
+
+## §4 风险
+
+| 风险 | 影响 | 缓解 |
+|---|---|---|
+| 顾客付一半走开，柜台暂时收不了 | 顾客要等 | 收款占用到期后由零售对账放开；柜台只看到「正在收款」，不能强收 |
+| 名单两边配得不一样 | 带地址的付款被拒 | 按 §2.1 的顺序上线；出事先让网页不带地址 |
+| 开着新开关退回旧包 | 门店规则读不出来 | 先关开关再退 |
+| 服务单码被旁人拍到 | 看到并付这张单；散客单还能同意加项 | 5 分钟、一次有效、可收回、账单不含个人资料 |
+| 拆 `WorkOrderItemServiceImpl` 影响现有加项 | 店员加项出错 | 现有 `WorkOrderItemIT` 不改断言，先跑过再加新功能 |
+
+### 没查清
+
+1. 线上用的是 near-pay 那份 `checkout-h5` 还是本仓那份。两份已经不同，要改的应是实际部署的那份。
+2. 零售柜台能不能用 0 元现金结清 0 元单。没有实测。
+3. 美业单独部署（`beauty-server`）时有没有付款链接的实现；没有的话那种部署不能线上付。
+4. 渠道在手机浏览器里实际回到哪里。near-pay 的方案也写明没有实跑，要用真机确认。
+
+## §5 对账三 · 实现 → 需求（测试）
+
+还没实现，以下是计划。只跑相关的类。
+
+| AC | 测试 |
+|---|---|
+| AC1、AC3 | `ReturnOriginsTest`（从餐饮移来：相似域名、端口、http、带用户名、名单为空）；`CustomerPayIT`：地址原样传给零售、不带地址照付、被拒时没建单 |
+| AC2 | `CustomerPayIT`：零售未付时，不论怎么回来都是未付 |
+| AC4、AC6、AC7 | `CustomerPayIT`：没单、有未付单、有优惠单、付了部分、付完加项、全退、按项退、免费补做、0 元、应付变了 |
+| AC5 | `CustomerPayIT`：顾客与柜台同时建单，两边停在同一把锁上再放开，只有一张单；零售 `StoreOrderCollectionService` 的现有测试补上带地址的一条 |
+| AC8 | `WorkOrderPassIT`：本人、认领的散客、兑换的账号能看；别人、过期、用过、收回、关单后都是 10404，回应完全一样 |
+| AC9、AC10 | `ItemProposalIT`：同意后才占时段；拒绝、超时后任务、占用、应付与之前相同；变价、变长、被约走都不加；正在付款时不加 |
+| AC11 | `ItemProposalIT`：没选原因被拒；代确认有操作纪录；与顾客同时确认只加一次 |
+| AC12 | 现有 `WorkOrderItemIT`、`StoreSaleCheckoutIT`、`CustomerBookingIT`；预约线上付改看开关后，`CustomerBookingIT` 里的 `PAY` 用例要先开开关 |
+
+近真实的检查：near-pay 沙箱逐个渠道走成功、取消、关掉页面三种；真机上顾客付款时柜台同时收现金。
+
+## §6 对账二 · 设计 → 实现
+
+实现后填写。
+
+## §7 变更记录
+
+| 日期 | 变更 | 原因 |
+|---|---|---|
+| 2026-12-24 | 建档 | 任务 2.16、2.18 与预约付完跳回 |
+| 2026-12-24 | §3 八项都按建议定，状态改为已确认 | 用户确认 |

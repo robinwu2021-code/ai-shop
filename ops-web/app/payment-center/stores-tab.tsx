@@ -20,10 +20,14 @@ import { useCopy } from "@/lib/use-copy";
 import { useCan } from "@/lib/use-can";
 import { DetailLoader, MiniTable, csv, joinCsv, options, reasonField, useRun, useStatusMap, useTabList, usePc, usePayCenterApi } from "./shared";
 
+import { TERMINALS_COPY } from "./terminals-copy";
+import { eligibleAccounts, normalizeSn } from "./p3-binding";
+
 const NAME = "stores";
 
 export function StoresTab({ header }: { header: React.ReactNode }) {
   const c = usePc();
+  const t = useCopy(TERMINALS_COPY);
   const operator = useDraftOperator();
   const run = useRun(NAME);
   const sx = useCopy(STORE_EXTRAS_COPY);
@@ -72,12 +76,18 @@ export function StoresTab({ header }: { header: React.ReactNode }) {
                   ...(allow("pay:collection-policy:view") ? [{ title: sx.methodsTitle, content: <StoreMethods api={api} storeNo={s.storeNo} hasMerchant={!!s.merchantNo} run={run} /> }] : []),
                   { title: sx.syncTitle, content: <StoreSyncEvents api={api} storeNo={s.storeNo} /> },
                 ]}
-                actions={<DetailActions ctx={ctx} keys={["bindings", "policy", p ? "cancelChange" : "requestChange", ...(p ? ["executeChange"] : [])]} />}
+                actions={<DetailActions ctx={ctx} keys={["bindP3", "bindings", "policy", p ? "cancelChange" : "requestChange", ...(p ? ["executeChange"] : [])]} />}
               />
             );
           }}
         </DetailLoader>
       ),
+    },
+    {
+      key: "bindP3", label: t.bind, kind: "drawer", perm: "pay:terminal:register",
+      visible: r => !!r?.merchantNo && api.source === "http" && r.sourceStatus === "ACTIVE",
+      title: r => `${t.bind} · ${r?.storeName}`,
+      render: ctx => <P3RegistrationForm key={ctx.row!.storeNo} store={ctx.row!} onDone={ctx.back ?? ctx.close} />,
     },
     {
       key: "bindings", label: ca.bindingsAction, kind: "drawer", width: "w-[880px]", perm: "pay:store-binding:view", title: () => ca.bindingsTitle,
@@ -175,6 +185,47 @@ function PolicyForm({ storeNo, draft, onDone }: { storeNo: string; draft: { oper
           onDone={onDone}
         />
       )}
+    </DetailLoader>
+  );
+}
+
+function P3RegistrationForm({ store, onDone }: { store: StoreRow; onDone: () => void }) {
+  const api = usePayCenterApi();
+  const run = useRun("terminals");
+  const t = useCopy(TERMINALS_COPY);
+  const c = usePc();
+  const { merchantNo, storeNo } = store;
+  if (!merchantNo) return <Notice tone="warning">{t.blocked}</Notice>;
+  return (
+    <DetailLoader name="p3-options" id={JSON.stringify([merchantNo, storeNo])} load={() => api.terminals.options(merchantNo, storeNo)}>
+      {options => {
+        const accounts = eligibleAccounts(store, options);
+        if (!accounts.length) return <Notice tone="warning">{t.blocked} {options.blockers.join(", ")}</Notice>;
+        return <>
+          <Notice tone="info" className="mb-4">{store.storeName} · {storeNo} · {merchantNo}</Notice>
+          <ActionForm
+            draft={null} notify={false}
+            fields={[
+              { key: "accountNo", label: t.account, type: "select", required: true, options: [
+                { value: "", label: t.choose },
+                ...accounts.map(a => ({ value: a.accountNo, label: `${a.testMode ? t.test : t.live} · ${a.accountNo}` })),
+              ] },
+              { key: "sn", label: t.colSn, required: true, maxLength: 64 },
+              reasonField(c),
+            ]}
+            initial={{ accountNo: "", sn: "", reason: "" }}
+            onSubmit={v => run(async () => {
+              const sn = normalizeSn(v.sn);
+              const selected = accounts.find(a => a.accountNo === v.accountNo);
+              if (!sn || !selected) throw new Error(t.invalid);
+              const latest = await api.terminals.options(merchantNo, storeNo);
+              if (!eligibleAccounts(store, latest).some(a => a.accountNo === selected.accountNo && a.testMode === selected.testMode)) throw new Error(t.blocked);
+              return api.terminals.register({ merchantNo, storeNo, accountNo: selected.accountNo, sn, model: "P3", reason: v.reason.trim() });
+            }, t.registered)}
+            onDone={onDone}
+          />
+        </>;
+      }}
     </DetailLoader>
   );
 }

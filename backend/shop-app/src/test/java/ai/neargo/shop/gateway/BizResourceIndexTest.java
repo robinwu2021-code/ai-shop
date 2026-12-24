@@ -153,6 +153,12 @@ class BizResourceIndexTest {
                 "/biz/chain/peer",
                 "/biz/payment/offline-records",
                 "/biz/register/products",
+                // 限量与临时停售：员工都能看，能不能改由方法按门店权限判（TDD-限量与临时停售）
+                "/biz/sale-restriction/limit/cancel",
+                "/biz/sale-restriction/limit/update",
+                "/biz/sale-restriction/list",
+                "/biz/sale-restriction/pause/cancel",
+                "/biz/sale-restriction/pause/update",
                 "/biz/sku-identity/lookup",
                 "/biz/store/snapshots/beauty-products",
                 "/biz/store/snapshots/beauty-services",

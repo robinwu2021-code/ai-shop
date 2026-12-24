@@ -60,7 +60,8 @@ public final class PickupReadiness {
                         .eq(FnbOrderLine::getEntityNo, entity).eq(FnbOrderLine::getBatchNo, batch.getBatchNo()))
                 .stream().collect(Collectors.toMap(FnbOrderLine::getFoodLineNo, Function.identity()));
         if (lines.isEmpty()) return State.NOT_READY;
-        var kept = kept(entity, lines);
+        var kept = KeptDishes.of(ordered.returns(), entity, lines.values().stream()
+                .collect(Collectors.toMap(FnbOrderLine::getFoodLineNo, FnbOrderLine::getQty)));
         if (kept.values().stream().allMatch(qty -> qty.signum() == 0)) return State.CANCELLED;
         var tickets = kitchen.tickets().selectList(Wrappers.<FnbKitchenTicket>lambdaQuery()
                         .eq(FnbKitchenTicket::getEntityNo, entity)
@@ -91,19 +92,6 @@ public final class PickupReadiness {
         }
         if (!wanted) return State.CANCELLED;
         return collected ? State.COLLECTED : ready ? State.READY : State.NOT_READY;
-    }
-
-    /** 每行退菜后还剩几份 */
-    private Map<String, BigDecimal> kept(String entity, Map<String, FnbOrderLine> lines) {
-        var gone = new HashMap<String, BigDecimal>();
-        ordered.returns().cancelledMainQtys(entity, lines.keySet())
-                .forEach(r -> gone.merge(r.foodLineNo(), r.qty(), BigDecimal::add));
-        ordered.returns().lossMainQtys(entity, lines.keySet())
-                .forEach(r -> gone.merge(r.foodLineNo(), r.qty(), BigDecimal::add));
-        var kept = new HashMap<String, BigDecimal>();
-        lines.forEach((no, line) -> kept.put(no,
-                line.getQty().subtract(gone.getOrDefault(no, BigDecimal.ZERO)).max(BigDecimal.ZERO)));
-        return kept;
     }
 
     private Map<String, BigDecimal> readyLosses(String entity, List<FnbKitchenTask> tasks) {

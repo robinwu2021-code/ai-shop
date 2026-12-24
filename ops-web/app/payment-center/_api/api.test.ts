@@ -268,3 +268,31 @@ describePending("OpsKit 待审批结果（第二批 Q11）", () => {
     expectPending(isPendingApproval(null)).toBe(false);
   });
 });
+
+describe("P3 store registration", () => {
+  it("requests scoped options, registers and retires without reporting lost", async () => {
+    const { f, api } = httpApi();
+    await api.terminals.options("M", "S");
+    expect(call(f).url).toBe("/pay/terminals/options?merchantNo=M&storeNo=S");
+    const body = { merchantNo: "M", storeNo: "S", accountNo: "A", sn: "P3", model: "P3", reason: "QA" };
+    await api.terminals.register(body);
+    expect(call(f,1)).toMatchObject({ url: "/pay/terminals", method: "POST", body });
+    await api.terminals.retire("T/1","transfer");
+    expect(call(f,2)).toMatchObject({ url: "/pay/terminals/T%2F1/retire", method: "POST", body: { reason: "transfer" } });
+  });
+});
+
+it("checks terminal route and open work without issuing a command", async () => {
+  const { f, api } = httpApi([]);
+  await api.terminals.openWork("T/2");
+  await api.terminals.configs("T/2");
+  expect(call(f,0).url).toBe("/pay/terminals/T%2F2/open-work");
+  expect(call(f,1).url).toBe("/pay/terminals/T%2F2/channel-configs");
+  expect(f.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
+});
+
+it("closes a single unsubmitted payment with an audit reason", async () => {
+  const {f, api} = httpApi([]);
+  await api.terminals.closePayment("T/2","P/1","reason");
+  expect(call(f)).toMatchObject({url:"/pay/terminals/T%2F2/open-work/orders/P%2F1/close",method:"POST",body:{reason:"reason"}});
+});

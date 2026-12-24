@@ -17,7 +17,7 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 | AC1 | 开发方案 §1.3 列的节点都有事件：预点单冻结、解冻、挪批次、挪行、改人数；退菜申请、撤回、通过、驳回；发起结帐、取消、付清 | P1：`CheckChanged`、`DiningOrderChanged` 补动作；新事件 `DINING_SETTLEMENT_CHANGED` |
 | AC2 | 顾客入桌、离桌、改购物车时，同桌其他人与 POS 能感知 | P1：新事件 `FOOD_SESSION_CHANGED`、`FOOD_CART_CHANGED` |
 | AC3 | 批次受理后自动出厨打单（第一批）或加菜单（之后的批次） | P2：消费者 `food-print-v1` → 打印中心场景 `KITCHEN` / `KITCHEN_ADD` |
-| AC4 | 退菜通过出退菜单；催菜出催菜单；发起结帐出预结单；付清出结帐单；换台、并桌出换台单 | P2：同上，场景 `KITCHEN_VOID`、`URGE`、`PRE_BILL`、`CHECKOUT`，新场景 `TABLE_TRANSFER` |
+| AC4 | 退菜通过出退菜单；催菜出催菜单；发起结帐出预结单；付清出结帐单；换台出换台单（并桌不出，见 P2b 出入 2） | P2：同上，场景 `KITCHEN_VOID`、`URGE`、`PRE_BILL`、`CHECKOUT`，新场景 `TABLE_TRANSFER` |
 | AC5 | 员工可手动打预结单、重打 | P2：`POST /biz/x/food/check/print` |
 | AC6 | 同桌顾客、POS 在几秒内看到桌上的变化；信号丢了 30 秒内自己拉到 | P3：消费者 `food-table-sync-v1`、两条推送连接、桌面视图 |
 | AC7 | 门店能设定哪些事件播报、播给谁、用什么文案 | P4：`fnb_notice_rule`，规则读写端点 |
@@ -473,7 +473,7 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 |---|---|---|---|---|
 | `KITCHEN_VOID` 退菜单 | `KITCHEN_VOID` / `KITCHEN_VOID_CONFIRMED` | `DINING_SERVICE_EVENT` 动作 `VOID`（后厨对一条制作任务撤销未开做的量；厨房退菜选「取消」也经任务动作 `VOID` 走这里；退菜审批另有路径的未核） | 一次撤销 × 一条任务 | 后厨事件号 |
 | `URGE` 催菜单 | `KITCHEN_URGE` / `KITCHEN_URGED` | `DINING_SERVICE_EVENT` 动作 `URGE`（已有的 `POST /biz/x/food/tasks/{taskNo}:urge`） | 一次催菜 × 一条任务 | 后厨事件号 |
-| `TABLE_TRANSFER` 换台单 | `FOOD_TABLE_TRANSFER` / `FOOD_TABLE_TRANSFERRED` | `FOOD_CHECK_CHANGED` 动作 `TRANSFER`（`before`/`after` 的桌号） | 一次换台 × 一个工位，只列没出完的量（目标 − 出品 − 撤销 > 0） | 换台操作号 |
+| `TABLE_TRANSFER` 换台单 | `FOOD_TABLE_TRANSFER` / `FOOD_TABLE_TRANSFERRED` | `FOOD_CHECK_CHANGED` 动作 `TRANSFER`（`before`/`after` 的桌号） | 一次换台 × 一个工位，只列还没上桌的量（目标 − 已上 − 撤销 > 0；12-24 起，原来是「没出完」，做好没端走的不列） | 换台操作号 |
 
 - 退菜单、催菜单的 `fields.originalTicketNo` 填同一批次同一工位出品单（`KITCHEN`/`KITCHEN_ADD`）的打印事实号；
   原出品单没冻结过（打印开得晚）退回出品单号，打印中心查不到就记「原票结果待核实」照出（打印中心侧约定）。
@@ -495,23 +495,23 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 
 ## 厨房票版式（12-24，用户定「照建議改」）
 
-只改制作、加菜、退菜、催菜四种票。版面规则见[打印中心场景与模板设计 §4.0](design/打印中心-场景与小票模板设计.md)；餐饮在这四种票的 `fields` 里多冻结：
+先改制作、加菜、退菜、催菜四种票；同日用户定「兩種都印」，叫起单、换台单也用这个版式，内容见[打印推送与字段补齐 §2.1](TDD-餐饮打印推送与出品字段补齐.md)。版面规则见[打印中心场景与模板设计 §4.0](design/打印中心-场景与小票模板设计.md)；餐饮在这六种票的 `fields` 里多冻结：
 
 | 字段 | 内容 | 哪些票有 |
 |---|---|---|
-| `placeTitle` | 票面最大的一行：`5 號桌`、`5+6 號桌`、`A08 桌`、中文桌名照写、`外帶 7K3M`；没有桌也不是外带的写用餐方式 | 都有 |
+| `placeTitle` | 票面最大的一行：`5 號桌`、`5+6 號桌`、`A08 桌`、中文桌名照写、`外帶 7K3M`；没有桌也不是外带的写用餐方式；换台单是 `5 → 8 號桌` | 都有 |
 | `callName` | 外带称呼（像电话的不写） | 有称呼的外带 |
 | `diningMode` | 內用、外帶、外送（简体店仍是堂食、自取、外送） | 都有（原来只有制作单） |
-| `batchNo`、`batchSeq` | 完整批次号；这桌这一餐第几批，按受理时间排 | 都有；退菜、催菜写原来那批 |
+| `batchNo`、`batchSeq` | 完整批次号；这桌这一餐第几批，按受理时间排 | 退菜、催菜写原来那批；叫起单、换台单跨了几批就不写 |
 | `locale` | `zh-Hant`，门店市场是台湾、香港、澳门时写，判断沿用 `NoticeTexts.traditional` | 繁体店 |
 
-- `tableLabel` 与其他票（等叫、叫起、换台、结帐单、预结单）的内容不变。
+- `tableLabel` 与其他票（等叫、结帐单、预结单）的内容不变。
 - 没有新表、新脚本；换包前已冻结的票没有这些字段，照样印得出来。
 - **末四码会不会撞**：批次号末四位有 32⁴（约 105 万）种。一家店一天 100 单，当天出现同号的机会约 0.5%，300 单约 4%。
   撞了用同一张票上的桌号（或称呼）、时分、第几批分开；完整批次号在快照的 `fields.batchNo`。
   商城的批次列表能按营业日筛，还不能直接搜末四码。
 
-测试：`KitchenTicketLayoutTest`（版面）、`UnchangedReceiptLayoutTest`（其余 23 种票的首印与补打逐坐标不变）、
+测试：`KitchenTicketLayoutTest`（版面）、`UnchangedReceiptLayoutTest`（其余 21 种票的首印与补打逐坐标不变）、
 `FoodPrintServiceTest#taiwanKitchenTicketsAreWrittenInTraditionalChinese`、`#placeTitleReadsNaturally`。
 
 ## 汇总合并、推送与验收环境部署（12-21，用户定「全程自动，不再确认」）

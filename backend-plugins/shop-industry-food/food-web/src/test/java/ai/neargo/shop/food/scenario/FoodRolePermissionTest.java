@@ -98,6 +98,8 @@ class FoodRolePermissionTest {
             {"cartNo":"CART1","version":0,"quoteNo":"Q1","confirmationDigest":"%s","payMode":"POSTPAY"}"""
             .formatted("a".repeat(64)));
     private static final Call SERVE = post("/biz/x/food/tasks/TASK1:serve", "{\"version\":0,\"qty\":1}");
+    private static final Call BATCH_FIRE = post("/biz/x/food/task/batch/fire",
+            "{\"tasks\":[{\"taskNo\":\"T1\",\"version\":0},{\"taskNo\":\"T2\",\"version\":3}]}");
     private static final Call REQUEST_RETURN = post("/biz/x/food/batches/B1/business-returns",
             "{\"batchVersion\":0,\"lines\":[{\"foodLineNo\":\"L1\",\"qty\":1}],\"reason\":\"太咸\"}");
     private static final Call APPROVE_RETURN = post("/biz/x/food/return/approve", "{\"returnNo\":\"R1\",\"version\":0}");
@@ -144,14 +146,16 @@ class FoodRolePermissionTest {
     @DisplayName("服务员：开台、点菜、上菜、入桌、申请退菜、发起结账、打预结单都行；批准退菜、改菜单与门店设定不行")
     void waiter() {
         verify("FNB_WAITER", OPENED_READS, OK);
-        verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
+        verify("FNB_WAITER", List.of(OPEN, PLACE, SERVE, BATCH_FIRE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
                 BATCH_QUOTE, SETTLEMENT, PRE_BILL), OK);
         verify("FNB_WAITER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
         verify("FNB_WAITER", List.of(SOLD_OUT, CREATE_STATION, ROUTES, PUBLISH_POLICY), NO_PERMISSION);
         // 先付的钱服务员能收刷卡与扫码；现金登记要另一个权限，不给
         assertThat(seeded("FNB_WAITER")).contains(BizPerms.PAY_COLLECT)
                 .doesNotContain(BizPerms.CASH_RECEIVE, BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT,
-                        BizPerms.PRINT_RESOLVE);
+                        BizPerms.PRINT_RESOLVE, BizPerms.PRINT_DEVICE, BizPerms.INVOICE_READ, BizPerms.INVOICE_ISSUE,
+                        BizPerms.INVOICE_VOID, BizPerms.PAY_ORDER_VIEW, BizPerms.PAY_REFUND,
+                        BizPerms.PAY_OFFLINE_MANAGE);
     }
 
     @Test
@@ -160,17 +164,20 @@ class FoodRolePermissionTest {
         verify("FNB_CASHIER", OPENED_READS, OK);
         verify("FNB_CASHIER", List.of(OPEN, PLACE, CHECKOUT, QUOTE, BATCH_QUOTE, WAITING, PRE_BILL), OK);
         verify("FNB_CASHIER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN), NO_PERMISSION);
+        verify(BizPerms.ORDER_VIEW, List.of(BATCH_FIRE), NO_PERMISSION);
         verify("FNB_CASHIER", List.of(SOLD_OUT, CREATE_STATION, PUBLISH_POLICY), NO_PERMISSION);
         // 收款端点在支付模块，按权限码判断；这里核对收银员带齐了
         assertThat(seeded("FNB_CASHIER")).contains(BizPerms.PAY_COLLECT, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN,
-                BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT).doesNotContain(BizPerms.PRINT_RESOLVE);
+                BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT, BizPerms.INVOICE_READ, BizPerms.INVOICE_ISSUE,
+                BizPerms.PAY_ORDER_VIEW).doesNotContain(BizPerms.PRINT_RESOLVE, BizPerms.PRINT_DEVICE,
+                BizPerms.INVOICE_VOID, BizPerms.PAY_REFUND, BizPerms.PAY_OFFLINE_MANAGE);
     }
 
     @Test
     @DisplayName("店长：服务员与收银员能做的都行，另加退菜审核、作废未收、门店设定、日结、全店用桌记录、改菜单与标停售；更正账不行")
     void manager() {
         verify("FNB_MANAGER", OPENED_READS, OK);
-        verify("FNB_MANAGER", List.of(OPEN, PLACE, SERVE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
+        verify("FNB_MANAGER", List.of(OPEN, PLACE, SERVE, BATCH_FIRE, WAITING, AUTHORIZE, REJECT, REQUEST_RETURN, CHECKOUT, QUOTE,
                 BATCH_QUOTE, SETTLEMENT, PRE_BILL), OK);
         verify("FNB_MANAGER", List.of(APPROVE_RETURN, RETRY_REFUND, CANCEL_RETURN, CANCEL_CHECK, PUBLISH_POLICY,
                 ONE_TABLE, ALL_TABLES, SOLD_OUT, CREATE_STATION, ROUTES), OK);
@@ -178,8 +185,19 @@ class FoodRolePermissionTest {
         verify("FNB_MANAGER", CLOSE_DAY, REACHED);
         verify("FNB_MANAGER", List.of(ADJUST_CLOSE), NO_PERMISSION);
         assertThat(seeded("FNB_MANAGER")).containsAll(seeded("FNB_WAITER")).containsAll(seeded("FNB_CASHIER"))
-                .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE)
-                .doesNotContain(BizPerms.FINANCE, BizPerms.PRINT_DEVICE);
+                .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE,
+                        BizPerms.PRINT_DEVICE, BizPerms.INVOICE_VOID, BizPerms.PAY_REFUND, BizPerms.PAY_OFFLINE_MANAGE)
+                .doesNotContain(BizPerms.FINANCE, BizPerms.CASH_REFUND, BizPerms.EXTERNAL_REFUND);
+    }
+
+    @Test
+    @DisplayName("发票设置、跨税别开票只归老板：三个角色都没有；种子里的码都是商家角色拿得到的")
+    void invoiceSetupStaysWithTheOwner() {
+        for (String template : List.of("FNB_WAITER", "FNB_CASHIER", "FNB_MANAGER")) {
+            assertThat(seeded(template)).as(template)
+                    .doesNotContain(BizPerms.INVOICE_SETUP, BizPerms.INVOICE_TAX_OVERRIDE)
+                    .isSubsetOf(BizPerms.assignableCodes());
+        }
     }
 
     @Test
@@ -212,6 +230,16 @@ class FoodRolePermissionTest {
                 post("/biz/x/food/session/waiting/list", "{\"size\":101}"),
                 post("/biz/x/food/session/reject", "{\"version\":0}"),
                 post("/biz/x/food/session/reject", "{\"sessionNo\":\"S1\"}")), BAD_REQUEST);
+    }
+
+    @Test
+    @DisplayName("一次叫起几道菜：空的、缺任务号或缺版本的按契约拒绝")
+    void batchFireContract() {
+        verify("FNB_WAITER", List.of(
+                post("/biz/x/food/task/batch/fire", "{}"),
+                post("/biz/x/food/task/batch/fire", "{\"tasks\":[]}"),
+                post("/biz/x/food/task/batch/fire", "{\"tasks\":[{\"version\":0}]}"),
+                post("/biz/x/food/task/batch/fire", "{\"tasks\":[{\"taskNo\":\"T1\"}]}")), BAD_REQUEST);
     }
 
     @Test

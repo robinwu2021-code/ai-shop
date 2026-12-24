@@ -18,6 +18,11 @@ const v680 = read('V680__api_resource_perm_and_menu.sql');
 const invoiceMenu = readFileSync(new URL('../../backend/invoice/invoice-domain/src/main/resources/db/invoice/V14__invoice_ops_menu_regroup.sql', import.meta.url), 'utf8');
 /** V680 用 INSERT…SELECT 加了一个菜单点：[点码, 功能码, 名称, 分组, 排序]。 */
 const v680Menu = v680.match(/SELECT '(OPS_[^']+)', '([^']+)', '([^']+)', '([^']+)',.*'MENU', NULL, (\d+),/)!;
+/** V788 用 INSERT…SELECT 加了「门店订单」三个菜单点：[点码, 功能码, 名称, 分组, href]。 */
+const storeOrderMenu = [...read('V788__ops_store_order_menu.sql').matchAll(
+  /SELECT 'MAIN','(OPS_FINANCE__STORE_ORDERS[^']*)','([^']+)','([^']+)','([^']+)','([^']+)',\s*'pay:order:view','pay:order:view','IMPLEMENTED',1,/g
+)];
+const STORE_ORDER_HREFS = ['/store-orders', '/store-orders?tab=terminal', '/store-orders?tab=abnormal'];
 const API_RESOURCE_HREF = '/system?tab=apiResource';
 const REPORTING_HREFS = new Set(['/mall?tab=global-orders', '/mall?tab=global-claims', '/mall?tab=cash-summary', '/mall?tab=cash-details']);
 const NO_GRANT_OR_GATE = /\b(?:perm_code|ui_perm_code|backend_status|ui_ready|gated_by)\s*=/i;
@@ -60,6 +65,8 @@ it('the database menu after all navigation migrations matches nav.ts point by po
   const moves = menuMoves(v657, v658, v668, v669, v670, invoiceMenu);
   moves.set(templateMenu[1], [templateMenu[2], templateMenu[3]]);
   moves.set(v680Menu[1], [v680Menu[2], v680Menu[3]]);
+  expect(storeOrderMenu.map(m => m[5])).toEqual(STORE_ORDER_HREFS);
+  for (const m of storeOrderMenu) moves.set(m[1], [m[2], m[3]]);
   for (const name of ['V665__ops_admission_entry_consolidation.sql','V667__ops_unified_admission_management.sql']) {
     const sql=read(name);
     for (const statement of sql.split(';')) {
@@ -163,10 +170,11 @@ it('retains every frozen point identity from the original151 leaves', () => {
   const v761 = read('V761__retire_pay_ops_menu_points.sql');
   expect(v761).not.toMatch(/\b(?:DELETE|sys_role)/i);
   for (const href of payOps) expect(v761).toContain(`'${(frozenBefore as Record<string, string>)[href]}'`);
-  expect(Object.keys(POINT_CODES)).toHaveLength(149);
+  // 152 = 149 + 门店订单三页（V788）
+  expect(Object.keys(POINT_CODES)).toHaveLength(152);
   for (const [href, code] of Object.entries(frozenBefore)) {
     if (retired.has(href)) expect(POINT_CODES[href], href).toBeUndefined();
     else expect(POINT_CODES[href], href).toBe(code);
   }
-  expect(Object.keys(POINT_CODES).filter(href => !(href in frozenBefore)).sort()).toEqual([...REPORTING_HREFS, API_RESOURCE_HREF, '/e-invoices', '/iam?tab=templates'].sort());
+  expect(Object.keys(POINT_CODES).filter(href => !(href in frozenBefore)).sort()).toEqual([...REPORTING_HREFS, API_RESOURCE_HREF, '/e-invoices', '/iam?tab=templates', ...STORE_ORDER_HREFS].sort());
 });
