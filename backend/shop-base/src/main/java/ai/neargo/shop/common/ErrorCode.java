@@ -443,6 +443,8 @@ public enum ErrorCode {
     STORE_ONLINE_PAY_NOT_OPEN(20042, "err.trade.store_online_pay_not_open"),
     /** 这笔付款属于门店订单：要在订单里退款，订单、付款记录和发票才一致（订单领域 N7） */
     STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),
+    /** 售后要退的有一部分是当面收的现金，而这次没有店员在场：等店员在售后单上确认退款。与「可退的不够」分开 */
+    AFTERSALE_CASH_RETURN_REQUIRED(20045, "err.trade.aftersale_cash_return_required"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),

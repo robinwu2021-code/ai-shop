@@ -18,7 +18,8 @@ final class RefundFailMessages {
             "REFUND:1115", "msg.refund_fail.promotion_full_only",
             "REFUND:2042", "msg.refund_fail.deposit_short",
             // 错误码文案带金额参数，这里没有
-            "PAY_REFUND_EXCEEDS", "msg.refund_fail.exceeds");
+            "PAY_REFUND_EXCEEDS", "msg.refund_fail.exceeds",
+            ErrorCode.AFTERSALE_CASH_RETURN_REQUIRED.name(), ErrorCode.AFTERSALE_CASH_RETURN_REQUIRED.msgKey());
 
     private RefundFailMessages() {
     }

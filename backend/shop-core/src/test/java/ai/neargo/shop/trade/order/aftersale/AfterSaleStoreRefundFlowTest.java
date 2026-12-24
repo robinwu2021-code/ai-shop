@@ -139,6 +139,7 @@ class AfterSaleStoreRefundFlowTest {
             assertThat(p.status()).isEqualTo("SUCCEEDED");
             assertThat(p.resourceStatus()).isEqualTo("DONE");
             assertThat(p.paymentNo()).isEqualTo("PR1");
+            assertThat(p.cashReturnStatus()).as("没有现金要退").isNull();
         });
         assertThat(storeRefunds.unfinished("AS1")).isFalse();
     }
@@ -293,12 +294,31 @@ class AfterSaleStoreRefundFlowTest {
 
         verify(settlements, never()).recordOrderRefund(any());
         verifyNoInteractions(completion);
-        assertThat(storeRefunds.progress("AS1").status()).isEqualTo("FAILED");
+        assertThat(storeRefunds.progress("AS1")).satisfies(p -> {
+            assertThat(p.status()).isEqualTo("FAILED");
+            assertThat(p.errorCode()).isEqualTo("AFTERSALE_CASH_RETURN_REQUIRED");
+            assertThat(p.cashReturnStatus()).isEqualTo(CashReturnStatus.PENDING);
+        });
 
         acceptBy("U1");
 
+        assertThat(storeRefunds.progress("AS1").cashReturnStatus()).isEqualTo(CashReturnStatus.RETURNED);
+
         verify(settlements, times(1)).recordOrderRefund(any());
         assertClosed(2000, true, false);
+    }
+
+    /** 加上当面收的现金也不够退：是钱不够，不是等店员 */
+    @Test
+    void cashThatWouldNotCoverItIsAPlainShortfall() {
+        groupCash(1500);
+
+        accept();
+
+        assertThat(storeRefunds.progress("AS1")).satisfies(p -> {
+            assertThat(p.errorCode()).isEqualTo("PAY_REFUND_EXCEEDS");
+            assertThat(p.cashReturnStatus()).isNull();
+        });
     }
 
     @Test

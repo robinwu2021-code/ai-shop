@@ -237,7 +237,13 @@ public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
                 var returnable = new ArrayList<>(sources(sub).stream()
                         .filter(StoreOrderRefundServiceImpl::returnsItself).toList());
                 // 线上单当面收的现金：由点退款的店员退，没有店员在场就不动
-                if (refund.cashierNo() != null) returnable.addAll(remaining(payments.groupCashSource(sub.getStoreOrderNo())));
+                var cash = remaining(payments.groupCashSource(sub.getStoreOrderNo()));
+                if (refund.cashierNo() != null) {
+                    returnable.addAll(cash);
+                } else if (refund.amountMinor() > left(returnable)
+                        && refund.amountMinor() <= left(returnable) + left(cash)) {
+                    throw BizException.of(ErrorCode.AFTERSALE_CASH_RETURN_REQUIRED);
+                }
                 for (var take : allocate(sub, returnable, refund.amountMinor())) {
                     plans.insertLeg(refund.refundNo(), sub.getStoreOrderNo(), take.kind(),
                             (String) col(take.row(), "record_no"), sub.getCurrency(), take.amount(),

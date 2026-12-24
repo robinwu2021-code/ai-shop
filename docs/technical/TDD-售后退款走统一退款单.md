@@ -329,7 +329,7 @@
 
 ### 2.10 给店员看的：能不能退、退多少、等不等收现金
 
-零售 §68.3 #2，Pocket 接售后时缺的几项。档位 1：只加可空字段，没有加端点、权限码、库表、配置。
+零售 §68.3 #2，Pocket 接售后时缺的几项。档位 1：加可空字段与一个错误码，没有加端点、权限码、库表、配置。
 
 **现在能不能退。** 商家看单张（`by-order`、详情）与待办（`worklist`）时，每条售后多一个 `staffRefund`：
 
@@ -365,6 +365,21 @@
 
 - 台币只退整元，所以「各行之和 + 运费」可能比 `refundMinor`（或 `approvedMinor`）多出不到一元，零头留到最后一次退。**实际退款额以 `approvedMinor`、`refundMinor` 为准。**
 - `refundFreightMinor` 与 `staffRefund` 出现在同样的几个接口；`amountMinor` 跟着 `returnItems` 走，顾客端也有。
+
+**当面收的现金退了没有。** 要退的有一部分是当面收的现金、而这次没有店员在场时，原来报 `PAY_REFUND_EXCEEDS`，与「可退的不够」分不开。现在：
+
+| 情形 | `refundExecution.status` | `errorCode` | `cashReturnStatus` |
+|---|---|---|---|
+| 等店员确认退款、退现金 | `FAILED` | `AFTERSALE_CASH_RETURN_REQUIRED`（20045，新增，三语文案齐） | `PENDING` |
+| 店员已退现金，其余也退完 | `SUCCEEDED` | 无 | `RETURNED` |
+| 店员已退现金，另一笔线上退款失败 | `FAILED` | 那一笔的失败码 | `RETURNED` |
+| 加上现金也不够退 | `FAILED` | `PAY_REFUND_EXCEEDS` | 不出现 |
+| 这次不用退现金 | 照旧 | 照旧 | 不出现 |
+
+- `cashReturnStatus` 与旧执行的 `cashStatus` 无关，那个字段留给结清进度。
+- 判断只在 `StoreOrderRefundServiceImpl#planAfterSale` 一处：自己能退回去的不够、加上当面收的现金就够，才报新码。
+- 柜台登记的现金仍不替售后退（§2.5），那种报 `PAY_REFUND_EXCEEDS`。
+- 改之前已经失败的那几笔，存的还是旧码；店员再点一次确认退款就按新的走。
 
 ## §3 选型
 

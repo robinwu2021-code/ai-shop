@@ -293,7 +293,17 @@ public class AfterSaleStoreRefunds {
         return new RefundExecutionProgress(last == null ? AfterSaleRefundPlan.planNo(afterSaleNo) : last.executionNo(),
                 last == null ? null : last.refundNo(), status, OrdRefundExecution.CASH, failure,
                 AfterSaleRefundMapper.DONE.equals(row.state()) ? OrdRefundExecution.DONE : OrdRefundExecution.PENDING,
-                row.errorCode(), row.finishedAt(), open ? last.nextAttemptAt() : null);
+                row.errorCode(), row.finishedAt(), open ? last.nextAttemptAt() : null)
+                .withCashReturn(cashReturn(legs, failure));
+    }
+
+    private static CashReturnStatus cashReturn(List<Leg> legs, String failure) {
+        var cash = legs.stream().filter(leg -> OrdRefundExecution.CASH.equals(leg.kind())).toList();
+        if (cash.stream().anyMatch(AfterSaleStoreRefunds::paid)) {
+            return CashReturnStatus.RETURNED;
+        }
+        return !cash.isEmpty() || ErrorCode.AFTERSALE_CASH_RETURN_REQUIRED.name().equals(failure)
+                ? CashReturnStatus.PENDING : null;
     }
 
     private AfterSaleRefundMapper.Row find(String afterSaleNo) {

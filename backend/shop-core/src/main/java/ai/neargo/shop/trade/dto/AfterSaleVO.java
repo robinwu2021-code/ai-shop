@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.dto;
 
+import ai.neargo.shop.trade.order.aftersale.CashReturnStatus;
 import ai.neargo.shop.trade.order.aftersale.StaffRefundBlock;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
@@ -106,11 +107,28 @@ public record AfterSaleVO(String afterSaleNo,
     public record RefundExecutionProgress(String executionNo, String paymentNo, String status, String phase,
                                           String errorCode, String resourceStatus, String resourceErrorCode,
                                           Long succeededAt, Long nextAttemptAt, Integer closureVersion,
-                                          String closureStatus, String cashStatus, String benefitsStatus) {
+                                          String closureStatus, String cashStatus, String benefitsStatus,
+                                          /** 当面收的现金退了没有；这次不用退现金的不给。与 {@code cashStatus}（旧执行的结清进度）无关 */
+                                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                                          CashReturnStatus cashReturnStatus) {
         public RefundExecutionProgress(String executionNo,String paymentNo,String status,String phase,String errorCode,
                 String resourceStatus,String resourceErrorCode,Long succeededAt,Long nextAttemptAt) {
             this(executionNo,paymentNo,status,phase,errorCode,resourceStatus,resourceErrorCode,succeededAt,nextAttemptAt,
-                    null,null,null,null);
+                    null,null,null,null,null);
+        }
+
+        public RefundExecutionProgress(String executionNo, String paymentNo, String status, String phase,
+                String errorCode, String resourceStatus, String resourceErrorCode, Long succeededAt,
+                Long nextAttemptAt, Integer closureVersion, String closureStatus, String cashStatus,
+                String benefitsStatus) {
+            this(executionNo, paymentNo, status, phase, errorCode, resourceStatus, resourceErrorCode, succeededAt,
+                    nextAttemptAt, closureVersion, closureStatus, cashStatus, benefitsStatus, null);
+        }
+
+        public RefundExecutionProgress withCashReturn(CashReturnStatus value) {
+            return new RefundExecutionProgress(executionNo, paymentNo, status, phase, errorCode, resourceStatus,
+                    resourceErrorCode, succeededAt, nextAttemptAt, closureVersion, closureStatus, cashStatus,
+                    benefitsStatus, value);
         }
     }
 
