@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 平台活动的单取消后，份数与平台预算原样退回。
  *
- * <p>扣的时候（commitPlatform）份数扣在<b>报名单</b>上、平台出的钱记到活动的 {@code budget_used_minor}；
+ * <p>扣的时候（commitPlatform）份数扣在<b>报名单</b>上、平台出的钱记到活动的 {@code budget_used_amount}；
  * 退的时候此前却按商家活动的口径去减<b>活动</b>上的 quota_used（平台活动那一列恒为 0，带条件的 UPDATE 一行不中），
  * 连带预算也没退 —— 每取消一单，报名就永久少一份、平台预算永久少一笔。
  */
@@ -88,7 +88,7 @@ class PlatformActivityReleaseTest {
         assertThat(quotaUsed(e.enrollmentNo())).as("★ 报名的份数没退 —— 每取消一单报名就永久少一份").isZero();
         assertThat(budgetUsed(a.activityNo())).as("★ 平台出的那 10 元没退回预算").isZero();
 
-        assertThat(jdbc.queryForList("select concat(usage_type,' ',status,' ',funder,' ',amount_minor) from ent_usage "
+        assertThat(jdbc.queryForList("select concat(usage_type,' ',status,' ',funder,' ',amount) from ent_usage "
                 + "where activity_no=? order by id", String.class, a.activityNo())).containsExactly(
                 "USE REVERTED PLATFORM 1000", "USE REVERTED MERCHANT 1000",
                 "REVERSAL COMMITTED PLATFORM 1000", "REVERSAL COMMITTED MERCHANT 1000");
@@ -104,7 +104,7 @@ class PlatformActivityReleaseTest {
     }
 
     private long budgetUsed(String activityNo) {
-        return jdbc.queryForObject("select budget_used_minor from pmt_activity where activity_no=?",
+        return jdbc.queryForObject("select budget_used_amount from pmt_activity where activity_no=?",
                 Long.class, activityNo);
     }
 }

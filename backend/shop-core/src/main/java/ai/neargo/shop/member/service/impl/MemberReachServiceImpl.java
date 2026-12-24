@@ -152,7 +152,7 @@ public class MemberReachServiceImpl implements MemberReachService {
                 .eq(MbrReachLog::getEntityNo, entityNo)
                 .eq(MbrReachLog::getTaskNo, taskNo)
                 .isNotNull(MbrReachLog::getOrderedAt)
-                .orderByDesc(MbrReachLog::getOrderedAmountMinor)
+                .orderByDesc(MbrReachLog::getOrderedAmount)
                 .last("limit " + ORDERED_MEMBERS_LIMIT));
         Map<String, MbrMember> members = rows.isEmpty() ? Map.of()
                 : memberMapper.selectList(MemberRows.ofEntity(entityNo)
@@ -165,7 +165,7 @@ public class MemberReachServiceImpl implements MemberReachService {
             return new OrderedMember(r.getMemberNo(), m == null ? null : m.getRemark(),
                     person.map(PersonPort.PersonView::phoneTail).orElse(null),
                     person.map(PersonPort.PersonView::phoneMasked).orElse(null),
-                    r.getOrderedAmountMinor() == null ? 0 : r.getOrderedAmountMinor(), r.getOrderedAt());
+                    r.getOrderedAmount() == null ? 0 : r.getOrderedAmount(), r.getOrderedAt());
         }).toList();
         /*
          * 「没来的」按明细数，不按 发出 − 来了：推送失败的那几个人也有明细行（先记后推），

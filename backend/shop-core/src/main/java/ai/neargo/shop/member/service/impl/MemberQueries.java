@@ -166,7 +166,7 @@ class MemberQueries {
                     .map(m -> new MemberVOs.MyMembershipVO(m.getEntityNo(),
                             merchantPort.find(m.getEntityNo())
                                     .map(x -> x.merchantName()).orElse(m.getEntityNo()),
-                            m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentMinor()),
+                            m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentAmount()),
                             nz(m.getReachOptOut()) == 1, nz(m.getJoinedAt()), m.getBirthday()))
                     .toList();
         });
@@ -202,8 +202,8 @@ class MemberQueries {
                 .le(idleBefore != null && !storeScoped, MbrMember::getLastOrderAt, idleBefore)
                 .le(q.lastOrderBefore() != null, MbrMember::getLastOrderAt, q.lastOrderBefore())
                 .ge(q.lastOrderAfter() != null, MbrMember::getLastOrderAt, q.lastOrderAfter())
-                .ge(q.spentMin() != null, MbrMember::getTotalSpentMinor, q.spentMin())
-                .le(q.spentMax() != null, MbrMember::getTotalSpentMinor, q.spentMax());
+                .ge(q.spentMin() != null, MbrMember::getTotalSpentAmount, q.spentMin())
+                .le(q.spentMax() != null, MbrMember::getTotalSpentAmount, q.spentMax());
 
         /*
          * 按手机号找人：**必须是完整号**。
@@ -315,7 +315,7 @@ class MemberQueries {
         String masked = person.map(PersonPort.PersonView::phoneMasked).orElse(null);
         String level = m.getLevel();
         Integer orders = m.getOrderCount();
-        Long spent = m.getTotalSpentMinor();
+        Long spent = m.getTotalSpentAmount();
         Integer d90 = m.getD90OrderCount();
         Long last = m.getLastOrderAt();
         if (storeNo != null && !storeNo.isBlank()) {
@@ -325,7 +325,7 @@ class MemberQueries {
             if (st != null) {
                 level = st.getLevel();
                 orders = st.getOrderCount();
-                spent = st.getTotalSpentMinor();
+                spent = st.getTotalSpentAmount();
                 d90 = st.getD90OrderCount();
                 last = st.getLastOrderAt();
             }

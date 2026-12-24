@@ -159,7 +159,7 @@ public class GroupQueryServiceImpl implements GroupQueryService {
                 .orderByDesc(MktGroupBuy::getId)).stream()
                 .map(g -> new OpsGroupVOs.OpsGroupVO(
                         g.getGroupNo(), g.getEntityNo(), merchantNameOf(g.getEntityNo()),
-                        g.getTitle(), nz(g.getOriginPriceMinor()), nz(g.getGroupPriceMinor()),
+                        g.getTitle(), nz(g.getOriginPriceAmount()), nz(g.getGroupPriceAmount()),
                         nz(g.getMinCount()),
                         // ★ 已参团**人数**。C 端 VO 的同名字段是 boolean「我参没参团」，
                         //   发过去 false 当人数用，页面上就是一个不报错的错数字

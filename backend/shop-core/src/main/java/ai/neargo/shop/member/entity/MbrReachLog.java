@@ -42,7 +42,7 @@ public class MbrReachLog extends BaseEntity {
      */
     private Long orderedAt;
     /** 归到这次触达的那一单的实付（分）。批次头的成交额由它累加 */
-    private Long orderedAmountMinor;
+    private Long orderedAmount;
     /** 归到这次触达的那一单。只记触达后的第一单 */
     private String orderedRef;
 }

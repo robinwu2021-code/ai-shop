@@ -271,7 +271,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         hold.setStoreNo(line.storeNo());
         hold.setCurrency(t.getCurrency());
         hold.setQuotaUnits(line.owed());
-        hold.setBudgetMinor(0L);
+        hold.setBudgetAmount(0L);
         hold.setStatus(PmtActivityReservation.RESERVED);
         hold.setPermitSnapshot("{}");
         hold.setDeadline(now().plusMinutes(HOLD_MINUTES));
@@ -556,7 +556,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
         batch.setPendingCount(0);
         batch.setSkipReasons(json.writeValueAsString(skips));
         batch.setCurrency(t.getCurrency());
-        batch.setMaxExposureMinor(Math.multiplyExact(issued, exposure(t)));
+        batch.setMaxExposureAmount(Math.multiplyExact(issued, exposure(t)));
         batch.setStatus(EntIssueBatch.COMPLETED);
         batch.setIssuedAt(now);
         changed(documentNumbers.bind(DocumentType.MARKETING_COUPON_ISSUE, SYSTEM, "ent_issue_batch", batch,
@@ -615,7 +615,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
 
     private CouponIssueVO view(EntIssueBatch b, String couponNo, EntUsageMapper.Used used) {
         return new CouponIssueVO(b.getBatchNo(), couponNo, b.getSegmentNo(), b.getPlannedCount(), b.getIssuedCount(),
-                b.getSkippedCount(), List.of(json.readValue(b.getSkipReasons(), SkipReason[].class)), b.getMaxExposureMinor(), b.getOperatorNo(),
+                b.getSkippedCount(), List.of(json.readValue(b.getSkipReasons(), SkipReason[].class)), b.getMaxExposureAmount(), b.getOperatorNo(),
                 b.getIssuedAt().toInstant(ZoneOffset.UTC).toEpochMilli(),
                 b.getAudienceSnapshot() == null ? List.of()
                         : List.of(json.readValue(b.getAudienceSnapshot(), AudienceItem[].class)), used.times(), used.amountMinor(), b.getDocumentNo());
@@ -642,8 +642,8 @@ public class CouponGrantServiceImpl implements CouponGrantService {
             return;
         }
         long amount = Math.multiplyExact(count, each);
-        if (quota.getBudgetLimitMinor() != null
-                && quota.getBudgetUsedMinor() + quota.getBudgetHeldMinor() + amount > quota.getBudgetLimitMinor()) {
+        if (quota.getBudgetLimitAmount() != null
+                && quota.getBudgetUsedAmount() + quota.getBudgetHeldAmount() + amount > quota.getBudgetLimitAmount()) {
             throw BizException.of(ErrorCode.COUPON_BUDGET_EXCEEDED);
         }
         changed(quotas.addUsed(quota.getId(), count, amount));
@@ -767,7 +767,7 @@ public class CouponGrantServiceImpl implements CouponGrantService {
     }
 
     private static long exposure(EntTemplate t) {
-        return CouponSaveRules.maxPerCoupon(t.getBenefitMode(), t.getBenefitValue(), t.getBenefitCapMinor(), t.getTotalUnits());
+        return CouponSaveRules.maxPerCoupon(t.getBenefitMode(), t.getBenefitValue(), t.getBenefitCapAmount(), t.getTotalUnits());
     }
 
     private static long used(PmtActivityBudget count) {

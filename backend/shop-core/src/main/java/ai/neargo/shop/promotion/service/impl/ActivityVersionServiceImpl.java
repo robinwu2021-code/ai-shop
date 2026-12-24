@@ -128,7 +128,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
                 row = new PmtActivity(); audit(row, actor);
                 row.setActivityNo(no); row.setEntityNo(actor.entityNo()); row.setOwner(actor.brandNo()==null?"MERCHANT":"BRAND");
                 row.setStatus("DRAFT"); row.setTriggerType("NONE"); row.setBenefitType("COMBO");
-                row.setQuotaUsed(0); row.setBudgetUsedMinor(0L);
+                row.setQuotaUsed(0); row.setBudgetUsedAmount(0L);
             } else {
                 row = owned(actor, no, true);
                 revision(row, command.expectedRevision());
@@ -190,8 +190,8 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             var budget = PmtActivityBudget.forActivity(activityNo); audit(budget, actor);
             budget.setCurrency(definition.currency());
             budget.setQuotaLimit(definition.quotaLimit()); budget.setQuotaHeld(0L); budget.setQuotaUsed(0L);
-            budget.setBudgetLimitMinor(definition.budgetLimitMinor()); budget.setBudgetHeldMinor(0L);
-            budget.setBudgetUsedMinor(0L); budget.setPerUserLimit(definition.perUserLimit());
+            budget.setBudgetLimitAmount(definition.budgetLimitMinor()); budget.setBudgetHeldAmount(0L);
+            budget.setBudgetUsedAmount(0L); budget.setPerUserLimit(definition.perUserLimit());
             // Initial publication creates one lifetime budget. Never reset accumulated exposure.
             if (budgets.lock(actor.tenantNo(), activityNo) != null) throw BizException.of(ErrorCode.CONFLICT);
             changed(budgets.insert(budget));
@@ -389,7 +389,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
         row.setEntityNo(actor.entityNo()); row.setActivityNo(version.getActivityNo());
         row.setTitle(d.name()); row.setFunder(PmtCoupon.BY_MERCHANT); row.setCurrency(d.currency());
         row.setBenefitMode(EntTemplate.STORED_VALUE); row.setBenefitValue(0L);
-        row.setPaidAmountMinor(tier.payAmountMinor()); row.setBonusAmountMinor(tier.bonusAmountMinor());
+        row.setPaidAmount(tier.payAmountMinor()); row.setBonusAmount(tier.bonusAmountMinor());
         // 固定起止、起止都空：余额不过期
         row.setValidityMode(PmtCoupon.ABSOLUTE); row.setMarketZone(version.getMarketZone());
         row.setPolicySnapshot(json.writeValueAsString(new TierSource(tier.tierNo(), version.getVersionNo())));

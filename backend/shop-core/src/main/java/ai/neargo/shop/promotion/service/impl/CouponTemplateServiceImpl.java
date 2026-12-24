@@ -164,7 +164,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 }
                 changed(quotas.update(Wrappers.<PmtActivityBudget>lambdaUpdate()
                         .eq(PmtActivityBudget::getId, quota.getId())
-                        .set(PmtActivityBudget::getBudgetLimitMinor, budgetMinor == 0 ? null : budgetMinor)));
+                        .set(PmtActivityBudget::getBudgetLimitAmount, budgetMinor == 0 ? null : budgetMinor)));
                 return view(require(entityNo, couponNo));
             });
         });
@@ -225,7 +225,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         quota.setTenantNo(TENANT);
         quota.setCurrency(row.getCurrency());
         quota.setQuotaLimit(c.totalCount() == null ? null : c.totalCount().longValue());
-        quota.setBudgetLimitMinor(budget(c));
+        quota.setBudgetLimitAmount(budget(c));
         quota.setPerUserLimit(c.perUserLimit());
         changed(quotas.insert(quota));
         saveScopes(row, c);
@@ -253,7 +253,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         changed(quotas.update(new PmtActivityBudget(), Wrappers.<PmtActivityBudget>lambdaUpdate()
                 .eq(PmtActivityBudget::getId, quota.getId())
                 .set(PmtActivityBudget::getQuotaLimit, c.totalCount() == null ? null : c.totalCount().longValue())
-                .set(PmtActivityBudget::getBudgetLimitMinor, budget(c))
+                .set(PmtActivityBudget::getBudgetLimitAmount, budget(c))
                 .set(PmtActivityBudget::getCurrency, row.getCurrency())
                 .set(PmtActivityBudget::getPerUserLimit, c.perUserLimit())));
         saveScopes(row, c);
@@ -275,9 +275,9 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
         t.setCurrency(currencies.of(entityNo));
         t.setBenefitMode(c.benefitMode());
         t.setBenefitValue(c.benefitValue());
-        t.setBenefitCapMinor(c.benefitCapMinor());
+        t.setBenefitCapAmount(c.benefitCapMinor());
         t.setBenefitRef(c.benefitRef());
-        t.setMinAmountMinor(c.minAmountMinor());
+        t.setMinAmount(c.minAmountMinor());
         t.setMinQty(c.minQty());
         t.setUsageModel("COUNT");
         t.setTotalUnits(c.timesTotal());
@@ -386,13 +386,13 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
                 : scope.stream().map(PmtActivityScope::getRefNo).toList();
         Integer total = q.getQuotaLimit() == null ? null : Math.toIntExact(q.getQuotaLimit());
         Long exposure = total == null ? null : CouponSaveRules.exposure(total, received(q), issuedExposure(q),
-                CouponSaveRules.maxPerCoupon(t.getBenefitMode(), t.getBenefitValue(), t.getBenefitCapMinor(),
+                CouponSaveRules.maxPerCoupon(t.getBenefitMode(), t.getBenefitValue(), t.getBenefitCapAmount(),
                         t.getTotalUnits()));
         return new CouponVO(t.getTemplateNo(), t.getTitle(), t.getBenefitMode(), t.getBenefitValue(),
-                t.getBenefitCapMinor(), t.getBenefitRef(), t.getMinAmountMinor(), t.getMinQty(), scopeType, refs,
+                t.getBenefitCapAmount(), t.getBenefitRef(), t.getMinAmount(), t.getMinQty(), scopeType, refs,
                 json.readValue(t.getPolicySnapshot(), Policy.class).scopeDesc(), t.getValidityMode(),
                 millis(t.getValidFrom()), millis(t.getValidUntil()), t.getValidDays(), issueMode(t), t.getRedeemMode(),
-                t.getTotalUnits(), total, received(q), q.getPerUserLimit(), q.getBudgetLimitMinor(), exposure,
+                t.getTotalUnits(), total, received(q), q.getPerUserLimit(), q.getBudgetLimitAmount(), exposure,
                 t.couponStatus(), used.times(), used.amountMinor(), t.getDocumentNo());
     }
 
@@ -408,7 +408,7 @@ public class CouponTemplateServiceImpl implements CouponTemplateService {
     }
 
     private static long issuedExposure(PmtActivityBudget q) {
-        return q.getBudgetUsedMinor() + q.getBudgetHeldMinor();
+        return q.getBudgetUsedAmount() + q.getBudgetHeldAmount();
     }
 
     /** 0 与不填都是不设预算；存 0 会变成「一分都不能发」 */

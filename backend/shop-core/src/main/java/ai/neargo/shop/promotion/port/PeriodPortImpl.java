@@ -161,7 +161,7 @@ public class PeriodPortImpl implements PeriodPort {
                     .filter(PeriodOrderPort.PeriodLine::paidAndKept)
                     .mapToInt(PeriodOrderPort.PeriodLine::qty).sum();
             return Optional.of(new BatchView(a.getActivityNo(), a.getName(),
-                    a.getBenefitAmountMinor() == null ? 0L : a.getBenefitAmountMinor(),
+                    a.getBenefitAmount() == null ? 0L : a.getBenefitAmount(),
                     p == null ? cutoffAt : cutoffMillis(p),
                     p == null ? day.plusDays(offset).toString() : p.getPickupDate(),
                     a.getPickupFrom(), ordered));

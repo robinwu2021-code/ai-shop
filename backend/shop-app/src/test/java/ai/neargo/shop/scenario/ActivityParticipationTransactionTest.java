@@ -88,9 +88,9 @@ class ActivityParticipationTransactionTest {
         versions.insert(version);
         var capacity = PmtActivityBudget.forActivity(no); audit(capacity);
         capacity.setCurrency("CNY"); capacity.setQuotaLimit(quota);
-        capacity.setBudgetLimitMinor(budget); capacity.setPerUserLimit(personal);
+        capacity.setBudgetLimitAmount(budget); capacity.setPerUserLimit(personal);
         capacity.setQuotaHeld(0L); capacity.setQuotaUsed(0L);
-        capacity.setBudgetHeldMinor(0L); capacity.setBudgetUsedMinor(0L); budgets.insert(capacity);
+        capacity.setBudgetHeldAmount(0L); capacity.setBudgetUsedAmount(0L); budgets.insert(capacity);
         return no;
     }
     private void audit(BaseEntity row) {
@@ -111,12 +111,12 @@ class ActivityParticipationTransactionTest {
     @Test void confirmationAndDurableAbortSettleBothCountersExactlyOnce() {
         String activity = seed(2, 10, 1000);
         var first = command(activity, "user"); var permit = service.reserve(context(), first);
-        assertThat(count(activity, "budget_held_minor")).isEqualTo(100);
+        assertThat(count(activity, "budget_held_amount")).isEqualTo(100);
         source.finish(tenant, first, ActivityParticipationOutcomePort.State.COMMITTED, "grant");
         var confirm = new ActivityParticipationPort.ConfirmParticipation(permit.reservationNo(), first.sourceRef(), "grant");
         service.confirm(context(), confirm); service.confirm(context(), confirm);
         assertThat(count(activity, "quota_used")).isEqualTo(1);
-        assertThat(count(activity, "budget_used_minor")).isEqualTo(100);
+        assertThat(count(activity, "budget_used_amount")).isEqualTo(100);
         var second = command(activity, "user"); var secondPermit = service.reserve(context(), second);
         source.finish(tenant, second, ActivityParticipationOutcomePort.State.ABORTED, "abort");
         var release = new ActivityParticipationPort.ReleaseParticipation(secondPermit.reservationNo(), second.sourceRef(), "abort");
@@ -134,7 +134,7 @@ class ActivityParticipationTransactionTest {
             assertThat(a.get().reservationNo()).isEqualTo(b.get().reservationNo());
         }
         assertThat(count(activity, "quota_held")).isEqualTo(1);
-        assertThat(count(activity, "budget_held_minor")).isEqualTo(100);
+        assertThat(count(activity, "budget_held_amount")).isEqualTo(100);
     }
     @Test void personalAndGlobalFailuresRollbackAllCapacityDeltas() {
         String personal = seed(1, 10, 1000);
@@ -148,7 +148,7 @@ class ActivityParticipationTransactionTest {
         String quota = seed(10, 1, 1000);
         service.reserve(context(), command(quota, "user"));
         assertThatThrownBy(() -> service.reserve(context(), command(quota, "other"))).isInstanceOf(BizException.class);
-        assertThat(count(quota, "budget_held_minor")).isEqualTo(100);
+        assertThat(count(quota, "budget_held_amount")).isEqualTo(100);
     }
     @Test void unknownRecoveryAndForgedTerminalBindingsNeverReleaseOriginalHold() {
         String activity = seed(10, 10, 1000); var cmd = command(activity, "user");

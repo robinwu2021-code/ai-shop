@@ -18,6 +18,8 @@ final class MemberMarketingTestTables {
         for (String table : tables) {
             int from = base.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
             if (from >= 0) {
+                // 每个用例都会重新建：改列名的语句不能在改过的表上再跑一遍
+                db.execute("DROP TABLE IF EXISTS " + table);
                 db.execute(base.substring(from, base.indexOf("\n)", from) + 2));
             }
             Pattern target = Pattern.compile("^(ALTER TABLE|UPDATE|DROP TABLE IF EXISTS|CREATE TABLE( IF NOT EXISTS)?) "

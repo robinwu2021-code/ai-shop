@@ -38,8 +38,8 @@ public class MktGroupBuy extends BaseEntity {
     private String entityNo;
     private String title;
     private String cover;
-    private Long groupPriceMinor;
-    private Long originPriceMinor;
+    private Long groupPriceAmount;
+    private Long originPriceAmount;
 
     /** 起团人数。 */
     private Integer minCount;

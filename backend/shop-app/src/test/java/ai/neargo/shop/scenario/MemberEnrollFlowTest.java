@@ -94,7 +94,7 @@ class MemberEnrollFlowTest {
         assertThat(m.getSource()).isEqualTo(MbrMember.SOURCE_ORDER);
         assertThat(m.getFirstStoreNo()).isEqualTo("ST-1");
         assertThat(m.getOrderCount()).isEqualTo(1);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(6800);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(6800);
         assertThat(m.getFirstOrderAt()).isEqualTo(now);
         assertThat(m.getLevel()).isEqualTo(MbrMember.LEVEL_NEW);
     }
@@ -128,7 +128,7 @@ class MemberEnrollFlowTest {
                 .isEqualTo(MbrMember.SOURCE_SCAN);
         // 下单这件事没有丢：明细是事件流水，两件事各一行
         assertThat(m.getOrderCount()).isEqualTo(1);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(3300);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(3300);
     }
 
     @Test
@@ -174,7 +174,7 @@ class MemberEnrollFlowTest {
 
         MbrMember m = memberService.find(e, p).orElseThrow();
         assertThat(m.getOrderCount()).as("同一张子订单只算一次").isEqualTo(1);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(5000);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(5000);
     }
 
     @Test
@@ -200,7 +200,7 @@ class MemberEnrollFlowTest {
 
         MbrMember m = memberService.find(e, p).orElseThrow();
         assertThat(m.getOrderCount()).isEqualTo(2);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(7000);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(7000);
 
         var detail = memberService.detail(e, m.getMemberNo()).orElseThrow();
         assertThat(detail.stores()).hasSize(2);

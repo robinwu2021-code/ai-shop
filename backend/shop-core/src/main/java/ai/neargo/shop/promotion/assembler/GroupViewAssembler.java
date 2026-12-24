@@ -72,7 +72,7 @@ public class GroupViewAssembler {
                 initiator == null ? null : nicknameOf(initiator),
                 initiator == null ? "" : avatarOf(initiator),
                 g.getPickupNo(), pickup.map(PickupQueryPort.PickupBrief::name).orElse(""),
-                nz(g.getOriginPriceMinor()), nz(g.getGroupPriceMinor()),
+                nz(g.getOriginPriceAmount()), nz(g.getGroupPriceAmount()),
                 minCount, joinedCount,
                 // 「差几人」由后端算：它是成团规则的一部分，端上再算一遍迟早分叉
                 joinedCount >= minCount, Math.max(0, minCount - joinedCount),

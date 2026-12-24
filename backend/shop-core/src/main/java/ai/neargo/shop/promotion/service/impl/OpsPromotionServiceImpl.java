@@ -166,7 +166,7 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
     private OpsActivityVO vo(PmtActivity a, List<PmtActivityGoods> goods) {
         int audiences = scopes.audience(java.util.List.of(a.getActivityNo())).size();
         List<String> flags = new ArrayList<>();
-        boolean capped = a.getQuota() != null || nz(a.getBudgetMinor()) > 0;
+        boolean capped = a.getQuota() != null || nz(a.getBudgetAmount()) > 0;
         if (PmtActivity.ALWAYS_ON.equals(a.getScheduleType()) && !capped) {
             // 建活动那一步已经拦住了新的，但存量或改过的可能漏网
             flags.add("ALWAYS_ON_UNCAPPED");
@@ -185,7 +185,7 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
         }
         return new OpsActivityVO(a.getActivityNo(), a.getEntityNo(), entityName(a.getEntityNo()),
                 a.getName(), a.getTriggerType(), a.getBenefitType(), a.getScheduleType(),
-                a.getQuota(), nz(a.getQuotaUsed()), a.getBudgetMinor(), nz(a.getBudgetUsedMinor()),
+                a.getQuota(), nz(a.getQuotaUsed()), a.getBudgetAmount(), nz(a.getBudgetUsedAmount()),
                 audiences, a.getStatus(), a.getEndedReason(), flags,
                 usages == null ? 0 : usages.returnedOrders(a.getActivityNo()),
                 a.getStoreNo(), a.getStartAt(), a.getEndAt(),

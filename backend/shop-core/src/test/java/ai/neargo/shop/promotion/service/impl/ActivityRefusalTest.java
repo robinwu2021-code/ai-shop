@@ -84,9 +84,9 @@ class ActivityRefusalTest {
         head.setOwner(PmtActivity.OWNER_MERCHANT);
         head.setStatus(PmtActivity.RUNNING);
         head.setTriggerType(PmtActivity.TRIGGER_AMOUNT);
-        head.setTriggerAmountMinor(10000L);
+        head.setTriggerAmount(10000L);
         head.setBenefitType(PmtActivity.BENEFIT_CUT);
-        head.setBenefitAmountMinor(1000L);
+        head.setBenefitAmount(1000L);
         when(heads.selectOne(any())).thenReturn(head);
     }
 
@@ -133,8 +133,8 @@ class ActivityRefusalTest {
         assertThat(reason()).isEqualTo(Reason.QUOTA_USED_UP);
         head.setStatus(PmtActivity.RUNNING);
         head.setQuota(null);
-        head.setBudgetMinor(5000L);
-        head.setBudgetUsedMinor(4500L);
+        head.setBudgetAmount(5000L);
+        head.setBudgetUsedAmount(4500L);
         assertThat(reason()).isEqualTo(Reason.BUDGET_SHORT);
     }
 
@@ -150,7 +150,7 @@ class ActivityRefusalTest {
 
     @Test
     void howFarFromTheThreshold() {
-        head.setTriggerAmountMinor(12500L);
+        head.setTriggerAmount(12500L);
         assertThat(why("U1", TWO_G1)).isEqualTo(ActivityRefusal.amountShort(2500));
         head.setTriggerType(PmtActivity.TRIGGER_QTY);
         head.setTriggerQty(5);
@@ -175,7 +175,7 @@ class ActivityRefusalTest {
         when(scopes.goods(any())).thenReturn(List.of(goods("G1")));
         head.setTriggerType(PmtActivity.TRIGGER_GOODS);
         head.setBenefitType(PmtActivity.BENEFIT_PRICE);
-        head.setBenefitAmountMinor(5000L);
+        head.setBenefitAmount(5000L);
         assertThat(reason()).isEqualTo(Reason.NO_REDUCTION);
 
         // 买 2 送 1：一行两件，差一件；同样多件分在两行不凑
@@ -199,8 +199,8 @@ class ActivityRefusalTest {
         budget.setCurrency("TWD");
         budget.setQuotaHeld(0L);
         budget.setQuotaUsed(0L);
-        budget.setBudgetHeldMinor(0L);
-        budget.setBudgetUsedMinor(0L);
+        budget.setBudgetHeldAmount(0L);
+        budget.setBudgetUsedAmount(0L);
         budget.setPerUserLimit(1);
         when(budgets.selectOne(any())).thenReturn(budget);
         published(10000L, "ALL");
@@ -218,9 +218,9 @@ class ActivityRefusalTest {
         budget.setQuotaUsed(3L);
         assertThat(reason()).isEqualTo(Reason.QUOTA_USED_UP);
         budget.setQuotaLimit(null);
-        budget.setBudgetLimitMinor(900L);
+        budget.setBudgetLimitAmount(900L);
         assertThat(reason()).isEqualTo(Reason.BUDGET_SHORT);
-        budget.setBudgetLimitMinor(null);
+        budget.setBudgetLimitAmount(null);
         var person = new PmtActivityParticipant();
         person.setQuotaHeld(0L);
         person.setQuotaUsed(1L);

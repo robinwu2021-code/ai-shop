@@ -41,7 +41,7 @@ public class StoredValuePlanServiceImpl implements StoredValuePlanService {
     public PlanListVO list(String entityNo, String storeNo) {
         var money = currencies.of(storeNo);
         List<PlanVO> rows = DataScopeContext.executeWithoutScope(() -> plans.selectList(ofStore(entityNo, storeNo)
-                .orderByAsc(SvPlan::getStatus).orderByAsc(SvPlan::getPaidAmountMinor).orderByAsc(SvPlan::getId)
+                .orderByAsc(SvPlan::getStatus).orderByAsc(SvPlan::getPaidAmount).orderByAsc(SvPlan::getId)
                 .last("LIMIT " + LIST_LIMIT))).stream().map(StoredValuePlanServiceImpl::view).toList();
         return new PlanListVO(settings.rechargeEnabled(), settings.paymentEnabled(), money.currency(), money.scale(),
                 rows);
@@ -73,8 +73,8 @@ public class StoredValuePlanServiceImpl implements StoredValuePlanService {
         p.setCurrency(money.currency());
         p.setBenefitMode(SvPlan.KIND);
         p.setBenefitValue(0L);
-        p.setPaidAmountMinor(cmd.principalMinor());
-        p.setBonusAmountMinor(cmd.bonusMinor());
+        p.setPaidAmount(cmd.principalMinor());
+        p.setBonusAmount(cmd.bonusMinor());
         p.setReviewStatus("NONE");
         p.setPublishedBy(cmd.operatorNo());
         p.setPublishedAt(now);
@@ -115,7 +115,7 @@ public class StoredValuePlanServiceImpl implements StoredValuePlanService {
     }
 
     private static PlanVO view(SvPlan p) {
-        return new PlanVO(p.getTemplateNo(), p.getTitle(), p.getPaidAmountMinor(), p.getBonusAmountMinor(),
+        return new PlanVO(p.getTemplateNo(), p.getTitle(), p.getPaidAmount(), p.getBonusAmount(),
                 p.getCurrency(), p.getStatus(), p.getCreatedAt() == null ? null
                 : p.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli());
     }

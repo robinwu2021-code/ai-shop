@@ -92,7 +92,7 @@ public class CouponWalletServiceImpl implements CouponWalletService {
         int remain = total.getQuotaLimit() == null ? Integer.MAX_VALUE
                 : (int) Math.max(0L, total.getQuotaLimit() - total.getQuotaUsed() - total.getQuotaHeld());
         return new CustomerCoupon(t.getTemplateNo(), t.getTitle(), t.getBenefitMode(), t.getBenefitValue(),
-                nz(t.getBenefitCapMinor()), nz(t.getMinAmountMinor()), t.getEntityNo(), t.getFunder(),
+                nz(t.getBenefitCapAmount()), nz(t.getMinAmount()), t.getEntityNo(), t.getFunder(),
                 millis(t.getValidFrom()), millis(t.getValidUntil()), t.getValidDays(), remain,
                 mine >= total.getPerUserLimit(), PmtCoupon.ACTIVE, t.getDocumentNo());
     }

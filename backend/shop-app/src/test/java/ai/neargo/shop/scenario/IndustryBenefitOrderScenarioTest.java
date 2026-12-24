@@ -312,7 +312,7 @@ class IndustryBenefitOrderScenarioTest {
     }
 
     private List<Long> used(String activity) {
-        return member.queryForObject("SELECT quota_used, budget_used_minor FROM pmt_activity WHERE activity_no=?",
+        return member.queryForObject("SELECT quota_used, budget_used_amount FROM pmt_activity WHERE activity_no=?",
                 (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), activity);
     }
 

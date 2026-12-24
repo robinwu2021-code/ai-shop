@@ -60,9 +60,9 @@ public class MbrMember extends BaseEntity {
     private Long firstOrderAt;
     private Long lastOrderAt;
     private Integer orderCount;
-    private Long totalSpentMinor;
+    private Long totalSpentAmount;
     private Integer d90OrderCount;
-    private Long d90SpentMinor;
+    private Long d90SpentAmount;
     private String level;
 
     /** 独立定级批次写入。常规会员更新不能覆盖并发核定的版本。 */

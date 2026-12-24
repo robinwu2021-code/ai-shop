@@ -154,7 +154,7 @@ public class GroupSettleServiceImpl implements GroupSettleService {
         if (g.getMinCount() == null || g.getMinCount() < 2) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (nz(g.getGroupPriceMinor()) >= nz(g.getOriginPriceMinor())) {
+        if (nz(g.getGroupPriceAmount()) >= nz(g.getOriginPriceAmount())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         g.setStatus(MktGroupBuy.OPEN);

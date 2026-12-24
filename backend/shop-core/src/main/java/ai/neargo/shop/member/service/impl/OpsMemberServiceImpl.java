@@ -211,7 +211,7 @@ public class OpsMemberServiceImpl implements OpsMemberService {
                         .orElse(null);
         return new OpsMemberVO(m.getMemberNo(), m.getPersonNo(), tail,
                 m.getEntityNo(), entityName(m.getEntityNo()), m.getStatus(), m.getSource(),
-                m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentMinor()),
+                m.getLevel(), nz(m.getOrderCount()), nz(m.getTotalSpentAmount()),
                 m.getReachOptOut() != null && m.getReachOptOut() == 1, nz(m.getJoinedAt()));
     }
 

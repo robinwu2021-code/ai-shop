@@ -143,8 +143,8 @@ public class GroupOpenServiceImpl implements GroupOpenService {
         g.setEntityNo(merchantNo);
         g.setTitle(snap.title());
         g.setCover(snap.cover());
-        g.setGroupPriceMinor(rule.groupPriceMinor());
-        g.setOriginPriceMinor(snap.price());
+        g.setGroupPriceAmount(rule.groupPriceMinor());
+        g.setOriginPriceAmount(snap.price());
         g.setMinCount(Math.max(2, rule.minCount()));
         g.setJoinedCount(0);
         /*

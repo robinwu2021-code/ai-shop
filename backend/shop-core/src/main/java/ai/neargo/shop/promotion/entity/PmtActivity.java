@@ -105,11 +105,11 @@ public class PmtActivity extends BaseEntity {
     private String goal;
 
     private String triggerType;
-    private Long triggerAmountMinor;
+    private Long triggerAmount;
     private Integer triggerQty;
 
     private String benefitType;
-    private Long benefitAmountMinor;
+    private Long benefitAmount;
     private Integer benefitQty;
     private String benefitRef;
 
@@ -120,8 +120,8 @@ public class PmtActivity extends BaseEntity {
 
     private Integer quota;
     private Integer quotaUsed;
-    private Long budgetMinor;
-    private Long budgetUsedMinor;
+    private Long budgetAmount;
+    private Long budgetUsedAmount;
 
     private String status;
     /** 商家问「怎么停了」要有答案 —— 停了但说不出为什么，他会以为是系统坏了 */
@@ -168,8 +168,8 @@ public class PmtActivity extends BaseEntity {
     private Long enrollDeadline;
     /** 报名门槛 JSON：minRating / noViolationDays / categoryNos / cityCodes */
     private String enrollRule;
-    /** 已通过的报名占掉的平台预算（分）。带条件 UPDATE 占，不超过 budget_minor */
-    private Long enrollReservedMinor;
+    /** 已通过的报名占掉的平台预算（分）。带条件 UPDATE 占，不超过 budget_amount */
+    private Long enrollReservedAmount;
 
     public boolean isPlatform() {
         return OWNER_PLATFORM.equals(owner);
@@ -215,10 +215,10 @@ public class PmtActivity extends BaseEntity {
      * 此前算价只看限量，只设了预算的长期活动花多少都照减。
      */
     public long budgetLeft() {
-        if (budgetMinor == null || budgetMinor <= 0) {
+        if (budgetAmount == null || budgetAmount <= 0) {
             return Long.MAX_VALUE;
         }
-        return Math.max(0L, budgetMinor - (budgetUsedMinor == null ? 0L : budgetUsedMinor));
+        return Math.max(0L, budgetAmount - (budgetUsedAmount == null ? 0L : budgetUsedAmount));
     }
 
     /** 还有没有预算。没设预算 = 不限 */

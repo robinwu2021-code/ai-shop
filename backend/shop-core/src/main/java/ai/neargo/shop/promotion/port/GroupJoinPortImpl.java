@@ -81,7 +81,7 @@ public class GroupJoinPortImpl implements GroupJoinPort {
             String sku = g.getSkuNo() != null && !g.getSkuNo().isBlank() ? g.getSkuNo()
                     : requireOnSale(g.getGoodsNo()).skuNo();
             return new GroupQuote(g.getGroupNo(), g.getActivityNo(), g.getGoodsNo(), sku,
-                    g.getEntityNo(), nz(g.getGroupPriceMinor()), g.getPickupNo());
+                    g.getEntityNo(), nz(g.getGroupPriceAmount()), g.getPickupNo());
         }
         if (!openGroup) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
@@ -128,8 +128,8 @@ public class GroupJoinPortImpl implements GroupJoinPort {
         g.setEntityNo(snap.merchantNo());
         g.setTitle(snap.title());
         g.setCover(snap.cover());
-        g.setGroupPriceMinor(rule.groupPriceMinor());
-        g.setOriginPriceMinor(snap.price());
+        g.setGroupPriceAmount(rule.groupPriceMinor());
+        g.setOriginPriceAmount(snap.price());
         g.setMinCount(Math.max(2, rule.minCount()));
         g.setJoinedCount(0);
         g.setPickupNo(pickupNo);

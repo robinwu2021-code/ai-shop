@@ -92,7 +92,7 @@ class ActivityWriteUnderBizScopeTest {
         asMerchant(() -> activityService.save(ENTITY, draft(a.activityNo(), 800L, now + 3_600_000L,
                 now + 86_400_000L), "TEST"));
 
-        Long cut = jdbc.queryForObject("select benefit_amount_minor from pmt_activity where activity_no=?",
+        Long cut = jdbc.queryForObject("select benefit_amount from pmt_activity where activity_no=?",
                 Long.class, a.activityNo());
         assertThat(cut).isEqualTo(800L);
     }

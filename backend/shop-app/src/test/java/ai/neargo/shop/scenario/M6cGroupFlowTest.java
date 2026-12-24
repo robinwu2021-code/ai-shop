@@ -371,8 +371,8 @@ class M6cGroupFlowTest {
         g.setEntityNo(merchantNo);
         g.setTitle("团购商品");
         g.setCover("");
-        g.setGroupPriceMinor(price);
-        g.setOriginPriceMinor(price + 1000);
+        g.setGroupPriceAmount(price);
+        g.setOriginPriceAmount(price + 1000);
         g.setMinCount(minCount);
         g.setJoinedCount(0);
         g.setStatus("OPEN");

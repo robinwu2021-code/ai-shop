@@ -275,7 +275,7 @@ class MemberMarketingWithoutLegacyTablesTest {
     }
 
     private List<Long> spend(String memberNo) {
-        return member.queryForObject("SELECT order_count, total_spent_minor FROM mbr_member WHERE member_no=?",
+        return member.queryForObject("SELECT order_count, total_spent_amount FROM mbr_member WHERE member_no=?",
                 (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), memberNo);
     }
 
@@ -350,17 +350,17 @@ class MemberMarketingWithoutLegacyTablesTest {
     }
 
     private List<Long> used(String activity) {
-        return member.queryForObject("SELECT quota_used, budget_used_minor FROM pmt_activity WHERE activity_no=?",
+        return member.queryForObject("SELECT quota_used, budget_used_amount FROM pmt_activity WHERE activity_no=?",
                 (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), activity);
     }
 
     private List<Long> quota(String activity) {
-        return member.queryForObject("SELECT quota_used, budget_used_minor FROM pmt_quota WHERE target_no=? "
+        return member.queryForObject("SELECT quota_used, budget_used_amount FROM pmt_quota WHERE target_no=? "
                 + "AND quota_dimension='TOTAL'", (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), activity);
     }
 
     private List<String> records(String activity) {
-        return member.query("SELECT usage_type, status, amount_minor FROM ent_usage WHERE activity_no=? ORDER BY id",
+        return member.query("SELECT usage_type, status, amount FROM ent_usage WHERE activity_no=? ORDER BY id",
                 (rs, n) -> rs.getString(1) + " " + rs.getString(2) + " " + rs.getLong(3), activity);
     }
 

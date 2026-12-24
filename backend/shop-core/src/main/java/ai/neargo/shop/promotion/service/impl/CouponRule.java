@@ -15,7 +15,7 @@ record CouponRule(String templateNo, String title, String funder, String redeemM
     static CouponRule of(EntTemplate t, List<PmtActivityScope> scope) {
         String type = scope.getFirst().getScopeKind();
         return new CouponRule(t.getTemplateNo(), t.getTitle(), t.getFunder(), t.getRedeemMode(), t.getBenefitMode(),
-                t.getBenefitValue(), t.getBenefitCapMinor(), t.getBenefitRef(), t.getMinAmountMinor(), t.getMinQty(), type,
+                t.getBenefitValue(), t.getBenefitCapAmount(), t.getBenefitRef(), t.getMinAmount(), t.getMinQty(), type,
                 PmtCoupon.SCOPE_ALL.equals(type) ? List.of() : refs(scope, type), t.getCurrency(),
                 EntTemplate.PAID_CARD.equals(t.getKind()) ? refs(scope, PmtCoupon.SCOPE_GOODS) : null);
     }

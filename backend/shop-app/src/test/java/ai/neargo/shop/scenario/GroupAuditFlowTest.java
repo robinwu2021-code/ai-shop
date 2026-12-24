@@ -343,8 +343,8 @@ class GroupAuditFlowTest {
         g.setGoodsNo("G0001");
         g.setEntityNo("M0001");
         g.setTitle(title);
-        g.setGroupPriceMinor(price);
-        g.setOriginPriceMinor(origin);
+        g.setGroupPriceAmount(price);
+        g.setOriginPriceAmount(origin);
         g.setMinCount(minCount);
         g.setJoinedCount(0);
         g.setEndAt(System.currentTimeMillis() + 86_400_000L);

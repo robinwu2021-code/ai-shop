@@ -125,11 +125,11 @@ class UnifiedActivityManagementFlowTest {
                 10L, 100000L, 1, "TWD");
         var draft = service.saveDraft(actor, new SaveDraft(null, null, recharge), key());
         var version = service.publish(actor, draft.activityNo(), draft.revision(), key());
-        var rows = mm.queryForList("SELECT * FROM ent_template WHERE activity_no=? ORDER BY paid_amount_minor", draft.activityNo());
+        var rows = mm.queryForList("SELECT * FROM ent_template WHERE activity_no=? ORDER BY paid_amount", draft.activityNo());
         assertThat(rows).hasSize(2).allSatisfy(row -> assertThat(row)
                 .containsEntry("kind", "STORED_VALUE").containsEntry("entity_no", actor.entityNo())
                 .containsEntry("currency", "TWD").containsEntry("status", "ACTIVE"));
-        assertThat(rows).extracting(row -> row.get("paid_amount_minor") + "/" + row.get("bonus_amount_minor"))
+        assertThat(rows).extracting(row -> row.get("paid_amount") + "/" + row.get("bonus_amount"))
                 .containsExactly("10000/1000", "50000/8000");
         assertThat(String.valueOf(rows.getLast().get("policy_snapshot"))).contains("T2", version.versionNo());
         String scopes = """

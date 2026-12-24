@@ -82,12 +82,12 @@ class MemberRefundFlowTest {
         assertThat(refund(b, "RF-A-" + seq, order, 1_000, false)).as("重复通知").isFalse();
 
         MbrMember m = member(b);
-        assertThat(m.getTotalSpentMinor()).isEqualTo(7_000);
-        assertThat(m.getD90SpentMinor()).isEqualTo(7_000);
+        assertThat(m.getTotalSpentAmount()).isEqualTo(7_000);
+        assertThat(m.getD90SpentAmount()).isEqualTo(7_000);
         assertThat(m.getOrderCount()).isEqualTo(2);
         assertThat(m.getD90OrderCount()).isEqualTo(2);
         assertThat(m.getLastOrderAt()).as("他确实来过，最近下单时间不回退").isEqualTo(now);
-        assertThat(store(b).getTotalSpentMinor()).as("门店那份同样减").isEqualTo(7_000);
+        assertThat(store(b).getTotalSpentAmount()).as("门店那份同样减").isEqualTo(7_000);
         assertThat(store(b).getOrderCount()).isEqualTo(2);
     }
 
@@ -103,7 +103,7 @@ class MemberRefundFlowTest {
         refund(b, "RF-B1-" + seq, order, 1_000, false);
         refund(b, "RF-B2-" + seq, order, 2_000, true);
 
-        assertThat(member(b).getTotalSpentMinor()).isEqualTo(5_000);
+        assertThat(member(b).getTotalSpentAmount()).isEqualTo(5_000);
         assertThat(member(b).getOrderCount()).isEqualTo(1);
         assertThat(member(b).getD90OrderCount()).isEqualTo(1);
         assertThat(member(b).getLevel()).isEqualTo(MbrMember.LEVEL_NEW);
@@ -125,8 +125,8 @@ class MemberRefundFlowTest {
 
         assertThat(refund(b, "RF-C1-" + seq, "SUB-NEVER-COUNTED", 1_000, true)).isFalse();
         assertThat(refund(other, "RF-C2-" + seq, order, 1_000, true)).as("单不是这家的").isFalse();
-        assertThat(member(b).getTotalSpentMinor()).isEqualTo(5_000);
-        assertThat(member(other).getTotalSpentMinor()).isEqualTo(4_000);
+        assertThat(member(b).getTotalSpentAmount()).isEqualTo(5_000);
+        assertThat(member(other).getTotalSpentAmount()).isEqualTo(4_000);
 
         refund(b, "RF-C3-" + seq, order, 1_000, false);
         assertThat(members.detail(b.entity(), member(b).getMemberNo()).orElseThrow().sources()).hasSize(1);

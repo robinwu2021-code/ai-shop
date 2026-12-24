@@ -108,7 +108,7 @@ class MemberMarketingMysqlDualDatabaseTest {
     private String activity(int quotaLimit, long budget, int perUser) {
         String activity = "A" + id();
         rights.update("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,activity_no,quota_dimension,user_no,currency,"
-                + "quota_limit,quota_held,quota_used,budget_limit_minor,budget_held_minor,budget_used_minor,per_user_limit,"
+                + "quota_limit,quota_held,quota_used,budget_limit_amount,budget_held_amount,budget_used_amount,per_user_limit,"
                 + "deleted,version,created_at,updated_at,created_by,updated_by) VALUES (?,?,'ACTIVITY',?,?,'TOTAL','','CNY',?,0,0,"
                 + "?,0,0,?,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')", TENANT, "Q" + id(), activity, activity, quotaLimit, budget, perUser);
         return activity;
@@ -178,7 +178,7 @@ class MemberMarketingMysqlDualDatabaseTest {
         pool.shutdown();
         assertThat(ok.get()).isEqualTo(5);
         assertThat(used(activity)).isEqualTo(5);
-        assertThat(rights.queryForObject("SELECT budget_used_minor FROM pmt_quota WHERE target_no=? AND quota_dimension='TOTAL'",
+        assertThat(rights.queryForObject("SELECT budget_used_amount FROM pmt_quota WHERE target_no=? AND quota_dimension='TOTAL'",
                 Long.class, activity)).isEqualTo(500);
         assertThat(rights.queryForObject("SELECT COUNT(*) FROM pmt_reservation WHERE activity_no=? AND status='COMMITTED'",
                 Integer.class, activity)).isEqualTo(5);

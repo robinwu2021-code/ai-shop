@@ -66,9 +66,9 @@ class MemberProfiles {
         m.setSource(source);
         m.setFirstStoreNo(storeNo);
         m.setOrderCount(0);
-        m.setTotalSpentMinor(0L);
+        m.setTotalSpentAmount(0L);
         m.setD90OrderCount(0);
-        m.setD90SpentMinor(0L);
+        m.setD90SpentAmount(0L);
         m.setLevel(MbrMember.LEVEL_NEW);
         m.setReachOptOut(0);
         m.setJoinedAt(now);

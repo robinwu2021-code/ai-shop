@@ -89,7 +89,7 @@ class PlatformActivityFlowTest {
         assertThat(e.merchantMaxMinor()).isEqualTo(2000L);
 
         service.review(e.enrollmentNo(), true, null, "OP-1");
-        assertThat(jdbc.queryForObject("select enroll_reserved_minor from pmt_activity where activity_no=?",
+        assertThat(jdbc.queryForObject("select enroll_reserved_amount from pmt_activity where activity_no=?",
                 Long.class, a.activityNo())).as("通过即占预算").isEqualTo(2000L);
 
         assertThat(jdbc.queryForList("select ref_no from pmt_activity_scope where owner_type='ENROLLMENT' and owner_no=?",
@@ -105,7 +105,7 @@ class PlatformActivityFlowTest {
         assertThat(((Number) sub.get("discount_merchant")).longValue()).isEqualTo(1000L);
 
         List<Map<String, Object>> applies = jdbc.queryForList(
-                "select funder, amount_minor from ent_usage where source_order_no=? and activity_no=? order by funder",
+                "select funder, amount from ent_usage where source_order_no=? and activity_no=? order by funder",
                 orderNo, a.activityNo());
         assertThat(applies).hasSize(2);
         assertThat(applies.get(0).get("funder")).isEqualTo("MERCHANT");
@@ -170,7 +170,7 @@ class PlatformActivityFlowTest {
                 .extracting(x -> ((BizException) x).errorCode()).isEqualTo(ErrorCode.ENROLLMENT_OVER_BUDGET);
         assertThat(jdbc.queryForObject("select status from pmt_enrollment where enrollment_no=?",
                 String.class, e.enrollmentNo())).as("拒了就还是待审，没有半通过").isEqualTo("SUBMITTED");
-        assertThat(jdbc.queryForObject("select enroll_reserved_minor from pmt_activity where activity_no=?",
+        assertThat(jdbc.queryForObject("select enroll_reserved_amount from pmt_activity where activity_no=?",
                 Long.class, a.activityNo())).isZero();
     }
 

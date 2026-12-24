@@ -102,7 +102,7 @@ class CampaignGoodsOwnershipTest {
                 : PmtActivity.TRIGGER_GOODS);
         act.setTriggerQty(PmtActivity.BENEFIT_GIFT.equals(benefit) ? 1 : null);
         act.setBenefitType(benefit);
-        act.setBenefitAmountMinor(1L);
+        act.setBenefitAmount(1L);
         act.setBenefitQty(PmtActivity.BENEFIT_GIFT.equals(benefit) ? 5 : null);
         act.setBenefitRef(PmtActivity.BENEFIT_GIFT.equals(benefit) ? goodsNo : null);
         act.setScheduleType(PmtActivity.ONE_OFF);
@@ -110,7 +110,7 @@ class CampaignGoodsOwnershipTest {
         act.setEndAt(now + DAY);
         act.setQuota(100);
         act.setQuotaUsed(0);
-        act.setBudgetUsedMinor(0L);
+        act.setBudgetUsedAmount(0L);
         act.setStatus(PmtActivity.RUNNING);
         DataScopeContext.executeWithoutScope(() -> activityMapper.insert(act));
         PmtActivityGoods g = new PmtActivityGoods();

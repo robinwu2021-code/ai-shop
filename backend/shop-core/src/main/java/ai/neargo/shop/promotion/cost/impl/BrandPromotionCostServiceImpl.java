@@ -209,7 +209,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
         String content = json.writeValueAsString(Arrays.asList(type,no,version,order,sub,entity,store,amount,basis));
         String hash = ActivityCommandDeduplicator.hash(content);
         db.update("INSERT INTO pmt_brand_cost_source(tenant_no,source_type,source_no,resource_version,order_no,"
-                + "sub_order_no,consumer_entity_no,store_no,total_minor,basis_json,payload_hash,created_at) "
+                + "sub_order_no,consumer_entity_no,store_no,total_amount,basis_json,payload_hash,created_at) "
                 + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id", tenant,type,no,version,order,sub,
                 entity,store,amount,json.writeValueAsString(basis),hash,now());
         String original = db.queryForObject("SELECT payload_hash FROM pmt_brand_cost_source WHERE tenant_no=? "
@@ -325,7 +325,7 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
             var orders=orderFacts(actor.tenantNo(),text(source,"order_no")).stream()
                     .filter(o->o.get("paid_at")!=null && value(o,"paid_at")<=through.toEpochMilli()).toList();
             if(orders.isEmpty())continue;
-            var original=PromotionCostShares.allocate(value(source,"total_minor"),(int)value(source,"headquarters_bp"),
+            var original=PromotionCostShares.allocate(value(source,"total_amount"),(int)value(source,"headquarters_bp"),
                     (int)value(source,"store_bp"));
             recordFact(source,"PAID"+ActivityCommandDeduplicator.hash(text(source,"order_no")).substring(0,60),"PAID",original,
                     Instant.ofEpochMilli(value(orders.getFirst(),"paid_at")));

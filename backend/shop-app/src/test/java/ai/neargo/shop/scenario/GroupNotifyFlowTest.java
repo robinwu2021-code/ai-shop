@@ -73,7 +73,7 @@ class GroupNotifyFlowTest {
         g.setTitle("阳光玫瑰青提 3 人团");
         g.setGoodsNo("G-GB-NOTIFY");
         g.setEntityNo("M-GB-NOTIFY");
-        g.setGroupPriceMinor(3990L);
+        g.setGroupPriceAmount(3990L);
         g.setStatus(MktGroupBuy.OPEN);
         g.setMinCount(2);
         g.setJoinedCount(2);
