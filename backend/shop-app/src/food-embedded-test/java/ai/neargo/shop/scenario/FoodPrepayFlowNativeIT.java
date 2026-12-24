@@ -51,6 +51,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         collect(storeOrder, amount);
 
         acceptPaid(batch, storeOrder);
+        assertThat(newOrderNotices(storeOrder)).containsExactly("有新的內用單，請備餐");
         cookFirstLine(batch);
         refundOneDish(batch, storeOrder, amount);
     }
@@ -483,6 +484,7 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         collect(storeOrder, order.placed().path("amountMinor").asLong());
 
         acceptPaid(batch, storeOrder);
+        assertThat(newOrderNotices(storeOrder)).containsExactly("有新的自取單，請準備好等顧客來取");
         assertThat(FoodInventoryService.get().sql().queryForObject("SELECT COUNT(*) FROM inv_demand_plan"
                 + " WHERE external_ref=?", Long.class, order.placed().path("orderNo").asString()))
                 .as("占的是配方原料，不是成品件数").isOne();
