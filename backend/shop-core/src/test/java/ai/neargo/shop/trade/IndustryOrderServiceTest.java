@@ -294,7 +294,8 @@ class IndustryOrderServiceTest {
         doReturn(unpaid("O1", "PREPAY", "WAIT_PAY"), unpaid("O1", "PREPAY", "CLOSED"))
                 .when(subject).getForStore(scope, "STAFF", "O1");
         assertThat(subject.cancelUnpaidForStore(scope, "STAFF", "O1", "店员取消").status()).isEqualTo("CLOSED");
-        verify(closer).closeUnpaid("O1", "店员取消");
+        verify(closer).cancelUnpaid("O1", "店员取消", "STAFF");
+        verify(closer, never()).closeUnpaid(any(), any());
 
         assertThatThrownBy(() -> service.cancelUnpaid(new Identity("MAIN", "E", "S", "U", "STAFF"), "O1", "店员取消"))
                 .isInstanceOf(BizException.class);

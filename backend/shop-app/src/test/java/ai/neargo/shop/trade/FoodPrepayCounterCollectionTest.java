@@ -169,6 +169,12 @@ class FoodPrepayCounterCollectionTest {
         assertThat(closed.status()).isEqualTo("CLOSED");
         assertThat(group(o.pg())).isEqualTo("CLOSED");
         assertThat(sub(o.so())).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForMap("SELECT operator_type, operator_no, label FROM ord_status_log"
+                + " WHERE sub_order_no = ? AND event = 'CANCEL'", o.so()))
+                .containsEntry("operator_type", "MERCHANT").containsEntry("operator_no", "STAFF")
+                .containsEntry("label", "店员取消");
+        verify(events).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderCancelled e
+                && o.so().equals(e.storeOrderNo()) && "CANCEL".equals(e.event())));
     }
 
     @Test

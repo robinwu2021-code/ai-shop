@@ -114,6 +114,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -770,16 +771,17 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
 
     @Override
     public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
-        return closeUnpaid(() -> get(identity, orderNo), orderNo, reason);
+        return closeUnpaid(() -> get(identity, orderNo), reason, closer -> closer.closeUnpaid(orderNo, reason));
     }
 
     @Override
     public Result cancelUnpaidForStore(Scope scope, String actorNo, String orderNo, String reason) {
-        return closeUnpaid(() -> getForStore(scope, actorNo, orderNo), orderNo, reason);
+        return closeUnpaid(() -> getForStore(scope, actorNo, orderNo), reason,
+                closer -> closer.cancelUnpaid(orderNo, reason, actorNo));
     }
 
     /** {@code read} 负责核对归属；关单前后各读一次 */
-    private Result closeUnpaid(Supplier<Result> read, String orderNo, String reason) {
+    private Result closeUnpaid(Supplier<Result> read, String reason, Consumer<OrderService> close) {
         var current = read.get();
         if (!"PREPAY".equals(current.orderMode())) throw unsupported();
         if (!"WAIT_PAY".equals(current.status())) return current;
@@ -788,7 +790,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (closer == null) throw unsupported();
         // 归属已由上面的 read 核过；合并支付单没有登记商家范围，店员登录时不关掉过滤就查不到单、关不掉
         DataScopeContext.executeWithoutScope(() -> {
-            closer.closeUnpaid(orderNo, reason);
+            close.accept(closer);
             return null;
         });
         return read.get();
