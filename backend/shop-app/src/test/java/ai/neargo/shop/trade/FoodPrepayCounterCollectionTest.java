@@ -1,5 +1,8 @@
 package ai.neargo.shop.trade;
 
+import ai.neargo.shop.trade.dto.MerchantOrderFullVO;
+import ai.neargo.shop.trade.service.MerchantOrderService;
+import ai.neargo.shop.trade.service.StoreOrderService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,6 +46,8 @@ class FoodPrepayCounterCollectionTest {
     @Autowired private OrderService orders;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private IndustryOrderPort industry;
+    @Autowired private MerchantOrderService merchantOrders;
+    @Autowired private StoreOrderService storeOrders;
     @MockitoSpyBean private OutboxEventBus events;
     @MockitoSpyBean private MerchantScopeFactsPort ownerScopes;
     /** 活动事实查询用 MySQL 的 JSON_VALUE，H2 跑不了；这里没有活动，替身回 null */
@@ -88,6 +93,53 @@ class FoodPrepayCounterCollectionTest {
         var dineIn = foodPrepay(1000);
         pay(dineIn.so(), 1000);
         assertThat(code(dineIn)).isNull();
+    }
+
+    @Test
+    @DisplayName("★★★ 商家详情：应付等于这张单的应收（含服务费）；当面分两笔收的，每笔都有方式、金额，收一半时也看得到")
+    void merchantDetailShowsTheFeeAndEveryCounterReceipt() {
+        var o = foodPrepay(1100);
+        // 菜 1000、服务费 100：应收在 pay_amount 上，fee_minor 不进商品小计
+        jdbc.update("UPDATE ord_store_order SET goods_amount=1000, fee_minor=100 WHERE store_order_no=?", o.so());
+        assertThat(detail(o).payments()).isEmpty();
+        assertThat(detail(o).order().amount().payableMinor()).isEqualTo(1100);
+
+        pay(o.so(), 400, "TWQR", "SHOW_QR");
+        assertThat(detail(o).payments()).singleElement().satisfies(p -> {
+            assertThat(p.amountMinor()).isEqualTo(400);
+            assertThat(p.paymentMethod()).isEqualTo("TWQR");
+            assertThat(p.payEntry()).isEqualTo("SHOW_QR");
+        });
+        pay(o.so(), 700, "LINE_PAY", "SCAN_CUSTOMER");
+        var paid = detail(o);
+        assertThat(paid.payments()).extracting(p -> p.paymentMethod() + "|" + p.payEntry() + "|" + p.amountMinor())
+                .containsExactlyInAnyOrder("TWQR|SHOW_QR|400", "LINE_PAY|SCAN_CUSTOMER|700");
+        assertThat(paid.receipts()).hasSize(2);
+        assertThat(paid.order().amount().payableMinor()).isEqualTo(1100);
+    }
+
+    @Test
+    @DisplayName("★★ 门店订单详情：先付单没有开票品名时显示菜名；仍算待补开票资料")
+    void storeOrderLinesFallBackToTheDishName() {
+        var o = foodPrepay(1000);
+        jdbc.update("INSERT INTO ord_item (tenant_no, pay_group_no, store_order_no, line_no, goods_no,"
+                + " sku_no, title, price, qty, amount, created_at, updated_at) VALUES ('MAIN', ?, ?, ?, 'G1',"
+                + " 'SKU1', '牛肉麵', 1000, 1, 1000, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", o.pg(), o.so(), "L" + o.so());
+        var view = storeOrders.get(new StoreOrderService.Scope("FPE", "FPS", "STAFF", false, false), o.so());
+        assertThat(view.lines()).singleElement().satisfies(l -> {
+            assertThat(l.name()).isEqualTo("牛肉麵");
+            assertThat(l.frozen()).isFalse();
+        });
+    }
+
+    private MerchantOrderFullVO detail(Order o) {
+        return merchantOrders.full("FPE", "FPS", o.so());
+    }
+
+    private void pay(String so, long minor, String method, String entry) {
+        String p = "PO" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        assertThat(settlements.attachCollection(new PaidCollection(p, "FPS", so, "CNY", minor, "LINEPAY", method, entry)))
+                .isTrue();
     }
 
     private String code(Order o) {

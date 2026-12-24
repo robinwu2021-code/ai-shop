@@ -320,6 +320,32 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 - 分类按 `categorySort` 从小到大排；数字相同的再按 `categoryNo` 排，免得每次载入次序不一样。「其他」排最后。
 - 没选的做法：另开分类端点（多一条权限规则和迁移，商品上仍要补类目号）；放宽 `/biz/store/categories` 的权限；给收银员装修权限（会连配送规则一起放开）。
 
+### 2.13 行业先付单的应付、行名与付款明细（X41，2026-12-24）
+
+行业先付单指餐饮堂食 / 自取先付、美业到店服务先付：由行业端口建，不是门店销售单（`STORE_SALE`）。
+
+| 接口 | 以前 | 现在 |
+|---|---|---|
+| `/biz/order/full` 等商家详情的 `amount.payableMinor` | 商品 + 运费 − 优惠 − 积分，漏了服务费 | 直接取单上记的应收 `pay_amount`；旧单没记的照旧相加 |
+| 同上的 `payments[]`、`receipts[]` | 只有到店服务先付、且收齐后才读收款流水；堂食 / 自取当面收的只有一行汇总，方式与入口为空 | 行业先付单当面收的都读流水，每笔一行；还没收齐时也读，已收的部分看得到 |
+| `/biz/store-orders` 详情的 `lines[].name` | 只给开票品名，先付单没填就是空 | 开票品名没填时给菜名、服务名；`frozen` 与「待补开票资料」仍只看开票品名 |
+
+**不改的，口径如此**：先付单的行 `payableMinor` 为空（没有柜台报价给它分摊优惠）；线下收款的 `payEntry` 为空（没有入口可言）。顾客线上付的 `paymentMethod`、`payEntry` 仍为空：付款结果里没有带到交易库，要另立项。
+
+### 2.14 台湾店看到繁体（X42，2026-12-24）
+
+以前服务端只认简体、英文、阿文，`zh-Hant`、`zh-TW` 都落到简体。现在 `I18nConfig` 把 `zh-Hant*`、`zh-TW`、`zh-HK`、`zh-MO` 归到繁体，读 `messages_zh_TW.properties`；**没有繁体词条的回落简体**，这次只放了两组：
+
+| 哪里 | 简体 | 繁体 |
+|---|---|---|
+| 登录身份名（`/biz/auth/identities` 等的 `role`） | 店主、店长、店员、理货员、配送员、客服 | 店主、**主管**、店員、理貨員、外送員、客服 |
+| 券面 `benefitText`（顾客券包、到店核销、柜台可用券） | 减 20 元、8.5 折、兑换 …、次卡、免运费 | 折 20 元、8.5 折、兌換 …、次卡、免運費 |
+
+- **店长的繁体是「主管」**：Pocket 按身份名认人，「店長」在它那边是老板。判断身份一律用 `roleCodes`，名称只给人看。
+- 金额按券上币别的小数位，去掉多余的 0；早先没记币别的券按两位小数。
+- 换语言是全局的：字典里已有繁体名的（如行业名）也跟着给繁体。运营端验证码、重置密码两封邮件没有繁体模板时，照旧回落默认语言。
+- 错误提示 424 条还没有繁体，仍显示简体，要另立项翻译。
+
 ### 契约变更
 
 - **端点**：没有新增。`/biz/store-order/quote/create` 多了 20038、20039 两种拒绝；20038、20039 的 `data` 多 `unsellable`。`/biz/register/products`、`/biz/goods`、`/biz/goods/detail` 与三个挂单接口只加返回字段；10409 的 `data` 多了 `reason`；§2.10 三组返回字段；§2.12 `/biz/register/products` 的商品加三个返回字段；§2.11 柜台与行业门店单的 40035 多了 `data`；两个取消入口的 `reason` 上限变小。
@@ -380,6 +406,8 @@ Pocket 把收银接到服务端后列出的几条读端小项，加上合入核�
 | AC18 | `OrderBenefitPortTest#occupyingSaysWhyToo`、`StoreOrderOneQuoteTest#theLastPieceGoneBetweenQuoteAndOrderIsRefused` | ✅ |
 | AC19 | `OrderBenefitPortTest#theSmallerOrderActivityIsExclusive` | ✅ |
 | AC20 | `RegisterShelvesTest`、`RegisterProductTest#registerProductsCarryTheirShelf` | ✅ |
+| §2.13 | `FoodPrepayCounterCollectionTest#merchantDetailShowsTheFeeAndEveryCounterReceipt`、`#storeOrderLinesFallBackToTheDishName`，修之前这两条是红的 | ✅ H2 与 MySQL 9.7 |
+| §2.14 | `TraditionalChineseTest`、`CouponBenefitTextTest`、`M6bCouponFlowTest#benefitTextFollowsTheRequestLanguage`、`BackendI18nParityTest#traditionalChineseEntriesMatchTheBase`，修之前都是红的 | ✅ |
 
 ## §6 对账二 · 设计 → 实现
 
