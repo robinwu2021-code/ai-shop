@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.service.impl;
 
+import ai.neargo.shop.food.service.support.EmptyPrepayChecks;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.RowTimes;
 import ai.neargo.shop.food.service.support.UncookedReturns;
@@ -113,7 +114,10 @@ import java.util.stream.Stream;
 @Service
 @ConditionalOnFoodEnabled
 @Conditional(PersistenceEnabled.class)
-public class CheckServiceImpl implements CheckService {
+public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
+    /** 先付客人入座时开的空帐单，点单付款后不用了 */
+    private static final String PREPAY_SEATED = "PREPAY_SEATED";
+    private static final long SEAT_HANDOVER_MINUTES = 10;
     private CheckBusinessGuardService businessGuard;
 
     @Autowired(required = false)
@@ -490,13 +494,62 @@ public class CheckServiceImpl implements CheckService {
                             Wrappers.<FnbCheck>lambdaQuery()
                                     .eq(FnbCheck::getEntityNo, entity)
                                     .eq(FnbCheck::getCheckNo, number));
-                    if (check == null) return false;
+                    if (check == null || handingOver(check)) return false;
                     var paid = paidTables.get();
                     if (paid != null) return paid.releasable(check);
                     // 结帐中的客人还在桌上，不算放台（只有已关、作废、合并，或服务状态不再开着才算）。
                     return !(CheckSettlementState.live(check.getStatus())
                                     && "OPEN".equals(check.getServiceState()));
                 });
+    }
+
+    /**
+     * 作废、而服务状态还开着的只有 {@link #closeEmpty} 会留下：桌马上由先付单接着占，这时不能当成客人走了。
+     * 过了时限还没接上的照常收。
+     */
+    private static boolean handingOver(FnbCheck check) {
+        return "VOIDED".equals(check.getStatus()) && "OPEN".equals(check.getServiceState())
+                && check.getClosedAt() != null
+                && check.getClosedAt().isAfter(now().minusMinutes(SEAT_HANDOVER_MINUTES));
+    }
+
+    @Override
+    public boolean closeEmpty(String entity, String store, String number) {
+        var current = find(entity, store, number, false);
+        if (!"PREPAY".equals(current.getPayMode())) return false;
+        if (handingOver(current)) return true;
+        if (!emptyPrepay(current)) return false;
+        String operationNo = CommandBusinessKey.derive("FOPR", PREPAY_SEATED, entity, store, "SYSTEM", number);
+        return orderStep(
+                PREPAY_SEATED,
+                entity,
+                store,
+                "SYSTEM",
+                PREPAY_SEATED + ":" + number,
+                FoodCommandFingerprint.hash(number),
+                Boolean.class,
+                number,
+                operationNo,
+                check -> {
+                    if (!emptyPrepay(check)) throw BizException.of(ErrorCode.CONFLICT);
+                    var before = view(check);
+                    check.setStatus("VOIDED");
+                    check.setClosedAt(now());
+                    update(check, "SYSTEM");
+                    changed(check, "SYSTEM", PREPAY_SEATED, null, before, number, operationNo);
+                    return true;
+                },
+                CheckServiceImpl::handingOver);
+    }
+
+    /** 开着、没点过菜也没有结帐、放题的先付帐单 */
+    private boolean emptyPrepay(FnbCheck check) {
+        return "OPEN".equals(check.getStatus())
+                && "OPEN".equals(check.getServiceState())
+                && checks.cartFacts(check.getEntityNo(), check.getCheckNo()) == 0
+                && tradeFacts(check) == 0
+                && industry.buffetEntitlements(check.getEntityNo(), formNos(check), false) == 0
+                && tableOps.externalOrPending(check.getEntityNo(), check.getCheckNo()) == 0;
     }
 
     /** 开台补偿的扫描：开台超过 {@code olderThan} 仍没有预点单的占台，交桌台结束（预点单为准）。 */

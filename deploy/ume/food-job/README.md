@@ -8,7 +8,7 @@
 
 ## 0 开工前要先定的
 
-1. **首店要自动连续打印，光开 `print-lifecycle` 不够**，见 §5。这一条不解决，厨房票会停。
+1. **首店要自动打印，店里要有一台 Windows 电脑装打印代理**，见 §5。没有的话厨房只能看屏。
 2. `n_job` 除了 V1、V2 的三张表，还多建一张 `job_cursor`（设计稿 `14-n_job.sql` 里有）。没有它，门店一启用打印场景，`print-lifecycle` 就每轮记失败。**批准建库时请一起批准这张表。**
 
 ## 1 谁用哪个帐号
@@ -152,32 +152,37 @@ sudo bash /data0/app/ai-shop-v2-job/try-job.sh job-selftest
 
 `SHOP_JOB_FLYWAY_ENABLED` 要一直是 `false`。改成 `true`，它会从 V1 重跑一遍，应用帐号也没有建表权，商城起不来。
 
-## 5 打印：开了任务仍不能连续自动打印
+## 5 打印：用哪种打印机
 
-本机用模拟的打印代理和模拟的飞鹅服务各走了一遍，`print-lifecycle` 开着、每轮都成功：
+`print-lifecycle` 在两种打印机上都要开。用户 12-24 同意放开本地代理，规则已改（[TDD-本地代理连续打印](../../../docs/technical/TDD-本地代理连续打印.md)）。**商城和代理都要用改过之后打的包。**
 
-| 打印机 | 结果 | 原因 |
+| 打印机 | 结果 |
+|---|---|
+| 本地代理（店里一台 Windows 电脑装代理，接打印机） | 能连续打。票交给 Windows 打印队列就算完成，**缺纸、卡纸系统看不到**，要店员看打印机；装纸后会接着打 |
+| 飞鹅，内置模板 | 一张都不打。内置模板全是新版式，飞鹅这条路明确不支持 |
+| 飞鹅，自己发布的旧版式模板 | 能连续打，模拟服务上三张都自动完成。还要设 `shop.print.feie.native-profile-verified=true`；每张约 30 秒才放开下一张 |
+
+**首店定了用店内网络打印机**（用户 12-24），走第一行。安装、验收、卡住怎么放开，照[首店打印安装](首店打印安装.md)。
+
+**外网入口还没放行，要改两处**：网关现在对 `/device/print/` 回 404；放行之后，商城仍会因为认不出 HTTPS 而回 401。配置草稿和办法见[首店打印安装 §5](首店打印安装.md)，另行批准。
+
+代理的安装包和真打印机都还没有验过，开业前要在店里那台电脑上装好、连打几张。Pocket 现在不能当代理。
+
+三种打印方式的比较见[首店打印方案](../../../docs/technical/方案-首店打印与放开打印机.md)。
+
+## 6 现场情况（主会话 12-24 只读代查）
+
+| 查什么 | 结果 | 说明 |
 |---|---|---|
-| 本地代理 | 打完第一张就停，第二张领不到 | 代理报「已打完」时，协议只收「没有凭证」，系统记成「结果不明」，不放开打印机。要人工确认，而确认只有接口、没有页面 |
-| 飞鹅，内置模板 | 一张都不打 | 内置模板全是新版式，飞鹅这条路明确不支持，联网前就拒绝 |
-| 飞鹅，自己发布的旧版式模板 | 能连续打，三张都自动完成 | 还要设 `shop.print.feie.native-profile-verified=true`（默认关，`food-switch.sh` 没设）。每张约 30 秒才放开下一张，高峰会排队 |
+| `backlog.sql` 积压 | 各段都是 0 行 | 现在启用不会一次关掉一批旧单。**启用前再跑一次** |
+| `n_base.shedlock` | 在 | 不用建 |
+| `job_cursor` | 正式库没有 | **建 `n_job` 时一起请用户批准**（§0 第 2 条） |
+| `n_service.prn_printer` | 一台都没登记 | 安装时登记，见[首店打印安装 §2](首店打印安装.md) |
+| `.81` 可用内存 | 4426 MB | 够，调度进程上限 320 MB |
+| `eclipse-temurin:21-jre-alpine` | 已在 `.81` | 不用拉 |
+| 别的监控容器 | 没有看到 | 健康检查变红不会有人收到通知，§4 的情况要自己看 |
 
-要打印模块和用户定用哪条路。代码在 `PrintStatePolicy.decide`、`PrintAgentProtocolServiceImpl.reportResult`、`FeiePrintAdapter`。
-
-## 6 请主会话代查（只读）
-
-`.81`：可用内存够不够 320MB、镜像在不在、有没有人在盯健康检查。
-
-```bash
-free -m; sudo docker images eclipse-temurin:21-jre-alpine; sudo docker ps --format '{{.Names}} {{.Status}}'
-```
-
-`.61`：`bash db.sh check`（只读），再跑 `backlog.sql`。另外看打印的两张表在不在、首店打印机是哪一种：
-
-```sql
-SELECT table_schema, table_name FROM information_schema.tables WHERE table_name IN ('prn_device_log','job_cursor','shedlock');
-SELECT store_no, connection_type, COUNT(*) FROM n_service.prn_printer GROUP BY store_no, connection_type;
-```
+建库前还要跑 `bash db.sh check`（只读），这次没有代查。
 
 ## 7 验过什么、没验什么
 
@@ -192,4 +197,6 @@ SELECT store_no, connection_type, COUNT(*) FROM n_service.prn_printer GROUP BY s
 - 商城重启期间：调度进程自己重试，配置不丢，商城回来后继续。
 - 没有接 `job_cursor` 且门店启用了打印场景：`print-lifecycle` 每轮失败；接上后每轮成功。
 
-没验：`.61`、`.81` 上的实际命令；正式数据量；真打印机、真飞鹅；带美业功能的包（会多出美业任务，同样默认停）；§2.5 的拷包命令只看过没执行。
+现场只做过 §6 的只读代查：积压 0 行，所以「补得对不对」在正式数据上也还没有证据。
+
+没验：`.61`、`.81` 上的实际建库、部署命令；有积压时的表现；真打印机、真飞鹅；带美业功能的包（会多出美业任务，同样默认停）；§2.5 的拷包命令只看过没执行。

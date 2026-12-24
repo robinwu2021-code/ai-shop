@@ -135,6 +135,32 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
         builtFromTheTemplate();
     }
 
+    /** 先付店的候位客人：入座时开的空帐单在付款后作废，桌改由先付单占着，不挡清台。 */
+    @Test
+    void queuedPrepayGuestsLeaveNoEmptyCheckBehind() throws Exception {
+        openNewStore("0912000003", "PREPAY");
+        var table = table();
+        String tableNo = table.path("tableNo").asString();
+        String ticket = "/biz/x/food/queue-tickets/"
+                + post("/biz/x/food/queue-tickets", Map.of("partySize", 2)).path("ticketNo").asString();
+        long called = post(ticket + ":call", Map.of("version", 0)).path("version").asLong();
+        String check = post(ticket + ":seat", Map.of("version", called, "check",
+                with(host.openBody(table), Map.of("payMode", "PREPAY")))).path("checkNo").asString();
+
+        var placed = place(Map.of(), Map.of("tableNo", tableNo), "PREPAY");
+        assertThat(checkStatus(check)).as("还没付款，桌还是他们的").isEqualTo("OPEN");
+        paid(placed.path("subOrderNo").asString(), 2 * PRICE);
+        eventually("空帐单作废", () -> "VOIDED".equals(checkStatus(check)));
+        eventually("桌由先付单占着", () -> List.of("PREPAY").equals(sql.queryForList("SELECT source_kind FROM "
+                + ind("fnb_table_occupancy") + " WHERE table_no=? AND ended_at IS NULL", String.class, tableNo)));
+
+        cookAndServe(placed.path("batchNo").asString());
+    }
+
+    private String checkStatus(String check) throws Exception {
+        return post("/biz/x/food/check/get", Map.of("checkNo", check)).path("check").path("status").asString();
+    }
+
     /** 照《零售-餐饮默认定价发布步骤》§4 */
     private void publishFoodTemplate() throws Exception {
         String base = "/ops/pricing-templates";
@@ -292,15 +318,13 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payMode)));
     }
 
-    /** 等消息自己送到厨房，做好、打包、上桌 */
+    /** 等消息自己送到厨房，做好、上桌；内用没有打包任务 */
     private void cookAndServe(String batch) throws Exception {
-        eventually("进厨房", () -> tasks(batch).size() == 4);
-        for (String role : List.of("MAKE", "PACK"))
-            for (String step : List.of("start", "ready"))
-                for (var task : tasks(batch))
-                    if (role.equals(task.path("taskRole").asString()))
-                        post("/biz/x/food/tasks/" + task.path("taskNo").asString() + ":" + step, Map.of("version",
-                                task.path("version").asLong(), "qty", 1, "reason", "native"));
+        eventually("进厨房", () -> tasks(batch).size() == 2);
+        for (String step : List.of("start", "ready"))
+            for (var task : tasks(batch))
+                post("/biz/x/food/tasks/" + task.path("taskNo").asString() + ":" + step, Map.of("version",
+                        task.path("version").asLong(), "qty", 1, "reason", "native"));
         var lines = post("/biz/x/food/batch/get", Map.of("batchNo", batch)).path("items").valueStream()
                 .map(dish -> Map.of("foodLineNo", dish.path("foodLineNo").asString(), "qty", 1)).toList();
         assertThat(lines).hasSize(2);

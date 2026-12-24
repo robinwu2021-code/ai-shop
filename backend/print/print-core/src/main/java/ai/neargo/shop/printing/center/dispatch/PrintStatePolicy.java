@@ -49,14 +49,19 @@ public final class PrintStatePolicy {
                                     PrintJobStatus.FAILED, true, false, "TERMINAL_FAILURE")
                             : new PrintTransition(
                                     PrintJobStatus.UNKNOWN, false, false, "FAILURE_UNCERTAIN");
+            // 门店代理交给本机系统队列后没有办法再查到出纸，由系统队列保证先后，这里就放开打印机
             case ACCEPTED ->
-                    new PrintTransition(
+                    observation.evidence() == PrintEvidenceLevel.QUEUE_ACCEPTED
+                            ? new PrintTransition(PrintJobStatus.COMPLETED, true, false, "QUEUE_ACCEPTED")
+                            : new PrintTransition(
                             before.status() == PrintJobStatus.PRINTING
                                     ? PrintJobStatus.PRINTING
                                     : PrintJobStatus.ACCEPTED,
                             false,
                             false,
                             "QUEUE_ONLY");
+            // 进度，不是结果；卡在这一步的由 120 秒超时转为结果不明
+            case RECEIVED, SUBMITTING -> new PrintTransition(before.status(), false, false, "SUBMITTING");
             case PRINTING -> new PrintTransition(PrintJobStatus.PRINTING, false, false, "PRINTING");
             default -> new PrintTransition(PrintJobStatus.UNKNOWN, false, false, "QUERY_REQUIRED");
         };

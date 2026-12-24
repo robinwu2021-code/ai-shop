@@ -36,6 +36,7 @@ import ai.neargo.shop.food.service.SalesQuotaClaimService;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.OrderBatchLock;
 import ai.neargo.shop.food.service.support.PrepaidBatchAcceptance;
+import ai.neargo.shop.food.service.support.PrepayTableOccupancy;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort;
 import ai.neargo.shop.spi.trade.IndustryCheckoutPort.PayCommand;
@@ -103,6 +104,21 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
 
     public void setPostpay(DiningPostpayCheckout postpay) {
         this.postpay = postpay;
+    }
+
+    private Supplier<PrepayTableOccupancy> prepayTables = () -> null;
+
+    /** 装上后，先付堂食付清时马上核对这张桌的占用（入座时开的空帐单转给先付单），不必等后台扫描。 */
+    public void setPrepayTables(Supplier<PrepayTableOccupancy> prepayTables) {
+        this.prepayTables = prepayTables;
+    }
+
+    private FnbOrderBatch accepted(FnbOrderBatch batch, String orderNo, String subOrderNo) {
+        var accepted = sql(() -> acceptance.accept(batch, orderNo, subOrderNo));
+        var tables = prepaidDineIn(accepted) ? prepayTables.get() : null;
+        if (tables != null)
+            tables.afterBatchChanged(accepted.getEntityNo(), accepted.getStoreNo(), accepted.getFrozenRequest());
+        return accepted;
     }
 
     @Override
@@ -490,7 +506,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
         // 结帐单「已结清」是终态（只有已冻结的能取消）：锁外确认，受理交给下单模块
         var settled = sql(() -> settlement(source.getEntityNo(), source.getStoreNo(), number, access.buyerNo(), false));
         if (!"SETTLED".equals(settled.getStatus())) throw conflict();
-        var accepted = sql(() -> acceptance.accept(batch, actual.orderNo(), actual.subOrderNo()));
+        var accepted = accepted(batch, actual.orderNo(), actual.subOrderNo());
         // 先付堂食付清受理后才关车（绑定时没关，见 TDD-餐饮先付堂食 §2.2）。没关成时车停在「提交中」，
         // 购物车的超时补做看到批次已受理会关掉。
         if (prepaidDineIn(accepted)) {
@@ -637,7 +653,7 @@ public class DiningCheckoutServiceImpl implements DiningCheckoutService {
             }
             return null;
         });
-        var accepted = sql(() -> acceptance.accept(batch, root, storeOrderNo));
+        var accepted = accepted(batch, root, storeOrderNo);
         try {
             // 与绑定时关车同一个操作人（下单的人）
             carts.closePlaced(entity, store, accepted.getCartNo(), accepted.getOperatorNo());
