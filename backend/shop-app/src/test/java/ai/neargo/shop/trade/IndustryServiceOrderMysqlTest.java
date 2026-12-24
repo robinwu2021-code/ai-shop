@@ -1076,7 +1076,7 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(0, ordersOf("W-P4-FULL"));
     }
 
-    /** 没付就取消、到点关单：提交之后才放回，券能再用；重复关单不多放别人的 */
+    /** 没付就取消、到点关单：由同一事务的取消事件放回，券能再用；没放成的重投能补上；重复关单、重复投递不多放别人的 */
     @Test
     void cancellingOrClosingGivesTheBenefitsBack() {
         activity("ACT-P5", 5_000);
@@ -1084,17 +1084,24 @@ class IndustryServiceOrderMysqlTest {
         var cancelled = placeWith("W-P5", chosen("CP-P5", "M-U", null, "ACT-P5"));
         cancel(cancelled.order(), false);
         assertEquals("CANCELLED|0", state(cancelled.order()));
+        assertEquals(cancelled.order().subOrderNo(), coupons.usedBy.get("CP-P5"), "等事件来放");
+        org.mockito.Mockito.doThrow(new IllegalStateException("会员营销库不可用")).doNothing()
+                .when(activities).release(cancelled.order().subOrderNo());
+        assertThrows(IllegalStateException.class, () -> deliverCancellation(cancelled.order()));
+        deliverCancellation(cancelled.order());
         assertFalse(coupons.usedBy.containsKey("CP-P5"));
-        verify(activities, atLeastOnce()).release(cancelled.order().subOrderNo());
+        verify(activities, org.mockito.Mockito.times(2)).release(cancelled.order().subOrderNo());
         assertEquals(List.of("CANCELLED"), statuses(cancelled.quoteNo()));
 
         var closed = placeWith("W-P5-2", chosen("CP-P5", "M-U", null, "ACT-P5"));
         assertEquals(closed.order().subOrderNo(), coupons.usedBy.get("CP-P5"));
         close(closed.order());
+        deliverCancellation(closed.order());
         assertFalse(coupons.usedBy.containsKey("CP-P5"));
 
         var third = placeWith("W-P5-3", chosen("CP-P5", "M-U", null));
         close(closed.order());
+        deliverCancellation(closed.order());
         assertEquals(third.order().subOrderNo(), coupons.usedBy.get("CP-P5"));
     }
 
@@ -1115,6 +1122,7 @@ class IndustryServiceOrderMysqlTest {
         assertEquals("WAIT_PAY|0", state(order));
         assertEquals(order.subOrderNo(), coupons.usedBy.get("CP-P6"));
         verify(activities, never()).release(order.subOrderNo());
+        assertEquals(List.of(), eventsOf(order, "STORE_ORDER_CANCELLED"));
     }
 
     private record Placed(IndustryOrderPort.Result order, String quoteNo) {}
@@ -1155,6 +1163,12 @@ class IndustryServiceOrderMysqlTest {
             mall.cancelByMerchant(order.orderNo(), "客人不要了", "U1");
             if (rollback) t.setRollbackOnly();
         });
+    }
+
+    private void deliverCancellation(IndustryOrderPort.Result order) {
+        var consumer = new ai.neargo.shop.trade.service.impl.StoreOrderCancelBenefitReturnConsumer(
+                mapper(ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper.class), benefits);
+        eventsOf(order, "STORE_ORDER_CANCELLED").forEach(p -> consumer.consumePayload("EV", order.subOrderNo(), p));
     }
 
     private void deliverRefunds(String no) {
