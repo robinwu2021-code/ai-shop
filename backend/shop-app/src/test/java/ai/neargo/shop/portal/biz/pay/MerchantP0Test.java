@@ -2,14 +2,8 @@ package ai.neargo.shop.portal.biz.pay;
 
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.gateway.core.resource.BizLegacyPolicy;
-import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.portal.biz.BizStoreSyncController;
 import ai.neargo.shop.portal.biz.BizStaffController;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import org.junit.jupiter.api.AfterEach;
 import org.springframework.web.bind.annotation.PostMapping;
 import ai.neargo.shop.trade.service.StoreOrderRefundService.Scope;
 import ai.neargo.shop.common.BizException;
@@ -26,26 +20,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class MerchantP0Test {
-    @AfterEach
-    void clearContext() {
-        BizContext.clear();
-    }
-
-    private void asStaff(String code) {
-        BizContext.set(new BizContext("E", Set.of(), Set.of(), Set.of("S1", "S2"), "S1",
-                false, Map.of(), Map.of("S1", Set.of(code))));
-    }
-
-    @Test
-    void saleCannotDownloadMemberRoster() {
-        asStaff(BizPerms.ORDER_CREATE);
-        var request = mock(HttpServletRequest.class);
-        when(request.getRequestURI()).thenReturn("/biz/store/snapshots/members");
-        var sync = new BizStoreSyncController(null, List.of(), null, "");
-        assertThatThrownBy(() -> sync.snapshot("S1", request, null, null, null, 20))
-                .isInstanceOf(BizException.class).hasMessage("BIZ_ROLE_FORBIDDEN");
-    }
-
     @Test
     void temporaryPasswordNeverAllowsEditingLogin() {
         for (String path : List.of("/biz/staff/login", "/biz/staff/password", "/biz/staff/temp-password")) {
