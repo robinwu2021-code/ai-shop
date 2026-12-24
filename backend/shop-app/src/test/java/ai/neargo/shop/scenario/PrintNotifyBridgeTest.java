@@ -34,6 +34,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -87,9 +88,31 @@ class PrintNotifyBridgeTest {
         verifyNoInteractions(push);
     }
 
+    /** 没动过设定的店：印好了只找原来那些人，出错才加餐饮店长（商家端、Pocket 存的策略都是 onBatchResolved=true）。 */
+    @Test
+    void untouchedStoresKeepTheirCompletionRecipientsAndOnlyIncidentsAddFoodRoles() {
+        var untouched = roles("STORE_MANAGER");
+        var clerks = roles("STORE_MANAGER", "CLERK");
+        for (var policy : List.of(untouched, clerks))
+            bridge.consume(row(new PrintBatchResolved(scope, "B", "RESOLVED", Instant.EPOCH, "INITIAL", policy)));
+        verify(recipients, times(2)).recipients(scope, Set.of("STORE_MANAGER"));
+        bridge.consume(row(new PrintAlertRaised(scope, "JOB_UNKNOWN:J", "JOB_UNKNOWN", "JOB", "J", untouched)));
+        bridge.consume(row(new PrintAlertCleared(scope, "JOB_UNKNOWN:J", "JOB", "J", untouched)));
+        verify(recipients, times(2)).recipients(scope, Set.of("STORE_MANAGER", "SYS_FNB_MANAGER"));
+        bridge.consume(row(new PrintAlertRaised(scope, "JOB_UNKNOWN:J", "JOB_UNKNOWN", "JOB", "J", clerks)));
+        verify(recipients).recipients(scope, Set.of("STORE_MANAGER", "SYS_FNB_MANAGER", "CLERK", "SYS_FNB_CASHIER"));
+        verifyNoMoreInteractions(recipients);
+    }
+
+    private FrozenJson roles(String... keys) {
+        String value = json.writeValueAsString(Map.of("onBatchResolved", true, "onIncident", true,
+                "channels", List.of("IN_APP"), "recipientRoleKeys", List.of(keys)));
+        return new FrozenJson(value, PrintHashes.sha256(value));
+    }
+
     @Test
     void pushOnlyDoesNotSilentlyCreateInboxMessages() {
-        when(recipients.recipients(scope, Set.of("MANAGER"))).thenReturn(List.of("STAFF1"));
+        when(recipients.recipients(scope, Set.of("MANAGER", "SYS_FNB_MANAGER"))).thenReturn(List.of("STAFF1"));
         bridge.consume(row(new PrintAlertRaised(scope, "JOB_UNKNOWN:J", "JOB_UNKNOWN", "JOB", "J", policy(true, true, "PUSH"))));
         verify(push).notify("STAFF", "STAFF1", "打印异常待处理",
                 "任务或设备 J 需要核实，请查看打印中心。", "/pages/print-center/index?storeNo=S");
@@ -109,7 +132,7 @@ class PrintNotifyBridgeTest {
 
     @Test
     void losingLeaseAfterInboxPreventsSubsequentPush() {
-        when(recipients.recipients(scope, Set.of("MANAGER"))).thenReturn(List.of("STAFF1"));
+        when(recipients.recipients(scope, Set.of("MANAGER", "SYS_FNB_MANAGER"))).thenReturn(List.of("STAFF1"));
         boolean[] owned = {true};
         doAnswer(invocation -> { owned[0] = false; return null; }).when(messages)
                 .pushTo(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString());

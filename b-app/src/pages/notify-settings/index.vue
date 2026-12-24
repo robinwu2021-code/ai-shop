@@ -153,7 +153,7 @@ async function editEmail() {
 
 /** 往群里发一条测试。失败要原样说出来 —— 这是店主唯一能自己验的一条 */
 async function testWecom() {
-  if (busy.value) return;
+  if (!editable.value || busy.value) return;
   busy.value = true;
   try {
     const ok = await api.mTestNotifyWecom();
@@ -254,7 +254,7 @@ async function testWecom() {
           <sh-icon name="chevronRight" :size="22" color="var(--sh-sub)"></sh-icon>
         </view>
       </view>
-      <view v-if="setting?.wecomReady" class="sh-row sh-row--between sh-row--divided" @tap="testWecom">
+      <view v-if="editable && setting?.wecomReady" class="sh-row sh-row--between sh-row--divided" @tap="testWecom">
         <text class="txt-body">{{ $t("notifySetting.test") }}</text>
         <sh-icon name="chevronRight" :size="22" color="var(--sh-sub)"></sh-icon>
       </view>

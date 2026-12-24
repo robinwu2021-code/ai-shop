@@ -12,6 +12,7 @@ import ai.neargo.shop.print.api.PrintHashes;
 import ai.neargo.shop.print.api.PrintAlertCleared;
 import ai.neargo.shop.print.api.PrintAlertRaised;
 import ai.neargo.shop.spi.printing.PrintNotificationRecipientsPort;
+import ai.neargo.shop.spi.user.MerchantStaffPort;
 import ai.neargo.shop.print.api.PrintScope;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -77,7 +78,9 @@ public class PrintNotifyBridge implements OutboxConsumer {
             var p = json.readTree(e.notificationPolicy().canonicalJson());
             if (!p.path("onBatchResolved").asBoolean(false)) return;
             roleKeys.clear();
+            // 完成通知照旧只给店长：策略里加的店员、餐饮角色是为了出错时有人处理，每印完一批都通知就太吵
             p.path("recipientRoleKeys").forEach(n -> roleKeys.add(n.asText()));
+            roleKeys.remove(MerchantStaffPort.ROLE_CLERK);
             // 印好了只记站内信：同一份通道设定管着出错提醒，跟着推的话每张厨房单都会响一次
             for (var n : p.path("channels")) if (n.asText().equals("IN_APP")) sendInApp = true;
             title =
@@ -94,7 +97,7 @@ public class PrintNotifyBridge implements OutboxConsumer {
             var policy = json.readTree(e.notificationPolicy().canonicalJson());
             if (!policy.path("onIncident").asBoolean(false)) return;
             roleKeys.clear();
-            policy.path("recipientRoleKeys").forEach(n -> roleKeys.add(n.asText()));
+            policy.path("recipientRoleKeys").forEach(n -> addIncidentRole(roleKeys, n.asText()));
             for (var n : policy.path("channels")) {
                 if (n.asText().equals("PUSH")) sendPush = true;
                 if (n.asText().equals("IN_APP")) sendInApp = true;
@@ -108,7 +111,7 @@ public class PrintNotifyBridge implements OutboxConsumer {
             var policy = json.readTree(e.notificationPolicy().canonicalJson());
             if (!policy.path("onIncident").asBoolean(false)) return;
             roleKeys.clear();
-            policy.path("recipientRoleKeys").forEach(n -> roleKeys.add(n.asText()));
+            policy.path("recipientRoleKeys").forEach(n -> addIncidentRole(roleKeys, n.asText()));
             for (var n : policy.path("channels")) {
                 if (n.asText().equals("PUSH")) sendPush = true;
                 if (n.asText().equals("IN_APP")) sendInApp = true;
@@ -138,5 +141,13 @@ public class PrintNotifyBridge implements OutboxConsumer {
                 push.notify("STAFF", receiver, title, body, link);
             }
         }
+    }
+
+    /** 出错要有人处理：餐饮的店长、收银员角色码不同，也算「店长」「店员」。 */
+    private static void addIncidentRole(Set<String> keys, String role) {
+        keys.add(role);
+        if (role.equals("STORE_MANAGER") || role.equals(MerchantStaffPort.ROLE_MANAGER))
+            keys.add(MerchantStaffPort.ROLE_FOOD_MANAGER);
+        if (role.equals(MerchantStaffPort.ROLE_CLERK)) keys.add(MerchantStaffPort.ROLE_FOOD_CASHIER);
     }
 }

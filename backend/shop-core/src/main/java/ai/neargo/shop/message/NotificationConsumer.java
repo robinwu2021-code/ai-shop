@@ -63,6 +63,10 @@ public class NotificationConsumer implements OutboxConsumer {
             Set.of(MerchantStaffPort.ROLE_MANAGER, MerchantStaffPort.ROLE_CLERK);
     private static final Set<String> AFTER_SALE_ROLES =
             Set.of(MerchantStaffPort.ROLE_MANAGER, MerchantStaffPort.ROLE_CS);
+    /** 餐饮门店自己的角色，只通知这件事所在那家店的人（TDD-打印出票与消息门店配置 §3.3）；收银员不管售后。 */
+    private static final Set<String> FOOD_ORDER_ROLES =
+            Set.of(MerchantStaffPort.ROLE_FOOD_MANAGER, MerchantStaffPort.ROLE_FOOD_CASHIER);
+    private static final Set<String> FOOD_AFTER_SALE_ROLES = Set.of(MerchantStaffPort.ROLE_FOOD_MANAGER);
     /** 评价给店主 + 商家客服（回评价是客服的活），别吵到站柜台的。 */
     private static final Set<String> REVIEW_ROLES = Set.of(MerchantStaffPort.ROLE_CS);
 
@@ -340,7 +344,7 @@ public class NotificationConsumer implements OutboxConsumer {
                 String detailLink = "/pages/order/index?orderNo=" + nz(text(payload, "subOrderNo"), "")
                         + (paidStore == null || paidStore.isBlank() ? "" : "&store=" + paidStore)
                         + "&src=notify";
-                fanOutToStaff(event, text(payload, "entityNo"), paidStore, ORDER_ROLES,
+                fanOutToStaff(event, text(payload, "entityNo"), paidStore, ORDER_ROLES, FOOD_ORDER_ROLES,
                         notice.title(), notice.body(),
                         detailLink,
                         // 来单：App 响铃与微信**都发**（wxFirst=false）—— 厂商通道没报备，App 在后台收不到（通知 TDD §13.3②）
@@ -408,7 +412,7 @@ public class NotificationConsumer implements OutboxConsumer {
                 String afterSaleLink = "/pages/after-sale/index?afterSaleNo=" + event.getAggregateId()
                         + (afterSaleStore == null || afterSaleStore.isBlank() ? "" : "&store=" + afterSaleStore);
                 fanOutToStaff(event, text(payload, "entityNo"),
-                    text(payload, "storeNo"), AFTER_SALE_ROLES,
+                    text(payload, "storeNo"), AFTER_SALE_ROLES, FOOD_AFTER_SALE_ROLES,
                     "新的售后申请", "买家提交了售后申请，尽早处理更容易协商解决",
                     afterSaleLink,
                     new WxStaff(WxSubscribePort.SCENE_MCH_AFTER_SALE, Map.of(
@@ -425,7 +429,7 @@ public class NotificationConsumer implements OutboxConsumer {
             case NotifyScene.REVIEW_CREATED -> {
                 int rating = payload.get("rating") == null ? 5 : payload.get("rating").asInt();
                 // 差评单独点名：混在普通评价里会被当成例行夸奖划掉
-                fanOutToStaff(event, text(payload, "entityNo"), text(payload, "storeNo"), REVIEW_ROLES,
+                fanOutToStaff(event, text(payload, "entityNo"), text(payload, "storeNo"), REVIEW_ROLES, Set.of(),
                         rating <= 2 ? "收到差评" : "收到新评价",
                         rating <= 2 ? "有一条 " + rating + " 星评价，回复得当能挽回大多数顾客"
                                 : "有顾客发表了新评价",
@@ -727,13 +731,15 @@ public class NotificationConsumer implements OutboxConsumer {
     }
 
     /**
+     * @param roles      主体下任一门店持有这些角色的都通知
+     * @param storeRoles 只有在 {@code storeNo} 这家店持有的才通知
      * @param storeNo 这件事发生在哪家店 —— **门店级开关要它**
      *                （TDD-来单四渠道与商家通知设置 §2.2）。历史 outbox payload 里
      *                可能为 null（售后与评价的 storeNo 是 2026-10-10 才加进事件的），
      *                那时回落成只受平台总闸管，与改造前一致
      */
     private void fanOutToStaff(SysOutbox event, String entityNo, String storeNo, Set<String> roles,
-                               String title, String body, String link, WxStaff wxStaff) {
+                               Set<String> storeRoles, String title, String body, String link, WxStaff wxStaff) {
         String scene = event.getEventType();
         /*
          * **两级串联**：平台总闸（notify_scene_channel，运营配）× 商家分闸
@@ -742,7 +748,11 @@ public class NotificationConsumer implements OutboxConsumer {
          * （TDD-来单四渠道与商家通知设置 §2.2）。
          */
         boolean wx = wxStaff != null && prefs.on(storeNo, scene, MsgSceneChannel.CH_WXSUB);
-        deliverToStaff(event, merchantStaffPort.staffUserNos(entityNo, roles), storeNo, title, body, link,
+        var userNos = new LinkedHashSet<>(merchantStaffPort.staffUserNos(entityNo, roles));
+        if (!storeRoles.isEmpty()) {
+            userNos.addAll(merchantStaffPort.storeStaffUserNos(entityNo, storeNo, storeRoles));
+        }
+        deliverToStaff(event, userNos, storeNo, title, body, link,
                 wx ? wxStaff : null, null);
     }
 

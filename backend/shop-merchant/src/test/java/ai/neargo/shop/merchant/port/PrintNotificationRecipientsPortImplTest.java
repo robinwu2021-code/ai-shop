@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** 打印出错通知谁：餐饮的店长、收银员是平台模板角色，也算「店长」「店员」。 */
+/** 按角色码找人，不自己多加：要不要算上餐饮店长由 PrintNotifyBridge 按「印好了」「出错了」分别给。 */
 class PrintNotificationRecipientsPortImplTest {
     private final MchAccountMapper accounts = mock(MchAccountMapper.class);
     private final BizIdentityResolver identities = mock(BizIdentityResolver.class);
@@ -32,7 +32,7 @@ class PrintNotificationRecipientsPortImplTest {
     }
 
     @Test
-    void foodManagersAndCashiersCountAsManagersAndClerks() {
+    void onlyTheRolesThatWereAskedFor() {
         staff("M", "MANAGER", "biz:print:read");
         staff("FM", "SYS_FNB_MANAGER", "biz:print:read");
         staff("C", "CLERK", "biz:print:read");
@@ -41,7 +41,8 @@ class PrintNotificationRecipientsPortImplTest {
         when(accounts.selectList(any())).thenReturn(rows);
         var port = new PrintNotificationRecipientsPortImpl(accounts, identities);
         var scope = new PrintScope("MAIN", "E", "S");
-        assertEquals(List.of("M", "FM"), port.recipients(scope, Set.of("STORE_MANAGER")));
-        assertEquals(List.of("M", "FM", "C", "FC"), port.recipients(scope, Set.of("STORE_MANAGER", "CLERK")));
+        assertEquals(List.of("M"), port.recipients(scope, Set.of("STORE_MANAGER")));
+        assertEquals(List.of("M", "FM", "FC"),
+                port.recipients(scope, Set.of("STORE_MANAGER", "SYS_FNB_MANAGER", "SYS_FNB_CASHIER")));
     }
 }

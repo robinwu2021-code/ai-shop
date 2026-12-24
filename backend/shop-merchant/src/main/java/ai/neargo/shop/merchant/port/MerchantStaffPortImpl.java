@@ -82,6 +82,28 @@ public class MerchantStaffPortImpl implements MerchantStaffPort {
     }
 
     @Override
+    public List<String> storeStaffUserNos(String entityNo, String storeNo, Set<String> roles) {
+        if (entityNo == null || entityNo.isBlank() || storeNo == null || storeNo.isBlank()) {
+            return List.of();
+        }
+        return DataScopeContext.executeWithoutScope(() -> {
+            Set<String> hit = storeRoleMapper.ofStores(List.of(storeNo)).stream()
+                    .filter(r -> roles.contains(r.role()))
+                    .map(ai.neargo.shop.merchant.service.impl.StoreRoleGrants.StoreRole::accountNo)
+                    .collect(java.util.stream.Collectors.toSet());
+            if (hit.isEmpty()) {
+                return List.of();
+            }
+            return accountMapper.selectList(Wrappers.<MchAccount>lambdaQuery()
+                            .eq(MchAccount::getEntityNo, entityNo)
+                            .in(MchAccount::getMchAccountNo, hit)
+                            .eq(MchAccount::getStatus, MchAccount.ACTIVE)).stream()
+                    .filter(a -> !Boolean.TRUE.equals(a.getIsOwner()))
+                    .map(MchAccount::getMchAccountNo).distinct().toList();
+        });
+    }
+
+    @Override
     public List<String> personnelUserNos(String entityNo, Set<String> personnelNos) {
         if (entityNo == null || entityNo.isBlank() || personnelNos.isEmpty()) {
             return List.of();
