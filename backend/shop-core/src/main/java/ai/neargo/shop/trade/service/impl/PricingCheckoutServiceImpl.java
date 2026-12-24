@@ -473,9 +473,9 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
         var choice = asked.choice();
         var priced = DataScopeContext.executeWithoutScope(() -> pricing.price(
                 new StoreOrderService.Scope(scope.entityNo(), scope.storeNo(), null, false, false), asked.userNo(),
-                currency, PrepaidBenefits.cart(units, categories(scope, units), fee), choice,
+                currency, PrepaidBenefits.cart(units, categories(scope, units)), choice,
                 (base, step) -> manual(asked.selection().manual(), base, step)));
-        if (priced.receivableMinor() == 0 && !priced.discounts().isEmpty())
+        if (Math.addExact(priced.receivableMinor(), fee) == 0 && !priced.discounts().isEmpty())
             throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
         return reduced(units, currency, priced);
     }

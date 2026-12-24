@@ -3491,6 +3491,7 @@ public class OrderServiceImpl implements OrderService {
         subOrders(order.getPayGroupNo()).forEach(sub -> saleQuotes.cancelled(sub));
         // All suborders are durably CANCELLED in this transaction before marketing returns its capacity.
         orderBenefits.releaseActivities(order.getPayGroupNo());
+        releasePrepaidBenefits(order.getPayGroupNo());
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
             // 名额还回去。幂等标记在子单上 —— 与超时关闭那条路同时到达也只还一次
             releaseAppointmentSlot(sub);
@@ -3646,6 +3647,7 @@ public class OrderServiceImpl implements OrderService {
          * 有几份从来没成交，而库存、券、积分三样都退了，唯独它不退。
          */
         orderBenefits.releaseActivities(order.getPayGroupNo());
+        releasePrepaidBenefits(order.getPayGroupNo());
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
             releaseAppointmentSlot(sub);
         }
@@ -3656,6 +3658,19 @@ public class OrderServiceImpl implements OrderService {
         }
         closeOnlinePayOrder(order, reason);
         return true;
+    }
+
+    /**
+     * 行业先付单的活动与券占在门店订单号上。放回自己提交，所以等取消提交了才放：先放而取消没成，券就能再用一次。
+     * 放回幂等；没放成只记日志，分摊行已是作废，照它查得出是哪张单。
+     */
+    private void releasePrepaidBenefits(String payGroupNo) {
+        for (OrdSubOrder sub : subOrders(payGroupNo)) {
+            if (!StoreOrderGate.industryPrepay(sub) || sub.getDiscountAmount() == 0) continue;
+            String no = sub.getStoreOrderNo();
+            AfterCommit.run("放回先付单的活动名额 " + no, () -> orderBenefits.releaseActivities(no));
+            AfterCommit.run("放回先付单的券 " + no, () -> orderBenefits.releaseCoupon(no));
+        }
     }
 
     /**

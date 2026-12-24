@@ -55,6 +55,7 @@ import ai.neargo.shop.spi.user.UserScopeFactsPort;
 import ai.neargo.shop.trade.delivery.SellableKinds;
 import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
+import ai.neargo.shop.trade.dto.PricingQuoteCommands.Benefits;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -152,6 +153,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Autowired
     public void setSaleRestrictions(SaleRestrictionPort saleRestrictions) {
         this.saleRestrictions = saleRestrictions;
+    }
+
+    /** 报价带的活动与券在建单时占住 */
+    private PrepaidOrderBenefits benefits;
+
+    @Autowired
+    public void setBenefits(PrepaidOrderBenefits benefits) {
+        this.benefits = benefits;
     }
 
     private ai.neargo.shop.trade.stock.IndustryStockOwnerRouter stockOwners;
@@ -370,6 +379,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var prepared = prepareSource(command, staff);
         authorizedSource(command, prepared, staff);
         var quote = revalidate(command, staff);
+        if (quote.discounts() != null) sameMember(command, prepared);
         var party = command.identity().partyNo() == null ? null : sources.party(command);
         // 匿名方（无买家）只能后付，或员工代下的店内先付、外带先付（没有买家能在线付，只能当面收，步骤 7a/7c）
         if (party != null && command.mode() != Mode.POSTPAY
@@ -1097,6 +1107,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             command.quoteNo(),
                             feePlan);
         } else if (order.getFeeMinor() != 0) throw conflict();
+        if (retainedResult.has("benefits"))
+            occupy(sub, command.quoteNo(), json.treeToValue(retainedResult.get("benefits"), Benefits.class), prepared,
+                    guard);
         binding.setEconomicsHash(retained.economicsHash());
         if (guard.party() != null) binding.setPartySnapshot(json.writeValueAsString(guard.party()));
         binding.setAllocationsJson(
@@ -1141,6 +1154,21 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 binding.getDemandPlanSnapshot() == null
                         ? null
                         : json.readValue(binding.getDemandPlanSnapshot(), Plan.class));
+    }
+
+    /** 报价按哪位会员算的，就要由哪位下单；报价没带会员的不核对。占库存之前就拒 */
+    private void sameMember(Command command, Prepared prepared) {
+        var identity = command.identity();
+        var stored = quotes.get(new Context(identity.tenantNo(), identity.entityNo(), identity.storeNo(),
+                prepared.source().subjectNo(), identity.actorNo()), command.quoteNo());
+        var member = json.treeToValue(json.readTree(stored.resultSnapshot()).get("benefits"), Benefits.class).userNo();
+        if (member != null && !member.equals(identity.buyerNo())) throw conflict();
+    }
+
+    private void occupy(OrdSubOrder order, String quoteNo, Benefits chosen, Prepared prepared, Guard guard) {
+        var categories = new HashMap<String, String>();
+        guard.skus().forEach((no, sku) -> categories.put(no, sku.categoryNo()));
+        benefits.occupy(order, quoteNo, chosen, prepared.source().prices().units(), categories);
     }
 
     private Guard guards(
@@ -1252,7 +1280,10 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 || !entityCurrency(identity.entityNo()).equals(quote.currency())
                 || quote.totals().discountMinor() < 0
                 || quote.totals().discountMinor() > quote.totals().goodsMinor()
-                || mode == Mode.PREPAY && !declaration.prepaidConcession() && quote.totals().discountMinor() != 0
+                // 后付的优惠在结帐时一次算，点菜单带了就会折两次
+                || mode == Mode.POSTPAY && quote.discounts() != null
+                || mode == Mode.PREPAY && !declaration.prepaidConcession() && quote.discounts() == null
+                        && quote.totals().discountMinor() != 0
                 || quote.totals().receivableMinor() < 0
                 || quote.lines().size() != prepared.source().prices().units().size())
             throw unsupported();

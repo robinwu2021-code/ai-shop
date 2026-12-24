@@ -112,6 +112,10 @@ class PrepaidBenefitQuoteTest {
         verify(coupons, atLeastOnce()).allocate("USER-1", "CP-1",
                 List.of(new CouponPort.MerchantAmount("E", 18_000, "A")));
         assertThat(columns()).containsExactly(2_000L, 3_000L, 0L);
+        // 新版整单活动按整车算，服务费不能交给它
+        verify(activities, atLeastOnce()).evaluate("MAIN", "E", "A", "USER-1", "TWD", "A1", List.of(
+                new OrderActivityService.Line("G1", null, 1, 12_000),
+                new OrderActivityService.Line("G2", null, 1, 8_000)));
     }
 
     @Test
@@ -230,12 +234,11 @@ class PrepaidBenefitQuoteTest {
 
     // ------------------------------------------------------------------
 
-    /** 没有货号的行（服务费）不参加活动，与真实现一样 */
     private void activity(long minor) {
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList())).thenAnswer(call -> {
             List<OrderActivityService.Line> lines = call.getArgument(6);
             return new OrderActivityService.Offer("A1", "满百减二十", minor, lines.stream().mapToLong(
-                    l -> l.goodsNo().isEmpty() ? 0 : l.quantity() * l.unitPriceMinor()).toArray(), true, "V1");
+                    l -> l.quantity() * l.unitPriceMinor()).toArray(), true, "V1");
         });
     }
 

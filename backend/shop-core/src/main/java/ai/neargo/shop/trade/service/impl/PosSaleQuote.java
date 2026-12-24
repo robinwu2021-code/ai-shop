@@ -115,13 +115,13 @@ final class PosSaleQuote {
                 .findFirst().map(a -> QuotedDiscounts.name(a.name())).orElse(null);
     }
 
-    private record ManualItem(String reason, long[] lineMinor) {}
+    record ManualItem(String reason, long[] lineMinor) {}
 
     /**
      * 每一项人工优惠减在每行多少：按各行还剩的人工份额逐项摊，最后一项取余下的，行合计与总额都不变。
      * 逐项加起来不是这个数的（旧建单没有逐项可用）合成一条，不带原因。
      */
-    private static List<ManualItem> manualItems(long[] manual, List<AdjustmentCmd> adjustments, long step) {
+    static List<ManualItem> manualItems(long[] manual, List<AdjustmentCmd> adjustments, long step) {
         var asked = adjustments.stream().filter(a -> StoreOrderService.ADJUSTMENT_DISCOUNT.equals(a.kind())).toList();
         if (asked.isEmpty() || asked.stream().mapToLong(AdjustmentCmd::amountMinor).sum() != -Arrays.stream(manual).sum())
             return List.of(new ManualItem(null, manual));
