@@ -11,6 +11,9 @@ import lombok.Setter;
 @Setter
 @TableName("mch_personnel_store")
 public class MchPersonnelStore extends BaseEntity {
+    /** 在用；改任职时旧的一条置为停用，不再算数。 */
+    public static final String ACTIVE = "ACTIVE";
+
     /** 可信经营主体。 */
     private String entityNo;
     /** 任职号。 */

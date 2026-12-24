@@ -10,11 +10,13 @@ import ai.neargo.shop.beauty.dto.PreviewMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.PrintServiceTaskTicketReq;
 import ai.neargo.shop.beauty.dto.ReprintServiceTaskTicketReq;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.policy.ServiceExecutionAccess;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.ServiceTaskTicketService;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
 import ai.neargo.shop.beauty.service.impl.ServiceTaskTicketServiceImpl;
+import ai.neargo.shop.common.BizDetailedException;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.print.api.PrintActor;
@@ -27,6 +29,7 @@ import ai.neargo.shop.print.api.dto.PrintTicketDtos.TicketVO;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationContext;
@@ -105,7 +108,13 @@ class ServiceTaskTicketIT extends StoreSaleFixture {
             linkedPersonnel = "P2";
             assertThat(tickets.list("E", "S", "A", order)).extracting(TicketVO::serviceTaskNo).containsExactly(other);
             linkedPersonnel = null;
-            refused(ErrorCode.FORBIDDEN, () -> tickets.list("E", "S", "A", order));
+            for (ThrowingCallable call : List.<ThrowingCallable>of(() -> tickets.list("E", "S", "A", order),
+                    () -> tickets.print("E", "S", "A", new PrintServiceTaskTicketReq(order, mine)))) {
+                assertThatThrownBy(call).isInstanceOfSatisfying(BizDetailedException.class, failure -> {
+                    assertThat(failure.errorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+                    assertThat(failure.details()).isEqualTo(Map.of("reason", BeautyReasons.ACCOUNT_NOT_LINKED));
+                });
+            }
             assertThat(printed).hasSize(2);
         });
     }
