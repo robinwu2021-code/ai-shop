@@ -186,6 +186,8 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
 
 ## 正式包出来后要重核
 
+0. **库存服务要先发**（12-24 查出）：`4039d21fc7` 之后 v2 进了「新商家建商品时自动开库存账」（`9657a5fda8`），要求先发 `../inventory` 的 `9b42c5a`，再发商城；打包也要用这一版的 `inventory-client`。.81 现在连的库存服务是哪一版、要不要一起换，打包前和库存那边核对。
+
 1. `git diff --name-status <核对过的 4039d21fc7> <新提交> -- '*.sql'`：有新脚本就补进本单、`db.sh` 与 `pack.sh`。
 2. 新增的配置键。
 3. `scripts/check-mapper-schema.py` 对执行后的结构再跑一次。
