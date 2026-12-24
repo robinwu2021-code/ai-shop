@@ -7,21 +7,27 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.product.dto.SpecTemplateVO;
+import ai.neargo.shop.product.policy.SpecUsages;
 import ai.neargo.shop.product.service.MerchantSpecValueService;
 import ai.neargo.shop.product.service.SpecLibraryService;
 import ai.neargo.shop.product.service.SpecLibraryService.BindingCommand;
 import ai.neargo.shop.product.service.SpecLibraryService.OverrideCommand;
 import ai.neargo.shop.product.service.SpecLibraryService.SaveDimCommand;
 import ai.neargo.shop.product.service.SpecLibraryService.SaveValueCommand;
+import ai.neargo.shop.product.service.SpecLibraryService.ValueOverrideCommand;
 import ai.neargo.shop.store.entity.PrdSpecDim;
+import ai.neargo.shop.store.entity.PrdSpecUsage;
 import ai.neargo.shop.store.entity.PrdSpecValue;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +58,8 @@ class SpecLibraryScopeFlowTest {
     private SpecDimMapper dims;
     @Autowired
     private SpecValueMapper values;
+    @Autowired
+    private SpecUsageMapper usages;
 
     @ParameterizedTest
     @ValueSource(strings = {"MCH_OPTION", "MCH_MODIFIER", "MCH_BUNDLE"})
@@ -116,16 +124,90 @@ class SpecLibraryScopeFlowTest {
         String foodDim = dim(scope, null);
         value(foodDim, "MERCHANT", "特辣");
 
-        // 没有名称的餐饮行：保存本店设置不能报 500
-        library.saveOverrides(SHOP, CATEGORY, List.of(new OverrideCommand(foodDim, true, "辣度", List.of())));
-        assertThat(offered()).doesNotContain(foodDim);
-
-        library.saveCategoryBindings(CATEGORY,
-                List.of(new BindingCommand(foodDim, "SALE", true, false, List.of(), Map.of())));
+        // 核对归属之前就落了库的绑定：读的时候仍当它不存在
+        bound(foodDim);
         assertThat(offered()).doesNotContain(foodDim);
 
         assertThat(library.dimUsable(foodDim)).isFalse();
         assertThat(library.valuesOfDim(SHOP, foodDim)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MCH_OPTION", "MCH_MODIFIER", "MCH_BUNDLE"})
+    @DisplayName("★★★ 绑定类目、保存本店设置：餐饮的、不存在的、不在这个维度下的编号都不收，原来的设置不动")
+    void bindingsAndOverridesOnlyTakeLibraryNumbers(String scope) {
+        String size = dim("PLATFORM", "份量" + System.nanoTime());
+        String big = value(size, "PLATFORM", "大份");
+        String other = value(dim("PLATFORM", "甜度" + System.nanoTime()), "PLATFORM", "少糖");
+        String foodDim = dim(scope, "辣度");
+        String foodValue = value(size, scope, "微辣");
+        bind(size, big);
+        override(SHOP, size, big);
+        long before = usages();
+
+        for (var bad : List.of(List.of(foodDim), List.of("SD-NONE"), List.of(size, foodValue), List.of(size, other),
+                List.of(size, "SV-NONE"))) {
+            String[] values = bad.subList(1, bad.size()).toArray(String[]::new);
+            missing(() -> bind(bad.getFirst(), values));
+            missing(() -> override(SHOP, bad.getFirst(), values));
+        }
+
+        assertThat(usages()).as("先核对再清旧的：没存成就一行都不动").isEqualTo(before);
+        assertThat(offered()).contains(size);
+    }
+
+    @Test
+    @DisplayName("★★ 自建的维度与取值自己照用；别家自建的不收，除非运营已把它绑进这个类目")
+    void aShopUsesItsOwnNumbersNotAnothersUnlessTheCategoryHasThem() {
+        String own = dim("MERCHANT", "产地" + System.nanoTime());
+        String ownValue = value(own, "MERCHANT", "云南");
+        override(SHOP, own, ownValue);
+        assertThat(offered()).contains(own);
+
+        missing(() -> override(OTHER, own));
+        bind(own);
+        override(OTHER, own);
+        missing(() -> override(OTHER, own, ownValue));
+    }
+
+    @Test
+    @DisplayName("★★ 改取值时，它得在提交的那个维度下")
+    void aValueIsOnlyEditedUnderItsOwnDimension() {
+        String size = dim("PLATFORM", "份量" + System.nanoTime());
+        String big = value(size, "PLATFORM", "大份");
+        String sweet = dim("PLATFORM", "甜度" + System.nanoTime());
+
+        missing(() -> library.saveValue(new SaveValueCommand(big, sweet, "BIG", "少糖", null, null, null, 1)));
+        assertThat(readValue(big).getLabel()).isEqualTo("大份");
+        library.saveValue(new SaveValueCommand(big, size, "BIG", "特大份", null, null, null, 1));
+        assertThat(readValue(big).getLabel()).isEqualTo("特大份");
+    }
+
+    private void bind(String dimNo, String... valueNos) {
+        library.saveCategoryBindings(CATEGORY,
+                List.of(new BindingCommand(dimNo, "SALE", true, false, List.of(valueNos), Map.of())));
+    }
+
+    /** 测试里取值的 code 与编号相同 */
+    private void override(String shop, String dimNo, String... codes) {
+        library.saveOverrides(shop, CATEGORY, List.of(new OverrideCommand(dimNo, true, null,
+                Stream.of(codes).map(c -> new ValueOverrideCommand(c, true)).toList())));
+    }
+
+    private void bound(String dimNo) {
+        PrdSpecUsage row = new PrdSpecUsage();
+        row.setScopeType(SpecUsages.CATEGORY);
+        row.setScopeRef(CATEGORY);
+        row.setDimNo(dimNo);
+        row.setValueNo(SpecUsages.DIM_LEVEL);
+        row.setUsageType("SALE");
+        row.setSort(10);
+        row.setStatus(SpecUsages.ACTIVE);
+        DataScopeContext.executeWithoutScope(() -> usages.insert(row));
+    }
+
+    private long usages() {
+        return DataScopeContext.executeWithoutScope(() -> usages.selectCount(null));
     }
 
     private List<String> offered() {

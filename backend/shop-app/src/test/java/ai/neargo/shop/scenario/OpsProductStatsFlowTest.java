@@ -1,10 +1,13 @@
 package ai.neargo.shop.scenario;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.product.policy.SpecUsages;
 import ai.neargo.shop.store.entity.PrdSku;
 import ai.neargo.shop.store.entity.PrdSpecDim;
+import ai.neargo.shop.store.entity.PrdSpecUsage;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
 import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecUsageMapper;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,6 +20,7 @@ import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +52,8 @@ class OpsProductStatsFlowTest {
 
     @Autowired
     private SpecDimMapper specDimMapper;
+    @Autowired
+    private SpecUsageMapper specUsageMapper;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
@@ -138,6 +144,35 @@ class OpsProductStatsFlowTest {
             DataScopeContext.executeWithoutScope(() -> specDimMapper.deleteByIds(food)
                     + specDimMapper.deleteByIds(retail));
         }
+    }
+
+    @Test
+    @DisplayName("★★ 挂上类目的维度也只数规格库的 —— 以前误绑的餐饮编号不算，分子分母同一口径")
+    void foodDimsBoundByMistakeAreNotCounted() throws Exception {
+        String token = TestLogin.admin(mvc(), json);
+        long before = stats(token).get("specDimsBound").asLong();
+        List<Long> dims = List.of(seedDim("MCH_OPTION"), seedDim("PLATFORM"));
+        List<Long> bound = new ArrayList<>();
+        try {
+            for (Long id : dims) bound.add(bind(id));
+            assertThat(stats(token).get("specDimsBound").asLong()).isEqualTo(before + 1);
+        } finally {
+            DataScopeContext.executeWithoutScope(() -> specUsageMapper.deleteByIds(bound)
+                    + specDimMapper.deleteByIds(dims));
+        }
+    }
+
+    private Long bind(Long dimId) {
+        return DataScopeContext.executeWithoutScope(() -> {
+            PrdSpecUsage row = new PrdSpecUsage();
+            row.setScopeType(SpecUsages.CATEGORY);
+            row.setScopeRef("CAT-STAT");
+            row.setDimNo(specDimMapper.selectById(dimId).getDimNo());
+            row.setValueNo(SpecUsages.DIM_LEVEL);
+            row.setStatus(SpecUsages.ACTIVE);
+            specUsageMapper.insert(row);
+            return row.getId();
+        });
     }
 
     private Long seedDim(String scope) {
