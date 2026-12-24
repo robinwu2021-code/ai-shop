@@ -4,24 +4,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.TimesCardSalePort;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.trade.dto.AfterSaleVO;
+import ai.neargo.shop.trade.dto.AfterSaleVO.StaffRefund;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
+import ai.neargo.shop.trade.order.mapper.OrderPointsBindingMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.refund.model.RefundLine;
 import ai.neargo.shop.trade.order.refund.port.AfterSaleLineStore;
 import ai.neargo.shop.trade.order.refund.service.BasicRefundExecutionService;
+import ai.neargo.shop.trade.order.refund.service.RefundObligationService;
 import ai.neargo.shop.trade.order.refund.service.RefundableQuery;
 import ai.neargo.shop.trade.service.AfterSaleRuleService;
 import ai.neargo.shop.trade.service.AfterSaleRuleService.AfterSaleRuleVO;
@@ -38,6 +46,7 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
@@ -51,6 +60,9 @@ class AfterSaleDeskReadsTest {
     private final OrdItem tea = item(7, 2);
     private final OrdItem cup = item(8, 1);
     private final AfterSaleLineStore lines = mock(AfterSaleLineStore.class);
+    private final AfterSaleStoreRefunds storeRefunds = mock(AfterSaleStoreRefunds.class,
+            call -> call.getMethod().getReturnType() == boolean.class ? false : null);
+    private final BasicRefundExecutionService former = mock(BasicRefundExecutionService.class);
     private AfterSaleServiceImpl service;
 
     @BeforeEach
@@ -73,6 +85,7 @@ class AfterSaleDeskReadsTest {
         when(part(AfterSaleRuleService.class).get()).thenReturn(
                 new AfterSaleRuleVO(true, 0, 0, List.of(), 24, 7, 48, 3, null, null));
         when(part(PlatformSwitchPort.class).bool(eq("refund.return-coupon"), anyBoolean())).thenReturn(true);
+        when(part(OrderPointsBindingMapper.class).binding("SO1")).thenReturn(null);
         service = build();
         service.setCouponPort(part(CouponPort.class));
         service.setAfterSaleLines(lines);
@@ -80,8 +93,8 @@ class AfterSaleDeskReadsTest {
             case "load", "loadOne" -> call.getArgument(3);
             default -> null;
         }));
-        service.setBasicRefundExecution(mock(BasicRefundExecutionService.class), mock(RefundableQuery.class));
-        service.setStoreRefunds(mock(AfterSaleStoreRefunds.class, call -> null), null);
+        service.setBasicRefundExecution(former, mock(RefundableQuery.class));
+        service.setStoreRefunds(storeRefunds, null);
     }
 
     @ParameterizedTest
@@ -126,6 +139,72 @@ class AfterSaleDeskReadsTest {
         verify(part(AfterSaleMapper.class)).selectPage(any(), query.capture());
         assertThat(query.getValue().getSqlSegment()).containsPattern("AND \\(+status IN \\([^)]*\\) OR \\(status = [^)]*AND")
                 .contains(AfterSaleRefundMapper.REFUND_FAILED);
+    }
+
+    /** 开关关着：新的退不了；关之前已经由统一退款单退着的，失败了店员仍能接着退 */
+    @Test
+    void switchedOffOnlyTheOnesAlreadyBeingPaidCanGoOn() {
+        assertThat(staffRefund()).isEqualTo(new StaffRefund(false, StaffRefundBlock.REFUND_OFF));
+
+        afterSale.setStatus(OrdAfterSale.REFUNDING);
+        assertThat(staffRefund().reason()).isEqualTo(StaffRefundBlock.REFUND_OFF);
+
+        when(storeRefunds.takes("AS1")).thenReturn(true);
+        progress(OrdRefundExecution.FAILED);
+        assertThat(staffRefund()).isEqualTo(new StaffRefund(true, null));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"APPLIED,-", "RETURNING,-", "WAIT_RECEIPT,-", "WAIT_RETURN,WAITING_RETURN",
+            "ARBITRATING,PLATFORM_DECIDING", "NEGOTIATING,NOT_STAFF_STEP", "WAIT_OFFLINE_REFUND,NOT_STAFF_STEP",
+            "REFUNDED,ENDED", "REJECTED,ENDED", "CLOSED,ENDED"})
+    void onlyTheStepsStaffTakeAreOpen(String status, StaffRefundBlock reason) {
+        when(storeRefunds.takes("AS1")).thenReturn(true);
+        afterSale.setStatus(status);
+        assertThat(staffRefund()).isEqualTo(StaffRefund.of(reason));
+    }
+
+    @Test
+    void aRefundOnItsWayNeedsNoOneToClick() {
+        when(storeRefunds.takes("AS1")).thenReturn(true);
+        afterSale.setStatus(OrdAfterSale.REFUNDING);
+        progress(OrdRefundExecution.PROCESSING);
+        assertThat(staffRefund().reason()).isEqualTo(StaffRefundBlock.REFUND_IN_PROGRESS);
+    }
+
+    /** 旧执行退失败的不会自己转到统一退款单，开关开着也一样 */
+    @Test
+    void theFormerExecutionThatFailedCannotBeTakenOver() {
+        when(storeRefunds.takes("AS1")).thenReturn(true);
+        afterSale.setStatus(OrdAfterSale.REFUNDING);
+        var execution = new OrdRefundExecution();
+        execution.setExecutionNo("RF-AS1");
+        execution.setStatus(OrdRefundExecution.FAILED);
+        when(former.find("AS1")).thenReturn(execution);
+        when(part(RefundObligationService.class).progress("RF-AS1")).thenReturn(
+                new RefundObligationService.Progress(1, null, null, null, null, null, null, null));
+        assertThat(staffRefund().reason()).isEqualTo(StaffRefundBlock.FORMER_REFUND_FAILED);
+    }
+
+    @Test
+    void anExchangeAndAUsedCardAreSaidUpFront() {
+        when(storeRefunds.takes("AS1")).thenReturn(true);
+        var cards = mock(TimesCardSalePort.class);
+        doThrow(BizException.of(ErrorCode.TIMES_CARD_USED)).when(cards).requireRefundable(any(), any());
+        service.setTimesCards(cards);
+        assertThat(staffRefund().reason()).isEqualTo(StaffRefundBlock.TIMES_CARD_USED);
+
+        afterSale.setType(OrdAfterSale.EXCHANGE);
+        assertThat(staffRefund().reason()).isEqualTo(StaffRefundBlock.EXCHANGE);
+    }
+
+    private void progress(String status) {
+        when(storeRefunds.progress("AS1")).thenReturn(new AfterSaleVO.RefundExecutionProgress("SRX1", null, status,
+                OrdRefundExecution.CASH, null, OrdRefundExecution.PENDING, null, null, null));
+    }
+
+    private StaffRefund staffRefund() {
+        return service.merchantActiveForOrder("E1", "S1", "SO1").staffRefund();
     }
 
     private AfterSaleVO.RefundImpact impact() {

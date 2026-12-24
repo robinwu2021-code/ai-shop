@@ -5,6 +5,7 @@ import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.trade.order.aftersale.AfterSaleRefundCompletion;
 import ai.neargo.shop.trade.order.aftersale.AfterSaleStoreRefunds;
+import ai.neargo.shop.trade.order.aftersale.StaffRefundBlock;
 import ai.neargo.shop.trade.order.command.OrderActor;
 import ai.neargo.shop.trade.order.machine.aftersale.AfterSaleStatus;
 import ai.neargo.shop.trade.order.mapper.AfterSaleRefundMapper;
@@ -701,7 +702,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         var rows = DataScopeContext.executeWithoutScope(() -> afterSaleMapper.selectPage(
                 com.baomidou.mybatisplus.extension.plugins.pagination.Page.of(page, size), query));
         return ai.neargo.shop.common.PageData.of(documentNumbers.load(DocumentType.AFTER_SALE, "CORE_TRADE", "ord_after_sale", rows.getRecords(), OrdAfterSale::getAfterSaleNo, OrdAfterSale::setDocumentNo).stream().map(as -> {
-            AfterSaleVO vo = detailOf(as);
+            AfterSaleVO vo = deskView(as);
             return pending ? vo.withImpact(impactOf(as)) : vo;
         }).toList(), rows.getTotal(), page, size);
     }
@@ -737,7 +738,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (sub == null || storeNo == null || !storeNo.equals(sub.getStoreNo())) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
-        AfterSaleVO vo = detailOf(as);
+        AfterSaleVO vo = deskView(as);
         return OrdAfterSale.APPLIED.equals(as.getStatus()) || OrdAfterSale.RETURNING.equals(as.getStatus())
                 ? vo.withImpact(impactOf(as)) : vo;
     }
@@ -758,7 +759,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         if (as == null) {
             return null;
         }
-        AfterSaleVO vo = detailOf(as);
+        AfterSaleVO vo = deskView(as);
         return BENEFITS_STILL_HELD.contains(as.getStatus()) ? vo.withImpact(impactOf(as)) : vo;
     }
 
@@ -1040,11 +1041,72 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                         () -> pointsBindings.binding(sub.getStoreOrderNo()) != null);
     }
 
+    /** 这张售后的钱走哪条路退 */
+    private enum RefundRoute {
+        /** 积分单，由积分退款流程执行 */
+        POINTS,
+        /** 旧执行已经建过，只能由它走完 */
+        FORMER_STARTED,
+        /** 统一退款单 */
+        STORE_REFUND,
+        /** 旧执行，还没建 */
+        FORMER
+    }
+
+    /** 真正退的时候、给店员看「现在能不能退」的时候，都只问这里 */
+    private RefundRoute routeOf(OrdAfterSale as, OrdSubOrder sub) {
+        if (pointsIntegrated(sub)) return RefundRoute.POINTS;
+        if (basicRefunds.find(as.getAfterSaleNo()) != null) return RefundRoute.FORMER_STARTED;
+        return storeRefunds != null && storeRefunds.takes(as.getAfterSaleNo())
+                ? RefundRoute.STORE_REFUND : RefundRoute.FORMER;
+    }
+
+    /** 店员点一下（同意、确认收货、确认退款）就能往下走的状态 */
+    private static final Set<String> STAFF_STEPS = Set.of(OrdAfterSale.APPLIED, OrdAfterSale.RETURNING,
+            OrdAfterSale.WAIT_RECEIPT);
+
+    /** 商家看的售后：多一项「现在能不能由店员退」 */
+    private AfterSaleVO deskView(OrdAfterSale as) {
+        AfterSaleVO vo = detailOf(as);
+        return vo.withStaffRefund(AfterSaleVO.StaffRefund.of(blockOf(as, vo.refundExecution())));
+    }
+
+    private StaffRefundBlock blockOf(OrdAfterSale as, AfterSaleVO.RefundExecutionProgress progress) {
+        String status = as.getStatus();
+        if (AfterSaleStatus.ENDED.contains(status)) return StaffRefundBlock.ENDED;
+        if (OrdAfterSale.ARBITRATING.equals(status)) return StaffRefundBlock.PLATFORM_DECIDING;
+        if (OrdAfterSale.EXCHANGE.equals(as.getType())) return StaffRefundBlock.EXCHANGE;
+        if (OrdAfterSale.WAIT_RETURN.equals(status)) return StaffRefundBlock.WAITING_RETURN;
+        boolean refunding = OrdAfterSale.REFUNDING.equals(status);
+        if (!refunding && !STAFF_STEPS.contains(status)) return StaffRefundBlock.NOT_STAFF_STEP;
+        boolean failed = progress != null && OrdRefundExecution.FAILED.equals(progress.status());
+        StaffRefundBlock block = switch (routeOf(as, subOrderOf(as.getStoreOrderNo()))) {
+            case POINTS -> refunding ? StaffRefundBlock.REFUND_IN_PROGRESS : null;
+            case FORMER_STARTED -> failed ? StaffRefundBlock.FORMER_REFUND_FAILED : StaffRefundBlock.REFUND_IN_PROGRESS;
+            // 退失败的、同意了却还没建退款单的，店员再点一次「确认退款」会接着退
+            case STORE_REFUND -> refunding && progress != null && !failed ? StaffRefundBlock.REFUND_IN_PROGRESS : null;
+            case FORMER -> StaffRefundBlock.REFUND_OFF;
+        };
+        return block == null && !refunding && cardsUsed(as) ? StaffRefundBlock.TIMES_CARD_USED : block;
+    }
+
+    /** 与放款前那一关是同一个判断 */
+    private boolean cardsUsed(OrdAfterSale as) {
+        try {
+            requireCardsUnused(as);
+            return false;
+        } catch (BizException refused) {
+            if (refused.errorCode() == ErrorCode.TIMES_CARD_USED) return true;
+            throw refused;
+        }
+    }
+
     /** Decision transaction only: authorize REFUNDING and persist an immutable capacity reservation. */
     private void doRefund(OrdAfterSale as, String label, AfterSaleEvent event, Actor actor, String operatorNo) {
 
         OrdSubOrder sub = subOrderOf(as.getStoreOrderNo());
-        if (pointsIntegrated(sub)) {
+        RefundRoute route = routeOf(as, sub);
+        if (route == RefundRoute.POINTS) {
             if (OrdAfterSale.REFUNDED.equals(as.getStatus())) return;
             if (!OrdAfterSale.REFUNDING.equals(as.getStatus())) {
                 AfterSaleContext.Builder context = AfterSaleContext.builder();
@@ -1055,8 +1117,8 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                     () -> resumeRefund(as.getAfterSaleNo(), operatorNo));
             return;
         }
-        OrdRefundExecution previous = basicRefunds.find(as.getAfterSaleNo());
-        if (previous != null) {
+        if (route == RefundRoute.FORMER_STARTED) {
+            OrdRefundExecution previous = basicRefunds.find(as.getAfterSaleNo());
             AfterCommit.run("recover original refund " + previous.getExecutionNo(),
                     () -> basicRefunds.recover(previous.getExecutionNo()));
             return;
@@ -1073,7 +1135,7 @@ public class AfterSaleServiceImpl implements AfterSaleService {
             transit(as, event, actor, operatorNo, label, context.build());
         }
         // 时间线上商家的操作人记商家号，不是员工；现金由谁退要另取登录的人。买家、系统触发的没有店员在场
-        prepareOrdinaryAfterDecision(as, operatorNo,
+        prepareOrdinaryAfterDecision(as, route, operatorNo,
                 actor == Actor.MERCHANT && operators != null ? operators.currentNoOrNull(as.getEntityNo()) : null);
     }
 
@@ -1537,14 +1599,14 @@ public class AfterSaleServiceImpl implements AfterSaleService {
                         .goodsReturned(as.getReturnReceivedAt() != null)
                         .inTransit(as.getExpressNo() != null && !as.getExpressNo().isBlank()).build());
         if (OrdAfterSale.REFUNDING.equals(as.getStatus())) {
-            prepareOrdinaryAfterDecision(as, operatorNo, null);
+            prepareOrdinaryAfterDecision(as, routeOf(as, subOrderOf(as.getStoreOrderNo())), operatorNo, null);
         }
         return opsDetailOf(as);
     }
 
-    private void prepareOrdinaryAfterDecision(OrdAfterSale as, String operatorNo, String cashierNo) {
-        if (storeRefunds != null && !pointsIntegrated(subOrderOf(as.getStoreOrderNo()))
-                && storeRefunds.accept(as, operatorNo, cashierNo)) {
+    private void prepareOrdinaryAfterDecision(OrdAfterSale as, RefundRoute route, String operatorNo,
+            String cashierNo) {
+        if (route == RefundRoute.STORE_REFUND && storeRefunds.accept(as, operatorNo, cashierNo)) {
             return;
         }
         var actor=new OrderActor(as.getEntityNo(),null,operatorNo);

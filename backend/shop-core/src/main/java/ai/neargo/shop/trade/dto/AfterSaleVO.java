@@ -1,5 +1,7 @@
 package ai.neargo.shop.trade.dto;
 
+import ai.neargo.shop.trade.order.aftersale.StaffRefundBlock;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /** 售后单（对齐契约 AfterSale）。 */
@@ -61,12 +63,28 @@ public record AfterSaleVO(String afterSaleNo,
                           RefundExecutionProgress refundExecution,
                           List<ReturnItem> returnItems,
                           /** 独立于退款资金状态的退货库存处理结果。 */
-                          String returnInventoryStatus, String documentNo) {
+                          String returnInventoryStatus, String documentNo,
+                          /** 店员现在能不能同意或确认退款；只在商家看单张、看待办时给 */
+                          @JsonInclude(JsonInclude.Include.NON_NULL) StaffRefund staffRefund) {
     public AfterSaleVO(String afterSaleNo, String subOrderNo, String orderNo, String type, String status, String reason, List<String> images, long refundMinor, boolean instant, String merchantReply, String returnExpressNo, String liability, long createdAt, long updatedAt, List<TimelineNode> timeline, RefundImpact impact, String refundMode, Long refundPoints, Long approvedMinor, String fulfillStage, boolean waitReceipt, boolean canEscalate, RefundExecutionProgress refundExecution, List<ReturnItem> returnItems, String returnInventoryStatus) {
-        this(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, null);
+        this(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, null, null);
     }
     public AfterSaleVO withDocumentNo(String number) {
-        return new AfterSaleVO(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, number);
+        return new AfterSaleVO(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems, returnInventoryStatus, number, staffRefund);
+    }
+
+    public AfterSaleVO withStaffRefund(StaffRefund value) {
+        return new AfterSaleVO(afterSaleNo, subOrderNo, orderNo, type, status, reason, images, refundMinor, instant,
+                merchantReply, returnExpressNo, liability, createdAt, updatedAt, timeline, impact, refundMode,
+                refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate, refundExecution, returnItems,
+                returnInventoryStatus, documentNo, value);
+    }
+
+    /** {@code reason} 只在不能退时有值。收款够不够退不在这里判，退了才知道，看 {@code refundExecution.errorCode} */
+    public record StaffRefund(boolean allowed, @JsonInclude(JsonInclude.Include.NON_NULL) StaffRefundBlock reason) {
+        public static StaffRefund of(StaffRefundBlock block) {
+            return new StaffRefund(block == null, block);
+        }
     }
 
 
@@ -108,7 +126,7 @@ public record AfterSaleVO(String afterSaleNo,
                 refundMinor, instant, merchantReply, returnExpressNo, liability, createdAt,
                 updatedAt, timeline, i == null || i.isEmpty() ? null : i,
                 refundMode, refundPoints, approvedMinor, fulfillStage, waitReceipt, canEscalate,
-                refundExecution, returnItems, returnInventoryStatus, documentNo);
+                refundExecution, returnItems, returnInventoryStatus, documentNo, staffRefund);
     }
 
     public record TimelineNode(String status, String label, long at) {

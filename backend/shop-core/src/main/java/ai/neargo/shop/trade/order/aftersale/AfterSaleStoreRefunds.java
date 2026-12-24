@@ -120,6 +120,11 @@ public class AfterSaleStoreRefunds {
         return intent == null ? null : intent.getStockAuthority();
     }
 
+    /** 现在决定退款的话，由不由这里执行：开关开着，或者已经由这里退着 */
+    public boolean takes(String afterSaleNo) {
+        return enabled || owns(afterSaleNo);
+    }
+
     /** 这张售后的退款是不是由统一退款单执行 */
     public boolean owns(String afterSaleNo) {
         return find(afterSaleNo) != null;
@@ -140,7 +145,7 @@ public class AfterSaleStoreRefunds {
      */
     public boolean accept(OrdAfterSale afterSale, String operatorNo, String cashierNo) {
         String afterSaleNo = afterSale.getAfterSaleNo();
-        if (!enabled && !owns(afterSaleNo)) {
+        if (!takes(afterSaleNo)) {
             return false;
         }
         var order = unscoped(() -> orders.lockOrder(afterSale.getStoreOrderNo()));

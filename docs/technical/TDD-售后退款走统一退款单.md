@@ -327,6 +327,34 @@
 | 修改 | `T/order/refund/service/BasicRefundPolicy.java`、`AfterSaleRequestPlanner.java` | 能退一部分的单只认行实付，不再要求逐行券额 |
 | 修改 | `T/service/impl/AfterSaleServiceImpl.java` | 申请时问一次 `refundsLines` |
 
+### 2.10 给店员看的：能不能退、退多少、等不等收现金
+
+零售 §68.3 #2，Pocket 接售后时缺的几项。档位 1：只加可空字段，没有加端点、权限码、库表、配置。
+
+**现在能不能退。** 商家看单张（`by-order`、详情）与待办（`worklist`）时，每条售后多一个 `staffRefund`：
+
+| 字段 | 含义 |
+|---|---|
+| `allowed` | 店员现在点同意、确认收货或确认退款，走不走得下去。退货退款的「同意」只是让买家寄回，也算走得下去 |
+| `reason` | 走不下去的原因，走得下去时不出现 |
+
+| `reason` | 什么时候 |
+|---|---|
+| `REFUND_OFF` | 开关关着，这张也不是关之前就由统一退款单退着的 |
+| `REFUND_IN_PROGRESS` | 退款正在办，等结果 |
+| `FORMER_REFUND_FAILED` | 旧执行（`RF-`）退失败，店员再点也不会重新退；开关开着也一样，随 §2.6 处理 |
+| `WAITING_RETURN` | 等买家寄回 |
+| `PLATFORM_DECIDING` | 平台裁决中 |
+| `NOT_STAFF_STEP` | 协商中、线下退款登记中 |
+| `EXCHANGE` | 换货不退钱 |
+| `TIMES_CARD_USED` | 单里的次卡用过了 |
+| `ENDED` | 已退款、已驳回、已关闭 |
+
+- **走哪条路只判一次**：`AfterSaleServiceImpl#routeOf`。真正退的时候（同意、确认收货、确认退款、平台裁决）与这个字段问的是同一个方法；开关与「已经由统一退款单退着」在 `AfterSaleStoreRefunds#takes`。次卡用的就是放款前那一关。
+- **只给提示，不多拦一道**：开关关着时点同意，服务端照旧受理、走旧执行、停在退款中，与以前一样。要不要直接拒绝见 §7。
+- **不预先判收款够不够**：退了才知道，看 `refundExecution.errorCode`。
+- 顾客端、旧的整列（`GET /biz/after-sale`）、同意等动作的返回里没有这个字段。
+
 ## §3 选型
 
 | 问题 | 采纳 | 没采纳与理由 |
