@@ -461,7 +461,7 @@ V739 用的 `UNIMPLEMENTED` 端上不认，只在菜单里看不到，角色页�
 
 ### 11.4 上线
 
-.61 `n_base` 执行 `deploy/ume/v2-166-release/67-ops-pay-restriction-dispute-perms.sql`（须用户批准），再在角色页按岗位勾选。
+.61 `n_base` 执行 `deploy/ume/v2-166-release/67-ops-pay-restriction-dispute-perms.sql`（须用户批准），再授权：自建角色在角色页勾选，预置角色见 §13。
 
 ### 11.5 测试结果（2026-12-23）
 
@@ -489,10 +489,78 @@ near-pay 结算一期在运营端开了「资金结算」六页。权限仍在 n
 - 旧「资金流水」挂的是 `pay:fund-account:view`，near-pay 已没有接口用它。不直接给它换码：换了会让已持有它的角色不经勾选就多出整组资金查询权限。
 - 不给任何角色授权。超管走通配，不受影响。
 
-上线：.61 `n_base` 执行 `deploy/ume/v2-166-release/68-ops-pay-funds-settlement-perms.sql`（须用户批准），再在角色页勾选。没执行之前，只有超管能打开这六页。
+上线：.61 `n_base` 执行 `deploy/ume/v2-166-release/68-ops-pay-funds-settlement-perms.sql`（须用户批准），再授权（预置角色见 §13）。没执行之前，只有超管能打开这六页。
 
 测试结果（2026-12-23）：
 
 - 本机独立 MySQL 9.7：V785 与 68 号脚本各执行两遍，第二遍无变化，两边结果一致；功能点 459 → 467，角色授权 690 条不变。
 - 后端相关测试只剩干净 v2（`2d7e71ee7d`）上同样失败的 2 项：`everyRegisteredPointHasAnEndpointOrNativePaymentPage`（没有接口的码少了 `pay:fund-account:view`、`pay:settlement:view` 两个）、`superAdminHasEveryPoint`（前后缺的都是那 3 个模板功能点）。
 - ops-web `lib` 下 1486 项全部通过。
+
+## §13 四个预置角色的支付权限（V788，2026-12-24）
+
+§11、§12 只登记了功能点，只有超管能用。用户 2026-12-24 同意按下表授给四个预置角色，只增不减。
+
+| 角色 | 新增权限码 | 新增功能点 | 条数 |
+|---|---|---|---|
+| `FINANCE` 财务 | `pay:funds:view` | `ACT__PAY_FUNDS_VIEW`、`PAYCENTER_FUND_SUMMARY`、`PAYCENTER_FUND_ACCOUNTS`、`PAYCENTER_FUND_LEDGER`、`PAYCENTER_CLEARING_DETAILS` | 11 |
+| | `pay:settlement:view` | `PAYCENTER_SETTLEMENTS` | |
+| | `pay:settle-rule:view` | `ACT__PAY_SETTLE_RULE_VIEW`、`PAYCENTER_SETTLEMENT_RULES` | |
+| | `pay:dispute:view` | `ACT__PAY_DISPUTE_VIEW`、`PAYCENTER_DISPUTES` | |
+| | `pay:settlement:manage` | `ACT__PAY_SETTLEMENT_MANAGE` | |
+| `RISK` 风控 | `pay:restriction:view`、`pay:restriction:manage` | `ACT__PAY_RESTRICTION_VIEW`、`ACT__PAY_RESTRICTION_MANAGE`、`PAYCENTER_RESTRICTIONS` | 7 |
+| | `pay:dispute:view`、`pay:dispute:manage` | `ACT__PAY_DISPUTE_VIEW`、`ACT__PAY_DISPUTE_MANAGE`、`PAYCENTER_DISPUTES` | |
+| | `pay:order:view` | `OPS_PAY_01` | |
+| `TECH_OPS` 技术运维 | `pay:outbox:view`、`pay:outbox:retry` | `ACT__PAY_OUTBOX_VIEW`、`ACT__PAY_OUTBOX_RETRY`、`PAYCENTER_OUTBOX_EVENTS` | 4 |
+| | `pay:order:view` | `OPS_PAY_01` | |
+| `SUPPORT` 客服 | `pay:order:view` | `OPS_PAY_01` | 3 |
+| | `pay:dispute:view` | `ACT__PAY_DISPUTE_VIEW`、`PAYCENTER_DISPUTES` | |
+
+`PAYCENTER_*` 是 `OPS_FINANCE__PAYCENTER_*` 的简写。每个功能点只带一个权限码，不会顺带给出别的码。
+
+### 13.1 为什么不能在角色页勾
+
+这四个都是预置角色（`sys_role.builtin=1`），`PermConfigServiceImpl.setRolePoints` 会以 `PERM_BUILTIN_ROLE_READONLY` 拒绝。
+预置角色以 `Perms.ROLE_PERMS` 为准，`OpsPermConfigFlowTest.dbConfigMatchesHardcoded` 要求库与代码逐条相等。所以代码和 `sys_role_point` 一起改。
+
+### 13.2 功能点怎么选
+
+- 有动作点的码：授动作点，再授同码的菜单点。`pay:settlement:view` 只有菜单点。
+- `pay:order:view` 用 `OPS_PAY_01`：财务已经在用它。旧「支付单」页删掉后（V761），它只承载权限码，没有菜单。
+  没有用 `OPS_ORDER__TAB_PAYMENTS`：它会让三个角色在 ai-shop 多出「收单业务 › 支付订单」菜单，而这次只要求能在 near-pay 看支付单。以后要这个菜单，再单独授。
+
+ai-shop 运营端的菜单变化：
+
+| 角色 | 多看到的菜单 |
+|---|---|
+| 财务、风控、客服 | 没有。资金、限制、争议这些菜单点在本仓库没有对应页签（§11.2） |
+| 技术运维 | 「支付设置 › 结果推送」，页面在用，查看和重投的权限都有 |
+
+### 13.3 `pay:order:view` 也管 ai-shop 自己的接口
+
+风控、技术运维、客服因此能直接调用下面 8 个只读接口（财务原来就能）。退款、退回、忽略异常等写接口用别的码，没有放开。
+
+`GET /ops/payments/orders`、`GET /ops/payments/orders/{payOrderNo}`、`GET /ops/payments/exceptions`、`GET /ops/abnormal-payments`、
+`GET /ops/order-payment-resolutions`、`GET /ops/store-orders`、`POST /ops/store-order/detail`、`GET /ops/terminal-payments`
+
+这次新增的其余权限码，ai-shop 自己没有接口在用。
+
+### 13.4 上线
+
+.61 `n_base` 执行 `deploy/ume/v2-166-release/69-ops-pay-builtin-role-grants.sql`（未执行，要用户批准）。25 条里有一条对不上，或四个角色里有一个在库里还没有任何授权，就整份不写。
+
+- **先执行脚本、还没发新后端包**：可以，授权马上能用。`RolePermResolver` 读库，库里查不到角色才回落到代码；脚本先确认四个角色在库里都已有授权，否则只写支付授权会让该角色只剩支付权限。快照缓存 60 秒，最多等 60 秒，不用重启，也不用重新登录。旧包里 `Perms.ROLE_PERMS` 少这几个码，只有库里查不到某人的任何角色时才会用到，那时少的是新权限，原有权限不受影响。
+- **先发新包、还没执行脚本**：新权限不生效，原有权限不变。
+- near-pay 的数据范围另外判（§10）：角色在 near-pay 没有数据范围时，页面能打开，但按商户过滤的列表可能是空的。
+
+### 13.5 测试结果（2026-12-24）
+
+- 本机独立 MySQL 9.7：
+  - V788 执行两遍：角色授权 690 → 715，第二遍不变。
+  - 69 号脚本在按 `n_base` 设计 DDL 建的库上执行两遍：第一遍写 25 条，第二遍 0 条；功能点表不变；与 V788 的结果逐条一致；回滚后与执行前一致。
+  - 已逻辑删除的旧行保留，另插一条有效行；有一个功能点的权限码对不上，或有一个角色没有任何授权时，一条也不写。
+- 后端 4 个测试类 51 项（`OpsPermConfigFlowTest`、`PayOpsPermissionCodesTest`、`SchemaDriftTest`、`RolePermResolverCacheTest`），只有 `superAdminHasEveryPoint` 失败；干净的 `origin/v2`（`b7dd5923b6`）上同样失败，缺的是同样 3 个模板功能点（§11.5）。
+- ops-web `lib` 与支付中心 1641 项失败 351 项，`packages/shared` 权限相关 19 项失败 6 项；干净的 `origin/v2` 上失败的是同一批。ops-web 那 351 项都是本机装了两份 React 引起的（`Cannot read properties of null`），这些界面用例本次等于没验证。类型检查通过。
+- 种子生成器：只授超管的菜单别名不再算「已有承载点」，否则造不出技术运维的 `pay:outbox:view`（`gen-perm-seed.mjs`）。
+
+没验证：线上 `n_base` 的实际数据（用脚本第 0 步核对）；四个角色在 near-pay 运营端登录后的页面。

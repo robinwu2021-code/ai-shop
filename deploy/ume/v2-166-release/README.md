@@ -33,6 +33,7 @@
 | `65-member-usage-ledger.sql` | `n_member` | `ent_usage` 加唯一键和订单索引，20 张表的 `tenant_no` 默认 `MAIN`（TDD-会员营销通用能力-第三批） | 否（键已存在会报错） | **.61 已执行（2026-12-22 12:30Z，备份同上），不要重跑** |
 | `67-ops-pay-restriction-dispute-perms.sql` | `n_base` | nearpay 收款限制、争议案件的 4 个权限码和 2 个菜单功能点，停用已撤下页面的功能点；等同迁移 V784（TDD-支付运营端经网关转发与权限下沉 §11） | 是 | **.61 已执行（2026-12-24 04:15Z，用户批准，由 nearpay 会话执行）**；备份在 166 `~/v2deploy/backup/n_base-perms-before-67-68-20261224-121506.sql.gz`；角色授权没变，要在角色页勾选 |
 | `68-ops-pay-funds-settlement-perms.sql` | `n_base` | nearpay 资金结算六页的 3 个权限码和 5 个菜单功能点，恢复「结算记录」菜单，停用旧「资金流水」菜单；等同迁移 V785（TDD-支付运营端经网关转发与权限下沉 §12） | 是 | **.61 已执行（2026-12-24 04:15Z，用户批准，由 nearpay 会话执行）**；备份在 166 `~/v2deploy/backup/n_base-perms-before-67-68-20261224-121506.sql.gz`；角色授权没变，要在角色页勾选 |
+| `69-ops-pay-builtin-role-grants.sql` | `n_base` | 给预置角色财务、风控、技术运维、客服授支付运营权限，共 25 条功能点授权，只增不减；等同迁移 V788（TDD-支付运营端经网关转发与权限下沉 §13） | 是 | **未执行，要用户批准**；67、68 之后执行，先备份 `sys_role_point`；可先于新后端包 |
 
 ## 为什么要这些（本机演练，2026-11-29）
 

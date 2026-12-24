@@ -59764,7 +59764,7 @@
       "name": "PAY_RESTRICTION_VIEW",
       "type": "String",
       "value": "\"pay:restriction:view\"",
-      "zh": "near-pay 风控：收款限制、争议案件（V784，不默认授予任何角色）",
+      "zh": "near-pay 风控：收款限制、争议案件（V784 登记，V788 授给风控，争议查看另给财务、客服）",
       "module": "shop-base-auth"
     },
     {
@@ -59796,7 +59796,7 @@
       "name": "PAY_FUNDS_VIEW",
       "type": "String",
       "value": "\"pay:funds:view\"",
-      "zh": "near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785，不默认授予任何角色。",
+      "zh": "near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785 登记，V788 授给财务。",
       "module": "shop-base-auth"
     },
     {

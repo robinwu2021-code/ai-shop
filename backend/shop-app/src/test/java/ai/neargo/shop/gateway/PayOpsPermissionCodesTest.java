@@ -72,8 +72,8 @@ public class PayOpsPermissionCodesTest {
     }
 
     @Test
-    @DisplayName("收款限制、争议案件：四个码可勾选、两个菜单已登记，不默认授给任何角色")
-    void restrictionAndDisputeAreGrantableButNotGranted() {
+    @DisplayName("收款限制、争议案件：四个码可勾选、两个菜单已登记")
+    void restrictionAndDisputeAreGrantable() {
         assertThat(jdbc.queryForList("""
                 SELECT point_code FROM sys_function_point
                 WHERE deleted = 0 AND backend_status = 'IMPLEMENTED'
@@ -81,15 +81,11 @@ public class PayOpsPermissionCodesTest {
                 """, String.class)).containsExactlyInAnyOrder(
                 "ACT__PAY_RESTRICTION_VIEW", "ACT__PAY_RESTRICTION_MANAGE", "ACT__PAY_DISPUTE_VIEW",
                 "ACT__PAY_DISPUTE_MANAGE", "OPS_FINANCE__PAYCENTER_RESTRICTIONS", "OPS_FINANCE__PAYCENTER_DISPUTES");
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM sys_role_point rp JOIN sys_function_point fp ON fp.point_code = rp.point_code
-                WHERE fp.perm_code LIKE 'pay:restriction:%' OR fp.perm_code LIKE 'pay:dispute:%'
-                """, Integer.class)).isZero();
     }
 
     @Test
-    @DisplayName("资金结算六页：新码可勾选、不默认授给任何角色；「结算记录」恢复，旧「资金流水」停用")
-    void fundsAndSettlementAreGrantableButNotGranted() {
+    @DisplayName("资金结算六页：新码可勾选；「结算记录」恢复，旧「资金流水」停用")
+    void fundsAndSettlementAreGrantable() {
         assertThat(jdbc.queryForList("""
                 SELECT point_code FROM sys_function_point WHERE deleted = 0 AND backend_status = 'IMPLEMENTED'
                   AND perm_code IN ('pay:funds:view', 'pay:settle-rule:view', 'pay:settlement:manage', 'pay:settlement:view')
@@ -98,13 +94,31 @@ public class PayOpsPermissionCodesTest {
                 "OPS_FINANCE__PAYCENTER_FUND_SUMMARY", "OPS_FINANCE__PAYCENTER_FUND_ACCOUNTS",
                 "OPS_FINANCE__PAYCENTER_FUND_LEDGER", "OPS_FINANCE__PAYCENTER_CLEARING_DETAILS",
                 "OPS_FINANCE__PAYCENTER_SETTLEMENT_RULES", "OPS_FINANCE__PAYCENTER_SETTLEMENTS");
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM sys_role_point rp JOIN sys_function_point fp ON fp.point_code = rp.point_code
-                WHERE fp.perm_code IN ('pay:funds:view', 'pay:settle-rule:view', 'pay:settlement:manage')
-                """, Integer.class)).isZero();
         assertThat(jdbc.queryForMap("SELECT backend_status, perm_code FROM sys_function_point"
                 + " WHERE point_code = 'OPS_FINANCE__PAYCENTER_LEDGER_ENTRIES'"))
                 .containsEntry("BACKEND_STATUS", "NOT_IMPLEMENTED").containsEntry("PERM_CODE", null);
+    }
+
+    @Test
+    @DisplayName("支付运营码只授给约定的预置角色（V788），每条功能点授权恰好一行")
+    void payOpsCodesAreGrantedToTheAgreedBuiltinRoles() {
+        String granted = """
+                 FROM sys_role_point rp JOIN sys_function_point fp ON fp.point_code = rp.point_code
+                WHERE rp.deleted = 0 AND rp.end_code = 'OPS' AND rp.role_code <> 'SUPER_ADMIN'
+                  AND (fp.perm_code LIKE 'pay:restriction:%' OR fp.perm_code LIKE 'pay:dispute:%'
+                    OR fp.perm_code LIKE 'pay:outbox:%' OR fp.perm_code LIKE 'pay:settlement:%'
+                    OR fp.perm_code IN ('pay:funds:view', 'pay:settle-rule:view', 'pay:order:view'))
+                """;
+        assertThat(jdbc.queryForList("SELECT DISTINCT CONCAT(rp.role_code, ' ', fp.perm_code)" + granted, String.class))
+                .containsExactlyInAnyOrder(
+                        "FINANCE pay:funds:view", "FINANCE pay:settlement:view", "FINANCE pay:settle-rule:view",
+                        "FINANCE pay:dispute:view", "FINANCE pay:settlement:manage", "FINANCE pay:order:view",
+                        "RISK pay:restriction:view", "RISK pay:restriction:manage", "RISK pay:dispute:view",
+                        "RISK pay:dispute:manage", "RISK pay:order:view",
+                        "TECH_OPS pay:outbox:view", "TECH_OPS pay:outbox:retry", "TECH_OPS pay:order:view",
+                        "SUPPORT pay:order:view", "SUPPORT pay:dispute:view");
+        assertThat(jdbc.queryForList("SELECT CONCAT(rp.role_code, ' ', rp.point_code)" + granted, String.class))
+                .doesNotHaveDuplicates();
     }
 
     @Test

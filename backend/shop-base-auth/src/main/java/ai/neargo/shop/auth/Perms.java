@@ -267,12 +267,12 @@ public final class Perms {
     public static final String PAY_REFUND_RULE_MANAGE = "pay:refund-rule:manage";
     public static final String PAY_OUTBOX_VIEW = "pay:outbox:view";
     public static final String PAY_OUTBOX_RETRY = "pay:outbox:retry";
-    /** near-pay 风控：收款限制、争议案件（V784，不默认授予任何角色） */
+    /** near-pay 风控：收款限制、争议案件（V784 登记，V788 授给风控，争议查看另给财务、客服） */
     public static final String PAY_RESTRICTION_VIEW = "pay:restriction:view";
     public static final String PAY_RESTRICTION_MANAGE = "pay:restriction:manage";
     public static final String PAY_DISPUTE_VIEW = "pay:dispute:view";
     public static final String PAY_DISPUTE_MANAGE = "pay:dispute:manage";
-    /** near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785，不默认授予任何角色；查看结算记录用 PAY_SETTLEMENT_VIEW） */
+    /** near-pay 资金结算六页：资金查询、结算规则、结算与应收处理（V785 登记，V788 授给财务；查看结算记录用 PAY_SETTLEMENT_VIEW） */
     public static final String PAY_FUNDS_VIEW = "pay:funds:view";
     public static final String PAY_SETTLE_RULE_VIEW = "pay:settle-rule:view";
     public static final String PAY_SETTLEMENT_MANAGE = "pay:settlement:manage";
@@ -860,7 +860,9 @@ public final class Perms {
                     DASHBOARD_OVERVIEW_READ, MESSAGE_TEMPLATE_READ, MESSAGE_TEMPLATE_UPDATE,
                     MESSAGE_TICKET_HANDLE, MESSAGE_TICKET_READ, ORDER_MODIFY, ORDER_PROXY,
                     ORDER_READ, REVIEW_AUDIT, REVIEW_READ, REVIEW_SCORE_READ,
-                    REVIEW_SCORE_UPDATE)),
+                    REVIEW_SCORE_UPDATE,
+                    // 支付运营端（V788）：回答顾客要查支付单、争议进度，只读
+                    PAY_ORDER_VIEW, PAY_DISPUTE_VIEW)),
 
             Map.entry("CAMPAIGN_OPS", List.of(AFTERSALE_REFUND_READ,
                     AFTERSALE_TICKET_READ, COMMUNITY_READ,
@@ -924,6 +926,9 @@ public final class Perms {
                     MERCHANT_ADMISSION_READ, MERCHANT_ADMISSION_UPDATE, ORDER_READ,
                     // 支付运营端：看支付单、复核退款、看业务通知。处置异常与重推不给 —— 那是动钱 / 动外部系统
                     PAY_ORDER_VIEW, PAY_REFUND_VIEW, PAY_REFUND_REVIEW, PAY_LOG_VIEW,
+                    // 资金结算六页与争议查看（V788）；PAY_SETTLEMENT_MANAGE 含作废结算单、应收收回与核销
+                    PAY_FUNDS_VIEW, PAY_SETTLEMENT_VIEW, PAY_SETTLE_RULE_VIEW, PAY_SETTLEMENT_MANAGE,
+                    PAY_DISPUTE_VIEW,
                     // 渠道费率页按市场列出费率，要读 /ops/markets（V683，只给仅后端动作点，不给系统设置菜单）
                     SYSTEM_PARAM_READ)),
 
@@ -937,7 +942,10 @@ public final class Perms {
             Map.entry("RISK", List.of(AFTERSALE_REFUND_READ, AFTERSALE_TICKET_READ,
                     DASHBOARD_OVERVIEW_READ, ORDER_READ,
                     RISK_EVENT_READ, RISK_EVENT_HANDLE, RISK_BLACKLIST_READ,
-                    RISK_BLACKLIST_UPDATE, RISK_RULE_READ, RISK_RULE_UPDATE)),
+                    RISK_BLACKLIST_UPDATE, RISK_RULE_READ, RISK_RULE_UPDATE,
+                    // 支付运营端（V788）：收款限制与争议案件由风控处置，支付单只读
+                    PAY_RESTRICTION_VIEW, PAY_RESTRICTION_MANAGE,
+                    PAY_DISPUTE_VIEW, PAY_DISPUTE_MANAGE, PAY_ORDER_VIEW)),
 
             /*
              * 数据分析：矩阵写明**只读脱敏**。故意不给 ORDER_READ ——
@@ -960,7 +968,9 @@ public final class Perms {
                     // 定时任务归技术运维：出事时来看的是它，能停的也该是它。
                     // **只给 TECH_OPS 与超管** —— 停一个任务的后果是业务级的
                     // （关掉关单，库存从那一刻起不再释放），不该顺手落在别的岗位手里
-                    SYSTEM_JOB_READ, SYSTEM_JOB_MANAGE)),
+                    SYSTEM_JOB_READ, SYSTEM_JOB_MANAGE,
+                    // 支付运营端（V788）：查看并重发没推送成功的支付结果，对照支付单
+                    PAY_OUTBOX_VIEW, PAY_OUTBOX_RETRY, PAY_ORDER_VIEW)),
             // 元器件负责人角色保留供已有账号识别，但运营端元器件功能已退役。
             Map.entry("ELEC_ADMIN", List.of(DASHBOARD_OVERVIEW_READ)));
 
