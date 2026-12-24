@@ -9,6 +9,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.service.IndustryBenefitOrderService;
+import ai.neargo.shop.trade.service.StoreOrderClosingService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import java.util.Collection;
 import java.util.List;
@@ -25,12 +26,14 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
     private final StoreOrderService orders;
     private final IndustryBenefitOrderService benefits;
     private final OfflinePaymentMapper payments;
+    private final StoreOrderClosingService closings;
 
     public IndustryStoreOrderPortImpl(StoreOrderService orders, IndustryBenefitOrderService benefits,
-            OfflinePaymentMapper payments) {
+            OfflinePaymentMapper payments, StoreOrderClosingService closings) {
         this.orders = orders;
         this.benefits = benefits;
         this.payments = payments;
+        this.closings = closings;
     }
 
     @Override
@@ -86,6 +89,11 @@ public class IndustryStoreOrderPortImpl implements IndustryStoreOrderPort {
                 .map(v -> new View(v.storeOrderNo(), v.clientOrderNo(), v.status(), v.currency(), v.totalMinor(),
                         v.paidMinor(), v.refundedMinor(), v.lineMinor() == null ? null
                                 : v.lineMinor() - v.totalMinor())).toList();
+    }
+
+    @Override
+    public List<Closing> closings(String entityNo, String storeNo, List<String> storeOrderNos) {
+        return closings.closings(entityNo, storeNo, storeOrderNos);
     }
 
     @Override

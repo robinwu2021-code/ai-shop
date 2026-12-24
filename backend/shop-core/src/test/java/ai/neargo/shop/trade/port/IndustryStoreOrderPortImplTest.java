@@ -15,6 +15,7 @@ import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line;
 import ai.neargo.shop.trade.service.IndustryBenefitOrderService;
+import ai.neargo.shop.trade.service.StoreOrderClosingService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderService.StoreSaleView;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -28,7 +29,9 @@ class IndustryStoreOrderPortImplTest {
     private final StoreOrderService orders = mock(StoreOrderService.class);
     private final OfflinePaymentMapper payments = mock(OfflinePaymentMapper.class);
     private final IndustryBenefitOrderService benefits = mock(IndustryBenefitOrderService.class);
-    private final IndustryStoreOrderPortImpl port = new IndustryStoreOrderPortImpl(orders, benefits, payments);
+    private final StoreOrderClosingService closings = mock(StoreOrderClosingService.class);
+    private final IndustryStoreOrderPortImpl port =
+            new IndustryStoreOrderPortImpl(orders, benefits, payments, closings);
 
     private static StoreSaleView view(String status) {
         return new StoreSaleView("OS1", "BTSU-1", status, "TWD", 80000, 80000, 30000, null, List.of(), null, List.of(), "NORMAL", null, List.of(), 0);

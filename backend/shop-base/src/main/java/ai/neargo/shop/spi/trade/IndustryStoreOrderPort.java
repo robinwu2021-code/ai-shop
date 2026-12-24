@@ -210,6 +210,49 @@ public interface IndustryStoreOrderPort {
         return found;
     }
 
+    /** {@link #closings} 一次至多问几张 */
+    int CLOSINGS_MAX = 100;
+
+    /**
+     * 一批门店订单各是怎么结束的：谁收清的、每一笔谁收的，或谁取消的（零售-门店订单收款与取消记录只读接口）。
+     * 查不到的、别家门店的、还没付清也没取消的，不在结果里；超过 {@link #CLOSINGS_MAX} 张回 {@code BAD_REQUEST}。
+     */
+    default List<Closing> closings(String entityNo, String storeNo, List<String> storeOrderNos) {
+        return List.of();
+    }
+
+    /**
+     * @param action     {@link #PAID} / {@link #CANCELLED}；付清后又退款的仍是 PAID，退款不在这里
+     * @param occurredAt 毫秒时间戳
+     * @param actor      取消的人；付清时是最后一笔收款的人。不知道是谁时为空
+     * @param reason     取消原因，付清为空
+     * @param receipts   收进来的每一笔，先收的在前；取消的为空表
+     */
+    record Closing(String storeOrderNo, String action, long occurredAt, Actor actor, String reason,
+            List<Receipt> receipts) {
+        public static final String PAID = "PAID";
+        public static final String CANCELLED = "CANCELLED";
+    }
+
+    /**
+     * 一笔收款。
+     *
+     * @param method     与 {@link View#paymentMethods} 同一套词
+     * @param receivedAt 毫秒时间戳
+     * @param actor      收款的人；收款码、付款链接是出码的店员。不知道是谁时为空
+     */
+    record Receipt(String method, long amountMinor, String currency, long receivedAt, Actor actor) { }
+
+    /**
+     * @param kind {@link #STAFF} / {@link #CUSTOMER} / {@link #SYSTEM}
+     * @param no   店员的员工号，其余为空
+     */
+    record Actor(String kind, String no) {
+        public static final String STAFF = "STAFF";
+        public static final String CUSTOMER = "CUSTOMER";
+        public static final String SYSTEM = "SYSTEM";
+    }
+
     /**
      * 取消没付款的单（美业预约改项目、取消、爽约）：同门店订单的取消 —— 已取消的原样返回；已付、部分付款、收款进行中的拒绝
      * （{@code STORE_ORDER_STATE_INVALID} / {@code STORE_ORDER_COLLECTION_PENDING} / {@code STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS}）。

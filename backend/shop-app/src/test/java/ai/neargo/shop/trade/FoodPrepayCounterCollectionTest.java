@@ -12,6 +12,10 @@ import static org.mockito.Mockito.verify;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Receipt;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.event.DomainEvent;
@@ -21,6 +25,7 @@ import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,6 +48,7 @@ class FoodPrepayCounterCollectionTest {
     @Autowired private OrderService orders;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private IndustryOrderPort industry;
+    @Autowired private IndustryStoreOrderPort storeOrders;
     @MockitoSpyBean private OutboxEventBus events;
     @MockitoSpyBean private MerchantScopeFactsPort ownerScopes;
     /** 活动事实查询用 MySQL 的 JSON_VALUE，H2 跑不了；这里没有活动，替身回 null */
@@ -62,6 +68,10 @@ class FoodPrepayCounterCollectionTest {
         assertThat(sub(o.so())).isEqualTo("WAIT_FULFILL");
         verify(events).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderPaid e
                 && e.storeOrderNo().equals(o.so()) && "FOOD".equals(e.caller())));
+        var closing = closing(o);
+        assertThat(closing.action()).isEqualTo(Closing.PAID);
+        assertThat(closing.receipts()).extracting(Receipt::amountMinor).containsExactly(400L, 600L);
+        assertThat(closing.actor()).as("没有收款尝试就说不出是谁收的，不拿别人顶替").isNull();
 
         orders.closeUnpaid(o.pg(), "支付超时");
         assertThat(group(o.pg())).isEqualTo("PAID");
@@ -105,6 +115,10 @@ class FoodPrepayCounterCollectionTest {
         assertThat(sub(o.so())).isEqualTo("CANCELLED");
         assertThat(jdbc.queryForObject("SELECT exception_reason FROM ord_payment WHERE pay_order_no = ?", String.class,
                 p)).isEqualTo("LATE");
+        var closing = closing(o);
+        assertThat(closing.action()).isEqualTo(Closing.CANCELLED);
+        assertThat(closing.actor()).isEqualTo(new Actor(Actor.SYSTEM, null));
+        assertThat(closing.receipts()).isEmpty();
         verify(events, never()).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderPaid e
                 && e.storeOrderNo().equals(o.so())));
     }
@@ -173,6 +187,7 @@ class FoodPrepayCounterCollectionTest {
                 + " WHERE sub_order_no = ? AND event = 'CANCEL'", o.so()))
                 .containsEntry("operator_type", "MERCHANT").containsEntry("operator_no", "STAFF")
                 .containsEntry("label", "店员取消");
+        assertThat(closing(o).actor()).isEqualTo(new Actor(Actor.STAFF, "STAFF"));
         verify(events).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderCancelled e
                 && o.so().equals(e.storeOrderNo()) && "CANCEL".equals(e.event())));
     }
@@ -185,6 +200,10 @@ class FoodPrepayCounterCollectionTest {
         assertThat(settlements.attachCollection(new PaidCollection(p, "FPS", o.so(), "CNY", 1000, "LINEPAY"))).isFalse();
         assertThat(group(o.pg())).isEqualTo("WAIT_PAY");
         verify(events, never()).publish(any(OrderEvents.StoreOrderPaid.class));
+    }
+
+    private Closing closing(Order o) {
+        return storeOrders.closings("FPE", "FPS", List.of(o.so())).getFirst();
     }
 
     record Order(String pg, String so) { }
