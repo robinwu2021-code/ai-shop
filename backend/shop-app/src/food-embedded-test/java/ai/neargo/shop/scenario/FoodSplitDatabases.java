@@ -80,7 +80,7 @@ final class FoodSplitDatabases {
     private static final String FEE_SCRIPT = "db/industry/food/V21__food_fee_source_bindings.sql";
     /** 正式环境在服务库、任务库、密钥库的表：清单里没有这几个库，核对不了，留在主库照旧跑。 */
     private static final Predicate<String> NOT_LISTED = Pattern.compile(
-            "(?:prn|notify|ivc|risk|lgs|msg|rt|job|sec|mch_notify)_.+|sys_notify_log").asMatchPredicate();
+            "(?:prn|notify|ivc|risk|lgs|msg|rt|job|sec|mch_notify)_.+|sys_notify_log|file_export").asMatchPredicate();
     private static final Predicate<String> MEMBER = Pattern.compile("(?:ent|mbr|mkt|pmt|pts|rvw|sv)_.+")
             .asMatchPredicate();
     /** 正式代码认得的「没建就当空表读」，照 {@code AbsentTables} 的名单（服务库的除外）。 */

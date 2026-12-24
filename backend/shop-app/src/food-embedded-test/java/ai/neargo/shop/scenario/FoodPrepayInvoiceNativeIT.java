@@ -2,83 +2,25 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.invoice.InvoiceSourcePort;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.support.EncodedResource;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.init.ScriptUtils;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.TestPropertySource;
 
 import tools.jackson.databind.JsonNode;
 
-import java.nio.charset.StandardCharsets;
-import java.sql.DriverManager;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import javax.sql.DataSource;
-
 /**
  * 先付单的开票资料与后付结帐单一致（X47）：付清就能开票，不用逐张补；自动开票看同一个门店开票时机；退菜后能折让。
- * 发票走本地桩供应商，不出网。
+ * 结账前先填的统编、载具会不会用在票上（L1）。发票走本地桩供应商，不出网。
  */
-@TestPropertySource(properties = {
-    "shop.food.takeaway-postpay-enabled=true", "shop.food.bundle-publication-enabled=true",
-    "shop.food.prepay-composition-enabled=true", "shop.invoice.stub.enabled=true",
-    "shop.invoice.refund-adjust.enabled=true"
-})
-class FoodPrepayInvoiceNativeIT extends FoodPayFlowNativeSupport {
+class FoodPrepayInvoiceNativeIT extends FoodInvoiceNativeSupport {
     @Override String payPolicy() { return "PREPAY"; }
-
-    /** 开票的 SQL 用 MySQL 语法（FOR SHARE），不能落在餐饮冒烟给它的内存库：平台服务库另开一个 MySQL 库 */
-    @DynamicPropertySource
-    static void invoiceOnMysql(DynamicPropertyRegistry registry) throws Exception {
-        String root = System.getenv("FOOD_HOST_SMOKE_JDBC_URL"), options = "?allowPublicKeyRetrieval=true&useSSL=false";
-        String name = root.substring(root.lastIndexOf('/') + 1) + "_svc";
-        try (var primary = DriverManager.getConnection(root + options, databaseUser(), databasePassword());
-                var sql = primary.createStatement()) {
-            sql.execute("DROP DATABASE IF EXISTS `" + name + "`");
-            sql.execute("CREATE DATABASE `" + name + "`");
-        }
-        try (var service = DriverManager.getConnection(root + "_svc" + options, databaseUser(), databasePassword())) {
-            ScriptUtils.executeSqlScript(service, new EncodedResource(
-                    new ClassPathResource("schema-service-mysql-test.sql"), StandardCharsets.UTF_8),
-                    false, false, "--", "$$", "/*", "*/");
-        }
-        registry.add("shop.datasources.food-invoice.url", () -> root + "_svc" + options);
-        registry.add("shop.datasources.food-invoice.username", () -> databaseUser());
-        registry.add("shop.datasources.food-invoice.password", () -> databasePassword());
-        registry.add("shop.modules.invoice.datasource", () -> "food-invoice");
-    }
-
-    @BeforeEach
-    void invoicing() throws Exception {
-        dropLegacyPartyChecks();
-        allowWalkInOrders();
-        // 测试库照旧迁移建，这列不可空；正式建库脚本 n_trade/V1 可空，现金退款没有支付单号
-        sql.execute("ALTER TABLE ord_refund_obligation MODIFY payload_json MEDIUMTEXT NULL");
-        sql.update("UPDATE mch_account SET display_name='小陈' WHERE entity_no='M0001'");
-        sql.update("UPDATE mch_entity SET market='TW', pay_registration_no='12345675' WHERE entity_no='M0001'");
-        host.ok("PUT", "/biz/invoice-setup/profile", Map.of("regimeCode", "TW_EGUI", "gatewayCode", "STUB"), staff);
-        if (invoiceSql().queryForObject("SELECT COUNT(*) FROM ivc_number_range WHERE entity_no='M0001'",
-                Long.class) > 0) return;
-        var today = LocalDate.now(ZoneId.of("Asia/Taipei"));
-        int month = today.getMonthValue() + today.getMonthValue() % 2;
-        host.post("/biz/invoice-setup/ranges", Map.of("regimeCode", "TW_EGUI", "periodCode",
-                String.format("%03d%02d", today.getYear() - 1911, month), "track", "AB", "startNo", 22000000,
-                "endNo", 22000049, "storeNo", STORE), staff, host.key());
-    }
 
     /** 同样两道菜：先付外带、先付堂食、后付外带的结帐单，开出来的票一样 */
     @Test
@@ -188,24 +130,82 @@ class FoodPrepayInvoiceNativeIT extends FoodPayFlowNativeSupport {
         assertThat(invoices(order)).isEmpty();
     }
 
-    /** 发票模块有自己的库 */
-    private JdbcTemplate invoiceSql() {
-        return new JdbcTemplate(context.getBean(ModuleDataSources.INVOICE_DATA_SOURCE, DataSource.class));
+    /** L1：付款前记下统编或载具，付清自动开的票就用它；先付单、后付外带的结帐单都一样 */
+    @Test
+    void buyerKeyedInBeforePaymentIsOnTheAutomaticInvoice() throws Exception {
+        timing("ON_PAID");
+        for (var way : List.of("PREPAY", "POSTPAY")) {
+            for (var buyer : BUYERS.entrySet()) {
+                var due = unpaidPickup(way);
+                remember(due.order(), buyer.getValue());
+                assertThat(buyerSet(due.order())).isTrue();
+                payCash(due.order(), due.amount());
+                autoIssue(due.order());
+                assertThat(buyers(due.order())).as(way).containsExactly(buyer.getKey());
+            }
+        }
     }
 
-    private void timing(String value) throws Exception {
-        host.post("/biz/invoice-setup/store-settings/update", Map.of("defaultTaxType", "TAXABLE", "invoiceTiming",
-                value), staff, host.key());
+    /** L1：手动开票的店，付清后不会自己开；开票请求要自己带买受人，不带就开成一般消费者，之前记下的不会用上 */
+    @Test
+    void manualIssueOnlyUsesTheBuyerInTheRequest() throws Exception {
+        timing("MANUAL");
+        for (var way : List.of("PREPAY", "POSTPAY")) {
+            var due = unpaidPickup(way);
+            remember(due.order(), TAX_ID);
+            payCash(due.order(), due.amount());
+            autoIssue(due.order());
+            assertThat(buyers(due.order())).as(way).isEmpty();
+            issue(due.order());
+            assertThat(buyers(due.order())).as(way).containsExactly("-|-|-|Y");
+
+            var other = unpaidPickup(way);
+            payCash(other.order(), other.amount());
+            host.post("/biz/invoices", Map.of("sourceType", "SUB_ORDER", "sourceNo", other.order(), "buyer", TAX_ID),
+                    staff, host.key());
+            assertThat(buyers(other.order())).as(way).containsExactly("22099131|-|-|Y");
+        }
+    }
+
+    /** L1：订单模块的补资料接口只认结帐单、零售单，先付单找不到 */
+    @Test
+    void invoiceDataUpdateKnowsTheBillButNotThePrepaidOrder() throws Exception {
+        timing("ON_PAID");
+        var bill = unpaidPickup("POSTPAY");
+        assertThat(fill(bill.order(), typed(TAX_ID)).path("code").asInt()).isZero();
+        payCash(bill.order(), bill.amount());
+        autoIssue(bill.order());
+        assertThat(buyers(bill.order())).containsExactly("22099131|-|-|Y");
+
+        var prepaid = unpaidPickup("PREPAY");
+        assertThat(fill(prepaid.order(), typed(TAX_ID)).path("code").asInt())
+                .isEqualTo(ErrorCode.NOT_FOUND.code());
+        assertThat(buyerSet(prepaid.order())).isFalse();
+    }
+
+    private record Due(String order, long amount) { }
+
+    /** 店员代下、还没收钱的外带单；后付的回结帐单 */
+    private Due unpaidPickup(String way) throws Exception {
+        var placed = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("payMode", way, "partyName", "王小姐"));
+        if ("PREPAY".equals(way))
+            return new Due(placed.path("subOrderNo").asString(), placed.path("amountMinor").asLong());
+        var settlement = settlement(placed);
+        return new Due(settlement.path("storeOrderNo").asString(), settlement.path("dueMinor").asLong());
     }
 
     /** 后付外带结帐、收现金，回结帐单号 */
     private String billed(JsonNode placed) throws Exception {
-        String batch = placed.path("batchNo").asString();
-        var settlement = host.post("/biz/x/food/batch/settlement/create", Map.of("batchNo", batch, "version",
-                batchVersion(batch)), staff, host.key());
+        var settlement = settlement(placed);
         String bill = settlement.path("storeOrderNo").asString();
         payCash(bill, settlement.path("dueMinor").asLong());
         return bill;
+    }
+
+    private JsonNode settlement(JsonNode placed) throws Exception {
+        String batch = placed.path("batchNo").asString();
+        return host.post("/biz/x/food/batch/settlement/create", Map.of("batchNo", batch, "version",
+                batchVersion(batch)), staff, host.key());
     }
 
     private JsonNode place(FoodComplexDishNativeScenario.Dish dish, Map<String, Object> place) throws Exception {
@@ -219,22 +219,10 @@ class FoodPrepayInvoiceNativeIT extends FoodPayFlowNativeSupport {
         return submit(cartNo, place);
     }
 
-    private void payCash(String order, long amount) throws Exception {
-        host.post("/biz/payment/offline-records", Map.of("amountMinor", amount, "currency", "TWD", "method", "CASH",
-                "orderNo", order), staff, host.key());
-        assertThat(await("PAID", "SELECT pay_state FROM ord_store_order WHERE store_order_no=?", order))
-                .isEqualTo("PAID");
-    }
-
     private List<String> facts(String order) {
         return sql.queryForList("SELECT CONCAT_WS('|',COALESCE(line_kind,'-'),COALESCE(tax_class,'-'),"
                 + "COALESCE(invoice_data_source,'-'),amount,COALESCE(invoice_name,'')) FROM ord_item"
                 + " WHERE store_order_no=? ORDER BY id", String.class, order);
-    }
-
-    private String readiness(String order) throws Exception {
-        return host.ok("GET", "/biz/store-orders/" + order, null, staff).path("invoiceReadiness").path("state")
-                .asString();
     }
 
     /** 订单详情里收银员的姓名（X48），与逐笔收款的同一个 */
@@ -253,13 +241,5 @@ class FoodPrepayInvoiceNativeIT extends FoodPayFlowNativeSupport {
         for (var line : port.load(new InvoicePort.Scope("MAIN", "M0001", STORE, "T"), "SUB_ORDER", order).lines())
             out.merge(line.taxType(), line.amountMinor(), Long::sum);
         return out;
-    }
-
-    private JsonNode issue(String order) throws Exception {
-        return host.post("/biz/invoices", Map.of("sourceType", "SUB_ORDER", "sourceNo", order), staff, host.key());
-    }
-
-    private List<String> invoices(String order) {
-        return invoiceSql().queryForList("SELECT invoice_no FROM ivc_invoice WHERE source_no=?", String.class, order);
     }
 }

@@ -83,6 +83,7 @@ import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.spi.DiningSettlementChanged;
 import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.food.port.IndustryBatchCollectionPortImpl;
+import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Batch;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort.Share;
@@ -1341,9 +1342,14 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             sql.getConfiguration().addMapper(OperationReceiptMapper.class);
             create(c.f(), FnbOperationReceipt.class);
         }
-        return new IndustryBatchCollectionPortImpl(sql.getMapper(OrderBatchMapper.class),
-                sql.getMapper(OrderLineMapper.class), c.checks(), sql.getMapper(OperationReceiptMapper.class),
-                c.settlements(), sql.getMapper(SettlementItemMapper.class), new ObjectMapper());
+        for (var type : List.of(ReturnMapper.class, ReturnItemMapper.class, OrderComponentMapper.class))
+            if (!sql.getConfiguration().hasMapper(type)) sql.getConfiguration().addMapper(type);
+        var lines = sql.getMapper(OrderLineMapper.class);
+        return new IndustryBatchCollectionPortImpl(sql.getMapper(OrderBatchMapper.class), lines, c.checks(),
+                sql.getMapper(OperationReceiptMapper.class), c.settlements(), sql.getMapper(SettlementItemMapper.class),
+                new UnbilledBatchReceivable(lines, sql.getMapper(OrderComponentMapper.class),
+                        sql.getMapper(ReturnMapper.class), sql.getMapper(ReturnItemMapper.class), new ObjectMapper()),
+                new ObjectMapper());
     }
 
     private static Batch collection(Context c, String batch) {
@@ -1423,6 +1429,26 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             batch(c.f(), "B4", "C1", "ACCEPTED", "O4", "S4");
             line(c.f(), "B4", "L8", "SKU8");
             assertThat(statuses(collection(c, "B4"))).containsExactly(Status.OPEN);
+        });
+    }
+
+    /** 后付外带也答得出：没收、收款中、收清、作废各是什么，不当成「不认得」 */
+    @Test void aTakeawayAnswersWhetherItWasCollectedOrWrittenOff() {
+        takeaway(t -> {
+            assertThat(statuses(collection(t.c(), "B1"))).containsExactly(Status.OPEN);
+            assertThat(collection(t.c(), "B1").concluded(NOT_PAID)).isFalse();
+            var bill = t.service().checkoutBatch("E", "A", "STAFF", "B1", 0, "k1", null, null);
+            assertThat(statuses(collection(t.c(), "B1"))).containsExactly(Status.COLLECTING);
+            assertThat(collection(t.c(), "B1").collectedMinor(bill.storeOrderNo()::equals)).isEqualTo(3000);
+            t.c().f().sql().update("UPDATE fnb_settlement SET status='SETTLED' WHERE quote_ref='BATCH:B1'");
+            assertThat(collection(t.c(), "B1").collectedMinor(NOT_PAID)).isEqualTo(3000);
+        });
+        takeaway(t -> {
+            t.unpaid().cancel("E", "A", "BOSS", "B1", 0, "客人没来", "c1");
+            var lost = collection(t.c(), "B1");
+            assertThat(statuses(lost)).containsExactly(Status.WRITTEN_OFF);
+            assertThat(lost.concluded(NOT_PAID)).isTrue();
+            assertThat(lost.collectedMinor(NOT_PAID)).isZero();
         });
     }
 

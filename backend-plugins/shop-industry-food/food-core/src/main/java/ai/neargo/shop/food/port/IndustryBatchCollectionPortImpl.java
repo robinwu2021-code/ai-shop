@@ -14,6 +14,9 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.support.UnbilledBatchReceivable;
 import ai.neargo.shop.spi.trade.IndustryBatchCollectionPort;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -30,11 +33,19 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** 批次、帐单在行业库，结帐单在交易库：分开读，不开事务。 */
+/**
+ * 批次、帐单在行业库，结帐单在交易库：分开读，不开事务。
+ *
+ * <p>店员后付外带也答（一批一份，没有桌，帐单号给空串）：不答的话零售只认得付清的，
+ * 作废的一直记着未付，收清的在经营报表里也不算成交。
+ */
 public final class IndustryBatchCollectionPortImpl implements IndustryBatchCollectionPort {
     private static final String CHECK = "CHECK:";
+    /** 外带没有桌。零售把帐单号放进不许空值的列表，所以不给 null */
+    private static final String NO_TABLE = "";
 
     private final OrderBatchMapper batches;
     private final OrderLineMapper lines;
@@ -42,17 +53,19 @@ public final class IndustryBatchCollectionPortImpl implements IndustryBatchColle
     private final OperationReceiptMapper actions;
     private final SettlementMapper settlements;
     private final SettlementItemMapper items;
+    private final UnbilledBatchReceivable unbilled;
     private final ObjectMapper json;
 
     public IndustryBatchCollectionPortImpl(OrderBatchMapper batches, OrderLineMapper lines, CheckMapper checks,
             OperationReceiptMapper actions, SettlementMapper settlements, SettlementItemMapper items,
-            ObjectMapper json) {
+            UnbilledBatchReceivable unbilled, ObjectMapper json) {
         this.batches = batches;
         this.lines = lines;
         this.checks = checks;
         this.actions = actions;
         this.settlements = settlements;
         this.items = items;
+        this.unbilled = unbilled;
         this.json = json;
     }
 
@@ -73,22 +86,72 @@ public final class IndustryBatchCollectionPortImpl implements IndustryBatchColle
     }
 
     private List<Batch> collect(String entity, String store, List<String> batchNos) {
-        var owners = new LinkedHashMap<String, Set<String>>();
-        for (var batch : batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
+        var rows = batches.selectList(Wrappers.<FnbOrderBatch>lambdaQuery()
                 .eq(FnbOrderBatch::getTenantNo, "MAIN")
                 .eq(FnbOrderBatch::getEntityNo, entity)
                 .eq(FnbOrderBatch::getStoreNo, store)
                 .in(FnbOrderBatch::getBatchNo, batchNos)
                 .eq(FnbOrderBatch::getPayMode, "POSTPAY")
-                .isNotNull(FnbOrderBatch::getCheckNo)
-                .orderByAsc(FnbOrderBatch::getId)))
+                .orderByAsc(FnbOrderBatch::getId));
+        var result = new ArrayList<>(tables(entity, store, rows.stream().filter(b -> b.getCheckNo() != null).toList()));
+        result.addAll(pickups(entity, store, rows.stream().filter(PickupReceipts::matches).toList()));
+        return result;
+    }
+
+    /** 后付外带：只会由按批次结的那一张结帐单收 */
+    private List<Batch> pickups(String entity, String store, List<FnbOrderBatch> rows) {
+        if (rows.isEmpty()) return List.of();
+        var bills = settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, entity)
+                .eq(FnbSettlement::getStoreNo, store)
+                .in(FnbSettlement::getQuoteRef,
+                        rows.stream().map(b -> DiningPostpayCheckout.BATCH_PREFIX + b.getBatchNo()).toList())
+                .in(FnbSettlement::getStatus, "COLLECTING", "SETTLED")).stream()
+                .collect(Collectors.toMap(FnbSettlement::getQuoteRef, Function.identity()));
+        var open = rows.stream().filter(b -> !bills.containsKey(DiningPostpayCheckout.BATCH_PREFIX + b.getBatchNo()))
+                .toList();
+        var writtenOff = open.isEmpty() ? Set.<String>of() : actions.selectList(
+                Wrappers.<FnbOperationReceipt>lambdaQuery()
+                        .eq(FnbOperationReceipt::getTenantNo, "MAIN")
+                        .eq(FnbOperationReceipt::getEntityNo, entity)
+                        .eq(FnbOperationReceipt::getStoreNo, store)
+                        .eq(FnbOperationReceipt::getObjectType, PickupReceipts.BATCH)
+                        .in(FnbOperationReceipt::getObjectNo, open.stream().map(FnbOrderBatch::getBatchNo).toList())
+                        .eq(FnbOperationReceipt::getAction, PickupReceipts.CANCEL)).stream()
+                .map(FnbOperationReceipt::getObjectNo).collect(Collectors.toSet());
+        var owed = unbilled.load(open.stream().filter(b -> !writtenOff.contains(b.getBatchNo())).toList());
+        return rows.stream().map(batch -> {
+            var bill = bills.get(DiningPostpayCheckout.BATCH_PREFIX + batch.getBatchNo());
+            var share = bill != null
+                    ? new Share(NO_TABLE, Status.valueOf(bill.getStatus()), bill.getCoreCashierRef(),
+                            bill.getDueAmount(), bill.getCurrency())
+                    : new Share(NO_TABLE, writtenOff.contains(batch.getBatchNo()) ? Status.WRITTEN_OFF
+                            : nothingDue(owed, batch) ? Status.NOTHING_DUE : Status.OPEN, null, 0, null);
+            return new Batch(batch.getBatchNo(), List.of(share));
+        }).toList();
+    }
+
+    /** 菜全退光了。退菜还没批完、算不出来的都当作还有钱要收 */
+    private static boolean nothingDue(UnbilledBatchReceivable.Loaded owed, FnbOrderBatch batch) {
+        try {
+            var due = owed.read(batch);
+            return !due.returnsPending() && !due.lines().isEmpty() && due.effectiveMinor() == 0;
+        } catch (BizException unreadable) {
+            return false;
+        }
+    }
+
+    private List<Batch> tables(String entity, String store, List<FnbOrderBatch> rows) {
+        var owners = new LinkedHashMap<String, Set<String>>();
+        for (var batch : rows)
             owners.put(batch.getBatchNo(), lines.owners(entity, batch.getBatchNo()).stream()
                     .map(OrderLineMapper.DishOwner::checkNo).collect(Collectors.toCollection(LinkedHashSet::new)));
         var numbers = owners.values().stream().flatMap(Set::stream).distinct().toList();
         if (numbers.isEmpty()) return List.of();
 
         var bills = bills(entity, store, numbers);
-        var unbilled = unbilled(entity, store, numbers);
+        var uncollected = uncollected(entity, store, numbers);
         var result = new ArrayList<Batch>();
         owners.forEach((batch, owned) -> {
             var shares = new ArrayList<Share>();
@@ -96,7 +159,7 @@ public final class IndustryBatchCollectionPortImpl implements IndustryBatchColle
                 // 早先付清后又加过菜的桌会有两张结帐单，各认各的批次
                 var mine = bills.getOrDefault(check, List.of()).stream().filter(b -> b.seen().contains(batch)).toList();
                 for (var bill : mine) shares.add(share(check, batch, bill));
-                if (mine.isEmpty()) shares.add(new Share(check, unbilled.get(check), null, 0, null));
+                if (mine.isEmpty()) shares.add(new Share(check, uncollected.get(check), null, 0, null));
             }
             result.add(new Batch(batch, shares));
         });
@@ -153,7 +216,7 @@ public final class IndustryBatchCollectionPortImpl implements IndustryBatchColle
     }
 
     /** 没有结帐单收过的桌：作废了的看当时有没有没收的钱；其余（包括已关但查不到谁收的）都当作还没收。 */
-    private Map<String, Status> unbilled(String entity, String store, List<String> checkNos) {
+    private Map<String, Status> uncollected(String entity, String store, List<String> checkNos) {
         var voided = checks.selectList(Wrappers.<FnbCheck>lambdaQuery()
                 .eq(FnbCheck::getTenantNo, "MAIN")
                 .eq(FnbCheck::getEntityNo, entity)

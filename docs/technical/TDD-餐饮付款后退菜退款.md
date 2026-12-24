@@ -2,7 +2,7 @@
 
 状态：已实现（代码与自动化测试；没验证的见 §5）
 关联需求：[餐饮系统功能清单与代码对齐](design/餐饮系统-功能清单与代码对齐.md) §6 的 T10、§7.2 第 3 条
-创建：2026-12-22 · 最后更新：2026-12-22
+创建：2026-12-22 · 最后更新：2026-12-24
 
 ## §0 对账一 · 需求 → 设计
 
@@ -19,6 +19,8 @@
 | AC9 | 开过发票的按现有发票规则处理 | 沿用 `SubOrderRefunded` → `InvoiceRefundAdjustConsumer`，没有新代码 |
 
 **孤立项**：无没落点的 AC。挂不上 AC 的有一处：结账建门店订单时，退过的菜按退后的件数列（§2「结账快照」）。不改这里，已结账的菜会按错误的件数折算退款。
+
+| AC10 | 后付单收清之后退过菜，剩下的交完，点菜单到 `COMPLETED`（X59） | `IndustryOrderRefundPort#waive` → `IndustryOrderAmendmentServiceImpl#waive` |
 
 ## §1 现状与影响面
 
@@ -90,6 +92,29 @@ refund { storeOrderNo, status, amountMinor, failedMinor, currency, failCode, leg
 - **退款失败**：意图停在 `REFUND_FAILED`，退菜 `APPROVAL_UNKNOWN`，不自动重试。店员调补退：先问一次上次的结果，仍是失败才按没退成的金额再退。
 - **店员已经自己处理过厨房**（留用、赠送、报损）的，第 3 步跳过，按他的决定；只有「取消」的算停做。
 
+### 收款后退菜，点菜单不再等这几份（X59）
+
+后付单「该交几份」是买的份数减 `ord_fulfillment_unit.voided_qty`，原来只有收款前的改单会写它。收清之后退菜走退款，退的是结帐单，点菜单不知道少了一份，剩下的取走后一直停在 `WAIT_FULFILL`。
+
+`IndustryOrderRefundPort` 加一个方法（内部接口 `POST /internal/trade/order-refunds/waive`），**不改表**：
+
+```java
+void waive(String entityNo, String storeNo, String orderNo, String operatorNo, List<Release> waived);
+```
+
+- `waived` 是每个组件**累计**不用再交几份，**收款前退的也要算进去**：交易只比累计数，记到 `voided_qty` 的是差额。因此重发、乱序都不会多减，不需要防重号，参数里是操作人而不是操作号。
+- 没交就停做的、做好没交就报损的都算；已经交给顾客又退的不算。报多了也不会超过还没交的份数。
+- 剩下的都交过了，单转 `COMPLETED`，发一次 `SUB_ORDER_COMPLETED`；全退光、一份没交的也这样收尾，与收款前整单退菜一致。
+- 不动钱，不动库存；没有需求计划的单一样能记。
+
+| 情况 | 结果 |
+|---|---|
+| 单已完成、已取消、已退款 | 什么都不做 |
+| 正在记交付或改单 | `CONFLICT`，稍后原样再报 |
+| 先付单、外送单、单上没有的组件 | `BAD_REQUEST`：先付单按已退份数算，外送要等送达 |
+
+端口上是默认方法，没接的实现调用时抛错。餐饮在收款后退菜成功的那一步调用，失败由补做接着报；独立部署的客户端 `CoreIndustryOrderRefundPortImpl` 也要补上。**餐饮这一半还没接。**
+
 ### 边界情况
 
 | 情况 | 行为 |
@@ -137,6 +162,7 @@ refund { storeOrderNo, status, amountMinor, failedMinor, currency, failCode, leg
 | AC7 | 同上；`PaidReturnRefundTest#anotherStoreCannotSeeOrApproveAndRejectionReleasesThePortion` |
 | AC8 | `FoodPaidOrderRefundTest#refusesWhenThePartialRefundAlreadyTookTheMoney`、`#afterSaleRefundsCountAgainstTheSamePayment`；`PaidReturnRefundTest#refundThatNoLongerFitsTheOrderIsRefusedBeforeTheKitchenStops`；分账的退款顺序由 `StoreOrderMysqlTest#mixedRefundGoesNewestFirstAndCollectionRefundSettlesByEventOrRefresh` 覆盖 |
 | AC9 | `FoodPaidOrderRefundTest#refundsExactlyThePaidShareOfTheDish` 验事件发出；发票作废或折让由 `StoreOrderMysqlTest#terminalRefundsAdjustTheInvoiceThroughTheConsumerAndShowOnTheOrder` 覆盖 |
+| AC10 | `IndustryOrderAmendmentServiceTest#aPortionReturnedAfterCollectingNoLongerHoldsTheOrderOpen`、`#waivingIsCumulativeAndNeverTouchesWhatWasDelivered`、`#waivingLeavesFinishedOrdersAloneAndWaitsForAHandoverInProgress`；整链等餐饮接上后由 `FoodPartialPickupNativeIT` 覆盖 |
 | 权限 | `FoodRolePermissionTest`、`TradingHttpAcceptanceTest#refundRetryUsesAFixedPathAndTheAfterSalePermission` |
 
 **没有验证**

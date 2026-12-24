@@ -10,7 +10,8 @@ describe('platform primary navigation', () => {
     expect(platformNav().slice(4).map(s => s.label)).toEqual(['支付设置', '收单业务', '结算', '电子发票']);
     expect(NAV).toHaveLength(13);
     // 154 = 原 154 + 发票模块的「电子发票」 − 链条画像（V736 撤掉）；146 = 再减旧「支付运营」8 页（V761），再加角色模板
-    expect(NAV.flatMap(s => s.children ?? [])).toHaveLength(147);
+    // 150 = 147 + 门店订单三页（TDD-运营端门店订单与异常收款页面）
+    expect(NAV.flatMap(s => s.children ?? [])).toHaveLength(150);
     const admissions=NAV.flatMap(s=>s.children??[]).find(l=>l.href==='/merchants')!;
     expect(admissions.legacyHrefs).toEqual(expect.arrayContaining(['/merchants?tab=on-behalf','/merchants?tab=self-operated']));
     expect(admissions.anyPerms).toEqual(expect.arrayContaining(['merchant:apply:audit','merchant:apply:onbehalf','merchant:selfop:create']));
@@ -25,7 +26,8 @@ describe('platform primary navigation', () => {
       ['/customers?tab=chains', 'merchant:merchant:read'], ['/customers?tab=brands', 'merchant:merchant:read'],
     ]);
     // 订单中心只留经营订单；支付订单 / 支付异常移入支付中心「交易」（point_code 不变，href 由 V686 改到支付中心）
-    expect(nav[3].children?.map(l => l.href)).toEqual(['/orders', '/orders?tab=exception', '/after-sales']);
+    // 门店订单三页（门店订单 / 终端收款 / 异常收款）也在订单中心；功能点归 OPS_FINANCE，挂 pay:order:view
+    expect(nav[3].children?.map(l => l.href)).toEqual(['/orders', '/orders?tab=exception', '/after-sales', '/store-orders', '/store-orders?tab=terminal', '/store-orders?tab=abnormal']);
     const pay = (i: number) => nav[i].children?.map(l => [l.href.replace('/payment-center?tab=', ''), l.group]);
     expect(pay(4)).toEqual([
       ['channels', '渠道与产品'], ['products', '渠道与产品'], ['adapters', '渠道与产品'],

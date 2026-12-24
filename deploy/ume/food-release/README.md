@@ -145,7 +145,7 @@ bash db.sh apply 01
 bash db.sh verify
 ```
 
-应看到 13 行 `ok`。行数对比里 `mch_role` 多 3、`mch_role_point` 多 32、`mch_role_template` 多 3、`mch_role_template_rev` 多 3、`mch_role_template_point` 多 32，都来自 `V8`；其他表有变化，看是不是新业务。
+应看到 13 行 `ok`。行数对比里 `mch_role` 多 3、`mch_role_point` 多 42、`mch_role_template` 多 3、`mch_role_template_rev` 多 3、`mch_role_template_point` 多 42，都来自 `V8`；其他表有变化，看是不是新业务。
 
 ### 做完 C、还没换包：旧包照常能跑
 

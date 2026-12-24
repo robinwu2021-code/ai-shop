@@ -16,6 +16,8 @@ public interface IndustryOrderRefundInternalApi {
 
     record StockRelease(String entityNo, String storeNo, String orderNo, String operationNo, List<Release> releases) { }
 
+    record Waiver(String entityNo, String storeNo, String orderNo, String operatorNo, List<Release> waived) { }
+
     @PostExchange(ROOT + "/items") List<Item> items(@RequestBody Reference request);
 
     @PostExchange(ROOT + "/preview") View preview(@RequestBody Command command);
@@ -25,4 +27,6 @@ public interface IndustryOrderRefundInternalApi {
     @PostExchange(ROOT + "/get") View get(@RequestBody Reference request);
 
     @PostExchange(ROOT + "/release-stock") void releaseStock(@RequestBody StockRelease request);
+
+    @PostExchange(ROOT + "/waive") void waive(@RequestBody Waiver request);
 }
