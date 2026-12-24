@@ -98,6 +98,8 @@ abstract class StoreSaleFixture extends SourceFixture {
     volatile Predicate<IndustryStoreOrderPort.CreateCommand> unbuildable = command -> false;
     /** 零售拒绝取消（收款尝试进行中，R10）。 */
     boolean refuseCancel;
+    /** 零售取消时抛它：别的拒绝，或没有应答。 */
+    RuntimeException cancelFailure;
     /** 零售付款链接：同一 requestKey 回同一条。 */
     final List<StoreOrderCollectionPort.LinkCommand> linkCalls = new CopyOnWriteArrayList<>();
     final Map<String, StoreOrderCollectionPort.Link> links = new ConcurrentHashMap<>();
@@ -274,6 +276,7 @@ abstract class StoreSaleFixture extends SourceFixture {
                 outside();
                 cancels.add(reason);
                 if (refuseCancel) throw BizException.of(ErrorCode.STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS);
+                if (cancelFailure != null) throw cancelFailure;
                 var order = get(entityNo, storeNo, storeOrderNo);
                 var cancelled = new View(storeOrderNo, order.clientOrderNo(), View.CANCELLED, order.currency(),
                         order.totalMinor(), 0);
