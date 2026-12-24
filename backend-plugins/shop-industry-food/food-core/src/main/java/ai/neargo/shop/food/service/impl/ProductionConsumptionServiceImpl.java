@@ -8,6 +8,7 @@ import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.pricing.SourceQuantityUnits;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
 import ai.neargo.shop.food.dto.DiningPriceFacts;
@@ -857,7 +858,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         if (selectedItems.size() != 1
                 || selectedItems.getFirst().dish() == null
                 || selectedItems.getFirst().dish().measurement() == null
-                || !Objects.equals(
+                || !SourceQuantityUnits.same(
                         line.getUnit(), selectedItems.getFirst().dish().measurement().unit()))
             throw conflict();
         return new ProductionSource(
@@ -937,7 +938,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         if (selectedItems.size() != 1
                 || selectedItems.getFirst().dish() == null
                 || selectedItems.getFirst().dish().measurement() == null
-                || !Objects.equals(
+                || !SourceQuantityUnits.same(
                         line.getUnit(), selectedItems.getFirst().dish().measurement().unit()))
             throw conflict();
         var routes = json.treeToValue(frozen.get("kitchenRoutes"), FrozenRoutes.class);
@@ -953,7 +954,7 @@ public class ProductionConsumptionServiceImpl implements ProductionConsumptionSe
         Recipe recipe = null;
         List<InventoryProductionPort.Line> demand = List.of();
         if (task.getComponentNo() != null) blocked = "COMPONENT_DEMAND_UNSUPPORTED";
-        else if (!"EA".equals(line.getUnit())) blocked = "SALE_UNIT_UNSUPPORTED";
+        else if (!SourceQuantityUnits.same("EA", line.getUnit())) blocked = "SALE_UNIT_UNSUPPORTED";
         else if (facts.payload().units().stream()
                 .anyMatch(
                         u ->
