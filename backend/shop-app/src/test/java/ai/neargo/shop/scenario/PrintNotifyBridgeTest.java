@@ -79,6 +79,15 @@ class PrintNotifyBridgeTest {
     }
 
     @Test
+    void finishedTicketsNeverPush() {
+        when(recipients.recipients(scope, Set.of("MANAGER"))).thenReturn(List.of("STAFF1"));
+        bridge.consume(row(new PrintBatchResolved(scope, "B", "RESOLVED", Instant.EPOCH, "INITIAL",
+                policy(true, true, "IN_APP", "PUSH"))));
+        verify(messages).pushTo(eq("STAFF"), eq("STAFF1"), any(), eq("打印已完成"), any(), any(), any());
+        verifyNoInteractions(push);
+    }
+
+    @Test
     void pushOnlyDoesNotSilentlyCreateInboxMessages() {
         when(recipients.recipients(scope, Set.of("MANAGER"))).thenReturn(List.of("STAFF1"));
         bridge.consume(row(new PrintAlertRaised(scope, "JOB_UNKNOWN:J", "JOB_UNKNOWN", "JOB", "J", policy(true, true, "PUSH"))));

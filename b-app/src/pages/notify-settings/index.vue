@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 通知设置（TDD-来单四渠道与商家通知设置 §2.4）。
 //
-// 来单、售后、评价三件事，每件四条通道各一个开关；外加本店的企业微信群地址。
+// 每件店员消息一张卡，只列真的会发的通道（TDD-打印出票与消息门店配置 §3.3）；外加本店的企业微信群地址。
 //
 // **都是门店级的**：改的是当前门店那一家（X-Store-No），
 // 自营一个主体下已有 4 家店，各店的人不同、各店可以有自己的群。
@@ -24,6 +24,8 @@ const { t } = useI18n();
 const merchant = useMerchantStore();
 
 const setting = ref<NotifySetting | null>(null);
+/** 旧后端没有 items */
+const items = computed(() => setting.value?.items ?? setting.value?.scenes ?? []);
 const failed = ref(false);
 const busy = ref(false);
 
@@ -172,10 +174,10 @@ async function testWecom() {
     <biz-store-tag readonly></biz-store-tag>
 
     <!--
-      一个场景一张卡，卡里四行开关。来单那张在最前面 —— 它是最要紧的一条。
+      一个场景一张卡，一条通道一行。来单那张在最前面 —— 它是最要紧的一条。
       开关用 switch 而不是药丸：这里是「开/关」而不是「选一个」。
     -->
-    <view v-for="sc in setting?.scenes ?? []" :key="sc.scene" class="sh-card">
+    <view v-for="sc in items" :key="sc.scene" class="sh-card">
       <view class="sh-card__head">
         <text class="txt-title">{{ $t(`notifySetting.scene.${sc.scene}`) }}</text>
       </view>
@@ -193,6 +195,8 @@ async function testWecom() {
           @change="(e: any) => toggle(sc.scene, String(ch), !!e.detail.value)"></switch>
       </view>
     </view>
+
+    <text class="txt-caption sh-hint">{{ $t("notifySetting.inboxAlways") }}</text>
 
     <!--
       收件地址。三条通道各自一段：短信的号可以有几个（店主那一个置顶且删不掉），

@@ -2443,7 +2443,7 @@
 
 ## 平台与通用（46）
 
-网关判权：只要求登录 22、留给入口判 12、公开 10、能提前判 2。构建：默认构建 46。生产：已入网关 29、未部署 17。
+网关判权：只要求登录 13、留给入口判 12、能提前判 11、公开 10。构建：默认构建 46。生产：已入网关 29、未部署 17。
 
 ### auth（31）
 
@@ -2492,16 +2492,16 @@
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
-| PUT | `/biz/notify/email` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
-| POST | `/biz/notify/email/update` | 登录即可 | 只要求登录 | 默认构建 | 未部署 | BizNotifySettingController |
+| PUT | `/biz/notify/email` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizNotifySettingController |
+| POST | `/biz/notify/email/update` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizNotifySettingController |
 | GET | `/biz/notify/setting` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
-| PUT | `/biz/notify/setting` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
-| POST | `/biz/notify/setting/update` | 登录即可 | 只要求登录 | 默认构建 | 未部署 | BizNotifySettingController |
-| PUT | `/biz/notify/sms-phones` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
-| POST | `/biz/notify/sms-phones/update` | 登录即可 | 只要求登录 | 默认构建 | 未部署 | BizNotifySettingController |
-| PUT | `/biz/notify/wecom` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
-| POST | `/biz/notify/wecom/test` | 登录即可 | 只要求登录 | 默认构建 | 已入网关 | BizNotifySettingController |
-| POST | `/biz/notify/wecom/update` | 登录即可 | 只要求登录 | 默认构建 | 未部署 | BizNotifySettingController |
+| PUT | `/biz/notify/setting` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizNotifySettingController |
+| POST | `/biz/notify/setting/update` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizNotifySettingController |
+| PUT | `/biz/notify/sms-phones` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizNotifySettingController |
+| POST | `/biz/notify/sms-phones/update` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizNotifySettingController |
+| PUT | `/biz/notify/wecom` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizNotifySettingController |
+| POST | `/biz/notify/wecom/test` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 已入网关 | BizNotifySettingController |
+| POST | `/biz/notify/wecom/update` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 默认构建 | 未部署 | BizNotifySettingController |
 
 ### roles（2）
 

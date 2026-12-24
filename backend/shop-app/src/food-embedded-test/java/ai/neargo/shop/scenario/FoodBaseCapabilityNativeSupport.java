@@ -813,7 +813,7 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
                 .path("triggers").forEach(t -> triggers.add(t.asString()));
         context.getBean(PrintScenePolicyService.class).saveScenePolicy(scene,
                 new SaveScenePolicyReq(STORE, 0L, new Policy(true, false, triggers, null, 15, 120, 3, 60, 600,
-                        Map.of("onIncident", false, "onBatchResolved", false, "channels", List.of("IN_APP"),
+                        Map.of("onIncident", true, "onBatchResolved", false, "channels", List.of("IN_APP"),
                                 "recipientRoleKeys", List.of("MANAGER")),
                         new PrintOutputOptions(false,
                                 PdfOutputProfile.ORIGINAL_ROLL))),

@@ -17420,6 +17420,12 @@
           "ar": "يتطلب الموافقة في البرنامج المصغر؛ رسالة واحدة لكل موافقة"
         },
         {
+          "key": "notifySetting.inboxAlways",
+          "zh-CN": "以上每件事都会留在 App 的消息里，这里只管另外怎么提醒。",
+          "en": "Every item above is always kept in the app inbox. This page only controls the extra alerts.",
+          "ar": "كل ما سبق يبقى دائمًا في رسائل التطبيق. هذه الصفحة تتحكم في التنبيهات الإضافية فقط."
+        },
+        {
           "key": "notifySetting.mail",
           "zh-CN": "邮件接收",
           "en": "Email",
@@ -17492,10 +17498,34 @@
           "ar": "طلب إرجاع"
         },
         {
+          "key": "notifySetting.scene.MERCHANT_COLLECTION_RECEIVED",
+          "zh-CN": "收款成功",
+          "en": "Payment received",
+          "ar": "تم استلام الدفعة"
+        },
+        {
           "key": "notifySetting.scene.REVIEW_CREATED",
           "zh-CN": "新评价",
           "en": "New review",
           "ar": "تقييم جديد"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_SCHEDULE_NOTICE",
+          "zh-CN": "排班与改约",
+          "en": "Schedule changes",
+          "ar": "تغييرات المواعيد"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_TASK_NOTICE",
+          "zh-CN": "派工与换人",
+          "en": "Assignments and handovers",
+          "ar": "إسناد المهام وتبديل الموظف"
+        },
+        {
+          "key": "notifySetting.scene.SERVICE_TRADE_EXCEPTION",
+          "zh-CN": "服务收退款异常",
+          "en": "Service payment exceptions",
+          "ar": "مشكلات دفع الخدمات"
         },
         {
           "key": "notifySetting.scene.SUB_ORDER_PAID",
@@ -20810,6 +20840,30 @@
           "ar": "Local agents"
         },
         {
+          "key": "printCenter.alertClerk",
+          "zh-CN": "也通知店员",
+          "en": "Also tell clerks",
+          "ar": "إبلاغ الموظفين أيضًا"
+        },
+        {
+          "key": "printCenter.alertHint",
+          "zh-CN": "站内信一定会发，老板也会收到",
+          "en": "Always sent to the inbox. The owner gets it too",
+          "ar": "يصل دائمًا إلى رسائل التطبيق، ويصل المالك أيضًا"
+        },
+        {
+          "key": "printCenter.alertOn",
+          "zh-CN": "印不出来时通知店长",
+          "en": "Tell the manager when printing fails",
+          "ar": "إبلاغ مدير المتجر عند فشل الطباعة"
+        },
+        {
+          "key": "printCenter.alertPush",
+          "zh-CN": "也推送到手机",
+          "en": "Also push to phones",
+          "ar": "إرسال إشعار إلى الهاتف أيضًا"
+        },
+        {
           "key": "printCenter.autoPrint",
           "zh-CN": "自动打印本场景",
           "en": "Automatically print this scene",
@@ -20946,6 +21000,12 @@
           "zh-CN": "这类单据不能加印（如发票证明联只有一张正本），需要时请改用补印。",
           "en": "Extra copies aren't allowed for this document (an invoice proof has only one original). Use reprint instead.",
           "ar": "لا يُسمح بنسخ إضافية لهذا المستند (لإثبات الفاتورة نسخة أصلية واحدة فقط). استخدم إعادة الطباعة بدلًا من ذلك."
+        },
+        {
+          "key": "printCenter.failure.kitchenAlertRequired",
+          "zh-CN": "厨房单和加菜单开着时一定要通知店长。",
+          "en": "Kitchen tickets must alert the store manager while they are on.",
+          "ar": "يجب إبلاغ مدير المتجر عند تشغيل تذاكر المطبخ."
         },
         {
           "key": "printCenter.failure.paperMismatch",
@@ -42611,6 +42671,13 @@
         "module": "shop-core"
       },
       {
+        "host": "NotifyScene",
+        "name": "COLLECTION_RECEIVED",
+        "value": "MERCHANT_COLLECTION_RECEIVED",
+        "zh": "收款成功（B 端）。",
+        "module": "shop-core"
+      },
+      {
         "host": "MsgMessage",
         "name": "TRADE",
         "value": "TRADE",
@@ -60961,6 +61028,14 @@
       "type": "String",
       "value": "BusinessNotice.SERVICE_TRADE_EXCEPTION",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "NotifyScene",
+      "name": "OPT_IN",
+      "type": "Set<String>",
+      "value": "Set.of(COLLECTION_RECEIVED)",
+      "zh": "门店没设过时不外发的场景：上线前只有站内信，默认打开会让每家店的手机突然开始响。",
       "module": "shop-core"
     },
     {

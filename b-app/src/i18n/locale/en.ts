@@ -208,7 +208,7 @@ export default {
 },
   printCenter: {
   "scene": {"ORDER_PAID": "Order payment receipt", "CASHIER_RECEIPT": "Checkout receipt", "PICKING": "Picking list", "DELIVERY_HANDOVER": "Delivery handover slip", "REFUND_RECEIPT": "Refund receipt", "RECHARGE_RECEIPT": "Stored-value top-up receipt", "HANDOVER": "Shift handover summary", "DAY_END": "Day-end summary", "PRINTER_TEST": "Printer test", "KITCHEN": "Kitchen ticket", "KITCHEN_ADD": "Add-on kitchen ticket", "KITCHEN_VOID": "Kitchen void ticket", "URGE": "Rush ticket", "KITCHEN_HOLD": "Hold ticket", "KITCHEN_FIRE": "Fire ticket", "TABLE_TRANSFER": "Table transfer slip", "TABLE_COMBINE": "Added table slip", "CHECK_MERGE": "Merged checks slip", "DISH_MOVE": "Moved dishes slip", "BATCH_MOVE": "Moved batch slip", "KITCHEN_REMAKE": "Remake ticket", "KITCHEN_LOSS": "Loss ticket", "PRE_BILL": "Pre-bill", "CHECKOUT": "Dining checkout receipt", "TAKEOUT_PACKING": "Takeout packing slip", "APPT_CONFIRM": "Appointment confirmation", "SERVICE_START": "Service work order", "SERVICE_COMPLETE": "Service completion slip", "CARD_BALANCE": "Benefit usage receipt", "INVOICE_PROOF": "E-invoice proof copy", "INVOICE_DETAIL": "Invoice transaction details", "INVOICE_ALLOWANCE": "Invoice allowance certificate"},
-  "failure": {"physicalDeviceRegistered": "This printer is already registered and can't be added again.", "physicalDeviceOwnedElsewhere": "This printer is registered to another store. Remove it there before adding it here.", "extraCopiesNotAllowed": "Extra copies aren't allowed for this document (an invoice proof has only one original). Use reprint instead.", "reprintInProgress": "A reprint is already in progress. Try again when it finishes.", "printerUnavailable": "The printer is unavailable. Check the device.", "paperMismatch": "The printer's paper width doesn't match the original.", "revisionConflict": "The job has changed. Refresh and try again."},
+  "failure": {"physicalDeviceRegistered": "This printer is already registered and can't be added again.", "physicalDeviceOwnedElsewhere": "This printer is registered to another store. Remove it there before adding it here.", "extraCopiesNotAllowed": "Extra copies aren't allowed for this document (an invoice proof has only one original). Use reprint instead.", "reprintInProgress": "A reprint is already in progress. Try again when it finishes.", "printerUnavailable": "The printer is unavailable. Check the device.", "paperMismatch": "The printer's paper width doesn't match the original.", "kitchenAlertRequired": "Kitchen tickets must alert the store manager while they are on.", "revisionConflict": "The job has changed. Refresh and try again."},
   "simulationDetails": "Simulation details",
   "expectedResults": "Expected results",
   "actualResults": "Actual results",
@@ -288,6 +288,10 @@ export default {
   "copies": "Copies per printer (1–10)",
   "publishRoute": "Publish destinations",
   "autoPrint": "Automatically print this scene",
+  "alertOn": "Tell the manager when printing fails",
+  "alertHint": "Always sent to the inbox. The owner gets it too",
+  "alertPush": "Also push to phones",
+  "alertClerk": "Also tell clerks",
   "policyHint": "Applies to new triggers. Also generates PDFs and notifies store managers when the batch is resolved.",
   "savePolicy": "Save scene policy",
   "status": {
@@ -1512,6 +1516,10 @@ byWechat: "WeChat", byApple: "Sign in with Apple",
       SUB_ORDER_PAID: "New order",
       AFTER_SALE_APPLIED: "Return request",
       REVIEW_CREATED: "New review",
+      MERCHANT_COLLECTION_RECEIVED: "Payment received",
+      SERVICE_TASK_NOTICE: "Assignments and handovers",
+      SERVICE_SCHEDULE_NOTICE: "Schedule changes",
+      SERVICE_TRADE_EXCEPTION: "Service payment exceptions",
     },
     channel: {
       WXSUB: "WeChat message",
@@ -1553,6 +1561,7 @@ byWechat: "WeChat", byApple: "Sign in with Apple",
     testSent: "Sent — check the group",
     testFailed: "Not sent; check whether the address is still valid",
 
+    inboxAlways: "Every item above is always kept in the app inbox. This page only controls the extra alerts.",
     adminOnly: "Only the owner can change notification settings",
   },
   shipSetting: {

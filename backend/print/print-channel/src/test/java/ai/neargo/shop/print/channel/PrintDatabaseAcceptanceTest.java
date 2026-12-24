@@ -679,6 +679,15 @@ class PrintDatabaseAcceptanceTest {
         var facade = context.getBean(PrintFacade.class);
         var skipped = facade.onFact(ref);
         assertTrue(skipped.jobNos().isEmpty());
+        // 厨房单开着就一定要通知店长：关掉、一条通道都没有、不通知店长，都存不进去
+        for (Map<String, Object> silent : List.<Map<String, Object>>of(
+                Map.of("onIncident", false, "channels", List.of("IN_APP"), "recipientRoleKeys", List.of("STORE_MANAGER")),
+                Map.of("onIncident", true, "channels", List.of(), "recipientRoleKeys", List.of("STORE_MANAGER")),
+                Map.of("onIncident", true, "channels", List.of("PUSH"), "recipientRoleKeys", List.of("CLERK"))))
+            assertEquals("print.kitchenAlertRequired", assertThrows(PrintFailure.class, () -> policy.saveScenePolicy(
+                    "KITCHEN", new SaveScenePolicyReq("S2", 0L, new Policy(true, false, Set.of(), null, 15, 120, 3, 60,
+                            600, silent, new PrintOutputOptions(false, PdfOutputProfile.ORIGINAL_ROLL))),
+                    flowActor("kitchen-alert"))).key());
         policy.saveScenePolicy(
                 "ORDER_PAID",
                 new SaveScenePolicyReq(

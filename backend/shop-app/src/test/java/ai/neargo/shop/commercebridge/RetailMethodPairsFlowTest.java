@@ -2,6 +2,7 @@ package ai.neargo.shop.commercebridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -171,6 +172,11 @@ class RetailMethodPairsFlowTest {
         assertEquals(List.of(), different);
     }
 
+    private static JsonNode item(JsonNode items, String scene) {
+        return items.valueStream().filter(i -> scene.equals(i.path("scene").asText())).findFirst()
+                .map(i -> i.path("switches")).orElse(tools.jackson.databind.node.MissingNode.getInstance());
+    }
+
     /** 用新写法写进去，用原来的读接口读得到；旧写法照常可用。 */
     @Test
     void writes_through_the_new_form_are_read_back_through_the_old_one() throws Exception {
@@ -182,6 +188,21 @@ class RetailMethodPairsFlowTest {
         assertEquals("a@example.com", ok(o, get("/biz/notify/setting")).path("email").asText());
         assertEquals("b@example.com", ok(o, body(put("/biz/notify/email"), "{\"email\":\"b@example.com\"}"))
                 .path("email").asText());
+
+        // 收款推送没设过时关着，打开后读得到；发不出去的通道存不进去；零售店看不到服务业的三件事
+        JsonNode items = ok(o, get("/biz/notify/setting")).path("items");
+        assertFalse(item(items, "MERCHANT_COLLECTION_RECEIVED").path("PUSH").asBoolean(true));
+        assertTrue(item(items, "AFTER_SALE_APPLIED").path("MAIL").isMissingNode());
+        assertTrue(item(items, "SERVICE_TASK_NOTICE").isMissingNode());
+        String on = "{\"scene\":\"MERCHANT_COLLECTION_RECEIVED\",\"channel\":\"%s\",\"enabled\":true}";
+        assertTrue(item(ok(o, body(post("/biz/notify/setting/update"), on.formatted("PUSH"))).path("items"),
+                "MERCHANT_COLLECTION_RECEIVED").path("PUSH").asBoolean());
+        assertNotEquals(0, json.readTree(mvc.perform(as(o, body(post("/biz/notify/setting/update"),
+                on.formatted("MAIL")))).andReturn().getResponse().getContentAsString()).path("code").asInt());
+        jdbc.update("update mch_store set industry_code='SERVICE' where store_no=?", o[1]);
+        items = ok(o, get("/biz/notify/setting")).path("items");
+        assertTrue(item(items, "SERVICE_TASK_NOTICE").path("PUSH").asBoolean());
+        assertEquals(3, ok(o, get("/biz/notify/setting")).path("scenes").size());
 
         // 会员设置
         boolean before = ok(o, get("/biz/member-settings")).path("autoJoinOnOrder").asBoolean();

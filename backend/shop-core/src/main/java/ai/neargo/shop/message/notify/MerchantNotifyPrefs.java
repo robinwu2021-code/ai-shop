@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.message.NotifyScene;
 import ai.neargo.shop.message.entity.MchNotifyPref;
 import ai.neargo.shop.message.entity.MsgSceneChannel;
 import ai.neargo.shop.message.mapper.MessageMappers.MchNotifyPrefMapper;
@@ -14,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 门店自己的通知开关，与平台总闸**串联**
@@ -29,10 +32,29 @@ import java.util.Map;
  * 反过来会让运营的全局停发（比如某条通道出故障时）被商家的配置绕过。
  *
  * <p><b>缺行 = 开</b>。见 {@link MchNotifyPref} 的类注释 —— 反过来的话这张表一建，
- * 存量商家当天就一条来单提醒都收不到，而且没有任何报错。
+ * 存量商家当天就一条来单提醒都收不到，而且没有任何报错。例外是 {@link NotifyScene#OPT_IN}：缺行 = 关。
  */
 @Service
 public class MerchantNotifyPrefs {
+
+    /** 一件店员消息，和代码里真的会发的通道。 */
+    private record StaffScene(String scene, List<String> channels) {
+    }
+
+    /** 门店能设的店员消息，顺序即页面顺序。加一条通道的发送代码，就在这里加上，页面才会列出来。 */
+    private static final List<StaffScene> STAFF_SCENES = List.of(
+            new StaffScene(NotifyScene.SUB_ORDER_PAID, MchNotifyPref.SWITCHABLE),
+            new StaffScene(NotifyScene.COLLECTION_RECEIVED, List.of(MchNotifyPref.CH_PUSH)),
+            new StaffScene(NotifyScene.AFTER_SALE_APPLIED,
+                    List.of(MchNotifyPref.CH_WXSUB, MchNotifyPref.CH_SMS, MchNotifyPref.CH_PUSH)),
+            new StaffScene(NotifyScene.REVIEW_CREATED, List.of(MchNotifyPref.CH_WXSUB, MchNotifyPref.CH_PUSH)),
+            new StaffScene(NotifyScene.SERVICE_TASK_NOTICE, List.of(MchNotifyPref.CH_PUSH)),
+            new StaffScene(NotifyScene.SERVICE_SCHEDULE_NOTICE, List.of(MchNotifyPref.CH_PUSH)),
+            new StaffScene(NotifyScene.SERVICE_TRADE_EXCEPTION, List.of(MchNotifyPref.CH_PUSH)));
+
+    /** 只有服务业的门店会发生的事。 */
+    private static final Set<String> SERVICE_ONLY = Set.of(NotifyScene.SERVICE_TASK_NOTICE,
+            NotifyScene.SERVICE_SCHEDULE_NOTICE, NotifyScene.SERVICE_TRADE_EXCEPTION);
 
     private final MchNotifyPrefMapper mapper;
     private final SceneChannelRouting routing;
@@ -68,7 +90,7 @@ public class MerchantNotifyPrefs {
              * 售后与评价那两个场景的事件根本不带 store_no（只有 entity_no），
              * 它们走到这里就是这一支 —— 于是只受平台总闸管，与改造前完全一致。
              */
-            return true;
+            return !NotifyScene.OPT_IN.contains(scene);
         }
         MchNotifyPref row = DataScopeContext.executeWithoutScope(() ->
                 mapper.selectOne(Wrappers.<MchNotifyPref>lambdaQuery()
@@ -76,7 +98,40 @@ public class MerchantNotifyPrefs {
                         .eq(MchNotifyPref::getScene, scene)
                         .eq(MchNotifyPref::getChannel, channel)
                         .last("limit 1")));
-        return row == null || Boolean.TRUE.equals(row.getEnabled());
+        return row == null ? !NotifyScene.OPT_IN.contains(scene) : Boolean.TRUE.equals(row.getEnabled());
+    }
+
+    /** 代码里会不会在这条通道上发这件店员消息。 */
+    public static boolean sends(String scene, String channel) {
+        return STAFF_SCENES.stream().anyMatch(s -> s.scene().equals(scene) && s.channels().contains(channel));
+    }
+
+    /**
+     * 这家店能设的店员消息：事 → 通道 → 门店自己的开关。只列真的会发的通道（代码里发得出、平台也开着），
+     * 一条都没有的事不列。
+     *
+     * @param service 这家店是不是服务业
+     */
+    public Map<String, Map<String, Boolean>> settable(String storeNo, boolean service) {
+        var open = routing.list().stream()
+                .filter(r -> MsgSceneChannel.AUD_B_STAFF.equals(r.getAudience()) && Boolean.TRUE.equals(r.getEnabled()))
+                .map(r -> r.getSceneCode() + ":" + r.getChannel()).collect(Collectors.toSet());
+        var saved = DataScopeContext.executeWithoutScope(() -> mapper.selectList(
+                        Wrappers.<MchNotifyPref>lambdaQuery().eq(MchNotifyPref::getStoreNo, storeNo))).stream()
+                .collect(Collectors.toMap(r -> r.getScene() + ":" + r.getChannel(),
+                        r -> Boolean.TRUE.equals(r.getEnabled()), (x, y) -> x));
+        var out = new LinkedHashMap<String, Map<String, Boolean>>();
+        for (var item : STAFF_SCENES) {
+            if (!service && SERVICE_ONLY.contains(item.scene())) continue;
+            var switches = new LinkedHashMap<String, Boolean>();
+            for (String channel : item.channels()) {
+                String key = item.scene() + ":" + channel;
+                if (open.contains(key))
+                    switches.put(channel, saved.getOrDefault(key, !NotifyScene.OPT_IN.contains(item.scene())));
+            }
+            if (!switches.isEmpty()) out.put(item.scene(), switches);
+        }
+        return out;
     }
 
     /**

@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**59 个权限码 × 6 个角色 × 619 个受控功能点**
+统计：**59 个权限码 × 6 个角色 × 627 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -21,7 +21,7 @@
 
 | 权限码 | 常量 | 含义 | 功能点数 | 老板 | 店长 | 店员 | 理货员 | 配送员 | 客服 |
 |---|---|---|---|---|---|---|---|---|---|
-| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 99 | ✅ | — | — | — | — | — |
+| `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 107 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | — | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 51 | ✅ | — | — | — | — | — |
 | `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 51 | ✅ | — | — | — | — | — |
@@ -96,6 +96,10 @@
 | 设发货源 | PUT | `/biz/inventory/locations/:id/source` | `mLocationSetSource` | locations |
 | 会员经营口径 | GET | `/biz/member-settings` | `mMemberSettings` | member-settings |
 | 改口径（店主） | PUT | `/biz/member-settings` | `mSaveMemberSettings` | member-settings |
+| 改本店的邮件接收地址 | PUT | `/biz/notify/email` | `mSaveNotifyEmail` | notify-settings |
+| 改本店的额外短信接收号 | PUT | `/biz/notify/sms-phones` | `mSaveNotifyPhones` | notify-settings |
+| 录入本店的企业微信群机器人地址 | PUT | `/biz/notify/wecom` | `mSaveNotifyWecom` | notify-settings |
+| 往本店的企微群发一条测试 | POST | `/biz/notify/wecom/test` | `mTestNotifyWecom` | notify-settings |
 | 我的套餐（档位/用量/三档对比） | GET | `/biz/plan` | `mMyPlan` | me、plan、stores |
 | 自助开通试用（一主体一次） | POST | `/biz/plan/trial` | `mStartTrial` | plan、stores |
 | 改角色 | POST | `/biz/role` | `mUpdateRole` | role-detail |
@@ -114,6 +118,10 @@
 | 改门店名与地址 | POST | `/biz/store/rename` | `mRenameStore` | stores |
 | 设门店代码（对外链接那一段） | POST | `/biz/store/slug` | `mSetStoreSlug` | stores |
 | 停用/启用门店 | POST | `/biz/store/status` | `mSetStoreStatus` | stores |
+| —（b-app 未接） | — | `/biz/notify/setting/update` | — | — |
+| —（b-app 未接） | — | `/biz/notify/wecom/update` | — | — |
+| —（b-app 未接） | — | `/biz/notify/sms-phones/update` | — | — |
+| —（b-app 未接） | — | `/biz/notify/email/update` | — | — |
 | —（b-app 未接） | — | `/biz/plan/purchases` | — | — |
 | —（b-app 未接） | — | `/biz/plan/purchases/offers` | — | — |
 | —（b-app 未接） | — | `/biz/plan/purchases/{}` | — | — |
@@ -1024,6 +1032,7 @@
 | `member-tags` | `biz:customer` | `biz:customer` | 老板 | — |
 | `messages` | **无** | `biz:aftersale` | 老板、店长、店员、理货员、配送员、客服 | 店长（缺 biz:aftersale）　店员（缺 biz:aftersale）　理货员（缺 biz:aftersale）　配送员（缺 biz:aftersale）　客服（缺 biz:aftersale） |
 | `my-specs` | `biz:goods` | `biz:goods` | 老板 | — |
+| `notify-settings` | `biz:store` | `biz:store:admin` | 老板 | — |
 | `offline-sale` | `biz:stock` | `biz:stock` | 老板、店长、理货员 | — |
 | `order` | `biz:order:view` | `biz:ship`、`biz:order:view`、`biz:receive`、`biz:aftersale`、`biz:store` | 老板、店长 | 店长（缺 biz:ship、biz:receive、biz:aftersale、biz:store） |
 | `orders` | `biz:order:view` | `biz:order:view`、`biz:aftersale` | 老板、店长 | 店长（缺 biz:aftersale） |
@@ -1158,6 +1167,10 @@
 | `/biz/member/order/list` | `biz:customer` | 老板 |
 | `/biz/merchant/onboarding` | `biz:finance` | 老板 |
 | `/biz/merchant/pay-service/apply` | `biz:finance` | 老板 |
+| `/biz/notify/email/update` | `biz:store:admin` | 老板 |
+| `/biz/notify/setting/update` | `biz:store:admin` | 老板 |
+| `/biz/notify/sms-phones/update` | `biz:store:admin` | 老板 |
+| `/biz/notify/wecom/update` | `biz:store:admin` | 老板 |
 | `/biz/order/cancel` | `biz:order:create` | 老板、店员 |
 | `/biz/order/delivery-completions` | `biz:delivery:self` | 老板、配送员 |
 | `/biz/order/delivery-task/assign` | `biz:ship` | 老板 |

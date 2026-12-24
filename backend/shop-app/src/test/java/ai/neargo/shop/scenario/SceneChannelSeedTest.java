@@ -39,9 +39,10 @@ class SceneChannelSeedTest {
     private SceneChannelMapper mapper;
 
     private static Set<String> handledScenes() {
+        // 收款成功由收款回执发（站内信在投影里，推送在 PaymentCollectionPush）。
         // Stored value is consumed by its durable ledger, not the generic NotificationConsumer.
         return Stream.concat(NotificationConsumer.handledScenes().stream(),
-                Stream.of(WxSubscribePort.SCENE_STORED_VALUE_REDEEMED)).collect(Collectors.toSet());
+                Stream.of(WxSubscribePort.SCENE_STORED_VALUE_REDEEMED, NotifyScene.COLLECTION_RECEIVED)).collect(Collectors.toSet());
     }
 
     @Test

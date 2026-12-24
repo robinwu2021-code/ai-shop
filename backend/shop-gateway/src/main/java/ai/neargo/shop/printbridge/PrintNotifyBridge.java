@@ -78,10 +78,8 @@ public class PrintNotifyBridge implements OutboxConsumer {
             if (!p.path("onBatchResolved").asBoolean(false)) return;
             roleKeys.clear();
             p.path("recipientRoleKeys").forEach(n -> roleKeys.add(n.asText()));
-            for (var n : p.path("channels")) {
-                if (n.asText().equals("PUSH")) sendPush = true;
-                if (n.asText().equals("IN_APP")) sendInApp = true;
-            }
+            // 印好了只记站内信：同一份通道设定管着出错提醒，跟着推的话每张厨房单都会响一次
+            for (var n : p.path("channels")) if (n.asText().equals("IN_APP")) sendInApp = true;
             title =
                     e.resolvedStatus().equals("REPLACEMENT_RESOLVED")
                             ? "打印问题已由补票解决"

@@ -208,7 +208,7 @@ export default {
 },
   printCenter: {
   "scene": {"ORDER_PAID": "إيصال دفع الطلب", "CASHIER_RECEIPT": "إيصال الدفع عند الصندوق", "PICKING": "قائمة الانتقاء", "DELIVERY_HANDOVER": "قسيمة تسليم التوصيل", "REFUND_RECEIPT": "إيصال الاسترداد", "RECHARGE_RECEIPT": "إيصال شحن الرصيد", "HANDOVER": "ملخص تسليم الوردية", "DAY_END": "ملخص نهاية اليوم", "PRINTER_TEST": "اختبار الطابعة", "KITCHEN": "تذكرة المطبخ", "KITCHEN_ADD": "تذكرة إضافة أصناف", "KITCHEN_VOID": "تذكرة إلغاء أصناف", "URGE": "تذكرة استعجال", "KITCHEN_HOLD": "تذكرة تعليق التحضير", "KITCHEN_FIRE": "تذكرة بدء التحضير", "TABLE_TRANSFER": "قسيمة نقل الطاولة", "TABLE_COMBINE": "قسيمة إضافة طاولة", "CHECK_MERGE": "قسيمة دمج الحسابات", "DISH_MOVE": "قسيمة نقل الأصناف", "BATCH_MOVE": "قسيمة نقل الدفعة", "KITCHEN_REMAKE": "تذكرة إعادة التحضير", "KITCHEN_LOSS": "تذكرة الأصناف التالفة", "PRE_BILL": "فاتورة مبدئية", "CHECKOUT": "إيصال الدفع للمطعم", "TAKEOUT_PACKING": "قسيمة تغليف الطلبات الخارجية", "APPT_CONFIRM": "تأكيد الموعد", "SERVICE_START": "أمر تنفيذ الخدمة", "SERVICE_COMPLETE": "قسيمة إتمام الخدمة", "CARD_BALANCE": "إيصال استخدام المزايا", "INVOICE_PROOF": "نسخة إثبات الفاتورة الإلكترونية", "INVOICE_DETAIL": "تفاصيل معاملة الفاتورة", "INVOICE_ALLOWANCE": "إشعار خصم الفاتورة"},
-  "failure": {"physicalDeviceRegistered": "هذه الطابعة مسجّلة بالفعل ولا يمكن إضافتها مرة أخرى.", "physicalDeviceOwnedElsewhere": "هذه الطابعة مسجّلة في متجر آخر. أزِلها من هناك قبل إضافتها هنا.", "extraCopiesNotAllowed": "لا يُسمح بنسخ إضافية لهذا المستند (لإثبات الفاتورة نسخة أصلية واحدة فقط). استخدم إعادة الطباعة بدلًا من ذلك.", "reprintInProgress": "هناك إعادة طباعة قيد التنفيذ. حاول مجددًا بعد انتهائها.", "printerUnavailable": "الطابعة غير متاحة. تحقّق من الجهاز.", "paperMismatch": "عرض ورق الطابعة لا يطابق الأصل.", "revisionConflict": "تغيّرت المهمة. حدّث الصفحة وأعد المحاولة."},
+  "failure": {"physicalDeviceRegistered": "هذه الطابعة مسجّلة بالفعل ولا يمكن إضافتها مرة أخرى.", "physicalDeviceOwnedElsewhere": "هذه الطابعة مسجّلة في متجر آخر. أزِلها من هناك قبل إضافتها هنا.", "extraCopiesNotAllowed": "لا يُسمح بنسخ إضافية لهذا المستند (لإثبات الفاتورة نسخة أصلية واحدة فقط). استخدم إعادة الطباعة بدلًا من ذلك.", "reprintInProgress": "هناك إعادة طباعة قيد التنفيذ. حاول مجددًا بعد انتهائها.", "printerUnavailable": "الطابعة غير متاحة. تحقّق من الجهاز.", "paperMismatch": "عرض ورق الطابعة لا يطابق الأصل.", "kitchenAlertRequired": "يجب إبلاغ مدير المتجر عند تشغيل تذاكر المطبخ.", "revisionConflict": "تغيّرت المهمة. حدّث الصفحة وأعد المحاولة."},
   "simulationDetails": "تفاصيل المحاكاة",
   "expectedResults": "النتائج المتوقعة",
   "actualResults": "النتائج الفعلية",
@@ -288,6 +288,10 @@ export default {
   "copies": "Copies per printer (1–10)",
   "publishRoute": "Publish destinations",
   "autoPrint": "Automatically print this scene",
+  "alertOn": "إبلاغ مدير المتجر عند فشل الطباعة",
+  "alertHint": "يصل دائمًا إلى رسائل التطبيق، ويصل المالك أيضًا",
+  "alertPush": "إرسال إشعار إلى الهاتف أيضًا",
+  "alertClerk": "إبلاغ الموظفين أيضًا",
   "policyHint": "Applies to new triggers. Also generates PDFs and notifies store managers when the batch is resolved.",
   "savePolicy": "Save scene policy",
   "status": {
@@ -1511,6 +1515,10 @@ byWechat: "وي شات", byApple: "الدخول عبر Apple",
       SUB_ORDER_PAID: "طلب جديد",
       AFTER_SALE_APPLIED: "طلب إرجاع",
       REVIEW_CREATED: "تقييم جديد",
+      MERCHANT_COLLECTION_RECEIVED: "تم استلام الدفعة",
+      SERVICE_TASK_NOTICE: "إسناد المهام وتبديل الموظف",
+      SERVICE_SCHEDULE_NOTICE: "تغييرات المواعيد",
+      SERVICE_TRADE_EXCEPTION: "مشكلات دفع الخدمات",
     },
     channel: {
       WXSUB: "رسالة ويتشات",
@@ -1552,6 +1560,7 @@ byWechat: "وي شات", byApple: "الدخول عبر Apple",
     testSent: "تم الإرسال — تحقق من المجموعة",
     testFailed: "لم يُرسل؛ تحقق من صلاحية العنوان",
 
+    inboxAlways: "كل ما سبق يبقى دائمًا في رسائل التطبيق. هذه الصفحة تتحكم في التنبيهات الإضافية فقط.",
     adminOnly: "المالك فقط يمكنه تغيير إعدادات الإشعارات",
   },
   shipSetting: {

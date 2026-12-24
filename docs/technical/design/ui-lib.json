@@ -317,7 +317,7 @@
         "color": "var(--sh-sub)"
       },
       "usage": {
-        "b-app": 497,
+        "b-app": 499,
         "c-app": 327
       }
     },
@@ -1035,7 +1035,7 @@
         "line-height": "1.5"
       },
       "usage": {
-        "b-app": 187,
+        "b-app": 188,
         "c-app": 37
       }
     },
@@ -1479,7 +1479,7 @@
         "gap": "8px"
       },
       "usage": {
-        "b-app": 776,
+        "b-app": 779,
         "c-app": 226
       }
     },
@@ -1511,7 +1511,7 @@
         "justify-content": "space-between"
       },
       "usage": {
-        "b-app": 470,
+        "b-app": 473,
         "c-app": 116
       }
     },
@@ -4684,7 +4684,7 @@
         "sh-scaffold",
         "biz-store-tag"
       ],
-      "libClassHits": 59,
+      "libClassHits": 61,
       "localSelectors": 2,
       "localCssLines": 8,
       "rolled": []
@@ -5000,7 +5000,7 @@
         "sh-check",
         "sh-scaffold"
       ],
-      "libClassHits": 51,
+      "libClassHits": 58,
       "localSelectors": 4,
       "localCssLines": 2,
       "rolled": []

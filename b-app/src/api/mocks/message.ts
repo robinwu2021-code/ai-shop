@@ -115,7 +115,7 @@ export const messageMock: Pick<MerchantApi,
   async mSaveNotifySwitch(scene, channel, enabled) {
     const at = currentStoreNo();
     const store = (notifySwitches[at] ??= {});
-    (store[scene] ??= { ...DEFAULT_SWITCHES })[channel] = enabled;
+    (store[scene] ??= {})[channel] = enabled;
     return delay(notifySettingSnapshot(at));
   },
 
@@ -153,6 +153,14 @@ const DEFAULT_SWITCHES: Record<string, boolean> = {
   WXSUB: true, WEBHOOK: true, SMS: true, MAIL: true, PUSH: true,
 };
 
+/** 与后端 MerchantNotifyPrefs.STAFF_SCENES 一致（演示店不是服务业，那三件不列） */
+const NOTIFY_ITEMS: Record<string, string[]> = {
+  SUB_ORDER_PAID: Object.keys(DEFAULT_SWITCHES),
+  MERCHANT_COLLECTION_RECEIVED: ["PUSH"],
+  AFTER_SALE_APPLIED: ["WXSUB", "SMS", "PUSH"],
+  REVIEW_CREATED: ["WXSUB", "PUSH"],
+};
+
 /** 门店号 → 场景 → 通道 → 开关 */
 const notifySwitches: Record<string, Record<string, Record<string, boolean>>> = {};
 /** 门店号 → 企微群配过没有 */
@@ -173,6 +181,11 @@ function notifySettingSnapshot(at: string) {
     scenes: NOTIFY_SCENES.map((scene) => ({
       scene,
       switches: { ...DEFAULT_SWITCHES, ...(store[scene] ?? {}) },
+    })),
+    items: Object.entries(NOTIFY_ITEMS).map(([scene, channels]) => ({
+      scene,
+      switches: Object.fromEntries(channels.map((ch) =>
+        [ch, store[scene]?.[ch] ?? scene !== "MERCHANT_COLLECTION_RECEIVED"])),
     })),
     extraPhones: phonesByStore[at] ?? [],
     // 替身世界里的「店主登录手机号」—— 真后端取的是 mch_account.login_phone
