@@ -21266,6 +21266,12 @@
           "ar": "تأكيد الموعد"
         },
         {
+          "key": "printCenter.scene.BATCH_MOVE",
+          "zh-CN": "移批次单",
+          "en": "Moved batch slip",
+          "ar": "قسيمة نقل الدفعة"
+        },
+        {
           "key": "printCenter.scene.CARD_BALANCE",
           "zh-CN": "权益使用凭证",
           "en": "Benefit usage receipt",
@@ -21284,6 +21290,12 @@
           "ar": "إيصال الدفع للمطعم"
         },
         {
+          "key": "printCenter.scene.CHECK_MERGE",
+          "zh-CN": "并桌单",
+          "en": "Merged checks slip",
+          "ar": "قسيمة دمج الحسابات"
+        },
+        {
           "key": "printCenter.scene.DAY_END",
           "zh-CN": "日结汇总",
           "en": "Day-end summary",
@@ -21294,6 +21306,12 @@
           "zh-CN": "配送交接单",
           "en": "Delivery handover slip",
           "ar": "قسيمة تسليم التوصيل"
+        },
+        {
+          "key": "printCenter.scene.DISH_MOVE",
+          "zh-CN": "移菜单",
+          "en": "Moved dishes slip",
+          "ar": "قسيمة نقل الأصناف"
         },
         {
           "key": "printCenter.scene.HANDOVER",
@@ -21342,6 +21360,18 @@
           "zh-CN": "等叫单",
           "en": "Hold ticket",
           "ar": "تذكرة تعليق التحضير"
+        },
+        {
+          "key": "printCenter.scene.KITCHEN_LOSS",
+          "zh-CN": "后厨报损单",
+          "en": "Loss ticket",
+          "ar": "تذكرة الأصناف التالفة"
+        },
+        {
+          "key": "printCenter.scene.KITCHEN_REMAKE",
+          "zh-CN": "后厨重做单",
+          "en": "Remake ticket",
+          "ar": "تذكرة إعادة التحضير"
         },
         {
           "key": "printCenter.scene.KITCHEN_VOID",
@@ -21396,6 +21426,12 @@
           "zh-CN": "服务执行单",
           "en": "Service work order",
           "ar": "أمر تنفيذ الخدمة"
+        },
+        {
+          "key": "printCenter.scene.TABLE_COMBINE",
+          "zh-CN": "加桌单",
+          "en": "Added table slip",
+          "ar": "قسيمة إضافة طاولة"
         },
         {
           "key": "printCenter.scene.TABLE_TRANSFER",

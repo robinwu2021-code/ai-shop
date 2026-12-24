@@ -21,7 +21,8 @@ import java.util.*;
  */
 class UnchangedReceiptLayoutTest {
     private static final Set<String> KITCHEN = Set.of("KITCHEN", "KITCHEN_ADD", "KITCHEN_VOID", "URGE",
-            "KITCHEN_FIRE", "TABLE_TRANSFER");
+            "KITCHEN_FIRE", "TABLE_TRANSFER", "TABLE_COMBINE", "CHECK_MERGE", "DISH_MOVE", "BATCH_MOVE",
+            "KITCHEN_REMAKE", "KITCHEN_LOSS");
     private static final Instant TIME = Instant.parse("2026-10-23T02:30:00Z");
 
     @Test

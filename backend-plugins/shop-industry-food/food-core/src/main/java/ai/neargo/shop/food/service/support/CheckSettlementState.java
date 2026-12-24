@@ -144,6 +144,12 @@ public final class CheckSettlementState {
     /** 在调用方的事务里发「预点单变了」；只带改完的状态与版本。没装配时不发。 */
     public void publish(String entity, String store, String checkNo, String action, String operation,
             String reason) {
+        publish(entity, store, checkNo, action, operation, reason, null);
+    }
+
+    /** 同上，带上搬了哪些菜（只给菜搬去的那张）。 */
+    public void publish(String entity, String store, String checkNo, String action, String operation,
+            String reason, CheckChanged.Moved moved) {
         if (events == null) return;
         var row = find(entity, store, checkNo);
         if (row == null) return;
@@ -151,7 +157,7 @@ public final class CheckSettlementState {
         events.publish(new CheckChanged(entity, store, checkNo, action, version, operation, null,
                 new CheckVO(checkNo, store, row.getBusinessDate(), row.getStatus(), row.getPayMode(),
                         Objects.requireNonNullElse(row.getPartySize(), 0), null, version, row.getServiceState()),
-                reason, List.of(), List.of()), new PublishOptions("FOOD_CHECK:" + checkNo, 1));
+                reason, List.of(), List.of(), moved), new PublishOptions("FOOD_CHECK:" + checkNo, 1));
     }
 
     private boolean move(String entity, String store, String checkNo, String actor, String from, String to) {

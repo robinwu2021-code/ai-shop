@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -94,11 +95,11 @@ class FoodPrintStandaloneTest {
         assertThat(consumer.supports("DINING_SERVICE_EVENT")).isTrue();
         assertThat(consumer.supports("FOOD_CHECK_CHANGED")).isTrue();
         var at = Instant.parse("2026-12-21T05:00:00Z");
-        for (String action : List.of("VOID", "URGE", "HOLD", "FIRE", "START"))
+        for (String action : List.of("VOID", "URGE", "HOLD", "FIRE", "REMAKE", "LOSS", "START"))
             consumer.handle(envelope("DINING_SERVICE_EVENT", new DiningServiceEvent("KE-" + action, "E", "A", "B1",
                     "K1", "TK1", "FL1", null, "ST1", "MAKE", 1, action, BigDecimal.ONE, "R", "U1", at)));
         verify(prints).freezeTaskEvent("E", "A", "KE-VOID", "TK1", "VOID", BigDecimal.ONE, "R");
-        for (String action : List.of("URGE", "HOLD", "FIRE"))
+        for (String action : List.of("URGE", "HOLD", "FIRE", "REMAKE", "LOSS"))
             verify(prints).freezeTaskEvent("E", "A", "KE-" + action, "TK1", action, BigDecimal.ONE, "R");
         // 叫起带着菜单的走叫起单；同一次叫起里其余几条是空的，不再出票
         var fired = List.of(new DiningServiceEvent.Fired("TK1", BigDecimal.ONE),
@@ -119,6 +120,18 @@ class FoodPrintStandaloneTest {
                 after, after, null, List.of(), List.of())));
         verify(prints).freezeTransfer("E", "A", "C1", "OP1", List.of("T1"), List.of("T2"));
         verify(prints, never()).freezeTransfer(eq("E"), eq("A"), eq("C1"), eq("OP2"), any(), any());
+        consumer.handle(envelope("FOOD_CHECK_CHANGED", new CheckChanged("E", "A", "C1", "COMBINE_TABLES", 6, "OP3",
+                before, after, null, List.of(), List.of())));
+        verify(prints).freezeCombine("E", "A", "C1", "OP3", List.of("T1"), List.of("T2"));
+        // 一次搬菜两张帐单各发一条，只有搬去的那张带菜，只出一次票
+        var moved = new CheckChanged.Moved(List.of("T1"), List.of("T2"),
+                List.of(new CheckChanged.Dish("B1", "FL1", BigDecimal.ONE), new CheckChanged.Dish("B2", null, null)));
+        consumer.handle(envelope("FOOD_CHECK_CHANGED", new CheckChanged("E", "A", "C1", "CHECK_MERGE", 6, "OP4",
+                null, after, null, List.of(), List.of())));
+        consumer.handle(envelope("FOOD_CHECK_CHANGED", new CheckChanged("E", "A", "C2", "CHECK_MERGE", 7, "OP4",
+                null, after, null, List.of(), List.of(), moved)));
+        verify(prints).freezeMoved("E", "A", "CHECK_MERGE", "OP4", moved);
+        verify(prints, times(1)).freezeMoved(any(), any(), any(), any(), any());
         assertThat(consumer.supports(FoodPrepayTableMoved.TYPE)).isTrue();
         consumer.handle(envelope(FoodPrepayTableMoved.TYPE,
                 new FoodPrepayTableMoved("E", "A", "MV1", List.of("B1", "B2"), "T1", "T2")));
@@ -182,7 +195,8 @@ class FoodPrintStandaloneTest {
                         assertThat(port.sourceTypes())
                                 .containsExactlyInAnyOrder("KITCHEN_RELEASE", "KITCHEN_ADDITION", "FOOD_SETTLEMENT",
                                         "FOOD_BILL", "KITCHEN_VOID", "KITCHEN_URGE", "KITCHEN_HOLD", "KITCHEN_FIRE",
-                                        "FOOD_TABLE_TRANSFER");
+                                        "FOOD_TABLE_TRANSFER", "FOOD_TABLE_COMBINE", "FOOD_CHECK_MERGE",
+                                        "FOOD_DISH_MOVE", "FOOD_BATCH_MOVE", "KITCHEN_REMAKE", "KITCHEN_LOSS");
                         assertThat(port.snapshot(REF)).isEqualTo(fact);
                         assertThat(JSON.readValue(bodies.get("/snapshot"), PrintFactRef.class)).isEqualTo(REF);
                         assertThat(port.scan(cursor, 50)).isEqualTo(new PrintFactPage(List.of(REF), next, false));

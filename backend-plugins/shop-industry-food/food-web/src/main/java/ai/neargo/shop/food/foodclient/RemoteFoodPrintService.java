@@ -9,6 +9,7 @@ import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
 
+import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import java.util.function.Supplier;
 import java.math.BigDecimal;
@@ -60,6 +61,19 @@ public class RemoteFoodPrintService implements FoodPrintService {
             List<String> fromTableNos, List<String> toTableNos) {
         call(() -> api.transfer(new FoodPrintFactsInternalApi.Transfer(entityNo, storeNo, checkNo, transferNo,
                 fromTableNos, toTableNos)));
+    }
+
+    @Override
+    public void freezeCombine(String entityNo, String storeNo, String checkNo, String operationNo,
+            List<String> fromTableNos, List<String> toTableNos) {
+        call(() -> api.combine(new FoodPrintFactsInternalApi.Transfer(entityNo, storeNo, checkNo, operationNo,
+                fromTableNos, toTableNos)));
+    }
+
+    @Override
+    public void freezeMoved(String entityNo, String storeNo, String action, String operationNo,
+            CheckChanged.Moved moved) {
+        call(() -> api.moved(new FoodPrintFactsInternalApi.Moved(entityNo, storeNo, action, operationNo, moved)));
     }
 
     @Override
