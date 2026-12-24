@@ -191,7 +191,9 @@ class BrandPromotionCostNativeMysqlTest {
                     "pmt_brand_cost_snapshot","pmt_brand_cost_rule","sys_idempotent",
                     "ord_pay_group","ord_store_order","ord_item"))db.execute("DROP TABLE IF EXISTS "+table);
             String ddl=Files.readString(Path.of("../shop-app/src/main/resources/db/migration/V652__brand_promotion.sql"));
-            for(String sql:ddl.split(";"))if(sql.contains("CREATE TABLE pmt_brand_cost_"))db.execute(sql);
+            for(String sql:ddl.split(";"))if(sql.contains("CREATE TABLE pmt_brand_cost_"))
+                // 来源表的金额列已改名（V14），核算单和事实表没改
+                db.execute(sql.contains("pmt_brand_cost_source")?sql.replace("total_minor","total_amount"):sql);
             db.execute("CREATE TABLE sys_idempotent(id bigint AUTO_INCREMENT PRIMARY KEY,"
                     +"idem_key varchar(128) NOT NULL,"
                     +"endpoint varchar(128) NOT NULL,user_no varchar(64),request_hash varchar(64),result_json text,"
