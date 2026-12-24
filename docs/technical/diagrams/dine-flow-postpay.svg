@@ -1,115 +1,153 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1032 2371" width="1032" height="2371" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" role="img" aria-labelledby="t d">
-<title id="t">SF-01 店员开台点菜到收款清台</title><desc id="d">从上到下共 23 步，按谁来做分成 4 列：服务员、收银员、后厨、系统。方框颜色表示代码现状。</desc>
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker></defs>
-<rect width="1032" height="2371" fill="#fff"/>
-<text x="16" y="30" font-size="17" font-weight="600" fill="#1F2933">SF-01 店员开台点菜到收款清台</text>
-<rect x="16" y="46" width="14" height="14" rx="3" fill="#ECFDF5" stroke="#047857"/><text x="36" y="58" font-size="12" fill="#1F2933">代码已在本仓库</text>
-<rect x="144" y="46" width="14" height="14" rx="3" fill="#FEF2F2" stroke="#B91C1C"/><text x="164" y="58" font-size="12" fill="#1F2933">断点</text>
-<rect x="16" y="76" width="250" height="2287" fill="#F8FAFC" stroke="#E2E8F0"/><text x="141.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">服务员</text>
-<rect x="266" y="76" width="250" height="2287" fill="#fff" stroke="#E2E8F0"/><text x="391.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">收银员</text>
-<rect x="516" y="76" width="250" height="2287" fill="#F8FAFC" stroke="#E2E8F0"/><text x="641.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">后厨</text>
-<rect x="766" y="76" width="250" height="2287" fill="#fff" stroke="#E2E8F0"/><text x="891.0" y="99" font-size="13.5" font-weight="600" fill="#334155" text-anchor="middle">系统</text>
-<path d="M141.0 191V202.0H891.0V212" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 297V308.0H141.0V318" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M141.0 386V397.0H141.0V407" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M141.0 489V500.0H141.0V510" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M141.0 592V603.0H141.0V613" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M141.0 695V706.0H141.0V716" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M141.0 801V812.0H891.0V822" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 893V904.0H891.0V914" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 999V1010.0H891.0V1020" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 1105V1116.0H891.0V1126" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 1211V1222.0H641.0V1232" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M641.0 1314V1325.0H891.0V1335" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 1389V1400.0H641.0V1410" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M641.0 1492V1503.0H141.0V1513" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M141.0 1595V1606.0H391.0V1616" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M391.0 1684V1695.0H891.0V1705" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 1759V1770.0H391.0V1780" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M391.0 1848V1859.0H891.0V1869" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 1954V1965.0H891.0V1975" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 2043V2054.0H891.0V2064" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 2132V2143.0H891.0V2153" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<path d="M891.0 2252V2263.0H141.0V2273" fill="none" stroke="#475569" stroke-width="1.3" marker-end="url(#a)"/>
-<rect x="28.0" y="124" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="142" font-size="11.5" font-weight="600" fill="#047857">第 1 步</text>
-<text x="38.0" y="161" font-size="12.5" fill="#1F2933">选空桌、填人数，开台</text>
-<text x="38.0" y="178" font-size="10.5" fill="#52606D">POST /biz/x/food/check/open</text>
-<rect x="778.0" y="213" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="231" font-size="11.5" font-weight="600" fill="#047857">第 1a 步</text>
-<text x="788.0" y="250" font-size="12.5" fill="#1F2933">开台只做了一半时，补结束没有帐单</text>
-<text x="788.0" y="267" font-size="12.5" fill="#1F2933">的占用</text>
-<text x="788.0" y="284" font-size="10.5" fill="#52606D">任务 food-table-recovery</text>
-<rect x="28.0" y="319" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="337" font-size="11.5" font-weight="600" fill="#047857">第 2 步</text>
-<text x="38.0" y="356" font-size="12.5" fill="#1F2933">给这桌建一辆点菜车并放菜</text>
-<text x="38.0" y="373" font-size="10.5" fill="#52606D">POST /biz/x/food/cart/create</text>
-<rect x="28.0" y="408" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="426" font-size="11.5" font-weight="600" fill="#047857">第 3 步</text>
-<text x="38.0" y="445" font-size="12.5" fill="#1F2933">加菜、改数量、写口味备注</text>
-<text x="38.0" y="462" font-size="10.5" fill="#52606D">POST /biz/x/food/cart/replace-lin</text>
-<text x="38.0" y="476" font-size="10.5" fill="#52606D">e</text>
-<rect x="28.0" y="511" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="529" font-size="11.5" font-weight="600" fill="#047857">第 4 步</text>
-<text x="38.0" y="548" font-size="12.5" fill="#1F2933">请系统算出这一批的价钱</text>
-<text x="38.0" y="565" font-size="10.5" fill="#52606D">POST /biz/x/food/stores/{storeNo}</text>
-<text x="38.0" y="579" font-size="10.5" fill="#52606D">/quotes</text>
-<rect x="28.0" y="614" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="632" font-size="11.5" font-weight="600" fill="#047857">第 5 步</text>
-<text x="38.0" y="651" font-size="12.5" fill="#1F2933">确认价钱没变</text>
-<text x="38.0" y="668" font-size="10.5" fill="#52606D">POST /biz/x/food/quotes/{quoteNo}</text>
-<text x="38.0" y="682" font-size="10.5" fill="#52606D">:confirm</text>
-<rect x="28.0" y="717" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="735" font-size="11.5" font-weight="600" fill="#047857">第 6 步</text>
-<text x="38.0" y="754" font-size="12.5" fill="#1F2933">按送厨：锁购物车、落一批点单、占</text>
-<text x="38.0" y="771" font-size="12.5" fill="#1F2933">限量菜名额</text>
-<text x="38.0" y="788" font-size="10.5" fill="#52606D">POST /biz/x/food/batch/place</text>
-<rect x="778.0" y="823" width="226" height="70" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="841" font-size="11.5" font-weight="600" fill="#047857">第 7 步</text>
-<text x="788.0" y="860" font-size="12.5" fill="#1F2933">给这一批建一张未付款的零售订单，</text>
-<text x="788.0" y="877" font-size="12.5" fill="#1F2933">并把批次和菜品挂上去</text>
-<rect x="778.0" y="915" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="933" font-size="11.5" font-weight="600" fill="#047857">第 7a 步</text>
-<text x="788.0" y="952" font-size="12.5" fill="#1F2933">送厨结果不明时补查，收尾购物车和</text>
-<text x="788.0" y="969" font-size="12.5" fill="#1F2933">限量名额</text>
-<text x="788.0" y="986" font-size="10.5" fill="#52606D">任务 food-transaction-recovery</text>
-<rect x="778.0" y="1021" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1039" font-size="11.5" font-weight="600" fill="#047857">第 8 步</text>
-<text x="788.0" y="1058" font-size="12.5" fill="#1F2933">后厨收到这一批，按工位生成出品任</text>
-<text x="788.0" y="1075" font-size="12.5" fill="#1F2933">务</text>
-<text x="788.0" y="1092" font-size="10.5" fill="#52606D">事件 DINING_ORDER_ACCEPTED</text>
-<rect x="778.0" y="1127" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1145" font-size="11.5" font-weight="600" fill="#047857">第 9 步</text>
-<text x="788.0" y="1164" font-size="12.5" fill="#1F2933">打印厨房单（同桌第二批起打加菜单</text>
-<text x="788.0" y="1181" font-size="12.5" fill="#1F2933">）</text>
-<text x="788.0" y="1198" font-size="10.5" fill="#52606D">事件 DINING_ORDER_ACCEPTED</text>
-<rect x="528.0" y="1233" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="538.0" y="1251" font-size="11.5" font-weight="600" fill="#047857">第 10 步</text>
-<text x="538.0" y="1270" font-size="12.5" fill="#1F2933">开始做一道菜</text>
-<text x="538.0" y="1287" font-size="10.5" fill="#52606D">POST /biz/x/food/tasks/{taskNo}:s</text>
-<text x="538.0" y="1301" font-size="10.5" fill="#52606D">tart</text>
-<rect x="778.0" y="1336" width="226" height="53" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1354" font-size="11.5" font-weight="600" fill="#047857">第 11 步</text>
-<text x="788.0" y="1373" font-size="12.5" fill="#1F2933">开工后按配方扣原料</text>
-<rect x="528.0" y="1411" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="538.0" y="1429" font-size="11.5" font-weight="600" fill="#047857">第 12 步</text>
-<text x="538.0" y="1448" font-size="12.5" fill="#1F2933">菜做好，标记可上</text>
-<text x="538.0" y="1465" font-size="10.5" fill="#52606D">POST /biz/x/food/tasks/{taskNo}:r</text>
-<text x="538.0" y="1479" font-size="10.5" fill="#52606D">eady</text>
-<rect x="28.0" y="1514" width="226" height="81" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="1532" font-size="11.5" font-weight="600" fill="#047857">第 13 步</text>
-<text x="38.0" y="1551" font-size="12.5" fill="#1F2933">把菜端上桌，标记已上</text>
-<text x="38.0" y="1568" font-size="10.5" fill="#52606D">POST /biz/x/food/tasks/{taskNo}:s</text>
-<text x="38.0" y="1582" font-size="10.5" fill="#52606D">erve</text>
-<rect x="278.0" y="1617" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="288.0" y="1635" font-size="11.5" font-weight="600" fill="#047857">第 14 步</text>
-<text x="288.0" y="1654" font-size="12.5" fill="#1F2933">发起结帐：锁住帐单，算出整桌应收</text>
-<text x="288.0" y="1671" font-size="10.5" fill="#52606D">POST /biz/x/food/checks/checkout</text>
-<rect x="778.0" y="1706" width="226" height="53" rx="6" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.2"/><text x="788.0" y="1724" font-size="11.5" font-weight="600" fill="#B91C1C">第 15 步</text>
-<text x="788.0" y="1743" font-size="12.5" fill="#1F2933">把整桌合成一张门店订单，等收款</text>
-<rect x="278.0" y="1781" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="288.0" y="1799" font-size="11.5" font-weight="600" fill="#047857">第 16 步</text>
-<text x="288.0" y="1818" font-size="12.5" fill="#1F2933">收现金并记下这笔钱</text>
-<text x="288.0" y="1835" font-size="10.5" fill="#52606D">POST /biz/payment/offline-records</text>
-<rect x="778.0" y="1870" width="226" height="84" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1888" font-size="11.5" font-weight="600" fill="#047857">第 17 步</text>
-<text x="788.0" y="1907" font-size="12.5" fill="#1F2933">付清消息回到餐饮，结帐单完成、帐</text>
-<text x="788.0" y="1924" font-size="12.5" fill="#1F2933">单关闭</text>
-<text x="788.0" y="1941" font-size="10.5" fill="#52606D">事件 STORE_ORDER_PAID</text>
-<rect x="778.0" y="1976" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="1994" font-size="11.5" font-weight="600" fill="#047857">第 17a 步</text>
-<text x="788.0" y="2013" font-size="12.5" fill="#1F2933">帐单关了，撤掉这桌顾客的扫码会话</text>
-<text x="788.0" y="2030" font-size="10.5" fill="#52606D">事件 FOOD_CHECK_CHANGED</text>
-<rect x="778.0" y="2065" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="2083" font-size="11.5" font-weight="600" fill="#047857">第 17b 步</text>
-<text x="788.0" y="2102" font-size="12.5" fill="#1F2933">付清后备好结帐单小票</text>
-<text x="788.0" y="2119" font-size="10.5" fill="#52606D">事件 DINING_SETTLEMENT_CHANGED</text>
-<rect x="778.0" y="2154" width="226" height="98" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="788.0" y="2172" font-size="11.5" font-weight="600" fill="#047857">第 18 步</text>
-<text x="788.0" y="2191" font-size="12.5" fill="#1F2933">付清后等菜都上完或退完，桌子变成</text>
-<text x="788.0" y="2208" font-size="12.5" fill="#1F2933">待清</text>
-<text x="788.0" y="2225" font-size="10.5" fill="#52606D">上最后一道菜时；任务 food-table-reco</text>
-<text x="788.0" y="2239" font-size="10.5" fill="#52606D">very 补漏</text>
-<rect x="28.0" y="2274" width="226" height="67" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="38.0" y="2292" font-size="11.5" font-weight="600" fill="#047857">第 19 步</text>
-<text x="38.0" y="2311" font-size="12.5" fill="#1F2933">收拾好桌子，确认清台</text>
-<text x="38.0" y="2328" font-size="10.5" fill="#52606D">POST /biz/x/food/table/clean</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1194 1453" width="1194" height="1453" font-family="-apple-system,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif" role="img" aria-labelledby="t d">
+<title id="t">先吃后付：从开台到清台</title><desc id="d">分 8 个阶段、24 个方框，从左到右、从上到下是先后：准备、入店、点单、出品、用餐中、结账、付清、离场。</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0F766E"/></marker></defs>
+<rect width="1194" height="1453" fill="#fff"/><text x="14" y="32" font-size="18" font-weight="600" fill="#1F2933">先吃后付：从开台到清台</text>
+<rect x="14" y="50" width="14" height="14" rx="3" fill="#EFF6FF" stroke="#1D4ED8"/><text x="34" y="62" font-size="12" fill="#1F2933">顾客</text>
+<rect x="78" y="50" width="14" height="14" rx="3" fill="#FFF7ED" stroke="#C2410C"/><text x="98" y="62" font-size="12" fill="#1F2933">店员</text>
+<rect x="142" y="50" width="14" height="14" rx="3" fill="#FDF4FF" stroke="#A21CAF"/><text x="162" y="62" font-size="12" fill="#1F2933">收银</text>
+<rect x="206" y="50" width="14" height="14" rx="3" fill="#ECFDF5" stroke="#047857"/><text x="226" y="62" font-size="12" fill="#1F2933">店长</text>
+<rect x="270" y="50" width="14" height="14" rx="3" fill="#FEFCE8" stroke="#A16207"/><text x="290" y="62" font-size="12" fill="#1F2933">后厨</text>
+<rect x="334" y="50" width="14" height="14" rx="3" fill="#F1F5F9" stroke="#475569"/><text x="354" y="62" font-size="12" fill="#1F2933">系统</text>
+<text x="404" y="62" font-size="12" fill="#B91C1C">↳ 岔到别的场景</text><text x="516" y="62" font-size="12" fill="#0F766E">虚线：回到前面</text>
+<rect x="182" y="84" width="1002" height="138" rx="8" fill="#FAFAFA" stroke="#E2E8F0"/><text x="14" y="112" font-size="14" font-weight="600" fill="#1F2933">准备</text>
+<rect x="182" y="252" width="1002" height="153" rx="8" fill="#FAFAFA" stroke="#E2E8F0"/><text x="14" y="280" font-size="14" font-weight="600" fill="#1F2933">入店</text>
+<rect x="182" y="435" width="1002" height="153" rx="8" fill="#FAFAFA" stroke="#E2E8F0"/><text x="14" y="463" font-size="14" font-weight="600" fill="#1F2933">点单</text>
+<rect x="182" y="618" width="1002" height="135" rx="8" fill="#FAFAFA" stroke="#E2E8F0"/><text x="14" y="646" font-size="14" font-weight="600" fill="#1F2933">出品</text>
+<rect x="182" y="783" width="1002" height="150" rx="8" fill="#FAFAFA" stroke="#E2E8F0"/><text x="14" y="811" font-size="14" font-weight="600" fill="#1F2933">用餐中</text><text x="14" y="829" font-size="11" fill="#52606D">随时发生，没有先后</text>
+<rect x="182" y="963" width="1002" height="153" rx="8" fill="#FAFAFA" stroke="#E2E8F0"/><text x="14" y="991" font-size="14" font-weight="600" fill="#1F2933">结账</text>
+<rect x="182" y="1146" width="1002" height="135" rx="8" fill="#FAFAFA" stroke="#E2E8F0"/><text x="14" y="1174" font-size="14" font-weight="600" fill="#1F2933">付清</text>
+<rect x="182" y="1311" width="1002" height="120" rx="8" fill="#FAFAFA" stroke="#E2E8F0"/><text x="14" y="1339" font-size="14" font-weight="600" fill="#1F2933">离场</text>
+<rect x="196" y="96" width="218" height="89" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="207" y="115" font-size="11.5" font-weight="600" fill="#C2410C">N01　店员</text>
+<text x="207" y="135" font-size="13" fill="#1F2933">开店准备：菜单、桌台、出品站、</text>
+<text x="207" y="153" font-size="13" fill="#1F2933">打印机、费用</text>
+<text x="207" y="170" font-size="11" fill="#52606D">没做完就卖不了</text>
+<text x="200" y="206" font-size="11" fill="#B91C1C">↳ CF-01</text>
+<path d="M400 185V240H305.0V262" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="196" y="264" width="218" height="89" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="207" y="283" font-size="11.5" font-weight="600" fill="#C2410C">N02　店员</text>
+<text x="207" y="303" font-size="13" fill="#1F2933">客人有订位或在排队：到店后入座</text>
+<text x="207" y="321" font-size="13" fill="#1F2933">并开台</text>
+<text x="207" y="338" font-size="11" fill="#52606D">订位、候位号 → 已入座</text>
+<text x="200" y="374" font-size="11" fill="#B91C1C">↳ CF-06 预约</text>
+<text x="200" y="389" font-size="11" fill="#B91C1C">↳ CF-07 候位</text>
+<rect x="448" y="264" width="218" height="89" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="459" y="283" font-size="11.5" font-weight="600" fill="#C2410C">N03　店员</text>
+<text x="459" y="303" font-size="13" fill="#1F2933">在桌位图选空桌，填人数开台</text>
+<text x="459" y="320" font-size="11" fill="#52606D">桌台 空闲→使用中；帐单→用餐中</text>
+<text x="452" y="374" font-size="11" fill="#B91C1C">↳ SF-02 顾客扫码自己开台（暂停）</text>
+<text x="431.0" y="312.5" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">或</text>
+<path d="M652 353V423H305.0V445" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="196" y="447" width="218" height="89" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="207" y="466" font-size="11.5" font-weight="600" fill="#C2410C">N06　店员</text>
+<text x="207" y="486" font-size="13" fill="#1F2933">看菜单，把菜放进这桌的购物车</text>
+<text x="207" y="503" font-size="11" fill="#52606D">沽清、不在时段的不能点</text>
+<text x="200" y="557" font-size="11" fill="#B91C1C">↳ SF-02 顾客扫码自己点（暂停）</text>
+<rect x="448" y="447" width="218" height="89" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="459" y="466" font-size="11.5" font-weight="600" fill="#C2410C">N07　店员</text>
+<text x="459" y="486" font-size="13" fill="#1F2933">算价并确认</text>
+<text x="459" y="503" font-size="11" fill="#52606D">报价冻结</text>
+<text x="452" y="557" font-size="11" fill="#B91C1C">↳ CF-10 服务费</text>
+<path d="M415 491.5H446" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="700" y="447" width="218" height="89" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="711" y="466" font-size="11.5" font-weight="600" fill="#C2410C">N08　店员</text>
+<text x="711" y="486" font-size="13" fill="#1F2933">送出这一批，占住限量</text>
+<text x="711" y="503" font-size="11" fill="#52606D">批次 准备中→建单中</text>
+<text x="704" y="557" font-size="11" fill="#B91C1C">↳ CF-04 结果不明，系统接着做完</text>
+<path d="M667 491.5H698" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="952" y="447" width="218" height="89" rx="6" fill="#F1F5F9" stroke="#475569" stroke-width="1.2"/><text x="963" y="466" font-size="11.5" font-weight="600" fill="#475569">N09　系统</text>
+<text x="963" y="486" font-size="13" fill="#1F2933">建一张未付的点菜单并占库存，随</text>
+<text x="963" y="504" font-size="13" fill="#1F2933">即接单</text>
+<text x="963" y="521" font-size="11" fill="#52606D">批次→厨房已收；不用先付钱</text>
+<text x="956" y="557" font-size="11" fill="#B91C1C">↳ SF-12 外带后付走同一段</text>
+<text x="956" y="572" font-size="11" fill="#B91C1C">↳ CF-11 外卖平台的单接单后从这里进</text>
+<path d="M919 491.5H950" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1156 536V606H305.0V628" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="196" y="630" width="218" height="71" rx="6" fill="#F1F5F9" stroke="#475569" stroke-width="1.2"/><text x="207" y="649" font-size="11.5" font-weight="600" fill="#475569">N12　系统</text>
+<text x="207" y="669" font-size="13" fill="#1F2933">按出品站拆任务，打印厨房票</text>
+<text x="207" y="686" font-size="11" fill="#52606D">任务→待制作（等叫的先挂着）</text>
+<text x="200" y="722" font-size="11" fill="#B91C1C">↳ CF-02 打印</text>
+<text x="200" y="737" font-size="11" fill="#B91C1C">↳ CF-04 超过一小时没进厨房</text>
+<rect x="448" y="630" width="218" height="71" rx="6" fill="#FEFCE8" stroke="#A16207" stroke-width="1.2"/><text x="459" y="649" font-size="11.5" font-weight="600" fill="#A16207">N14　后厨</text>
+<text x="459" y="669" font-size="13" fill="#1F2933">开始做（同时扣原料），做好</text>
+<text x="459" y="686" font-size="11" fill="#52606D">任务 待制作→制作中→可上菜</text>
+<text x="452" y="722" font-size="11" fill="#B91C1C">↳ CF-08 重做、报损</text>
+<text x="452" y="737" font-size="11" fill="#B91C1C">↳ SF-04 做不出来标缺货</text>
+<path d="M415 665.5H446" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="700" y="630" width="218" height="71" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="711" y="649" font-size="11.5" font-weight="600" fill="#C2410C">N15　店员</text>
+<text x="711" y="669" font-size="13" fill="#1F2933">端上桌，点已上</text>
+<text x="711" y="686" font-size="11" fill="#52606D">任务→已上菜；整批上完，点菜单完成</text>
+<text x="704" y="722" font-size="11" fill="#B91C1C">↳ CF-03 提醒没人领</text>
+<path d="M667 665.5H698" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M904 701V771H305.0V793" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="196" y="795" width="218" height="86" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="207" y="814" font-size="11.5" font-weight="600" fill="#C2410C">N17　店员</text>
+<text x="207" y="834" font-size="13" fill="#1F2933">还要点、催、等叫、叫起</text>
+<text x="207" y="851" font-size="11" fill="#52606D">帐单仍是用餐中</text>
+<text x="200" y="902" font-size="11" fill="#B91C1C">↳ SF-03 加菜催菜</text>
+<rect x="448" y="795" width="218" height="86" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="459" y="814" font-size="11.5" font-weight="600" fill="#C2410C">N18　店员</text>
+<text x="459" y="834" font-size="13" fill="#1F2933">退菜、缺货、换菜</text>
+<text x="459" y="851" font-size="11" fill="#52606D">要店长同意；应收跟着减</text>
+<text x="452" y="902" font-size="11" fill="#B91C1C">↳ SF-04 付款前退菜</text>
+<rect x="700" y="795" width="218" height="86" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="711" y="814" font-size="11.5" font-weight="600" fill="#C2410C">N19　店员</text>
+<text x="711" y="834" font-size="13" fill="#1F2933">换桌、并桌、拆菜</text>
+<text x="711" y="851" font-size="11" fill="#52606D">菜在哪桌，钱就在哪桌结</text>
+<text x="704" y="902" font-size="11" fill="#B91C1C">↳ SF-05 换台并台</text>
+<rect x="952" y="795" width="218" height="86" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="963" y="814" font-size="11.5" font-weight="600" fill="#C2410C">N25　店员</text>
+<text x="963" y="834" font-size="13" fill="#1F2933">客人要走了，有没有要收的钱？</text>
+<text x="963" y="851" font-size="11" fill="#52606D">没有：取消开台；有钱没付人走了：先</text>
+<text x="963" y="866" font-size="11" fill="#52606D">放台</text>
+<text x="956" y="902" font-size="11" fill="#B91C1C">↳ SF-11 没点菜就走</text>
+<text x="956" y="917" font-size="11" fill="#B91C1C">↳ SF-13 吃了没付就走</text>
+<path d="M1156 881V951H305.0V973" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="196" y="975" width="218" height="89" rx="6" fill="#FDF4FF" stroke="#A21CAF" stroke-width="1.2"/><text x="207" y="994" font-size="11.5" font-weight="600" fill="#A21CAF">N20　收银</text>
+<text x="207" y="1014" font-size="13" fill="#1F2933">看整桌应收，可先打预结单</text>
+<text x="207" y="1031" font-size="11" fill="#52606D">不锁桌，还能加菜</text>
+<text x="200" y="1085" font-size="11" fill="#B91C1C">↳ SF-10 顾客请求结账</text>
+<rect x="448" y="975" width="218" height="89" rx="6" fill="#FDF4FF" stroke="#A21CAF" stroke-width="1.2"/><text x="459" y="994" font-size="11.5" font-weight="600" fill="#A21CAF">N21　收银</text>
+<text x="459" y="1014" font-size="13" fill="#1F2933">选会员、活动、券、折扣、赠菜</text>
+<text x="459" y="1031" font-size="11" fill="#52606D">赠菜在结账前做</text>
+<text x="452" y="1085" font-size="11" fill="#B91C1C">↳ SF-06 结账优惠</text>
+<text x="431.0" y="1023.5" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">可选</text>
+<rect x="700" y="975" width="218" height="89" rx="6" fill="#FDF4FF" stroke="#A21CAF" stroke-width="1.2"/><text x="711" y="994" font-size="11.5" font-weight="600" fill="#A21CAF">N22　收银</text>
+<text x="711" y="1014" font-size="13" fill="#1F2933">确认应收，锁定整桌</text>
+<text x="711" y="1031" font-size="11" fill="#52606D">帐单 用餐中→结账中；点不了菜</text>
+<text x="704" y="1085" font-size="11" fill="#B91C1C">↳ SF-07 取消结账就解锁</text>
+<path d="M667 1019.5H698" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="952" y="975" width="218" height="89" rx="6" fill="#FDF4FF" stroke="#A21CAF" stroke-width="1.2"/><text x="963" y="994" font-size="11.5" font-weight="600" fill="#A21CAF">N23　收银</text>
+<text x="963" y="1014" font-size="13" fill="#1F2933">收款：现金、刷卡、扫码、链接，</text>
+<text x="963" y="1032" font-size="13" fill="#1F2933">可分几笔</text>
+<text x="963" y="1049" font-size="11" fill="#52606D">收款单 待付款→已收清</text>
+<text x="956" y="1085" font-size="11" fill="#B91C1C">↳ SF-07 各种收款方式</text>
+<text x="956" y="1100" font-size="11" fill="#B91C1C">↳ SF-08 几个人分开付</text>
+<path d="M919 1019.5H950" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1156 1064V1134H305.0V1156" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="196" y="1158" width="218" height="71" rx="6" fill="#F1F5F9" stroke="#475569" stroke-width="1.2"/><text x="207" y="1177" font-size="11.5" font-weight="600" fill="#475569">N24　系统</text>
+<text x="207" y="1197" font-size="13" fill="#1F2933">关掉帐单，各批点菜单记已付</text>
+<text x="207" y="1214" font-size="11" fill="#52606D">结账单→已付清；帐单→已结账</text>
+<text x="200" y="1250" font-size="11" fill="#B91C1C">↳ CF-04 收了钱没关账，系统补</text>
+<rect x="448" y="1158" width="218" height="71" rx="6" fill="#FDF4FF" stroke="#A21CAF" stroke-width="1.2"/><text x="459" y="1177" font-size="11.5" font-weight="600" fill="#A21CAF">N24　收银</text>
+<text x="459" y="1197" font-size="13" fill="#1F2933">打结账小票，开发票</text>
+<text x="459" y="1214" font-size="11" fill="#52606D">按门店设定，自动开或当场问</text>
+<text x="452" y="1250" font-size="11" fill="#B91C1C">↳ CF-09 开发票</text>
+<text x="452" y="1265" font-size="11" fill="#B91C1C">↳ CF-02 打印</text>
+<path d="M415 1193.5H446" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="700" y="1158" width="218" height="71" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="711" y="1177" font-size="11.5" font-weight="600" fill="#047857">N26　店长</text>
+<text x="711" y="1197" font-size="13" fill="#1F2933">付清后又要退菜</text>
+<text x="711" y="1214" font-size="11" fill="#52606D">现金当面退，其他原路退</text>
+<text x="704" y="1250" font-size="11" fill="#B91C1C">↳ SF-09 付清后退菜</text>
+<text x="683.0" y="1197.5" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">可选</text>
+<path d="M904 1229V1299H305.0V1321" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="196" y="1323" width="218" height="71" rx="6" fill="#F1F5F9" stroke="#475569" stroke-width="1.2"/><text x="207" y="1342" font-size="11.5" font-weight="600" fill="#475569">N25　系统</text>
+<text x="207" y="1362" font-size="13" fill="#1F2933">菜都上完且已付清，桌子转待清</text>
+<text x="207" y="1379" font-size="11" fill="#52606D">桌台→待清；占用记进历史</text>
+<rect x="448" y="1323" width="218" height="71" rx="6" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/><text x="459" y="1342" font-size="11.5" font-weight="600" fill="#C2410C">N25　店员</text>
+<text x="459" y="1362" font-size="13" fill="#1F2933">收拾好，点已清台</text>
+<text x="459" y="1379" font-size="11" fill="#52606D">桌台→空闲，接下一桌</text>
+<path d="M415 1358.5H446" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="700" y="1323" width="218" height="71" rx="6" fill="#ECFDF5" stroke="#047857" stroke-width="1.2"/><text x="711" y="1342" font-size="11.5" font-weight="600" fill="#047857">N29　店长</text>
+<text x="711" y="1362" font-size="13" fill="#1F2933">交班、关营业日、对账</text>
+<text x="711" y="1379" font-size="11" fill="#52606D">没收的帐单要先处理或确认</text>
+<text x="704" y="1415" font-size="11" fill="#B91C1C">↳ CF-05 日结</text>
+<path d="M667 1358.5H698" stroke="#334155" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M196 869H172V524H194" fill="none" stroke="#0F766E" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#b)"/>
+<text x="14" y="849" font-size="11" fill="#0F766E">加菜：回到点单</text>
+<path d="M716 1064V1070H154V855H194" fill="none" stroke="#0F766E" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#b)"/>
+<text x="14" y="1029" font-size="11" fill="#0F766E">取消结账：解锁，继续</text>
+<text x="14" y="1043" font-size="11" fill="#0F766E">用餐</text>
+<path d="M464 1394V1400H136V258H478V263" fill="none" stroke="#0F766E" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#b)"/>
+<text x="14" y="1377" font-size="11" fill="#0F766E">清完台，接下一桌</text>
 </svg>
