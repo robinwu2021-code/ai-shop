@@ -20,27 +20,27 @@
 |---|---|---|---|---|
 | 1 | `n_trade_full` | [`55`](../v2-166-release/55-trade-pricing-definition-versions.sql)（代码 `V22`） | 换包前，旧包照常营业 | 美业每次送审都报错。不要再跑 `V22` 本身，两者是同一份改动 |
 | 2 | `n_member` | [`V13`](../../../backend/shop-core/src/main/resources/db/n_member/V13__target_constraints.sql) | 换包前，旧包照常营业；先跑每条「核对」，都应没有结果 | 新旧包都能跑在它上面 |
-| 3 | `n_member` | [`V14`](../../../backend/shop-core/src/main/resources/db/n_member/V14__amount_columns.sql)、[`V15`](../../../backend/shop-core/src/main/resources/db/n_member/V15__time_columns.sql) | **停了旧包、起新包之前**；V15 的 24 条核对在停机前先跑一遍 | 会员、活动、储值全部报错 |
+| 3 | `n_member` | [`V14`](../../../backend/shop-core/src/main/resources/db/n_member/V14__amount_columns.sql)、[`V15`](../../../backend/shop-core/src/main/resources/db/n_member/V15__time_columns.sql)、[`V16`](../../../backend/shop-core/src/main/resources/db/n_member/V16__column_defaults.sql) | **停了旧包、起新包之前**；V15 的 24 条、V16 的 3 条核对在停机前先跑一遍；V16 第 1 条列出的进行中活动执行后会开始生效，先给业务看 | 会员、活动、储值全部报错 |
 | — | `n_base` | [`56`](../v2-166-release/56-platform-user-address.sql) 顾客地址 | 等用户定放哪个库 | 正式库现在就没有这张表，不是这次新增的问题，不挡换包 |
 
 配置只多一项 `SHOP_PRICING_DEFAULT_CONFIG_INDUSTRIES`，默认 `FOOD`，不用配。**不要加 `BEAUTY_SERVICE`**，加了美业送审会换一条路走。
 
 **停机那几分钟的顺序**
 
-1. 停机前：备份 `n_member`、跑 V13、跑 V15 的核对语句、`bash db.sh outbox`（餐饮目录那份）为 0。
-2. `HOLD=1 bash swap.sh …` 停掉旧包后会停住等人，**在这里**跑 V14、V15，再查一次发件箱。
+1. 停机前：备份 `n_member`、跑 V13、跑 V15、V16 的核对语句、`bash db.sh outbox`（餐饮目录那份）为 0。
+2. `HOLD=1 bash swap.sh …` 停掉旧包后会停住等人，**在这里**跑 V14、V15、V16，再查一次发件箱。
 3. 两份都成功、发件箱是 0，才在 `swap.sh` 里敲 `0` 起新包。
-4. V14 或 V15 中途报错：不起新包，也不起旧包；从报错那一步接着跑，或恢复 `n_member` 备份后再起旧包。
+4. V14、V15 或 V16 中途报错：不起新包，也不起旧包；从报错那一步接着跑，或恢复 `n_member` 备份后再起旧包。
 
 **动手前要先补的**
 
 - **先核对 .61 有没有挡改名的 CHECK 约束**：MySQL 9.7 不许给 CHECK 引用到的列改名，V14 会在那张表停下。仓库的正式迁移里没有这种约束，测试建表稿里有（`pmt_brand_cost_source.total_minor`），正式库实际怎样没核对过。停机前只读跑：`SELECT constraint_name, check_clause FROM information_schema.check_constraints WHERE constraint_schema = 'n_member' AND check_clause LIKE '%\_minor%';` 应当没有结果。
 - **`swap.sh` 120 秒起不来会自动退回旧包，但 V14、V15 跑过以后旧包读不了会员营销库。** 要加一个「不自动退回」的开关，或接受退回后会员功能报错、随即恢复备份。
 - 退回只能整库恢复 `n_member`，会丢掉换包后新写的会员数据；仓库里没有 V14、V15 的反向脚本。
-- V13–V15 还没收进任何一份 `db.sh`、`pack.sh`，也没在正式库结构上连着旧包演练过。
+- V13–V16 还没收进任何一份 `db.sh`、`pack.sh`，也没在正式库结构上连着旧包演练过。
 - .61 的 MySQL 只有 2 GB，备份逐个库做，不并行。
 
-**要用户逐项批准**：`55`；V13；停机跑 V14、V15；换包。换包后真机复验见[任务清单](../../../docs/technical/美业-任务清单.md) §1.00。
+**要用户逐项批准**：`55`；V13；停机跑 V14、V15、V16；换包。换包后真机复验见[任务清单](../../../docs/technical/美业-任务清单.md) §1.00。
 
 ## 执行记录（2026-12-24，UTC）
 
