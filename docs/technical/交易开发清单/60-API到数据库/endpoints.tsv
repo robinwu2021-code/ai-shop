@@ -934,6 +934,7 @@ B端	POST	/biz/x/beauty/appointment/no-show/create	BizAppointmentController#reco
 B端	POST	/biz/x/beauty/appointment/preview	BizAppointmentController#previewAppointment						
 B端	POST	/biz/x/beauty/arrival-challenge/issue	BizArrivalChallengeController#issueArrivalChallenge						
 B端	POST	/biz/x/beauty/arrival/create	BizReceptionController#checkIn						
+B端	GET	/biz/x/beauty/audit-log/list	BizStoreAuditController#list						
 B端	POST	/biz/x/beauty/availability/list	BizAvailabilityController#queryAvailability						
 B端	GET	/biz/x/beauty/day-overview/get	BizScheduleBoardController#overview						
 B端	POST	/biz/x/beauty/guest-registration/claim	BizGuestRegistrationController#claimGuest						
