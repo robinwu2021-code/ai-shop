@@ -191,6 +191,16 @@ class PrepaidBenefitQuoteTest {
                 .receivableMinor()).isEqualTo(2_000);
     }
 
+    /** 有角分的币种：折到五毛也不行，与整桌结帐同一个下限 */
+    @Test
+    void aCurrencyWithCentsAlsoKeepsOneWholeUnit() throws Exception {
+        source(prepared(null, 12_000, 8_000, false, "CNY"));
+        refused(ErrorCode.STORE_ORDER_TOTAL_INVALID,
+                () -> staff(select(null, null, null, new Manual("AMOUNT", 19_950L, null, "剩五毛"))));
+        assertThat(staff(select(null, null, null, new Manual("AMOUNT", 19_900L, null, "剩一元"))).totals()
+                .receivableMinor()).isEqualTo(100);
+    }
+
     @Test
     void nothingLeftToCollectIsRefused() throws Exception {
         source(prepared(null, 12_000, 8_000, false));
@@ -291,8 +301,14 @@ class PrepaidBenefitQuoteTest {
     }
 
     private static Prepared prepared(String subject, long first, long second, boolean charged) throws Exception {
+        return prepared(subject, first, second, charged, "TWD");
+    }
+
+    private static Prepared prepared(String subject, long first, long second, boolean charged, String currency)
+            throws Exception {
         var snapshot = PricingSourceFacts.freeze(SCOPE, subject, CART, "POS", "a".repeat(64), List.of(
-                new Component(Kind.MAIN, unit("L1", "1", first)), new Component(Kind.MAIN, unit("L2", "2", second))));
+                new Component(Kind.MAIN, unit("L1", "1", first, currency)),
+                new Component(Kind.MAIN, unit("L2", "2", second, currency))));
         var row = PricingRuntimeFixture.revision();
         var config = PricingRuntimeConfigPolicy.verify(row, PricingRuntimeFixture.CAPS);
         var runtime = new RuntimeConfig(SCOPE, "FOOD", "CONF", "R", 1, "TR", "PRICING_RULE_SPEC_V5",
@@ -316,8 +332,8 @@ class PrepaidBenefitQuoteTest {
         return new Prepared(snapshot, runtime, tax, policies, NOW.plusSeconds(180), "e".repeat(64), plan);
     }
 
-    private static PricingUnit unit(String line, String no, long minor) {
+    private static PricingUnit unit(String line, String no, long minor, String currency) {
         return new PricingUnit(line, no.repeat(64), "G" + no, "S" + no, "V", "I" + no, BigDecimal.ZERO, BigDecimal.ONE,
-                new MoneyMinor("TWD", minor), new MoneyMinor("TWD", minor));
+                new MoneyMinor(currency, minor), new MoneyMinor(currency, minor));
     }
 }

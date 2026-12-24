@@ -1,0 +1,176 @@
+package ai.neargo.shop.scenario;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.product.dto.SpecTemplateVO;
+import ai.neargo.shop.product.service.MerchantSpecValueService;
+import ai.neargo.shop.product.service.SpecLibraryService;
+import ai.neargo.shop.product.service.SpecLibraryService.BindingCommand;
+import ai.neargo.shop.product.service.SpecLibraryService.OverrideCommand;
+import ai.neargo.shop.product.service.SpecLibraryService.SaveDimCommand;
+import ai.neargo.shop.product.service.SpecLibraryService.SaveValueCommand;
+import ai.neargo.shop.store.entity.PrdSpecDim;
+import ai.neargo.shop.store.entity.PrdSpecValue;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.util.List;
+import java.util.Map;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 规格库只认平台预设与商家自建（X36）。
+ *
+ * <p>餐饮的选项组、加料、套餐也存在 {@code prd_spec_dim / prd_spec_value}，只靠 scope 区分。
+ * 规格库的入口按编号取行，漏看 scope 就能改到餐饮的行，所以每个入口都拿餐饮编号走一遍，当不存在处理。
+ */
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class SpecLibraryScopeFlowTest {
+
+    private static final String SHOP = "E-SCOPE-A";
+    private static final String OTHER = "E-SCOPE-B";
+    private static final String CATEGORY = "CAT-SCOPE";
+
+    @Autowired
+    private SpecLibraryService library;
+    @Autowired
+    private MerchantSpecValueService merchantValues;
+    @Autowired
+    private SpecDimMapper dims;
+    @Autowired
+    private SpecValueMapper values;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MCH_OPTION", "MCH_MODIFIER", "MCH_BUNDLE"})
+    @DisplayName("★★★ 运营按编号改维度、归档、恢复，碰不到餐饮的行")
+    void opsCannotTouchFoodDims(String scope) {
+        String dimNo = dim(scope, "辣度");
+
+        missing(() -> library.saveDim(new SaveDimCommand(dimNo, dimNo, "改名" + dimNo, "ENUM", null, "SALE", true, 1)));
+        missing(() -> library.archiveDim(dimNo, true));
+        missing(() -> library.archiveDim(dimNo, false));
+
+        PrdSpecDim after = readDim(dimNo);
+        assertThat(after.getName()).isEqualTo("辣度");
+        assertThat(after.getStatus()).isEqualTo("ACTIVE");
+        assertThat(after.getScope()).isEqualTo(scope);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MCH_OPTION", "MCH_MODIFIER", "MCH_BUNDLE"})
+    @DisplayName("★★★ 运营按编号改值、归档、提升、合并，碰不到餐饮的行")
+    void opsCannotTouchFoodValues(String scope) {
+        String foodDim = dim(scope, "辣度");
+        String foodValue = value(foodDim, scope, "微辣");
+        String platformDim = dim("PLATFORM", "份量" + System.nanoTime());
+        String platformValue = value(platformDim, "PLATFORM", "大份");
+
+        missing(() -> library.saveValue(new SaveValueCommand(null, foodDim, "NEW", "特辣", null, null, null, 1)));
+        // 维度是平台的、取值编号却是餐饮的：按取值编号覆盖
+        missing(() -> library.saveValue(
+                new SaveValueCommand(foodValue, platformDim, "NEW", "特辣", null, null, null, 1)));
+        missing(() -> library.archiveValue(foodValue, true));
+        missing(() -> library.archiveValue(foodValue, false));
+        missing(() -> library.promoteValue(foodValue));
+        missing(() -> library.mergeValues(foodValue, List.of(platformValue)));
+        missing(() -> library.mergeValues(platformValue, List.of(foodValue)));
+
+        PrdSpecValue after = readValue(foodValue);
+        assertThat(after.getLabel()).isEqualTo("微辣");
+        assertThat(after.getStatus()).isEqualTo("ACTIVE");
+        assertThat(after.getScope()).isEqualTo(scope);
+        assertThat(after.getEntityNo()).isEqualTo(SHOP);
+        assertThat(readValue(platformValue).getStatus()).isEqualTo("ACTIVE");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MCH_OPTION", "MCH_MODIFIER", "MCH_BUNDLE"})
+    @DisplayName("★★★ 商家不能往餐饮的维度下加值，不论是别家的还是自己的")
+    void merchantsCannotAddValuesUnderFoodDims(String scope) {
+        String foodDim = dim(scope, "辣度");
+
+        missing(() -> merchantValues.add(OTHER, foodDim, "特辣", null));
+        missing(() -> merchantValues.add(SHOP, foodDim, "特辣", null));
+
+        assertThat(DataScopeContext.executeWithoutScope(() -> values.selectCount(
+                Wrappers.<PrdSpecValue>lambdaQuery().eq(PrdSpecValue::getDimNo, foodDim)))).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MCH_OPTION", "MCH_MODIFIER", "MCH_BUNDLE"})
+    @DisplayName("★★ 餐饮的维度不会出现在建品页的规格里，也不算可用规格")
+    void foodDimsAreNotOfferedAsSpecs(String scope) {
+        String foodDim = dim(scope, null);
+        value(foodDim, "MERCHANT", "特辣");
+
+        // 没有名称的餐饮行：保存本店设置不能报 500
+        library.saveOverrides(SHOP, CATEGORY, List.of(new OverrideCommand(foodDim, true, "辣度", List.of())));
+        assertThat(offered()).doesNotContain(foodDim);
+
+        library.saveCategoryBindings(CATEGORY,
+                List.of(new BindingCommand(foodDim, "SALE", true, false, List.of(), Map.of())));
+        assertThat(offered()).doesNotContain(foodDim);
+
+        assertThat(library.dimUsable(foodDim)).isFalse();
+        assertThat(library.valuesOfDim(SHOP, foodDim)).isEmpty();
+    }
+
+    private List<String> offered() {
+        return library.templatesForCategory(SHOP, CATEGORY).stream().map(SpecTemplateVO::templateNo).toList();
+    }
+
+    private static void missing(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    private String dim(String scope, String name) {
+        PrdSpecDim row = new PrdSpecDim();
+        row.setDimNo("DSC-" + System.nanoTime());
+        row.setCode(row.getDimNo());
+        row.setName(name);
+        row.setValueType("ENUM");
+        row.setUsageType("SALE");
+        row.setScope(scope);
+        row.setEntityNo("PLATFORM".equals(scope) ? null : SHOP);
+        row.setStatus("ACTIVE");
+        DataScopeContext.executeWithoutScope(() -> dims.insert(row));
+        return row.getDimNo();
+    }
+
+    private String value(String dimNo, String scope, String label) {
+        PrdSpecValue row = new PrdSpecValue();
+        row.setValueNo("VSC-" + System.nanoTime());
+        row.setDimNo(dimNo);
+        row.setCode(row.getValueNo());
+        row.setLabel(label);
+        row.setScope(scope);
+        row.setEntityNo("PLATFORM".equals(scope) ? null : SHOP);
+        row.setStatus("ACTIVE");
+        DataScopeContext.executeWithoutScope(() -> values.insert(row));
+        return row.getValueNo();
+    }
+
+    private PrdSpecDim readDim(String dimNo) {
+        return DataScopeContext.executeWithoutScope(() -> dims.selectOne(
+                Wrappers.<PrdSpecDim>lambdaQuery().eq(PrdSpecDim::getDimNo, dimNo)));
+    }
+
+    private PrdSpecValue readValue(String valueNo) {
+        return DataScopeContext.executeWithoutScope(() -> values.selectOne(
+                Wrappers.<PrdSpecValue>lambdaQuery().eq(PrdSpecValue::getValueNo, valueNo)));
+    }
+}

@@ -73,7 +73,7 @@ public class ProductStatsServiceImpl implements ProductStatsService {
 
             // 餐饮的选项组、加料、套餐也存在这张表（归属另写），不是规格
             long dimTotal = specDims.selectCount(Wrappers.<PrdSpecDim>lambdaQuery()
-                    .in(PrdSpecDim::getScope, SpecDimRules.PLATFORM, SpecDimRules.MERCHANT)
+                    .in(PrdSpecDim::getScope, SpecDimRules.LIBRARY_SCOPES)
                     .eq(PrdSpecDim::getDeleted, 0));
             // 被类目绑定过的维度数：只数类目维度级行，商家覆盖与取值子集不算
             long dimBound = distinct(categorySpecs.selectMaps(Wrappers.<PrdSpecUsage>query()

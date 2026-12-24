@@ -64,6 +64,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -475,7 +476,11 @@ public class PricingCheckoutServiceImpl implements PricingCheckoutService {
                 new StoreOrderService.Scope(scope.entityNo(), scope.storeNo(), null, false, false), asked.userNo(),
                 currency, PrepaidBenefits.cart(units, categories(scope, units)), choice,
                 (base, step) -> manual(asked.selection().manual(), base, step)));
-        if (Math.addExact(priced.receivableMinor(), fee) == 0 && !priced.discounts().isEmpty())
+        long due = Math.addExact(priced.receivableMinor(), fee);
+        // 整单免费走赠菜，不走折扣：至少收 1 元，与整桌结帐同一个下限
+        long least = asked.selection().manual() == null ? 1
+                : (long) Math.pow(10, Currency.getInstance(currency).getDefaultFractionDigits());
+        if (due < least && !priced.discounts().isEmpty())
             throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
         return reduced(units, currency, priced);
     }

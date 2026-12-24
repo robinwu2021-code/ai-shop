@@ -1020,6 +1020,23 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(List.of("COMMITTED"), statuses(placed.quoteNo()));
     }
 
+    /** 报价带整单折扣、行业没说谁授权的：不建单、不占名额。补上授权人用同一个键能下，记在那一条折扣上；重放不看授权人 */
+    @Test
+    void aManualDiscountNobodyApprovedIsNotPlaced() {
+        activity("ACT-P7", 5_000);
+        var quote = quoteWith("W-P7", chosen(null, null, new Manual("PERCENT", null, 9_000, "熟客"), "ACT-P7"));
+        assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> place("W-P7", quote, null));
+        assertEquals(0, ordersOf("W-P7"));
+        verify(activities, never()).apply(any(), any(), any(), any(), any(), any(), any(), eq("ACT-P7"),
+                org.mockito.ArgumentMatchers.anyLong(), anyList());
+
+        var order = place("W-P7", quote, "MANAGER");
+        assertEquals(List.of("MANAGER"), jdbc.queryForList("SELECT DISTINCT JSON_VALUE(evidence_snapshot,"
+                + "'$.approvedBy') FROM ord_price_quote_allocation WHERE quote_no=? AND deleted=0"
+                + " AND allocation_kind='MANUAL'", String.class, quote.quoteNo()));
+        assertEquals(order.orderNo(), place("W-P7", quote, null).orderNo());
+    }
+
     /** 不带优惠的先付单不写报价号，与以前一样 */
     @Test
     void anOrderWithoutBenefitsKeepsNoQuoteNumber() {
@@ -1122,10 +1139,15 @@ class IndustryServiceOrderMysqlTest {
 
     private IndustryOrderPort.Result place(String workOrder,
             ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO quote) {
+        return place(workOrder, quote, quote.manual() == null ? null : "STAFF");
+    }
+
+    private IndustryOrderPort.Result place(String workOrder,
+            ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO quote, String manualApprovedBy) {
         return orders.placeForService(new IndustryOrderPort.Command(
                 new IndustryOrderPort.Identity("MAIN", "E1", "S1", "U", "STAFF"), source(workOrder), null,
-                quote.quoteNo(), quote.confirmationDigest(), IndustryOrderPort.Mode.PREPAY, "B_APP"), "P-" + workOrder,
-                Fulfillments.STORE_VERIFY, true);
+                quote.quoteNo(), quote.confirmationDigest(), IndustryOrderPort.Mode.PREPAY, "B_APP", manualApprovedBy),
+                "P-" + workOrder, Fulfillments.STORE_VERIFY, true);
     }
 
     private void cancel(IndustryOrderPort.Result order, boolean rollback) {

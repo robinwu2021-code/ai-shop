@@ -47,11 +47,20 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
      * @param owner      谁出钱；门店订单都是商家
      * @param name       活动名、券名、等级名；人工优惠为空
      * @param reason     人工优惠的原因；其余为空
+     * @param approvedBy 人工优惠是谁授权的（员工号）；其余为空
      */
     record Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                       String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                       String version, String originalVersion, long basis, long discount, String currency,
-                      String userNo, String owner, String name, String reason) {
+                      String userNo, String owner, String name, String reason, String approvedBy) {
+        public Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
+                          String subNo, String kind, String status, int step, String applyNo, String benefitRef,
+                          String version, String originalVersion, long basis, long discount, String currency,
+                          String userNo, String owner, String name, String reason) {
+            this(tenant, allocationNo, quoteNo, quoteLineNo, orderNo, subNo, kind, status, step, applyNo, benefitRef,
+                    version, originalVersion, basis, discount, currency, userNo, owner, name, reason, null);
+        }
+
         public Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                           String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                           String version, String originalVersion, long basis, long discount, String currency,
@@ -150,7 +159,9 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
           pay_group_no,store_order_no,currency,status,user_no,benefit_name,reason)
         VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},#{kind},'DISCOUNT',#{step},#{benefitRef},#{owner},
           #{applyNo},#{version},#{basis},#{discount},
-          CASE WHEN #{originalVersion} IS NULL THEN NULL WHEN #{kind}=""" + PriceQuoteAllocationCodes.Sql.MEMBER_PRICE + """
+          CASE WHEN #{approvedBy} IS NOT NULL THEN JSON_OBJECT('approvedBy',#{approvedBy})
+            WHEN #{originalVersion} IS NULL THEN NULL
+            WHEN #{kind}=""" + PriceQuoteAllocationCodes.Sql.MEMBER_PRICE + """
             THEN JSON_OBJECT('ruleVersion',#{originalVersion}) ELSE JSON_OBJECT('activityVersion',#{originalVersion}) END,
           NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},#{status},#{userNo},#{name},#{reason})
         """)

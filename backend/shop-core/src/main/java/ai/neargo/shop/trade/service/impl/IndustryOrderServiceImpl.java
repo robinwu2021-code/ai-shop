@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -351,7 +352,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 .orElseThrow(IndustryOrderServiceImpl::unsupported);
     }
 
-    private static String placementHash(Command command, String fulfillment) {
+    private static String placementHash(Command original, String fulfillment) {
+        var command = original.withManualApprovedBy(null);
         if (Fulfillments.DINE_IN.equals(fulfillment))
             return PricingSnapshotHash.of(List.of("INDUSTRY_DINE_IN_PLACEMENT_V1", command));
         if (Fulfillments.MERCHANT_DELIVERY.equals(fulfillment))
@@ -379,6 +381,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var prepared = prepareSource(command, staff);
         authorizedSource(command, prepared, staff);
         var quote = revalidate(command, staff);
+        if (quote.manual() != null && command.manualApprovedBy() == null)
+            throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
         if (quote.discounts() != null) sameMember(command, prepared);
         var party = command.identity().partyNo() == null ? null : sources.party(command);
         // 匿名方（无买家）只能后付，或员工代下的店内先付、外带先付（没有买家能在线付，只能当面收，步骤 7a/7c）
@@ -1108,8 +1112,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             feePlan);
         } else if (order.getFeeMinor() != 0) throw conflict();
         if (retainedResult.has("benefits"))
-            occupy(sub, command.quoteNo(), json.treeToValue(retainedResult.get("benefits"), Benefits.class), prepared,
-                    guard);
+            occupy(sub, command, json.treeToValue(retainedResult.get("benefits"), Benefits.class), prepared, guard);
         binding.setEconomicsHash(retained.economicsHash());
         if (guard.party() != null) binding.setPartySnapshot(json.writeValueAsString(guard.party()));
         binding.setAllocationsJson(
@@ -1165,10 +1168,11 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (member != null && !member.equals(identity.buyerNo())) throw conflict();
     }
 
-    private void occupy(OrdSubOrder order, String quoteNo, Benefits chosen, Prepared prepared, Guard guard) {
+    private void occupy(OrdSubOrder order, Command command, Benefits chosen, Prepared prepared, Guard guard) {
         var categories = new HashMap<String, String>();
         guard.skus().forEach((no, sku) -> categories.put(no, sku.categoryNo()));
-        benefits.occupy(order, quoteNo, chosen, prepared.source().prices().units(), categories);
+        benefits.occupy(order, command.quoteNo(), chosen, prepared.source().prices().units(), categories,
+                command.manualApprovedBy());
     }
 
     private Guard guards(
