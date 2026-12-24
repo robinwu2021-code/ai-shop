@@ -75,7 +75,7 @@ public final class BeautyNotices {
      * @param replaced 被取代的修订号，新约为空或 0
      */
     void appointmentChanged(BtyAppointment root, BtyAppointmentArrangement revision, Long replaced) {
-        if ("WALK_IN".equals(root.getSource())) return;
+        if (BtyAppointment.WALK_IN.equals(root.getSource())) return;
         String action = revision.getAction();
         var released = BtyAppointment.CANCELLED.equals(root.getStatus())
                 || BtyAppointment.NO_SHOW.equals(root.getStatus());

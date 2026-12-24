@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.*;
+import java.util.regex.Pattern;
 
 import javax.sql.DataSource;
 
@@ -54,21 +55,20 @@ class PointsOrderRefundNativeRaceTest {
             Assumptions.assumeTrue(
                     connection.getMetaData().getDatabaseProductName().contains("MySQL"));
         }
+        // 建好的库直接用；换过表结构就换一个空库
+        if (!jdbc.queryForList("SHOW TABLES LIKE 'ord_points_refund_binding'").isEmpty()) return;
         String schema =
                 new String(
-                        new ClassPathResource("schema-test.sql").getInputStream().readAllBytes(),
+                        new ClassPathResource("schema-mysql-test.sql").getInputStream().readAllBytes(),
                         StandardCharsets.UTF_8);
-        for (String table : List.of("ord_pay_group", "ord_store_order", "ord_item", "ord_after_sale")) {
-            int start = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
-            assertThat(start).isGreaterThanOrEqualTo(0);
-            jdbc.execute(schema.substring(start, schema.indexOf(';', start)));
+        // 表后来加的列在后面的 ALTER 里，只截 CREATE TABLE 会缺列
+        String tables = "(ord_pay_group|ord_store_order|ord_item|ord_after_sale|ord_points_refund_binding)";
+        var wanted =
+                Pattern.compile("(CREATE TABLE IF NOT EXISTS|ALTER TABLE) " + tables + "\\s.*", Pattern.DOTALL);
+        for (String part : schema.split("\n\\$\\$\n")) {
+            String statement = part.replaceAll("(?m)^--.*$", "").strip();
+            if (wanted.matcher(statement).matches()) jdbc.execute(statement);
         }
-        jdbc.execute(
-                "CREATE TABLE IF NOT EXISTS ord_points_refund_binding (after_sale_no VARCHAR(64)"
-                    + " PRIMARY KEY,sub_order_no VARCHAR(64),phase VARCHAR(32),source_version"
-                    + " BIGINT,command_json LONGTEXT,preparation_json LONGTEXT,cash_payment_no"
-                    + " VARCHAR(64),version BIGINT DEFAULT 0,created_at DATETIME DEFAULT"
-                    + " CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)");
     }
 
     @Test

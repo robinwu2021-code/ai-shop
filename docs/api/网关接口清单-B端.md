@@ -3,7 +3,7 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1356** 个入口：支付 135、零售 762、餐饮 288、服务业 79、库存 46、平台与通用 46。
+共 **1357** 个入口：支付 135、零售 762、餐饮 289、服务业 79、库存 46、平台与通用 46。
 
 ## 支付（135）
 
@@ -1565,9 +1565,9 @@
 | GET | `/biz/x/commerce/sync-runs/{runNo}/items` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 | POST | `/biz/x/commerce/sync-runs/{runNo}:cancel-queued` | `@perm.canBiz('biz:store:admin')` | 能提前判 | 插件 shop-commerce-integration | 未部署 | BizSyncRunController |
 
-## 餐饮（288）
+## 餐饮（289）
 
-网关判权：能提前判 285、留给入口判 3。构建：插件 shop-industry-food 288。生产：未部署 288。
+网关判权：能提前判 286、留给入口判 3。构建：插件 shop-industry-food 289。生产：未部署 289。
 
 ### x/food/batch（14）
 
@@ -2111,6 +2111,12 @@
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/food/table-token/revoke` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableTokenController |
 | POST | `/biz/x/food/table-token/rotate` | `@perm.canBiz('biz:store')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizTableTokenController |
+
+### x/food/task（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| POST | `/biz/x/food/task/batch/fire` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
 ### x/food/tasks（10）
 

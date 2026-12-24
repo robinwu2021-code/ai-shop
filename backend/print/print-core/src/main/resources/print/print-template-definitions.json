@@ -2226,43 +2226,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "叫起编号",
-            "binding": "fields.fireNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原制作票",
-            "binding": "fields.originalTicketNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2282,12 +2255,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2295,7 +2262,7 @@
           "lineItemLayout": "STACKED",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN_FIRE"
@@ -2317,43 +2284,16 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.tableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "桌号/取餐号",
-            "binding": "fields.tableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "叫起编号",
-            "binding": "fields.fireNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原下达批次",
-            "binding": "fields.originalReleaseNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "原制作票",
-            "binding": "fields.originalTicketNo",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2373,12 +2313,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2386,7 +2320,7 @@
           "lineItemLayout": "COLUMNS",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "KITCHEN_FIRE"
@@ -2408,37 +2342,20 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.fromTableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "换台单号",
-            "binding": "fields.transferNo",
-            "format": "plain"
+            "type": "text",
+            "binding": "fields.toTableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "原桌号",
-            "binding": "fields.fromTableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "新桌号",
-            "binding": "fields.toTableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2458,12 +2375,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2471,7 +2382,7 @@
           "lineItemLayout": "STACKED",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "TABLE_TRANSFER"
@@ -2493,37 +2404,20 @@
           },
           {
             "type": "text",
-            "binding": "store.name",
-            "align": "center"
+            "binding": "fields.stationName"
           },
           {
-            "type": "keyValue",
-            "label": "来源单号",
-            "binding": "source.no"
+            "type": "text",
+            "binding": "fields.fromTableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "换台单号",
-            "binding": "fields.transferNo",
-            "format": "plain"
+            "type": "text",
+            "binding": "fields.toTableLabel"
           },
           {
-            "type": "keyValue",
-            "label": "原桌号",
-            "binding": "fields.fromTableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "新桌号",
-            "binding": "fields.toTableLabel",
-            "format": "plain"
-          },
-          {
-            "type": "keyValue",
-            "label": "制作档口",
-            "binding": "fields.stationName",
-            "format": "plain"
+            "type": "text",
+            "binding": "source.occurredAt",
+            "format": "dateTimeAtStore"
           },
           {
             "type": "separator"
@@ -2543,12 +2437,6 @@
           },
           {
             "type": "separator"
-          },
-          {
-            "type": "keyValue",
-            "label": "业务时间",
-            "binding": "source.occurredAt",
-            "format": "dateTimeAtStore"
           }
         ],
         "layout": {
@@ -2556,7 +2444,7 @@
           "lineItemLayout": "COLUMNS",
           "wrap": "DEVICE_PROFILE",
           "cutPolicy": "WHEN_SUPPORTED",
-          "style": "COMPACT_V2"
+          "style": "KITCHEN_V1"
         }
       },
       "exampleRef": "TABLE_TRANSFER"

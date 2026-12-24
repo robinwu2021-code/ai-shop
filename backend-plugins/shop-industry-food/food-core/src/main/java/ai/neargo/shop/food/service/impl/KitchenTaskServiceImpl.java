@@ -13,6 +13,8 @@ import ai.neargo.shop.event.AfterCommit;
 import ai.neargo.shop.food.service.ProductionConsumptionService;
 import ai.neargo.shop.event.outbox.OutboxPublisher;
 import ai.neargo.shop.event.outbox.PublishOptions;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireReq;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CoreLineScope;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseActionReq;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseReq;
@@ -64,6 +66,7 @@ import ai.neargo.shop.food.service.ServiceSlotService;
 import ai.neargo.shop.food.service.support.KitchenTaskLabels;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.PaidCheckTables;
+import ai.neargo.shop.food.service.support.PrepayDiningBatches;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
@@ -753,6 +756,11 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                 servedReturn,
                                 req.reason(),
                                 originalOperation);
+        } else if ("FIRE".equals(req.action())) {
+            var fired = new HeldFired(task,
+                    record(entity, actor, taskNo, "FIRE", req.qty(), req.reason(), originalOperation));
+            publishFired(actor, List.of(fired));
+            event = fired.event();
         } else
             event =
                     append(
@@ -768,6 +776,70 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         if (Set.of("SERVED", "VOIDED").contains(task.getStatus()))
             dishEnded(entity, head(entity, task.getTicketNo()).getBatchNo());
         return event(event);
+    }
+
+    @Override
+    public BatchFireVO fire(String entity, String store, String actor, BatchFireReq req, String key) {
+        context(entity, store);
+        id(actor);
+        key(key);
+        if (req == null || req.tasks() == null || req.tasks().isEmpty()) throw bad();
+        var versions = new HashMap<String, Long>();
+        for (var item : req.tasks()) {
+            id(item.taskNo());
+            if (item.version() == null || versions.put(item.taskNo(), item.version()) != null) throw bad();
+        }
+        return command(entity, store, actor, key, "TASK_FIRE", "BATCH", req, BatchFireVO.class, () -> {
+            var batchOf = new HashMap<String, FnbOrderBatch>();
+            for (String taskNo : versions.keySet()) {
+                var ticket = head(entity, scopedTask(entity, store, taskNo).getTicketNo());
+                batchOf.put(taskNo, batch(entity, store, ticket.getBatchNo(), false));
+            }
+            // 一张叫起单只写得下一个桌号
+            if (batchOf.values().stream().map(KitchenTaskServiceImpl::place).distinct().count() != 1) throw bad();
+            var fired = new ArrayList<HeldFired>();
+            // 批次、任务按编号顺序锁，与别的出品动作同一个顺序
+            for (String taskNo : versions.keySet().stream()
+                    .sorted(Comparator.comparing((String no) -> batchOf.get(no).getBatchNo())
+                            .thenComparing(Comparator.naturalOrder())).toList()) {
+                var task = lockedTask(entity, store, taskNo);
+                if (!versions.get(taskNo).equals(task.getVersion())) throw conflict();
+                fired.add(fireHeld(entity, store, actor, task, null,
+                        FoodCommandFingerprint.hash("fire-task:v1", entity, store, key, taskNo)));
+            }
+            publishFired(actor, fired);
+            fired.stream().map(f -> f.task().getTicketNo()).distinct().forEach(no -> refreshTicket(entity, no, actor));
+            return new BatchFireVO(fired.stream().map(f -> event(f.event())).toList());
+        });
+    }
+
+    /** 同一桌、同一张预点单或同一张外带单。 */
+    private static String place(FnbOrderBatch batch) {
+        if (batch.getCheckNo() != null) return "CHECK:" + batch.getCheckNo();
+        String table = PrepayDiningBatches.tableOf(batch);
+        return table == null ? "BATCH:" + batch.getBatchNo() : "TABLE:" + table;
+    }
+
+    /** 叫起了的一条任务和它的事件；同一次叫起的一起发。 */
+    private record HeldFired(FnbKitchenTask task, FnbKitchenEvent event) { }
+
+    /** 把一条已锁住、还在等叫的任务叫起，事件先记下不发。 */
+    private HeldFired fireHeld(String entity, String store, String actor, FnbKitchenTask task, String reason,
+            String operation) {
+        running(entity, store, task.getStationNo());
+        KitchenQuantityPolicy.apply(task, "FIRE", task.getQty(), loss(entity, task.getTaskNo()));
+        stampUpdate(task, actor);
+        if (tasks.updateById(task) != 1) throw conflict();
+        return new HeldFired(task, record(entity, actor, task.getTaskNo(), "FIRE", task.getQty(), reason,
+                operation));
+    }
+
+    /** 每道菜照旧各发一条；第一条带上这次要做的全部菜，叫起单只照它打一张。 */
+    private void publishFired(String actor, List<HeldFired> fired) {
+        var dishes = fired.stream().map(HeldFired::task).filter(task -> "MAKE".equals(task.getTaskRole()))
+                .map(task -> new DiningServiceEvent.Fired(task.getTaskNo(), task.getQty().subtract(task.getVoidQty())))
+                .toList();
+        for (int i = 0; i < fired.size(); i++) publish(fired.get(i).event(), actor, i == 0 ? dishes : List.of());
     }
 
     @Override
@@ -980,6 +1052,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                     if (req.version() == null || !req.version().equals(current.getVersion()))
                         throw conflict();
                     if ("CLOSED".equals(current.getStatus())) throw conflict();
+                    var fired = new ArrayList<HeldFired>();
                     for (var batch : orderBatches)
                         for (var ticket :
                                 tickets.selectList(
@@ -1001,10 +1074,12 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                     // 叫起只管还在等叫的：已经单独叫起、在做、做完或退掉的不挡这一道；
                                     // 改成等叫时，做完和退掉的也不挡，正在做的照旧拒绝
                                     if ("FIRE".equals(req.action())) {
-                                        if (!"HELD".equals(task.getStatus())) continue;
-                                        running(entity, store, task.getStationNo());
-                                    } else if (Set.of("HELD", "SERVED", "VOIDED")
-                                            .contains(task.getStatus())) continue;
+                                        if ("HELD".equals(task.getStatus()))
+                                            fired.add(fireHeld(entity, store, actor, task, req.reason(),
+                                                    courseTaskKey(entity, store, key, task)));
+                                        continue;
+                                    }
+                                    if (Set.of("HELD", "SERVED", "VOIDED").contains(task.getStatus())) continue;
                                     KitchenQuantityPolicy.apply(
                                             task,
                                             req.action(),
@@ -1019,16 +1094,12 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                             req.action(),
                                             task.getQty(),
                                             req.reason(),
-                                            FoodCommandFingerprint.hash(
-                                                    "course-task:v1",
-                                                    entity,
-                                                    store,
-                                                    key,
-                                                    task.getTaskNo()));
+                                            courseTaskKey(entity, store, key, task));
                                 }
                             }
                             refreshTicket(entity, ticket.getTicketNo(), actor);
                         }
+                    publishFired(actor, fired);
                     current.setStatus(
                             switch (req.action()) {
                                 case "HOLD" -> "HELD";
@@ -1776,7 +1847,24 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    private static String courseTaskKey(String entity, String store, String key, FnbKitchenTask task) {
+        return FoodCommandFingerprint.hash("course-task:v1", entity, store, key, task.getTaskNo());
+    }
+
     private FnbKitchenEvent append(
+            String entity,
+            String actor,
+            String task,
+            String action,
+            BigDecimal qty,
+            String reason,
+            String operation) {
+        var event = record(entity, actor, task, action, qty, reason, operation);
+        publish(event, actor, null);
+        return event;
+    }
+
+    private FnbKitchenEvent record(
             String entity,
             String actor,
             String task,
@@ -1807,6 +1895,11 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
         event.setOperationKey(operation);
         event.setReason(reason);
         events.insert(event);
+        return event;
+    }
+
+    private void publish(FnbKitchenEvent event, String actor, List<DiningServiceEvent.Fired> fired) {
+        String entity = event.getEntityNo(), task = event.getTaskNo(), action = event.getAction();
         var row =
                 tasks.selectOne(
                         Wrappers.<FnbKitchenTask>lambdaQuery()
@@ -1829,16 +1922,16 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                         row.getTaskRole(),
                         row.getRouteVersion(),
                         action,
-                        qty,
-                        reason,
+                        event.getQty(),
+                        event.getReason(),
                         actor,
-                        Instant.now()),
+                        Instant.now(),
+                        fired),
                 new PublishOptions("FOOD_KITCHEN_TASK:" + task, 1));
         if (production != null && "MAKE".equals(row.getTaskRole()) && "START".equals(action)) {
             AfterCommit.runOutsideTransaction("food-production " + event.getEventNo(), write.getTransactionManager(),
                     () -> production.getObject().consume(entity, batch.getStoreNo(), actor, event.getEventNo()));
         }
-        return event;
     }
 
     private void refreshTicket(String entity, String number, String actor) {

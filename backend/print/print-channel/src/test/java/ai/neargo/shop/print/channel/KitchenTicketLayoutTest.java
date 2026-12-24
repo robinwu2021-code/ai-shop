@@ -15,7 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 
-/** 厨房四种票的版式：桌号最大、菜名和数量第二大、做法备注换行、长编号只留末四码、台湾店用繁体。 */
+/** 厨房票的版式：桌号最大、菜名和数量第二大、做法备注换行、长编号只留末四码、台湾店用繁体。 */
 class KitchenTicketLayoutTest {
     private static final Instant TIME = Instant.parse("2026-12-24T11:38:00Z");
     private static final String LONG_NAME = "招牌紅燒半筋半肉牛肉麵佐手工辣油與酸菜大碗加量版";
@@ -101,6 +101,55 @@ class KitchenTicketLayoutTest {
         var urge = layout("URGE", width, ticket(urged));
         assertTrue(text(urge).startsWith("催菜單 · 熱廚"));
         assertEquals(18, size(urge, "催 2"));
+    }
+
+    /** 叫起单：桌号最大，每道菜前面写「做」；跨几批时票尾不写是第几批。 */
+    @ParameterizedTest
+    @ValueSource(ints = {58, 80})
+    void firedDishesSayMakeThemNow(int width) {
+        var links = Map.<String, Object>of("fireNo", "FSEV3", "originalReleaseNo", "FKIT1", "originalTicketNo", "FPRT1");
+        var fire = layout("KITCHEN_FIRE", width, ticket(links));
+        assertTrue(text(fire).startsWith("叫起單 · 熱廚"));
+        assertEquals(28, size(fire, "5 號桌"));
+        assertEquals(18, size(fire, "做 2"));
+        assertEquals(18, size(fire, "做 1"));
+        assertEquals(LONG_NAME, joined(fire, 18, "做 2", "做 1", "炸醬麵"));
+        assertTrue(joined(fire, 12).contains(LONG_NOTE));
+        assertTrue(text(fire).contains("第 1 批 · 原單末四碼 FDM1"));
+        for (String gone : List.of("FSEV3", "FPRT1", "FKIT1")) assertFalse(text(fire).contains(gone), gone);
+        inOrderAndInsideThePaper(fire, width);
+        var several = ticket(links);
+        for (String one : List.of("batchNo", "batchSeq")) ((Map<?, ?>) several.get("fields")).remove(one);
+        assertFalse(text(layout("KITCHEN_FIRE", width, several)).contains("末四碼"));
+    }
+
+    /** 换桌单：最大一行是从哪桌到哪桌，58 毫米纸上也在一行里。 */
+    @ParameterizedTest
+    @ValueSource(ints = {58, 80})
+    void movedTableShowsBothTablesOnOneLine(int width) {
+        for (String title : List.of("5 → 8 號桌", "12 → 15 號桌", "A08 → A12 桌")) {
+            var move = layout("TABLE_TRANSFER", width, moved(title));
+            assertTrue(text(move).startsWith("換桌單 · 熱廚"));
+            assertTrue(size(move, title) >= 22, title);
+            assertTrue(size(move, title) > 18, "仍是票上最大的字");
+            assertEquals(12, size(move, "還沒上的菜，改送新桌"));
+            assertEquals(18, size(move, "送 2"));
+            assertFalse(text(move).contains("FCOP1"));
+            inOrderAndInsideThePaper(move, width);
+        }
+        // 换包前冻结的票没有新栏位
+        var old = moved("");
+        for (String one : List.of("placeTitle", "locale")) ((Map<?, ?>) old.get("fields")).remove(one);
+        String all = text(layout("TABLE_TRANSFER", width, old));
+        assertTrue(all.startsWith("换桌单 · 熱廚"));
+        assertTrue(all.contains("5 → 8"), all);
+    }
+
+    static Map<String, Object> moved(String title) {
+        var fact = ticket(Map.of("transferNo", "FCOP1", "fromTableLabel", "5", "toTableLabel", "8", "placeTitle", title));
+        for (String one : List.of("tableLabel", "batchNo", "batchSeq", "releaseNo"))
+            ((Map<?, ?>) fact.get("fields")).remove(one);
+        return fact;
     }
 
     @ParameterizedTest
@@ -231,7 +280,7 @@ class KitchenTicketLayoutTest {
     private static PrintLayout layout(String code, int width, Map<String, Object> payload, String content) {
         var frozen = json.freeze(payload);
         var original =
-                Set.of("KITCHEN_VOID", "URGE").contains(code)
+                Set.of("KITCHEN_VOID", "URGE", "KITCHEN_FIRE").contains(code)
                         ? new OriginalTicketState("PJ0", 1L, PrintJobStatus.COMPLETED, TIME)
                         : null;
         var document =

@@ -10,6 +10,8 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.food.api.FoodRequestScopeValidator;
 import ai.neargo.shop.food.config.ConditionalOnFoodWebEnabled;
 import ai.neargo.shop.food.config.FoodWebAutoConfiguration.PolicyEnabled;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireReq;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.EventVO;
 import ai.neargo.shop.food.dto.KitchenContracts.RemakeReq;
 import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
@@ -108,6 +110,14 @@ public class BizKitchenTaskController {
         var c=requireCurrentStore(request);
         return service.act(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),taskNo,
                 new TaskActionReq(req.version(),"FIRE",req.qty(),req.reason()),key);
+    }
+    /** 选几道菜一次叫起：全部叫起或都不动，厨房每个出品站只出一张叫起单。 */
+    @PostMapping("/biz/x/food/task/batch/fire")
+    @PreAuthorize("@perm.canBiz('"+BizPerms.RECEIVE+"')")
+    public BatchFireVO batchFire(@Valid @RequestBody BatchFireReq req,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max=128) String key,HttpServletRequest request) {
+        var c=requireCurrentStore(request);
+        return service.fire(c.merchantNo(),c.currentStoreNo(),SecurityUtils.currentUserNo(),req,key);
     }
     @PostMapping("/biz/x/food/tasks/{taskNo}:urge")
     @PreAuthorize("@perm.canBiz('"+BizPerms.RECEIVE+"')")

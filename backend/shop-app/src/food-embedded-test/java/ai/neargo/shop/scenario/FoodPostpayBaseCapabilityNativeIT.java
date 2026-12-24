@@ -2,34 +2,17 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import ai.neargo.shop.print.api.PrintHashes;
-
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.KeyPairGenerator;
-import java.security.PrivateKey;
-import java.security.spec.MGF1ParameterSpec;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TimeZone;
 import java.util.regex.Pattern;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.OAEPParameterSpec;
-import javax.crypto.spec.PSource;
-
 /** 基础能力整链，先吃后付 */
-@TestPropertySource(properties = {"shop.print.agent.require-https=false",
-        "shop.print.artifacts.root=target/print-private"})
 class FoodPostpayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport {
     private static final int NO_PERMISSION = 70006;
     private static boolean frontReady;
@@ -55,6 +38,12 @@ class FoodPostpayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport 
         return Map.of("buyerNo", buyer().userNo());
     }
 
+    @Override void move(Order order, String to) throws Exception {
+        host.post("/biz/x/food/check/transfer", Map.of("checkNo", order.check(), "version",
+                host.checkVersion(order.check()), "targetTableNos", List.of(to), "reason", "native transfer",
+                "tableVersions", List.of(tableVersion(order.table()), tableVersion(to))), staff, host.key());
+    }
+
     /** SF-05、SF-07：没出完的菜换台时出换台单，写明从哪桌到哪桌；结帐前打得出预结单 */
     @Test
     void movedTableAndPreBillArePrinted() throws Exception {
@@ -64,9 +53,7 @@ class FoodPostpayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport 
         eventually("进厨房", () -> dishesInKitchen(order.batch()) == 2 ? true : null);
 
         String to = host.table(staff).path("tableNo").asString();
-        host.post("/biz/x/food/check/transfer", Map.of("checkNo", order.check(), "version",
-                host.checkVersion(order.check()), "targetTableNos", List.of(to), "reason", "native transfer",
-                "tableVersions", List.of(tableVersion(order.table()), tableVersion(to))), staff, host.key());
+        move(order, to);
         var moved = onlyJob("TABLE_TRANSFER", tableLabel(to));
         assertThat(moved.findValuesAsString("fromTableLabel")).contains(order.label());
         assertThat(moved.findValuesAsString("title")).as("两道都没出").hasSizeGreaterThanOrEqualTo(2);
@@ -166,150 +153,14 @@ class FoodPostpayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport 
         }
     }
 
-    /** 一台当列印主機的手机：只用它真正会发的请求 */
-    private final class Phone {
-        final String agentNo;
-        final String credential;
-        final long epoch;
-        final List<Map<String, Object>> known = new ArrayList<>();
-        private int events;
-
-        Phone() throws Exception {
-            var generator = KeyPairGenerator.getInstance("RSA");
-            generator.initialize(2048);
-            var keys = generator.generateKeyPair();
-            String open = Base64.getEncoder().encodeToString(keys.getPublic().getEncoded());
-            agentNo = result(host.post("/biz/print/agents", Map.of("storeNo", STORE, "name", "native phone",
-                    "platform", "ANDROID"), staff, host.key())).path("agentNo").asString();
-            String code = unseal(result(host.post("/biz/print/agent/enrollments", Map.of("agentNo", agentNo,
-                    "expectedRevision", 0, "clientPublicKey", open), staff, host.key()))
-                    .path("sealedEnrollment").asString(), keys.getPrivate());
-            credential = unseal(host.post("/device/print/v1/pair", Map.of("agentNo", agentNo, "enrollmentCode", code,
-                    "clientPublicKey", open, "platform", "ANDROID", "softwareVersion", "native"), null, null)
-                    .path("sealedCredential").asString(), keys.getPrivate());
-            epoch = device("sessions", Map.of("softwareVersion", "native")).path("sessionEpoch").asLong();
-        }
-
-        JsonNode device(String path, Object body) throws Exception {
-            return host.post("/device/print/v1/" + path, body, credential, null);
-        }
-
-        /** 先在心跳里报地址，再登记、启用 */
-        String printer(String name, String address) throws Exception {
-            String ref = name + "-" + agentNo;
-            known.add(Map.of("physicalRegistrationRef", ref, "queueName", address));
-            device("heartbeat", Map.of("sessionEpoch", epoch, "printers", List.of(), "localPendingCount", 0,
-                    "discoveredPrinters", known));
-            String no = result(host.post("/biz/print/printers", Map.of("storeNo", STORE, "name", name, "paperWidthMm", 80,
-                    "connection", Map.of("type", "LOCAL", "adapterCode", "LOCAL_SYSTEM_QUEUE", "agentNo", agentNo,
-                            "config", Map.of("queueName", address), "physicalRegistrationRef", ref,
-                            "credentials", Map.of())), staff, host.key())).path("printerNo").asString();
-            long revision = host.ok("GET", "/biz/print/printer?printerNo=" + no, null, staff).path("printer")
-                    .path("revision").asLong();
-            host.post("/biz/print/printer/status-changes", Map.of("printerNo", no, "expectedRevision", revision,
-                    "status", "ACTIVE", "reason", "native"), staff, host.key());
-            return no;
-        }
-
-        JsonNode claim(String printerNo) throws Exception {
-            var got = device("claims", Map.of("sessionEpoch", epoch, "printerNos", List.of(printerNo), "maxJobs", 1,
-                    "waitSeconds", 0)).path("attempts");
-            return got.isEmpty() ? null : got.get(0);
-        }
-
-        String confirm(JsonNode ticket) throws Exception {
-            String details = "{\"partialOutput\":false,\"queueTerminated\":true}";
-            return device("attempts/" + ticket.path("attemptNo").asString() + "/result", Map.of("sessionEpoch", epoch,
-                    "eventNo", agentNo + "-" + ++events, "sequence", events, "status", "CONFIRMED",
-                    "evidenceLevel", "DEVICE_CONFIRMED", "occurredAt", Instant.now().toString(),
-                    "details", Map.of("canonicalJson", details, "sha256", PrintHashes.sha256(details))))
-                    .path("status").asString();
-        }
-    }
-
-    private static String unseal(String sealed, PrivateKey key) throws Exception {
-        var cipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-        cipher.init(Cipher.DECRYPT_MODE, key, new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256,
-                PSource.PSpecified.DEFAULT));
-        return new String(cipher.doFinal(Base64.getDecoder().decode(sealed)), StandardCharsets.UTF_8);
-    }
-
-    /** 打印的写入都回「操作」，内容在 result 的 JSON 字串里 */
-    private JsonNode result(JsonNode operation) {
-        return json.readTree(operation.path("result").path("canonicalJson").asString());
-    }
-
-    private JsonNode routeHead(String scene) throws Exception {
-        return host.ok("GET", "/biz/print/routes?storeNo=" + STORE + "&page=1&size=100", null, staff).path("records")
-                .valueStream().filter(r -> scene.equals(r.path("scene").asString())).findFirst().orElse(null);
-    }
-
-    /** 生效中的规则；还没有路由回 null */
-    private JsonNode savedRules(String scene) throws Exception {
-        var head = routeHead(scene);
-        if (head == null) return null;
-        return host.ok("GET", "/biz/print/route/versions?routeNo=" + head.path("routeNo").asString()
-                + "&page=1&size=20", null, staff).path("records").valueStream()
-                .filter(v -> v.path("versionNo").asInt() == head.path("currentVersionNo").asInt()).findFirst()
-                .orElseThrow().path("rules");
-    }
-
-    private static List<String> stationsOf(JsonNode rules) {
-        return rules.findValues("all").stream().filter(all -> !all.isEmpty())
-                .map(all -> all.get(0).path("value").asString()).toList();
-    }
-
-    /** 与 Pocket {@code RemotePrintSetupRepository.saveRules} 同样的三步 */
-    private void saveRules(String scene, Object rules) throws Exception {
-        var head = routeHead(scene);
-        String no = head != null ? head.path("routeNo").asString() : result(host.post("/biz/print/routes",
-                Map.of("storeNo", STORE, "scene", scene), staff, host.key())).path("routeNo").asString();
-        var version = result(host.post("/biz/print/route/versions", Map.of("routeNo", no, "expectedRevision",
-                head == null ? 0 : head.path("revision").asLong(), "rules", rules), staff, host.key()));
-        host.post("/biz/print/route/version/publish", Map.of("routeNo", no, "versionNo",
-                version.path("versionNo").asInt(), "expectedRevision", version.path("revision").asLong(),
-                "expectedRouteRevision", head == null ? 0 : head.path("currentRevision").asLong()), staff, host.key());
-    }
-
-    /** 与 Pocket {@code PrintRules} 同样的规则；{@code station} 空 = 预设 */
-    private static Map<String, Object> printRule(String key, int priority, String station, String printer) {
-        var template = new HashMap<String, Object>(Map.of("mode", "SCENE_DEFAULT", "variantCode", "STANDARD_80"));
-        template.put("templateNo", null);
-        template.put("templateVersion", null);
-        return Map.of("ruleKey", key, "priority", priority, "match", Map.of("all", station == null ? List.of()
-                        : List.of(Map.of("field", "stationNo", "op", "EQ", "value", station))),
-                "targets", List.of(Map.of("targetKey", "main", "printerNo", printer, "copies", 1, "required", true,
-                        "templateSelection", template)));
-    }
-
-    /** 与 Pocket {@code PrintRules.policy} 的预设值相同 */
-    private void savePolicy(String scene, String trigger) throws Exception {
-        long revision = host.ok("GET", "/biz/print/scene-policies?storeNo=" + STORE, null, staff).valueStream()
-                .filter(p -> scene.equals(p.path("scene").asString())).findFirst()
-                .map(p -> p.path("revision").asLong()).orElse(0L);
-        var policy = new HashMap<String, Object>(Map.of("enabled", true, "critical", false, "triggerTypes",
-                List.of(trigger), "submitTimeoutSeconds", 15, "resultTimeoutSeconds", 120, "maxRetryCount", 5,
-                "backlogAlertSeconds", 60, "staleAfterSeconds", 600, "notificationPolicy", Map.of("onBatchResolved",
-                        true, "onIncident", true, "recipientRoleKeys", List.of("STORE_MANAGER"), "channels",
-                        List.of("IN_APP")), "outputOptions", Map.of("pdfEnabled", true, "pdfProfile",
-                        "ORIGINAL_ROLL")));
-        policy.put("fallbackPrinterNo", null);
-        // 进程不是 UTC 时存的策略，之后的单照样要自动出
-        var zone = TimeZone.getDefault();
-        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Taipei"));
-        try {
-            host.post("/biz/print/scene-policy/update", Map.of("storeNo", STORE, "scene", scene, "expectedRevision",
-                    revision, "policy", policy), staff, host.key());
-        } finally {
-            TimeZone.setDefault(zone);
-        }
-    }
-
-    /** 同一家店的打印路由只能建一次，两条用例共用 */
-    private void frontPrinter() {
+    /** 同一家店的打印路由只能建一次，几条用例共用；别的用例建过的就改规则 */
+    private void frontPrinter() throws Exception {
         if (frontReady) return;
         String printer = printer("front");
-        for (String scene : List.of("TABLE_TRANSFER", "PRE_BILL")) routeAll(scene, printer);
+        for (String scene : List.of("TABLE_TRANSFER", "PRE_BILL")) {
+            if (savedRules(scene) == null) routeAll(scene, printer);
+            else saveRules(scene, List.of(printRule("default", 0, null, printer)));
+        }
         frontReady = true;
     }
 

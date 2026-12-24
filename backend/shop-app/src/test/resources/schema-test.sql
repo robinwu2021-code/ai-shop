@@ -21371,6 +21371,33 @@ INSERT IGNORE INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:stock:align','BIZ_ROLE_PERMS','盘点后对齐全店可售量','biz:stock:align','IMPLEMENTED',1,'INLINE','ACTION',850,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:stock:align');
+INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,
+    backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
+SELECT 'MAIN','OPS_FINANCE__STORE_ORDERS','OPS_FINANCE','门店订单','门店订单','/store-orders',
+       'pay:order:view','pay:order:view','IMPLEMENTED',1,'P-4.1','MENU','MENU',142,NOW(),NOW() FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='OPS_FINANCE__STORE_ORDERS');
+INSERT IGNORE INTO sys_role_point (role_code,point_code,end_code,created_at,updated_at)
+SELECT 'SUPER_ADMIN','OPS_FINANCE__STORE_ORDERS','OPS',NOW(),NOW() FROM DUAL
+WHERE EXISTS (SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0)
+  AND NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__STORE_ORDERS' AND end_code='OPS');
+INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,
+    backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
+SELECT 'MAIN','OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL','OPS_FINANCE','终端收款','门店订单','/store-orders?tab=terminal',
+       'pay:order:view','pay:order:view','IMPLEMENTED',1,'P-4.2','MENU','MENU',144,NOW(),NOW() FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL');
+INSERT IGNORE INTO sys_role_point (role_code,point_code,end_code,created_at,updated_at)
+SELECT 'SUPER_ADMIN','OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL','OPS',NOW(),NOW() FROM DUAL
+WHERE EXISTS (SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0)
+  AND NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__STORE_ORDERS__TAB_TERMINAL' AND end_code='OPS');
+INSERT IGNORE INTO sys_function_point (tenant_no,point_code,function_code,name,group_name,href,ui_perm_code,perm_code,
+    backend_status,ui_ready,matrix_code,point_type,ui_kind,sort,created_at,updated_at)
+SELECT 'MAIN','OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL','OPS_FINANCE','异常收款','门店订单','/store-orders?tab=abnormal',
+       'pay:order:view','pay:order:view','IMPLEMENTED',1,'P-4.2','MENU','MENU',146,NOW(),NOW() FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL');
+INSERT IGNORE INTO sys_role_point (role_code,point_code,end_code,created_at,updated_at)
+SELECT 'SUPER_ADMIN','OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL','OPS',NOW(),NOW() FROM DUAL
+WHERE EXISTS (SELECT 1 FROM sys_role WHERE role_code='SUPER_ADMIN' AND end_code='OPS' AND deleted=0)
+  AND NOT EXISTS (SELECT 1 FROM sys_role_point WHERE role_code='SUPER_ADMIN' AND point_code='OPS_FINANCE__STORE_ORDERS__TAB_ABNORMAL' AND end_code='OPS');
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0;
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:void"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:void"',perms)=0;
