@@ -776,51 +776,33 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
     }
 
     /** 只做平台那一步：发布一份餐饮模板。门店的税与计价配置不写，第一次报价时自己有（零售 X22） */
+    /** 照《零售-餐饮默认定价发布步骤》走运营端接口：导入三份行业草稿，只发布餐饮那一份 */
     void pricingConfiguration() throws Exception {
-        var capabilities = new PricingCapabilities(0, 0, false, false, false);
-        var platform =
-                new PricingConfigCommands.Context(
-                        "MAIN",
-                        "NATIVE-OPS",
-                        true,
-                        null,
-                        null,
-                        capabilities,
-                        "NATIVE-NO-ASSETS",
-                        Instant.now().plusSeconds(600),
-                        Set.of());
         if (sql.queryForObject(
                         "SELECT COUNT(*) FROM ord_pricing_definition WHERE definition_kind='TEMPLATE'"
                                 + " AND industry_code='FOOD' AND status='ACTIVE'",
                         Integer.class)
                 > 0) return;
-        var templates = context.getBean(PricingTemplateService.class);
-        var seed =
-                json.readTree(
-                        Files.readString(
-                                Path.of(
-                                        "../../docs/technical/design/schema/pricing-merchant-tax-initial-data.example.json")));
-        String definition = seed.path("industryTemplates").get(0).path("definition").toString();
-        var draft =
-                templates.create(
-                        platform,
-                        new PricingConfigCommands.CreateTemplateReq(
-                                "FOOD",
-                                "NATIVE-" + key().substring(0, 8),
-                                "native food",
-                                definition),
-                        key());
-        var preview = templates.preview(platform, draft.no(), draft.draftVersion(), null);
-        templates.publish(
-                        platform,
-                        draft.no(),
-                        new PricingConfigCommands.PublishReq(
-                                draft.draftVersion(),
-                                draft.activeRevisionNo(),
-                                preview.previewHash(),
-                                "native fixture",
-                                null),
-                        key());
+        String ops = tokens.issue(TokenStore.SessionData.of(
+                LoginUser.operator("NATIVE-OPS", "native ops", List.of("SUPER_ADMIN"), List.of("*"))));
+        String seed = Files.readString(Path.of(
+                "../../docs/technical/design/schema/pricing-merchant-tax-initial-data.example.json"));
+        String base = "/ops/pricing-templates";
+        var trial = post(base + "/seed-import", Map.of("seed", seed, "mode", "DRY_RUN"), ops, null);
+        assertThat(trial.path("templateCount").asInt()).isEqualTo(3);
+        assertThat(trial.path("templates").isEmpty()).isTrue();
+        var imported = post(base + "/seed-import", Map.of("seed", seed, "mode", "DRAFT"), ops, null);
+        String food = imported.path("templates").valueStream()
+                .filter(t -> "FOOD".equals(t.path("industryCode").asString()))
+                .findFirst().orElseThrow().path("templateNo").asString();
+        var draft = ok("GET", base + "/" + food + "/draft", null, ops);
+        long version = draft.path("draftVersion").asLong();
+        var preview = post(base + "/" + food + "/preview", Map.of("expectedDraftVersion", version), ops, null);
+        var published = post(base + "/" + food + "/publish", Map.of("expectedDraftVersion", version,
+                "previewHash", preview.path("previewHash").asString(), "reason", "餐饮默认计价模板首次发布"), ops, key());
+        assertThat(published.path("revision").asInt()).isEqualTo(1);
+        assertThat(sql.queryForList("SELECT industry_code FROM ord_pricing_definition"
+                + " WHERE definition_kind='TEMPLATE' AND status='ACTIVE'", String.class)).containsExactly("FOOD");
     }
 
     void deliverCheckEventTwice(String check) throws Exception {

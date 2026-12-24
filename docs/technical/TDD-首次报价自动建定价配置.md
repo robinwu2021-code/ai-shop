@@ -77,7 +77,7 @@
 
 ### 2.4 平台要先做的一件事
 
-发布一份**第 3 版结构**的餐饮模板，步骤是导入（`/ops/pricing-templates/seed-import`）→ 预览 → 发布。运营端没有页面，要调接口。
+发布一份**第 3 版结构**的餐饮模板，步骤是导入（`/ops/pricing-templates/seed-import`）→ 预览 → 发布。运营端没有页面，要调接口。完整步骤、核对与撤回见 [零售-餐饮默认定价发布步骤](零售-餐饮默认定价发布步骤.md)。
 
 仓库里有两份示例数据，**只能用** `pricing-merchant-tax-initial-data.example.json`（第 3 版）。`pricing-initial-data.example.json` 是第 2 版，导入也收，但报价只认第 3 版，用它仍然 40190。
 
@@ -112,10 +112,10 @@
 | 2 建配置 | `DefaultPricingConfig`、`PricingPublicationPolicy#createDefault`、`PricingAccessPolicy#proven` | `PricingConfigServiceTest` 新加 4 条，MySQL 8.4 | 32 条全过 |
 | 3 接进报价 | `PricingPreparationServiceImpl#prepare` | `PricingPreparationServiceTest` 新加 1 条 | 过 |
 | 4 两个请求同时到 | 同第 2 步 | `concurrentFirstQuotesShareOneConfig`：两个线程都等到「还没有配置」再一起写 | 只建一份，两个都报得出 |
-| 5 餐饮整链 | `FoodNonPaymentNativeHttpIT` 去掉手工设税、手工初始化；报价前核对库里没有税设置、没有门店配置 | 单库 12 条；三库照正式表名单 18 + 15 条（MySQL 9.7） | 全过。另跑限量、套餐、改价、附加费、先付几组，共 23 条，全过 |
+| 5 餐饮整链 | `FoodNonPaymentNativeHttpIT` 去掉手工设税、手工初始化；报价前核对库里没有税设置、没有门店配置；平台发布模板改走运营端 HTTP 接口 | 单库 12 条；三库照正式表名单 18 + 15 条（MySQL 9.7） | 全过。另跑限量、套餐、改价、附加费、先付几组，共 23 条，全过 |
 
 其他相关的：迁移 1 条、种子 8 条、报价存储 31 条、行业订单 21 条、门店接口放行 33 条、架构守门 36 条（1 条原本就跳过），全过。
 
 v2 上原本就红、与这次无关的两处：`CommonTableAccessTest`（`InvoiceRefundAdjustConsumer` 没登记）；`FoodPrepayChargeNativeIT` 接在附加费那一组后面跑会红一条，单独跑全过，原样的 v2 也这样。
 
-**没验到的**：没有连正式库；没有通过运营端接口走过「导入、预览、发布」三步，测试里是直接调同一套服务；台湾以外的市场只有单元测试。
+**没验到的**：没有连正式库；台湾以外的市场只有单元测试。
