@@ -785,7 +785,7 @@ public interface CustomerProfileService {
 | scene | 触发 | 内容 |
 |---|---|---|
 | `APPT_CONFIRM` | 预约成功 | 时间、项目、技师、门店地址、改约须知 |
-| `SERVICE_START` | 开工单 | 顾客、项目、技师、床位、**过敏史提醒** |
+| `SERVICE_START` | 开工单 | 顾客、项目、技师、床位；不印过敏内容（[TDD-美业过敏提醒](../TDD-美业过敏提醒.md) §2.6） |
 | `CHECKOUT` | 结账 | 逐行原价、卡抵扣、实收、多笔明细 |
 | `CARD_BALANCE` | 耗卡后 | **本次耗几次、还剩几次、有效期** |
 | `HANDOVER` | 交班 | 当日工单、收款、提成汇总 |

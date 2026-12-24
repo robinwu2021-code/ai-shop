@@ -104,7 +104,7 @@ CREATE TABLE prn_job (
 ```
 基座：ORDER_PAID(零售小票) · PICKING(拣货分单) · CASHIER_RECEIPT(收银)
 餐饮：KITCHEN · KITCHEN_VOID(冲销条) · URGE(催菜) · PRE_BILL(预结,与小票视觉必须可区分) · CHECKOUT
-美业：APPT_CONFIRM · SERVICE_START(含过敏提醒) · CARD_BALANCE(余次条,数字必取基座) · HANDOVER(交班)
+美业：APPT_CONFIRM · SERVICE_START(不印过敏内容,只印一句「看手机上的过敏提醒」) · CARD_BALANCE(余次条,数字必取基座) · HANDOVER(交班)
 ```
 每个场景登记两个属性：`critical`（要不要"零命中告警+落默认机"，KITCHEN=是、小票=可配）与
 `dedupCritical`（补打必须带标，KITCHEN=是）。行业新增场景 = 常量 + 默认模板迁移行，不改基座代码。
@@ -134,7 +134,7 @@ CREATE TABLE prn_job (
 | 餐饮 | 预结 | **人工触发** | PRE_BILL | 直接落任务（无事件） |
 | 餐饮 | settle 完成 | 结台事件 | CHECKOUT | 结账小票（收款明细多笔） |
 | 美业 | 预约确认 | hold confirm 后事件 | APPT_CONFIRM | 可推送替代（门店配） |
-| 美业 | 开工单 | 工作流事件 | SERVICE_START | 过敏提醒必在票面 |
+| 美业 | 开工单 | 工作流事件 | SERVICE_START | 不印过敏内容，只印一句请技师看手机（[TDD-美业过敏提醒](../TDD-美业过敏提醒.md) §2.6） |
 | 美业 | 耗卡完成 | A5 `OrderPaid(TIMES_CARD)` | CARD_BALANCE | 余次**现查基座**，不用 payload 旧值 |
 | 美业 | 交班 | 人工/Job | HANDOVER | 汇总取 `ord_payment` |
 
