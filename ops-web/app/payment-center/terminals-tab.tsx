@@ -47,7 +47,7 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
                   load={() => Promise.all([api.terminals.configs(r.terminalNo), api.terminals.openWork(r.terminalNo)])}>
                   {([configs, work]) => {
                     const active = configs.find(x => x.status === "ACTIVE");
-                    return <div className="space-y-2 text-sm">
+                    return <div className="space-y-2 txt-body">
                       <div>{m.environment} · <strong>{typeof active?.testMode !== "boolean" ? "—" : active.testMode ? m.test : m.live}</strong></div>
                       <div>{m.work} · {work.length ? m.hold : m.clear}</div>
                       {work.map(w => <div key={w.kind + w.no}>
