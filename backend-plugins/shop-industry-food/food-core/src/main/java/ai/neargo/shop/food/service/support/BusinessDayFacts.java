@@ -454,6 +454,8 @@ public final class BusinessDayFacts {
                 } catch (BizException unclear) {
                     // 退菜没批完、批次没落定都会另外列出来；这里只是说不出还欠多少
                 }
+                // 附加费算不出来，也是说不出还欠多少
+                if (owed != null && owed.feesUnknown()) owed = null;
                 if (owed != null && owed.owedMinor() == 0) continue;
                 r.unpaid(no, "RELEASED_UNPAID", "TABLE", check.getBusinessDate(), null, no, null,
                         owed == null ? null : owed.owedMinor(), owed == null ? null : owed.currency());

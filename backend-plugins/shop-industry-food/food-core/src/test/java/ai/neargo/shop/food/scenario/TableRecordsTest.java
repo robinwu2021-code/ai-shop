@@ -114,6 +114,15 @@ class TableRecordsTest extends FoodWriteGuardFixture {
                     "K" + dish, action, BigDecimal.ONE, actor, utc(minute));
         }
 
+        void task(String no, String ticket, String dish) {
+            insert("fnb_kitchen_task", "task_no,ticket_no,food_line_no", no, ticket, dish);
+        }
+
+        void event(String task, String action, int minute) {
+            insert("fnb_kitchen_event", "event_no,task_no,event_type,qty,created_by,created_at", "KE" + task + action,
+                    task, action, BigDecimal.ONE, "U3", utc(minute));
+        }
+
         void movedLine(String op, String batch, String dish, String to, boolean active, int minute) {
             insert("fnb_check_line_membership", "store_no,membership_no,check_no,batch_no,food_line_no,active_line_no,"
                             + "qty,unit,operation_no,attached_at,detached_at,created_by", "S", "M" + op + dish, to, batch,
@@ -435,6 +444,26 @@ class TableRecordsTest extends FoodWriteGuardFixture {
             assertThat(c.check("C1")).extracting(TableRecordVO::action).containsExactly("SERVE", "PLACE_ORDER");
             assertThat(c.batch("B2")).extracting(TableRecordVO::action)
                     .containsExactly("CUSTODY_HANDOVER", "PLACE_ORDER");
+        });
+    }
+
+    /** 一道菜拆给两个工位做：开始只记最早那次，做好、上菜只记最后那次；重做的另算 */
+    @Test void aDishMadeAtTwoStationsIsOneRecordPerStep() {
+        run(c -> {
+            c.check("C1", "T1", 0);
+            c.order("B1", "C1", "POSTPAY", null, 1, "L1");
+            for (var task : List.of("K1", "K2")) c.task(task, "TICKET", "L1");
+            c.task("K3", "REMAKE", "L1");
+            c.event("K1", "START", 2);
+            c.event("K2", "START", 3);
+            c.event("K1", "READY", 4);
+            c.event("K2", "READY", 6);
+            c.event("K1", "SERVE", 7);
+            c.event("K2", "SERVE", 7);
+            c.event("K3", "START", 9);
+            assertThat(c.check("C1")).extracting(TableRecordVO::action, TableRecordVO::occurredAt).containsExactly(
+                    tuple("START", at(9)), tuple("SERVE", at(7)), tuple("READY", at(6)), tuple("START", at(2)),
+                    tuple("PLACE_ORDER", at(1)));
         });
     }
 

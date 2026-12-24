@@ -42,10 +42,11 @@ class FoodSwitchCheckTest {
     /** 默认关的功能不算「少开」，另外列出来 */
     @Test
     void featuresLeftClosedAreListedSeparately() {
-        assertThat(check(READY).closedFeatures()).hasSize(10).contains("business-close 日结");
+        assertThat(check(READY).closedFeatures()).hasSize(11).contains("business-close 日结");
         var withFees = new HashMap<>(READY);
         withFees.put("SHOP_FOOD_FEES_ENABLED", "true");
-        assertThat(check(withFees).closedFeatures()).hasSize(9).doesNotContain("fees 服务费");
+        assertThat(check(withFees).closedFeatures()).hasSize(10).doesNotContain("fees 堂食后付整桌附加费")
+                .contains("order-fees 先付与外带的附加费、打包费、锅底");
     }
 
     private static FoodSwitchCheck check(Map<String, Object> variables) {

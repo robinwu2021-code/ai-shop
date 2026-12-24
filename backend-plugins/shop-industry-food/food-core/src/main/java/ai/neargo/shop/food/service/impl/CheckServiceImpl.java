@@ -74,6 +74,7 @@ import ai.neargo.shop.spi.food.CheckChanged;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -503,12 +504,14 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                             Wrappers.<FnbCheck>lambdaQuery()
                                     .eq(FnbCheck::getEntityNo, entity)
                                     .eq(FnbCheck::getCheckNo, number));
-                    if (check == null || handingOver(check)) return false;
+                    if (check == null || handingOver(check)) return null;
+                    // 并桌做到一半断了：客人是换过去的，不是先走
+                    if (CheckSettlementState.MERGED.equals(check.getStatus())) return "MOVED";
                     var paid = paidTables.get();
-                    if (paid != null) return paid.releasable(check);
-                    // 结帐中的客人还在桌上，不算放台（只有已关、作废、合并，或服务状态不再开着才算）。
-                    return !(CheckSettlementState.live(check.getStatus())
-                                    && "OPEN".equals(check.getServiceState()));
+                    // 结帐中的客人还在桌上，不算放台（只有已关、作废，或服务状态不再开着才算）。
+                    boolean left = paid != null ? paid.releasable(check)
+                            : !(CheckSettlementState.live(check.getStatus()) && "OPEN".equals(check.getServiceState()));
+                    return left ? "CLEARED" : null;
                 });
     }
 
@@ -699,6 +702,13 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                 .toList();
     }
 
+    /** 换桌、加桌会另写一段占用，客人却是开台时就坐下的。 */
+    private static Instant seatedSince(FnbCheck check, FnbTableOccupancy row) {
+        var opened = check.getOpenedAt();
+        return (opened == null || row.getStartedAt().isBefore(opened) ? row.getStartedAt() : opened)
+                .toInstant(ZoneOffset.UTC);
+    }
+
     /** 放台时还占着的桌。放台后中断、由补做扫描收尾的记成 CLEARED，看结束时间。 */
     private static boolean seatedAtRelease(FnbTableOccupancy row, Instant released) {
         if (row.getEndedAt() == null || "RELEASED".equals(row.getEndReason())) return true;
@@ -724,7 +734,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                                 row.getTableNo(),
                                                 row.getCheckNo(),
                                                 row.getSeats(),
-                                                row.getStartedAt().toInstant(ZoneOffset.UTC)))
+                                                seatedSince(check, row)))
                         .toList());
     }
 
@@ -1086,11 +1096,12 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
             var current = find(entity, store, number, false);
             cancellable(current, req.version());
             owed = tradeFacts(current) == 0 ? null : owed(current, actor);
-            if (owed != null && owed.owedMinor() > 0 && !writeOff)
+            if (owed != null && (owed.owedMinor() > 0 || owed.feesUnknown()) && !writeOff)
                 throw BizException.of(ErrorCode.CONFLICT);
         }
         String facts = owed == null ? null : owed.facts();
-        var unpaid = new Unpaid(owed == null ? 0 : owed.owedMinor(), owed == null ? null : owed.currency());
+        var unpaid = new Unpaid(owed == null ? 0 : owed.owedMinor(), owed == null ? null : owed.currency(),
+                owed != null && owed.feesUnknown() ? true : null);
         var result =
                 orderStep(
                         "CANCEL",
@@ -1120,12 +1131,13 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                     seatViews(check),
                                     json.writeValueAsString(unpaid));
                             return new CheckCancelVO(
-                                    number, check.getVersion(), operationNo, unpaid.unpaidMinor(), unpaid.currency());
+                                    number, check.getVersion(), operationNo, unpaid.unpaidMinor(), unpaid.currency(),
+                                    unpaid.feesUnknown());
                         },
                         check -> {
                             var original = unpaid(action(entity, number, operationNo));
                             return new CheckCancelVO(number, check.getVersion(), operationNo,
-                                    original.unpaidMinor(), original.currency());
+                                    original.unpaidMinor(), original.currency(), original.feesUnknown());
                         });
         tableOps.release(entity, store, number, actor);
         closeCarts(entity, store, number, actor);
@@ -1139,8 +1151,9 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                 || !"RELEASED".equals(row.getServiceState())) throw BizException.of(ErrorCode.CONFLICT);
     }
 
-    /** 作废时没收的钱，存在操作记录的 result_json。 */
-    private record Unpaid(long unpaidMinor, String currency) {}
+    /** 作废时没收的钱，存在操作记录的 result_json；{@code feesUnknown} 为真时只有菜钱。 */
+    private record Unpaid(long unpaidMinor, String currency,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean feesUnknown) {}
 
     private Unpaid unpaid(FnbOperationReceipt row) {
         return json.readValue(row.getResultJson(), Unpaid.class);
@@ -1391,7 +1404,8 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
                                             RowTimes.instant(a.getCreatedAt()),
                                             a.getReason(),
                                             unpaid == null ? null : unpaid.unpaidMinor(),
-                                            unpaid == null ? null : unpaid.currency());
+                                            unpaid == null ? null : unpaid.currency(),
+                                            unpaid == null ? null : unpaid.feesUnknown());
                                 })
                         .toList(),
                 result.getTotal(),
@@ -1519,7 +1533,7 @@ public class CheckServiceImpl implements CheckService, EmptyPrepayChecks {
         if (checks.cartFacts(row.getEntityNo(), row.getCheckNo()) > 0) throw BizException.of(ErrorCode.CONFLICT);
         if (tradeFacts(row) == 0) return null;
         var owed = owed(row, actor);
-        if (owed.owedMinor() != 0) throw BizException.of(ErrorCode.CONFLICT);
+        if (owed.owedMinor() != 0 || owed.feesUnknown()) throw BizException.of(ErrorCode.CONFLICT);
         dishesFinished(row);
         return owed.facts();
     }

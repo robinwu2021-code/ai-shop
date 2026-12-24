@@ -26,7 +26,8 @@ public class DiningTenderServiceImpl implements DiningTenderService {
         String currency = null;
         long due = 0;
         long paid = 0;
-        for (var batch : postpay.ownedBatches(entity, store, actor, checkNo)) {
+        var owned = postpay.ownedBatches(entity, store, actor, checkNo);
+        for (var batch : owned.batches()) {
             var actual = batch.order();
             if (currency != null && !currency.equals(actual.currency())) throw BizException.of(ErrorCode.CONFLICT);
             currency = actual.currency();
@@ -35,6 +36,7 @@ public class DiningTenderServiceImpl implements DiningTenderService {
             lines.add(new CheckTenderVO.Order(batch.batchNo(), actual.orderNo(), actual.subOrderNo(),
                     actual.status(), actual.currency(), batch.dueMinor()));
         }
+        due += owned.feeMinor();
         boolean allPaid = !lines.isEmpty() && lines.stream().allMatch(line -> "PAID".equals(line.status()));
         return new CheckTenderVO(checkNo, currency, postpay.collectable(due, currency), paid, allPaid, lines);
     }

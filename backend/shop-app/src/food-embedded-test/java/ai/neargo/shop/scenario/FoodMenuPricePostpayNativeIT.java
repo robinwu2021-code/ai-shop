@@ -8,16 +8,14 @@ import ai.neargo.shop.common.config.PlatformJdbcConfiguration;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.OtpStore;
 import ai.neargo.shop.common.config.ModuleDataSources;
-import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.service.ActivityService;
 import ai.neargo.shop.promotion.service.CouponTemplateService;
 import ai.neargo.shop.spi.pay.OpenCollectionPort;
-import ai.neargo.shop.spi.trade.PricingFeeFacts;
-import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
 import ai.neargo.shop.spi.user.PersonPort;
-import ai.neargo.shop.trade.service.PricingFeeRuleService;
 
 import org.assertj.core.api.Condition;
 import org.junit.jupiter.api.BeforeEach;
@@ -298,40 +296,13 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
 
     private static final long TABLE_FEE = 3000;
 
-    /**
-     * 一桌两道菜各 40.00，另有单列的服务费 30.00，应收 110.00。整桌附加费改成结帐时算以后就是这个样子（等零售的只读接口），
-     * 现在没有功能会产生它，所以直接把这批的应收加上去；后面的试算、结帐、建单、收款、退菜都是真的。
-     */
+    /** 一桌两道菜各 40.00，全桌收一笔固定服务费 30.00，应收 110.00 */
     private FeeTable tableWithFee() throws Exception {
         String check = openCheck();
+        chargeFee(check, Kind.SERVICE, Method.FIXED, "TABLE", TABLE_FEE, null);
         String batch = staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo())).path("batchNo").asString();
         toKitchen(batch);
-        assertThat(sql.update("UPDATE ord_pay_group SET pay_amount=pay_amount+? WHERE pay_group_no=(SELECT payment_root_no"
-                + " FROM " + ind("fnb_core_order_binding") + " WHERE batch_no=?)", TABLE_FEE, batch)).isOne();
         return new FeeTable(check, batch);
-    }
-
-    /**
-     * 已知的错：现在的附加费（功能缺省关着）由零售摊进每道菜的金额里，餐饮认不出来，人工折扣会连服务费一起打，
-     * 退菜也会把服务费退掉一份。改成整桌结帐时算、单列一行以后（C 方案 §3.5）这里要变成 8000、3000、9400。
-     */
-    @Test
-    void theOldPerBatchFeeIsHiddenInsideTheDishes() throws Exception {
-        String check = openCheck();
-        String rule = "FEE" + host.key().replace("-", "").substring(0, 16);
-        var saved = context.getBean(PricingFeeRuleService.class).save(
-                new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE), "NATIVE", rule,
-                new PricingFeeRuleService.SaveReq(-1, new PricingFeeFacts.Definition(PricingFeeFacts.Kind.SERVICE,
-                        PricingFeeFacts.Method.FIXED, "TABLE", "TWD", TABLE_FEE, null, TaxClass.STANDARD),
-                        "ACTIVE", "native fee"), host.key());
-        host.post("/biz/x/food/business-operations/foodFeeSource/bind", Map.of("request", Map.of(
-                "expectedVersion", -1, "checkNo", check, "ruleNo", rule, "revisionNo", saved.revisionNo(),
-                "kind", "SERVICE", "unit", "TABLE", "reason", "native fee", "enabled", true)), staff, host.key());
-        staffPlace(Map.of("checkNo", check), Map.of("buyerNo", buyer().userNo()));
-        var trial = host.post("/biz/x/food/check/quote", Map.of("checkNo", check, "manual",
-                Map.of("kind", "PERCENT", "payableRateBp", 8000, "reason", "等太久")), staff, host.key());
-        assertThat(List.of(trial.path("goodsMinor").asLong(), trial.path("feeMinor").asLong(),
-                trial.path("dueMinor").asLong())).containsExactly(11000L, 0L, 8800L);
     }
 
     /** 试算、结帐、收款；结帐单快照记着服务费与折后应收，订单行的实付合计等于应收 */
@@ -362,7 +333,7 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         String order = refund.path("storeOrderNo").asString();
         assertThat(sql.queryForObject("SELECT SUM(refunded_minor) FROM ord_item WHERE store_order_no=?", Long.class,
                 order)).isEqualTo(refund.path("amountMinor").asLong());
-        assertThat(sql.queryForObject("SELECT refunded_minor FROM ord_item WHERE store_order_no=? AND title='其他费用'",
+        assertThat(sql.queryForObject("SELECT refunded_minor FROM ord_item WHERE store_order_no=? AND title='服务费'",
                 Long.class, order)).as("服务费没退").isZero();
         assertThat(snapshot(settlement)).isEqualTo(before);
         return refund.path("amountMinor").asLong();

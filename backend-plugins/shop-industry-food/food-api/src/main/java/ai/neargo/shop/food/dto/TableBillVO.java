@@ -17,10 +17,12 @@ import java.util.List;
  * @param pendingBatches 还没确认好、没算进金额的批次数
  * @param goodsMinor     各行金额合计；{@code payableMinor = goodsMinor + feeMinor − discountMinor}
  * @param feeMinor       没有列成菜的费用（服务费等）
+ * @param feesUnknown    附加费这时算不出来，上面的金额都没含它；能算时不带
  */
 public record TableBillVO(String status, String currency, Instant updatedAt, boolean estimated,
         List<BatchVO> batches, int pendingBatches, long goodsMinor, long discountMinor, long feeMinor,
-        long payableMinor, long paidMinor, long dueMinor) {
+        long payableMinor, long paidMinor, long dueMinor,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean feesUnknown) {
     public TableBillVO {
         batches = batches == null ? List.of() : List.copyOf(batches);
     }

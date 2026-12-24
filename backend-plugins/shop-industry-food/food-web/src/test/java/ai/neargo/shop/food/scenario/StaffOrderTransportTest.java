@@ -17,6 +17,7 @@ import jakarta.validation.Validation;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
+import ai.neargo.shop.food.dto.DiningPlaceAuthority;
 
 /** Typed standalone transport must preserve original buyer/employee scope and reject mismatched receipts. */
 class StaffOrderTransportTest {
@@ -33,7 +34,11 @@ class StaffOrderTransportTest {
         assertThat(result.batchNo()).isEqualTo("BATCH");
         assertThat(result.coreStatus()).isEqualTo("WAIT_PAY");
         verify(api).staffPlace(new DiningOrderInternalApi.StaffPlace(
-                "ENTITY", "STORE", "STAFF", REQUEST, "ORIGINAL"));
+                "ENTITY", "STORE", "STAFF", REQUEST, "ORIGINAL", DiningPlaceAuthority.NONE));
+        var granted = new DiningPlaceAuthority(false, "G1", "CLERK");
+        new RemoteDiningOrderService(api).staffPlace("ENTITY", "STORE", "STAFF", REQUEST, "GRANTED", granted);
+        verify(api).staffPlace(new DiningOrderInternalApi.StaffPlace(
+                "ENTITY", "STORE", "STAFF", REQUEST, "GRANTED", granted));
     }
     @Test void remoteStaffPlacementRejectsReceiptFromAnotherStore() {
         var api = mock(DiningOrderInternalApi.class);

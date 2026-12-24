@@ -34,11 +34,18 @@ public class DiningPricingServiceImpl implements DiningPricingService {
     }
     @Override public QuoteVO staffQuote(String entity, String store, String actor, DiningQuoteReq r, String key) {
         request(r); staff(entity, store, actor, r.cartNo(), r.version());
-        return pricing().quoteStaff(scope(entity, store), actor, source(r.cartNo(), r.version()),
-                r.selection() == null ? Selection.none() : r.selection(), key);
+        var selection = r.selection() == null ? Selection.none() : r.selection();
+        var quote = pricing().quoteStaff(scope(entity, store), actor, source(r.cartNo(), r.version()), selection, key);
+        // 试算不要授权，下单时才核（与后付结帐相同）。报价没带回折扣，说明零售没认出来，不能当成打过折
+        if (selection.manual() != null && quote.manual() == null)
+            throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+        return quote;
     }
     @Override public QuoteVO customerQuote(String store, CartAccess access, DiningQuoteReq r, String key) {
         request(r); CartInputPolicy.key(store);
+        // 人工折扣与会员号只有店员能带
+        if (r.selection() != null && (r.selection().manual() != null || r.selection().memberNo() != null))
+            throw BizException.of(ErrorCode.BAD_REQUEST);
         var cart = customer(access, r.cartNo(), r.version());
         if (!store.equals(cart.storeNo())) throw BizException.of(ErrorCode.FORBIDDEN);
         return pricing().quoteCustomer(source(r.cartNo(), r.version()), credentials(access),

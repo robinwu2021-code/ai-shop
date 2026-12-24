@@ -49,6 +49,8 @@ public final class FoodIndustryTables {
                     // 菜品行分出的份与赠菜（V46）
                     "fnb_order_line_portion",
                     "fnb_line_gift",
+                    // 收哪些附加费（TDD-餐饮附加费开关与两张表）
+                    "fnb_fee_source_binding",
                     // 预约单预点的菜（TDD-餐饮预约单自动送厨）
                     "fnb_reservation_preorder",
                     // 餐饮打印事实（TDD-餐饮点餐事件与旁路 P2a）
@@ -125,7 +127,9 @@ public final class FoodIndustryTables {
                     // 出品扣料只认库存服务的生产操作，本地不再留账
                     "fnb_production_consumption", "fnb_production_consumption_line",
                     // 口味加料只写不读；宴会方案行业库里有、代码不用
-                    "fnb_order_modifier", "fnb_banquet_plan");
+                    "fnb_order_modifier", "fnb_banquet_plan",
+                    // 附加费改成整桌结帐时算，不再记某辆车挂了哪些
+                    "fnb_fee_contract_claim");
 
     /**
      * 并入商品模块的旧表（TDD-餐饮F1商品并入prd）：餐饮经商品模块的端口读写，这些表不再使用。

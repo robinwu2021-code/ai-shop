@@ -98,6 +98,7 @@ public class RemoteDiningCheckoutService implements DiningCheckoutService {
             ErrorCode code = switch (failure.statusCode()) {
                 case 400 -> ErrorCode.BAD_REQUEST; case 403 -> ErrorCode.FORBIDDEN; case 404 -> ErrorCode.NOT_FOUND;
                 case 409 -> ErrorCode.CONFLICT; case 423 -> ErrorCode.FOOD_RETURN_PENDING;
+                case 422 -> ErrorCode.FOOD_TABLE_FEE_INVALID;
                 case 503 -> ErrorCode.PRICING_OWNER_UNSUPPORTED; default -> null;
             };
             if (code != null) throw BizException.of(code); throw failure;

@@ -58,6 +58,7 @@ class FoodPrepayCounterCollectionTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private IndustryOrderPort industry;
     @Autowired private IndustryStoreOrderPort industryStoreOrders;
+    @Autowired private MerchantOrderService merchantOrders;
     @Autowired private PlatformOrderService platformOrders;
     @Autowired private StoreOrderService storeOrders;
     @MockitoSpyBean private OutboxEventBus events;
