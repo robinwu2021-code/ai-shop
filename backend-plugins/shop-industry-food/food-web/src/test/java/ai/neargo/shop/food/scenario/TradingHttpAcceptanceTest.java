@@ -113,6 +113,8 @@ class TradingHttpAcceptanceTest {
             when(orders.staffPlace(any(), any(), any(), any(), any(), any())).thenReturn(batch("ACCEPTED", 8));
             when(c.getBean(StaffOperatorPort.class).staffNo(eq("E"), eq("staff"), anyBoolean()))
                     .thenReturn("SF1");
+            when(c.getBean(StaffOperatorPort.class).staffNo(eq("E"), eq("boss"), anyBoolean()))
+                    .thenReturn("SF9");
             String path = "/biz/x/food/batch/place", old = "/biz/x/food/stores/A/batches";
             String granted = staffOrderBody().replace("}", ",\"grantNo\":\"G1\"}");
             mvc(c).perform(command(c, path, granted, "k1")).andExpect(jsonPath("$.code").value(0));
@@ -123,7 +125,7 @@ class TradingHttpAcceptanceTest {
                 mvc(c).perform(post(url).header("Authorization", token(c, "boss")).header("Idempotency-Key", url)
                                 .contentType("application/json").content(staffOrderBody()))
                         .andExpect(jsonPath("$.code").value(0));
-                verify(orders).staffPlace("E", "A", "boss", place, url, DiningPlaceAuthority.REPRICE);
+                verify(orders).staffPlace("E", "A", "boss", place, url, DiningPlaceAuthority.reprice("SF9"));
             }
         });
     }

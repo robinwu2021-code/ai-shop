@@ -49,7 +49,8 @@ public class BizOrderBatchController {
 
     /** 报价里有没有人工折扣，要到服务里读了报价才知道；这里只说清操作人能不能给 */
     private DiningPlaceAuthority authority(BizContext context, String grantNo) {
-        if (context.can(BizPerms.ORDER_REPRICE)) return DiningPlaceAuthority.REPRICE;
+        if (context.can(BizPerms.ORDER_REPRICE))
+            return DiningPlaceAuthority.reprice(GrantRequesters.staffNoOrNull(context, operators));
         return grantNo == null ? DiningPlaceAuthority.NONE
                 : new DiningPlaceAuthority(false, grantNo, GrantRequesters.staffNo(context, operators));
     }

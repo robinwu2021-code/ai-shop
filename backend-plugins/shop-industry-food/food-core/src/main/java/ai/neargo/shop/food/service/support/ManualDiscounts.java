@@ -82,7 +82,7 @@ public class ManualDiscounts {
     }
 
     /**
-     * 先付下单时核报价里的人工折扣：操作人自己能改价的直接过，回空；不能的核销店长授权单。不能在事务里。
+     * 先付下单时核报价里的人工折扣：操作人自己能改价的，授权人就是他自己，没有授权单号；不能的核销店长授权单。不能在事务里。
      * 看的是 {@code quote.manual()}，不是减价清单：标价带零头时抹掉的「取整」在清单里也叫 MANUAL。
      *
      * @param usedBy 这次下单的请求键：重送还认同一张
@@ -91,7 +91,11 @@ public class ManualDiscounts {
             DiningPlaceAuthority authority, String usedBy) {
         if (quote.totals().receivableMinor() < least(quote.currency()))
             throw BizException.of(ErrorCode.STORE_ORDER_TOTAL_INVALID);
-        if (authority != null && authority.reprice()) return null;
+        if (authority != null && authority.reprice()) {
+            // 零售要记是谁授权的，说不出是哪位员工就不能打
+            if (authority.requesterNo() == null) throw BizException.of(ErrorCode.FORBIDDEN);
+            return new ManagerGrantPort.Approval(null, authority.requesterNo());
+        }
         if (authority == null || authority.grantNo() == null)
             throw BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, PERM_LABEL);
         return consume(entity, store, authority.grantNo(), authority.requesterNo(), usedBy);
@@ -108,6 +112,8 @@ public class ManualDiscounts {
     /** 先付批次建成时记一笔；调用方只在第一次绑定零售单时调，同一个事务 */
     public void recordPlacement(FnbOrderBatch batch, QuoteVO quote, ManagerGrantPort.Approval approval) {
         var manual = quote.manual();
+        // 自己有权限打的，记录里不写授权人，操作人就是他
+        boolean granted = approval != null && approval.grantNo() != null;
         // 店员给的那一笔排在「取整」前面
         long off = quote.discounts() == null ? 0 : quote.discounts().stream()
                 .filter(d -> IndustryStoreOrderPort.Discount.MANUAL.equals(d.kind()))
@@ -116,7 +122,7 @@ public class ManualDiscounts {
                 batch.getOperatorNo(), manual.reason(), LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC),
                 new Record(new DiningManualDiscount(manual.kind(), manual.amountMinor(), manual.payableRateBp(),
                         manual.reason()), off, quote.totals().receivableMinor(), quote.currency(),
-                        approval == null ? null : approval.approverNo(), approval == null ? null : approval.grantNo()));
+                        granted ? approval.approverNo() : null, granted ? approval.grantNo() : null));
     }
 
     /** 记进这桌（或这批外带）的操作记录；一张结帐单只有一条，重复调用不多写 */

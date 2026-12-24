@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -3390,6 +3391,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             var placed = c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-2", granted);
 
             assertThat(placed.status()).isEqualTo("BOUND");
+            verify(c.core).placeForStore(argThat(command -> "BOSS".equals(command.manualApprovedBy())), anyString());
             verify(grants).consume(eq("E"), eq("A"), eq("G1"), eq("biz:order:reprice"), eq("CLERK"), anyString());
             var log = c.fixture.sql().queryForMap("SELECT * FROM fnb_operation_receipt");
             assertThat(log).containsEntry("OBJECT_TYPE", "ORDER_BATCH").containsEntry("OBJECT_NO", placed.batchNo())
@@ -3415,12 +3417,28 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         run(false, true, c -> {
             var grants = discounts(c);
             assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-3",
-                    DiningPlaceAuthority.REPRICE).status()).isEqualTo("BOUND");
+                    DiningPlaceAuthority.reprice("SELF")).status()).isEqualTo("BOUND");
+            verify(c.core).placeForStore(argThat(command -> "SELF".equals(command.manualApprovedBy())), anyString());
             verify(grants, never()).consume(any(), any(), any(), any(), any(), any());
             var result = new ObjectMapper().readTree(c.fixture.sql().queryForObject(
                     "SELECT result_json FROM fnb_operation_receipt", String.class));
             assertThat(result.has("approverNo")).isFalse();
             assertThat(result.path("discountMinor").asLong()).isEqualTo(300);
+        });
+    }
+
+    /** 帐号查不到员工号：不打折照样能下，打折说不出授权人就拒 */
+    @Test
+    void aRepricerWithoutAStaffNumberCannotDiscount() {
+        run(false, true, c -> {
+            var plain = c.pricing.revalidateStaff(null, "STAFF", null, "Q", DIGEST);
+            discounts(c);
+            refusedBeforeAnyBatch(c, ErrorCode.FORBIDDEN, () -> c.service.staffPlace("E", "A", "STAFF",
+                    staffPrepay(null), "OFF-8", DiningPlaceAuthority.reprice(null)));
+            doReturn(plain).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+            assertThat(c.service.staffPlace("E", "A", "STAFF", staffPrepay(null), "OFF-8",
+                    DiningPlaceAuthority.reprice(null)).status()).isEqualTo("BOUND");
+            verify(c.core).placeForStore(argThat(command -> command.manualApprovedBy() == null), anyString());
         });
     }
 
@@ -3439,6 +3457,9 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
                     .isEqualTo("BOUND");
             assertThat(c.fixture.sql().queryForObject("SELECT result_json FROM fnb_operation_receipt", String.class))
                     .contains("BOSS");
+            verify(c.core, atLeastOnce()).placeForStore(
+                    argThat(command -> "BOSS".equals(command.manualApprovedBy())), anyString());
+            verify(c.core, never()).placeForStore(argThat(command -> command.manualApprovedBy() == null), anyString());
         });
     }
 
@@ -3460,7 +3481,7 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
         run(true, true, true, c -> {
             discounts(c);
             refusedBeforeAnyBatch(c, ErrorCode.BAD_REQUEST, () -> c.service.staffPlace("E", "A", "STAFF",
-                    staffRequest(), "OFF-6", DiningPlaceAuthority.REPRICE));
+                    staffRequest(), "OFF-6", DiningPlaceAuthority.reprice("SELF")));
         });
     }
 
