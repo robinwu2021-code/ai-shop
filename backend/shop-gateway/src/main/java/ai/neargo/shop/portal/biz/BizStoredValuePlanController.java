@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -19,6 +20,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -47,12 +49,15 @@ public class BizStoredValuePlanController {
         return plans.get(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), planNo);
     }
 
+    /** 带 {@code Idempotency-Key} 时，同键重发返回原来那个方案，换了内容报冲突；不带的每次都新建 */
     @PreAuthorize("@perm.canBiz('" + BizPerms.SV_PLAN_MANAGE + "')")
     @PostMapping("/biz/stored-value/plan/create")
-    public PlanVO create(@RequestBody @Valid CreateReq req) {
+    public PlanVO create(@RequestBody @Valid CreateReq req,
+            @RequestHeader(value = "Idempotency-Key", required = false)
+            @Pattern(regexp = "\\S(?:.{0,62}\\S)?") String key) {
         return plans.create(new StoredValuePlanService.CreateCmd(BizContext.requireMerchantNo(),
                 BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), req.title(), req.principalMinor(),
-                req.bonusMinor()));
+                req.bonusMinor(), key));
     }
 
     @PreAuthorize("@perm.canBiz('" + BizPerms.SV_PLAN_MANAGE + "')")
