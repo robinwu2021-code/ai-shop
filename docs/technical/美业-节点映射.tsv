@@ -65,4 +65,4 @@ N912	看收退款待办	已有	GET /biz/x/beauty/trade-exception/list	送审、�
 N913	看全店排程	已有	GET /biz/x/beauty/schedule-board/get	资源、资源占用				rsv_resource rsv_schedule_rule rsv_booking rsv_booking_unit rsv_booking_segment		Pocket	
 N914	看本人的一天	已有	GET /biz/x/beauty/my-schedule/get	资源、资源占用				rsv_resource rsv_schedule_rule rsv_booking rsv_booking_unit rsv_booking_segment		Pocket	
 N915	查本店操作纪录	已有	GET /biz/x/beauty/audit-log/list	操作纪录					平台 AuditLogPort.storePage	Pocket	
-N917	看过期没收尾的单	待建		预约、工单						Pocket	接口=缺=Q24
+N917	看过期没收尾的单	已有	GET /biz/x/beauty/stale-appointment/list	预约、工单				bty_appointment bty_work_order		Pocket	

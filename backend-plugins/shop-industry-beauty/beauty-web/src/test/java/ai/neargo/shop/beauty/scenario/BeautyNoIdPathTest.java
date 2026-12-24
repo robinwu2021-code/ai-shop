@@ -42,6 +42,7 @@ import ai.neargo.shop.beauty.api.biz.BizServiceHistoryController;
 import ai.neargo.shop.beauty.api.biz.BizStoreAuditController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
 import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
+import ai.neargo.shop.beauty.api.biz.BizStaleAppointmentController;
 import ai.neargo.shop.beauty.api.biz.BizStoreResourceController;
 import ai.neargo.shop.beauty.api.biz.BizTradeExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderController;
@@ -66,6 +67,7 @@ import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleActionReq;
 import ai.neargo.shop.beauty.dto.ServiceHistoryVO;
 import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
+import ai.neargo.shop.beauty.dto.StaleAppointmentVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
 import ai.neargo.shop.beauty.dto.StoreAuditQuery;
 import ai.neargo.shop.beauty.dto.StoreAuditVO;
@@ -85,6 +87,7 @@ import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.TradeExceptionService;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
+import ai.neargo.shop.beauty.service.StaleAppointmentService;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.GlobalExceptionHandler;
@@ -131,6 +134,7 @@ class BeautyNoIdPathTest {
     private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
     private final StoreAuditService audits = mock(StoreAuditService.class);
+    private final StaleAppointmentService staleAppointments = mock(StaleAppointmentService.class);
     private final ReceptionService receptions = mock(ReceptionService.class);
     private final AppointmentAvailabilityService availability = mock(AppointmentAvailabilityService.class);
     private MockMvc mvc;
@@ -157,6 +161,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("dayOverviews", dayOverviews);
         beans.registerSingleton("histories", histories);
         beans.registerSingleton("audits", audits);
+        beans.registerSingleton("staleAppointments", staleAppointments);
         beans.registerSingleton("staffDirectory", staffDirectory);
         beans.registerSingleton("receptions", receptions);
         beans.registerSingleton("availability", availability);
@@ -179,6 +184,7 @@ class BeautyNoIdPathTest {
                         new MpStaffController(beans.getBeanProvider(StaffDirectoryService.class)),
                         new MpAvailabilityController(beans.getBeanProvider(AppointmentAvailabilityService.class)),
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
+                        new BizStaleAppointmentController(beans.getBeanProvider(StaleAppointmentService.class), stores),
                         new BizStoreAuditController(beans.getBeanProvider(StoreAuditService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
                         new BizServiceAftersaleController(beans.getBeanProvider(ServiceAftersaleService.class), stores),
@@ -555,6 +561,20 @@ class BeautyNoIdPathTest {
                 .andExpect(jsonPath("$.code").value(10403));
         perform(get("/mp/x/beauty/service-history/list").param("page", "2")).andExpect(status().isOk());
         verify(histories).mine("U", 2, 20);
+    }
+
+    /** 隔天没收尾的：分页，一页最多 100；别的店 403。 */
+    @Test void stale_appointments_are_paged_for_the_current_store() throws Exception {
+        when(staleAppointments.list("E", "S", "U", 1, 20)).thenReturn(new PageData<>(List.of(
+                new StaleAppointmentVO(StaleAppointmentVO.NOT_ARRIVED, null)), 1, 1, 20));
+        String path = "/biz/x/beauty/stale-appointment/list";
+        perform(get(path)).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.records[0].kind").value("NOT_ARRIVED"));
+        perform(get(path).param("page", "2").param("size", "100")).andExpect(status().isOk());
+        verify(staleAppointments).list("E", "S", "U", 2, 100);
+        perform(get(path).param("size", "101")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).param("page", "0")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
     }
 
     /** 操作记录：商家与门店只认登录身份，参数里写别的店不起作用，头里写别的店拒绝；一页最多 50。 */
