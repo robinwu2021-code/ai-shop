@@ -42,8 +42,9 @@ public class ShipHandler {
         if (same(current, carrier, waybill)) {
             return replay(current, items, itemIds);
         }
-        List<OrdItem> rows = items.stream().filter(i -> i.getShipmentNo() == null
-                || current != null && current.shipmentNo().equals(i.getShipmentNo())).toList();
+        // 没发过的行，退完了的不用再发；已经发出去的不管后来退没退，都跟着这次发货
+        List<OrdItem> rows = items.stream().filter(i -> i.getShipmentNo() == null ? i.remainingQty() > 0
+                : current != null && current.shipmentNo().equals(i.getShipmentNo())).toList();
         requireWholeContent(rows, itemIds);
         return create(order, carrier, waybill, rows, current, op, "商家更正运单");
     }
@@ -73,10 +74,10 @@ public class ShipHandler {
 
     private static String replay(OrderDispatch current, List<OrdItem> items, List<Long> ids) {
         // A whole-order retry cannot silently ignore new unbound content.
-        if (items.stream().anyMatch(i -> i.getShipmentNo() == null)) {
+        if (items.stream().anyMatch(i -> i.getShipmentNo() == null && i.remainingQty() > 0)) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        requireWholeContent(items, ids);
+        requireWholeContent(items.stream().filter(i -> i.getShipmentNo() != null).toList(), ids);
         return current.shipmentNo();
     }
 
@@ -90,8 +91,11 @@ public class ShipHandler {
             write.corrected(old, operator, reason);
         }
         rows.forEach(item -> {
+            // 更正运单换的只是发货归属，发了几件不变
+            if (item.getShipmentNo() == null || item.getShippedQty() == null || item.getShippedQty() == 0) {
+                item.setShippedQty(item.remainingQty());
+            }
             item.setShipmentNo(no);
-            item.setShippedQty(item.getQty() == null ? 0 : item.getQty());
         });
         write.bindItems(rows);
         if (!OrdSubOrder.FULFILLING.equals(order.getStatus())) {

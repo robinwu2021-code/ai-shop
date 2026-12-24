@@ -318,11 +318,13 @@ public class OrderPrintFactRecorder {
             sale.put("unit", "");
             sale.put("lineAmount", money(line.getAmount(), c.currency, c.scale));
             c.saleLines.add(sale);
+            // 拣货、交接只管还要交的；退完的行不列
+            if (line.remainingQty() == 0) continue;
             var work = new LinkedHashMap<String, Object>();
             work.put("lineRef", String.valueOf(line.getId()));
             work.put("title", line.getTitle());
             work.put("variant", line.getSpec());
-            work.put("quantity", String.valueOf(line.getQty()));
+            work.put("quantity", String.valueOf(line.remainingQty()));
             work.put("unit", "");
             work.put("location", "");
             c.workLines.add(work);

@@ -18,4 +18,10 @@ class OrderPrintFactRecorderTest {
  @Test void unsupportedCompositionIsDurablyBlockedInsteadOfFabricated(){sub.setPayAmount(8799L);var f=capture(new ConfirmedPayment("WECHAT","PAY1"));assertEquals("BLOCKED",f.getPrintability());assertTrue(f.getDiagnostics().contains("sourceCompositionUnsupported"));}
  @Test void missingPaymentProofIsBlocked(){assertEquals("BLOCKED",capture(new ConfirmedPayment("WECHAT",null)).getPrintability());}
  @Test void noCashDoesNotInventPaymentTransaction(){order.setPayAmount(0L);sub.setDiscountAmount(10000L);sub.setPayAmount(0L);var f=capture(new ConfirmedPayment("NO_CASH",null));assertEquals("READY",f.getPrintability());assertTrue(f.getSnapshot().contains("免支付"));assertFalse(f.getSnapshot().contains("\"tradeNo\""));}
+ /** 部分退款之后备货：拣货单、配送交接单只列没退的件；小票照原单 */
+ @Test void workTicketsListOnlyWhatWasNotRefunded(){item.setQty(3);item.setRefundedQty(1);var gone=new OrdItem();gone.setId(2L);gone.setTitle("Refunded away");gone.setQty(1);gone.setRefundedQty(1);gone.setAmount(0L);when(items.selectList(any())).thenReturn(List.of(item,gone));
+  var recorder=new OrderPrintFactRecorder(orders,subs,items,JsonMapper.builder().build());
+  for(var fact:List.of(recorder.capturePicking("O1","SO1",Instant.EPOCH),recorder.captureDeliveryHandover("O1","SO1",null,Instant.EPOCH))){
+   assertTrue(fact.getSnapshot().contains("\"quantity\":\"2\""));assertFalse(fact.getSnapshot().contains("Refunded away"));}
+  assertTrue(capture(new ConfirmedPayment("WECHAT","PAY1")).getSnapshot().contains("Refunded away"));}
 }
