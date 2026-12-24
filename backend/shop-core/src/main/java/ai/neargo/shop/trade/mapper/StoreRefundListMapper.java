@@ -39,6 +39,15 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
     /** 没有计划、也不是终端退的流水，用退款号认 */
     String RECORD_NO = "COALESCE(p.request_key,p.record_no)";
 
+    /**
+     * 退款单的这一笔（{@code o}）失败了，但同一张售后又发起过一次：再退的就是没退成的那部分，由后一次接手，这一笔不用再处理。
+     * 只在读的时候认，失败的记录与原因都还在库里。
+     */
+    String TAKEN_OVER = "(o.state='FAILED' AND o.after_sale_no IS NOT NULL AND EXISTS (SELECT 1"
+            + " FROM ord_refund_obligation n WHERE n.tenant_no='MAIN' AND n.store_order_no=o.store_order_no"
+            + " AND n.after_sale_no=o.after_sale_no AND n.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX + "%'"
+            + " AND n.execution_no&lt;&gt;o.execution_no AND n.id&gt;o.id AND n.deleted=0))";
+
     /** 每笔一行，三段的列一一对应 */
     String LEGS = "SELECT o.execution_no AS refund_no, " + Sql.ORDER + " AS origin, o.id AS seq, o.store_order_no,"
             + " o.after_sale_no, o.kind, p.method, p.pay_channel, NULLIF(o.payload_json,'') AS pay_order_no,"
@@ -54,7 +63,7 @@ public interface StoreRefundListMapper extends TradeSqlMapper {
             + " AND t.refund_attempt_no=o.authority_proof"
             + " WHERE o.tenant_no='MAIN' AND s.entity_no=#{entityNo} AND s.store_no=#{storeNo} AND o.deleted=0"
             + " AND o.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX + "%' AND o.state&lt;&gt;'"
-            + RefundObligationMapper.SKIPPED + "'" + " <if test='days != null'> AND o." + FROM_DAY + " AND o." + TO_DAY
+            + RefundObligationMapper.SKIPPED + "' AND NOT " + TAKEN_OVER + " <if test='days != null'> AND o." + FROM_DAY + " AND o." + TO_DAY
             + " <if test='nos != null'> AND o.execution_no" + IN_NOS + "</if>"
             + " UNION ALL SELECT t.refund_attempt_no, " + Sql.TERMINAL + ", t.id, t.store_order_no, NULL, 'CARD', p.method,"
             + " p.pay_channel, t.pay_order_no, t.amount_minor, t.currency, " + TERMINAL_STATE + ", t.fail_code,"

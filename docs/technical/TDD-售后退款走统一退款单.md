@@ -323,7 +323,7 @@
 
 | 动作 | 路径 | 说明 |
 |---|---|---|
-| 修改 | `T/order/aftersale/AfterSaleStoreRefunds.java` | `refundsLines`：哪些单能退一部分；定方案时写明放掉几件 |
+| 修改 | `T/order/aftersale/AfterSaleStoreRefunds.java` | `refundsLines`（§2.12 起叫 `lineRefundBlock`）：哪些单能退一部分；定方案时写明放掉几件 |
 | 修改 | `T/order/aftersale/AfterSaleRestock.java` | `releaseTargets`：每个 SKU 累计放掉几件 |
 | 修改 | `T/order/refund/service/BasicRefundPolicy.java`、`AfterSaleRequestPlanner.java` | 能退一部分的单只认行实付，不再要求逐行券额 |
 | 修改 | `T/service/impl/AfterSaleServiceImpl.java` | 申请时问一次 `refundsLines` |
@@ -393,7 +393,48 @@
 | 修改 | `T/dto/AfterSaleVO.java`、`T/dto/OrderVO.java`、`T/service/impl/MerchantOrderServiceImpl.java` | 字段；订单行给行号 |
 | 修改 | `ErrorCode.java`、三份 `messages*.properties` | `AFTERSALE_CASH_RETURN_REQUIRED` |
 
-### 2.11 收到退货逐件写能不能再卖，库存照着加回（D34）
+### 2.11 退成之后，前一次的失败不再列（D36）
+
+2026-12-24。档位 0–1：改一条查询，没有动端点、字段、库表、错误码、配置。来源：[零售-核心链路验证](零售-核心链路验证-2026-12-23.md) §10.4。
+
+**原因。** 与验证文档说的一致。售后每次再退都用新的退款号（§2.5），每次在 `ord_refund_obligation` 留自己的行。买家未备货时申请，系统先自动退一次；现金要等店员（§2.8），留一笔 `FAILED`。店员来退成了，成的是第二个退款号，第一笔没有人动它。退款单列表 `GET /biz/store-order/refund/list` 按退款号一行一行列，同一笔钱就出现两次，「要處理」里那条永远消不掉。售后待办（`REFUND_FAILED`）看的是方案行，没有这个问题。
+
+**做法。** 再退的金额就是没退成的那部分，所以后一次一发起，前面失败的几笔就由它接手。列表不再列「失败、而且同一张售后后来又发起过」的那几笔（`StoreRefundListMapper#TAKEN_OVER`）。
+
+| 情形 | 列表里 |
+|---|---|
+| 第一次失败，还没再退 | 列第一次，失败 |
+| 第二次也失败 | 只列第二次，失败 |
+| 第二次退成 | 只列第二次，已退 |
+| 第一次两笔成了一笔，第二次补另一笔 | 第一次只剩成的那笔，已退；第二次已退。合计正好 |
+| 不是替售后退的 | 不变 |
+
+- **读的时候认，不改数据**：失败的行与原因留在库里，已经留下的旧行不用处理。没有改成 `SKIPPED`，因为按 near-pay 退款单号找订单（`payRefunds`）要认失败的行。
+- **没有做**：店员在柜台自己发起的退款，失败后换一次新的退款再退成，前一条照旧列着。两次之间没有关联，分不清是重退还是另一笔。
+
+### 2.12 不能只退一部分时，说清是哪一种原因（D39）
+
+2026-12-24。档位 1：加五个错误码与三语文案；没有动端点、字段、库表、权限码、配置。来源：[零售-核心链路验证](零售-核心链路验证-2026-12-23.md) §10.4。
+
+**原因。** 与验证文档说的一致，而且不止那两种。§2.9 只有一个「能不能」的判断，不能时与「金额对不上」共用 `AFTERSALE_AMOUNT_INVALID`（20011），买家看到的是「退款金额不正确」，照着改金额也没有用。
+
+**现在。** `POST /mp/order/{orderNo}/after-sale` 只退一部分被拒时：
+
+| 错误码 | 什么时候 | 买家能怎么办 |
+|---|---|---|
+| `AFTERSALE_LINES_NOT_OPEN`（20046） | 统一退款开关关着，或不是零售的线上单 | 整单退 |
+| `AFTERSALE_LINES_FREE_ITEM`（20047） | 有实付为 0 的行（赠品） | 整单退 |
+| `AFTERSALE_LINES_POINTS_USED`（20048） | 用了积分 | 整单退 |
+| `AFTERSALE_LINES_STOCK_RESERVED`（20049） | 占着货没出库，库存又在本地 | 整单退 |
+| `AFTERSALE_LINES_REFUND_ONLY`（20050） | 能按商品退，但选的是退货退款，而货还没发 | 改选「仅退款」 |
+
+- **判断没有变**：原来受理的还受理，原来拒的还拒，只是说清原因。几种同时成立时只报一种：先积分，再按上表从上到下。
+- **判断仍只有一处**：`AfterSaleStoreRefunds#lineRefundBlock`（原 `refundsLines`），不能时给出原因。积分与退货退款两种是申请时才知道的，在 `AfterSaleServiceImpl#lineRefundBlock` 加上。
+- **照旧的几种**：金额或件数对不上仍是 20011；已发货 20004；过了售后期 20012；渠道不支持部分退 20013（比 20046 先判）；上一张没了结 10409。
+- **店员在柜台按商品退不受影响**，仍按 [TDD-柜台按商品退](TDD-柜台按商品退.md) 回 20011。
+- 旧版的端不认得新码时，显示服务端给的文案即可。
+
+### 2.13 收到退货逐件写能不能再卖，库存照着加回（D34）
 
 零售核心链路验证 D34（2026-12-24）：店员收到退货选「可以再賣」，钱退了，库存没加回。档位 1：一个已有字段在更多订单上生效，写一列原来没写的 `disposition`；没有加端点、字段、权限码、迁移。
 
@@ -494,6 +535,10 @@
 **按商品行退（§2.9）**：`AfterSaleLineApplyTest`，4 条，申请入口：按行实付算、开关关着照旧拒绝、退货退款不放开、上一张没了结不能开下一张。`AfterSaleStoreRefundFlowTest` 加 3 条：退一件只放掉一件的占用；同一 SKU 几行合成一个数；只放开零售线上单。`BasicPartialRefundPolicyTest` 加 1 条：有优惠的单分两次退，运费在第二次。先用空壳方法看着新用例红，再填实现；「照旧拒绝」「退货退款不放开」两条钉的是不变的行为，本来就该绿。没有在 MySQL 上跑过，没有在应用里点过。
 
 **给店员看的几项（§2.10）**：`AfterSaleDeskReadsTest` 加 15 条（含参数化）、`AfterSaleStoreRefundFlowTest` 加 3 条并改 2 条断言、`StoreSaleFullDetailTest`、`RefundFailMessagesTest` 各加断言；`AfterSaleRefundSuccessPathsTest`、`AfterSaleCashShiftTest`、`IndustryAfterSaleServiceTest` 照旧全过。用例与实现一起写，没有先单独看它红。没有在 MySQL 上跑过，没有在应用里点过。
+
+**前一次的失败不再列（§2.11）**：`StoreRefundListTest` 加 1 条，先红（列出 `SRX-2`、`SRX-1` 两条）后绿。只在内存库上跑过。
+
+**不能只退一部分的原因（§2.12）**：`AfterSaleLineApplyTest` 改到 8 条，每种原因一条，另有一条钉住金额真的不对时仍是 20011；`AfterSaleStoreRefundFlowTest#lineRefundsAreOpenOnlyForRetailOnlineOrders` 逐种断言原因。先让新方法一律回 20011 看着变红，再填实现。三语键集与错误码不重复由 `BackendI18nParityTest`、`ErrorCodeUniqueTest` 守着，全过。
 
 除「记账没成」、现金进班次与按商品行退，§5.2 的新测试是与实现一起写的，没有逐条看着它先红。
 

@@ -374,7 +374,7 @@ public class SkuIdentityServiceImpl implements SkuIdentityService {
                     row.getSkuNo(), merchantNo, row.getGoodsNo(),
                     titleOf(goods, row.getGoodsNo()),
                     row.getSpec(), row.getBarcode(), row.getMerchantSkuCode(), row.getSaleUnit(),
-                    managed.contains(row.getSkuNo())));
+                    managed.contains(row.getSkuNo()), null, null));
         }
     }
 

@@ -656,6 +656,50 @@ class EntityProfileAccountFlowTest extends PlatformEntityCreationFlowTest {
         .isEqualTo("PENDING");
   }
 
+  /** 正式库 mch_qualification.qual_no 是 varchar(32)；测试库是 64，列宽只能照正式库断言。 */
+  @Test
+  void projectedQualificationNumberFitsTheProductionColumnAndOldLongRowsAreReused()
+      throws Exception {
+    String token = login();
+    String fresh = newEntity(token);
+    projectApproved(fresh, 1);
+    projectApproved(fresh, 2);
+    assertThat(projectedNumbers(fresh)).singleElement().asString().hasSizeLessThanOrEqualTo(32);
+
+    String old = newEntity(token);
+    projectApproved(old, 1);
+    String longNo = "EPQ-" + "a".repeat(40);
+    jdbc.update("UPDATE mch_qualification SET qual_no=?,qual_name='旧' WHERE entity_no=?", longNo, old);
+    projectApproved(old, 2);
+    assertThat(projectedNumbers(old)).containsExactly(longNo);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT qual_name FROM mch_qualification WHERE entity_no=?", String.class, old))
+        .isEqualTo("Approved R2");
+  }
+
+  private void projectApproved(String no, int revision) {
+    String tenant =
+        jdbc.queryForObject("SELECT tenant_no FROM mch_entity WHERE entity_no=?", String.class, no);
+    jdbc.update("UPDATE mch_entity SET market='TW' WHERE entity_no=?", no);
+    registration.observe(tenant, no, "U", "r" + revision);
+    when(pay.result(eq(no), anyString(), anyString(), anyString()))
+        .thenReturn(
+            Map.of("submittedProfileVersion", revision, "submittedRevisionNo", "PM-R" + revision));
+    when(pay.approvedRegistration(eq(no), anyString()))
+        .thenReturn(registrationFacts(no, revision, "Approved R" + revision));
+    projector.project(new Target(tenant, no, "U", "r" + revision));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT status FROM mch_entity WHERE entity_no=?", String.class, no))
+        .isEqualTo("ACTIVE");
+  }
+
+  private List<String> projectedNumbers(String no) {
+    return jdbc.queryForList(
+        "SELECT qual_no FROM mch_qualification WHERE entity_no=?", String.class, no);
+  }
+
   private String newEntity(String token) throws Exception {
     return create(token, "v46-" + java.util.UUID.randomUUID(), "NearGo")
         .path("data")

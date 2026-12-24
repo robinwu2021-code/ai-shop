@@ -36369,6 +36369,36 @@
           "ar": "بعد شحن المنتج الطازج، يُقبل الاسترداد فقط لمشاكل الجودة (تلف/فساد/انتهاء صلاحية)"
         },
         {
+          "key": "err.trade.aftersale_lines_free_item",
+          "zh-CN": "这张订单里有赠品，不能只退部分商品，可以申请整单退款",
+          "en": "This order includes a free gift, so items cannot be refunded separately. You can request a full refund.",
+          "ar": "يحتوي هذا الطلب على هدية مجانية، لذلك لا يمكن استرداد قيمة بعض المنتجات فقط. يمكنك طلب استرداد كامل."
+        },
+        {
+          "key": "err.trade.aftersale_lines_not_open",
+          "zh-CN": "这张订单暂不支持只退部分商品，可以申请整单退款",
+          "en": "Refunding only some items is not available for this order. You can request a full refund.",
+          "ar": "لا يمكن استرداد قيمة بعض المنتجات فقط في هذا الطلب. يمكنك طلب استرداد كامل."
+        },
+        {
+          "key": "err.trade.aftersale_lines_points_used",
+          "zh-CN": "这张订单用了积分，不能只退部分商品，可以申请整单退款",
+          "en": "Points were used on this order, so items cannot be refunded separately. You can request a full refund.",
+          "ar": "استُخدمت النقاط في هذا الطلب، لذلك لا يمكن استرداد قيمة بعض المنتجات فقط. يمكنك طلب استرداد كامل."
+        },
+        {
+          "key": "err.trade.aftersale_lines_refund_only",
+          "zh-CN": "商品还没有发出，只退部分商品时请选择「仅退款」",
+          "en": "The items have not been shipped yet. To refund only some of them, choose \"Refund only\".",
+          "ar": "لم تُشحن المنتجات بعد. لاسترداد قيمة بعضها فقط، اختر «استرداد المبلغ فقط»."
+        },
+        {
+          "key": "err.trade.aftersale_lines_stock_reserved",
+          "zh-CN": "这张订单的商品是整单备留的，不能只退其中几件，可以申请整单退款",
+          "en": "Stock for this order is reserved as a whole, so items cannot be refunded separately. You can request a full refund.",
+          "ar": "مخزون هذا الطلب محجوز بالكامل كوحدة واحدة، لذلك لا يمكن استرداد قيمة بعض المنتجات فقط. يمكنك طلب استرداد كامل."
+        },
+        {
           "key": "err.trade.aftersale_partial_need_receipt",
           "zh-CN": "部分退款需等签收后由商家核定金额",
           "en": "Partial refunds are available only after delivery is confirmed",
@@ -47565,7 +47595,7 @@
         "host": "Codes",
         "name": "RETAIL",
         "value": "END_RETAIL",
-        "zh": "零售进阶：进销存、团购（商品与订单是基础功能）。",
+        "zh": "零售进阶：进销存、团购、线上订单（商品与订单是基础功能）。",
         "module": "shop-gateway"
       },
       {
@@ -49747,6 +49777,11 @@
           "STORE_ONLINE_PAY_NOT_OPEN",
           "STORE_ORDER_REFUND_REQUIRED",
           "AFTERSALE_CASH_RETURN_REQUIRED",
+          "AFTERSALE_LINES_NOT_OPEN",
+          "AFTERSALE_LINES_FREE_ITEM",
+          "AFTERSALE_LINES_POINTS_USED",
+          "AFTERSALE_LINES_STOCK_RESERVED",
+          "AFTERSALE_LINES_REFUND_ONLY",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -52279,6 +52314,7 @@
           "SOFTPOS",
           "INVENTORY",
           "GROUP_BUY",
+          "ONLINE_ORDER",
           "FNB_ORDERING",
           "FNB_MENU",
           "FNB_TABLES",

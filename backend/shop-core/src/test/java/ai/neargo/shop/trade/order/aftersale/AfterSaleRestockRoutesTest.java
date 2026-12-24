@@ -58,7 +58,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * 退回来的货只加回能再卖的那几件：旧执行与积分单两条路，和「记下、读回」的真实 SQL
- * （TDD-售后退款走统一退款单 §2.11）。统一退款单那条路在 {@link AfterSaleStoreRefundFlowTest}。
+ * （TDD-售后退款走统一退款单 §2.13）。统一退款单那条路在 {@link AfterSaleStoreRefundFlowTest}。
  */
 class AfterSaleRestockRoutesTest {
 

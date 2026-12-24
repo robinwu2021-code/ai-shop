@@ -73,7 +73,7 @@
 | `prd_stock_lock` | 门店交易库 | `StockPortImpl`；`StockDispositionServiceImpl`（只改确认操作号）；`SaleRestrictionBook`（`QUOTA` 行） | 前面三个；`OriginalStockRestoreServiceImpl`、`SkuRetirementPreflight`、`InventoryProductPortImpl`、`SandboxSkuSettlement` |
 | `prd_stock_restore` | 主库 | `OriginalStockRestoreServiceImpl` | 同左 |
 | `prd_stock_sync_log` | 主库 | `StockSyncServiceImpl#write` | `StockSyncServiceImpl#done`，只用来防重 |
-| `prd_store_stock_sync` | 主库 | `StockSyncServiceImpl#markAligned`、`#setEnabled`、`#ensure` | `StockSyncServiceImpl`、`StockSyncSweepJob`、`StockSyncAppService`；经服务读的还有 `OnlineQuotaPortImpl`、`StockReconcileService` |
+| `prd_store_stock_sync` | 主库 | `StockSyncServiceImpl#markAligned`、`#setEnabled`、`#ensure` | 只有 `StockSyncServiceImpl`，别处都经它。写回开关 `shop.inventory.remote-stock-sync.enabled` 关着时它不读不写这张表 |
 
 `product.legacy` 的三个实体都还有代码在读写，**现在一个都不能直接删**。
 

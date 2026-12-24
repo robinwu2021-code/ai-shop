@@ -72,6 +72,9 @@ public class DeviceBindingServiceImpl implements DeviceBindingService {
                 return live ? again.token() : null;
             }
             boolean fresh = row == null;
+            // 没权签发的人对同一家店重绑：原密钥照留，不然别人都不能再用门店代码登录
+            boolean keep = !issueSecret && !fresh && MchDeviceBinding.BOUND.equals(row.getStatus())
+                    && storeNo.equals(row.getStoreNo()) && entityNo.equals(row.getEntityNo());
             if (fresh) {
                 row = new MchDeviceBinding();
                 row.setTenantNo(user.tenantNo());
@@ -83,11 +86,13 @@ public class DeviceBindingServiceImpl implements DeviceBindingService {
             row.setStatus(MchDeviceBinding.BOUND);
             row.setRequestKey(requestKey);
             row.setBoundAt(LocalDateTime.now());
-            // 每次改绑都换密钥：旧的立即作废；没权签发时清空，这台设备暂时不能用门店代码登录
+            // 有权就换新密钥，旧的立即作废；没权又换了店（或已解绑）时清空，这台设备暂时不能用门店代码登录
             String token = issueSecret ? newToken() : null;
-            row.setDeviceSecretHash(token == null ? null : sha256(token));
-            row.setSecretIssuedAt(token == null ? null : LocalDateTime.now());
-            row.setSecretIssuedBy(token == null ? null : actor(user));
+            if (!keep) {
+                row.setDeviceSecretHash(token == null ? null : sha256(token));
+                row.setSecretIssuedAt(token == null ? null : LocalDateTime.now());
+                row.setSecretIssuedBy(token == null ? null : actor(user));
+            }
             if (fresh) bindings.insert(row);
             else bindings.update(null, Wrappers.<MchDeviceBinding>lambdaUpdate()
                     .eq(MchDeviceBinding::getId, row.getId())

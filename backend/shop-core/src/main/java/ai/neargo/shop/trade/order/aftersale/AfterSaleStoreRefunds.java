@@ -106,13 +106,20 @@ public class AfterSaleStoreRefunds {
      * 这张单能不能按商品行退一部分（§2.9）：只放开零售的线上单，钱只认下单时落的行实付。
      * 两种单不行：有没花钱的行（赠品）的，只退付了钱的会把赠品留在单上；
      * 占着货没出库、库存又在本地的，本地放不了一部分占用，退了钱货会一直占着。
+     *
+     * @return 不能退一部分的原因；{@code null} = 能
      */
-    public boolean refundsLines(OrdSubOrder order, List<OrdItem> orderItems) {
-        return enabled && StoreOrderValues.Caller.RETAIL.equals(order.getCaller())
-                && StoreOrderValues.Admission.LEGACY_FUNDED.equals(order.getAdmissionKind())
-                && orderItems.stream().allMatch(i -> i.getPaidShareMinor() != null && i.getPaidShareMinor() > 0)
-                && (!AfterSaleRestock.holdsUntilShipped(order)
-                        || ServiceName.INVENTORY.equals(unscoped(() -> stockAuthority(order))));
+    public ErrorCode lineRefundBlock(OrdSubOrder order, List<OrdItem> orderItems) {
+        if (!enabled || !StoreOrderValues.Caller.RETAIL.equals(order.getCaller())
+                || !StoreOrderValues.Admission.LEGACY_FUNDED.equals(order.getAdmissionKind())) {
+            return ErrorCode.AFTERSALE_LINES_NOT_OPEN;
+        }
+        if (orderItems.stream().anyMatch(i -> i.getPaidShareMinor() == null || i.getPaidShareMinor() <= 0)) {
+            return ErrorCode.AFTERSALE_LINES_FREE_ITEM;
+        }
+        return AfterSaleRestock.holdsUntilShipped(order)
+                && !ServiceName.INVENTORY.equals(unscoped(() -> stockAuthority(order)))
+                ? ErrorCode.AFTERSALE_LINES_STOCK_RESERVED : null;
     }
 
     private String stockAuthority(OrdSubOrder order) {
@@ -227,7 +234,7 @@ public class AfterSaleStoreRefunds {
 
     private RefundPlan select(OrdSubOrder order, List<OrdItem> orderItems, List<RefundLine> saved, long step) {
         return BasicRefundPolicy.select(order, orderItems, saved.isEmpty() ? null : saved, null, step,
-                refundsLines(order, orderItems));
+                lineRefundBlock(order, orderItems));
     }
 
     /**

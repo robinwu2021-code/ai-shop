@@ -357,6 +357,16 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         return source==null ? action.get() : AfterCommit.withDeferredActions(action);
     }
 
+    /** 这张单这样申请，能不能只退一部分：{@code null} = 能，否则是给买家看的原因。申请整单退的不看它 */
+    private ErrorCode lineRefundBlock(OrdSubOrder sub, List<OrdItem> items, boolean refundOnly) {
+        if (pointsIntegrated(sub) || BasicRefundPolicy.usedPoints(sub)) {
+            return ErrorCode.AFTERSALE_LINES_POINTS_USED;
+        }
+        ErrorCode closed = storeRefunds == null ? ErrorCode.AFTERSALE_LINES_NOT_OPEN
+                : storeRefunds.lineRefundBlock(sub, items);
+        return closed != null || refundOnly ? closed : ErrorCode.AFTERSALE_LINES_REFUND_ONLY;
+    }
+
     private AfterSaleVO applyNumbered(String subOrderNo, String buyerNo, ApplyCommand cmd, SourceRequest source) {
         // 售后定位日志（2026-10-11 店主反馈退款"数据不存在"）：先把"谁在退哪一单、带没带图"记下来
         LOG.info("[after-sale] apply 进入 subOrderNo={} currentUser={} type={} hasReason={} imageCount={}",
@@ -436,11 +446,11 @@ public class AfterSaleServiceImpl implements AfterSaleService {
          */
         var originalItems = refundQuery.lockItems(sub);
         boolean refundOnly = beforePreparation || OrdAfterSale.REFUND_ONLY.equals(cmd.type());
-        boolean linesOpen = refundOnly && storeRefunds != null && storeRefunds.refundsLines(sub, originalItems);
+        ErrorCode lineBlock = lineRefundBlock(sub, originalItems, refundOnly);
         RefundPlan plan = requestPlanner.planOriginal(sub, originalItems,
                 cmd.items() == null ? null : cmd.items().stream()
                         .map(i -> new RefundLine(i.itemId(), i.qty(), 0L)).toList(),
-                cmd.refundMinor(), cmd.ruleReason(), System.currentTimeMillis(), linesOpen);
+                cmd.refundMinor(), cmd.ruleReason(), System.currentTimeMillis(), lineBlock);
         if (timesCards != null) {
             timesCards.requireRefundable(subOrderNo, plan.lines().stream()
                     .collect(Collectors.toMap(l -> String.valueOf(l.itemId()), RefundLine::qty, Integer::sum)));
@@ -448,9 +458,10 @@ public class AfterSaleServiceImpl implements AfterSaleService {
         long refund = plan.totalMinor();
         if (refund != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0)) {
             boolean frozenCoupon = BasicRefundPolicy.hasOriginalCoupon(sub, originalItems);
-            if (pointsIntegrated(sub) || !linesOpen && !frozenCoupon && (source == null
-                    || couponPort != null && couponPort.usedTitleOf(sub.getPayGroupNo()) != null))
-                throw BizException.of(ErrorCode.AFTERSALE_AMOUNT_INVALID);
+            if (lineBlock == ErrorCode.AFTERSALE_LINES_POINTS_USED || lineBlock != null && !frozenCoupon
+                    && (source == null || couponPort != null && couponPort.usedTitleOf(sub.getPayGroupNo()) != null)) {
+                throw BizException.of(lineBlock);
+            }
             var latest = latestOf(subOrderNo);
             if (latest.isPresent()) {
                 var previous = basicRefunds.find(latest.get().getAfterSaleNo());

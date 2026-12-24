@@ -42,7 +42,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
-/** 店员收到退货时逐件写能不能再卖（TDD-售后退款走统一退款单 §2.11，D34）。这一单退两行：7 号两件、8 号一件 */
+/** 店员收到退货时逐件写能不能再卖（TDD-售后退款走统一退款单 §2.13，D34）。这一单退两行：7 号两件、8 号一件 */
 class AfterSaleReturnReceiptTest {
 
     private final Map<Class<?>, Object> parts = new HashMap<>();

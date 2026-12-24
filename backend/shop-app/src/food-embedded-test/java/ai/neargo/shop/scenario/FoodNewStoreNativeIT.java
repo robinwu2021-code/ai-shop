@@ -163,6 +163,9 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
                 "native new " + payPolicy, "COMPANY", "12345675",
                 "file:entity-profile/0123456789abcdef0123456789abcdef", null, null, "UNIFORM_INVOICE"), 1);
 
+        assertThat(sql.queryForObject("SELECT qual_no FROM mch_qualification WHERE entity_no=?"
+                + " AND qual_no LIKE 'EPQ-%'", String.class, entity)).as("正式库这一列是 32 位").hasSize(32);
+
         assertThat(call("GET", "/ops/stores/" + store + "/operational-review", null, ops, null).path("status")
                 .asString()).as("新店是待开业").isEqualTo("PENDING_OPEN");
         call("POST", "/ops/stores/" + store + "/operational-review/decide",
@@ -194,16 +197,19 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
         // 课税别与能不能参加优惠要逐个规格设过，不设报不了价
         put("/biz/goods/skus/pricing-policy", Map.of("goodsNo", goods, "skuNo", sku, "promotionEligible", true,
                 "taxClass", "STANDARD", "expectedVersion", 0));
-        // 建商品时填的初始库存进不了库存服务：账本与物料随后才由消息建好，建完再盘一次
-        String bySku = "/biz/inventory/item-by-sku?skuNo=" + sku;
-        eventually("库存物料", () -> get(bySku).hasNonNull("itemId"));
-        post("/biz/inventory/adjust", Map.of("itemId", get(bySku).path("itemId").asString(),
-                "countedQty", 30, "reasonCode", "MANUAL"));
+        // 填的初始库存自己进库存服务，不用再盘；之后在商品页改门店库存也改得动
+        eventually("初始库存到账", () -> onHand() == 30);
+        post("/biz/goods/" + goods + "/store-stock", Map.of("skuNo", sku, "stock", 40));
+        eventually("改过的库存到账", () -> onHand() == 40);
         post("/biz/goods/" + goods + "/submit", Map.of());
         call("POST", "/ops/goods/" + goods + "/audit", Map.of("approved", true), ops, null);
         post("/biz/goods/" + goods + "/toggle", Map.of("onSale", true));
         put(food("/dishes/" + goods), Map.of("dishKind", "SINGLE", "prepSeconds", 0, "presentation", Map.of(),
                 "measurement", Map.of("unit", "EA", "mode", "COUNT", "scale", 0, "allowedDeviation", 0)));
+    }
+
+    private int onHand() throws Exception {
+        return get("/biz/inventory/item-by-sku?skuNo=" + sku).path("onHand").asInt(-1);
     }
 
     private void stations() throws Exception {
