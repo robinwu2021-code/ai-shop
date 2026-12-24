@@ -1534,9 +1534,7 @@ class PrintDatabaseAcceptanceTest {
             identity = auth.authenticate(credential, AgentRequestPurpose.OPEN_SESSION);
             epoch = protocol.openSession(new DeviceOpenSessionReq("acceptance", null), identity).sessionEpoch();
             String queue = "192.168.1.50:9100";
-            protocol.heartbeat(
-                    new DeviceHeartbeatReq(epoch, List.of(), 0, List.of(new DiscoveredPrinter(key + "-SERIAL", queue))),
-                    identity);
+            beat(queue);
             printerNo =
                     device.createPrinter(
                                     new CreatePrinterReq("S2", key, 80, new Connection(
@@ -1559,12 +1557,28 @@ class PrintDatabaseAcceptanceTest {
             return protocol.claim(new DeviceClaimReq(epoch, List.of(printerNo), 1, 0), identity).attempts();
         }
 
+        void beat(String address) {
+            protocol.heartbeat(
+                    new DeviceHeartbeatReq(epoch, List.of(), 0, List.of(new DiscoveredPrinter(key + "-SERIAL", address))),
+                    identity);
+        }
+
+        void changeAddress(String step, String address) {
+            device.changeConnection(printerNo, new ChangeConnectionReq(revision(), new Connection(
+                    "LOCAL", "LOCAL_SYSTEM_QUEUE", null, null, agentNo,
+                    Map.of("queueName", address), key + "-SERIAL", Map.of()), "acceptance"), flowActor(key + "-" + step));
+        }
+
         String report(ClaimedAttempt attempt, ObservedPrintStatus status, PrintEvidenceLevel evidence) {
+            return report(attempt, status, evidence, false);
+        }
+
+        String report(ClaimedAttempt attempt, ObservedPrintStatus status, PrintEvidenceLevel evidence, boolean terminated) {
             sequence++;
             return protocol.reportResult(
                             attempt.attemptNo(),
                             new DeviceResultReq(epoch, key + "-EV" + sequence, sequence, status, evidence, null, Instant.now(),
-                                    codec.freeze(Map.of("queueTerminated", false, "partialOutput", false))),
+                                    codec.freeze(Map.of("queueTerminated", terminated, "partialOutput", false))),
                             identity)
                     .status();
         }
@@ -1794,6 +1808,39 @@ class PrintDatabaseAcceptanceTest {
         for (var level : List.of(PrintEvidenceLevel.PROVIDER_CONFIRMED, PrintEvidenceLevel.MANUAL_CONFIRMED, PrintEvidenceLevel.QUEUE_ACCEPTED))
             assertEquals("REJECTED", phone.report(onPhone, ObservedPrintStatus.CONFIRMED, level));
         assertEquals("ACCEPTED", jobRow(onPhone.jobNo()).getDeliveryStage());
+    }
+
+    /** 试印不重试：没送出去就直接失败，再按一次才有下一张。 */
+    @Test
+    void testPrintThatNeverReachedThePrinterFailsAtOnce() throws Exception {
+        var phone = new LocalAgent("test-no-retry", "ANDROID");
+        phone.testPrint("first");
+        var attempt = phone.claim().getFirst();
+        assertEquals("ACK", phone.report(attempt, ObservedPrintStatus.NOT_ACCEPTED, PrintEvidenceLevel.NONE, true));
+        assertEquals("FAILED", jobRow(attempt.jobNo()).getDeliveryStage());
+        assertTrue(phone.claim().isEmpty());
+        phone.testPrint("again");
+        assertNotEquals(attempt.jobNo(), phone.claim().getFirst().jobNo());
+    }
+
+    /** 改地址：手机先在心跳里报过新地址、打印机手上没有没了结的票，才改得了；还没领的票跟着去新地址。 */
+    @Test
+    void addressChangeWaitsForTheHeartbeatAndAFreePrinter() throws Exception {
+        var phone = new LocalAgent("readdress", "ANDROID");
+        String next = "192.168.1.60:9100";
+        phone.testPrint("held");
+        var held = phone.claim().getFirst();
+        phone.testPrint("waiting");
+        assertEquals("print.printerUncertain",
+                assertThrows(PrintFailure.class, () -> phone.changeAddress("busy", next)).key());
+        assertEquals("ACK", phone.report(held, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.NONE));
+        assertEquals("print.physicalRegistrationRequired",
+                assertThrows(PrintFailure.class, () -> phone.changeAddress("unseen", next)).key());
+        phone.beat(next);
+        phone.changeAddress("seen", next);
+        var moved = phone.claim().getFirst();
+        assertEquals(held.connectionRevision() + 1, moved.connectionRevision());
+        assertEquals(next, phone.codec.tree(moved.connection()).path("config").path("queueName").asText());
     }
 
     @Test
