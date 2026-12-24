@@ -144,7 +144,7 @@ class OnlineLimitRemoteStockTest {
         switches = mock(StoreStockSyncMapper.class);
         enabled(1);
         sync = proxied(new StockSyncServiceImpl(null, switches, null, stores, session.getMapper(SkuMapper.class),
-                merchants, null, locks, local), transactions);
+                merchants, null, locks, local, true), transactions);
         managed = mock(InvManagedPort.class);
         when(managed.managedSkus(anyCollection())).thenAnswer(i -> Set.copyOf(i.getArgument(0)));
         facts = mock(StockFacts.class);
@@ -152,7 +152,7 @@ class OnlineLimitRemoteStockTest {
         var quota = new OnlineQuotaPortImpl(sync, managed, mock(InventoryWritebackService.class), merchants, facts);
         quotaWithoutSyncTable = new OnlineQuotaPortImpl(new StockSyncServiceImpl(null,
                 session.getMapper(StoreStockSyncMapper.class), null, stores, session.getMapper(SkuMapper.class),
-                merchants, null, locks, local), managed, mock(InventoryWritebackService.class), merchants, facts);
+                merchants, null, locks, local, true), managed, mock(InventoryWritebackService.class), merchants, facts);
 
         service = mock(InventoryReservationClient.class);
         client = mock(InventoryClient.class);

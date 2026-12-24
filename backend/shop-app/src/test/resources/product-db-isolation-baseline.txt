@@ -11,5 +11,3 @@ R2 StockSyncLogMapper 用到 prd_stock_sync_log，不在 目标库 DDL
 R2 StoreStockSyncMapper 用到 prd_store_stock_sync，不在 目标库 DDL
 R5 StockAlignmentService.java import PrdStoreStockSync
 R5 StockSyncAppService.java import PrdStoreStockSync
-R5 StockSyncSweepJob.java import LegacyStockMappers.StoreStockSyncMapper
-R5 StockSyncSweepJob.java import PrdStoreStockSync

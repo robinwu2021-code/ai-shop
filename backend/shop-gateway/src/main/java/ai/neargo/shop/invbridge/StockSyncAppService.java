@@ -71,11 +71,14 @@ public class StockSyncAppService {
     }
 
     public SyncState setEnabled(String entityNo, String storeNo, boolean enabled, String operator) {
-        if (enabled) {
+        if (!facts.writebackAllowed(entityNo)) {
             // 账在服务上且远程写回没开：打开同步会照服务的数抬高线上可卖（线上已卖的没进服务）→ 不让开
-            if (!facts.writebackAllowed(entityNo)) {
+            if (enabled) {
                 throw BizException.of(ErrorCode.FORBIDDEN);
             }
+            return state(storeNo);   // 本来就没有店开着，没什么要关
+        }
+        if (enabled) {
             writeback.requireExclusiveSource(entityNo, storeNo);
         }
         stockSync.setEnabled(entityNo, storeNo, enabled, operator);
@@ -121,7 +124,7 @@ public class StockSyncAppService {
      * 确认期初对齐。
      *
      * <ul>
-     *   <li>{@code MALL} 以商城为准：库存服务还没有对应的口，403（{@link #requireAlignmentMode}）</li>
+     *   <li>{@code MALL} 以商城为准：库存服务还没有对应的口，403（{@link #requireAlignment}）</li>
      *   <li>{@code COUNT} 已实地盘点：实存本来就对，只记对齐时间</li>
      * </ul>
      * 两种都随后按规则写回一次（{@code ALIGN:…}）。<b>不自动打开同步</b> —— 打开是另一个动作，让店主看过结果再开。
@@ -129,8 +132,8 @@ public class StockSyncAppService {
      * @return 调了几行实存（{@code COUNT} 不调，恒为 0）
      */
     public int confirmAlignment(String entityNo, String storeNo, String mode, String operator) {
+        requireAlignment(entityNo, mode);
         writeback.requireExclusiveSource(entityNo, storeNo);
-        requireAlignmentMode(mode);
         stockSync.markAligned(entityNo, storeNo, mode, operator);
         writeback.syncStore(entityNo, storeNo, "ALIGN:" + storeNo + ":" + System.currentTimeMillis(), false);
         return 0;
@@ -138,10 +141,10 @@ public class StockSyncAppService {
 
     /**
      * 「以商城为准」（{@code MALL}）要按商城数开盘点改库存服务上的实存，服务还没有这个口：不可用（403，§2.24 起即如此）。
-     * 只有「已实地盘点」（{@code COUNT}）可用。
+     * 只有「已实地盘点」（{@code COUNT}）可用，而且要写回开着：对齐是为打开同步做准备，写回关着时开不了，也不记。
      */
-    void requireAlignmentMode(String mode) {
-        if (PrdStoreStockSync.ALIGN_MALL.equals(mode)) {
+    void requireAlignment(String entityNo, String mode) {
+        if (PrdStoreStockSync.ALIGN_MALL.equals(mode) || !facts.writebackAllowed(entityNo)) {
             throw BizException.of(ErrorCode.FORBIDDEN);
         }
     }
