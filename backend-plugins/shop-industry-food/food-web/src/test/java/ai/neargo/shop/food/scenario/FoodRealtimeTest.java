@@ -23,10 +23,13 @@ import ai.neargo.shop.realtime.RealtimeBiz;
 import ai.neargo.shop.realtime.RealtimeBrokerSource;
 import ai.neargo.shop.realtime.RealtimeClients;
 import ai.neargo.shop.realtime.RealtimeNotice;
+import ai.neargo.shop.realtime.RealtimeNoticeRules;
 import ai.neargo.shop.realtime.RealtimeNotifier;
+import ai.neargo.shop.realtime.RealtimeRegistry;
 import ai.neargo.shop.realtime.RealtimeSubscriber;
 
 import java.lang.reflect.Proxy;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -87,6 +90,21 @@ class FoodRealtimeTest {
             assertThat(n.entityNo()).isEqualTo("E");
             assertThat(n.storeNo()).isEqualTo("S");
         });
+    }
+
+    @Test
+    @DisplayName("外带的桌面信号没有单号桌号：只给店员端，顾客的连接不跟着刷；带单号桌号的照旧")
+    void takeawayRefreshNeverReachesCustomers() {
+        var sent = new ArrayList<RealtimeNotice>();
+        var refresh = new RealtimeFoodDeviceRefresh(new InProcessFoodDeviceRefresh(), sent::add);
+        refresh.signal(Signal.table("E", "S", List.of()));
+        refresh.signal(Signal.table("E", "S", List.of("TABLE:T1")));
+        assertThat(sent.get(0).target().kind()).isEqualTo("STORE");
+        assertThat(sent.get(0).target().clientCodes()).containsExactlyInAnyOrder(RealtimeClients.CASHIER_POS,
+                RealtimeClients.WAITER_POS, RealtimeClients.MERCHANT_APP);
+        assertThat(sent.get(1).target().clientCodes()).isEmpty();
+        var rules = new RealtimeNoticeRules(RealtimeRegistry.standard());
+        assertThat(sent).allSatisfy(n -> assertThat(rules.check(n, Instant.now())).isEmpty());
     }
 
     @Test

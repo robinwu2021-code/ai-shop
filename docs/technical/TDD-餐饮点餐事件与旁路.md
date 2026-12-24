@@ -365,7 +365,7 @@ M10 是旁路，**不改主链**：主链模块在已有的事务里多发几种
 | 项 | 落点 |
 |---|---|
 | 信号 | `FoodDeviceRefresh` 加种类 `TABLE`；`Signal` 加第五栏 `refs`，原四栏构造照留，空值读成空表；`Signal.table(...)` 建桌面信号。厨显只认 `KITCHEN`/`STATION`/`QUEUE`，不受影响 |
-| 消费者 | `food-web/.../event/FoodTableSyncConsumer`（`food-table-sync-v1`）：七种事件（预点单变更、改单、受理、出品进度、结帐、购物车、入桌）→ `CHECK:`/`TABLE:` → 发信号。出品进度经 `FoodTableViewService.checkOfBatch` 查批次拿预点单；查不到（自取、外送）或查失败都不发、不重试 |
+| 消费者 | `food-web/.../event/FoodTableSyncConsumer`（`food-table-sync-v1`）：七种事件（预点单变更、改单、受理、出品进度、结帐、购物车、入桌）→ `CHECK:`/`TABLE:` → 发信号。出品进度经 `FoodTableViewService.checkOfBatch` 查批次拿预点单；查不到或查失败都不发、不重试。12-24 起自取、外送的批次（受理、下单与撤单、退菜、出品进度）发一次本店的 `TABLE` 信号，`refs` 为空，只有店员端收；受理与下单看事件自带的取餐方式，另两种经 `fulfillmentOfBatch` 查批次；堂食查不到桌仍不发 |
 | 路由 | `FoodOutboxRouting.DELIVERY_TARGETS` 七种事件加 `food-table-sync-v1`；结帐、入桌、购物车三种从 `ARCHIVE_ONLY` 移到 `DELIVERY_TARGETS`（只归档 9 → 6，有投递的 5 → 8） |
 | 会话核验 | `CheckCartServiceImpl.authenticatedSession`：和看车、改车同一套核验（凭证、没撤没过期、挂了预点单就要求单还在桌上），只读 |
 | 服务 | `food-api` 新 `FoodTableViewService`（`customerAccess`、`customerView`、`checkOfBatch`）与 `TableContracts`；实现 `FoodTableViewServiceImpl`；独立部署走 `FoodTableViewInternalApi` → `food-server` 的 `InternalFoodTableViewController`，网关侧 `RemoteFoodTableViewService` |
