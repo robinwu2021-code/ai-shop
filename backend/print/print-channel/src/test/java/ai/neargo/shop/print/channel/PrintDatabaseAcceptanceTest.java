@@ -1662,6 +1662,91 @@ class PrintDatabaseAcceptanceTest {
         assertEquals(1, phone.claim().size());
     }
 
+    /** 把测试票改挂到订单来源上，好走来源那一道检查。 */
+    private PrnJob asOrderJob(PrnJob job) {
+        var codec = context.getBean(PrintJsonCodec.class);
+        var requests = context.getBean(RequestMapper.class);
+        var request = requests.selectOne(new QueryWrapper<PrnRequest>().eq("request_no", job.getRequestNo()));
+        var ref = codec.read(request.getSourceRef(), PrintFactRef.class);
+        request.setSourceRef(codec.write(new PrintFactRef(ref.tenantNo(), ref.entityNo(), ref.storeNo(),
+                "SUB_ORDER", ref.factNo(), "7", "ORDER_PAID", ref.snapshotHash())));
+        requests.updateById(request);
+        job.setScene("ORDER_PAID");
+        context.getBean(JobMapper.class).updateById(job);
+        return jobRow(job.getJobNo());
+    }
+
+    private PrintJobVO jobView(String jobNo, Set<String> permissions) {
+        return context.getBean(PrintQueryService.class)
+                .getJob(new PrintJobRef("T2", "E2", "S2", jobNo, null), new PrintActor("T2", "E2", "S2", "MERCHANT", "U".repeat(32), "read", permissions)).job();
+    }
+
+    private void release(PrnJob job, String sourceRevision, String key) {
+        context.getBean(PrintJobCommandService.class).releaseStale(
+                job.getJobNo(), new ReleaseStaleReq(job.getVersion(), "kitchen still needs it", sourceRevision), flowActor(key));
+    }
+
+    /** 过时的票可以重打：页面拿不到来源版本，不填就按现在的来源放行；填了仍要对得上。 */
+    @Test
+    void staleJobIsReleasedWithoutSourceRevisionAndPrintsAgain() throws Exception {
+        var phone = new LocalAgent("stale-release", "ANDROID");
+        phone.testPrint("old");
+        String jobNo = asOrderJob(jobsOf(phone.printerNo).getFirst()).getJobNo();
+        assertFalse(jobView(jobNo, Set.of("biz:print:read", "biz:print:resolve")).allowedActions().contains("RELEASE"));
+        passDeadline(jobRow(jobNo));
+        assertTrue(phone.claim().isEmpty());
+        assertTrue(jobView(jobNo, Set.of("biz:print:read", "biz:print:resolve")).allowedActions().contains("RELEASE"));
+        assertFalse(jobView(jobNo, Set.of("biz:print:read", "biz:print:submit")).allowedActions().contains("RELEASE"));
+
+        assertEquals("print.sourceRevisionConflict",
+                assertThrows(PrintFailure.class, () -> release(jobRow(jobNo), "6", "release-wrong")).key());
+        var source = context.getBean(FakeSource.class);
+        source.blocked = true;
+        try {
+            assertEquals("print.sourceExecutionHeld",
+                    assertThrows(PrintFailure.class, () -> release(jobRow(jobNo), null, "release-blocked")).key());
+        } finally {
+            source.blocked = false;
+        }
+        assertEquals("STALE", jobRow(jobNo).getDeliveryStage());
+
+        release(jobRow(jobNo), null, "release-ok");
+        assertEquals("PENDING", jobRow(jobNo).getDeliveryStage());
+        assertEquals(List.of(jobNo), phone.claim().stream().map(ClaimedAttempt::jobNo).toList());
+        assertEquals("print.jobNotStale",
+                assertThrows(PrintFailure.class, () -> release(jobRow(jobNo), null, "release-again")).key());
+    }
+
+    /** 测试票没有来源可查，过时了再按一次试印就行，不给重打。 */
+    @Test
+    void staleTestPrintOffersNoRelease() throws Exception {
+        var phone = new LocalAgent("stale-test", "ANDROID");
+        phone.testPrint("old");
+        var job = jobsOf(phone.printerNo).getFirst();
+        passDeadline(job);
+        phone.claim();
+        assertEquals("STALE", jobRow(job.getJobNo()).getDeliveryStage());
+        assertFalse(jobView(job.getJobNo(), Set.of("biz:print:read", "biz:print:resolve")).allowedActions().contains("RELEASE"));
+    }
+
+    /** 来源已作废的票，领票时就地取消，不挡后面那张。 */
+    @Test
+    void claimSkipsJobsWhoseSourceIsNoLongerPrintable() throws Exception {
+        var phone = new LocalAgent("held-skip", "ANDROID");
+        phone.testPrint("voided");
+        phone.testPrint("next");
+        var queued = jobsOf(phone.printerNo);
+        asOrderJob(queued.getFirst());
+        var source = context.getBean(FakeSource.class);
+        source.blocked = true;
+        try {
+            assertEquals(List.of(queued.getLast().getJobNo()), phone.claim().stream().map(ClaimedAttempt::jobNo).toList());
+        } finally {
+            source.blocked = false;
+        }
+        assertEquals("CANCELLED", jobRow(queued.getFirst().getJobNo()).getDeliveryStage());
+    }
+
     @Test
     void negativePaginationCannotDisableQueryBounds() {
         var devices = context.getBean(PrintDeviceService.class);

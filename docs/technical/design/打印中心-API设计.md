@@ -168,8 +168,10 @@ J04仅恢复缺失的初打生成流程，已有INITIAL批次直接返回原批�
 | J17 | POST /biz/print/jobs/{jobNo}/cancellations | expectedRevision,reason | Operation；submit，外部取消另需resolve |
 | J18 | POST /biz/print/jobs/{jobNo}/result-queries | expectedRevision | Operation→查询已安排；resolve |
 | J19 | POST /biz/print/jobs/{jobNo}/manual-confirmations | ManualConfirmationReq | Operation；resolve |
-| J20 | POST /biz/print/jobs/{jobNo}/stale-releases | expectedRevision,reason,expectedSourceRevision | Operation；resolve |
+| J20 | POST /biz/print/jobs/{jobNo}/stale-releases | expectedRevision,reason,expectedSourceRevision? | Operation；resolve |
 | J21 | POST /biz/print/printers/{printerNo}/uncertainty-resolutions | DeviceResolutionReq | Operation；device＋resolve |
+
+J20 把过时（`STALE`）的票放回待打，再给 10 分钟；`allowedActions` 有 `RELEASE` 才能用（试印没有）。reason 必填，最多 200 字。expectedSourceRevision 可不填，任务接口也不返回它。错误码：`print.jobNotStale` 已不是过时状态；`print.sourceExecutionHeld` 单子已作废等，来源不允许再打；`print.sourceRevisionConflict` 填了来源版本但对不上；`print.revisionConflict` 任务刚被别人改过，刷新再试。
 
 ReprintReq：
 
