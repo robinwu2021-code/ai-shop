@@ -2264,17 +2264,51 @@ class StoreOrderMysqlTest {
         assertEquals(3, events(view).size());
     }
 
+    /** 店员记的两笔同时到，合起来超过应收：只收得进一笔，另一笔回 20044 且不落库；补上差额才付清 */
+    @Test
+    void twoCashPaymentsAtOnceNeverAddUpToMoreThanTheDue() throws Exception {
+        for (int round = 0; round < 4; round++) {
+            var view = create(CLERK, "POS-P2-OVER-RACE-" + round, "K-P2-OVER-RACE-" + round,
+                    List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
+            var outcomes = race(() -> pay(view, 600), () -> pay(view, 600));
+            assertEquals(1, outcomes.stream().filter(StoreOrderMysqlTest::isOverDue).count(), outcomes.toString());
+            assertEquals(1, outcomes.stream().filter(o -> !(o instanceof Throwable)).count(), outcomes.toString());
+            assertEquals(600, orders.get(CLERK, view.storeOrderNo()).paidMinor(), "被拒的那笔没有算进已收");
+            assertEquals(1, cashRows(view), "被拒的那笔没有落库");
+            assertEquals(0, events(view).size(), "没付清不发事件");
+            pay(view, 400);
+            var paid = orders.get(CLERK, view.storeOrderNo());
+            assertEquals(List.of("PAID", 1000L), List.of(paid.status(), paid.paidMinor()));
+            assertEquals(3, events(view).size(), "一次付清、一组事件");
+        }
+    }
+
+    /**
+     * 现金与收款码同时到，合起来超过应收，谁先谁后都不会多收：收款码先到，现金被拒；现金先到，顾客的钱已经到帐拒不了，
+     * 超出的 200 进多收待办等着退，订单留下的仍是应收
+     */
     @Test
     void concurrentPaymentsSettleExactlyOnceAndPublishOneEvent() throws Exception {
         for (int round = 0; round < 4; round++) {
             var view = create(CLERK, "POS-P2-RACE-" + round, "K-P2-RACE-" + round,
                     List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
-            int r = round;
+            String collected = "PYO-RACE-" + round;
             var outcomes = race(() -> pay(view, 600), () -> settlements.attachCollection(
-                    collection("PYO-RACE-" + r, "S1", view.storeOrderNo(), "TWD", 600)));
-            assertTrue(outcomes.stream().noneMatch(o -> o instanceof Throwable), outcomes.toString());
-            var paid = orders.get(CLERK, view.storeOrderNo());
-            assertEquals(List.of("PAID", 1200L), List.of(paid.status(), paid.paidMinor()));
+                    collection(collected, "S1", view.storeOrderNo(), "TWD", 600)));
+            assertEquals(true, outcomes.get(1), "顾客付的一定挂上");
+            if (isOverDue(outcomes.get(0))) {
+                assertEquals(600, orders.get(CLERK, view.storeOrderNo()).paidMinor(), "被拒的现金没有算进已收");
+                assertEquals(0, cashRows(view), "被拒的现金没有落库");
+                assertEquals(0, events(view).size(), "没付清不发事件");
+                pay(view, 400);
+                assertEquals(1000, orders.get(CLERK, view.storeOrderNo()).paidMinor());
+                assertEquals(List.of(), abnormal("S1", false, view));
+            } else {
+                assertFalse(outcomes.get(0) instanceof Throwable, outcomes.toString());
+                assertEquals(1200, orders.get(CLERK, view.storeOrderNo()).paidMinor());
+                assertEquals(List.of(collected + "|AMOUNT_MISMATCH|200"), abnormal("S1", false, view), "超出的等着退");
+            }
+            assertEquals("PAID", orders.get(CLERK, view.storeOrderNo()).status());
             assertEquals(3, events(view).size(), "一次付清、一组事件");
         }
         // 两笔各自足额的现金同时到：一笔付清，另一笔回 20024 且不落库
@@ -4807,6 +4841,16 @@ class StoreOrderMysqlTest {
     private OfflineRecordService.OfflineRecordView pay(StoreSaleView view, long amount) {
         return cash.record(cashScope(), new OfflineRecordService.RecordCmd("CASH-" + UUID.randomUUID(), amount, "TWD",
                 "CASH", view.storeOrderNo(), null, null, null));
+    }
+
+    /** 库里这张单由店员记下的收款笔数 */
+    private long cashRows(StoreSaleView view) {
+        return count("SELECT COUNT(*) FROM ord_payment WHERE source='OFFLINE' AND store_order_no='"
+                + view.storeOrderNo() + "'");
+    }
+
+    private static boolean isOverDue(Object outcome) {
+        return outcome instanceof BizException e && e.errorCode() == ErrorCode.STORE_ORDER_PAYMENT_OVER_DUE;
     }
 
     private static PaidCollection collection(String payOrderNo, String storeNo, String bizNo, String currency,

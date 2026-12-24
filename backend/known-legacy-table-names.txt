@@ -4,6 +4,9 @@
 # 2026-12-22 加 4 行（ord_cash_shift、ord_cash_entry、ord_cash_count、ord_day_close）：不是旧表，是模块迁移 V8 新建、设计库还没补的；设计表清单补上后删（TDD-班次钱箱日结上服务端 §2.8）。
 # 2026-12-23 加 1 行（ord_payment_exception_notice）：同上，模块迁移 V19 新建（TDD-多收付款通知接收 §4.1）。
 # 2026-12-23 加 1 行（ord_pos_hold）：同上，云端挂单表，模块迁移 V7 新建；和四张班次表一起补进设计表清单（ddl-target/README.md）。
+# 2026-12-24 加 2 行，都不是旧表名：
+#   mch_role_local：n_base 在用（V7__role_catalog.sql 建），主体是否已改用自己的角色；留不留一张表待用户定（数据库设计/01-清单.md 待确认项），定了再补设计或并走。
+#   sandbox_sku_sale：Oscar 沙盒试卖用，开关 shop.pay.sandbox-sku.enabled 默认关，正式库没有、也不进设计；SandboxSkuSettlement 删掉时一起划掉。
 approval_link
 batch_no
 bty_arrival_challenge
@@ -161,6 +164,7 @@ mch_plan_purchase
 mch_plan_purchase_action
 mch_plan_purchase_claim
 mch_plan_purchase_evidence
+mch_role_local
 mch_service_area_cell
 mch_settlement_designation
 mch_store_group
@@ -216,8 +220,6 @@ ord_pos_hold
 ord_pricing_fee_advice
 ord_pricing_fee_application
 ord_pricing_fee_reconciliation
-ord_pricing_fee_revision
-ord_pricing_fee_rule
 ord_pricing_fee_scope
 ord_pricing_funding_source
 ord_refund_coupon_scope
@@ -249,6 +251,7 @@ rpt_job_watermark
 rtl_channel_selection
 rtl_channel_selection_command
 rtl_channel_selection_draft
+sandbox_sku_sale
 sv_release
 sys_app_version
 sys_auth_captcha_rate

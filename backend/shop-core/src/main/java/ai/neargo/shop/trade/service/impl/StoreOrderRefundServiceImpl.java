@@ -59,7 +59,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class StoreOrderRefundServiceImpl implements StoreOrderRefundService {
 
     private static final Logger log = LoggerFactory.getLogger(StoreOrderRefundServiceImpl.class);
-    static final String CASH = "CASH", CARD = "CARD", COLLECT = "COLLECT",
+    static final String CASH = "CASH", CARD = LEG_CARD, COLLECT = "COLLECT",
             STORED_VALUE = PaymentMethods.STORED_VALUE;
     /** 店里自己收的转账、外接刷卡机、其他：店员当面退，与现金同一段，不进班次，权限单独一个 */
     static final String EXTERNAL = "EXTERNAL";
