@@ -2,22 +2,22 @@
 
 > 状态：待确认，还没写代码 · 2026-12-24 · 主清单 2.17（Y12）的后端部分
 
-档位：1（菜单接口的返回多一个字段；不动端点、库表、权限、配置）
+档位：1（菜单接口对不能卖的菜改回现有字段的值；不加字段，不动端点、库表、权限、配置）
 
 ## §0 需求 → 设计
 
 | AC | 需求 | 落点 |
 |---|---|---|
-| AC1 | 读菜单时就知道哪道菜现在送单一定被拒，以及为什么 | §2.1 |
+| AC1 | 读菜单时就知道哪道菜现在送单一定被拒；Pocket `cc46dfef` 不用再改 | §2.1 |
 | AC2 | 与送单时同一个判断：菜单标了的，送单一定不成（80145，或加菜时 80137；别的原因先挡住的除外）；没标的，不会因为要扣库存被拒 | §2.2 |
-| AC3 | 已有字段的名字、取值、含义都不变 | §2.1 |
+| AC3 | 不增删字段；能卖的菜返回的内容一个字都不变 | §2.1 |
 | AC4 | 不拖慢读菜单，也不影响加菜、报价、送单 | §2.3 |
 
 ## §1 现状
 
 **送单时怎么拒**（`IndustryOrderServiceImpl#requireNothingToDeduct`）：库存归商城管时（`shop.inventory.stock-authority` 不是 `INVENTORY`，`.81` 就是这样），整单里只要有一道记库存的菜，或有配方、有组件的，就回 80145 并写出菜名。记库存而商城数量不够的，加进购物车时先被 80137 拦下。
 
-**菜单里已经有 `reason`，但不能用**（`CatalogServiceImpl#offerView`）：
+**菜单里已经有 `reason`，但现在的值认不全**（`CatalogServiceImpl#offerView`）：
 
 | 菜 | 现在返回 | 送单 |
 |---|---|---|
@@ -27,40 +27,45 @@
 | 记库存，商城 0 份 | `STOCK_UNAVAILABLE`、`stockStatus=KNOWN` | 被拒 80137 |
 | 有配方 | `RECIPE_STOCK_UNVERIFIED` | 被拒 80145；库存归库存服务时能卖 |
 
-Pocket（`cc46dfef`）只认得出第四行。第三、五行仍要送单才知道。
+Pocket（`cc46dfef`，只读看过）现在这样判断，主菜只认得出第四行，第三、五行仍要送单才知道：
 
-**不能在菜品里加字段**：菜品和餐牌两段会原样冻结进报价并参与校验（`DiningPriceFacts.Composition`）。加在里面，已存的报价重算校验值时可能对不上，店长改一下「记不记库存」也会让已确认的报价作废。菜单最外层不进报价，可以加。
+| 对象 | Pocket 不给点的条件 |
+|---|---|
+| 主菜 | 所有规格都是 `reason=STOCK_UNAVAILABLE`、`stockStatus=KNOWN`、`available` 不大于 0 |
+| 加料 | `salesOffer` 的 `onSale` 不是真，或 `restricted` 不是假 |
+| 套餐可选的菜 | `bundleSkus` 里的 `onSale` 不是真，或 `restricted` 不是假 |
+
+**只能改对外的返回，不能改菜单服务内部读到的**：菜品和餐牌会原样冻结进报价并参与校验（`DiningPriceFacts.Composition`、`CatalogPolicy#receipt`）。在里面改，店长改一下「记不记库存」，已确认的报价就会作废；有配方的菜还会过不了校验。
 
 ## §2 方案
 
-### 2.1 接口
+### 2.1 返回什么
 
-`POST /biz/x/food/catalog/get` 与 `GET /mp/x/food/catalog` 的返回最外层多一个 `saleBlocks`：
+`POST /biz/x/food/catalog/get` 与 `GET /mp/x/food/catalog` 不加字段。判断为不能卖的，把值改成 Pocket 已经认得的：
 
-```json
-"saleBlocks": [
-  {"menuNo": "M1", "menuItemNo": "I7", "skuNo": "S12", "reason": "STOCK_TRACKED"},
-  {"menuNo": "M1", "menuItemNo": null, "skuNo": "S30", "reason": "RECIPE"}
-]
-```
-
-| 字段 | 含义 |
+| 对象 | 改成 |
 |---|---|
-| `saleBlocks` | 现在不能卖的规格。空数组：没有；空值：没判断（独立部署、拿不到商品设置时），照旧以送单结果为准 |
-| `menuItemNo` | 哪道菜；空值表示它是加料或套餐里可选的菜 |
-| `reason` | `STOCK_TRACKED` 记库存；`RECIPE` 有配方或组件；`BUNDLE_CHOICES` 套餐里某一组剩下能选的不够最少份数 |
+| 主菜的规格 | `transactable=false`、`stockStatus=KNOWN`、`available=0`、`reason=STOCK_UNAVAILABLE` |
+| 加料的 `salesOffer` | `restricted=true`、`transactable=false`、`reason=RESTRICTED` |
+| 套餐可选的菜 | `restricted=true` |
 
-两个都占的，回 `RECIPE`。店长要改两处，先改哪处都行，改完再读会显示剩下的那个。沽清、限量、下架不放进来，沿用现有字段。只回代码，不回文案，文案由 Pocket 写。
+已经下架、沽清的不改，保留原来的原因。
+
+代价有两个：
+
+- 这时 `available=0` 说的是「现在能卖 0 份」，不是商城实际的库存数。Pocket 点菜页不显示这个数；要看实际库存走库存接口。
+- 分不出「记库存」「有配方」「真的没货」，页面上都是「暫時不能點」。店长要知道改哪里，得另加字段，见 §4 第 1 条。
 
 ### 2.2 判断放哪
 
-放餐饮的菜单服务（`CatalogServiceImpl`），两个对外的菜单接口读完菜单后调一次。只用现成的判断：
+放餐饮的菜单服务（`CatalogServiceImpl`），两个对外的菜单接口读完菜单、过完校验之后调一次，改的是要返回的那一份。只用现成的判断：
 
-1. 库存归库存服务管：直接回空数组，不查库。
-2. 本店后付堂食开了「不建零售单」（`postpayDeferRetailOrder`）：堂食回空数组。它不走上面那道拒绝。
+1. 库存归库存服务管：原样返回，不查库。
+2. 本店后付堂食开了「不建零售单」（`postpayDeferRetailOrder`）：堂食原样返回。它不走上面那道拒绝。
 3. 记不记库存：`InvManagedPort#managedSkus`，与送单时是同一个。
 4. 有没有配方：主菜看这道菜自己的 `recipeNo`；加料和套餐里的菜看餐牌的配方依赖。与 `DiningOrderAuthorityServiceImpl#plan` 同一口径。
-5. 套餐外壳自己不判，只看里面能选的够不够。
+5. 套餐外壳自己不判，只标里面不能选的菜。
+6. 拿不到商品设置时（餐饮独立部署）原样返回，以送单结果为准。
 
 不放 Pocket：它不知道库存归谁管，也看不到配方是否会扣。不放零售：餐牌与配方是餐饮的。
 
@@ -83,38 +88,37 @@ Pocket（`cc46dfef`）只认得出第四行。第三、五行仍要送单才知�
 
 | 文件 | 改什么 |
 |---|---|
-| `food-api` `CatalogVO`、新增 `CatalogSaleBlockVO` | 加字段；保留原来的 6 参数构造，其余调用处不动 |
-| `food-api` `CatalogService` 与 `food-web` `RemoteCatalogService` | 加「补上不能卖的菜」一个方法；远程实现回空值 |
+| `food-api` `CatalogService` 与 `food-web` `RemoteCatalogService` | 加「标出不能卖的菜」一个方法；远程实现原样返回 |
 | `food-core` `CatalogServiceImpl`、`FoodAutoConfiguration` | 判断本身；接入 `InvManagedPort` 与库存归属配置 |
 | `food-web` `BizCatalogController`、`MpCatalogController` | 读完菜单后调一次 |
 | 流程表与接口文档 | 重出 |
 
-不改交易库、行业库，不用执行脚本。旧版 Pocket 不认识这个字段，照旧能用。
+不改交易库、行业库，不用执行脚本。没有 `cc46dfef` 的旧版 Pocket 不看主菜这几个值，照旧送单时才知道。
 
-### 2.5 Pocket 怎么接（另一个会话做）
+### 2.5 Pocket
 
-按 `menuNo + menuItemNo + skuNo` 找。一道菜所有规格都在里面就整道不给点，只有部分在就只挡那几个规格；加料、套餐可选项按 `menuNo + skuNo` 挡。`saleBlocks` 不是空值时，用它替掉现在的 `noStock` 判断。送单被拒的提示要留着，读完菜单之后设置还可能变。
+不用改。还有一处认不全：一道菜有几个规格、只有部分不能卖时，Pocket 要全部规格都不能卖才挡，点到不能卖的那个仍是送单时被拒。记不记库存按商品设，各规格一样，所以只有部分规格配了配方时才会碰到。
 
 ## §3 不在本件
 
 - 库存归库存服务管时，某道菜现在还剩几份、原料够不够做。那要批量问库存服务，是另一件事；Pocket 的 `DishReach` 现在逐个规格问。
-- 把 `reason`、`transactable` 改对。它们有校验，也冻结在报价里，改了影响面大。
+- 能卖的菜也回 `STOCK_UNAVAILABLE`（§1 表第一行）。Pocket 靠 `stockStatus` 区分，不受影响。
 
 ## §4 要确认的
 
 | # | 问题 | 建议 |
 |---|---|---|
-| 1 | 放在返回最外层，还是每个规格里 | 最外层，原因见 §1 末段 |
-| 2 | 顾客扫码菜单要不要一起给 | 一起给。判断相同，只是多调一次；H5 恢复时直接用。顾客会看到「记库存 / 有配方」这个代码，介意就对顾客只回一个 `UNAVAILABLE` |
+| 1 | 只标「不能点」，还是连原因一起给 | 先只标。要让店长看到原因，再在返回最外层加一个清单（菜单、菜品、规格、原因）；最外层不进报价，可以加，但 Pocket 要改 |
+| 2 | 顾客扫码菜单要不要一起标 | 一起标，判断相同 |
 
 ## §5 需求 → 测试
 
 | AC | 测试 |
 |---|---|
-| AC1 | `CatalogServiceTest`：记库存、有配方、两个都占、加料、套餐可选项、套餐凑不够，各一条；库存归库存服务、「不建零售单」的堂食回空数组 |
+| AC1 | `CatalogServiceTest`：记库存且有数、有配方、加料、套餐可选项各一条，断言的就是 Pocket 判断用的那几个值；库存归库存服务、「不建零售单」的堂食原样返回 |
 | AC2 | `FoodPlatformStockPrepayNativeIT`、`…PostpayNativeIT`、`…RecipeNativeIT` 各加一步：先读菜单看标记，再送单看是否被拒，两边要一致 |
-| AC3 | `CatalogApiTest`、`CatalogTransportTest`：原有字段不变；没有新字段的旧返回仍能读 |
-| AC4 | `CatalogServiceTest`：数一次读菜单调了几次 `managedSkus`；加菜、报价时为 0 次 |
+| AC3 | `CatalogApiTest`、`CatalogTransportTest`：能卖的菜返回与改前逐字段相同 |
+| AC4 | `CatalogServiceTest`：读一次菜单调一次 `managedSkus`；加菜、报价时为 0 次，先报价、再改成记库存，报价依据不变 |
 | 守门 | `Food*Guard*Test`、`Food*Boundary*Test` |
 
 写本方案时只读了代码，没有跑过；§1 表里「送单」一栏，80145 与 80137 各行有[首店方案 §7](首店-库存归谁管-方案.md) 的本机实测。
