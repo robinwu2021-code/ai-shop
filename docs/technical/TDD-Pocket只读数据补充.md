@@ -101,6 +101,20 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 - 库存不用改：退款时已放掉退了的占用，发货出库出的是剩下的占用。
 - 订单行上的 `qty` 仍是买的件数，端上要显示「还要备几件」时用 `qty − refundedQty`。
 
+### 2.8 配送待办带收货地址与电话（零售 §68.3 #2）
+
+两个列表与指派的返回，每条任务多一个可空的 `receiver`：`name`、`phone`、`address`、`salutation`，与订单详情的 `receiver` 同一个结构。
+
+| 接口 | 权限（没动） |
+|---|---|
+| `GET /biz/order/delivery-tasks`（店员自己的） | `biz:delivery:self` |
+| `GET /biz/order/store-delivery-task/list`（全店的）、`POST /biz/order/delivery-task/assign` | `biz:ship` |
+
+- **谁看得到**：这个人在当前门店有「看订单」`biz:order:view` 才给，也就是在订单详情里本来就看得到的人。没有的不给，字段不出现。
+- **打不打码**：与订单详情同一处判断（`MerchantOrderServiceImpl#receiverFor`），自送给完整电话。
+- **只有「本人配送任务」权限的店员仍看不到地址**：他现在也打不开订单详情，给他就是放宽。要不要给，见 [TDD-自送配送任务指派](TDD-自送配送任务指派.md) §2.7 的待定项。
+- 收件人按订单号一次查完，不逐条查。
+
 ## 5 验证
 
 开发期只跑改到的单元测试类；带真库的、Spring 场景测试留到统一完整测试。

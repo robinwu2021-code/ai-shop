@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -9,6 +10,7 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.merchant.StoreStaffPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.CourierTaskMapper;
 import ai.neargo.shop.trade.mapper.CourierTaskMapper.TaskRow;
@@ -48,8 +50,16 @@ public class CourierTaskServiceImpl implements CourierTaskService {
     public List<Task> tasks(String entity, String store, String actor) {
         requireAssignmentScope(entity, store, actor);
         // SELF on ord_store_order means buyer. CourierTaskMapper scopes by tenant, entity, store and rider.
-        return DataScopeContext.executeWithoutScope(() -> mapper.assigned(entity, store, actor)).stream()
-                .map(row -> new Task(row.storeOrderNo(), OrdSubOrder.FULFILLING, row.status())).toList();
+        var rows = DataScopeContext.executeWithoutScope(() -> mapper.assigned(entity, store, actor));
+        var receivers = receivers(entity, store, rows.stream().map(CourierTaskMapper.OwnRow::storeOrderNo).toList());
+        return rows.stream().map(row -> new Task(row.storeOrderNo(), OrdSubOrder.FULFILLING, row.status(),
+                receivers.get(row.storeOrderNo()))).toList();
+    }
+
+    /** 收件人跟着「看订单」的权限走：在订单详情里看得到的人，这里才给 */
+    private Map<String, OrderVO.Receiver> receivers(String entity, String store, List<String> numbers) {
+        return numbers.isEmpty() || !BizContext.current().can(BizPerms.ORDER_VIEW) ? Map.of()
+                : orders.receivers(entity, store, numbers);
     }
 
     @Override
@@ -134,9 +144,10 @@ public class CourierTaskServiceImpl implements CourierTaskService {
         Set<String> people = new HashSet<>();
         rows.forEach(row -> people.add(courierOf(row)));
         Map<String, String> names = merchants.staffDisplayNames(scope.entity(), people);
+        var receivers = receivers(scope.entity(), scope.store(), rows.stream().map(TaskRow::storeOrderNo).toList());
         return rows.stream().map(row -> new StoreTask(row.taskNo(), row.storeOrderNo(), courierOf(row),
                 names.get(courierOf(row)), row.status(), row.assignedBy(), millis(row.assignedAt()),
-                millis(row.deliveredAt()))).toList();
+                millis(row.deliveredAt()), receivers.get(row.storeOrderNo()))).toList();
     }
 
     private static String courierOf(TaskRow row) {

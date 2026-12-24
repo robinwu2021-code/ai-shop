@@ -10,7 +10,9 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.trade.dto.OrderVO;
 import ai.neargo.shop.spi.logistics.LogisticsPort;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * B 端商家订单（[API 清单 §3.4]）。
@@ -159,6 +161,9 @@ public interface MerchantOrderService {
      * <p><b>幂等</b>：已备货再点是空操作；非 WAIT_FULFILL（已发货/已取消）点则抛 ORDER_STATE_ILLEGAL。
      */
     OrderVO prepare(String merchantNo, String storeNo, String subOrderNo);
+
+    /** 本店这几张单的收件人，按订单号给；电话打不打码与 {@link #detail} 同一处判断。没填收件人的单不在结果里 */
+    Map<String, OrderVO.Receiver> receivers(String merchantNo, String storeNo, Collection<String> subOrderNos);
 
     /**
      * 锁住一张单，并检查它现在能不能派给本店的人去送（TDD-自送配送任务指派 §2.3）。须在事务里调用。

@@ -71,7 +71,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1052,6 +1054,18 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                 || EXPRESS.equals(s.getFulfillment());
         return new OrderVO.Receiver(s.getReceiverName(),
                 needsContact ? phone : tail(phone), s.getReceiverAddress(), s.getReceiverSalutation());
+    }
+
+    @Override
+    public Map<String, OrderVO.Receiver> receivers(String merchantNo, String storeNo, Collection<String> subOrderNos) {
+        Map<String, OrderVO.Receiver> found = new HashMap<>();
+        DataScopeContext.executeWithoutScope(() -> subOrderMapper.selectList(Wrappers.<OrdSubOrder>lambdaQuery()
+                .eq(OrdSubOrder::getEntityNo, merchantNo).eq(OrdSubOrder::getStoreNo, storeNo)
+                .in(OrdSubOrder::getStoreOrderNo, subOrderNos))).forEach(sub -> {
+            var receiver = receiverFor(sub);
+            if (receiver != null) found.put(sub.getStoreOrderNo(), receiver);
+        });
+        return found;
     }
 
     private static String tail(String phone) {
