@@ -63,13 +63,28 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
         return "POSTPAY";
     }
 
-    /** 表结构照正式库补齐、发布一份餐饮模板；示范店不用开 */
+    /** 补齐表结构、发布一份餐饮模板；示范店不用开 */
     @BeforeEach
     @Override void openStore() throws Exception {
         host = new FoodChannelVerticalMenuFixture(context, sql, json, port).original;
         ops = tokens.issue(TokenStore.SessionData.of(
                 LoginUser.operator("NATIVE-OPS", "native ops", List.of("SUPER_ADMIN"), List.of("*"))));
         if (ready) return;
+        if (FoodSplitDatabases.real()) companyInDictionary();
+        else completeStructure();
+        publishFoodTemplate();
+        ready = true;
+    }
+
+    /** 正式结构不带数据；正式库的字典里本来就有「公司」这一行 */
+    private void companyInDictionary() {
+        sql.update("INSERT INTO sys_dict_item(tenant_no,dict_type,item_code,name,attrs,sort_no,status,source)"
+                + " VALUES('MAIN','LEGAL_FORM','ENTERPRISE','企业',"
+                + "'{\"legacy_subject\":\"COMPANY\",\"need_license\":true}',30,'ENABLED','OFFICIAL')");
+    }
+
+    /** 测试库还缺的结构：散客约束照 53 放宽，端能力表照主库现在的样子建 */
+    private void completeStructure() throws Exception {
         dropLegacyPartyChecks();
         allowWalkInOrders();
         String design = Files.readString(Path.of("src/test/resources/db/n_base/V1__platform_design.sql"));
@@ -82,8 +97,6 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
                         new FileSystemResource("src/main/resources/db/n_base/" + script));
                 return null;
             });
-        publishFoodTemplate();
-        ready = true;
     }
 
     @Test
