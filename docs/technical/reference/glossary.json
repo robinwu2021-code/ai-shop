@@ -61061,6 +61061,14 @@
     },
     {
       "host": "SpecDimRules",
+      "name": "LIBRARY_SCOPES",
+      "type": "List<String>",
+      "value": "List.of(PLATFORM, MERCHANT)",
+      "zh": "规格库的归属范围。",
+      "module": "shop-core"
+    },
+    {
+      "host": "SpecDimRules",
       "name": "MERCHANT_DIM_LIMIT",
       "type": "int",
       "value": "10",
