@@ -197,6 +197,17 @@ public final class PaidBatchRefunds {
         return bill == null ? null : settled(batch, bill);
     }
 
+    /**
+     * 没收到钱、已经作废的外带：没有收款单，按点菜时的零售订单停整批的菜，不退钱；
+     * 停掉的份数放回这张单占着的库存（TDD-餐饮店员代下外带先付后付「作废后」）。
+     */
+    public Paid writtenOff(FnbOrderBatch batch) {
+        var binding = binding(batch);
+        if (binding == null) throw conflict();
+        return new Paid(binding.getStoreOrderNo(), binding.getPaymentRootNo(), foodLines(batch).stream()
+                .map(line -> new PaidLine(line.getFoodLineNo(), null, 0, 0, null)).toList());
+    }
+
     /** 分过份的那一份还能退几件；没有这一份回零 */
     public BigDecimal free(FnbOrderBatch batch, String portionNo) {
         return portions == null ? BigDecimal.ZERO : portions.load(batch.getEntityNo(), List.of(batch.getBatchNo()))

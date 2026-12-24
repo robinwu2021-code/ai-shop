@@ -9,6 +9,7 @@ import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbSettlement;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OrderBatchMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Clock;
 import java.time.Instant;
@@ -34,6 +35,8 @@ public final class PickupReceipts {
     public static final String CANCEL = "CANCEL_UNPAID";
     /** 已收清：待收清单不用再去交易库问它 */
     public static final String COLLECTED = "COLLECTED";
+    /** 作废之后，没开始做的菜已经停掉；没有这一条的由恢复任务接着停 */
+    static final String KITCHEN_STOPPED = "KITCHEN_STOPPED";
     static final String BATCH = "ORDER_BATCH";
 
     private final OrderBatchMapper batches;
@@ -139,6 +142,49 @@ public final class PickupReceipts {
             return null; // 付清通知和轮询同时到
         }
         return null;
+    }
+
+    /** 一条作废记录和它是哪家店的 */
+    public record WrittenOff(String entity, String store, Entry entry) { }
+
+    /** 作废了、菜还没停完的，旧的在前；跨店，只给恢复任务用 */
+    public List<WrittenOff> stillCooking(int limit) {
+        return receipts.selectList(Wrappers.<FnbOperationReceipt>lambdaQuery()
+                .eq(FnbOperationReceipt::getTenantNo, "MAIN")
+                .eq(FnbOperationReceipt::getObjectType, BATCH)
+                .eq(FnbOperationReceipt::getAction, CANCEL)
+                .notExists("SELECT 1 FROM fnb_operation_receipt s WHERE s.entity_no=fnb_operation_receipt.entity_no"
+                        + " AND s.store_no=fnb_operation_receipt.store_no AND s.object_type='" + BATCH + "'"
+                        + " AND s.object_no=fnb_operation_receipt.object_no AND s.deleted=0"
+                        + " AND s.action='" + KITCHEN_STOPPED + "'")
+                .orderByAsc(FnbOperationReceipt::getId).last("LIMIT " + limit)).stream()
+                .map(row -> new WrittenOff(row.getEntityNo(), row.getStoreNo(), entry(row))).toList();
+    }
+
+    public boolean kitchenStopped(WrittenOff done) {
+        return receipts.selectCount(stopped(done)) > 0;
+    }
+
+    /** 重复调用只留一行 */
+    public Void recordKitchenStopped(WrittenOff done) {
+        if (kitchenStopped(done)) return null;
+        var row = row(done.entity(), done.store(), done.entry().batchNo(), KITCHEN_STOPPED, "SYSTEM");
+        row.setRequestNo(done.entry().operationNo());
+        try {
+            receipts.insert(row);
+        } catch (DuplicateKeyException already) {
+            return null; // 作废和恢复任务同时停完
+        }
+        return null;
+    }
+
+    private static LambdaQueryWrapper<FnbOperationReceipt> stopped(WrittenOff done) {
+        return Wrappers.<FnbOperationReceipt>lambdaQuery()
+                .eq(FnbOperationReceipt::getEntityNo, done.entity())
+                .eq(FnbOperationReceipt::getStoreNo, done.store())
+                .eq(FnbOperationReceipt::getObjectType, BATCH)
+                .eq(FnbOperationReceipt::getObjectNo, done.entry().batchNo())
+                .eq(FnbOperationReceipt::getAction, KITCHEN_STOPPED);
     }
 
     /** 这几批没收款就交餐的记录，旧的在前 */

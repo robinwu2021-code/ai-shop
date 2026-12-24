@@ -3,6 +3,7 @@ package ai.neargo.shop.food.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -81,6 +82,12 @@ import ai.neargo.shop.food.service.impl.KitchenTaskServiceImpl;
 import ai.neargo.shop.food.service.support.BatchStock;
 import ai.neargo.shop.food.service.support.PaidBatchRefunds;
 import ai.neargo.shop.food.service.support.PaidReturnApproval;
+import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
+import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
+import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
+import ai.neargo.shop.food.entity.FnbOperationReceipt;
+import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
 import ai.neargo.shop.food.service.support.ReturnKitchenSettlement;
 import ai.neargo.shop.food.service.support.ReturnRefundRecords;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
@@ -133,13 +140,15 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             FnbOrderComponent.class, FnbKitchenTicket.class, FnbKitchenTask.class, FnbKitchenEvent.class,
             FnbCourse.class, FnbCoreOrderBinding.class, FnbCoreLineAllocation.class, FnbReturn.class,
             FnbReturnItem.class, FnbReturnAmendment.class, FnbSettlement.class, FnbSettlementItem.class,
-            FnbReturnAction.class, FnbOrderLinePortion.class, FnbLineGift.class);
+            FnbReturnAction.class, FnbOrderLinePortion.class, FnbLineGift.class,
+            FnbOperationReceipt.class);
     private static final List<Class<?>> MAPPERS = List.of(CheckMapper.class, OrderBatchMapper.class,
             OrderLineMapper.class, OrderComponentMapper.class, KitchenTicketMapper.class, KitchenTaskMapper.class,
             KitchenEventMapper.class, CourseMapper.class, CoreOrderBindingMapper.class,
             CoreLineAllocationMapper.class, ReturnMapper.class, ReturnItemMapper.class,
             FoodReturnAmendmentMapper.class, SettlementMapper.class, SettlementItemMapper.class,
-            ReturnActionMapper.class, OrderExceptionMapper.class, OrderLinePortionMapper.class, LineGiftMapper.class);
+            ReturnActionMapper.class, OrderExceptionMapper.class, OrderLinePortionMapper.class, LineGiftMapper.class,
+            OperationReceiptMapper.class);
 
     /** 交易那边：每行的单价与件数，退过的记账 */
     private static final class Ledger implements IndustryOrderRefundPort {
@@ -304,7 +313,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
 
     private record Context(JdbcTemplate db, Ledger ledger, KitchenFault fault, BusinessReturnServiceImpl returns,
             BusinessReturnApprovalServiceImpl approvals, KitchenTaskService kitchen, List<String> events,
-            ObjectMapper json, OrderExceptionServiceImpl exceptions, BatchStock stock) {
+            ObjectMapper json, OrderExceptionServiceImpl exceptions, BatchStock stock, PickupReceipts pickups,
+            OrderBatchMapper batches) {
         List<ExceptionVO> open() {
             return exceptions.list("E", "S", new OrderExceptionContracts.ListReq(null, null, null, null)).records();
         }
@@ -517,7 +527,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                     () -> kitchen, () -> service, later)
                     .withRefundedStops(() -> approvals, ledger::storeOrders);
             test.accept(new Context(db, ledger, fault, service, approvals, kitchen, events, json, exceptions,
-                    stock));
+                    stock, new PickupReceipts(batches, sql.getMapper(OperationReceiptMapper.class), json,
+                            Clock.systemUTC(), manager), batches));
         });
     }
 
@@ -874,6 +885,169 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             c.db().update("UPDATE fnb_settlement SET quote_ref='BATCH:B'");
             c.db().update("UPDATE fnb_settlement_item SET check_no=NULL,scope_key='BATCH:B'");
             test.accept(c);
+        });
+    }
+
+    /** 没收到钱的外带，一道菜 2 份；{@code P1} 是它的打包任务 */
+    private void unpaidTakeaway(Consumer<Unpaid> test) {
+        takeaway(c -> {
+            c.db().update("DELETE FROM fnb_settlement");
+            c.db().update("DELETE FROM fnb_settlement_item");
+            c.db().update("INSERT INTO fnb_kitchen_task(tenant_no,entity_no,task_no,ticket_no,food_line_no,station_no,"
+                    + "route_version,task_role,status,qty,making_qty,ready_qty,served_qty,void_qty,version,deleted)"
+                    + " VALUES('MAIN','E','P1','K1','L','ST',1,'PACK','QUEUED',2,0,0,0,0,0,0)");
+            var checkout = mock(DiningPostpayCheckout.class);
+            when(checkout.writeOff(any(), anyLong(), any())).thenAnswer(call -> {
+                FnbOrderBatch batch = call.getArgument(0);
+                PickupReceipts.Request request = call.getArgument(2);
+                return c.pickups().locked(batch, locked -> {
+                    var prior = c.pickups().replay(locked, PickupReceipts.CANCEL, request);
+                    return prior != null ? prior
+                            : c.pickups().record(locked, PickupReceipts.CANCEL, request, 2000, "CNY");
+                });
+            });
+            test.accept(new Unpaid(c, checkout, new WrittenOffKitchenStop(c.pickups(), checkout, c::returns,
+                    c::approvals)).pickedUp(false));
+        });
+    }
+
+    private record Unpaid(Context c, DiningPostpayCheckout checkout, WrittenOffKitchenStop stops) {
+        Unpaid pickedUp(boolean yes) {
+            when(checkout.pickupDue(any(), anyString())).thenReturn(new DiningPostpayCheckout.PickupDue(false, true,
+                    0, "CNY", yes, "PG1", "SO1", null, null));
+            return this;
+        }
+
+        String writeOff() {
+            return new UnpaidPickupServiceImpl(c.batches(), c.pickups(), checkout).withKitchenStop(() -> stops)
+                    .cancel("E", "S", "BOSS", "B", 0, "客人没来", "w1").operationNo();
+        }
+
+        /** 菜与打包各停了几份 */
+        void stopped(String dish, String packing) {
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo(dish);
+            assertThat(c.task("P1", "void_qty")).isEqualByComparingTo(packing);
+            assertThat(c.ledger().executed).as("没收过钱，不退").isEmpty();
+        }
+
+        String status(String task) {
+            return c.text("SELECT status FROM fnb_kitchen_task WHERE task_no=?", task);
+        }
+    }
+
+    /** 作废外带：没开始的菜和它的打包都停掉，系统出一张不退钱的退菜；同一个请求重送不停两次 */
+    @Test
+    void writingOffATakeawayStopsWhatTheKitchenHasNotStarted() {
+        unpaidTakeaway(u -> {
+            String first = u.writeOff();
+            u.stopped("2", "2");
+            assertThat(released(u.c())).containsOnly(Map.entry(MAIN, "2"), Map.entry(ADDON, "2"));
+            assertThat(u.status("T1")).isEqualTo("VOIDED");
+            assertThat(u.status("P1")).isEqualTo("VOIDED");
+            assertThat(u.c().events()).as("店员端、厨房据此刷新").containsExactly("DINING_ORDER_CHANGED");
+            int kitchen = u.c().count("fnb_kitchen_event");
+
+            assertThat(u.writeOff()).isEqualTo(first);
+            assertThat(u.stops().recover(10)).as("停完了就不再看").isZero();
+            u.stopped("2", "2");
+            assertThat(u.c().count("fnb_kitchen_event")).isEqualTo(kitchen);
+            assertThat(u.c().ledger().releases).as("库存只放一次").hasSize(1);
+            assertThat(u.c().count("fnb_return")).isEqualTo(1);
+            assertThat(u.c().returns().list("E", "S", new ListReq(null, "APPROVED", null, null)).records())
+                    .singleElement().satisfies(row -> assertThat(row.origin()).isEqualTo("WRITTEN_OFF"));
+        });
+    }
+
+    @Test
+    void writingOffATakeawayLeavesWhatIsBeingCookedToTheStaff() {
+        unpaidTakeaway(u -> {
+            u.c().act("T1", "START");
+            u.writeOff();
+            u.stopped("1", "1");
+            assertThat(released(u.c())).as("只放停掉的那份").containsOnly(Map.entry(MAIN, "1"), Map.entry(ADDON, "1"));
+            assertThat(u.status("T1")).isEqualTo("MAKING");
+            assertThat(u.c().task("T1", "making_qty")).isEqualByComparingTo("1");
+            assertThat(u.stops().recover(10)).as("在做的不等").isZero();
+        });
+    }
+
+    /** 做好了的不停；没做完、但餐已经放行取走的也不停 */
+    @Test
+    void writingOffATakeawayNeverStopsCookedOrHandedOverFood() {
+        unpaidTakeaway(u -> {
+            u.c().db().update("UPDATE fnb_kitchen_task SET making_qty=2,ready_qty=2,status='READY' WHERE task_no='T1'");
+            u.writeOff();
+            u.stopped("0", "0");
+            assertThat(u.c().count("fnb_return")).isZero();
+            assertThat(u.c().ledger().releases).as("做好的不放回").isEmpty();
+            assertThat(u.stops().recover(10)).isZero();
+        });
+        unpaidTakeaway(u -> {
+            u.pickedUp(true).writeOff();
+            u.stopped("0", "0");
+            assertThat(u.c().count("fnb_return")).isZero();
+            assertThat(u.stops().recover(10)).isZero();
+        });
+    }
+
+    /** 作废成了、菜没停成：恢复任务接着停，只停一次 */
+    @Test
+    void writtenOffTakeawayIsStoppedLaterWhenTheKitchenWasDown() {
+        unpaidTakeaway(u -> {
+            u.c().fault().refused = true;
+            u.writeOff();
+            u.stopped("0", "0");
+            assertThat(u.stops().recover(10)).isZero();
+            u.c().fault().heal();
+            assertThat(u.c().ledger().releases).isEmpty();
+            assertThat(u.stops().recover(10)).isEqualTo(1);
+            assertThat(u.stops().recover(10)).isZero();
+            u.stopped("2", "2");
+            assertThat(u.c().ledger().releases).hasSize(1);
+            assertThat(released(u.c())).containsOnly(Map.entry(MAIN, "2"), Map.entry(ADDON, "2"));
+            assertThat(u.c().count("fnb_return")).isEqualTo(1);
+        });
+        unpaidTakeaway(u -> {
+            // 停成了，没收到回音
+            u.c().fault().replyLost = true;
+            u.writeOff();
+            u.c().fault().heal();
+            u.stops().recover(10);
+            u.stopped("2", "2");
+            assertThat(u.c().count("fnb_return")).isEqualTo(1);
+        });
+    }
+
+    /** 菜停了、库存没放成：照退菜的补偿再放，不用再停一次 */
+    @Test
+    void stockOfAWrittenOffTakeawayIsGivenBackLaterWhenInventoryWasDown() {
+        unpaidTakeaway(u -> {
+            u.c().ledger().stockDown = true;
+            u.writeOff();
+            u.stopped("2", "2");
+            assertThat(u.c().ledger().releases).isEmpty();
+            u.c().ledger().stockDown = false;
+            u.c().approvals().recover(10);
+            u.c().approvals().recover(10);
+            u.stops().recover(10);
+            u.stopped("2", "2");
+            assertThat(u.c().ledger().releases).hasSize(1);
+            assertThat(released(u.c())).containsOnly(Map.entry(MAIN, "2"), Map.entry(ADDON, "2"));
+        });
+    }
+
+    /** 没停成的那张退菜被店员撤回：照做，恢复任务不再停 */
+    @Test
+    void stopWithdrawnByTheStaffIsNotTriedAgain() {
+        unpaidTakeaway(u -> {
+            u.c().fault().refused = true;
+            u.writeOff();
+            u.c().fault().heal();
+            var row = u.c().returns().get("E", "S", u.c().text("SELECT return_no FROM fnb_return"));
+            u.c().cancel(row, "c1");
+            assertThat(u.stops().recover(10)).isEqualTo(1);
+            assertThat(u.stops().recover(10)).isZero();
+            u.stopped("0", "0");
         });
     }
 
