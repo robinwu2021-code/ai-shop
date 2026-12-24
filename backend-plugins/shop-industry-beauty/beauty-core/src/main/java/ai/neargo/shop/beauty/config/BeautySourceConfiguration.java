@@ -199,9 +199,9 @@ public class BeautySourceConfiguration {
     /** 店里能查本店的操作记录（TDD-店内操作记录查询）。 */
     @Bean
     StoreAuditService storeAuditService(ObjectProvider<AuditLogPort> audits, AppointmentAccess access,
-            ObjectProvider<MerchantQueryPort> merchants, ObjectProvider<MerchantStaffPort> staff, ObjectMapper json,
-            @Qualifier("beautyReceptionClock") Clock clock) {
-        return new StoreAuditServiceImpl(new BeautyAudit(audits, json), access, merchants, staff, json, clock);
+            ObjectProvider<MerchantQueryPort> merchants, ObjectProvider<MerchantStaffPort> staff, DisplayNames names,
+            ObjectMapper json, @Qualifier("beautyReceptionClock") Clock clock) {
+        return new StoreAuditServiceImpl(new BeautyAudit(audits, json), access, merchants, staff, names, json, clock);
     }
 
     /** 请假、停约与受影响的预约（TDD-美业请假与停用技师）。 */

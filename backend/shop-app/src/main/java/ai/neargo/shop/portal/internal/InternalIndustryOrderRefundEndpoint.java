@@ -3,6 +3,7 @@ package ai.neargo.shop.portal.internal;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundInternalApi;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundInternalApi.Reference;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundInternalApi.StockRelease;
+import ai.neargo.shop.spi.trade.IndustryOrderRefundInternalApi.Waiver;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort.Command;
 import ai.neargo.shop.svc.InternalHttp;
@@ -58,6 +59,16 @@ public class InternalIndustryOrderRefundEndpoint {
         return InternalServiceResponses.invoke(token, given, () -> {
             refunds.releaseStock(request.entityNo(), request.storeNo(), request.orderNo(), request.operationNo(),
                     request.releases());
+            return true;
+        });
+    }
+
+    @PostMapping(IndustryOrderRefundInternalApi.ROOT + "/waive")
+    public ResponseEntity<?> waive(@RequestBody Waiver request,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> {
+            refunds.waive(request.entityNo(), request.storeNo(), request.orderNo(), request.operatorNo(),
+                    request.waived());
             return true;
         });
     }

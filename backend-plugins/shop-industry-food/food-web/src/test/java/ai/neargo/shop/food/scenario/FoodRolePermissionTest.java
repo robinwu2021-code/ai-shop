@@ -153,7 +153,9 @@ class FoodRolePermissionTest {
         // 先付的钱服务员能收刷卡与扫码；现金登记要另一个权限，不给
         assertThat(seeded("FNB_WAITER")).contains(BizPerms.PAY_COLLECT)
                 .doesNotContain(BizPerms.CASH_RECEIVE, BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT,
-                        BizPerms.PRINT_RESOLVE);
+                        BizPerms.PRINT_RESOLVE, BizPerms.PRINT_DEVICE, BizPerms.INVOICE_READ, BizPerms.INVOICE_ISSUE,
+                        BizPerms.INVOICE_VOID, BizPerms.PAY_ORDER_VIEW, BizPerms.PAY_REFUND,
+                        BizPerms.PAY_OFFLINE_MANAGE);
     }
 
     @Test
@@ -166,7 +168,9 @@ class FoodRolePermissionTest {
         verify("FNB_CASHIER", List.of(SOLD_OUT, CREATE_STATION, PUBLISH_POLICY), NO_PERMISSION);
         // 收款端点在支付模块，按权限码判断；这里核对收银员带齐了
         assertThat(seeded("FNB_CASHIER")).contains(BizPerms.PAY_COLLECT, BizPerms.CASH_RECEIVE, BizPerms.POS_SHIFT_OWN,
-                BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT).doesNotContain(BizPerms.PRINT_RESOLVE);
+                BizPerms.PRINT_READ, BizPerms.PRINT_REPRINT, BizPerms.INVOICE_READ, BizPerms.INVOICE_ISSUE,
+                BizPerms.PAY_ORDER_VIEW).doesNotContain(BizPerms.PRINT_RESOLVE, BizPerms.PRINT_DEVICE,
+                BizPerms.INVOICE_VOID, BizPerms.PAY_REFUND, BizPerms.PAY_OFFLINE_MANAGE);
     }
 
     @Test
@@ -181,8 +185,19 @@ class FoodRolePermissionTest {
         verify("FNB_MANAGER", CLOSE_DAY, REACHED);
         verify("FNB_MANAGER", List.of(ADJUST_CLOSE), NO_PERMISSION);
         assertThat(seeded("FNB_MANAGER")).containsAll(seeded("FNB_WAITER")).containsAll(seeded("FNB_CASHIER"))
-                .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE)
-                .doesNotContain(BizPerms.FINANCE, BizPerms.PRINT_DEVICE);
+                .contains(BizPerms.ORDER_REPRICE, BizPerms.POS_SHIFT_OTHERS, BizPerms.STOCK, BizPerms.PRINT_RESOLVE,
+                        BizPerms.PRINT_DEVICE, BizPerms.INVOICE_VOID, BizPerms.PAY_REFUND, BizPerms.PAY_OFFLINE_MANAGE)
+                .doesNotContain(BizPerms.FINANCE, BizPerms.CASH_REFUND, BizPerms.EXTERNAL_REFUND);
+    }
+
+    @Test
+    @DisplayName("发票设置、跨税别开票只归老板：三个角色都没有；种子里的码都是商家角色拿得到的")
+    void invoiceSetupStaysWithTheOwner() {
+        for (String template : List.of("FNB_WAITER", "FNB_CASHIER", "FNB_MANAGER")) {
+            assertThat(seeded(template)).as(template)
+                    .doesNotContain(BizPerms.INVOICE_SETUP, BizPerms.INVOICE_TAX_OVERRIDE)
+                    .isSubsetOf(BizPerms.assignableCodes());
+        }
     }
 
     @Test

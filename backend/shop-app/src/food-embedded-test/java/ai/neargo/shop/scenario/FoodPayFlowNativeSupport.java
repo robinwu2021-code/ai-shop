@@ -16,9 +16,14 @@ import ai.neargo.shop.pay.client.PayCatalogInternalApi.CatalogChannel;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
+import ai.neargo.shop.spi.report.ReportContracts.DayEvidence;
+import ai.neargo.shop.spi.report.ReportContracts.Partition;
+import ai.neargo.shop.spi.report.ReportContracts.Scope;
+import ai.neargo.shop.spi.report.ReportContracts.SourceQuery;
 import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.support.FakeNearPay;
 import ai.neargo.shop.support.FakeNearPayCatalog;
+import ai.neargo.shop.trade.port.IndustryReportFactsPortAdapter;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 
 import org.junit.jupiter.api.AfterEach;
@@ -522,6 +527,30 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
                 "reason", "native pickup"), staff, host.key());
     }
 
+    /** 外带退掉几道之后：剩下的做好、打包、交到柜台 */
+    void packAndHandOver(String batch, List<String> dishes) throws Exception {
+        for (String role : List.of("MAKE", "PACK"))
+            for (String dish : dishes)
+                for (String task : sql.queryForList("SELECT task_no FROM " + ind("fnb_kitchen_task")
+                        + " WHERE food_line_no=? AND task_role=?", String.class, dish, role)) {
+                    act(task, "start");
+                    act(task, "ready");
+                }
+        var lines = dishes.stream().map(dish -> Map.of("foodLineNo", dish, "qty", 1)).toList();
+        host.post("/biz/x/food/batch/confirm-packing", Map.of("batchNo", batch, "lines", lines, "reason", "native pack"),
+                staff, host.key());
+        host.post("/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "PICKUP", "lines", lines,
+                "reason", "native pickup"), staff, host.key());
+    }
+
+    /** 顾客报取餐码，店员核对；返回整个应答 */
+    JsonNode takeAway(String batch, String storeOrder) throws Exception {
+        String code = host.ok("GET", "/biz/order/" + storeOrder, null, staff).path("verifyCode").asString();
+        return host.request("POST", "/biz/x/food/batch/verify-pickup", Map.of("batchNo", batch, "expectedVersion",
+                sql.queryForObject("SELECT version FROM ord_store_order WHERE store_order_no=?", Long.class, storeOrder),
+                "verifyCode", code), staff, host.key());
+    }
+
     /** 退菜要厨房处理时厨房怎么选：KEEP 照做，CANCEL 停做 */
     String kitchenDecision() { return "KEEP"; }
 
@@ -839,6 +868,19 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         assertThat(signDay(preview, false).path("data")).as("再签一次").isEqualTo(signed.path("data"));
         assertThat(previewDay(day)).as("关了再预览").isEqualTo(signed.path("data"));
         return signed.path("data").path("report");
+    }
+
+    /** 零售给经营报表的成交额；报表没开时这个来源没有装配，这里单独建一个 */
+    long retailTraded(String batch) {
+        String root = sql.queryForObject("SELECT payment_root_no FROM " + ind("fnb_core_order_binding")
+                + " WHERE batch_no=?", String.class, batch);
+        var start = Instant.parse("2026-01-01T00:00:00Z");
+        var facts = context.getAutowireCapableBeanFactory().createBean(IndustryReportFactsPortAdapter.class)
+                .readSnapshot(new SourceQuery(new Partition(new Scope("MAIN", "M0001", STORE),
+                        LocalDate.of(2026, 1, 1), 1), new DayEvidence("D1", "P1", 0, "UTC", 0, start,
+                        start.plusSeconds(86400)), "ACTOR", List.of(root), 100)).facts();
+        return facts.stream().filter(f -> "ORDER_TRANSACTED_AMOUNT".equals(f.metricCode()))
+                .mapToLong(f -> f.value().amountMinor()).sum();
     }
 
     record Seated(String check, String sessionNo, String access, Buyer buyer) { }

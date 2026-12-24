@@ -18,6 +18,7 @@ import ai.neargo.shop.beauty.dto.ReprintServiceTaskTicketReq;
 import ai.neargo.shop.beauty.service.ServiceTaskTicketService;
 import ai.neargo.shop.print.api.dto.PrintTicketDtos.TicketVO;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -616,10 +617,12 @@ class BeautyNoIdPathTest {
     @Test void store_audit_scope_comes_from_the_login() throws Exception {
         when(audits.list("E", "S", "U", new StoreAuditQuery(null, null, null, null), 1, 20))
                 .thenReturn(new PageData<>(List.of(new StoreAuditVO("BEAUTY_TASK_ASSIGN", "換技師", false, "小美", "W1",
-                        "W1", null, null, "P1", "P2", Instant.parse("2026-12-25T10:00:00Z"))), 1, 1, 20));
+                        "W1", null, null, "P1", "P2", "Amy", null, Instant.parse("2026-12-25T10:00:00Z"))), 1, 1, 20));
         String path = "/biz/x/beauty/audit-log/list";
         perform(get(path).param("storeNo", "FOREIGN").param("entityNo", "FOREIGN"))
                 .andExpect(jsonPath("$.records[0].refNo").value("W1"))
+                .andExpect(jsonPath("$.records[0].fromPersonnelName").value("Amy"))
+                .andExpect(jsonPath("$.records[0].toPersonnelName").value(nullValue()))
                 .andExpect(jsonPath("$.records[0].at").value("2026-12-25T10:00:00Z"));
         verify(audits).list("E", "S", "U", new StoreAuditQuery(null, null, null, null), 1, 20);
         perform(get(path).param("action", "BEAUTY_TASK_ASSIGN").param("refNo", "W1")

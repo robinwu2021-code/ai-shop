@@ -365,7 +365,7 @@ B35 過敏提醒（新頁，四處共用）
 - Pocket 的读写没放进 `BeautyData.kt`、`RemoteBeauty.kt`，都在新文件里；`BeautyCustomer.allergy` 去掉，只留一个来源。
 - 换人与密文坏掉的用例写在 `CustomerAllergyIT#technicianSeesOnlyTheTaskInHand`，没有另加到 `ServiceTaskHandoverIT`、`ServiceTaskWorkflowIT`；三种单据里没有过敏内容，靠单据只读项目注意事项，加 `BeautyPrintSourceFactsPortImplTest` 固定那句话。
 
-**跑过的**：`CustomerAllergyIT` 5 条、`GuestClaimReceiptIT` 11 条、`BeautySchemaMigrationIT` 7 条、受影响的其他真库用例，本机 MySQL 全过；美业四个模块的 `*Test` 全过（跳过 1 条）。Pocket `CustomerAllergyTest`、`ReceptionUiTest`、`BeautyStaffTasksTest` 等相关类全过。
+**跑过的**：`CustomerAllergyIT` 5 条、`GuestClaimReceiptIT` 11 条、`BeautySchemaMigrationIT` 7 条、受影响的其他真库用例，本机 MySQL 全过；美业四个模块的 `*Test` 全过（跳过 1 条）。宿主装上美业插件后能启动、「我的任务」读得到：`OwnerTechnicianBeautyIT`、`BeautyReceptionIdentityIT` 5 条全过。Pocket `CustomerAllergyTest`、`ReceptionUiTest`、`BeautyStaffTasksTest` 等相关类全过。
 
 **没跑的**：Pocket 接真后端；真机；打一张真的任务单。
 
@@ -381,7 +381,7 @@ B35 過敏提醒（新頁，四處共用）
 | 4 | 技师做完后还能不能看 | 不能。顾客回来说不舒服，由店主或前台查 |
 | 5 | 同一主体的几家分店 | 共用 |
 | 6 | 散客下次来是新的一位，看不到上次填的 | 先接受，提醒店员请他加入会员 |
-| 7 | 第一次填要不要勾「已告知顧客，顧客同意」 | 要。同意的写法、要不要书面，**上线前先问法务**：这份设计没有做法律判断 |
+| 7 | 第一次填要不要勾「已告知顧客，顧客同意」 | 要。同意的写法、要不要书面，**上线前先问法务**：这份设计没有做法律判断。文案只有一处：Pocket 词条 `beauty_allergy_consent`（四种语言） |
 | 8 | 顾客注销账号时要不要自动删 | 要，但另排：要在公共模块加一个口子。补上之前，由店里手工删 |
 | 9 | 单据上印不印 | 不印，只印一句固定的 |
 | 10 | 新增表 `bty_customer_allergy`（行业库） | 同意 |
