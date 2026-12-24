@@ -1,26 +1,25 @@
 域	对象（表）	实体类	状态字段（列）	取值	取值出处	枚举或常量类（文件）	怎么对上的	实体自带的全部常量（取值没读到时列出，没分到字段）
-商品域	prd_category	PrdCategory	status	ACTIVE、DISABLED	现行设计 DDL的列注释	（没找到）	—	
-商品域	prd_goods	PrdGoods	audit_status	DRAFT、AUDITING、APPROVED、REJECTED	现行设计 DDL的列注释	（没找到）	—	
+商品域	prd_category	PrdCategory	status	ACTIVE、DISABLED	现行设计 DDL的列注释	CategoryStates（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/CategoryStates.java）	类里点名了 prd_category.status	
+商品域	prd_goods	PrdGoods	audit_status	DRAFT、AUDITING、APPROVED、REJECTED	现行设计 DDL的列注释	GoodsKinds（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/GoodsKinds.java）；GoodsViewStatuses（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/GoodsViewStatuses.java）	类里点名了 prd_goods.audit_status	
 商品域	prd_goods_revision	PrdGoodsRevision	status	EDITING、SUBMITTED、ONLINE、SUPERSEDED、REJECTED	现行设计 DDL的列注释	RevisionStates（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/RevisionStates.java）	类里点名了 prd_goods_revision.status	
-商品域	prd_sales_quota	PrdSalesQuota	status	ACTIVE、CLEARED、EXPIRED	现行设计 DDL的列注释	（没找到）	—	
+商品域	prd_sales_quota	PrdSalesQuota	status	ACTIVE、CLEARED	现行设计 DDL的列注释	（没找到）	—	
 商品域	prd_service_definition	PrdServiceDefinition	status	ACTIVE、INACTIVE	现行设计 DDL的列注释	（没找到）	—	
-商品域	prd_sku	PrdSku	status	ACTIVE、DISABLED	现行设计 DDL的列注释	（没找到）	—	
+商品域	prd_sku	PrdSku	status	ACTIVE、DISABLED	现行设计 DDL的列注释	GoodsKinds（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/GoodsKinds.java）	类里点名了 prd_sku.status	
 商品域	prd_sku_barcode	PrdSkuBarcode	status	ACTIVE、DISABLED	现行设计 DDL的列注释	（没找到）	—	
-商品域	prd_spec_dim	PrdSpecDim	status	DRAFT、ACTIVE、ARCHIVED	现行设计 DDL的列注释	（没找到）	—	
-商品域	prd_spec_usage	PrdSpecUsage	status	ACTIVE、DISABLED	现行设计 DDL的列注释	（没找到）	—	
-商品域	prd_spec_value	PrdSpecValue	status	ACTIVE、ARCHIVED、MERGED	现行设计 DDL的列注释	（没找到）	—	
-商品域	prd_standard_goods	PrdStandardGoods	status	ACTIVE、ARCHIVED	现行设计 DDL的列注释	（没找到）	—	
+商品域	prd_spec_dim	PrdSpecDim	status	DRAFT、ACTIVE、ARCHIVED	现行设计 DDL的列注释	SpecDimRules（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/SpecDimRules.java）	类里点名了 prd_spec_dim.status	
+商品域	prd_spec_usage	PrdSpecUsage	status	ACTIVE、DISABLED	现行设计 DDL的列注释	SpecUsages（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/SpecUsages.java）	类里点名了 prd_spec_usage.status	
+商品域	prd_spec_value	PrdSpecValue	status	ACTIVE、ARCHIVED、MERGED	现行设计 DDL的列注释	SpecDimRules（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/SpecDimRules.java）	类里点名了 prd_spec_value.status	
+商品域	prd_standard_goods	PrdStandardGoods	status	ACTIVE、ARCHIVED	现行设计 DDL的列注释	StandardGoodsStates（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/StandardGoodsStates.java）	类里点名了 prd_standard_goods.status	
 商品域	prd_stock_lock	PrdStockLock	status	LOCKED、CONFIRMED、RELEASED	现行设计 DDL的列注释	StockLockStates（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/StockLockStates.java）	类里点名了 prd_stock_lock.status	
-商品域	prd_store_catalog	PrdStoreCatalog	stage	DRAFT、PUBLISHED、PREVIOUS	现行设计 DDL的列注释	（没找到）	—	
+商品域	prd_store_catalog	PrdStoreCatalog	stage	DRAFT、PUBLISHED、PREVIOUS	现行设计 DDL的列注释	StoreCatalogStages（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/StoreCatalogStages.java）	类里点名了 prd_store_catalog.stage	
 商品域	prd_store_catalog	PrdStoreCatalog	status	ENABLED、DISABLED	现行设计 DDL的列注释	（没找到）	—	
-商品域	prd_topic	PrdTopic	status	ACTIVE、ARCHIVED	现行设计 DDL的列注释	（没找到）	—	
+商品域	prd_topic	PrdTopic	status	ACTIVE、ARCHIVED	现行设计 DDL的列注释	CategoryStates（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/CategoryStates.java）；StandardGoodsStates（backend/shop-core/src/main/java/ai/neargo/shop/product/policy/StandardGoodsStates.java）	没有点名，按取值对上 2/2	
 订单域	ord_after_sale	OrdAfterSale	external_state	（没读到）	（注释里没有取值）	（没找到）	—	
 订单域	ord_after_sale	OrdAfterSale	fulfill_stage	NOT_PREPARED、PREPARING、LABELED、SHIPPED、RECEIVED	现行设计 DDL的列注释	FulfillStage（backend/shop-core/src/main/java/ai/neargo/shop/trade/order/policy/FulfillStage.java）	实体字段注释点名了这个类	
 订单域	ord_after_sale	OrdAfterSale	kitchen_status	PENDING、VOIDING、HANDLED、FAILED	现行设计 DDL的列注释	（没找到）	—	
-订单域	ord_after_sale	OrdAfterSale	refund_status	NONE、PENDING、PROCESSING、SUCCEEDED、FAILED	现行设计 DDL的列注释	（没找到）	—	
+订单域	ord_after_sale	OrdAfterSale	refund_status	NONE、PENDING、PROCESSING、SUCCEEDED、FAILED	现行设计 DDL的列注释	State（backend/shop-core/src/main/java/ai/neargo/shop/trade/payment/StoreRefundCodes.java）	没有点名，按取值对上 3/5	
 订单域	ord_after_sale	OrdAfterSale	status	APPLIED、NEGOTIATING、WAIT_RETURN、RETURNING、WAIT_RECEIPT、REFUNDING、WAIT_OFFLINE_REFUND、OFFLINE_REFUNDED、REFUNDED、REJECTED、ARBITRATING、CLOSED	现行设计 DDL的列注释	OrdAfterSale（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdAfterSale.java）；AfterSaleStatus（backend/shop-core/src/main/java/ai/neargo/shop/trade/order/machine/aftersale/AfterSaleStatus.java）	实体自带常量，取值对上 12/12；没有点名，按取值对上 12/12	
 订单域	ord_business_day	OrdBusinessDay	status	OPEN、CLOSING、CLOSED	现行设计 DDL的列注释	DayStatus（backend/shop-core/src/main/java/ai/neargo/shop/trade/service/CashShiftCodes.java）	类里点名了 ord_business_day.status	
-订单域	ord_card_sale_snapshot	OrdCardSaleSnapshot	delivery_status	（没读到）	（注释里没有取值）	（没找到）	—	
 订单域	ord_cart	OrdCart	status	OPEN、SUBMITTING、CLOSED	现行设计 DDL的列注释	（没找到）	—	
 订单域	ord_cash_shift	—	status	OPEN、CLOSED	模块迁移的列注释	ShiftStatus（backend/shop-core/src/main/java/ai/neargo/shop/trade/service/CashShiftCodes.java）	类里点名了 ord_cash_shift.status	
 订单域	ord_channel_admission_guard	OrdChannelAdmissionGuard	status	（没读到）	（注释里没有取值）	（没找到）	—	
@@ -41,17 +40,15 @@
 订单域	ord_express_pickup	OrdExpressPickup	provider_status	（没读到）	（注释里没有取值）	OrdExpressPickup（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdExpressPickup.java）	实体自带常量，没法分到具体字段	KUAIDI100、CREATED、ACCEPTED、PICKED、DONE、CANCELLED、FAILED
 订单域	ord_express_pickup	OrdExpressPickup	status	（没读到）	（注释里没有取值）	OrdExpressPickup（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdExpressPickup.java）	实体自带常量，没法分到具体字段	KUAIDI100、CREATED、ACCEPTED、PICKED、DONE、CANCELLED、FAILED
 订单域	ord_external_certificate_use	OrdExternalCertificateUse	status	（没读到）	（注释里没有取值）	（没找到）	—	
-订单域	ord_fulfillment	OrdFulfillment	stage	ACCEPTED、RIDER_ASSIGNED、PICKED、DELIVERED	现行设计 DDL的列注释	（没找到）	—	
-订单域	ord_fulfillment	OrdFulfillment	status	PENDING、DOING、DELIVERED、FAILED、CANCELLED	现行设计 DDL的列注释	（没找到）	—	
-订单域	ord_fulfillment_unit	OrdFulfillmentUnit	state	PENDING、DOING、DONE、VOIDED、BLOCKED	现行设计 DDL的列注释	（没找到）	—	
-订单域	ord_industry_fulfillment	OrdIndustryFulfillment	status	（没读到）	（注释里没有取值）	OrdIndustryFulfillment（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdIndustryFulfillment.java）	实体自带常量，没法分到具体字段	PROOF_VALIDATED
+订单域	ord_fulfillment	OrdFulfillment	stage	ACCEPTED、RIDER_ASSIGNED、PICKED、DELIVERED	现行设计 DDL的列注释	Stage（backend/shop-core/src/main/java/ai/neargo/shop/trade/service/DeliveryTaskCodes.java）	类里点名了 ord_fulfillment.stage	
+订单域	ord_fulfillment	OrdFulfillment	status	PENDING、DOING、DELIVERED、FAILED、CANCELLED	现行设计 DDL的列注释	Status（backend/shop-core/src/main/java/ai/neargo/shop/trade/service/DeliveryTaskCodes.java）	类里点名了 ord_fulfillment.status	
+订单域	ord_fulfillment_unit	OrdFulfillmentUnit	state	PENDING、DOING、DONE、VOIDED、BLOCKED	现行设计 DDL的列注释	DeliveryUnitState（backend/shop-core/src/main/java/ai/neargo/shop/trade/delivery/DeliveryUnitState.java）	类里点名了 ord_fulfillment_unit.state	
 订单域	ord_industry_order_source	OrdIndustryOrderSource	payment_state	（没读到）	（注释里没有取值）	OrdIndustryOrderSource（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdIndustryOrderSource.java）	实体自带常量，没法分到具体字段	DISPATCHING、UNCONFIRMED、WAITING_FUNDING、WAITING_STOCK
 订单域	ord_industry_order_source	OrdIndustryOrderSource	status	（没读到）	（注释里没有取值）	OrdIndustryOrderSource（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdIndustryOrderSource.java）	实体自带常量，没法分到具体字段	DISPATCHING、UNCONFIRMED、WAITING_FUNDING、WAITING_STOCK
 订单域	ord_invoice_request	OrdInvoiceRequest	status	（没读到）	（注释里没有取值）	OrdInvoiceRequest（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdInvoiceRequest.java）	实体自带常量，没法分到具体字段	REQUESTED、ISSUED、REJECTED、PERSONAL、COMPANY
 订单域	ord_manual_service_admission	OrdManualServiceAdmission	phase	（没读到）	（注释里没有取值）	（没找到）	—	
 订单域	ord_manual_service_admission	OrdManualServiceAdmission	stock_state	（没读到）	（注释里没有取值）	（没找到）	—	
 订单域	ord_offline_draft	OrdOfflineDraft	status	PENDING、APPLIED、PARTIAL、REJECTED	现行设计 DDL的列注释	（没找到）	—	
-订单域	ord_offline_record	OrdOfflineRecord	status	（没读到）	（注释里没有取值）	OrdOfflineRecord（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdOfflineRecord.java）	实体自带常量，没法分到具体字段	RECORDED、VOIDED、REFUNDED
 订单域	ord_pay_group	OrdOrder；OrdPayGroup	status	WAIT_PAY、POINTS_PENDING、WAIT_OFFLINE_PAY、PAID、CANCELLED、CLOSED、WAIT_CHANNEL_PAY、TO_PAY、TO_POINTS、TO_OFF_PAY	现行设计 DDL的列注释	OrdOrder（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdOrder.java）；PaymentStatus（backend/shop-core/src/main/java/ai/neargo/shop/trade/order/machine/payment/PaymentStatus.java）	实体自带常量，取值对上 7/10；没有点名，按取值对上 6/10	
 订单域	ord_payment	OrdPayment	status	PENDING、CONFIRMED、FAILED、UNKNOWN、CANCELLED、REVERSED	现行设计 DDL的列注释	（没找到）	—	
 订单域	ord_payment_redemption_item	OrdPaymentRedemptionItem	status	REDEEMED、REVERSED	现行设计 DDL的列注释	（没找到）	—	
@@ -64,7 +61,6 @@
 订单域	ord_price_quote_allocation	OrdPriceQuoteAllocation	status	PENDING、APPLIED、COMMITTED、RELEASED、CANCELLED、EXPIRED	现行设计 DDL的列注释	（没找到）	—	
 订单域	ord_pricing_definition	OrdPricingDefinition	status	DRAFT、ACTIVE、DISABLED	现行设计 DDL的列注释	（没找到）	—	
 订单域	ord_pricing_funding_source	OrdPricingFundingSource	status	（没读到）	（注释里没有取值）	（没找到）	—	
-订单域	ord_pricing_template	OrdPricingTemplate	status	（没读到）	（注释里没有取值）	（没找到）	—	
 订单域	ord_refund_execution	OrdRefundExecution	closure_status	（没读到）	（注释里没有取值）	OrdRefundExecution（backend/shop-core/src/main/java/ai/neargo/shop/trade/order/entity/OrdRefundExecution.java）	实体自带常量，没法分到具体字段	CASH_CONFIRMED、CASH_FAILED_PENDING_OPERATOR、COMPENSATED_PENDING_OPERATOR、PREPARED、PROCESSING、UNKNOWN、FAILED、SUCCEEDED、REVERSAL、CASH、PENDING、DONE
 订单域	ord_refund_execution	OrdRefundExecution	phase	（没读到）	（注释里没有取值）	OrdRefundExecution（backend/shop-core/src/main/java/ai/neargo/shop/trade/order/entity/OrdRefundExecution.java）	实体自带常量，没法分到具体字段	CASH_CONFIRMED、CASH_FAILED_PENDING_OPERATOR、COMPENSATED_PENDING_OPERATOR、PREPARED、PROCESSING、UNKNOWN、FAILED、SUCCEEDED、REVERSAL、CASH、PENDING、DONE
 订单域	ord_refund_execution	OrdRefundExecution	resource_status	（没读到）	（注释里没有取值）	OrdRefundExecution（backend/shop-core/src/main/java/ai/neargo/shop/trade/order/entity/OrdRefundExecution.java）	实体自带常量，没法分到具体字段	CASH_CONFIRMED、CASH_FAILED_PENDING_OPERATOR、COMPENSATED_PENDING_OPERATOR、PREPARED、PROCESSING、UNKNOWN、FAILED、SUCCEEDED、REVERSAL、CASH、PENDING、DONE
@@ -78,7 +74,6 @@
 订单域	ord_store_order	OrdSubOrder；OrdStoreOrder	pay_state	UNPAID、PAID、PARTIAL_REFUNDED、REFUNDED、CANCELLED、PLATFORM_PAID	现行设计 DDL的列注释	OrdSubOrder（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdSubOrder.java）	实体自带常量，取值对上 2/6	
 订单域	ord_store_order	OrdSubOrder；OrdStoreOrder	progress	NONE、NEW、PREPARING、READY_PICKUP、READY_SHIP、READY_COURIER、DELIVERING、DONE、CANCELLED	现行设计 DDL的列注释	（没找到）	—	
 订单域	ord_store_order	OrdSubOrder；OrdStoreOrder	status	WAIT_PAY、WAIT_FULFILL、FULFILLING、COMPLETED、CANCELLED、CLOSED、REFUNDED、TO_PAY、TO_FULFILL	现行设计 DDL的列注释	OrdSubOrder（backend/shop-core/src/main/java/ai/neargo/shop/trade/entity/OrdSubOrder.java）；OrderStatus（backend/shop-core/src/main/java/ai/neargo/shop/trade/order/machine/order/OrderStatus.java）	实体自带常量，取值对上 5/9；没有点名，按取值对上 6/9	
-订单域	ord_store_pricing_config	OrdStorePricingConfig	status	（没读到）	（注释里没有取值）	（没找到）	—	
 订单域	ord_terminal_payment	OrdTerminalPayment	status	CREATING、PENDING、UNKNOWN、CLOSING、EXCEPTION、RETURNED、SUCCEEDED、FAILED、EXPIRED、CANCELLED、REPLACED	现行设计 DDL的列注释	（没找到）	—	
 订单域	ord_terminal_refund	OrdTerminalRefund	status	PREPARING、UNKNOWN、PREPARED、PROCESSING、SUCCEEDED、FAILED、EXPIRED	现行设计 DDL的列注释	（没找到）	—	
 订单域	ord_visit	OrdVisit	service_state	OPEN、TO_CLEAN、RELEASED	现行设计 DDL的列注释	（没找到）	—	
