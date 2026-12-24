@@ -51377,6 +51377,7 @@
           "DEVICE_CONFIRMED",
           "PROVIDER_CONFIRMED",
           "MANUAL_CONFIRMED",
+          "QUEUE_ACCEPTED",
           "LOCAL_FALLBACK"
         ],
         "zh": "",

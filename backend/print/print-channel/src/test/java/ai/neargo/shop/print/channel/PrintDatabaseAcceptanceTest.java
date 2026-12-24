@@ -1452,6 +1452,48 @@ class PrintDatabaseAcceptanceTest {
         context.getBean(PrintReceiptService.class)
                 .applyPending(new PrintWorkerBudget(10, Duration.ofSeconds(5), "acceptance"));
         assertEquals("CANCELLED", job.get().getDeliveryStage());
+        // 连续打印：系统队列收下第一张就放开打印机，不等定时任务，第二张当场领得到
+        for (String key : List.of("queue-1", "queue-2"))
+            device.testPrint(
+                    printer,
+                    new TestPrintReq(
+                            device.getPrinter(printer, flowActor("read")).printer().revision(), "STANDARD"),
+                    flowActor(key));
+        var again = new DeviceClaimReq(next.sessionEpoch(), List.of(printer), 1, 0);
+        var first = protocol.claim(again, identity).attempts().getFirst();
+        java.util.function.BiFunction<ObservedPrintStatus, Integer, String> report =
+                (status, sequence) ->
+                        protocol.reportResult(
+                                        first.attemptNo(),
+                                        new DeviceResultReq(
+                                                next.sessionEpoch(),
+                                                "Q" + sequence,
+                                                sequence,
+                                                status,
+                                                PrintEvidenceLevel.NONE,
+                                                null,
+                                                Instant.now(),
+                                                codec.freeze(
+                                                        Map.of("queueTerminated", false, "partialOutput", false))),
+                                        resultIdentity)
+                                .status();
+        java.util.function.Supplier<PrnJob> firstJob =
+                () ->
+                        jobs.selectOne(
+                                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<PrnJob>()
+                                        .eq("job_no", first.jobNo()));
+        assertEquals("ACK", report.apply(ObservedPrintStatus.SUBMITTING, 1));
+        assertEquals("ACCEPTED", firstJob.get().getDeliveryStage());
+        assertEquals(first.attemptNo(), protocol.claim(again, identity).attempts().getFirst().attemptNo());
+        assertEquals("ACK", report.apply(ObservedPrintStatus.ACCEPTED, 2));
+        assertEquals("COMPLETED", firstJob.get().getDeliveryStage());
+        assertEquals("QUEUE_ACCEPTED", firstJob.get().getResultEvidence());
+        var second = protocol.claim(again, identity).attempts().getFirst();
+        assertNotEquals(first.jobNo(), second.jobNo());
+        // 旧代理随后还会报一次「结果不明」：不改第一张，也不动第二张占着的打印机
+        assertEquals("ACK", report.apply(ObservedPrintStatus.UNKNOWN, 3));
+        assertEquals("COMPLETED", firstJob.get().getDeliveryStage());
+        assertEquals(second.attemptNo(), protocol.claim(again, identity).attempts().getFirst().attemptNo());
         var agentDetail = management.getAgent(agent, flowActor("read"));
         management.revokeAgent(
                 agent,
