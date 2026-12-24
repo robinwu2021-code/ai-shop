@@ -8,10 +8,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.Valid;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
+import ai.neargo.shop.trade.support.CounterOperator;
 import ai.neargo.shop.pay.client.PayBizInternalApi;
 import ai.neargo.shop.pay.client.PayBizInternalApi.StoreMethods;
 import ai.neargo.shop.auth.BizContext;
-import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.auth.BizPerms;
@@ -59,9 +59,12 @@ public class BizPaymentController {
     private final BizPaymentAppService app;
     private final PaymentReadRouter reads;
     private final StoreOrderCollectionService collections;
+    private final CounterOperator operator;
 
-    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads, StoreOrderCollectionService collections) {
+    public BizPaymentController(BizPaymentAppService app, PaymentReadRouter reads,
+            StoreOrderCollectionService collections, CounterOperator operator) {
         this.collections = collections;
+        this.operator = operator;
         this.app = app;
         this.reads = reads;
     }
@@ -145,7 +148,7 @@ public class BizPaymentController {
             throw ai.neargo.shop.common.BizException.of(ai.neargo.shop.common.ErrorCode.BAD_REQUEST);
         }
         return collections.collect(BizContext.requireMerchantNo(), BizContext.requireStoreNo(),
-                ai.neargo.shop.auth.SecurityUtils.currentUserNo(),
+                operator.currentNo(),
                 new StoreOrderCollectionService.QuickCollect(req.amountMinor(), req.subject(), req.expireMinutes(),
                         req.bizNo(), req.presentAs(), req.requestKey()));
     }
@@ -316,7 +319,7 @@ public class BizPaymentController {
             @RequestHeader(value = PaymentReadRouter.HEADER, required = false) String environment) {
         Detail detail = reads.detail(environment, payOrderNo);
         if (BizContext.current().can(BizPerms.PAY_ORDER_VIEW)) return detail;
-        return ownStatus(detail, SecurityUtils.currentUserNo(), payOrderNo);
+        return ownStatus(detail, operator.currentNo(), payOrderNo);
     }
 
     public record OwnStatus(String payOrderNo, String status, String currency, long paidMinor) {}
