@@ -85,6 +85,8 @@
 
 几个站指到同一台也行，一站一张票。
 
+2026-12-24 照「廚房列印」页的请求走了一遍（真 HTTP、本机 MySQL），两台安卓网口打印机、两个出品站，各到各的，**不用改库**。用例见 §5，设定时要注意的见 §2.8。
+
 ### 1.4 和 Pocket 会话查的现状对照
 
 大多一致。三处补充：
@@ -217,7 +219,31 @@ RSA 钥匙不放进系统钥匙库：商城加密用的是 OAEP，两处摘要�
 
 清除应用数据、重装，凭证和记录一起没了，等于换手机，走同一条路。
 
-**答案怎么报**：都调 `manual-confirmations`。「印出來了」填 `PRINTED`；「沒印出來」填 `NOT_ACCEPTED`，商城放开打印机并自动重派，一步完成。一张票最多自动重试 5 次，之后记失败，要手动补打。
+**答案怎么报**：都调 `manual-confirmations`。「印出來了」填 `PRINTED`；「沒印出來」填 `NOT_ACCEPTED`，商城放开打印机并自动重派，一步完成。
+
+**自动重试几次，看是什么票**：
+
+| 票 | 重试 | 没送出去，或答「沒印出來」 |
+|---|---|---|
+| 厨房票 | 照那种单的打印策略，「廚房列印」页填的是 5 次 | 自动重派；次数用完记 `FAILED`，要手动补打 |
+| 试印票 | **0 次** | 直接 `FAILED`，打印机放开；要人再按一次「試印」 |
+
+所以试印没出来时，画面不要写「等待重印」，要写「沒印出來，請再試印一次」。
+
+**改打印机地址**（换了 IP，或换了一台打印机但沿用原来的登记）按这个顺序，少一步都会被拒：
+
+1. 手机先在心跳的 `discoveredPrinters` 里报**新地址**，标识（`physicalRegistrationRef`）不变，并等这次心跳成功。
+2. 再调 `POST /biz/print/printer/connection-changes`。要 `biz:print:device` 加 `biz:print:resolve`。
+
+| 被拒时回的键 | 原因 | 怎么办 |
+|---|---|---|
+| `print.physicalRegistrationRequired` | 商城还没从心跳里看到新地址，或标识对不上 | 心跳一次再改 |
+| `print.printerUncertain` | 这台手上还有没了结的票：正在印的、结果不明的都算 | 等它印完，或先答「這張印出來了嗎？」 |
+| `print.revisionConflict` | 打印机刚被别人改过 | 重取再改 |
+
+被拒时，手机要把心跳里的地址退回原来的。改成后连接版本加一；**还没领的票不受影响，领到时带的就是新地址**。
+
+**会不会回话要重新认**：换了地址，或换手机接手后，先当那台**不会回话**，票送完报 `ACCEPTED`，画面写「已送出，未確認」。试印一张、收到回话以后，才记成会回话。这样不会因为换了一台不回话的打印机，让每张票都变成「结果不明」。P4 在试印时重探；所以改完地址、接手完，画面都要请人试印一张。
 
 ### 2.4 「已印」和「已送出」怎么分
 
@@ -226,7 +252,8 @@ RSA 钥匙不放进系统钥匙库：商城加密用的是 OAEP，两处摘要�
 | 印完，打印机回话确认 | `CONFIRMED` 加 `DEVICE_CONFIRMED`（要 S4） | `COMPLETED`，证据 `DEVICE_CONFIRMED` | 会 | 没有 | 已印 |
 | 送完了，这台本来就不会回话 | `ACCEPTED` 加 `NONE` | `COMPLETED`，证据 `QUEUE_ACCEPTED` | 会 | 没有 | 已送出，未確認 |
 | 这台会回话，但这次没回，或中途断线 | `UNKNOWN` | `UNKNOWN` | **不会**，等人答 | 有 | 這張印出來了嗎？ |
-| 还没开始送就不行 | `NOT_ACCEPTED`，附 `queueTerminated=true` | `RETRY_WAIT`，自动重派；满 5 次后 `FAILED` | 会 | 满 5 次才有 | 等待重印 |
+| 还没开始送就不行（厨房票） | `NOT_ACCEPTED`，附 `queueTerminated=true` | `RETRY_WAIT`，自动重派；次数用完后 `FAILED` | 会 | 变 `FAILED` 才有 | 等待重印 |
+| 同上（试印票） | 同上 | 直接 `FAILED`，不重派 | 会 | 不推送 | 沒印出來，請再試印一次 |
 
 - `QUEUE_ACCEPTED` 原意是「电脑的打印队列收下了」。手机没有队列，用它表示「字节都送进打印机了，没人确认」，两者都不冒充已出纸。
 - **不会回话的机型不能报 `UNKNOWN`**，否则每张都占住打印机，又变成只能打一张。
@@ -293,7 +320,21 @@ RSA 钥匙不放进系统钥匙库：商城加密用的是 OAEP，两处摘要�
 6. 在「廚房列印」给每个出品站选打印机，打开四种厨房单。
 7. 走一遍店里验收（§4.3）。
 
-以后换了 IP：老板或通用「店长」在第 1 屏改地址，再试印一张。
+以后换了 IP：老板或通用「店长」在第 1 屏改地址，再试印一张。先等手上的票印完；步骤和会被拒的情况见 §2.3。
+
+**给出品站选打印机（第 6 步）要注意**：
+
+- 打印机要先登记并**启用**，刚登记好的是暂停状态，没启用就存不了路由（`print.routePrinterInvalid`）。
+- 先选「廚房預設」，再选各站。商城规定每种单都要有一条不分站的兜底规则，没有就回 `print.defaultRouteRequired`；没单独选的站也走这一台。
+- 路由和自动出单是两件事：每种单都要有路由，**并且**打开开关，才会自动出。开关打开或改动之前送的单不会补出。
+- **之后不要再用商家端 b-app「打印模板」页的「发布打印去向」改这四种单**。那一页只会写一条不分站的规则，会把按站的设定整个盖掉。
+- 商城进程要一直带 `-Duser.timezone=UTC`（现在的 `beauty81/run.sh` 已带）。不带的话，**第二次保存开关之后**，厨房票会被悄悄跳过，跳过多久看差几个时区，台湾时区是 8 小时。原因：策略的更新时间按进程时区写，出单时却当 UTC 比。代码还没改。
+
+### 2.9 上线顺序
+
+1. **先部署含 S1–S4 的商城**，再装带打印代理的 Pocket。
+2. 反过来不行。没有 S1，手机登记不了代理；有 S1 没有 S4，会回话的打印机报「已确认」会被拒收（回 `REJECTED`），票约 2 分钟后变成「结果不明」，打印机一直被占住，后面的票都出不来。
+3. **商城退回没有 S4 的旧包时也一样**：先停用手机上的打印代理，再退。
 
 ## §3 要用户定的
 
@@ -360,7 +401,7 @@ P1 有一处容易错：回报的 `details` 要按商城的规则排好序再算
 
 ## §5 对账三 · 实现 → 需求
 
-商城 S1–S4 已写好，用例都在 `PrintDatabaseAcceptanceTest`，在 H2 和本机 MySQL 9.7 上都通过。Pocket 部分没有开工，做完逐条填：AC、测试、结果。
+商城 S1–S4 已写好，用例都在 `PrintDatabaseAcceptanceTest`，S1–S4 在 H2 和本机 MySQL 9.7 上都通过；后加的两行各跑过什么写在表里。Pocket 部分在 Pocket 仓库的 `claude/print-agent` 分支做，已用 S1–S4 走通整段 HTTP（`b0ccd59a`，Pocket 会话回报），做完逐条填：AC、测试、结果。
 
 | # | 用例 |
 |---|---|
@@ -368,5 +409,7 @@ P1 有一处容易错：回报的 `details` 要按商城的规则排好序再算
 | S2 | `claimSkipsStaleJobsAndReturnsTheFreshOne`、`claimWithOnlyStaleJobsLeavesThePrinterFree`、`claimSkipsJobsWhoseSourceIsNoLongerPrintable` |
 | S3 | `staleJobIsReleasedWithoutSourceRevisionAndPrintsAgain`、`staleTestPrintOffersNoRelease` |
 | S4 | `androidAgentMayConfirmWhatThePrinterAnswered`、`lateDeviceConfirmationSettlesAnUncertainJob`、`deviceConfirmationIsRefusedFromDesktopAndForOtherStatuses` |
+| 试印不重试、改地址的两种拒绝 | `testPrintThatNeverReachedThePrinterFailsAtOnce`、`addressChangeWaitsForTheHeartbeatAndAFreePrinter`（只在 H2 上跑过） |
+| 出品站分到安卓打印机（AC1） | `FoodPostpayBaseCapabilityNativeIT#phonePrintersServeTheStationTheyWereChosenFor`：真 HTTP、本机 MySQL，从配对、设路由、点菜一直到回报「已确认」 |
 
-没测：经过 HTTP 的请求、真手机、真打印机。
+没测：真手机、真打印机；Pocket「廚房列印」页本身没有对着真后端点过，用例只是发同样的请求。

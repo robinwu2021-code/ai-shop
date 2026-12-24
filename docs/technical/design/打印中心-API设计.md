@@ -243,12 +243,12 @@ claims响应示例：
 
 ### 5.1 代理怎么认错误（电脑与 Pocket 相同）
 
-出错时响应体是 `{code,msg,data}`，具体原因在 `data.key` 里（下表第一列）；认证过滤器挡下的 401 没有 `data`。
+出错时响应体是 `{code,msg,data}`，具体原因在 `data.key` 里（下表第一列）。认证入口的 401 只分下面前两种，不写更细的原因。
 
 | 原因 | HTTP | code | 代理该做什么 |
 |---|---|---|---|
-| （没有 `data`，任何要凭证的接口） | 401 | 10401 | 凭证失效、代理已停用或已改由别台配对、或没走 HTTPS。停止领票，提示重新配对；不要一直重试 |
-| `print.agentUnauthorized` | 401 | 10401 | 配对：配对码错、过期，或 platform 和登记的不一致。重新取配对材料 |
+| `print.agentHttpsRequired` | 401 | 10401 | 请求没走 HTTPS，或网关没把 `X-Forwarded-Proto: https` 带进来。凭证没有问题：**留着凭证，隔一阵再试**，提示「連不上伺服器」，不要当成被接手 |
+| `print.agentUnauthorized` | 401 | 10401 | 凭证失效、代理已停用或已改由别台配对：停止领票，提示重新配对，不要一直重试。配对接口回这个，是配对码错、过期，或 platform 和登记的不一致：重新取配对材料 |
 | `print.agentSessionLost` | 422 | 82001 | 别处开了新会话。重新 `sessions`，先处理本地没了结的投递再领票 |
 | `print.attemptNotFound`、`print.forbidden` | 404、403 | 10404、10403 | 投递不属于这台代理。不要打 |
 | `print.protocolLimit`、`print.invalidDiscovery`、`print.invalidEvent` | 422 | 82001 | 参数不合规，改程序，重试没用 |

@@ -464,7 +464,7 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
     }
 
     /** 把这道菜改到这个出品站做；分单跟着出品站一起发布才生效 */
-    private void cookAt(String station) throws Exception {
+    void cookAt(String station) throws Exception {
         var now = dishRoute();
         var next = now.path("routes").valueStream().map(r -> Map.of("taskRole", r.path("taskRole").asString(),
                 "stationNo", "MAKE".equals(r.path("taskRole").asString()) ? station

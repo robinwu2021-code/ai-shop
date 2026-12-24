@@ -160,7 +160,7 @@ final class CompactReceiptRows {
                 || (n.isArray() && n.isEmpty());
     }
 
-    private static String plain(JsonNode n) {
+    static String plain(JsonNode n) {
         if (empty(n)) return "";
         if ((n.isObject() || n.isArray())) throw new PrintFailure("print.invalidField");
         String v = n.asText();
