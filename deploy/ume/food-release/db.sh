@@ -1,7 +1,7 @@
 #!/bin/bash
-# 餐饮上线：.61 上的库脚本。用法：bash db.sh <list|check|backup|apply 名字|verify|rollback 名字|counts>
+# 餐饮上线：.61 上的库脚本。用法：bash db.sh <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人>
 # 同目录要有 sql/（bash pack.sh 从仓库原文件拷来，不另抄）。连库命令可用 M、D 覆盖（本机演练用），默认走容器 mysql9 的 root。
-# 一次一份，遇错即停；要照 list 的顺序，前一份没做不能做后一份。check、verify、counts 只读。说明见 README.md。
+# 一次一份，遇错即停；要照 list 的顺序，前一份没做不能做后一份。check、verify、counts、outbox 只读。说明见 README.md。
 set -euo pipefail
 cd "$(dirname "$0")"
 DOCKER="sudo /opt/mysql9-runtime/docker -H unix:///run/mysql9-docker.sock"
@@ -29,6 +29,9 @@ counts() { local d t s="" v; for d in n_industry n_trade_full n_base; do v="TOUC
 idle() { one 主库可写 "select @@global.read_only" 0; one 没有5秒以上的事务 "select count(*) from information_schema.innodb_trx where trx_started<now()-interval 5 second" 0; }
 memory() { [ -n "${M:-}" ] || { local m; m=$($DOCKER stats --no-stream --format '{{.MemUsage}}' mysql9 | awk '{v=$1; if (v ~ /GiB/) printf "%d", v*1024; else printf "%d", v}'); echo "内存 ${m}MB"; [ "$m" -lt 1700 ] || { echo '数据库内存太高，等它降下来'; exit 3; }; }; }
 run() { { echo 'SET NAMES utf8mb4; SET SESSION lock_wait_timeout=5;'; cat "$2"; } | my "$1"; }
+BLOCKING="from n_base.sys_outbox where source_system is null and status in ('PENDING','FAILED')"
+# 旧格式的待发行：有一行，后端下次启动就起不来（../outbox-legacy-rows）
+outbox() { my -t --column-names n_base < sql/outbox-check.sql; one 没有挡启动的旧格式行 "select count(*) $BLOCKING" 0; }
 case "${1:-}" in
 list) for n in $STEPS; do echo "$n $(db $n) $([ "$(probe $n | my)" = 1 ] && echo 做过 || echo 没做)"; done ;;
 counts) counts ;;
@@ -55,6 +58,16 @@ apply)
   one "$n 没执行过" "$(probe "$n")" 0; sha256sum -c sql/SHA256SUMS >/dev/null
   start=$(date +%s); run "$(db "$n")" "sql/$n.sql" > "out-$n.txt" 2>&1 || { cat "out-$n.txt"; echo "停在 $n"; exit 5; }
   one "$n 执行完" "$(probe "$n")" 1; echo "$(date -u +%FT%TZ) $(db "$n") $n $(( $(date +%s)-start ))秒" | tee -a APPLIED ;;
+outbox) sha256sum -c sql/SHA256SUMS >/dev/null; outbox ;;
+outbox-archive) # 只归档打印控制事件；停了旧包再做，条数以停后那次为准
+  n="${2:-}"; who="${3:-}"; [[ "$n" =~ ^[1-9][0-9]*$ && -n "$who" && "$who" != *[\'\\/\&]* ]] || { echo '要写条数和批准人（批准人不带引号、斜杠、&）'; exit 1; }
+  sha256sum -c sql/SHA256SUMS >/dev/null; memory; umask 077; f="outbox-$(date -u +%Y%m%dT%H%M%SZ).sql"
+  one 没有别的类型 "select count(*) $BLOCKING and event_type<>'ORDER_PRINT_CONTROL_CHANGED'" 0
+  one "打印控制事件正好 $n 条" "select count(*) $BLOCKING" "$n"
+  dump --single-transaction --quick --set-gtid-purged=OFF --no-tablespaces --default-character-set=utf8mb4 n_base sys_outbox sys_outbox_operation > "$f"
+  tail -1 "$f" | grep -q 'Dump completed' && grep -q '^INSERT INTO `sys_outbox`' "$f" || { echo '备份不完整'; exit 3; }; echo "备份 $f"
+  sed "s/^SET @approved_rows = -1;/SET @approved_rows = $n;/; s/^SET @approval = '';/SET @approval = '$who';/" sql/outbox-archive.sql | my n_base
+  one 没有挡启动的旧格式行 "select count(*) $BLOCKING" 0 ;;
 verify) for n in $STEPS; do one "$n" "$(probe $n)" 1; done; counts > rows-now.txt; diff rows-before.txt rows-now.txt && echo 'ok 行数与备份时一致' || echo '行数有变化：角色 5 张表因 V8 变多是正常的，其他表看是不是新业务' ;;
 rollback)
   n="${2:-}"; probe "$n" >/dev/null; [ "$n" != V8 ] || { echo 'V8 没有回退脚本，见 README'; exit 1; }; idle
@@ -63,5 +76,5 @@ rollback)
   # 01、03 的回退脚本是直接删表，有数据也会删，这里先数
   for t in $(grep -oE 'DROP TABLE (IF EXISTS )?`[^`]+`' "sql/$n-rollback.sql" | cut -d'`' -f2); do one "$t 是空表" "select count(*) from $(db "$n").$t" 0; done
   run "$(db "$n")" "sql/$n-rollback.sql"; one "$n 已退回" "$(probe "$n")" 0 ;;
-*) echo "用法：$0 <list|check|backup|apply 名字|verify|rollback 名字|counts>"; exit 1 ;;
+*) echo "用法：$0 <list|check|backup|apply 名字|verify|rollback 名字|counts|outbox|outbox-archive 条数 批准人>"; exit 1 ;;
 esac
