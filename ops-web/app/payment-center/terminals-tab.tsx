@@ -1,6 +1,6 @@
 "use client";
 
-// 支付终端（near-pay /terminals）：列表 · 查看 · 挂失（强确认）。登记、绑定、未结工作、重置激活在 near-pay 运营端做。
+// 支付终端（near-pay /terminals）：列表 · 查看 · 挂失（强确认）。从支付门店登记，解绑对应退役。
 import * as React from "react";
 import { useCopy } from "@/lib/use-copy";
 import { StatusBadge, type StatusMap } from "@/components/ui/status-badge";
@@ -12,8 +12,13 @@ import {
   ACTIVATION_STATES, TERMINAL_CONFIG_STATES, TERMINAL_DEVICE_STATUSES, type TerminalRow,
 } from "@/app/payment-center/_api/types";
 import { fmtTime, money } from "@/lib/utils";
-import { useRun, useTabList, usePc } from "./shared";
+import { usePayCenterApi, DetailLoader, useRun, useTabList, usePc } from "./shared";
 import { TERMINALS_COPY } from "./terminals-copy";
+
+import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useCan } from "@/lib/use-can";
+import { canClosePayment, type OpenItem } from "./p3-binding";
 
 const NAME = "terminals";
 
@@ -37,6 +42,21 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
         return (
           <DetailBody
             sections={[
+              { title: m.checks, content: (
+                <DetailLoader name="terminals" id={`preflight:${r.terminalNo}`}
+                  load={() => Promise.all([api.terminals.configs(r.terminalNo), api.terminals.openWork(r.terminalNo)])}>
+                  {([configs, work]) => {
+                    const active = configs.find(x => x.status === "ACTIVE");
+                    return <div className="space-y-2 text-sm">
+                      <div>{m.environment} · <strong>{typeof active?.testMode !== "boolean" ? "—" : active.testMode ? m.test : m.live}</strong></div>
+                      <div>{m.work} · {work.length ? m.hold : m.clear}</div>
+                      {work.map(w => <div key={w.kind + w.no}>
+                        {w.kind === "ORDER" ? m.payment : w.kind === "REFUND" ? m.refund : w.kind} · {w.no} · {w.status} <ClosePayment row={r} item={w} />
+                      </div>)}
+                    </div>;
+                  }}
+                </DetailLoader>
+              ) },
               { title: c.sectionBasic, fields: [
                 { label: c.terminalNo, value: <PayRefCell value={r.terminalNo} /> },
                 { label: c.terminalName, value: r.name ?? "—" },
@@ -55,13 +75,22 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
                 { label: c.dailyRefundLimit, value: r.dailyRefundLimitMinor == null ? "—" : money(r.dailyRefundLimitMinor, r.currency ?? undefined) },
               ] },
             ]}
-            actions={<DetailActions ctx={ctx} keys={["lost"]} />}
+            actions={<DetailActions ctx={ctx} keys={["retire", "lost"]} />}
           />
         );
       },
     },
     {
-      key: "lost", label: m.lost, kind: "confirm", perm: "pay:terminal:manage", danger: true, visible: (r) => !!r && r.deviceStatus !== "LOST",
+      key: "retire", label: m.retire, kind: "dialog", perm: "pay:terminal:manage", danger: true,
+      visible: r => !!r && api.source === "http" && r.configStatus !== "RETIRED" && r.deviceStatus !== "LOST",
+      confirm: r => ({ title: m.retireTitle, desc: [r?.storeNo, r?.sn, r?.terminalNo, m.retireInfo].join(" · "), danger: true, requireText: r?.terminalNo }),
+      run: (r, reason) => run(async () => {
+        if ((await api.terminals.openWork(r!.terminalNo)).length) throw new Error(m.hold);
+        return api.terminals.retire(r!.terminalNo, reason.trim());
+      }),
+    },
+    {
+      key: "lost", label: m.lost, kind: "confirm", perm: "pay:terminal:manage", danger: true, visible: (r) => !!r && r.configStatus !== "RETIRED" && r.deviceStatus !== "LOST",
       confirm: (r) => ({ title: m.lostTitle, desc: m.lostDesc, danger: true, requireText: r?.terminalNo }),
       run: (r) => run(() => api.terminals.reportLost(r!.terminalNo)),
     },
@@ -94,4 +123,26 @@ export function TerminalsTab({ header }: { header: React.ReactNode }) {
       empty={m.empty}
     />
   );
+}
+
+function ClosePayment({ row, item }: { row: TerminalRow; item: OpenItem }) {
+  const { confirm, dialog } = useConfirm();
+  const m = useCopy(TERMINALS_COPY);
+  const api = usePayCenterApi();
+  const run = useRun(NAME);
+  const allow = useCan();
+  if (!canClosePayment(item)) return <span>{m.noClose}</span>;
+  if (!allow("pay:terminal:manage") || api.source !== "http") return null;
+  return <>
+    <Button size="sm" variant="ghost" onClick={() => void confirm({
+      title: m.closePay, desc: [row.storeNo, row.terminalNo, item.no, m.closeHint].join(" · "),
+      danger: true, requireReason: true, requireText: item.no,
+      action: reason => run(async () => {
+        const latest = await api.terminals.openWork(row.terminalNo);
+        if (!latest.some(w => w.no === item.no && canClosePayment(w))) throw new Error(m.noClose);
+        return api.terminals.closePayment(row.terminalNo, item.no, reason.trim());
+      }),
+    })}>{m.closePay}</Button>
+    {dialog}
+  </>;
 }
