@@ -52,6 +52,13 @@ import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
+import ai.neargo.shop.spi.trade.IndustryTableFeePort;
+import ai.neargo.shop.spi.trade.IndustryTableFeePort.Fee;
+import ai.neargo.shop.spi.trade.PricingFeeFacts;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Definition;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Kind;
+import ai.neargo.shop.spi.trade.PricingFeeFacts.Method;
+import ai.neargo.shop.trade.service.PricingFeeRuleService;
 import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
 import ai.neargo.shop.trade.assembler.PricingQuoteAssembler;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
@@ -694,6 +701,76 @@ class IndustryServiceOrderMysqlTest {
         assertEquals(5_100, store.get("E1", "S1", no).refundedMinor());
     }
 
+    /**
+     * 整桌附加费从规则走到退款（零售-整桌附加费只读接口 §8）：规则存进计价定义表，算出来的费用一项一行进门店订单，
+     * 课税别是规则的；菜退完、费用没退，单还是已付，退完费用才算整单退款。费用累计那几张表这个库里没有，读到就会报错。
+     */
+    @Test
+    void tableFeesArePricedByRuleAndKeptAsTheirOwnTaxedLines() {
+        var fees = feeRules();
+        var other = new PricingSourceFactsPort.Scope("MAIN", "E1", "S2");
+        saveFee(fees, SCOPE, "FEE-TEA", -1, tea(1_000), "DISABLED");
+        saveFee(fees, SCOPE, "FEE-TEA", 0, tea(1_000), "ACTIVE");
+        var tea = saveFee(fees, SCOPE, "FEE-TEA", 1, tea(2_000), "ACTIVE");
+        saveFee(fees, other, "FEE-TEA", -1, tea(9_900), "ACTIVE");
+        saveFee(fees, SCOPE, "FEE-SERVICE", -1, new Definition(Kind.SERVICE, Method.PERCENT, "TABLE", "TWD", 0, 1_000,
+                TaxClass.STANDARD), "ACTIVE");
+        assertEquals(List.of("1|DISABLED", "2|DISABLED", "3|ACTIVE"), jdbc.queryForList("SELECT CONCAT_WS('|',version_no,"
+                + "status) FROM ord_pricing_definition WHERE definition_kind='FEE_RULE' AND store_no='S1'"
+                + " AND template_code='FEE-TEA' ORDER BY version_no", String.class));
+
+        var query = new IndustryTableFeePort.Query(SCOPE, "TWD", List.of(new IndustryTableFeePort.Line("D1", 20_000, null)),
+                List.of(new Fee("FEE-SERVICE", null, Kind.SERVICE, BigDecimal.ONE, "TABLE", null),
+                        new Fee("FEE-TEA", tea.revisionNo(), Kind.TEA, BigDecimal.valueOf(4), "PERSON", null)));
+        var port = new ai.neargo.shop.trade.port.IndustryTableFeePortImpl(fees, context.getBean(CashSteps.class));
+        var quote = port.quote(query);
+        assertEquals(List.of(2_000L, 8_000L), quote.fees().stream().map(f -> f.amountMinor()).toList());
+        assertEquals(quote, port.quote(query));
+
+        context.getBean(StoreOrderMysqlTest.FakeInvoices.class).settings =
+                new ai.neargo.shop.spi.invoice.InvoicePort.StoreSettings("TAXABLE", "MANUAL");
+        var service = quote.fees().getFirst();
+        var perHead = quote.fees().getLast();
+        String no = store.create(new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand("E1", "S1", "U1", "FOOD",
+                Fulfillments.DINE_IN, "FSET-FEE", "K-FSET-FEE", "TWD", List.of(
+                        new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line("B1", "SKU-DISH", "牛肉麵", 1, 20_000),
+                        new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line(null, null, "服务费", 1,
+                                service.amountMinor(), service.taxClass()),
+                        new ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line(null, null, "茶位", 1,
+                                perHead.amountMinor(), perHead.taxClass())), 0)).storeOrderNo();
+        assertEquals(List.of("牛肉麵|STANDARD|B1", "服务费|STANDARD", "茶位|EXEMPT"), jdbc.queryForList("SELECT CONCAT_WS('|',"
+                + "title,tax_class,source_batch_no) FROM ord_item WHERE store_order_no=? ORDER BY id", String.class, no));
+
+        cash.record(new OfflineRecordService.Scope("E1", "S1", "U1"), new OfflineRecordService.RecordCmd(
+                "CASH-" + UUID.randomUUID(), 30_000, "TWD", "CASH", no, null, null, null));
+        assertEquals("PAID", store.get("E1", "S1", no).status());
+        assertEquals(List.of("TAXABLE|20000", "TAXABLE|2000", "EXEMPT|8000"), context.getBean(
+                ai.neargo.shop.invoicebridge.port.SubOrderInvoiceSourcePortImpl.class).load(
+                        new ai.neargo.shop.spi.invoice.InvoicePort.Scope("MAIN", "E1", "S1", "U1"), "SUB_ORDER", no)
+                .lines().stream().map(l -> l.taxType() + "|" + l.amountMinor()).toList());
+        refunds.refund(REFUND, new RefundCmd(no, 20_000L, "菜全退了", "RF-FEE-1", List.of()));
+        assertEquals("PAID", store.get("E1", "S1", no).status());
+        refunds.refund(REFUND, new RefundCmd(no, null, "附加费也退", "RF-FEE-2", List.of()));
+        assertEquals("REFUNDED", store.get("E1", "S1", no).status());
+    }
+
+    private PricingFeeRuleService feeRules() {
+        return new ai.neargo.shop.trade.service.impl.PricingFeeRuleServiceImpl(
+                new ai.neargo.shop.trade.mapper.PricingFeeRuleMapper(StoreOrderMysqlTest.Db.ds),
+                JsonMapper.builder().build(), context.getBean(CashSteps.class),
+                new PricingDefinitions(mapper(PricingDefinitionMapper.class)), new Receipts());
+    }
+
+    private PricingFeeFacts.Rule saveFee(PricingFeeRuleService fees, PricingSourceFactsPort.Scope scope, String no,
+            long version, Definition definition, String status) {
+        return new TransactionTemplate(tx).execute(t -> fees.save(scope, "U1", no,
+                new PricingFeeRuleService.SaveReq(version, definition, status, "附加费"), UUID.randomUUID().toString()));
+    }
+
+    private static Definition tea(long perHead) {
+        return new Definition(Kind.TEA, Method.PER_QUANTITY, "PERSON", "TWD", perHead, null, TaxClass.EXEMPT);
+    }
+
     /** 服务单里随单卖的实物（TDD-美业随单买商品）：建单锁、付清扣、按行退才还；服务行从不碰库存；取消放回、缺货不建 */
     @Test
     void goodsSoldWithServicesLockDeductAndRestoreStock() {
@@ -1008,7 +1085,8 @@ class IndustryServiceOrderMysqlTest {
             config = new PricingConfigCompiler().compile(definition, "{}", SystemConstraints.standard(),
                     new PricingCapabilities(8, 4, true, true, true)).config();
         }
-        if (jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_definition", Long.class) > 0) return;
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM ord_pricing_definition WHERE definition_kind='TEMPLATE'",
+                Long.class) > 0) return;
         String insert = "INSERT INTO ord_pricing_definition(template_no,version_no,revision_no,status,definition_kind,"
                 + "scope_type,industry_code,entity_no,store_no,template_code,base_definition_no,base_version_no,"
                 + "schema_version,engine_spec_version,rule_catalog_version,content)"

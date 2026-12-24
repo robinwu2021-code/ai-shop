@@ -2,6 +2,7 @@ package ai.neargo.shop.spi.trade;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.TaxClass;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,11 +24,17 @@ public interface IndustryStoreOrderPort {
     /**
      * 一行汇总后的商品。
      *
-     * @param sourceBatchNo 来源批次（{@code ord_item.source_batch_no}）
+     * @param sourceBatchNo 来源批次（{@code ord_item.source_batch_no}）；整桌的费用不属于哪一批，为空
      * @param skuNo         商品 SKU；空 = 费用行（按 {@code name} 记自订行）
      * @param amountMinor   行金额（已扣退菜、优惠），{@code quantity} 只作显示
+     * @param taxClass      费用行的课税别，用收费规则定的；空 = 用门店默认的。有货号的行按商品算，给了就拒绝
      */
-    record Line(String sourceBatchNo, String skuNo, String name, int quantity, long amountMinor) { }
+    record Line(String sourceBatchNo, String skuNo, String name, int quantity, long amountMinor,
+            @JsonInclude(JsonInclude.Include.NON_NULL) TaxClass taxClass) {
+        public Line(String sourceBatchNo, String skuNo, String name, int quantity, long amountMinor) {
+            this(sourceBatchNo, skuNo, name, quantity, amountMinor, null);
+        }
+    }
 
     /**
      * @param caller        行业：{@code FOOD}、{@code BEAUTY}（允许的履约方式与行价规则见零售的行业策略表）

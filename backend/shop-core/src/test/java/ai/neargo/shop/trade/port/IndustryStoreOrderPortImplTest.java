@@ -3,6 +3,7 @@ package ai.neargo.shop.trade.port;
 import java.util.Map;
 import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -11,6 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.CreateCommand;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Line;
@@ -80,6 +84,34 @@ class IndustryStoreOrderPortImplTest {
                  "lines":[{"sourceBatchNo":"B1","skuNo":null,"name":"其他","quantity":1,"amountMinor":100}],
                  "discountMinor":0}""", CreateCommand.class);
         assertThat(wire).isEqualTo(food);
+    }
+
+    /** 费用行按收费规则的课税别；没给就用门店默认。有货号的行按商品算，不收 */
+    @Test
+    void feeLinesCarryTheTaxClassOfTheirRule() {
+        when(orders.create(any(), any())).thenReturn(view("AWAITING_PAYMENT"));
+        var fee = new Line(null, null, "茶位", 1, 2000, TaxClass.EXEMPT);
+        port.create(food(fee, new Line(null, null, "服务费", 1, 3000)));
+        var cmd = ArgumentCaptor.forClass(StoreOrderService.CreateCmd.class);
+        verify(orders).create(any(), cmd.capture());
+        assertThat(cmd.getValue().lines()).extracting(StoreOrderService.LineCmd::taxType).containsExactly("EXEMPT", null);
+        assertThatThrownBy(() -> port.create(food(new Line("B1", "SKU-A", null, 1, 2000, TaxClass.EXEMPT))))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.BAD_REQUEST));
+    }
+
+    /** 结帐单冻结的行是这份 JSON：不带课税别时一个字都不能变 */
+    @Test
+    void linesWithoutATaxClassLookTheSameOnTheWire() throws Exception {
+        var json = new ObjectMapper();
+        assertThat(json.writeValueAsString(new Line("B1", null, "其他", 1, 100))).isEqualTo(
+                "{\"sourceBatchNo\":\"B1\",\"skuNo\":null,\"name\":\"其他\",\"quantity\":1,\"amountMinor\":100}");
+        var fee = new Line(null, null, "茶位", 1, 2000, TaxClass.EXEMPT);
+        assertThat(json.readValue(json.writeValueAsString(fee), Line.class)).isEqualTo(fee);
+    }
+
+    private static CreateCommand food(Line... lines) {
+        return new CreateCommand("E1", "S1", "U1", "FOOD", "DINE_IN", "FSET-1", "K1", "TWD", List.of(lines), 0);
     }
 
     /** 不带活动、券的走原来的建单，优惠服务碰都不碰；整单优惠照旧是一条 DISCOUNT */
