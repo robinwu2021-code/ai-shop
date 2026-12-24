@@ -24,6 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,7 +57,7 @@ class MemberMarketingMysqlDualDatabaseTest {
     private static final String RIGHTS_DB = "shopt_mm_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     private static final String[] TABLES = {"pmt_quota", "pmt_reservation", "ent_usage", "pmt_activity", "pmt_enrollment", "mbr_member", "mbr_member_source",
             "mbr_store_profile", "mbr_tag", "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule",
-            "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log"};
+            "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log", "pmt_invite"};
     private static int seq = 9000;
 
     @Autowired ActivityOrderQuota quota;
@@ -84,9 +85,12 @@ class MemberMarketingMysqlDualDatabaseTest {
         }
         String schema = new String(new ClassPathResource("schema-mysql-test.sql").getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         try (Connection c = DriverManager.getConnection(url(RIGHTS_DB), USER, PASSWORD); Statement st = c.createStatement()) {
+            // 后面的步骤会补列、重建表，照次序都做一遍，结构才与主库一致
             for (String table : TABLES) {
-                int from = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
-                st.execute(schema.substring(from, schema.indexOf("$$", from)));
+                var own = Pattern.compile("(DROP TABLE IF EXISTS|CREATE TABLE( IF NOT EXISTS)?|ALTER TABLE) " + table + "\\s");
+                for (String sql : schema.split("\\$\\$")) {
+                    if (own.matcher(sql.strip() + "\n").lookingAt()) st.execute(sql);
+                }
             }
         }
         registry.add("shop.datasources.rights.url", () -> url(RIGHTS_DB));
@@ -132,7 +136,7 @@ class MemberMarketingMysqlDualDatabaseTest {
         assertThat(quota.sharesOrderTransaction()).isFalse();
     }
 
-    @Test void rolledBackOrderGivesTheCapacityBack() {
+    @Test void rolledBackOrderGivesTheCapacityBackAndCanTakeItAgain() {
         String activity = activity(10, 1000, 5);
         var r = request(activity, "U1", "O1");
         assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
@@ -141,7 +145,9 @@ class MemberMarketingMysqlDualDatabaseTest {
             throw new IllegalStateException("order failed after capacity was taken");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(used(activity)).isZero();
-        assertThat(status(r)).isEqualTo("RELEASED");
+        new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r));
+        assertThat(used(activity)).isEqualTo(1);
+        assertThat(status(r)).isEqualTo("COMMITTED");
     }
 
     @Test void committedOrderKeepsAndConfirmsTheCapacity() {

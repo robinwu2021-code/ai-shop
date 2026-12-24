@@ -100,7 +100,7 @@ class ActivityOrderQuotaTest {
         assertThatThrownBy(() -> quota.reserve(r)).isInstanceOf(BizException.class);
     }
 
-    @Test void recoveryConfirmsPlacedOrdersAndReleasesTheOnesThatWereNever() {
+    @Test void recoveryConfirmsPlacedOrdersAndForgetsTheOnesThatWereNever() {
         String activity = activity(10L, 1000L, 5);
         var kept = request(activity, "U1", order("O1"), 100);
         var lost = request(activity, "U2", order("O2"), 100);
@@ -113,7 +113,8 @@ class ActivityOrderQuotaTest {
                 + "WHERE reservation_type=? AND activity_no=?", ActivityOrderQuota.TYPE, activity);
         assertThat(quota.recoverPending(100)).isEqualTo(2);
         assertThat(status(kept)).isEqualTo("COMMITTED");
-        assertThat(status(lost)).isEqualTo("RELEASED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM pmt_reservation WHERE reservation_type=? AND source_key=?",
+                Integer.class, ActivityOrderQuota.TYPE, lost.sourceKey())).isZero();
         assertThat(total(activity)).containsExactly(1, 0, 100, 0);
         assertThat(personal(activity, "U2")).isZero();
         assertThat(records(activity)).containsExactly("USE COMMITTED");

@@ -349,11 +349,14 @@ public class ActivityOrderQuota {
         return null;
     }
 
-    /** 订单没成：名额退回，使用记录删掉（没有成立的单，不留账） */
+    /**
+     * 订单没成：名额退回，台账与使用记录都删掉（没有成立的单，不留账），与并进订单事务时回滚的结果一样。
+     * 同一张单再下一次要能重新占；台账上 {@code RELEASED} 的只剩成过又取消的，那种不能再占。
+     */
     private Object rollBack(String tenant, String key) {
         var row = lock(find(tenant, key));
         if (row != null && RESERVED.equals(row.getStatus())) {
-            changed(reservations.moveOrder(tenant, key, RESERVED, RELEASED));
+            changed(reservations.discardOrder(tenant, key));
             giveBack(row);
             usages.discard(tenant, row.getSourceNo(), row.getReservationNo());
         }

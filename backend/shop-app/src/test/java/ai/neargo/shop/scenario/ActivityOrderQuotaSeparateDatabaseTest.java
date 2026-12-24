@@ -1,5 +1,7 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.promotion.service.impl.ActivityOrderQuota;
 import ai.neargo.shop.promotion.entity.PmtCoupon;
@@ -62,6 +64,11 @@ class ActivityOrderQuotaSeparateDatabaseTest {
                 String.class, ActivityOrderQuota.TYPE, r.sourceKey());
     }
 
+    private int ledgers(Request r) {
+        return rights.queryForObject("SELECT COUNT(*) FROM pmt_reservation WHERE reservation_type=? AND source_key=?",
+                Integer.class, ActivityOrderQuota.TYPE, r.sourceKey());
+    }
+
     private Request request(String activity, String order) {
         return new Request(Counter.PUBLISHED, TENANT, activity, "V1", "满减", null, "U1", order, "S" + order, "E1", "ST1", "CNY", 1,
                 100L, 0L, 100L, PmtCoupon.REDEEM_ORDER, null, true);
@@ -80,8 +87,33 @@ class ActivityOrderQuotaSeparateDatabaseTest {
             throw new IllegalStateException("order failed after capacity was taken");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(used(activity)).isZero();
-        assertThat(status(r)).isEqualTo("RELEASED");
+        assertThat(ledgers(r)).isZero();
         assertThat(usages(activity)).isZero();
+    }
+
+    /** 行业先付单重试沿用同一个订单号：占到名额后建单失败的，再下一次照样占得到；成了再取消，这张单就不能再占 */
+    @Test void sameOrderTakesTheCapacityAgainAfterAFailureButNotAfterACancellation() {
+        String activity = activity();
+        var r = request(activity, "R" + activity);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
+                quota.reserve(r);
+                throw new IllegalStateException("order failed after capacity was taken");
+            })).isInstanceOf(IllegalStateException.class);
+        }
+        new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r));
+        assertThat(used(activity)).isEqualTo(1);
+        assertThat(status(r)).isEqualTo("COMMITTED");
+        assertThat(usages(activity)).isEqualTo(1);
+
+        quota.reverse(TENANT, rights.queryForObject("SELECT reservation_no FROM pmt_reservation WHERE source_key=?",
+                String.class, r.sourceKey()));
+        assertThat(used(activity)).isZero();
+        assertThat(status(r)).isEqualTo("RELEASED");
+        assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> quota.reserve(r)))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.ACTIVITY_CHOICE_UNAVAILABLE));
+        assertThat(used(activity)).isZero();
     }
 
     @Test void committedOrderKeepsAndConfirmsTheCapacity() {
