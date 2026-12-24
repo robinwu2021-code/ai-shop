@@ -263,7 +263,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
 
     @Override
     public List<AssigneeCandidateVO> listAssigneeCandidates(String entity, String store, String actor,
-            String workOrder, String taskNo) {
+            String workOrder, String taskNo, boolean includeUnavailable) {
         merchant(actor);
         var order = requireFound(db.read(() -> orders.selectScoped(entity, store, workOrder)));
         var task = task(entity, store, workOrder, taskNo);
@@ -272,7 +272,7 @@ public final class ServiceTaskWorkflowServiceImpl implements ServiceTaskWorkflow
                 : snapshot(task).assignments().stream().map(AppointmentAssignmentVO::personnelNo)
                         .filter(Objects::nonNull).collect(Collectors.toSet());
         return reassignment.candidates(order.getAppointmentNo() == null ? null
-                : db.root(entity, store, order.getAppointmentNo()), task, from);
+                : db.root(entity, store, order.getAppointmentNo()), task, from, includeUnavailable);
     }
 
     @Override

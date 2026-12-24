@@ -16,8 +16,9 @@ public class PublicGatewayChain {
     @Bean
     @Profile({"api", "ops"})
     @Order(4)
-    SecurityFilterChain publicChain(HttpSecurity http, @Qualifier("corsSource") CorsConfigurationSource cors)
-            throws Exception {
+    SecurityFilterChain publicChain(HttpSecurity http, @Qualifier("corsSource") CorsConfigurationSource cors,
+                                    PathRateLimits rateLimits) throws Exception {
+        rateLimits.install(http);
         return http
                 // /uploads/** 是商品图：**游客必须能看**，否则未登录逛首页全是裂图。
                 // 图本身不是秘密（它就是要给买家看的），访问控制在"能不能传"那一侧。
