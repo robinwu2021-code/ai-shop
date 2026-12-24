@@ -691,6 +691,9 @@ class IndustryOrderServiceTest {
         assertThat(result.currency()).isEqualTo(currency);
         assertThat(writtenOrder.get().getCurrency()).isEqualTo(currency);
         assertThat(writtenSub.get().getFulfillment()).isEqualTo(fulfillment);
+        // 店员代下的自取是门店订单；顾客自己下的自取仍是线上（X45）
+        assertThat(writtenSub.get().getOrderChannel()).isEqualTo(
+                staff || Fulfillments.DINE_IN.equals(fulfillment) ? "STORE" : "ONLINE");
         // 餐饮单记行业：主单、子单 caller=FOOD，列表「零售」不再把它算进去（订单页完整方案 S03）
         assertThat(writtenOrder.get().getCaller()).isEqualTo("FOOD");
         assertThat(writtenSub.get().getCaller()).isEqualTo("FOOD");

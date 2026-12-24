@@ -15,6 +15,7 @@
 - AC4：Given 代理随后又报一次「结果不明」 Then 不改已完成的票，不动下一张占着的打印机。
 - AC5：Given 一台打印机卡住 Then 同一代理的其他打印机照常领票。
 - AC6：Given 排着多张 Then 代理一轮打完，每张只打一次。
+- AC7：Given 网关用 HTTP 转来代理请求 Then 只有来源是配置里的可信网关、且它写的 `X-Forwarded-Proto` 是 `https` 才收；没配置时和以前一样全拒。
 
 ## §0 对账一 · 需求 → 设计
 
@@ -24,6 +25,7 @@
 | AC2 | `PrintEvidenceLevel.QUEUE_ACCEPTED`；`PrintStatePolicy#decide` |
 | AC3、AC4 | `PrintStatePolicy#decide` 原有规则（部分出纸优先判、终态不改） |
 | AC5、AC6 | `AgentExecutionLoop#drain`；`SqliteLocalDispatchStore` |
+| AC7 | `PrintAgentAuthenticationFilter#https` |
 
 **孤立项**：没有。
 
@@ -46,12 +48,14 @@
 
 - 对外 JSON：`resultEvidence` 多一个取值 `QUEUE_ACCEPTED`。列宽 24，够用，不改库。
 - 设备协议字段不变。代理仍只能报 `evidenceLevel=NONE`，凭证级别由服务端定。**`ACCEPTED` 的含义固定为「整张票已交给本机队列」**，以后别的代理（如 Pocket）也照此。
+- 新配置 `shop.print.agent.trusted-proxies`（`SHOP_PRINT_AGENT_TRUSTED_PROXIES`），默认空。只管 `/device/print/`。**不开全局 `forward-headers`**：那会改变全站看到的来源和协议，牵动支付。仓库里取客户端 IP 的 `ClientMeta` 信任整个内网、写死在代码里，没有可复用的配置，用在这里也太宽。
 
 ### 模块设计
 
 | 动作 | 路径 | 说明 |
 |---|---|---|
 | 修改 | `print-api` `PrintEvidenceLevel` | 加 `QUEUE_ACCEPTED` |
+| 修改 | `print-web` `PrintAgentAuthenticationFilter`；`shop-app` `PrintSecurityConfiguration` | 认可信网关写的协议头 |
 | 修改 | `print-core` `PrintStatePolicy` | 收下即完成并放开；`RECEIVED`、`SUBMITTING` 只是进度 |
 | 修改 | `print-core` `PrintAgentProtocolServiceImpl` | 定凭证级别；当场处理回执 |
 | 修改 | `print-core` `PrintReceiptServiceImpl` | 完成的投递记 `PRINTED`，维护任务不再反复查它 |
@@ -69,6 +73,7 @@
 | AC2、AC3 | `PrintStatePolicyTest#agentQueueAcceptanceCompletesAndReleasesThePrinter`、`#uncertainOrPartialOutputNeverAutomaticallyRetries` | 8 条全过 |
 | 正常打印不告警 | `PrintStatePolicyTest#submittingIsProgressNotAnUnknownResult` | 同上 |
 | AC5、AC6 | `AgentDurabilityTest#oneTickPrintsTheWholeQueueOnceAndAStuckPrinterDoesNotBlockTheOthers` | 10 条全过 |
+| AC7 | `PrintAgentHttpsTest`；`PrintEnabledAssemblyTest#configuredGatewayMayReportHttps`（配置真的接上） | 5 条、4 条全过（H2） |
 
 零售小票流程 `RetailTicketPrintFlowTest` 6 条全过（H2）。
 

@@ -846,8 +846,9 @@ class IndustryServiceOrderMysqlTest {
         var placed = orders.placeForService(command, "P-" + workOrder, Fulfillments.STORE_VERIFY, true);
         assertEquals(placed.orderNo(), orders.placeForService(command, "P-" + workOrder, Fulfillments.STORE_VERIFY, true)
                 .orderNo(), "同键重放回同一张单");
-        assertEquals("LEGACY_FUNDED|NORMAL|BEAUTY|STORE_VERIFY", jdbc.queryForObject("SELECT CONCAT_WS('|',"
-                + "admission_kind,order_kind,caller,fulfillment) FROM ord_store_order WHERE store_order_no=?",
+        assertEquals("LEGACY_FUNDED|NORMAL|BEAUTY|STORE_VERIFY|ONLINE", jdbc.queryForObject("SELECT CONCAT_WS('|',"
+                + "admission_kind,order_kind,caller,fulfillment,order_channel)"
+                + " FROM ord_store_order WHERE store_order_no=?",
                 String.class, placed.subOrderNo()));
         return placed;
     }
