@@ -4,7 +4,7 @@
 #   on     备份 → 改 run.sh 的参数 → 重启 → 等健康并确认餐饮接口在了；120 秒不成自动退回原来的 run.sh
 #   off    只把 --shop.food.enabled 改回 false，其余同上
 # 为什么改参数：run.sh 把餐饮开关写在命令行上，命令行压过环境变量，设 SHOP_FOOD_ENABLED 没有用。
-# 库存归谁管（stock-authority）不归本脚本改：不是 INVENTORY 就停，照执行单 §5 F0。
+# 库存归谁管（stock-authority）不归本脚本改，只看有没有写明：首店用 PLATFORM，照执行单 §5 F0。
 # conf/food-job.env 在就一起带上（任务开关与任务库，口令在里面，600）；不在就是不开任务。
 set -euo pipefail
 ACT=${1:-}; OLD=${2:-}
@@ -41,17 +41,22 @@ while IFS='=' read -r key value; do
 done <<< "$SET"
 
 if [ "$ACT" != off ]; then
-  [ "$(count "$W/old" '--shop\.inventory\.stock-authority=INVENTORY')" = 1 ] \
-    || stop '库存还不归库存服务管（--shop.inventory.stock-authority 不是 INVENTORY）。照执行单 §5 F0，没定之前不能打开餐饮'
+  case "$(grep -oE -- '--shop\.inventory\.stock-authority=[^[:space:]"\]*' "$W/old" | cut -d= -f2)" in
+    PLATFORM) echo '库存：PLATFORM，不改。包里要有「放行不记库存的餐饮单」（执行单 §0），记库存的菜和有配方的菜先不能卖' ;;
+    INVENTORY) echo '库存：INVENTORY，不改' ;;
+    *) stop 'run.sh 里的 --shop.inventory.stock-authority 不是正好一处，或不是 PLATFORM、INVENTORY。照执行单 §5 F0' ;;
+  esac
   grep -q -- 'SHOP_OUTBOX_PLATFORM_MODE=unified' "$W/old" || stop 'run.sh 没有 SHOP_OUTBOX_PLATFORM_MODE=unified，开台、下单会报错'
   for f in $(grep -oE -- '--env-file[ =][^ ]+' "$W/old" | sed -E 's/--env-file[ =]//; s#[$]B#'"$B"'#; s#[$][{]B[}]#'"$B"'#'); do
     sudo test -f "$f" || stop "找不到 $f"
     sudo grep -qE '^SHOP_OUTBOX_ENABLED=(false|0)' "$f" && stop "$f 关了 SHOP_OUTBOX_ENABLED，付款、厨房的消息都不会投"
   done
   if sudo test -f $B/conf/food-job.env; then
-    for k in SHOP_JOB_ENABLED SHOP_JOB_INTERNAL_TOKEN SHOP_JOB_DATASOURCE_URL SHOP_JOB_DATASOURCE_USERNAME SHOP_JOB_DATASOURCE_PASSWORD; do
-      sudo grep -qE "^$k=.+" $B/conf/food-job.env || stop "food-job.env 少了 $k；开任务却没配任务库，应用起不来"
+    for k in SHOP_JOB_ENABLED SHOP_JOB_INTERNAL_TOKEN SHOP_JOB_DATASOURCE_URL SHOP_JOB_DATASOURCE_USERNAME SHOP_JOB_DATASOURCE_PASSWORD \
+        SHOP_MODULES_JOB_DATASOURCE SHOP_DATASOURCES_JOB61_URL SHOP_DATASOURCES_JOB61_USERNAME SHOP_DATASOURCES_JOB61_PASSWORD; do
+      sudo grep -qE "^$k=.+" $B/conf/food-job.env || stop "food-job.env 少了 $k；开任务却没配齐任务库，应用起不来或任务跑不成"
     done
+    sudo grep -qE '^[A-Z0-9_]+=.*<' $B/conf/food-job.env && stop 'food-job.env 里还有没填的占位'
     if ! grep -q 'conf/food-job\.env' "$W/new"; then
       # 接在最后一个 --env-file 后面，同名的键以后面的为准
       awk '{ if (match($0, /.*--env-file[ =][^ ]+/)) last=NR; line[NR]=$0 } END { for (i=1;i<=NR;i++) { if (i==last) { match(line[i], /.*--env-file[ =][^ ]+/); print substr(line[i],1,RLENGTH) " --env-file $B/conf/food-job.env" substr(line[i],RLENGTH+1) } else print line[i] } }' "$W/new" > "$W/t"
