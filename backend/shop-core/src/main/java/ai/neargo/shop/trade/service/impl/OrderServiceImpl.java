@@ -4475,7 +4475,8 @@ public class OrderServiceImpl implements OrderService {
                                 // 三个积分字段被写死成 0，端上永远看不到抵扣
                                 nz(s.getPointsDeductMinor()),
                                 s.getPointsDeduct() == null ? 0 : s.getPointsDeduct(),
-                                order == null ? CURRENCY_CNY : order.getCurrency()),
+                                order == null ? CURRENCY_CNY : order.getCurrency())
+                                .withPayable(s.getPayAmount()),
                         s.getVerifyCode(),
                         s.getPickupNo(),
                         s.getPickupName(),
@@ -4591,7 +4592,7 @@ public class OrderServiceImpl implements OrderService {
                         // 不汇总的话支付页显示的是未抵扣的价格，用户以为多扣了钱
                         subs.stream().mapToLong(x -> nz(x.getPointsDeductMinor())).sum(),
                         subs.stream().mapToInt(x -> x.getPointsDeduct() == null ? 0 : x.getPointsDeduct()).sum(),
-                        order.getCurrency()),
+                        order.getCurrency()).withPayable(order.getPayAmount()),
                 null, null, null,
                 order.getPayDeadlineAt(), millis(order.getCreatedAt()), order.getPaidAt(),
                 // 支付视角跨商家，没有单一快递号 —— 它在每个子单上。收件人与预约时间同理
