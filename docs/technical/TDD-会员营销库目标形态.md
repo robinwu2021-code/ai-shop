@@ -15,6 +15,7 @@
 | AC5 | 测试建表与 V13 一致 | `schema-test-extra.sql`、`schema-mysql-test.sql` | 一 |
 | AC6 | 金额列统一 `_amount`，接口字段名不变 | `V14__amount_columns.sql` | 二 |
 | AC7 | 毫秒时间列换成 `datetime(3)`（UTC），存量换算不丢，接口仍收发毫秒 | `V15__time_columns.sql` | 三 |
+| AC8 | 程序没写的列有默认值，与测试建表一致 | `V16__column_defaults.sql` | 补 |
 
 不做：待迁出的 `rvw_*`、`prd_topic*` 5 张表；设计评审里没有提的可空列（见 §1 末）。
 
@@ -88,6 +89,7 @@
 - **库表**：`db/n_member/V13__target_constraints.sql`。列名都不变，新旧程序都能跑在 V13 的结构上，可以先执行脚本再换包。
 - **库表**：`db/n_member/V14__amount_columns.sql`。41 个金额列改名，类型、可空、取值都不变。**新旧程序不能同时跑**：停机，执行脚本，换包，再启动。要退回旧包，得先把列名改回去。
 - **库表**：`db/n_member/V15__time_columns.sql`。24 个毫秒列换成 `datetime(3)`，存 UTC。同样**新旧程序不能同时跑**，和 V14 放在同一次停机里做。
+- **库表**：`db/n_member/V16__column_defaults.sql`（2026-12-24，分库验收查出）。5 张表的租户号改成非空、默认 `MAIN`，另外 42 列补默认值，不动列名，新旧程序都能跑。漏了默认值时，商家建的活动 `tenant_no`、`owner` 是空的，报价找不到，一单都不减。执行后这些进行中的活动会开始生效，脚本开头第 1 条核对先列给业务看。
 - 端点、权限码、词条、配置：无。
 
 ### 怎么执行
@@ -145,23 +147,24 @@
 
 ## 5 验证
 
-用户 12-23 定：开发期只做基本单元测试，全部完成后统一做完整测试。真 MySQL 用例已写好、已编译，**还没跑**。
+用户 12-23 定：开发期只做基本单元测试，全部完成后统一做完整测试。真 MySQL 用例 12-24 在本机 3499 上跑过，结果见下表。
 
 | AC | 核对 | 结果 |
 |---|---|---|
 | AC1、AC2 | V1–V12 加 V13 用 mysql 命令行在本机 9.7.4 从空库跑；结构与 `ddl/07` 逐列逐键比 | 通过；只差 `ent_ledger.biz_type` 一处旧注释 |
-| AC1、AC2、AC3 | `MemberTargetSchemaMysqlTest`：先迁到 V13 之前，存量行、空值、更新时间保留；21 组脏数据逐组能被核对语句查出、迁移停下、行数不变 | **未跑** |
-| AC1 | `MemberSchemaMysqlTest`、`MemberScopeMergeMysqlTest`（空库与只记基线的存量库） | **未跑** |
+| AC1、AC2、AC3 | `MemberTargetSchemaMysqlTest`：先迁到 V13 之前，存量行、空值、更新时间保留；21 组脏数据逐组能被核对语句查出、迁移停下、行数不变 | 通过（28 条全过）。先有 8 条不过，都是用例的问题：数据没写必填列、按表名找报错信息、没排除不改的 `rvw_*` |
+| AC1 | `MemberSchemaMysqlTest`、`MemberScopeMergeMysqlTest`（空库与只记基线的存量库） | 通过（1/1、5/5） |
 | AC4、AC5 | `ActivityOrderQuotaTest`、`ActivityParticipationTransactionTest`、`MerchantCouponTemplateFlowTest`、`MemberReachFlowTest`、`MemberGradeFlowTest`（H2） | 45 条全过 |
 | AC6 | V1–V14 在本机 9.7.4 的临时空库按顺序跑 | 通过；跑前核对语句查出 41 列，跑后为空 |
 | AC6 | 活动、券、触达、会员消费、储值、平台补贴等 36 个直接相关的测试类（H2） | 只有 `MemberMarketingWithoutLegacyTablesTest.counterOrderWithPublishedActivity` 一条不过；改动前的 v2（`0457bd22e6`）上同样不过，见 §6 |
-| AC6 | `MemberTargetSchemaMysqlTest.amountColumnsAreRenamedAndValuesStay`：存量金额改名后不变 | **未跑** |
+| AC6、AC7 | `MemberTargetSchemaMysqlTest.everyTouchedColumnKeepsItsValueThroughV14AndV15`：动到的每张表放一行、每列都有值，V14、V15 执行后 41 个金额列、24 个时间列和其余各列都与执行前一致 | 通过 |
 | AC7 | V1–V15 在本机 9.7.4 的临时库按顺序跑，V15 在 +8 会话时区下执行；结构与 `ddl/07` 比 | 通过；毫秒 1767225600123 换成 2026-01-01 00:00:00.123，空值仍空，`updated_at` 不变；负数能被核对语句查出 |
 | AC7 | 会员、触达、归因、裂变、拼团、活动、平台活动、储值等相关测试类（H2），共 574 条，其中 24 条要真 MySQL、跳过 | 剩 3 条不过，改动前的 v2 上同样不过，见 §6 |
-| AC7 | `MemberTargetSchemaMysqlTest.millisecondColumnsBecomeUtcTimes`；`CustomerReportingMysqlTest`、`MemberScopeMergeMysqlTest`、`FoodMenuPricePostpayNativeIT` 跟着改了 | **未跑** |
+| AC7 | `MemberTargetSchemaMysqlTest.millisecondColumnsBecomeUtcTimes`；`CustomerReportingMysqlTest`、`MemberScopeMergeMysqlTest`、`FoodMenuPricePostpayNativeIT` 跟着改了 | 通过（1、7/7、5/5、10/10） |
+| AC8 | `MemberTargetSchemaMysqlTest`：V16 后存量空值补齐、更新时间不动，新行带默认值；测试建表有的默认值正式库都有。`MemberMarketingSplitDatabaseMysqlTest`：分库跑通活动、券的下单、取消、退款 | 28/28、9/9 |
 | 文档一致 | `check-ddl-vs-flyway.py --lib n_member --check`、`check-generated-docs.mjs` | 通过 |
 
-最后统一测试时要补跑：上面两行未跑的，`StoredValue*MysqlTest`、`MemberMarketingMysqlDualDatabaseTest`，以及次卡、裂变、自动发券、平台活动的场景测试。
+`StoredValue*MysqlTest` 7/7、`MemberMarketingMysqlDualDatabaseTest` 5/5 也已跑过。最后统一测试时要补跑次卡、裂变、自动发券、平台活动的场景测试。
 真 MySQL 用例要设 `COMMERCE_MYSQL_URL`、`COMMERCE_MYSQL_USER`、`COMMERCE_MYSQL_PASSWORD`，不设时会跳过，不算通过。
 
 ## 6 实现与设计的差异
