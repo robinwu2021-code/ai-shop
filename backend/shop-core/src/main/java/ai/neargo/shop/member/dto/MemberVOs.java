@@ -71,7 +71,7 @@ public final class MemberVOs {
         public static final String REACH_ORDERED = "ORDERED";
         /** 某次触达里：点进店了的 */
         public static final String REACH_OPENED = "OPENED";
-        /** 某次触达里：没来的（没点进店） */
+        /** 某次触达里：没来的（没点进店，到统计截止也没买过） */
         public static final String REACH_NOT_OPENED = "NOT_OPENED";
 
         /**

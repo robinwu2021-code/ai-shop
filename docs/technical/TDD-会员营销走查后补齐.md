@@ -1,6 +1,6 @@
 # TDD-会员营销走查后补齐
 
-状态：实现中（功能-26、27、15 已写） · 2026-12-24
+状态：实现中（功能-26、27、15、29 已写） · 2026-12-24
 
 依据：[会员营销任务清单](会员营销-任务清单.md) §6.3 第五轮。后端 6 件：功能-26、27、15、29、31、30，各一个提交。
 Pocket 的页面由另一条线做，字段名双方已约定，改名要两边一起改。
@@ -16,6 +16,8 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 | AC5 | 冲突列表带对方的起止时间、门店、触发方式 | `ConflictVO` |
 | AC6 | 自动发券出错时看得到是什么时候出的错 | `AutoCouponVO.lastErrorAt` |
 | AC7 | 「券发完了」和「这个人领满了」是两个原因码 | `CouponGrantServiceImpl#direct` |
+| AC8 | 推送后来店里买过的人不算「没来的人」；买了又整单退掉的仍算没来 | `ReachLogMapper#ABSENT_SQL` |
+| AC9 | 推送列表、推送详情的「没来」人数，和点进去看到的名单是同一批人 | `MemberReachServiceImpl`、`MemberQueries#baseQuery` |
 
 **不做**：顾客自己领券时，发完和领满仍都回 `COUPON_SOLD_OUT`（走查另有登记）。
 
@@ -26,6 +28,7 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
   同一个方法还给建团购活动做拦截用，不能一起放宽。
 - 自动发券的 `last_error` 与 `scanned_at` 是同一句 UPDATE 写的，时间已经有了，只是没给出来。
   发完和领满都记成 `COUPON_SOLD_OUT`。一轮扫几批时，后一批会把前一批的原因清掉。
+- 「没来的人」只看点没点开推送、有没有经推送链接下单。没点开、直接来店里买的人仍算没来，会被再推一次。
 
 **影响面**：会员名单与人群条件、活动冲突提示、自动发券设置页；直接发券的几个入口（奖励、指定顾客发放）领满时的错误码。
 
@@ -95,6 +98,24 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 - 规则自己的 `totalLimit` 发够了不算出错，看 `issuedCount`。
 - `COUPON_USER_LIMIT` 四语词条齐全。奖励发券、指定顾客发券同走这一处，领满时也回这个码。
 
+### 2.4 「没来的人」排除来店买过的（功能-29）
+
+一次推送里，下面四条都满足才算「没来」：
+
+1. 推送发出去了（`mbr_reach_log.outcome = SENT`）。
+2. 没点开（`opened_at` 为空）。
+3. 没有经推送下单（`ordered_at` 为空）。
+4. 从发给这个人的那一刻（`sent_at`）到这次推送的统计截止（`mbr_reach_task.stats_until`，两头都含），没有在这个主体买过。
+
+第 4 条用 `mbr_member_source`：会员每付清一单记一行 `ORDER`，时间是付款时间；整单退完再记一行 `ORDER_VOID`，时间记原单的付款时间。
+所以这段时间里「`ORDER` 行数减 `ORDER_VOID` 行数大于 0」就是买过。
+
+- 线上、柜台、餐饮、美业的单都算，不分门店。只退一部分的算买过，整单退完的算没买。
+- 过了统计截止再来买，不改变结果，这样旧推送的数字不会一直变。截止后把窗口内的单整单退掉的除外，那个人会回到「没来」。
+- 条件只写一处（`ABSENT_SQL`），列表人数、详情人数、会员筛选都用它。走现有索引 `(member_no, occurred_at)`，不改库。
+- 字段不变。**含义变了**：「点开的」加「没来的」不再一定等于「发出的」，差的是没点开、但自己来买过的人。
+- 没有顾客账号的会员收不到推送，不在这里；功能-30 做好之前他们的消费也没有记。
+
 ## §5 对账三 · 实现 → 需求（测试）
 
 | AC | 测试 |
@@ -105,6 +126,7 @@ Pocket 的页面由另一条线做，字段名双方已约定，改名要两边�
 | AC4 | `ActivityGroupBuyTest` |
 | AC5 | `ActivityGroupBuyTest` |
 | AC6、AC7 | `AutoCouponFlowTest#userLimitAndSoldOutAreDifferentReasons`、`MerchantCouponTemplateFlowTest` |
+| AC8、AC9 | `ReachEffectFlowTest#whoeverBoughtAfterwardsIsNotAbsent` |
 
 真实输出：
 
@@ -115,6 +137,10 @@ H2     11 个类 Tests run: 81, Failures: 0, Errors: 0, Skipped: 0
         MerchantCouponTemplateFlowTest 15、FissionRewardFlowTest 8、RetailMemberIdleRuleFlowTest 1、
         BackendI18nParityTest 7）
 MySQL  MemberGradeFlowTest 8、AutoCouponFlowTest 7、ActivityGroupBuyTest 7，全部通过
+
+功能-29
+H2     ReachEffectFlowTest 10、MemberReachFlowTest 14、ReachSnapshotCacheTest 3、MemberScopeFlowTest 5，全部通过
+MySQL  ReachEffectFlowTest 10，全部通过
 ```
 
 ## §6 对账二 · 设计 → 实现

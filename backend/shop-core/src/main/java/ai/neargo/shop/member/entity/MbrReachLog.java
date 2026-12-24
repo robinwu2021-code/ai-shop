@@ -24,6 +24,9 @@ public class MbrReachLog extends BaseEntity {
     /** 发券通知 */
     public static final String SCENE_COUPON = "COUPON";
 
+    /** {@link #outcome}：真的发出去了 */
+    public static final String SENT = "SENT";
+
     /** 触达号。只有真正发出去的行才有 */
     private String reachNo;
     private String entityNo;

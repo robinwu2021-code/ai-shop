@@ -4,8 +4,11 @@ import ai.neargo.shop.common.config.MemberMarketingTableMapper;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.entity.MbrMemberSource;
 import ai.neargo.shop.member.entity.MbrMemberStore;
+import ai.neargo.shop.member.entity.MbrReachLog;
 import ai.neargo.shop.member.entity.MbrSetting;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
@@ -118,6 +121,34 @@ public final class MemberMappers {
                 + "GROUP BY task_no</script>")
         java.util.List<java.util.Map<String, Object>> taskStats(
                 @org.apache.ibatis.annotations.Param("taskNos") java.util.List<String> taskNos);
+
+        /**
+         * 「没来的」：发出去了，没点开，到统计截止也没在这家商家买过。人数和名单都用这一段，两边才对得上。
+         * 没点推送、直接来店里买的也算来了；那一单后来整单退掉的，等于没买（冲减行记的是原单的付款时间）。
+         */
+        String ABSENT_SQL = " FROM mbr_reach_log r JOIN mbr_reach_task t ON t.task_no=r.task_no AND t.deleted=0 "
+                + "WHERE r.deleted=0 AND r.outcome='" + MbrReachLog.SENT + "' "
+                + "AND r.opened_at IS NULL AND r.ordered_at IS NULL "
+                + "AND (SELECT COALESCE(SUM(CASE s.source_type WHEN '"
+                + MbrMember.SOURCE_ORDER + "' THEN 1 ELSE -1 END),0) "
+                + "FROM mbr_member_source s WHERE s.member_no=r.member_no AND s.entity_no=r.entity_no AND s.deleted=0 "
+                + "AND s.source_type IN ('" + MbrMember.SOURCE_ORDER + "','"
+                + MbrMemberSource.ORDER_VOID + "') "
+                + "AND s.occurred_at BETWEEN r.sent_at AND t.stats_until) <= 0 ";
+
+        /** 每一批没来的人数；一个都没有的批次不在结果里 */
+        @Select("<script>SELECT r.task_no AS \"taskNo\", COUNT(*) AS \"absent\""
+                + "<![CDATA[" + ABSENT_SQL + "]]> AND r.task_no IN "
+                + "<foreach collection='taskNos' item='n' open='(' separator=',' close=')'>#{n}</foreach> "
+                + "GROUP BY r.task_no</script>")
+        List<Map<String, Object>> absentCounts(
+                @Param("taskNos") List<String> taskNos);
+
+        /** 这一批没来的会员号 */
+        @Select("SELECT DISTINCT r.member_no" + ABSENT_SQL
+                + "AND r.entity_no=#{entityNo} AND r.task_no=#{taskNo}")
+        List<String> absentMembers(@Param("entityNo") String entityNo,
+                @Param("taskNo") String taskNo);
     }
 
     /** 触达批次头。进店 / 下单数不落在头上，按发送记录现算 */

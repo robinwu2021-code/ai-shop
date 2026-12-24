@@ -42255,7 +42255,7 @@
         "host": "MemberQuery",
         "name": "REACH_NOT_OPENED",
         "value": "NOT_OPENED",
-        "zh": "某次触达里：没来的（没点进店）",
+        "zh": "某次触达里：没来的（没点进店，到统计截止也没买过）",
         "module": "shop-core"
       },
       {
@@ -42410,6 +42410,13 @@
         "name": "SCENE_COUPON",
         "value": "COUPON",
         "zh": "发券通知",
+        "module": "shop-core"
+      },
+      {
+        "host": "MbrReachLog",
+        "name": "SENT",
+        "value": "SENT",
+        "zh": "outcome：真的发出去了",
         "module": "shop-core"
       },
       {
