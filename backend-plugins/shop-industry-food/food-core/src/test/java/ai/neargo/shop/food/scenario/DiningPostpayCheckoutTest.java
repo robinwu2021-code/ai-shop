@@ -2119,10 +2119,10 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             assertThat(g.regroup().merge("E", "A", "STAFF", req, "merge")).isEqualTo(made);
             assertThat(g.due()).isEqualTo(3500);
             assertThat(g.at("C1").version()).isEqualTo(made.targetVersion());
-            verify(g.parties().tables().get(), times(2)).release("E", "A", "C2", "STAFF");
+            verify(g.parties().tables().get(), times(2)).mergedAway("E", "A", "C2", "STAFF");
             verify(g.parties().sessions().get(), times(2)).revokeCheckSessions("E", "A", "C2", "STAFF");
             verify(g.parties().carts().get(), times(2)).closeCheckCarts("E", "A", "C2", "STAFF");
-            verify(g.parties().tables().get(), never()).release("E", "A", "C1", "STAFF");
+            verify(g.parties().tables().get(), never()).mergedAway("E", "A", "C1", "STAFF");
 
             assertThat(c.service().checkout("E", "A", "STAFF", "C1", "pay").dueMinor()).isEqualTo(3500);
             assertThat(g.count("fnb_settlement")).isEqualTo(1);
@@ -2185,11 +2185,11 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             g.twoTables();
             var req = new CheckRegroupContracts.MergeReq(g.at("C2"), g.at("C1"), "拼桌");
             doThrow(new IllegalStateException("断了")).doNothing().when(g.parties().tables().get())
-                    .release("E", "A", "C2", "STAFF");
+                    .mergedAway("E", "A", "C2", "STAFF");
             assertThatThrownBy(() -> g.regroup().merge("E", "A", "STAFF", req, "k")).hasMessage("断了");
             assertThat(g.regroup().merge("E", "A", "STAFF", req, "k").partySize()).isEqualTo(5);
             assertThat(g.due()).isEqualTo(3500);
-            verify(g.parties().tables().get(), times(2)).release("E", "A", "C2", "STAFF");
+            verify(g.parties().tables().get(), times(2)).mergedAway("E", "A", "C2", "STAFF");
         });
     }
 
@@ -2531,6 +2531,68 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             bindFee(c, "TEA", Kind.TEA, null, true);
             bindFee(c, "SVC", Kind.SERVICE, "C1", false);
             assertThat(c.service().quote("E", "A", "STAFF", "C1", rate(8000)).dueMinor()).isEqualTo(3600 + 300);
+        });
+    }
+
+    /** B1 改成两道菜 {@code first}、{@code second}（分），{@code left} 是退菜后剩的；桌上只有这一批 */
+    private static void onlyBatch(Context c, long first, long second, List<IndustryOrderPort.Allocation> left) {
+        c.f().sql().update("UPDATE fnb_order_batch SET check_no='C8' WHERE batch_no IN ('B2','B3')");
+        var ordered = List.of(allocation("L1", 2, first), allocation("L2", 1, second));
+        long now = left.stream().mapToLong(IndustryOrderPort.Allocation::amountMinor).sum();
+        doReturn(result("O1", "S1", "WAIT_PAY", first + second, now, ordered, left))
+                .when(c.roots()).getForStore(any(), anyString(), eq("O1"));
+    }
+
+    private static IndustryStoreOrderPort.CreateCommand sent(Context c) {
+        var command = ArgumentCaptor.forClass(IndustryStoreOrderPort.CreateCommand.class);
+        verify(c.storeOrders()).create(command.capture());
+        return command.getValue();
+    }
+
+    private static List<Long> amounts(Context c, DiningCheckoutBenefit chosen) {
+        var quote = c.service().quote("E", "A", "STAFF", "C1", chosen);
+        return List.of(quote.goodsMinor(), quote.feeMinor(), quote.dueMinor());
+    }
+
+    /** Pocket 实测：270 元的菜加一成服务费，服务费单列不摊进菜钱；八折只减菜钱；退一份只退那份菜的钱 */
+    @Test void theServiceChargeStaysOutOfTheDishes() {
+        run(c -> {
+            withFees(c, RETAIL_FEES);
+            discounts(c);
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            onlyBatch(c, 21600, 5400, List.of(allocation("L1", 2, 21600), allocation("L2", 1, 5400)));
+            assertThat(amounts(c, null)).containsExactly(27000L, 2700L, 29700L);
+            assertThat(amounts(c, rate(8000))).containsExactly(27000L, 2700L, 24300L);
+            c.service().checkout("E", "A", "STAFF", "C1", "pay");
+            assertThat(sent(c).lines()).filteredOn(l -> l.skuNo() != null)
+                    .extracting(IndustryStoreOrderPort.Line::amountMinor).containsExactly(21600L, 5400L);
+        });
+    }
+
+    /** Pocket 实测：退掉一道后，服务费按剩下的菜重算 */
+    @Test void returningADishTakesItsServiceChargeToo() {
+        run(c -> {
+            withFees(c, RETAIL_FEES);
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            onlyBatch(c, 5000, 12000, List.of(allocation("L1", 2, 5000), allocation("L2", 1, 12000)));
+            assertThat(amounts(c, null)).containsExactly(17000L, 1700L, 18700L);
+            onlyBatch(c, 5000, 12000, List.of(allocation("L1", 0, 0), allocation("L2", 1, 12000)));
+            assertThat(amounts(c, null)).containsExactly(12000L, 1200L, 13200L);
+        });
+    }
+
+    /** 零售还按原来的件数、0 元报的菜，整道退掉了就不进门店订单 */
+    @Test void aDishReturnedWholeIsNotOnTheStoreOrder() {
+        run(c -> {
+            returnTables(c);
+            onlyBatch(c, 5000, 12000, List.of(allocation("L1", 2, 0), allocation("L2", 1, 12000)));
+            c.f().sql().update("UPDATE fnb_order_line SET qty=2 WHERE food_line_no='FL1'");
+            c.f().sql().update("INSERT INTO fnb_return(entity_no,return_no,store_no,batch_no,status) "
+                    + "VALUES('E','R1','A','B1','APPROVED')");
+            c.f().sql().update("INSERT INTO fnb_return_item(entity_no,return_item_no,return_no,food_line_no,qty) "
+                    + "VALUES('E','RI1','R1','FL1',2)");
+            c.service().checkout("E", "A", "STAFF", "C1", "pay");
+            assertThat(sent(c).lines()).extracting(IndustryStoreOrderPort.Line::amountMinor).containsExactly(12000L);
         });
     }
 

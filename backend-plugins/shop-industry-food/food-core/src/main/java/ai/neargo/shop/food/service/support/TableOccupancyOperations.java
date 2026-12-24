@@ -459,13 +459,22 @@ public final class TableOccupancyOperations {
      * 可重复执行，没有占台时什么都不做。
      */
     public void release(String entity, String store, String checkNo, String actor) {
+        leave(entity, store, checkNo, actor, "RELEASED");
+    }
+
+    /** 帐单并到另一桌：客人是换过去的，不是先走。其余同 {@link #release}。 */
+    public void mergedAway(String entity, String store, String checkNo, String actor) {
+        leave(entity, store, checkNo, actor, "MOVED");
+    }
+
+    private void leave(String entity, String store, String checkNo, String actor, String reason) {
         inIndustry(() -> {
             var still = active(entity, checkNo);
             if (still.isEmpty()) {
                 return;
             }
             var locked = locks.lock(entity, store, tableNos(still), null, false);
-            endOccupancies(active(entity, checkNo), "RELEASED");
+            endOccupancies(active(entity, checkNo), reason);
             touch(entity, locked, actor, FnbTable.TO_CLEAN);
         });
     }
@@ -523,6 +532,30 @@ public final class TableOccupancyOperations {
             occupancies.insert(prepayRow(entity, tableNo, batchNo, Math.max(1, locked.getFirst().getCapacity()),
                     startedAt == null ? now() : startedAt));
             touch(entity, locked, "SYSTEM", IDLE);
+        });
+    }
+
+    /** 只坐着一张帐单、那张帐单也只占这一桌时，是哪一段；拼桌、多桌的不算。 */
+    public FnbTableOccupancy soleSeat(String entity, String tableNo) {
+        var seated = occupancies.activeForTable(entity, tableNo);
+        return seated.size() == 1 && FnbTableOccupancy.CHECK.equals(seated.getFirst().getSourceKind())
+                && active(entity, seated.getFirst().getCheckNo()).size() == 1 ? seated.getFirst() : null;
+    }
+
+    /** 帐单坐着的那段占用改由先付单接着占：还是同一桌客人，坐下的时间、座位都照旧。 */
+    public void seatToPrepay(String entity, String store, FnbTableOccupancy seat, String batchNo) {
+        inIndustry(() -> {
+            locks.lock(entity, store, List.of(seat.getTableNo()), null, false);
+            occupancies.update(null, Wrappers.<FnbTableOccupancy>lambdaUpdate()
+                    .eq(FnbTableOccupancy::getEntityNo, entity)
+                    .eq(FnbTableOccupancy::getOccupancyNo, seat.getOccupancyNo())
+                    .eq(FnbTableOccupancy::getCheckNo, seat.getCheckNo())
+                    .isNull(FnbTableOccupancy::getEndedAt)
+                    .set(FnbTableOccupancy::getSourceKind, FnbTableOccupancy.PREPAY)
+                    .set(FnbTableOccupancy::getSourceNo, batchNo)
+                    .set(FnbTableOccupancy::getCheckNo, null)
+                    .set(FnbTableOccupancy::getSharingMode, "EXCLUSIVE")
+                    .setSql("version=version+1"));
         });
     }
 

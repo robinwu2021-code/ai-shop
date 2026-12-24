@@ -118,7 +118,7 @@ public class CheckRegroupServiceImpl implements CheckRegroupService {
         // 会话使用时不看帐单状态，撤会话没有别的兜底：哪一步失败都让这次请求报错，同一个键重送再补做
         parties.sessions().get().revokeCheckSessions(entity, store, source, actor);
         parties.carts().get().closeCheckCarts(entity, store, source, actor);
-        parties.tables().get().release(entity, store, source, actor);
+        parties.tables().get().mergedAway(entity, store, source, actor);
         reseat(entity, store, target, actor);
         return result;
     }

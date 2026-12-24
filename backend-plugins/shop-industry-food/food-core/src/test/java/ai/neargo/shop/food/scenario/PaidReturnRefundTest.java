@@ -1100,6 +1100,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                  "entityNo":"E","storeNo":"S","station":{"configNo":"ST","storeNo":"S",
                  "name":"Kitchen","stationType":"KITCHEN","enabled":true,"status":"PUBLISHED","version":0},
                  "routes":[{"skuNo":"SKU","taskRole":"MAKE","routeVersion":1},
+                  {"skuNo":"SKU","taskRole":"PACK","routeVersion":1},
                   {"skuNo":"SKU_A","taskRole":"MAKE","routeVersion":1}],
                  "skuFacts":[{"skuNo":"SKU","goodsNo":"G","entityNo":"E","storeNo":"S","version":0},
                   {"skuNo":"SKU_A","goodsNo":"G","entityNo":"E","storeNo":"S","version":0}],
@@ -1153,6 +1154,27 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.open()).isEmpty();
             assertThat(c.events()).containsExactly("OPENED", "HANDLED");
         });
+    }
+
+    /** 内用不打包：只建做菜的任务；外带照样要打包 */
+    @Test
+    void onlyOrdersThatLeaveTheStoreGetAPackingTask() {
+        for (var example : Map.of("DINE_IN", 0L, "PICKUP", 1L).entrySet())
+            uncooked(c -> {
+                var frozen = new HashMap<String, Object>(c.json().readValue(
+                        c.text("SELECT frozen_request FROM fnb_order_batch"), Map.class));
+                frozen.put("kitchenRoutes", new FrozenRoutes(List.of(
+                        new FrozenRoute("SKU", "ST", "MAKE", 1, "REV", MAIN),
+                        new FrozenRoute("SKU", "ST", "PACK", 1, "REV", MAIN),
+                        new FrozenRoute("SKU_A", "ST", "MAKE", 1, "REV", MAIN))));
+                c.db().update("UPDATE fnb_order_batch SET frozen_request=?,fulfillment=?",
+                        c.json().writeValueAsString(frozen), example.getKey());
+                c.kitchen().accepted("E", "S", "B", "EVENT");
+                assertThat(c.db().queryForObject("SELECT COUNT(*) FROM fnb_kitchen_task WHERE task_role='PACK'",
+                        Long.class)).as(example.getKey()).isEqualTo(example.getValue());
+                assertThat(c.db().queryForObject("SELECT COUNT(*) FROM fnb_kitchen_task WHERE task_role='MAKE'",
+                        Long.class)).isPositive();
+            });
     }
 
     @Test

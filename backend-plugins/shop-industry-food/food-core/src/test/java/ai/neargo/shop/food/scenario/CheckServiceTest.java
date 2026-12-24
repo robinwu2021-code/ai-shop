@@ -243,6 +243,67 @@ class CheckServiceTest extends FoodWriteGuardFixture {
             assertThat(f.sql().queryForObject("SELECT version FROM fnb_table",Long.class)).isEqualTo(version);
         });
     }
+    /** 帐单并到别桌：占用记成换走，不是客人先走。 */
+    @Test void aMergedTableIsRecordedAsMoved() {
+        run(c -> {
+            var f=fixture(c);var t=table(c,"T1");
+            var check=c.getBean(CheckService.class).openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            tableOps(c,(entity,store,table,actor) -> { }).mergedAway("E","A",check.checkNo(),"actor");
+            assertThat(f.sql().queryForObject("SELECT end_reason FROM fnb_table_occupancy",String.class)).isEqualTo("MOVED");
+            assertThat(state(f,t)).isEqualTo("TO_CLEAN");
+        });
+    }
+    /** 预约、候位入座的先付桌：没付款时帐单照旧占着；付了款，空帐单作废，同一段占用转给先付单，坐下的时间不变。 */
+    @Test void aPaidOrderTakesOverTheSeatOfAnEmptyPrepayCheck() {
+        for(boolean interrupted:List.of(false,true)) run(c -> {
+            var f=fixture(c,"PREPAY");var t=table(c,"T1");
+            var template=c.getBean("foodSqlSessionTemplate",SqlSessionTemplate.class);
+            if(!template.getConfiguration().hasMapper(OrderBatchMapper.class))
+                template.getConfiguration().addMapper(OrderBatchMapper.class);
+            f.sql().execute("DROP TABLE fnb_order_batch");CartServiceTest.create(f.sql(),FnbOrderBatch.class);
+            var s=c.getBean(CheckService.class);
+            CheckServiceImpl impl=AopTestUtils.getUltimateTargetObject(s);
+            var check=s.openCheck("E","A","actor",open(t,2,"EXCLUSIVE"),"open").check();
+            var sat=f.sql().queryForObject("SELECT started_at FROM fnb_table_occupancy",java.time.LocalDateTime.class);
+            var occupancy=new PrepayTableOccupancy(new PrepayDiningBatches(template.getMapper(OrderBatchMapper.class),
+                    null,java.time.Clock.systemUTC()),tableOps(c,(entity,store,table,actor) -> { }),() -> null)
+                    .withChecks(() -> impl);
+            String frozen="{\"tableNo\":\""+t.tableNo()+"\"}";
+            f.sql().update("INSERT INTO fnb_order_batch(entity_no,store_no,batch_no,status,pay_mode,fulfillment,frozen_request,"
+                    +"created_at,version,deleted) VALUES('E','A','B1','BOUND','PREPAY','DINE_IN',?,?,0,0)",frozen,sat.plusSeconds(1));
+            occupancy.afterBatchChanged("E","A",frozen);
+            assertThat(s.getCheck("E","A",check.checkNo()).check().status()).as("还没付款").isEqualTo("OPEN");
+
+            f.sql().update("UPDATE fnb_order_batch SET status='ACCEPTED',accepted_at=?",sat.plusSeconds(2));
+            if(interrupted) {
+                assertThat(impl.closeEmpty("E","A",check.checkNo())).isTrue();
+                assertThat(impl.recoverClosings(100)).as("正在转给先付单，不能当成客人走了").isZero();
+                assertThat(occupancy.recover(10)).isOne();
+            } else occupancy.afterBatchChanged("E","A",frozen);
+            assertThat(occupancy.recover(10)).isZero();
+            assertThat(s.getCheck("E","A",check.checkNo()).check().status()).isEqualTo("VOIDED");
+            var row=f.sql().queryForMap("SELECT * FROM fnb_table_occupancy");
+            assertThat(row).containsEntry("SOURCE_KIND","PREPAY").containsEntry("SOURCE_NO","B1").containsEntry("CHECK_NO",null)
+                    .containsEntry("ENDED_AT",null);
+            assertThat(f.sql().queryForObject("SELECT started_at FROM fnb_table_occupancy",java.time.LocalDateTime.class)).isEqualTo(sat);
+            assertThat(state(f,t)).isEqualTo("IN_USE");
+            assertThat(impl.recoverClosings(100)).isZero();
+        });
+    }
+    /** 后付帐单、点过菜的帐单都不动。 */
+    @Test void onlyEmptyPrepayChecksAreClosed() {
+        run(c -> {
+            var f=fixture(c);CheckServiceImpl impl=AopTestUtils.getUltimateTargetObject(c.getBean(CheckService.class));
+            var check=impl.openCheck("E","A","actor",open(table(c,"T1"),2,"EXCLUSIVE"),"open").check().checkNo();
+            f.sql().update("UPDATE fnb_check SET pay_mode='POSTPAY'");
+            assertThat(impl.closeEmpty("E","A",check)).isFalse();
+            f.sql().update("UPDATE fnb_check SET pay_mode='PREPAY'");
+            f.sql().update("INSERT INTO fnb_order_batch(entity_no,check_no) VALUES('E',?)",check);
+            assertThat(impl.closeEmpty("E","A",check)).isFalse();
+            f.sql().update("DELETE FROM fnb_order_batch");
+            assertThat(impl.closeEmpty("E","A",check)).isTrue();
+        });
+    }
     /** 先付桌：第一次下单写一行占用，再下单顺延，到时转待清并关旧车；没付成的直接空闲、不撤会话。 */
     @Test void prepayBatchesKeepOneOccupancyUntilTheDiningTimeRunsOut() {
         run(c -> {
@@ -508,6 +569,21 @@ class CheckServiceTest extends FoodWriteGuardFixture {
                         .check().partySize()).isEqualTo(3);
             });
         }
+    }
+    /** 换桌、加桌之后，客人坐下的时间照旧，不从换桌那刻重算 */
+    @Test void movingKeepsTheTimeTheGuestsSatDown() {
+        run(c -> {
+            var f=fixture(c);var first=table(c,"T1");var target=table(c,"T2");var s=c.getBean(CheckService.class);
+            var check=s.openCheck("E","A","actor",open(first,2,"EXCLUSIVE"),"open").check();
+            var sat=Instant.parse("2026-12-24T03:00:00Z");
+            var at=java.time.LocalDateTime.ofInstant(sat,ZoneOffset.UTC);
+            f.sql().update("UPDATE fnb_check SET opened_at=?",at);
+            f.sql().update("UPDATE fnb_table_occupancy SET started_at=?",at);
+            s.transferCheck("E","A",check.checkNo(),"actor",new TransferCheckReq(0L,"换到窗边",null,List.of(target.tableNo()),
+                    List.of(new TableVersionReq(first.tableNo(),1L),new TableVersionReq(target.tableNo(),0L))),"move");
+            var seat=s.getCheck("E","A",check.checkNo()).occupancies().getFirst();
+            assertThat(seat.tableNo()).isEqualTo(target.tableNo());assertThat(seat.startedAt()).isEqualTo(sat);
+        });
     }
     @Test void transferAndCombineAreAtomicAndRecoverOriginalOperation() {
         run(c -> {

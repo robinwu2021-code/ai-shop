@@ -60,6 +60,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -69,6 +70,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -86,6 +88,7 @@ public final class TableRecords {
     private static final Set<String> GIFTS = Set.of(CheckGiftServiceImpl.GIFT, CheckGiftServiceImpl.REVOKE);
     /** 合并、按份拆：两张帐单各有一条，明细里写着从哪桌到哪桌、有哪些菜。 */
     private static final Set<String> REGROUPS = Set.of(CheckRegroupServiceImpl.MERGE, CheckRegroupServiceImpl.SPLIT);
+    private static final Set<String> STEPS = Set.of("START", "READY", "SERVE");
     private static final Set<String> TABLE_MOVES = Set.of("TRANSFER", "COMBINE_TABLES");
     /** 记了没收多少钱的：作废已放台的帐单，后付外带没收款先交餐、作废。 */
     private static final Set<String> UNPAID = Set.of("CANCEL", PickupReceipts.RELEASE, PickupReceipts.CANCEL);
@@ -487,15 +490,16 @@ public final class TableRecords {
             var tasks = followups.tasks().selectList(Wrappers.<FnbKitchenTask>lambdaQuery()
                             .eq(FnbKitchenTask::getEntityNo, entity)
                             .in(FnbKitchenTask::getFoodLineNo, numbers))
-                    .stream().collect(Collectors.toMap(FnbKitchenTask::getTaskNo, FnbKitchenTask::getFoodLineNo));
+                    .stream().collect(Collectors.toMap(FnbKitchenTask::getTaskNo, t -> t));
             if (tasks.isEmpty()) return;
             var happened = followups.events().selectList(Wrappers.<FnbKitchenEvent>lambdaQuery()
                     .eq(FnbKitchenEvent::getEntityNo, entity)
                     .in(FnbKitchenEvent::getTaskNo, tasks.keySet()));
-            var done = happened.stream().collect(Collectors.groupingBy(row -> tasks.get(row.getTaskNo()),
+            var done = happened.stream().collect(Collectors.groupingBy(
+                    row -> tasks.get(row.getTaskNo()).getFoodLineNo(),
                     Collectors.mapping(FnbKitchenEvent::getAction, Collectors.toSet())));
-            for (var row : happened) {
-                var line = lines.get(tasks.get(row.getTaskNo()));
+            for (var row : oncePerDish(happened, tasks)) {
+                var line = lines.get(tasks.get(row.getTaskNo()).getFoodLineNo());
                 var batch = batches.get(line.getBatchNo());
                 if (repeated(row.getAction(), done.get(line.getFoodLineNo()), batch)) continue;
                 var at = utc(row.getCreatedAt());
@@ -503,6 +507,26 @@ public final class TableRecords {
                         row.getReason(), List.of(new Item(title(line), row.getQty())), null, null, origin(batch),
                         originTable(batch, at), null);
             }
+        }
+
+        /**
+         * 一道菜分给几个工位、几道工序时，后厨每个任务各记一笔：开始只留最早动手的那个任务，做好、上菜只留最后完成的那个。
+         * 重做另开一张单，单独算；其余动作照记。
+         */
+        private static List<FnbKitchenEvent> oncePerDish(List<FnbKitchenEvent> events,
+                Map<String, FnbKitchenTask> tasks) {
+            var order = Comparator.comparing(FnbKitchenEvent::getCreatedAt).thenComparing(FnbKitchenEvent::getEventNo);
+            var kept = new HashMap<List<String>, FnbKitchenEvent>();
+            for (var row : events)
+                if (STEPS.contains(row.getAction())) kept.merge(step(row, tasks), row, "START".equals(row.getAction())
+                        ? BinaryOperator.minBy(order) : BinaryOperator.maxBy(order));
+            return events.stream().filter(row -> !STEPS.contains(row.getAction())
+                    || kept.get(step(row, tasks)).getTaskNo().equals(row.getTaskNo())).toList();
+        }
+
+        private static List<String> step(FnbKitchenEvent row, Map<String, FnbKitchenTask> tasks) {
+            var task = tasks.get(row.getTaskNo());
+            return Arrays.asList(task.getFoodLineNo(), task.getTicketNo(), row.getAction());
         }
 
         /** 上一次菜后厨记了好几笔（做好端走、交接、整批交接完）：堂食只留「上菜」，外带只留「交餐」。 */

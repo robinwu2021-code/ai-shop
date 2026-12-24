@@ -1424,6 +1424,8 @@ public class DiningPostpayCheckout {
             var gone = source == null ? null : returned.get(source.getFoodLineNo());
             long kept = gone == null ? sum[0] : source.getQty().subtract(gone)
                     .setScale(0, RoundingMode.CEILING).longValueExact();
+            // 整道退光、也不收钱的不列；零售有时还按原来的件数报
+            if (kept <= 0 && sum[1] == 0) return;
             result.add(new Dish(source == null ? "" : source.getFoodLineNo(), new IndustryStoreOrderPort.Line(
                     batch.getBatchNo(), source == null ? null : source.getSkuNo(), source == null ? "餐饮" : null,
                     (int) Math.max(1, kept), sum[1])));

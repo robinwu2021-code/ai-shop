@@ -4,6 +4,7 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderLinePortionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.LineGiftMapper;
 import org.springframework.core.env.Environment;
 import ai.neargo.shop.spi.trade.IndustryTableFeePort;
+import ai.neargo.shop.food.service.support.EmptyPrepayChecks;
 import ai.neargo.shop.food.service.support.TableFees;
 import ai.neargo.shop.food.mapper.FoodMappers.FeeSourceBindingMapper;
 import ai.neargo.shop.food.service.support.LinePortions;
@@ -800,10 +801,11 @@ public class FoodAutoConfiguration {
     @ConditionalOnMissingBean(PrepayTableOccupancy.class)
     PrepayTableOccupancy prepayTableOccupancy(OrderBatchMapper batches, StoreOperationService policies,
             TableOccupancyOperations tables, ObjectProvider<PrepayTableCarts> carts,
-            ObjectProvider<PrepayTableTransfer> transfers) {
+            ObjectProvider<PrepayTableTransfer> transfers, ObjectProvider<CheckService> checks) {
         return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC())
                 .withOccupancies(() -> tables), tables, carts::getIfAvailable)
-                .withTransfers(transfers::getIfAvailable);
+                .withTransfers(transfers::getIfAvailable)
+                .withChecks(() -> checks.getIfAvailable() instanceof EmptyPrepayChecks local ? local : null);
     }
 
     /** 付清后桌子等菜上完再转待清（TDD-餐饮付清后等菜上完再清台）。 */
