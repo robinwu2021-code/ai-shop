@@ -146,12 +146,8 @@ public class BrandPromotionCostServiceImpl implements BrandPromotionCostService 
     public void captureActivity(ActivityFact fact) {
         String tenant = fact.tenantNo();
         var frozen = snapshots(tenant, "ACTIVITY", fact.versionNo());
-        if (frozen.isEmpty()) {
-            long branded=db.queryForObject("SELECT COUNT(*) FROM pmt_brand_activity_owner WHERE tenant_no=? AND activity_no=?",
-                    Long.class,tenant,fact.activityNo());
-            if(branded!=0)conflict();
-            return; // Ordinary single-entity activities have no brand funding agreement.
-        }
+        // 只有连锁活动会走到这里，没有发布时冻结的分摊约定就不能成交
+        if (frozen.isEmpty()) conflict();
         if(!text(frozen.getFirst(),"resource_no").equals(fact.activityNo()))conflict();
         var items = db.queryForList("SELECT id,qty,amount FROM ord_item WHERE tenant_no=? AND store_order_no=? "
                 + "AND deleted=0 ORDER BY id", tenant, fact.subOrderNo());

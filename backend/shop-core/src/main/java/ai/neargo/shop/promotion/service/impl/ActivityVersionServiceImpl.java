@@ -128,6 +128,7 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
                 }
                 row = new PmtActivity(); audit(row, actor);
                 row.setActivityNo(no); row.setEntityNo(actor.entityNo()); row.setOwner(actor.brandNo()==null?"MERCHANT":"BRAND");
+                row.setManagementNo(actor.managementNo()); row.setBrandNo(actor.brandNo());
                 row.setStatus("DRAFT"); row.setTriggerType("NONE"); row.setBenefitType("COMBO");
                 row.setQuotaUsed(0); row.setBudgetUsedAmount(0L);
             } else {
@@ -144,7 +145,6 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             row.setUpdatedAt(now()); row.setUpdatedBy(actor.actorNo());
             if (command.activityNo() == null) changed(documentNumbers.bind(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", row, row.getActivityNo(), heads::insert, PmtActivity::setDocumentNo));
             else persist(row);
-            if(command.activityNo()==null&&actor.brandNo()!=null){var owner=brandOwners.getIfAvailable();if(owner==null)throw BizException.of(ErrorCode.ENTITLEMENT_FEATURE_UNAVAILABLE);owner.register(actor,no);}
             return view(row);
         }));
     }

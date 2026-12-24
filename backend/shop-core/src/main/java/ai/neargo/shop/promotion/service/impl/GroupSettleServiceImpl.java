@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.assembler.GroupViewAssembler;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
@@ -127,7 +128,7 @@ public class GroupSettleServiceImpl implements GroupSettleService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public GroupBuyVO auditGroup(String groupNo, boolean pass, String reason, String operatorNo) {
         MktGroupBuy g = finder.require(groupNo);
         if (!MktGroupBuy.PENDING.equals(g.getStatus())) {

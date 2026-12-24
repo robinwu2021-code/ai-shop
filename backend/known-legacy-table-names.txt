@@ -311,7 +311,6 @@ payment_collection_receipt
 payment_collection_scope
 payment_collection_source
 payment_collection_stream
-pmt_brand_activity_owner
 pmt_brand_cost_fact
 pmt_brand_cost_snapshot
 pmt_brand_cost_statement
