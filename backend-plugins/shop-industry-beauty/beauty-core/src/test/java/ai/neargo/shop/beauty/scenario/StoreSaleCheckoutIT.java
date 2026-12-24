@@ -94,8 +94,9 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
             // 查询只读：不写库
             var version = sql.queryForObject("SELECT version FROM bty_service_submission WHERE action='STORE_SALE'",
                     Long.class);
-            var read = context.getBean(ServiceSubmissionService.class).getSubmission("E", "S", "A",
-                    result.submissionNo());
+            var read = context.getBean(ServiceSubmissionService.class).listActive("E", "S", "A",
+                    result.workOrderNo()).getFirst();
+            assertThat(read.submissionNo()).isEqualTo(result.submissionNo());
             assertThat(read.storeOrder()).isEqualTo(result.storeOrder());
             assertThat(read.tradeState()).isEqualTo(TradeState.AWAITING_PAYMENT);
             assertThat(sql.queryForObject("SELECT version FROM bty_service_submission WHERE action='STORE_SALE'",

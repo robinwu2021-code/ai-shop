@@ -17,15 +17,15 @@ import java.util.Set;
  * <p>业务拒绝（时段在过去、容量不足、资源不可用、预留已过期）以 {@link Outcome#rejection()} 返回，
  * 由调用方记到修订行；数据自相矛盾（桶与单元对不上、目标版本不符）抛 {@code RESOURCE_DEPENDENCY_UNAVAILABLE}。
  * 拒绝码：{@code PLAN_START_IN_PAST}、{@code CAPACITY_UNAVAILABLE}、{@code RESOURCE_UNAVAILABLE}、{@code HOLD_NOT_LIVE}，
- * 另有平台原样保留的 {@code CURRENT_HOLD_EXISTS}（同来源已有当前占用）、{@code ACTUAL_OUTSIDE_BOOKING}（早于预约的开始），
- * 以及 {@link #expire} 的 {@code HOLD_NOT_EXPIRED}。被拒时引擎没写过任何行。
+ * 另有平台原样保留的 {@code CURRENT_HOLD_EXISTS}（同来源已有当前占用）、{@code ACTUAL_OUTSIDE_BOOKING}（早于预约的开始）。
+ * 被拒时引擎没写过任何行。
  */
 public interface BeautyBooking {
     String SOURCE_APPOINTMENT = "APPOINTMENT";
     /** {@link #prolong} 会压到别人约好的时段。 */
     String NEXT_BOOKING_OVERLAP = BeautyReasons.NEXT_BOOKING_OVERLAP;
 
-    /** 新占用：写 HELD（预留 900 秒，到期由恢复任务调 {@link #expire}）。 */
+    /** 新占用：写 HELD（预留 900 秒）；调用方在同一事务里确认，确认被拒就当场 {@link #release}，不留过期的预留。 */
     Outcome reserve(Scope scope, Source source, String holdNo, String frozenPlan);
 
     /** 预留转确认：桶的 held_qty 移到 confirmed_qty。{@code frozenPlan} 必须与占用时相同。 */
@@ -51,9 +51,6 @@ public interface BeautyBooking {
      * 项目已经放过或已经开始时没有可放的，什么都不写。
      */
     Outcome releaseItem(Scope scope, Source source, Target target, String itemNo);
-
-    /** 预留过期释放（LOCAL_TTL / 恢复任务）：只放 HELD 且 expires_at 已过的占用，否则拒绝 {@code HOLD_NOT_EXPIRED}。 */
-    Outcome expire(Scope scope, Source source, Target target);
 
     /**
      * 一个预约项目开始使用资源：只消耗这个项目的确认单元、只开它自己的实际使用段，别的项目仍按预约时段占着。

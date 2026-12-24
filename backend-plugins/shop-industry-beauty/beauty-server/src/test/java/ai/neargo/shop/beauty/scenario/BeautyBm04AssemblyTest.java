@@ -12,7 +12,6 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.server.api.InternalBeautyGuestController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyOperationController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyReceptionController;
-import ai.neargo.shop.beauty.server.api.InternalBeautySubmissionController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyTraceController;
 import ai.neargo.shop.beauty.server.api.InternalBeautyWorkOrderController;
 import ai.neargo.shop.beauty.service.AppointmentService;
@@ -115,7 +114,7 @@ class BeautyBm04AssemblyTest {
                                         method ->
                                                 method.getReturnType().equals(InternalReply.class))
                                 .count())
-                .isEqualTo(16);
+                .isEqualTo(15);
         assertThat(metadata.path("bm04Protocol").path("status").asString())
                 .contains("DEPLOYMENT_DEFERRED");
     }
@@ -145,7 +144,6 @@ class BeautyBm04AssemblyTest {
                                 InternalBeautyGuestController.class,
                                 InternalBeautyOperationController.class,
                                 InternalBeautyReceptionController.class,
-                                InternalBeautySubmissionController.class,
                                 InternalBeautyTraceController.class,
                                 InternalBeautyWorkOrderController.class)
                         .withPropertyValues(
@@ -223,7 +221,6 @@ class BeautyBm04AssemblyTest {
                                         .doesNotHaveBean(InternalBeautyGuestController.class)
                                         .doesNotHaveBean(InternalBeautyOperationController.class)
                                         .doesNotHaveBean(InternalBeautyReceptionController.class)
-                                        .doesNotHaveBean(InternalBeautySubmissionController.class)
                                         .doesNotHaveBean(InternalBeautyTraceController.class)
                                         .doesNotHaveBean(InternalBeautyWorkOrderController.class)
                                         .doesNotHaveBean(ReceptionRecoveryJob.class);
