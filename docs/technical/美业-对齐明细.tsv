@@ -138,10 +138,9 @@ N404	试算与改价	接口	POST /biz/x/beauty/service-submission/create；零�
 N404	试算与改价	写表	bty_work_order	bty_work_order	一致	
 N404	试算与改价	零售或平台接口	PricingCheckoutPort.quoteStaff	PricingCheckoutPort.quoteStaff	一致	
 N404	试算与改价	规则	见问题	见问题	未接	Q14
-N405	看账单	接口	GET /biz/x/beauty/work-order/bill；GET /biz/x/beauty/service-submission/get	有	一致	
+N405	看账单	接口	GET /biz/x/beauty/work-order/bill	有	一致	
 N405	看账单	读表	bty_service_submission bty_trade_binding	bty_service_submission bty_trade_binding	一致	
 N405	看账单	零售或平台接口	IndustryStoreOrderPort.get	IndustryStoreOrderPort.get	一致	
-N405	看账单	端	GET /biz/x/beauty/service-submission/get	没有页面在调	未接	Q14
 N406	未付的单取消回写	接口	事件 STORE_ORDER_CANCELLED	有	一致	
 N406	未付的单取消回写	写表	bty_service_submission bty_service_task bty_work_order	bty_service_submission bty_service_task bty_work_order	一致	
 N406	未付的单取消回写	状态	送审 CANCELLED	常量	一致	

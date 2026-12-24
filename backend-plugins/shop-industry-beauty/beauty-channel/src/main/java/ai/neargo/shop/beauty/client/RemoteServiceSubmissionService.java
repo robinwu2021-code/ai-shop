@@ -21,21 +21,6 @@ public final class RemoteServiceSubmissionService implements ServiceSubmissionSe
     }
 
     @Override
-    public ServiceSubmissionVO getSubmission(
-            String entityNo, String currentStoreNo, String actorNo, String submissionNo) {
-        return BeautyReceptionCalls.call(
-                "BAPI-072",
-                "GET_SUBMISSION",
-                entityNo,
-                currentStoreNo,
-                actorNo,
-                submissionNo,
-                new BeautyReceptionInternalApi.SubmissionRef(submissionNo),
-                bindings,
-                api::getSubmission);
-    }
-
-    @Override
     public ServiceSubmissionVO submitForWorkOrder(
             String entityNo,
             String currentStoreNo,

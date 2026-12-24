@@ -59,16 +59,6 @@ public class BizServiceSubmissionController {
                 BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), req.getWorkOrderNo(), req.getBody());
     }
 
-    /** 服务提交详情：{@code GET /service-submission/get?submissionNo=}。 */
-    @GetMapping("/service-submission/get")
-    public ServiceSubmissionVO getSubmission(
-            @RequestParam @NotBlank @Size(max = 32) String submissionNo,
-            @RequestHeader(value = STORE, required = false) String requestedStore) {
-        BookingStoreScope.require(directories, requestedStore);
-        return serviceSubmissionService.getObject().getSubmission(BizContext.requireMerchantNo(),
-                BizContext.requireStoreNo(), SecurityUtils.currentUserNo(), submissionNo);
-    }
-
     /** 服务单上还在进行的结账：{@code GET /service-submission/list?workOrderNo=}，换机器或重开后按它接着做。 */
     @GetMapping("/service-submission/list")
     public List<ServiceSubmissionVO> listActive(

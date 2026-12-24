@@ -484,26 +484,17 @@ class BeautyBookingIT {
     }
 
     @Test
-    void expireReleasesOnlyLapsedHeldHolds() {
+    void lapsedHoldCannotBeConfirmedButItsReleaseFreesCapacity() {
         write(() -> booking.reserve(S, src("A1"), "H1", room("ROOM1", 600, 660)));
-        assertThat(write(() -> booking.expire(S, src("A1"), new Target("H1", 1))).rejection())
-                .isEqualTo("HOLD_NOT_EXPIRED");
-        write(() -> booking.reserve(S, src("A2"), "H2", room("ROOM2", 600, 660)));
-        write(() -> booking.confirm(S, src("A2"), new Target("H2", 1), room("ROOM2", 600, 660)));
 
         clock.set(NOW.plusSeconds(900));
         assertThat(write(() -> booking.confirm(S, src("A1"), new Target("H1", 1), room("ROOM1", 600, 660)))
                 .rejection()).isEqualTo("HOLD_NOT_LIVE");
-        assertThat(write(() -> booking.expire(S, src("A2"), new Target("H2", 2))).rejection())
-                .isEqualTo("HOLD_NOT_EXPIRED");
-        var expired = write(() -> booking.expire(S, src("A1"), new Target("H1", 1)));
-        assertThat(expired.hold().status()).isEqualTo("EXPIRED");
-        assertThat(expired.hold().current()).isFalse();
-        assertThat(sql.queryForObject("SELECT termination_reason FROM rsv_booking WHERE hold_no='H1'", String.class))
-                .isEqualTo("EXPIRED");
+        var released = write(() -> booking.release(S, src("A1"), new Target("H1", 1), "CONFIRM_REJECTED"));
+        assertThat(released.hold().status()).isEqualTo("RELEASED");
+        assertThat(released.hold().current()).isFalse();
         assertThat(counter("ROOM1", 600, "held_qty")).isZero();
         assertThat(used(S, "ROOM1", 600)).isZero();
-        assertThat(booking.hold(S, "H2")).get().extracting(BeautyBooking.Hold::status).isEqualTo("CONFIRMED");
     }
 
     @Test

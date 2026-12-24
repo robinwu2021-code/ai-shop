@@ -77,7 +77,7 @@
 | 41 | GET | `/appointment` | `/appointment/get` | `BizAppointmentController#getAppointment` |
 | 42 | GET | `/operation` | `/operation/get` | `BizServiceOperationController#getOperation` |
 | 43 | GET | `/service` | `/service/get` | `BizServiceController#getService` |
-| 44 | GET | `/service-submission` | `/service-submission/get` | `BizServiceSubmissionController#getSubmission` |
+| 44 | GET | `/service-submission` | `/service-submission/get`（12-24 已删，任务 6.11：没有端在调，按服务单查用 `/service-submission/list`） | `BizServiceSubmissionController#getSubmission` |
 | 45 | GET | `/trace` | `/trace/get` | `BizBusinessTraceController#getTrace` |
 | 46 | GET | `/work-order` | `/work-order/get` | `BizWorkOrderController#getWorkOrder` |
 

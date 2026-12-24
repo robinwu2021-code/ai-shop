@@ -168,10 +168,10 @@ class BeautyReceptionResponsesTest {
     void submissionActionsAreStoreOrdersOnly() {
         for (String action : List.of(ServiceSubmissionVO.STORE_SALE, ServiceSubmissionVO.APPOINTMENT_PREPAY)) {
             var sale = submission(action);
-            assertThat(BeautyReceptionResponses.require(call("GET_SUBMISSION", "SUB"), sale)).isSameAs(sale);
+            assertThat(BeautyReceptionResponses.require(call("SUBMIT_SERVICES", "W"), sale)).isSameAs(sale);
         }
         for (String action : List.of("SUBMIT_SOURCE", "ADD_SOURCE", "RECOVERY")) {
-            assertThatThrownBy(() -> BeautyReceptionResponses.require(call("GET_SUBMISSION", "SUB"),
+            assertThatThrownBy(() -> BeautyReceptionResponses.require(call("SUBMIT_SERVICES", "W"),
                     submission(action))).isInstanceOf(IllegalArgumentException.class);
         }
     }

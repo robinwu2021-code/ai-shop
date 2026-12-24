@@ -440,13 +440,6 @@ public final class ServiceSubmissionServiceImpl implements ServiceSubmissionServ
     }
 
     @Override
-    public ServiceSubmissionVO getSubmission(
-            String entity, String store, String actor, String number) {
-        access.authorize(entity, store, actor, false, false);
-        return storeSaleCheckout.view(query.submission(entity, store, number));
-    }
-
-    @Override
     public List<ServiceSubmissionVO> listActive(String entity, String store, String actor, String workOrder) {
         access.authorize(entity, store, actor, false, false);
         return occupying(query.root(entity, store, workOrder).order()).stream()

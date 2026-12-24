@@ -219,8 +219,8 @@ class ServiceSubmissionIT extends StoreSaleFixture {
             // 赢家重放拿回当前投影，输家的内容再来仍是冲突；都不再建单
             int before = creates.size();
             var replay = send(context, root.workOrderNo(), requests.get(winner.index()), "RACING");
-            assertThat(replay).isEqualTo(context.getBean(ServiceSubmissionService.class)
-                    .getSubmission("E", "S", "A", winner.receipt().submissionNo()));
+            assertThat(context.getBean(ServiceSubmissionService.class).listActive("E", "S", "A", root.workOrderNo()))
+                    .containsExactly(replay);
             if (changed) {
                 rejected(() -> send(context, root.workOrderNo(), requests.get(failures.getFirst().index()), "RACING"));
             }
