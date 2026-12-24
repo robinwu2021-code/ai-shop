@@ -59,12 +59,12 @@ public class TableFees {
     /**
      * 这桌该收的附加费，一项一行，0 元的不列。要问零售，只能在事务外调。
      *
-     * @param charged 要收钱的菜各多少钱；没有要收钱的菜就不收附加费
+     * @param charged 要收钱的菜各多少钱；没有、或全是 0 元，就不收附加费
      * @param gifted  赠掉的菜原来各多少钱：不收服务费，但算进低消
      */
     List<IndustryStoreOrderPort.Line> of(String entity, String store, String checkNo, String currency,
             List<Long> charged, List<Long> gifted) {
-        if (charged.isEmpty()) return List.of();
+        if (charged.stream().allMatch(amount -> amount == 0)) return List.of();
         var fees = DataScopeContext.executeWithoutScope(() -> fees(entity, store, checkNo));
         if (fees.isEmpty()) return List.of();
         var lines = new ArrayList<Line>();

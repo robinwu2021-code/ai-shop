@@ -1404,6 +1404,29 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 整桌附加费不属于哪一批：各批只算菜钱，不然成交会大于这批的应收；折扣照样只摊菜钱 */
+    @Test void tableFeesAreNotCountedAsWhatABatchCollected() {
+        run(c -> {
+            withFees(c, RETAIL_FEES);
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            bindFee(c, "TEA", Kind.TEA, null, true);
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a").dueMinor()).isEqualTo(4500 + 480 + 300);
+            settle(c, "C1");
+            assertThat(collection(c, "B1").collectedMinor(NOT_PAID)).isEqualTo(3000);
+            assertThat(collection(c, "B2").collectedMinor(NOT_PAID)).isEqualTo(1500);
+        });
+        run(c -> {
+            withFees(c, RETAIL_FEES);
+            bindFee(c, "SVC", Kind.SERVICE, null, true);
+            quoted(c, 4480, new Discount(Discount.ACTIVITY, "ACT1", "满减", 500));
+            assertThat(c.service().checkout("E", "A", "STAFF", "C1", "a",
+                    new DiningCheckoutBenefit(null, "EXPLICIT", List.of("ACT1"), null), null).dueMinor()).isEqualTo(4480);
+            settle(c, "C1");
+            assertThat(collection(c, "B1").collectedMinor(NOT_PAID)).isEqualTo(2666);
+            assertThat(collection(c, "B2").collectedMinor(NOT_PAID)).isEqualTo(1334);
+        });
+    }
+
     /** 作废时没收的钱记坏帐、没有欠款收掉的桌、已关但查不到谁收的，都不算成交；最后一种也不当成收完 */
     @Test void aTableWithoutABillIsNeverATrade() {
         run(c -> {
@@ -2677,6 +2700,19 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             bindFee(g.c(), "FIX", Kind.SERVICE, null, true);
             assertThat(g.due("C1")).isEqualTo(2000 + 500);
             assertThat(g.due("C2")).isEqualTo(1000 + 500);
+        });
+    }
+
+    /** 只剩 0 元的菜：没有要收钱的菜就不收附加费，不去问零售，取消开台也不会被当成设置有误挡住 */
+    @Test void aTableWithOnlyFreeDishesOwesNoFees() {
+        run(c -> {
+            returnTables(c);
+            withFees(c, query -> { throw new AssertionError("没有要收钱的菜，不该问"); });
+            bindFee(c, "TEA", Kind.TEA, null, true);
+            onlyBatch(c, 0, 0, List.of(allocation("L1", 2, 0), allocation("L2", 1, 0)));
+            var owed = c.service().outstanding("E", "A", "STAFF", "C1");
+            assertThat(owed.owedMinor()).isZero();
+            assertThat(owed.feesUnknown()).isFalse();
         });
     }
 

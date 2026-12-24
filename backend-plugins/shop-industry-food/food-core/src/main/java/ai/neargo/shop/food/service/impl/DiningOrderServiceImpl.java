@@ -116,6 +116,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -569,28 +570,29 @@ public class DiningOrderServiceImpl implements DiningOrderService {
             if (prepay) requireReady(entity, store, req.tableNo());
             var routes = routes(entity, store, evidence.payload());
             if (quote.manual() != null && discounts == null) throw unsupported();
-            // 授权单用过就没了，所以放在所有核对之后
-            var approval = quote.manual() == null ? null
-                    : discounts.approvePlacement(entity, store, quote, authority, requestKey);
-            // 代客方在它自己的事务里建、按本次送单的键幂等；只记在批次上，不写回购物车，所以已确认的报价不变
-            final String party = anonymous
-                    ? tableParty(entity, store, actor, cart.getCheckNo(), req.partyName(), requestKey)
-                    : req.partyNo();
             batch =
-                    staged(cart, req.version(), actor, key, () -> prepare(
+                    staged(cart, req.version(), actor, key, () -> {
+                        // 授权单用过就没了，所以锁住车再核销：车被别人动过就先被挡下
+                        var approval = quote.manual() == null ? null
+                                : discounts.approvePlacement(entity, store, quote, authority, requestKey);
+                        // 代客方在它自己的事务里建、按本次送单的键幂等；只记在批次上，不写回购物车，所以已确认的报价不变
+                        return new Placing(approval, anonymous
+                                ? tableParty(entity, store, actor, cart.getCheckNo(), req.partyName(), requestKey)
+                                : req.partyNo());
+                    }, placing -> prepare(
                                                             cart,
                                                             req.order(),
                                                             requestKey,
                                                             hash,
                                                             actor,
                                                             req.buyerNo(),
-                                                            party,
+                                                            placing.party(),
                                                             "MERCHANT",
                                                             new Frozen(
                                                                     2, evidence, quote, policy,
                                                                     routes, req.tableNo(), req.note(),
                                                                     req.partyName())
-                                                                    .withDiscountApproval(approval)));
+                                                                    .withDiscountApproval(placing.approval())));
         }
         if (LOST.contains(batch.getStatus())) return view(batch, null);
         if (FnbReturn.CANCEL_PENDING.equals(batch.getStatus()))
@@ -2248,15 +2250,25 @@ public class DiningOrderServiceImpl implements DiningOrderService {
     /** 送厨进行中车是「提交中」；改造前已经在途的批次，车还是「开着」，两种都认。 */
     private static final List<String> PLACEABLE = List.of("SUBMITTING", "OPEN");
 
+    /** 车锁住之后、建批次之前办好的：谁准的折扣、代客方 */
+    private record Placing(ManagerGrantPort.Approval approval, String party) { }
+
     /**
      * 送厨的前两步：先让购物车锁车（它自己的事务），再在下单的事务里写批次。
      * 写批次没成就把车解锁——除非这辆车名下已经有在途批次（同一个请求的另一次调用写成了）。
      */
     private FnbOrderBatch staged(FnbCheckCart cart, long version, String actor, String key,
             Supplier<FnbOrderBatch> prepare) {
+        return staged(cart, version, actor, key, () -> null, none -> prepare.get());
+    }
+
+    /** @param locked 车锁住之后、开事务之前做的事，结果交给建批次那一步；失败就解锁 */
+    private <T> FnbOrderBatch staged(FnbCheckCart cart, long version, String actor, String key, Supplier<T> locked,
+            Function<T, FnbOrderBatch> prepare) {
         carts.lockForPlacement(cart.getEntityNo(), cart.getStoreNo(), cart.getCartNo(), version, actor, key);
         try {
-            return sql(() -> write.execute(tx -> prepare.get()));
+            T before = locked.get();
+            return sql(() -> write.execute(tx -> prepare.apply(before)));
         } catch (RuntimeException failure) {
             if (sql(() -> cartRows.activePlacementCount(cart.getEntityNo(), cart.getCartNo())) == 0) {
                 carts.unlockPlacement(cart.getEntityNo(), cart.getStoreNo(), cart.getCartNo(), actor);

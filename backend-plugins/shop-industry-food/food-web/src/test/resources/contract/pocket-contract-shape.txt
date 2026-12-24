@@ -97,7 +97,7 @@ POST /biz/x/food/checks/{checkNo}:transfer
 POST /biz/x/food/quotes/{quoteNo}:confirm
   path String
   body DiningQuoteConfirmReq{cartNo:String,version:long,confirmationDigest:String}
-  -> QuoteVO{quoteNo:String,status:String,expiresAt:String,sourceVersion:long,sourceHash:String,currency:String,lines:[LineVO{sourceLineNo:String,componentRef:String,invoiceLineRef:String,kind:String,goodsNo:String,skuNo:String,quantityStart:BigDecimal,quantityEnd:BigDecimal,goodsMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,feeMinor:Long,quoteLineNo:String}],totals:TotalsVO{goodsMinor:long,discountMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,remainingDueMinor:long,feeMinor:Long},confirmationDigest:String}
+  -> QuoteVO{quoteNo:String,status:String,expiresAt:String,sourceVersion:long,sourceHash:String,currency:String,lines:[LineVO{sourceLineNo:String,componentRef:String,invoiceLineRef:String,kind:String,goodsNo:String,skuNo:String,quantityStart:BigDecimal,quantityEnd:BigDecimal,goodsMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,feeMinor:Long,quoteLineNo:String}],totals:TotalsVO{goodsMinor:long,discountMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,remainingDueMinor:long,feeMinor:Long},confirmationDigest:String,discounts:[Discount{kind:String,refNo:String,name:String,amountMinor:long}],manual:Manual{kind:String,amountMinor:Long,payableRateBp:Integer,reason:String}}
 POST /biz/x/food/reservations/{reservationNo}:arrive
   path String
   body ArriveReq{version:Long,tables:[TableVersionReq{tableNo:String,version:Long}]}
@@ -130,9 +130,9 @@ POST /biz/x/food/stores/{storeNo}/checks
   -> CheckResultVO{check:CheckVO{checkNo:String,storeNo:String,businessDate:LocalDate,status:String,payMode:String,partySize:int,tableNos:[String],version:long,serviceState:String,releasedTableNos:[String],releasedAt:Instant,releaseReason:String,owedMinor:Long,owedCurrency:String}}
 POST /biz/x/food/stores/{storeNo}/quotes
   path String
-  body DiningQuoteReq{cartNo:String,version:long,selection:Selection{couponNos:[String],storedValueAccountNo:String,pointsToUse:Long}}
+  body DiningQuoteReq{cartNo:String,version:long,selection:Selection{couponNos:[String],storedValueAccountNo:String,pointsToUse:Long,activities:Activities{mode:String,activityNos:[String]},memberNo:String,manual:Manual{kind:String,amountMinor:Long,payableRateBp:Integer,reason:String}}}
   header Idempotency-Key:String
-  -> QuoteVO{quoteNo:String,status:String,expiresAt:String,sourceVersion:long,sourceHash:String,currency:String,lines:[LineVO{sourceLineNo:String,componentRef:String,invoiceLineRef:String,kind:String,goodsNo:String,skuNo:String,quantityStart:BigDecimal,quantityEnd:BigDecimal,goodsMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,feeMinor:Long,quoteLineNo:String}],totals:TotalsVO{goodsMinor:long,discountMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,remainingDueMinor:long,feeMinor:Long},confirmationDigest:String}
+  -> QuoteVO{quoteNo:String,status:String,expiresAt:String,sourceVersion:long,sourceHash:String,currency:String,lines:[LineVO{sourceLineNo:String,componentRef:String,invoiceLineRef:String,kind:String,goodsNo:String,skuNo:String,quantityStart:BigDecimal,quantityEnd:BigDecimal,goodsMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,feeMinor:Long,quoteLineNo:String}],totals:TotalsVO{goodsMinor:long,discountMinor:long,netMinor:long,taxMinor:long,receivableMinor:long,remainingDueMinor:long,feeMinor:Long},confirmationDigest:String,discounts:[Discount{kind:String,refNo:String,name:String,amountMinor:long}],manual:Manual{kind:String,amountMinor:Long,payableRateBp:Integer,reason:String}}
 POST /biz/x/food/stores/{storeNo}/reservations
   path String
   body CreateReq{partySize:Integer,startAt:Instant,endAt:Instant,contactRef:String,tables:[TableVersionReq{tableNo:String,version:Long}]}
