@@ -154,7 +154,7 @@ sudo bash /data0/app/ai-shop-v2-job/try-job.sh job-selftest
 
 ## 5 打印：用哪种打印机
 
-`print-lifecycle` 在两种打印机上都要开。用户 12-24 定走本地代理，规则已改（[TDD-本地代理连续打印](../../../docs/technical/TDD-本地代理连续打印.md)）。**商城和代理都要用改过之后打的包。**
+`print-lifecycle` 在两种打印机上都要开。用户 12-24 同意放开本地代理，规则已改（[TDD-本地代理连续打印](../../../docs/technical/TDD-本地代理连续打印.md)）。**商城和代理都要用改过之后打的包。**
 
 | 打印机 | 结果 |
 |---|---|
@@ -162,10 +162,13 @@ sudo bash /data0/app/ai-shop-v2-job/try-job.sh job-selftest
 | 飞鹅，内置模板 | 一张都不打。内置模板全是新版式，飞鹅这条路明确不支持 |
 | 飞鹅，自己发布的旧版式模板 | 能连续打，模拟服务上三张都自动完成。还要设 `shop.print.feie.native-profile-verified=true`；每张约 30 秒才放开下一张 |
 
-**外网入口还没放行**：代理在店里走 HTTPS 连进来，用 `/device/print/v1/`；网关（`ai-shop-beauty81.locations.conf`）现在只放 `/biz/`、`/mp/` 等几条，其余一律 404。要加一条转到 `.81` 的 `/device/print/`，另行批准。
+**首店定了用店内网络打印机**（用户 12-24），走第一行。安装、验收、卡住怎么放开，照[首店打印安装](首店打印安装.md)。
+
+**外网入口还没放行，要改两处**：网关现在对 `/device/print/` 回 404；放行之后，商城仍会因为认不出 HTTPS 而回 401。配置草稿和办法见[首店打印安装 §5](首店打印安装.md)，另行批准。
 
 代理的安装包和真打印机都还没有验过，开业前要在店里那台电脑上装好、连打几张。Pocket 现在不能当代理。
-做法比较见[首店打印方案](../../../docs/technical/方案-首店打印与放开打印机.md)。
+
+三种打印方式的比较见[首店打印方案](../../../docs/technical/方案-首店打印与放开打印机.md)。
 
 ## 6 现场情况（主会话 12-24 只读代查）
 
@@ -174,7 +177,7 @@ sudo bash /data0/app/ai-shop-v2-job/try-job.sh job-selftest
 | `backlog.sql` 积压 | 各段都是 0 行 | 现在启用不会一次关掉一批旧单。**启用前再跑一次** |
 | `n_base.shedlock` | 在 | 不用建 |
 | `job_cursor` | 正式库没有 | **建 `n_job` 时一起请用户批准**（§0 第 2 条） |
-| `n_service.prn_printer` | 一台都没登记 | 用户 12-24 定：店内网络打印机；上线时要登记 |
+| `n_service.prn_printer` | 一台都没登记 | 安装时登记，见[首店打印安装 §2](首店打印安装.md) |
 | `.81` 可用内存 | 4426 MB | 够，调度进程上限 320 MB |
 | `eclipse-temurin:21-jre-alpine` | 已在 `.81` | 不用拉 |
 | 别的监控容器 | 没有看到 | 健康检查变红不会有人收到通知，§4 的情况要自己看 |
