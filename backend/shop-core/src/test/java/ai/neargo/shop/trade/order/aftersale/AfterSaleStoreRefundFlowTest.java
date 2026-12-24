@@ -64,8 +64,10 @@ import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -387,6 +389,28 @@ class AfterSaleStoreRefundFlowTest {
         verifyNoInteractions(stock);
     }
 
+    /** 退回来的只加回能再卖的那几件（§2.11） */
+    @ParameterizedTest
+    @CsvSource({"false,1", "true,0"})
+    void onlyReturnedGoodsThatCanBeSoldAgainGoBackToStock(boolean unsaleable, int restores) {
+        order.setStatus(OrdSubOrder.COMPLETED);
+        afterSale.setType(OrdAfterSale.RETURN_REFUND);
+        afterSale.setReturnReceivedAt(1L);
+        afterSale.setRestockApproved(true);
+        if (unsaleable) {
+            this.unsaleable.add(7L);
+        }
+        source(ONLINE, "R1", "PAY1", 2000);
+        replies(new Result("PR1", "SUCCEEDED", null));
+
+        accept();
+
+        assertClosed(2000, true, false);
+        verify(stock, times(restores)).restoreOriginal("ASR-AS1", "PG1", "SO1",
+                List.of(new StockPort.SkuQty("SKU-A", 2, "S1")));
+        assertThat(storeRefunds.unfinished("AS1")).isFalse();
+    }
+
     @Test
     void aDifferentAmountThanAgreedIsRefusedAndLeavesNothing() {
         source(ONLINE, "R1", "PAY1", 2000);
@@ -513,6 +537,7 @@ class AfterSaleStoreRefundFlowTest {
 
     private final OrdCreateIntent intent = new OrdCreateIntent();
     private final List<RefundLine> saved = new ArrayList<>();
+    private final Set<Long> unsaleable = new HashSet<>();
     private String inventory = "PLATFORM";
 
     private void discounted() {
@@ -728,6 +753,7 @@ class AfterSaleStoreRefundFlowTest {
         when(intents.selectOne(any())).thenReturn(intent);
         var lines = mock(AfterSaleLineStore.class);
         when(lines.lines("AS1")).thenAnswer(call -> List.copyOf(saved));
+        when(lines.unsaleable("AS1")).thenAnswer(call -> Set.copyOf(unsaleable));
         return new AfterSaleStoreRefunds(session.getMapper(AfterSaleRefundMapper.class), afterSales, orders, query,
                 lines, evidence, intents, settlement,
                 provider(StoreOrderRefundService.class, refunds), new ObjectMapper(), CashStepsFixture.taiwan(), manager,

@@ -182,7 +182,8 @@ public class RefundPreparationServiceImpl implements RefundPreparationService {
         row.setZeroLiability(BasicRefundPolicy.zeroLiability(child));
         row.setCurrency("CNY");
         row.setPlanJson(json.writeValueAsString(plan));
-        row.setStockNeedsJson(json.writeValueAsString(AfterSaleRestock.needs(child, items, plan)));
+        row.setStockNeedsJson(json.writeValueAsString(AfterSaleRestock.needs(child, items, plan,
+                afterSaleLines.unsaleable(as.getAfterSaleNo()))));
         OrdCreateIntent intent = intents.selectOne(Wrappers.<OrdCreateIntent>lambdaQuery()
                 .eq(OrdCreateIntent::getPayNo, child.getPayGroupNo()));
         row.setStockAuthority(intent == null ? null : intent.getStockAuthority());

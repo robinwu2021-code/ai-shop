@@ -219,7 +219,8 @@ public class AfterSaleStoreRefunds {
             }
             return new AfterSaleRefundPlan(order.getPayGroupNo(), frozen, cash,
                     AfterSaleRestock.required(afterSale, order, orderItems)
-                            ? AfterSaleRestock.needs(order, orderItems, plan) : List.of(),
+                            ? AfterSaleRestock.needs(order, orderItems, plan,
+                                    lines.unsaleable(afterSale.getAfterSaleNo())) : List.of(),
                     stockAuthority(order));
         });
     }
