@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" font-family="-apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif" font-size="13">
+  <title>顾客自己付服务单</title>
+  <desc>顾客进入本人或扫码得到的服务单，后端找到或建立唯一一张未付门店订单并给出付款链接；付完跳回网页后只以后端查单为准；柜台同时收款时由零售收款占用决定谁收。</desc>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+  <rect width="1000" height="560" fill="#ffffff"/>
+  <text x="24" y="30" font-size="16" font-weight="600" fill="#0f172a">顾客自己付服务单</text>
+  <text x="24" y="50" fill="#64748b">蓝框 = 本篇新增；白框 = 已有，沿用；黄框 = 判断或等待；红框 = 没成</text>
+  <polyline points="224,108 272,108" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="474,108 522,108" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="724,108 772,108" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="875,136 875,188" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="882" y="166" font-size="12" fill="#475569">有</text>
+  <polyline points="800,136 800,160 624,160 624,188" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="690" y="154" font-size="12" fill="#475569">没有</text>
+  <polyline points="875,246 875,272 440,272 440,248" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="524,218 476,218" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="274,218 226,218" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="230" y="210" font-size="12" fill="#475569">被占用</text>
+  <polyline points="374,246 374,298" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="382" y="276" font-size="12" fill="#475569">占到</text>
+  <polyline points="474,328 522,328" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="724,328 772,328" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="875,356 875,408" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="374,356 374,408" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="474,438 772,438" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="590" y="430" font-size="12" fill="#475569">以这里为准</text>
+  <polyline points="875,466 875,488" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="820,466 820,478 624,478 624,488" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <polyline points="790,466 790,473 124,473 124,488" fill="none" stroke="#475569" stroke-width="1.4" marker-end="url(#a)"/>
+  <rect x="24" y="80" width="200" height="56" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="124.0" y="104" text-anchor="middle" fill="#0c4a6e">进入服务单</text>
+  <text x="124.0" y="122" text-anchor="middle" fill="#0c4a6e" font-size="12">登录看本人，或扫店员的码</text>
+  <rect x="274" y="80" width="200" height="56" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="374.0" y="104" text-anchor="middle" fill="#0c4a6e">看账单 work-order/bill</text>
+  <text x="374.0" y="122" text-anchor="middle" fill="#0c4a6e" font-size="12">应付、已付、能不能自己付</text>
+  <rect x="524" y="80" width="200" height="56" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="624.0" y="104" text-anchor="middle" fill="#0c4a6e">点付款 work-order/pay</text>
+  <text x="624.0" y="122" text-anchor="middle" fill="#0c4a6e" font-size="12">带版本与看到的应付</text>
+  <rect x="774" y="80" width="202" height="56" rx="6" fill="#fef9c3" stroke="#a16207"/>
+  <text x="875.0" y="104" text-anchor="middle" fill="#713f12">有没有未付的门店订单</text>
+  <text x="875.0" y="122" text-anchor="middle" fill="#713f12" font-size="12">锁服务单后判断</text>
+  <rect x="774" y="190" width="202" height="56" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="875.0" y="214" text-anchor="middle" fill="#334155">有：就用那一张</text>
+  <text x="875.0" y="232" text-anchor="middle" fill="#334155" font-size="12">柜台建的、有优惠的也一样</text>
+  <rect x="524" y="190" width="200" height="56" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="624.0" y="214" text-anchor="middle" fill="#334155">没有：建一张</text>
+  <text x="624.0" y="232" text-anchor="middle" fill="#334155" font-size="12">全部没结的项目和商品</text>
+  <rect x="274" y="190" width="200" height="56" rx="6" fill="#fef9c3" stroke="#a16207"/>
+  <text x="374.0" y="214" text-anchor="middle" fill="#713f12">零售占用收款</text>
+  <text x="374.0" y="232" text-anchor="middle" fill="#713f12" font-size="12">同时只有一笔（ADR-071）</text>
+  <rect x="24" y="190" width="200" height="56" rx="6" fill="#fee2e2" stroke="#b91c1c"/>
+  <text x="124.0" y="214" text-anchor="middle" fill="#7f1d1d">柜台正在收</text>
+  <text x="124.0" y="232" text-anchor="middle" fill="#7f1d1d" font-size="12">回收款中，顾客页等结果</text>
+  <rect x="274" y="300" width="200" height="56" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="374.0" y="324" text-anchor="middle" fill="#334155">near-pay 付款页</text>
+  <text x="374.0" y="342" text-anchor="middle" fill="#334155" font-size="12">链接 30 分钟有效</text>
+  <rect x="524" y="300" width="200" height="56" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="624.0" y="324" text-anchor="middle" fill="#334155">near-pay 结果页</text>
+  <text x="624.0" y="342" text-anchor="middle" fill="#334155" font-size="12">渠道先回这里</text>
+  <rect x="774" y="300" width="202" height="56" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="875.0" y="324" text-anchor="middle" fill="#0c4a6e">跳回网页</text>
+  <text x="875.0" y="342" text-anchor="middle" fill="#0c4a6e" font-size="12">地址须在登记名单内</text>
+  <rect x="274" y="410" width="200" height="56" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="374.0" y="434" text-anchor="middle" fill="#334155">零售订单付清或仍未付</text>
+  <text x="374.0" y="452" text-anchor="middle" fill="#334155" font-size="12">通知、补查，不靠浏览器</text>
+  <rect x="774" y="410" width="202" height="56" rx="6" fill="#e0f2fe" stroke="#0369a1"/>
+  <text x="875.0" y="434" text-anchor="middle" fill="#0c4a6e">网页向后端查单</text>
+  <text x="875.0" y="452" text-anchor="middle" fill="#0c4a6e" font-size="12">不看地址里的任何参数</text>
+  <rect x="24" y="490" width="200" height="48" rx="6" fill="#fee2e2" stroke="#b91c1c"/>
+  <text x="124.0" y="519" text-anchor="middle" fill="#7f1d1d">没付成：可再付或到柜台</text>
+  <rect x="524" y="490" width="200" height="48" rx="6" fill="#fef9c3" stroke="#a16207"/>
+  <text x="624.0" y="519" text-anchor="middle" fill="#713f12">确认中：继续查，不重付</text>
+  <rect x="774" y="490" width="202" height="48" rx="6" fill="#dcfce7" stroke="#15803d"/>
+  <text x="875.0" y="519" text-anchor="middle" fill="#14532d">已付清：项目可以开工</text>
+</svg>

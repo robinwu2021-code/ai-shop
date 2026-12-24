@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>美业 · 顾客网页预约</title>
+<!-- 真源在仓库 prototypes/beauty-booking-h5.html。样式只在 proto.css（.bk 段），本文件不写样式块 -->
+<link rel="stylesheet" href="proto.css">
+<svg width="0" height="0" aria-hidden="true"><symbol id="bk-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol><symbol id="bk-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="bk-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol><symbol id="bk-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol><symbol id="bk-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/></symbol><symbol id="bk-alert" viewBox="0 0 24 24"><path d="M12 3.5 21 19.5H3L12 3.5Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></symbol><symbol id="bk-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></symbol><symbol id="bk-wifi" viewBox="0 0 24 24"><path d="M3 9a13 13 0 0 1 18 0"/><path d="M6.5 12.5a8 8 0 0 1 11 0"/><path d="M10 16a3 3 0 0 1 4 0"/><circle cx="12" cy="19" r=".8" fill="currentColor"/><path d="M4 4l16 16"/></symbol><symbol id="bk-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></symbol><symbol id="bk-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></symbol><symbol id="bk-cal" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/></symbol><symbol id="bk-leaf" viewBox="0 0 24 24"><path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15"/><path d="M5 20c2-5 5-8 9-10"/></symbol></svg>
+
+<div class="wrap bk">
+<header class="top">
+  <div class="eyebrow">顾客网页 · ai-shop-fnb-h5 · 界面原型 · 2026-12-24</div>
+  <h1>美业：顾客网页预约</h1>
+  <p class="sub">首版 27 屏：看门店和项目、选技师和时间、手机号登录、约上（到店付），再到我的预约、改时间、取消。屏内用点餐网站自己的样式。线上付款、自助签到、消费记录、会员码是第二版，首版没有入口。</p>
+</header>
+
+<section>
+  <div class="sec-head"><span class="sec-num">01 — 04</span><h2>看店、选项目、选时间</h2><span class="sec-num">不用登录</span></div>
+  <div class="grid">
+    <figure id="s01">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span></span><b></b><span>我的預約</span></div><div class="bk-main"><div class="bk-hd"><span class="bk-logo">晴</span><div><h2>晴禾美容</h2><small>示範門店</small></div></div><div class="bk-stack"><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-clock"/></svg><span>10:00–20:00</span></div><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-pin"/></svg><span>示範路 12 號 2 樓</span></div></div><div class="bk-chips"><span class="bk-chip on">臉部護理</span><span class="bk-chip">身體舒緩</span><span class="bk-chip">美甲</span></div><div class="bk-stack"><h3>臉部護理</h3><div><div class="bk-row"><span class="bk-pic "><svg aria-hidden="true"><use href="#bk-leaf"/></svg></span><div><b>深層保濕護理</b><small>90 分鐘</small><span class="bk-price">TWD 1200</span></div></div><div class="bk-row"><span class="bk-pic t2"><svg aria-hidden="true"><use href="#bk-leaf"/></svg></span><div><b>舒敏修護護理</b><small>60 分鐘 · 2 種規格</small><span class="bk-price">TWD 900 起</span></div></div><div class="bk-row"><span class="bk-pic t4"><svg aria-hidden="true"><use href="#bk-leaf"/></svg></span><div><b class=off>亮膚煥采護理</b><small>75 分鐘</small><span class="bk-tag">暫停預約</span></div></div></div></div></div></div>
+      <figcaption class="cap"><b>01 门店页</b>门店信息加可约项目，按门店分组排。右上角「我的預約」没登录点了先登录。停售的项目留着、标「暫停預約」，不能往下点。</figcaption>
+      <p class="why">接口：<code>store/get</code>。<b>项目清单现在没有顾客接口</b>（设计 §4 G1），这一屏按补上之后画。门店电话后端不给，所以没有拨号入口。</p>
+    </figure>
+
+    <figure id="s02">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>項目詳情</b><span></span></div><div class="bk-main"><div class="bk-cover"><svg aria-hidden="true"><use href="#bk-leaf"/></svg></div><div class="bk-stack"><h2>深層保濕護理</h2><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-clock"/></svg><span>90 分鐘</span></div><span class="bk-price">TWD 1200</span></div><div class="bk-stack"><h3>須知</h3><p><small>做完當天避免曝曬與高溫環境</small></p><p><small>對成分過敏請先告訴技師</small></p></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>現在不用付款，做完在店裡付</span></div></div><div class="bk-foot"><div class="bk-btn">選技師和時間</div></div></div>
+      <figcaption class="cap"><b>02 项目详情</b>时长、价格、须知。有几种规格时，价格上方多一排规格按钮，换规格就换价格和时长。</figcaption>
+      <p class="why">接口：<code>service/get</code> 的 <code>title / cover / priceMinor / duration.minutes / notes / sales.saleableNow</code>。没有图文介绍字段，不画。前后预留时间不给顾客看。</p>
+    </figure>
+
+    <figure id="s03">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>選技師</b><span>略過</span></div><div class="bk-main"><div class="bk-stack"><div class="bk-opt on"><span class="bk-av"><svg aria-hidden="true"><use href="#bk-user"/></svg></span><div><b>不指定</b><small>可以選的時間最多，由門店安排</small></div><span class="bk-dot"></span></div><div class="bk-opt"><span class="bk-av">雅</span><div><b>雅婷</b></div><span class="bk-dot"></span></div><div class="bk-opt"><span class="bk-av">佳</span><div><b>佳蓉</b></div><span class="bk-dot"></span></div><div class="bk-opt"><span class="bk-av">怡</span><div><b>怡君</b></div><span class="bk-dot"></span></div></div></div><div class="bk-foot"><div class="bk-btn">下一步：選時間</div></div></div>
+      <figcaption class="cap"><b>03 选技师（可跳过）</b>默认「不指定」，右上角「略過」等于不指定。只列会做这个项目的人。</figcaption>
+      <p class="why">接口：<code>staff/list</code>，按 <code>services[].goodsNo / skuNo</code> 筛（<code>skuNo</code> 空＝各规格都会）。没有头像、职称、评分，用称呼首字；没填称呼的写「技師」。</p>
+    </figure>
+
+    <figure id="s04">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>選時間</b><span></span></div><div class="bk-main"><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-user"/></svg><span>深層保濕護理 · 90 分鐘 · 不指定技師</span></div><h3>12 月</h3><div class="bk-days"><div class="bk-day">今天<b>24</b></div><div class="bk-day">五<b>25</b></div><div class="bk-day on">六<b>26</b></div><div class="bk-day">日<b>27</b></div><div class="bk-day">一<b>28</b></div><div class="bk-day">二<b>29</b></div></div><div class="bk-stack"><small>上午</small><div class="bk-slots"><span>10:00</span><span>10:30</span><span>11:30</span></div></div><div class="bk-stack"><small>下午</small><div class="bk-slots"><span>13:00</span><span>13:30</span><span class=on>14:00</span><span>14:30</span><span>16:00</span><span>16:30</span></div></div><div class="bk-stack"><small>晚上</small><div class="bk-slots"><span>18:00</span><span>18:30</span></div></div></div><div class="bk-foot"><div class="bk-btn">下一步：確認</div></div></div>
+      <figcaption class="cap"><b>04 选日期和时段</b>一次查一天，换日期再查。只显示能约的时间，不画灰格子。能选到多远看门店的提前天数。</figcaption>
+      <p class="why">接口：<code>availability/list</code>，<code>stepMinutes: 30</code>，窗口是门店当地的一整天。30 分钟一格正好 48 次，用满后端上限；用默认 5 分钟只能查到前 4 小时。</p>
+    </figure>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">05 — 08</span><h2>确认、登录、约上</h2><span class="sec-num">到这一步才登录</span></div>
+  <div class="grid">
+    <figure id="s05">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認預約</b><span></span></div><div class="bk-main"><div class="bk-card"><h3>12 月 26 日（六）14:00–15:30</h3><div class="bk-kv"><span>門店</span><b>晴禾美容</b></div><div class="bk-kv"><span>地址</span><b>示範路 12 號 2 樓</b></div><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>時長</span><b>90 分鐘</b></div><div class="bk-kv"><span>技師</span><b>不指定</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>開始前 2 小時以上可以自己取消；之後請聯絡門店</span></div></div><div class="bk-foot"><div class="bk-btn">登入並預約</div></div></div>
+      <figcaption class="cap"><b>05 确认预约（没登录）</b>没登录也能看到完整内容，按钮写明下一步要登录。</figcaption>
+      <p class="why">时间、项目、技师放在网址里，登录后原样回来；换手机打开同一链接也能接着约。网址里没有个人资料。</p>
+    </figure>
+
+    <figure id="s06">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認預約</b><span></span></div><div class="bk-main"><div class="bk-card"><h3>12 月 26 日（六）14:00–15:30</h3><div class="bk-kv"><span>門店</span><b>晴禾美容</b></div><div class="bk-kv"><span>地址</span><b>示範路 12 號 2 樓</b></div><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>時長</span><b>90 分鐘</b></div><div class="bk-kv"><span>技師</span><b>不指定</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>開始前 2 小時以上可以自己取消；之後請聯絡門店</span></div></div><div class="bk-foot"><div class="bk-btn">登入並預約</div></div><div class="bk-dim"><div class="bk-sheet"><div class="bk-sh"><h2>用手機號碼登入</h2><svg aria-hidden="true"><use href="#bk-x"/></svg></div><p><small>第一次使用會自動建立帳號，登入後回到這筆預約</small></p><div class="bk-f">手機號碼<div>0912 000 000</div></div><div class="bk-f">簡訊驗證碼<div><em>6 位數字</em><i>重新傳送 48 秒</i></div></div><div class="bk-ck"><span><svg aria-hidden="true"><use href="#bk-check"/></svg></span>我同意服務條款與隱私政策</div><div class="bk-btn dis">登入</div></div></div></div>
+      <figcaption class="cap"><b>06 手机号登录</b>底部弹层，背后还是刚选好的预约。验证码 60 秒后才能重发；必须勾同意。</figcaption>
+      <p class="why">复用点餐站的 <code>LoginSheet</code>；发码地址要改成 <code>/mp/user/login-otp/send</code>。条款、隐私链接等用户给。</p>
+    </figure>
+
+    <figure id="s07">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認預約</b><span></span></div><div class="bk-main"><div class="bk-card"><h3>12 月 26 日（六）14:00–15:30</h3><div class="bk-kv"><span>門店</span><b>晴禾美容</b></div><div class="bk-kv"><span>地址</span><b>示範路 12 號 2 樓</b></div><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>時長</span><b>90 分鐘</b></div><div class="bk-kv"><span>技師</span><b>佳蓉（門店安排）</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>開始前 2 小時以上可以自己取消；之後請聯絡門店</span></div></div><div class="bk-foot"><div class="bk-btn">確認預約</div></div></div>
+      <figcaption class="cap"><b>07 确认预约（已登录）</b>登录回来自动试排一次，把安排到的技师显示出来，顾客再点确认。</figcaption>
+      <p class="why">接口：<code>appointment/preview</code> → <code>appointment/create</code>，付款时点固定 <code>AT_STORE</code>。登录后不自动下单：试排可能换了技师，要让人看一眼。试排 5 分钟有效，过期自动重排。</p>
+    </figure>
+
+    <figure id="s08">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span></span><b>預約成功</b><span></span></div><div class="bk-main"><div class="bk-main mid"><div class="bk-ic ok"><svg aria-hidden="true"><use href="#bk-check"/></svg></div><h2>約好了</h2><p>12 月 26 日（六）14:00–15:30</p></div><div class="bk-card"><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>技師</span><b>佳蓉</b></div><div class="bk-kv"><span>門店</span><b>晴禾美容</b></div><div class="bk-kv"><span>地址</span><b>示範路 12 號 2 樓</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>到店後告訴店員你的手機號碼就可以</span></div></div><div class="bk-foot"><div class="bk-btn">查看預約</div><div class="bk-btn line">回門店頁</div></div></div>
+      <figcaption class="cap"><b>08 预约成功</b>只有 <code>operationState = SUCCEEDED</code> 才到这一屏。</figcaption>
+      <p class="why">下单回应不带时间和项目，要再查一次 <code>appointment/get</code>；查不到就用刚才选的内容，不能说成没约上。签到由店员在 Pocket 办，顾客不用码。</p>
+    </figure>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">09 — 14</span><h2>我的预约、改时间、取消</h2><span class="sec-num">都要登录</span></div>
+  <div class="grid">
+    <figure id="s09">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>我的預約</b><span>登出</span></div><div class="bk-main"><div class="bk-tabs"><span class="bk-chip on">即將到來</span><span class="bk-chip">過去的</span><span class="bk-chip">已取消</span></div><div class="bk-card"><div class="bk-sh"><h3>12 月 26 日（六）14:00</h3><span class="bk-tag ok">已預約</span></div><p>深層保濕護理</p><small>晴禾美容 · 雅婷</small></div><div class="bk-card"><div class="bk-sh"><h3>1 月 9 日（六）11:00</h3><span class="bk-tag ok">已預約</span></div><p>舒敏修護護理</p><small>晴禾美容 · 怡君</small></div><p><small>在店裡或打電話約的，可能沒有列在這裡。請聯絡門店登記到你的手機號碼</small></p></div></div>
+      <figcaption class="cap"><b>09 我的预约</b>三个页签：即将到来、过去的、已取消。不同门店的预约都在这里。</figcaption>
+      <p class="why">接口：<code>appointment/list</code>。后端按开始时间倒序，「即將到來」取回后由网站改成最近的在前。底部那句说明散客身份约的为什么看不到。</p>
+    </figure>
+
+    <figure id="s10">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>預約詳情</b><span></span></div><div class="bk-main"><div class="bk-stack"><span class="bk-tag ok">已預約</span><h2>12 月 26 日（六）14:00–15:30</h2></div><div class="bk-card"><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>技師</span><b>雅婷（指定）</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-card alt"><h3>晴禾美容</h3><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-pin"/></svg><span>示範路 12 號 2 樓</span></div></div></div><div class="bk-foot"><div class="two"><div class="bk-btn line">取消預約</div><div class="bk-btn">改時間</div></div></div></div>
+      <figcaption class="cap"><b>10 预约详情</b>能不能改、能不能取消，只看后端给的 <code>availableActions</code>。</figcaption>
+      <p class="why">接口：<code>appointment/get</code>。后端可能给 <code>PAY</code>，首版不显示付款。地址另查 <code>store/get</code>，查不到就不显示那一行。</p>
+    </figure>
+
+    <figure id="s11">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>改時間</b><span></span></div><div class="bk-main"><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-cal"/></svg><span>原本是 12 月 26 日（六）14:00</span></div><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-user"/></svg><span>深層保濕護理 · 90 分鐘 · 雅婷（指定）</span></div><h3>12 月</h3><div class="bk-days"><div class="bk-day">今天<b>24</b></div><div class="bk-day">五<b>25</b></div><div class="bk-day">六<b>26</b></div><div class="bk-day on">日<b>27</b></div><div class="bk-day">一<b>28</b></div><div class="bk-day">二<b>29</b></div></div><div class="bk-stack"><small>上午</small><div class="bk-slots"><span>10:00</span><span>10:30</span><span>11:30</span></div></div><div class="bk-stack"><small>下午</small><div class="bk-slots"><span>13:00</span><span>14:30</span><span class=on>15:00</span><span>16:00</span></div></div></div><div class="bk-foot"><div class="bk-btn">下一步：確認</div></div></div>
+      <figcaption class="cap"><b>11 改时间</b>和选时段同一套，上面多一条原来的时间。首版只改时间，项目照旧；指定过的技师照旧，没指定的由门店重新安排。</figcaption>
+      <p class="why"><code>availability/list</code> 带 <code>appointmentNo</code>（这时要登录），自己占着的时间不算被占。原来指定的技师每次都要带，不带后端就当成「不指定」。</p>
+    </figure>
+
+    <figure id="s12">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認改時間</b><span></span></div><div class="bk-main"><div class="bk-card"><div class="bk-kv"><span>原本</span><b><s>12 月 26 日（六）14:00</s></b></div><div class="bk-kv"><span>改為</span><b>12 月 27 日（日）15:00–16:30</b></div><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>技師</span><b>雅婷（指定）</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>確認之前，原本的時間會一直保留</span></div></div><div class="bk-foot"><div class="bk-btn">確認改時間</div></div></div>
+      <figcaption class="cap"><b>12 确认改时间</b>旧时间和新时间放一起核对。</figcaption>
+      <p class="why">接口：<code>change/preview</code> → <code>change/create</code>，都带 <code>expectedRevision</code>。没改成时原预约不动，文案要说清。价格按现在的重算，有变就把新旧价都列出来。</p>
+    </figure>
+
+    <figure id="s13">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>預約詳情</b><span></span></div><div class="bk-main"><div class="bk-stack"><span class="bk-tag ok">已預約</span><h2>12 月 26 日（六）14:00–15:30</h2></div><div class="bk-card"><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>技師</span><b>雅婷（指定）</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-card alt"><h3>晴禾美容</h3><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-pin"/></svg><span>示範路 12 號 2 樓</span></div></div></div><div class="bk-foot"><div class="two"><div class="bk-btn line">取消預約</div><div class="bk-btn">改時間</div></div></div><div class="bk-dim c"><div class="bk-sheet"><h2>取消這筆預約？</h2><p>12 月 26 日（六）14:00 的時間會讓給別人，取消後不能恢復。</p><div class="bk-btn red">確定取消</div><div class="bk-btn line">先不取消</div></div></div></div>
+      <figcaption class="cap"><b>13 确认取消</b>点「取消預約」先弹确认，不逼顾客填原因。</figcaption>
+      <p class="why">接口：<code>appointment/cancel</code>，<code>reason</code> 后端必填，网站固定送「顧客在網頁取消」。</p>
+    </figure>
+
+    <figure id="s14">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>預約詳情</b><span></span></div><div class="bk-main"><div class="bk-stack"><span class="bk-tag">已取消</span><h2>12 月 26 日（六）14:00–15:30</h2></div><div class="bk-card"><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>技師</span><b>雅婷（指定）</b></div><div class="bk-kv bk-sum"><span>價格</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-card alt"><h3>晴禾美容</h3><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-pin"/></svg><span>示範路 12 號 2 樓</span></div></div></div><div class="bk-foot"><div class="bk-btn">再約一次</div></div></div>
+      <figcaption class="cap"><b>14 已取消</b>取消后留在详情页，状态变成已取消。</figcaption>
+      <p class="why">「再約一次」回到这家店的门店页，不自动带项目：原项目可能已停售。</p>
+    </figure>
+
+  </div>
+</section>
+
+<section>
+  <div class="sec-head"><span class="sec-num">15 — 27</span><h2>不顺利的时候</h2><span class="sec-num">每种情况都给下一步</span></div>
+  <div class="grid">
+    <figure id="s15">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span></span><b></b><span>我的預約</span></div><div class="bk-main"><span class="bk-sk"><span class="bk-sk bk-cover"></span></span><div class="bk-row"><span class="bk-sk bk-pic"></span><div><span class="bk-sk">&nbsp;</span><span class="bk-sk">&nbsp;</span></div></div><div class="bk-row"><span class="bk-sk bk-pic"></span><div><span class="bk-sk">&nbsp;</span><span class="bk-sk">&nbsp;</span></div></div><div class="bk-row"><span class="bk-sk bk-pic"></span><div><span class="bk-sk">&nbsp;</span><span class="bk-sk">&nbsp;</span></div></div><div class="bk-row"><span class="bk-sk bk-pic"></span><div><span class="bk-sk">&nbsp;</span><span class="bk-sk">&nbsp;</span></div></div></div></div>
+      <figcaption class="cap"><b>15 载入中</b>灰块占位，不转圈。超过 10 秒按网络问题处理。</figcaption>
+      <p class="why">按钮在内容到之前不出现，免得点到空的。</p>
+    </figure>
+
+    <figure id="s16">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span></span><b></b><span></span></div><div class="bk-main mid"><div class="bk-ic"><svg aria-hidden="true"><use href="#bk-cal"/></svg></div><h2>這家店還沒有開放網上預約</h2><p><small>請直接聯絡門店預約</small></p></div></div>
+      <figcaption class="cap"><b>16 门店没开放网上预约</b><code>store/get</code> 回 10404。门店号写错也是这一屏。</figcaption>
+      <p class="why">后端不区分「没开放」和「没有这家店」，文案不猜原因。</p>
+    </figure>
+
+    <figure id="s17">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>選時間</b><span></span></div><div class="bk-main"><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-user"/></svg><span>深層保濕護理 · 90 分鐘 · 雅婷</span></div><h3>12 月</h3><div class="bk-days"><div class="bk-day">今天<b>24</b></div><div class="bk-day">五<b>25</b></div><div class="bk-day on">六<b>26</b></div><div class="bk-day">日<b>27</b></div><div class="bk-day">一<b>28</b></div><div class="bk-day">二<b>29</b></div></div><div class="bk-main mid"><div class="bk-ic"><svg aria-hidden="true"><use href="#bk-cal"/></svg></div><h3>這天約滿了</h3><small>換一天看看，或改成不指定技師</small><div class="bk-btn line sm">看下一天</div></div></div></div>
+      <figcaption class="cap"><b>17 这天约满</b>回空表且 <code>complete = true</code>。指定了技师才提示改成不指定。</figcaption>
+      <p class="why">项目停售时后端也回空表加 <code>complete = true</code>，看着和约满一样；所以空表时再查一次 <code>service/get</code>，停售就走 21 那一屏。</p>
+    </figure>
+
+    <figure id="s18">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>選時間</b><span></span></div><div class="bk-main"><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-user"/></svg><span>深層保濕護理 · 90 分鐘 · 不指定技師</span></div><h3>12 月</h3><div class="bk-days"><div class="bk-day">今天<b>24</b></div><div class="bk-day">五<b>25</b></div><div class="bk-day on">六<b>26</b></div><div class="bk-day">日<b>27</b></div><div class="bk-day">一<b>28</b></div><div class="bk-day">二<b>29</b></div></div><div class="bk-strip warn"><svg aria-hidden="true"><use href="#bk-alert"/></svg><span>可約時間沒能查全，可能還有別的時間</span></div><div class="bk-stack"><small>上午</small><div class="bk-slots"><span>10:00</span><span>11:30</span></div></div><span class="bk-link">再查一次</span></div><div class="bk-foot"><div class="bk-btn dis">下一步：確認</div></div></div>
+      <figcaption class="cap"><b>18 没查全</b><code>complete = false</code>：查到的照样能选，但不能说「約滿」。</figcaption>
+      <p class="why">一个时间都没查到时，只留这条提示和「再查一次」。</p>
+    </figure>
+
+    <figure id="s19">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>選時間</b><span></span></div><div class="bk-main"><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-user"/></svg><span>深層保濕護理 · 90 分鐘 · 不指定技師</span></div><h3>12 月</h3><div class="bk-days"><div class="bk-day">今天<b>24</b></div><div class="bk-day">五<b>25</b></div><div class="bk-day on">六<b>26</b></div><div class="bk-day">日<b>27</b></div><div class="bk-day">一<b>28</b></div><div class="bk-day">二<b>29</b></div></div><div class="bk-strip bad"><svg aria-hidden="true"><use href="#bk-alert"/></svg><span>14:00 剛被約走，請換一個時間</span></div><div class="bk-stack"><small>上午</small><div class="bk-slots"><span>10:00</span><span>10:30</span><span>11:30</span></div></div><div class="bk-stack"><small>下午</small><div class="bk-slots"><span>13:00</span><span>13:30</span><span>14:30</span><span>16:00</span><span>16:30</span></div></div><div class="bk-stack"><small>晚上</small><div class="bk-slots"><span>18:00</span><span>18:30</span></div></div></div><div class="bk-foot"><div class="bk-btn dis">下一步：確認</div></div></div>
+      <figcaption class="cap"><b>19 时段刚被约走</b>提交时没约上（<code>operationState = REJECTED</code>），退回选时段并重新查一次，日期和技师不变。</figcaption>
+      <p class="why">文案按 <code>failureCode</code> 出。原来的试排不能再用，要重新试排、换新的防重复键。</p>
+    </figure>
+
+    <figure id="s20">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認預約</b><span></span></div><div class="bk-main"><div class="bk-card"><h3>12 月 26 日（六）14:00–15:30</h3><div class="bk-kv"><span>門店</span><b>晴禾美容</b></div><div class="bk-kv"><span>地址</span><b>示範路 12 號 2 樓</b></div><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>時長</span><b>90 分鐘</b></div><div class="bk-kv"><span>技師</span><b>佳蓉（門店安排）</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1300</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>開始前 2 小時以上可以自己取消；之後請聯絡門店</span></div></div><div class="bk-foot"><div class="bk-btn">確認預約</div></div><div class="bk-dim c"><div class="bk-sheet"><h2>這筆預約有變動</h2><p>門店剛調整了價格，從 TWD 1200 改為 TWD 1300。確認後才會預約。</p><div class="bk-btn">按新價格預約</div><div class="bk-btn line">先不預約</div></div></div></div>
+      <figcaption class="cap"><b>20 价格或内容有变</b>试排过期后自动重排；内容没变就不打扰，变了才弹。</figcaption>
+      <p class="why">试排 5 分钟过期。重排前后比对价格、时长、技师。下单回 10409 又没有原因码时，也先重排再比对。</p>
+    </figure>
+
+    <figure id="s21">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>項目詳情</b><span></span></div><div class="bk-main"><div class="bk-cover"><svg aria-hidden="true"><use href="#bk-leaf"/></svg></div><div class="bk-stack"><span class="bk-tag">暫停預約</span><h2>亮膚煥采護理</h2><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-clock"/></svg><span>75 分鐘</span></div></div><div class="bk-strip warn"><svg aria-hidden="true"><use href="#bk-alert"/></svg><span>這個項目現在不能約，請看看其他項目</span></div></div><div class="bk-foot"><div class="bk-btn">看其他項目</div></div></div>
+      <figcaption class="cap"><b>21 项目停售</b><code>sales.saleableNow = false</code>，或提交时回 <code>GOODS_SALE_PAUSED</code>。</figcaption>
+      <p class="why">已下架的项目 <code>service/get</code> 直接回 10404，同一屏但不显示名称和时长。</p>
+    </figure>
+
+    <figure id="s22">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>預約詳情</b><span></span></div><div class="bk-main"><div class="bk-stack"><span class="bk-tag ok">已預約</span><h2>12 月 26 日（六）14:00–15:30</h2></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>現在不能自己取消，要取消請聯絡門店</span></div><div class="bk-card"><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>技師</span><b>雅婷（指定）</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-card alt"><h3>晴禾美容</h3><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-pin"/></svg><span>示範路 12 號 2 樓</span></div></div></div><div class="bk-foot"><div class="bk-btn">改時間</div></div></div>
+      <figcaption class="cap"><b>22 不能自己取消</b><code>availableActions</code> 里没有 <code>CANCEL</code>：不放取消按钮，说明找门店。</figcaption>
+      <p class="why">后端不给原因，也不给截止时间，所以不写「已過期限」。停在页面上过了时间才点，会回 <code>SELF_CANCEL_CLOSED</code>，换成这一屏。</p>
+    </figure>
+
+    <figure id="s23">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>選時間</b><span></span></div><div class="bk-main"><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-user"/></svg><span>深層保濕護理 · 90 分鐘 · 不指定技師</span></div><h3>12 月</h3><div class="bk-days"><div class="bk-day">今天<b>24</b></div><div class="bk-day">五<b>25</b></div><div class="bk-day on">六<b>26</b></div><div class="bk-day">日<b>27</b></div><div class="bk-day">一<b>28</b></div><div class="bk-day">二<b>29</b></div></div><div class="bk-main mid"><div class="bk-ic warn"><svg aria-hidden="true"><use href="#bk-clock"/></svg></div><h3>查得太快了</h3><small>請等一分鐘再查</small><div class="bk-btn dis sm">48 秒後可再查</div></div></div></div>
+      <figcaption class="cap"><b>23 操作太频繁</b>后端回 10429。倒数完自动可点。</figcaption>
+      <p class="why">按顾客 IP 每分钟 60 次。同一天 1 分钟内的结果先用缓存，来回换日期不重复查。</p>
+    </figure>
+
+    <figure id="s24">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>我的預約</b><span>登出</span></div><div class="bk-main"><div class="bk-tabs"><span class="bk-chip on">即將到來</span><span class="bk-chip">過去的</span><span class="bk-chip">已取消</span></div><div class="bk-main mid"><div class="bk-ic"><svg aria-hidden="true"><use href="#bk-cal"/></svg></div><h2>還沒有預約</h2><p><small>在店裡或打電話約的，請聯絡門店登記到你的手機號碼，之後就會出現在這裡</small></p></div></div></div>
+      <figcaption class="cap"><b>24 没有预约</b>从门店页进来时，多一个「去預約」按钮回那家店。</figcaption>
+      <p class="why">散客身份约的单要门店处理后才看得到（设计 §2.5），顾客自己在网页上办不了，所以只给说明，不放「認領」按钮。</p>
+    </figure>
+
+    <figure id="s25">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認預約</b><span></span></div><div class="bk-main"><div class="bk-card"><h3>12 月 26 日（六）14:00–15:30</h3><div class="bk-kv"><span>門店</span><b>晴禾美容</b></div><div class="bk-kv"><span>地址</span><b>示範路 12 號 2 樓</b></div><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>時長</span><b>90 分鐘</b></div><div class="bk-kv"><span>技師</span><b>不指定</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>開始前 2 小時以上可以自己取消；之後請聯絡門店</span></div></div><div class="bk-foot"><div class="bk-btn">登入並預約</div></div><div class="bk-dim"><div class="bk-sheet"><div class="bk-sh"><h2>用手機號碼登入</h2><svg aria-hidden="true"><use href="#bk-x"/></svg></div><p><small>第一次使用會自動建立帳號，登入後回到這筆預約</small></p><div class="bk-f">手機號碼<div>0912 000 000</div></div><div class="bk-f">簡訊驗證碼<div class="err">135790<i>重新傳送</i></div><u>驗證碼不對，請再輸入一次</u></div><div class="bk-ck"><span><svg aria-hidden="true"><use href="#bk-check"/></svg></span>我同意服務條款與隱私政策</div><div class="bk-btn">登入</div></div></div></div>
+      <figcaption class="cap"><b>25 验证码不对</b>10455。其他情况：10450 太快、10451 今天次数用完、10454 错太多次、10515 简讯没开，各有一句文案。</figcaption>
+      <p class="why">错误写在输入框下面，手机号不清空。</p>
+    </figure>
+
+    <figure id="s26">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>我的預約</b><span></span></div><div class="bk-main"><div class="bk-card"><h2>用手機號碼登入</h2><p><small>登入後就能看到你的預約</small></p><div class="bk-f">手機號碼<div><em>請輸入手機號碼</em></div></div><div class="bk-f">簡訊驗證碼<div><em>6 位數字</em><i>傳送驗證碼</i></div></div><div class="bk-ck"><span><svg aria-hidden="true"><use href="#bk-check"/></svg></span>我同意服務條款與隱私政策</div><div class="bk-btn dis">登入</div></div></div></div>
+      <figcaption class="cap"><b>26 没登录看我的预约</b>直接打开「我的預約」或详情链接、或登录过期时出现。登录完留在原页。</figcaption>
+      <p class="why">复用 <code>LoginCard</code>。别人的预约号后端回 10404，页面写「找不到這筆預約」。</p>
+    </figure>
+
+    <figure id="s27">
+      <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span><svg aria-hidden="true"><use href="#bk-back"/></svg></span><b>確認預約</b><span></span></div><div class="bk-main"><div class="bk-card"><h3>12 月 26 日（六）14:00–15:30</h3><div class="bk-kv"><span>門店</span><b>晴禾美容</b></div><div class="bk-kv"><span>地址</span><b>示範路 12 號 2 樓</b></div><div class="bk-kv"><span>項目</span><b>深層保濕護理</b></div><div class="bk-kv"><span>時長</span><b>90 分鐘</b></div><div class="bk-kv"><span>技師</span><b>佳蓉（門店安排）</b></div><div class="bk-kv bk-sum"><span>到店付款</span><b class="bk-price">TWD 1200</b></div></div><div class="bk-strip"><svg aria-hidden="true"><use href="#bk-info"/></svg><span>開始前 2 小時以上可以自己取消；之後請聯絡門店</span></div></div><div class="bk-foot"><div class="bk-btn">確認預約</div></div><div class="bk-dim c"><div class="bk-sheet"><h2>還不確定有沒有約上</h2><p>網路不穩。請不要重新預約，按下面再確認一次，不會重複預約。</p><div class="bk-btn">再確認一次</div></div></div></div>
+      <figcaption class="cap"><b>27 结果不明</b>提交后断网或超时。</figcaption>
+      <p class="why">「再確認一次」用同一个防重复键、同样的内容再送，后端回同一笔结果。</p>
+    </figure>
+
+  </div>
+</section>
+
+<footer>真源：prototypes/beauty-booking-h5.html · 登记：prototypes/registry.json · 设计：docs/technical/TDD-美业顾客网页预约.md</footer>
+</div>
+</html>
