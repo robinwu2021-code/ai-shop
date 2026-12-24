@@ -37,7 +37,7 @@ public final class ClientMeta {
      */
     public static String clientIp(HttpServletRequest req) {
         String remote = req.getRemoteAddr();
-        if (fromTrustedProxy(remote)) {
+        if (isInternalAddress(remote)) {
             String real = req.getHeader("X-Real-IP");
             if (real != null && !real.isBlank()) {
                 return real.trim();
@@ -46,8 +46,13 @@ public final class ClientMeta {
         return remote;
     }
 
-    /** 本机、私网（10/8、172.16/12、192.168/16）、IPv6 唯一本地与回环 = 我们自己的反代 / 负载均衡 */
-    private static boolean fromTrustedProxy(String remote) {
+    /**
+     * 本机、私网（10/8、172.16/12、192.168/16）、IPv6 唯一本地与回环 = 我们自己的反代 / 负载均衡。
+     *
+     * <p>{@link #clientIp} 的结果仍是这种地址，说明没认出外面的客户端：反代漏写 {@code X-Real-IP}，或请求就来自内网。
+     * 按 IP 计数的地方不能拿它当一个客户端 —— 所有人会共用一份额度。
+     */
+    public static boolean isInternalAddress(String remote) {
         if (remote == null || remote.isBlank() || !remote.matches("[0-9a-fA-F:.]+")) {
             return false;
         }

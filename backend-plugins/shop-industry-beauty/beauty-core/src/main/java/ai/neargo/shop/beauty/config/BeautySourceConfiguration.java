@@ -24,8 +24,10 @@ import ai.neargo.shop.beauty.service.DayOverviewService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.ServiceHistoryService;
+import ai.neargo.shop.beauty.service.StoreAuditService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.impl.AppointmentPersistence;
+import ai.neargo.shop.beauty.service.impl.BeautyAudit;
 import ai.neargo.shop.beauty.service.impl.BeautyNoticeScan;
 import ai.neargo.shop.beauty.service.impl.BeautyNotices;
 import ai.neargo.shop.beauty.service.impl.OverrunReader;
@@ -38,6 +40,7 @@ import ai.neargo.shop.beauty.service.impl.ServiceHistoryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionQuery;
 import ai.neargo.shop.beauty.service.impl.ServiceSubmissionServiceImpl;
 import ai.neargo.shop.beauty.service.impl.PricedCheckout;
+import ai.neargo.shop.beauty.service.impl.StoreAuditServiceImpl;
 import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.beauty.service.impl.TradeExceptionServiceImpl;
@@ -45,6 +48,7 @@ import ai.neargo.shop.beauty.service.impl.TaskTradeAdmission;
 import ai.neargo.shop.beauty.service.impl.WorkOrderBillServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderPreparation;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.platform.AuditLogPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.product.StoreGoodsQuotePort;
 import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
@@ -58,6 +62,7 @@ import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.spi.trade.StoreOrderCollectionPort;
 import ai.neargo.shop.spi.user.MerchantOperatorAccessPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.spi.user.MerchantStaffPort;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -168,6 +173,14 @@ public class BeautySourceConfiguration {
             BeautyMappers.ServiceSubmissionMapper submissions, StoreSaleCheckout checkout) {
         return new ServiceHistoryServiceImpl(db, access, identities, guests, orders, tasks, participations,
                 submissions, checkout);
+    }
+
+    /** 店里能查本店的操作记录（TDD-店内操作记录查询）。 */
+    @Bean
+    StoreAuditService storeAuditService(ObjectProvider<AuditLogPort> audits, AppointmentAccess access,
+            ObjectProvider<MerchantQueryPort> merchants, ObjectProvider<MerchantStaffPort> staff, ObjectMapper json,
+            @Qualifier("beautyReceptionClock") Clock clock) {
+        return new StoreAuditServiceImpl(new BeautyAudit(audits, json), access, merchants, staff, json, clock);
     }
 
     /** 请假、停约与受影响的预约（TDD-美业请假与停用技师）。 */

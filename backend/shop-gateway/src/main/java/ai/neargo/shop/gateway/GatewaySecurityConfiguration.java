@@ -3,6 +3,7 @@ package ai.neargo.shop.gateway;
 import ai.neargo.shop.gateway.biz.BizGatewayEnd;
 import ai.neargo.shop.gateway.core.config.GatewayProperties;
 import ai.neargo.shop.gateway.core.security.GatewayCorsConfiguration;
+import ai.neargo.shop.gateway.core.security.PathRateLimits;
 import ai.neargo.shop.gateway.core.security.PublicGatewayChain;
 import ai.neargo.shop.gateway.core.security.SpringSecurityAdapter;
 import ai.neargo.shop.gateway.mp.MpGatewayEnd;
@@ -38,6 +39,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @EnableConfigurationProperties(GatewayProperties.class)
 @Import({GatewayCorsConfiguration.class, SpringSecurityAdapter.class, PublicGatewayChain.class,
+        PathRateLimits.class,
         MpGatewayEnd.class, BizGatewayEnd.class, OpsGatewayEnd.class, PayOpsGatewayEnd.class})
 public class GatewaySecurityConfiguration {
 }

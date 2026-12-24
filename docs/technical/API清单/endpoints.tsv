@@ -710,6 +710,7 @@
 美业	B端	POST	/biz/x/beauty/appointment/preview	POST	/biz/x/beauty/appointment/preview			不变	B24	BizAppointmentController#previewAppointment	
 美业	B端	POST	/biz/x/beauty/arrival-challenge/issue	POST	/biz/x/beauty/arrival-challenge/issue			不变	B04	BizArrivalChallengeController#issueArrivalChallenge	
 美业	B端	POST	/biz/x/beauty/arrival/create	POST	/biz/x/beauty/arrival/create			不变	B04、B24	BizReceptionController#checkIn	
+美业	B端	GET	/biz/x/beauty/audit-log/list	GET	/biz/x/beauty/audit-log/list			不变		BizStoreAuditController#list	
 美业	B端	POST	/biz/x/beauty/availability/list	POST	/biz/x/beauty/availability/list			不变	B04、B12、B24	BizAvailabilityController#queryAvailability	
 美业	B端	GET	/biz/x/beauty/day-overview/get	GET	/biz/x/beauty/day-overview/get			不变	SYS-OTHER	BizScheduleBoardController#overview	
 美业	B端	POST	/biz/x/beauty/guest-registration/claim	POST	/biz/x/beauty/guest-registration/claim			不变	B02、B04	BizGuestRegistrationController#claimGuest	
