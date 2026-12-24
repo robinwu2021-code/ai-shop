@@ -474,6 +474,8 @@ class FoodPrepayFlowNativeIT extends FoodPayFlowNativeSupport {
         var order = customerPickup();
         String batch = order.placed().path("batchNo").asString();
         String storeOrder = order.placed().path("subOrderNo").asString();
+        assertThat(sql.queryForObject("SELECT order_channel FROM ord_store_order WHERE store_order_no=?", String.class,
+                storeOrder)).as("顾客自己下的自取是线上订单").isEqualTo("ONLINE");
         var settlement = settle(order);
         assertThat(settlement.path("payMethods").valueStream().map(m -> m.path("payChannel").asString()).toList())
                 .containsExactly("LINEPAY");
