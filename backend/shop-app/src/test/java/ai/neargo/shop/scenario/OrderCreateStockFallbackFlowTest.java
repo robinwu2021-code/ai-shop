@@ -11,8 +11,10 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import ai.neargo.shop.common.OtpStore;
-import ai.neargo.shop.marketing.campaign.entity.MktCampaign;
-import ai.neargo.shop.marketing.campaign.mapper.CampaignMappers.CampaignMapper;
+import ai.neargo.shop.promotion.dto.ActivityVOs.ActivityDraft;
+import ai.neargo.shop.promotion.entity.PmtActivity;
+import ai.neargo.shop.promotion.service.ActivityService;
+import ai.neargo.shop.spi.marketing.CampaignPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.support.TestLogin;
 import java.util.List;
@@ -40,7 +42,8 @@ class OrderCreateStockFallbackFlowTest {
     @Autowired private OtpStore otp;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private CampaignMapper campaigns;
+    @Autowired private CampaignPort campaigns;
+    @Autowired private ActivityService activities;
     @MockitoSpyBean private StockPort stock;
 
     @Test
@@ -70,19 +73,14 @@ class OrderCreateStockFallbackFlowTest {
         jdbc.update("update prd_store_sku set sellable_qty=1, locked_qty=0 where store_no='' and sku_no='SK0003'");
         jdbc.update("update prd_sku set presale_quota=0 where sku_no='SK0003'");
         jdbc.update("update prd_store_sku set sellable_qty=1, locked_qty=0 where sku_no='SK0003' and sellable_qty is not null");
-        MktCampaign gift = new MktCampaign();
-        gift.setCampaignNo(UUID.randomUUID().toString());
-        gift.setEntityNo("M0001");
-        gift.setType(MktCampaign.BUY_GIFT);
-        gift.setStatus(MktCampaign.RUNNING);
-        gift.setName("buy one gift one");
-        gift.setGoodsNos("[\"G0002\"]");
-        gift.setBuyN(1);
-        gift.setGiftM(1);
-        gift.setStartAt(System.currentTimeMillis() - 1000);
-        gift.setEndAt(System.currentTimeMillis() + 60_000);
-        campaigns.insert(gift);
+        long now = System.currentTimeMillis();
+        String gift = activities.save("M0001", new ActivityDraft(null, "buy one gift one", "BASKET", null,
+                PmtActivity.TRIGGER_QTY, null, 1, PmtActivity.BENEFIT_GIFT, null, 1, "G0002",
+                PmtActivity.ONE_OFF, now - 1000, now + 60_000, null, 50, null,
+                List.of(), List.of("G0002")), "OP").activityNo();
         try {
+            assertThat(campaigns.giftRules(List.of("G0002"))).as("活动没生效的话，下面的「没有赠品」什么也没测到")
+                    .containsKey("G0002");
             JsonNode result = create("13107200003");
             assertThat(result.path("code").asInt()).as(result.toString()).isZero();
             String no = result.path("data").path("payOrderNo").asString();
@@ -91,7 +89,8 @@ class OrderCreateStockFallbackFlowTest {
             assertThat(jdbc.queryForObject("select count(*) from ord_item where pay_group_no=? and is_gift=1",
                     Integer.class, no)).isZero();
         } finally {
-            campaigns.deleteById(gift.getId());
+            MerchantActivityFixtures.drop(jdbc, gift);
+            jdbc.update("delete from pmt_activity where activity_no=?", gift);
             jdbc.update("update prd_store_sku set sellable_qty=120, locked_qty=0 where store_no='' and sku_no='SK0003'");
             jdbc.update("update prd_store_sku set sellable_qty=120, locked_qty=0 where sku_no='SK0003' and sellable_qty is not null");
         }
