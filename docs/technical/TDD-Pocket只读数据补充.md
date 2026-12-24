@@ -116,6 +116,7 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC12 | 支付退款列表带订单号与支付单号 | `GET /biz/payment/refund` 的 `storeOrderNo`、`payOrderNo` |
 | AC13 | 门店成员调得到退款进度的新地址 | `GET /biz/store-orders/refund`（查证后本来就通，补一条用例守住） |
 | AC14 | 一张门店订单收过的每一笔都看得到：方式、金额、状态、时间、收款人、能不能作废 | `GET /biz/order/full` 的 `receipts` |
+| AC15 | 交班当场拿得到整张交班单；另给本班卖掉几单、刷卡里外接刷卡机占多少 | `ShiftView` 的 `moneyByMethod`、`discountMinor`、`orderCount`、`externalCard` |
 
 ### 7.1 拒绝超额（AC10）
 
@@ -195,6 +196,20 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 
 `voidable` 与作废接口同一个条件：店员记的、还没作废或退掉、订单没付清、没过更正期限。期限的判断两处调同一个方法。它只看单据，不看当前这个人有没有作废的权限；订单付清后要还钱走退款。
 
+### 7.4 班次（AC15）
+
+`GET` 单个班、当前班，以及**交班**的返回都带下面四个字段（交班原来不带前两个）。已交的班再交一次，返回也一样。开班与按日清单照旧不带。
+
+| 字段 | 说明 |
+|---|---|
+| `moneyByMethod`、`discountMinor` | 同 §2.5 |
+| `orderCount` | 这个班卖掉几单。与 `discountMinor` 是同一批订单：成交的单，算在收到最后一笔钱的那个班，几个班加起来不重复 |
+| `externalCard` | `moneyByMethod` 里 `CARD` 的一部分：用店里自己的外接刷卡机收、店员记下的。形状与 `moneyByMethod` 的一项相同，`method` 是 `EXTERNAL_POS`，没有时各数是 0 |
+
+`CARD` 那一项的含义不变，仍是全部刷卡，已接的端不会算错。减去 `externalCard` 就是经收款平台收的卡：收款终端刷的，加上顾客在付款链接里刷的。全额优惠、没收过钱的单不属于任何班，不计入 `orderCount`。
+
+分得出是因为外接刷卡机的钱是店员记的（`source=OFFLINE`），不用加列。按日汇总没有改。
+
 ### 7.6 验证
 
 | AC | 测试 |
@@ -204,5 +219,6 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC12 | `StoreRefundListTest`、`BizStoreRefundReadsTest` |
 | AC13 | `BizStoreRefundReadsTest` |
 | AC14 | `StoreOrderReceiptsTest`（直接跑 SQL） |
+| AC15 | `CashShiftCloseViewTest`、`CashShiftMoneyTest`（直接跑 SQL） |
 
 带真库或整个 Spring 的留到统一完整测试：`StoreOrderMysqlTest`、`StoreOrderSplitCollectionTest`、`BizOfflineRecordFlowTest`（前两个的预期已按新规则改）。
