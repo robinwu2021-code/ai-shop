@@ -1143,7 +1143,7 @@ class BizEndpointPermTest {
     /*
      * 注册开店与商城（commerce）。三类判权都不进 REQUIRED，因为它们不是一个固定的 BizPerms 码：
      *  · FOUNDATION_READS：建店前的账号级读取（@perm.merchantAccount()）与所选店成员读取（@perm.memberOfSelectedStore）
-     *  · END_ENTRY_DUTY：端准入，码随请求的端变化（@perm.canBiz(@commerceRoutePolicy.entryDuty(..))）
+     *  · END_ENTRY_DUTY：端准入，码随请求的端变化，任一即可（@perm.canAnyBiz(@commerceRoutePolicy.entryDuties(..))）
      *  · 商城买家路由（/biz/stores/{storeNo}/mall/**）：可移植 starter 不挂 Spring Security 注解，
      *    每个方法体内调 context.buyer(store, "commerce:…")，宿主按实时会话与门店岗位判权，判不过 403。
      * 下面的 commerceDecisionsAreEnforced 逐条核对代码里真的有这道判权。
@@ -1244,7 +1244,7 @@ class BizEndpointPermTest {
             String pre = e.method().annotations().getOrDefault("PreAuthorize", "");
             boolean ok;
             if (FOUNDATION_READS.containsKey(path)) ok = BizEndpointSource.compact(pre).contains(FOUNDATION_READS.get(path));
-            else if (END_ENTRY_DUTY.contains(path)) ok = BizEndpointSource.compact(pre).contains("@perm.canBiz(@commerceRoutePolicy.entryDuty(");
+            else if (END_ENTRY_DUTY.contains(path)) ok = BizEndpointSource.compact(pre).contains("@perm.canAnyBiz(@commerceRoutePolicy.entryDuties(");
             else ok = e.method().calls().stream().anyMatch(c -> c.startsWith("context.buyer(store,\"commerce:")
                     || c.startsWith("buyer(store,\"commerce:"));
             if (!ok) missing.add(path + " " + e.method().owner() + "#" + e.method().name());

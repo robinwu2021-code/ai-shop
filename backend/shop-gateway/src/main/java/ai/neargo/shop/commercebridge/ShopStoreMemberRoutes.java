@@ -210,7 +210,7 @@ final class ShopStoreMemberRoutes {
             // 登记成门店成员路由会让老账号跳过它。新模型门店怎么开放另行处理（TDD-商户App接口字段对齐 §6）
             // 餐饮插件（门店功能矩阵开发计划 E3）：242 个商家接口各自 @PreAuthorize 判权、按所选门店取数据范围，
             // 这里只放进门店上下文。按方案拦截（END_FNB）留到 App 接入业务端令牌后改走 END_PROTECTED（TDD-B端门店功能矩阵与方案准入 §4-4）
-            // 改之前要先让 end-sessions 能签发 END_FNB（CommerceRoutePolicy 现在不认），否则 App 的餐饮请求会全部被拒
+            // end-sessions 已能签发 END_FNB，App 进餐饮页先换它；要等不带头的旧版 App 都停用，这里才能改
             HostRoute.of("GET,POST,PUT", "/biz/x/food/.+"),
             // 外卖平台接单 / 拒单、渠道连接与对账（餐饮首批的外送部分）：68 个商家接口同样各自 @PreAuthorize
             HostRoute.of("GET,POST,PUT", "/biz/x/commerce/.+"),
