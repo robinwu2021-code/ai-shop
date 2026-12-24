@@ -183,6 +183,12 @@ public class ServiceLineRefunds {
                 .forEach(e -> save(e, State.VOID));
     }
 
+    /** 一次退款已经记到行上的件数（行号 → 件数）；只退金额的、还没记上的是空的 */
+    static Map<Long, Integer> appliedQuantities(String linesJson) {
+        return linesJson == null || JSON.readValue(linesJson, Lines.class).state() != State.APPLIED ? Map.of()
+                : quantities(linesJson);
+    }
+
     /** 两次退款都记了退哪几行，而行或件数不同；有一次没记的分不出，算没有不同 */
     static boolean differentLines(String one, String other) {
         return one != null && other != null && !quantities(one).equals(quantities(other));

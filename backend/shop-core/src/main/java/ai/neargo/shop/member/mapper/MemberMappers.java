@@ -25,8 +25,8 @@ public final class MemberMappers {
                 WHERE m.""" + MemberRows.ENTITY_SQL + """
                  AND m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND m.member_no=#{member}
                 AND m.deleted=0 AND m.status='ACTIVE' AND (m.first_store_no=#{store} OR EXISTS (
-                    SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.entity_no=m.entity_no
-                    AND p.member_no=m.member_no AND p.store_no=#{store} AND p.deleted=0))
+                    SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.customer_no=m.person_no
+                    AND p.store_no=#{store} AND p.deleted=0))
                 """)
         String posMemberPerson(String tenant,String entity,String store,String member);
 
@@ -43,8 +43,8 @@ public final class MemberMappers {
                 SELECT m.member_no, m.person_no, m.remark, m.level, m.status, m.deleted, m.updated_at FROM mbr_member m
                 WHERE m.""" + MemberRows.ENTITY_SQL + """
                  AND m.tenant_no=#{tenant} AND m.entity_no=#{entity} AND (m.first_store_no=#{store} OR EXISTS (
-                    SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.entity_no=m.entity_no
-                    AND p.member_no=m.member_no AND p.store_no=#{store} AND p.deleted=0))
+                    SELECT 1 FROM mbr_store_profile p WHERE p.tenant_no=m.tenant_no AND p.customer_no=m.person_no
+                    AND p.store_no=#{store} AND p.deleted=0))
                 <if test="since == null"> AND m.deleted=0 AND m.status='ACTIVE'</if>
                 <if test="since != null"> AND m.updated_at &gt;= #{since}</if>
                 <if test="afterAt != null"> AND (m.updated_at &gt; #{afterAt} OR (m.updated_at = #{afterAt} AND m.member_no &gt; #{afterKey}))</if>

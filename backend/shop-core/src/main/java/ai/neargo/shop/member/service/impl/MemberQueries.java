@@ -267,15 +267,15 @@ class MemberQueries {
             List<String> nos = new ArrayList<>(storeRows.stream().map(MbrMemberStore::getMemberNo).toList());
             /*
              * 门店行只在这家店下过单之后才写（MemberTotals#addStoreOrder）。在本店录入、还没消费的会员（含线索）
-             * 没有门店行，却是本店的人：按「首次归属门店」补进来（2026-11-24 v2：柜台建了会员，名单里没有）。
+             * 门店行上没有会员号，却是本店的人：按「首次归属门店，或在本店有档案」补进来
+             * （2026-11-24 v2：柜台建了会员，名单里没有；别的门店加过、在本店再加一次的也一样）。
              * 只在没有门店行专属条件（门店等级、沉睡、下单时间）时补 —— 那些条件对没下过单的人恒不成立。
              */
             boolean storeRowOnlyFilters = q.level() != null || idleBefore != null
                     || q.lastOrderBefore() != null || q.lastOrderAfter() != null;
             if (!storeRowOnlyFilters) {
-                memberMapper.selectList(MemberRows.ofEntity(entityNo)
-                                .select(MbrMember::getMemberNo)
-                                .eq(MbrMember::getFirstStoreNo, q.storeNo()))
+                memberMapper.selectList(MemberRows.ofStore(entityNo, q.storeNo())
+                                .select(MbrMember::getMemberNo))
                         .forEach(m -> { if (!nos.contains(m.getMemberNo())) nos.add(m.getMemberNo()); });
             }
             // 一个都没有时给一个不可能命中的值，否则 in() 空集合会被 MyBatis-Plus 忽略掉，

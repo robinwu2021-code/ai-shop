@@ -79,9 +79,9 @@ public class CustomerReportingServiceImpl implements CustomerReportingService {
   }
   /** 可见的主体会员：会员表一行是一个范围里的身份，这里只看主体范围的行。 */
   private String memberWhere(Scope s,String alias) {return alias+".tenant_no=:tenant AND "+alias+".deleted=0 AND "+alias+"."+MemberRows.ENTITY_SQL+" AND "+scope(s,alias+".entity_no");}
-  /** 会员 m 与 :stores 里任一门店有关系：首店、店内档案（主体要对得上）、来源。 */
+  /** 会员 m 与 :stores 里任一门店有关系：首店、店内档案、来源。档案按人档号认：本店第一单之前没有会员号和主体；写了主体的要对得上。 */
   private String memberRelations(String m) {
-    return "("+m+".first_store_no IN (:stores) OR EXISTS (SELECT 1 FROM mbr_store_profile rel WHERE rel.tenant_no="+m+".tenant_no COLLATE utf8mb4_unicode_520_ci AND rel.member_no="+m+".member_no COLLATE utf8mb4_unicode_520_ci AND rel.entity_no="+m+".entity_no COLLATE utf8mb4_unicode_520_ci AND rel.store_no IN (:stores) AND rel.deleted=0) OR EXISTS (SELECT 1 FROM mbr_member_source src WHERE src.tenant_no="+m+".tenant_no AND src.member_no="+m+".member_no AND src.entity_no="+m+".entity_no AND src.store_no IN (:stores) AND src.deleted=0))";
+    return "("+m+".first_store_no IN (:stores) OR EXISTS (SELECT 1 FROM mbr_store_profile rel WHERE rel.tenant_no="+m+".tenant_no COLLATE utf8mb4_unicode_520_ci AND rel.customer_no="+m+".person_no COLLATE utf8mb4_unicode_520_ci AND (rel.entity_no IS NULL OR rel.entity_no="+m+".entity_no COLLATE utf8mb4_unicode_520_ci) AND rel.store_no IN (:stores) AND rel.deleted=0) OR EXISTS (SELECT 1 FROM mbr_member_source src WHERE src.tenant_no="+m+".tenant_no AND src.member_no="+m+".member_no AND src.entity_no="+m+".entity_no AND src.store_no IN (:stores) AND src.deleted=0))";
   }
   /** 每个人最早的一条可见会员身份（先选出原始来源，再套门店 / 品牌筛选）。 */
   private String firstMembership(Scope s) {
@@ -142,7 +142,7 @@ public class CustomerReportingServiceImpl implements CustomerReportingService {
   private Set<String> relatedStores(Scope s, MapSqlParameterSource p) {
     var stores=new HashSet<String>();
     stores.addAll(jdbc.queryForList("SELECT m.first_store_no FROM mbr_member m WHERE m.person_no=:person AND "+memberWhere(s,"m")+" AND m.first_store_no IS NOT NULL",p,String.class));
-    stores.addAll(jdbc.queryForList("SELECT rel.store_no FROM mbr_member m JOIN mbr_store_profile rel ON rel.tenant_no=m.tenant_no COLLATE utf8mb4_unicode_520_ci AND rel.member_no=m.member_no COLLATE utf8mb4_unicode_520_ci AND rel.entity_no=m.entity_no COLLATE utf8mb4_unicode_520_ci AND rel.deleted=0 WHERE m.person_no=:person AND "+memberWhere(s,"m"),p,String.class));
+    stores.addAll(jdbc.queryForList("SELECT rel.store_no FROM mbr_member m JOIN mbr_store_profile rel ON rel.tenant_no=m.tenant_no COLLATE utf8mb4_unicode_520_ci AND rel.customer_no=m.person_no COLLATE utf8mb4_unicode_520_ci AND (rel.entity_no IS NULL OR rel.entity_no=m.entity_no COLLATE utf8mb4_unicode_520_ci) AND rel.deleted=0 WHERE m.person_no=:person AND "+memberWhere(s,"m"),p,String.class));
     stores.addAll(jdbc.queryForList("SELECT src.store_no FROM mbr_member m JOIN mbr_member_source src ON src.tenant_no=m.tenant_no AND src.member_no=m.member_no AND src.entity_no=m.entity_no AND src.deleted=0 WHERE m.person_no=:person AND "+memberWhere(s,"m"),p,String.class));
     stores.remove(null);
     return stores;

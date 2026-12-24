@@ -27,11 +27,14 @@ public class CounterCouponServiceImpl implements CounterCouponService {
     private final EntInstanceMapper instances;
     private final PosSaleMemberPort members;
     private final ObjectMapper json;
+    private final CouponBenefitTexts benefitTexts;
 
-    public CounterCouponServiceImpl(EntInstanceMapper instances, PosSaleMemberPort members, ObjectMapper json) {
+    public CounterCouponServiceImpl(EntInstanceMapper instances, PosSaleMemberPort members, ObjectMapper json,
+            CouponBenefitTexts benefitTexts) {
         this.instances = instances;
         this.members = members;
         this.json = json;
+        this.benefitTexts = benefitTexts;
     }
 
     @Override
@@ -69,7 +72,7 @@ public class CounterCouponServiceImpl implements CounterCouponService {
         return new CounterCouponVO(use,
                 // 到店券的券号里就是核销码。码要由顾客出示，这里不给
                 use == CounterCouponUse.ORDER_DISCOUNT ? i.getInstanceNo() : null,
-                r.templateNo(), r.title(), CouponWalletServiceImpl.benefitText(r), r.benefitMode(), r.benefitValue(),
+                r.templateNo(), r.title(), benefitTexts.of(r), r.benefitMode(), r.benefitValue(),
                 r.benefitCapMinor(), r.minAmountMinor(), r.currency(), i.getTotalUnits(),
                 i.getRemainingUnits() - i.getReservedUnits(),
                 i.getEffectiveUntil().toInstant(ZoneOffset.UTC).toEpochMilli());
