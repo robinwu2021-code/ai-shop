@@ -170,6 +170,7 @@ import ai.neargo.shop.food.service.impl.TableServiceImpl;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.inventory.MaterialCatalogQueryPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.SpecValueCatalogQueryPort;
 import java.util.Optional;
 import java.util.Locale;
@@ -300,12 +301,15 @@ public class FoodAutoConfiguration {
             SalesRestrictionService restrictions, ObjectProvider<StoreCardQueryPort> stores,
             ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<DishOfferQueryPort> offers, ObjectMapper json,
             @Qualifier("transactionManager") PlatformTransactionManager manager,
-            @Value("${shop.food.prepay-composition-enabled:false}") boolean prepayComposition) {
+            @Value("${shop.food.prepay-composition-enabled:false}") boolean prepayComposition,
+            @Value("${shop.inventory.stock-authority:PLATFORM}") String stockAuthority,
+            ObjectProvider<InvManagedPort> managed) {
         GoodsCatalogQueryPort catalog = new LazyGoodsMetadataQueryPortImpl(goods);
         return new CatalogServiceImpl(ports.menus(), calendars, sessions, revisions, operation, restrictions,
                 numbers -> stores.getObject().cards(numbers), catalog,
                 (entity, store, numbers) -> offers.getObject().getOffers(entity, store, numbers),
-                json, manager, Clock.systemUTC()).withPrepayComposition(prepayComposition);
+                json, manager, Clock.systemUTC()).withPrepayComposition(prepayComposition)
+                .withStockRules(stockAuthority, managed::getIfAvailable);
     }
 
     @Bean

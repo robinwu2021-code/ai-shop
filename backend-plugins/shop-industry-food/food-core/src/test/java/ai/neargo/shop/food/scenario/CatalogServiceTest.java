@@ -4,12 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.food.policy.CatalogPolicy;
 import ai.neargo.shop.food.dto.CatalogBundleSkuVO;
+import ai.neargo.shop.food.dto.CatalogItemVO;
 import ai.neargo.shop.food.dto.CatalogQuery;
+import ai.neargo.shop.food.dto.CatalogSkuVO;
+import ai.neargo.shop.food.dto.CatalogVO;
 import ai.neargo.shop.food.dto.ConfigRevisionContentVO;
 import ai.neargo.shop.food.dto.ConfigRevisionVO;
 import ai.neargo.shop.food.dto.DishVO;
@@ -50,6 +57,7 @@ import ai.neargo.shop.food.service.StoreOperationService;
 import ai.neargo.shop.food.service.impl.CatalogServiceImpl;
 import ai.neargo.shop.spi.product.DishOfferQueryPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.product.InvManagedPort;
 import ai.neargo.shop.spi.product.SpecValueCatalogQueryPort.SpecValueFact;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.GoodsFact;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort.SkuFact;
@@ -64,6 +72,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -77,6 +87,10 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
     private static final Instant NOW = Instant.parse("2026-10-21T12:00:00Z");
     /** 门店付款方式；要测先付店的用例在 run 之前改它。 */
     private String payPolicy = "POSTPAY";
+    /** 门店能力清单、库存归谁管、哪些规格记库存；同样在 run 之前或途中改。 */
+    private List<String> capabilities = List.of();
+    private Set<String> tracked = Set.of();
+    private final InvManagedPort managed = mock(InvManagedPort.class);
     record Context(Fixture f, CatalogServiceImpl service, Map<String, MenuPublicationSnapshot> snapshots,
             AtomicReference<List<DishOfferQueryPort.Offer>> offers,
             AtomicReference<SalesRestrictionEvaluationVO> limits) { }
@@ -99,14 +113,16 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
                 List.of(new GoodsFact("G", "E", "A", "Original", "cover", true, "APPROVED", 0,
                         List.of(new SkuFact("S", "Small", 0)))), null);
     }
-    private MenuPublicationSnapshot modifierSnapshot(String kind) {
+    private MenuPublicationSnapshot modifierSnapshot(String kind) { return modifierSnapshot(kind, null); }
+    private MenuPublicationSnapshot componentsSnapshot() { return modifierSnapshot("COMBO", "COMPONENTS"); }
+    private MenuPublicationSnapshot modifierSnapshot(String kind, String inventoryMode) {
         var json = new ObjectMapper(); var base = snapshot("M1", "POS", 0, null);
         var addon = new SkuIdentityFact("ADD", "ADDG", "E", "A", 0);
         var modifier = new PublicationSnapshot(1, "MODIFIER", "MOD", 0,
                 new ModifierConfigVO("MOD", kind, 0, "DRAFT", new ModifierConfigVO.Data("Addon", "ADD", null,
                         "COMBO".equals(kind)
                                 ? List.of(new ModifierConfigVO.Component("COMPONENT", "MEMBER", new BigDecimal("2")))
-                                : List.of())), null, List.of(), List.of(addon), List.of(), null);
+                                : List.of(), inventoryMode)), null, List.of(), List.of(addon), List.of(), null);
         String mod = PublicationDocuments.freeze(json, modifier); String hash = PublicationDocuments.hash(json, mod);
         var group = new PublicationSnapshot(1, "OPTION_GROUP", "GROUP", 0, null,
                 new OptionGroupConfigVO("GROUP", "OPTION_GROUP", 0, "DRAFT", new OptionGroupConfigVO.Data("Options",
@@ -160,9 +176,16 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
                                 body.configNo(), 1, NOW.minusSeconds(60).atOffset(ZoneOffset.UTC),
                                 PublicationDocuments.hash(json, doc), "EFFECTIVE"), doc);
                     });
+            when(revisions.getRevision("E", "A", "MODREV")).thenAnswer(a -> new ConfigRevisionContentVO(null,
+                    snapshots.get("M1").menu().dependencies().getFirst().definitionSnapshot()));
+            when(managed.managedSkus(any())).thenAnswer(a -> {
+                var asked = new HashSet<String>(a.getArgument(0));
+                asked.retainAll(tracked);
+                return asked;
+            });
             var operation = mock(StoreOperationService.class);
             when(operation.getPolicy(anyString(), anyString(), any())).thenAnswer(call ->
-                    new StoreOperationPolicyResultVO("P", "UTC", 0, payPolicy, List.of(), 0));
+                    new StoreOperationPolicyResultVO("P", "UTC", 0, payPolicy, capabilities, 0));
             var stores = mock(StoreDirectoryPort.class);
             when(stores.cards(any())).thenReturn(Map.of("A", new StoreDirectoryPort.StoreCard("A", "Store", "E",
                     null, "ACTIVE", true, "00:00-23:59", null, null, null, 0, 0)));
@@ -188,7 +211,8 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             var service = new CatalogServiceImpl(ProductTables.menus(template, json),
                     template.getMapper(ServiceCalendarMapper.class), template.getMapper(GuestSessionMapper.class),
                     revisions, operation, restrictions, stores, original, offerPort, json,
-                    c.getBean(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC));
+                    c.getBean(PlatformTransactionManager.class), Clock.fixed(NOW, ZoneOffset.UTC))
+                    .withStockRules("PLATFORM", () -> managed);
             test.accept(new Context(f, service, snapshots, offers, limits));
         });
     }
@@ -498,6 +522,13 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).menus().getFirst()
                     .dependencies().getFirst().bundleSkus()).singleElement()
                     .isEqualTo(new CatalogBundleSkuVO("ADD", "ADDG", "可乐", "大杯", 300L, "CNY", true, false));
+            tracked = Set.of("S", "ADD");
+            var bundled = c.service.read("E", "A", TABLE);
+            var marked = c.service.markUnsellable("E", bundled);
+            assertThat(marked.menus().getFirst().dependencies().getFirst().bundleSkus()).singleElement()
+                    .isEqualTo(new CatalogBundleSkuVO("ADD", "ADDG", "可乐", "大杯", 300L, "CNY", true, true));
+            assertThat(marked.items().getFirst()).as("套餐外壳自己不扣").isEqualTo(bundled.items().getFirst());
+            tracked = Set.of();
             // 先付店不出套餐
             payPolicy = "PREPAY";
             assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items())
@@ -505,6 +536,100 @@ class CatalogServiceTest extends FoodWriteGuardFixture {
             c.service.withPrepayComposition(true);
             assertThat(c.service.read("E", "A", new CatalogQuery("POS", "DINE_IN", null)).items())
                     .anyMatch(i -> "BUNDLE".equals(i.dish().dishKind()));
+        });
+    }
+    /** Pocket 认主菜不能点的条件，逐字照它的判断写。 */
+    private static boolean pocketBlocks(CatalogSkuVO sku) {
+        return "STOCK_UNAVAILABLE".equals(sku.reason()) && "KNOWN".equals(sku.stockStatus())
+                && sku.available() != null && sku.available() <= 0;
+    }
+    private static final CatalogQuery TABLE = new CatalogQuery("POS", "DINE_IN", null);
+    private CatalogVO withRecipe(CatalogVO view) {
+        var items = view.items().stream().map(i -> new CatalogItemVO(i.menuNo(), i.menuItemNo(), i.categoryNo(),
+                i.categoryName(), i.goodsNo(), i.title(), i.cover(), i.dish(), i.optionGroupNos(),
+                i.skus().stream().map(s -> new CatalogSkuVO(s.skuNo(), s.spec(), "RECIPE", s.priceMinor(),
+                        s.currency(), s.pricingStatus(), null, "UNKNOWN", s.onSale(), s.restricted(),
+                        s.remainingQuota(), false, true, "RECIPE_STOCK_UNVERIFIED")).toList(), i.skuPrices()))
+                .toList();
+        return new CatalogVO(view.storeNo(), view.orderSource(), view.fulfillment(), view.asOf(), view.menus(), items);
+    }
+    @Test void countedDishIsShownAsUnsellableOnlyInTheDisplayedCopy() {
+        run(c -> {
+            var plain = c.service.read("E", "A", TABLE);
+            assertThat(c.service.markUnsellable("E", plain)).as("不记库存的菜原样返回").isEqualTo(plain);
+            tracked = Set.of("S");
+            var counted = c.service.read("E", "A", TABLE);
+            assertThat(counted).as("报价读到的不变，改了设置也不作废已确认的报价").isEqualTo(plain);
+            clearInvocations(managed);
+            var shown = c.service.markUnsellable("E", counted).items().getFirst().skus().getFirst();
+            verify(managed, times(1)).managedSkus(any());
+            assertThat(counted.items().getFirst().skus().getFirst().transactable()).isTrue();
+            assertThat(pocketBlocks(shown)).isTrue();
+            assertThat(shown.transactable()).isFalse();
+            assertThat(shown.priceMinor()).isEqualTo(100);
+            assertThat(c.service.markUnsellable(null, counted)).as("顾客端没有商家号，由门店查")
+                    .isEqualTo(c.service.markUnsellable("E", counted));
+        });
+    }
+    @Test void readingForCartsAndQuotesNeverAsksWhichDishesAreCounted() {
+        run(c -> {
+            c.service.read("E", "A", TABLE);
+            verifyNoInteractions(managed);
+        });
+    }
+    @Test void dishWithARecipeIsUnsellableEvenWhenItIsNotCounted() {
+        run(c -> {
+            var view = withRecipe(c.service.read("E", "A", TABLE));
+            assertThat(pocketBlocks(view.items().getFirst().skus().getFirst())).isFalse();
+            assertThat(c.service.markUnsellable("E", view).items())
+                    .allSatisfy(i -> assertThat(pocketBlocks(i.skus().getFirst())).isTrue());
+        });
+    }
+    @Test void soldOutOrOffSaleDishKeepsItsOwnReason() {
+        tracked = Set.of("S");
+        run(c -> {
+            c.limits.set(new SalesRestrictionEvaluationVO(true, null, false, NOW, List.of()));
+            assertThat(c.service.markUnsellable("E", c.service.read("E", "A", TABLE)).items().getFirst().skus()
+                    .getFirst().reason()).isEqualTo("RESTRICTED");
+            c.offers.set(List.of());
+            assertThat(c.service.markUnsellable("E", c.service.read("E", "A", TABLE)).items().getFirst().skus()
+                    .getFirst().reason()).isEqualTo("OFF_SALE");
+        });
+    }
+    @Test void nothingIsMarkedWhenTheOrderWouldNotBeRefusedForStock() {
+        tracked = Set.of("S");
+        run(c -> {
+            var view = withRecipe(c.service.read("E", "A", TABLE));
+            c.service.withStockRules("INVENTORY", () -> managed);
+            assertThat(c.service.markUnsellable("E", view)).as("库存归库存服务管").isEqualTo(view);
+            c.service.withStockRules("PLATFORM", () -> managed);
+            capabilities = List.of("POSTPAY_DEFER_RETAIL_ORDER");
+            assertThat(c.service.markUnsellable("E", view)).as("后付堂食不建零售单").isEqualTo(view);
+            verifyNoInteractions(managed);
+            payPolicy = "PREPAY";
+            assertThat(c.service.markUnsellable("E", view)).as("先付照样被拒").isNotEqualTo(view);
+        });
+    }
+    @Test void addonThatDeductsStockIsClosedButTheDishStaysOpen() {
+        run(c -> {
+            c.offers.set(List.of(c.offers.get().getFirst(), new DishOfferQueryPort.Offer("ADD", "ADDG", "E", "A", 500L,
+                    "CNY", "KNOWN", 4, "KNOWN", true)));
+            c.snapshots.put("M1", modifierSnapshot("ADDON"));
+            var view = c.service.read("E", "A", TABLE);
+            assertThat(c.service.markUnsellable("E", view)).isEqualTo(view);
+            tracked = Set.of("ADD");
+            var marked = c.service.markUnsellable("E", view);
+            var addon = marked.menus().getFirst().dependencies().getFirst().modifier().salesOffer();
+            assertThat(addon.restricted()).isTrue();
+            assertThat(addon.transactable()).isFalse();
+            assertThat(addon.reason()).isEqualTo("RESTRICTED");
+            assertThat(marked.items()).isEqualTo(view.items());
+            // 带组件的加料要扣组件，它自己记不记库存都一样
+            tracked = Set.of();
+            c.snapshots.put("M1", componentsSnapshot());
+            var combo = c.service.markUnsellable("E", c.service.read("E", "A", TABLE));
+            assertThat(combo.menus().getFirst().dependencies().getFirst().modifier().salesOffer().restricted())
+                    .isTrue();
         });
     }
     @Test void guestRequiresOriginalHashedCredentialBuyerScopeAndStoreAndForcesQrDineIn() {

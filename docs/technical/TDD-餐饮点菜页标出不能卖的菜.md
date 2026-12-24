@@ -1,6 +1,6 @@
 # TDD · 餐饮点菜页标出不能卖的菜
 
-> 状态：待确认，还没写代码 · 2026-12-24 · 主清单 2.17（Y12）的后端部分
+> 状态：已实现（未部署） · 2026-12-24 · 主清单 2.17（Y12）的后端部分
 
 档位：1（菜单接口对不能卖的菜改回现有字段的值；不加字段，不动端点、库表、权限、配置）
 
@@ -58,7 +58,7 @@ Pocket（`cc46dfef`，只读看过）现在这样判断，主菜只认得出第�
 
 ### 2.2 判断放哪
 
-放餐饮的菜单服务（`CatalogServiceImpl`），两个对外的菜单接口读完菜单、过完校验之后调一次，改的是要返回的那一份。只用现成的判断：
+放餐饮的菜单服务（`CatalogServiceImpl#markUnsellable`，规则在 `StockRefusedDishes`），两个对外的菜单接口读完菜单、过完校验之后调一次，改的是要返回的那一份。只用现成的判断：
 
 1. 库存归库存服务管：原样返回，不查库。
 2. 本店后付堂食开了「不建零售单」（`postpayDeferRetailOrder`）：堂食原样返回。它不走上面那道拒绝。
@@ -88,8 +88,8 @@ Pocket（`cc46dfef`，只读看过）现在这样判断，主菜只认得出第�
 
 | 文件 | 改什么 |
 |---|---|
-| `food-api` `CatalogService` 与 `food-web` `RemoteCatalogService` | 加「标出不能卖的菜」一个方法；远程实现原样返回 |
-| `food-core` `CatalogServiceImpl`、`FoodAutoConfiguration` | 判断本身；接入 `InvManagedPort` 与库存归属配置 |
+| `food-api` `CatalogService` | 加 `markUnsellable`，默认原样返回；`food-web` 的 `RemoteCatalogService` 用默认的，不改 |
+| `food-core` `StockRefusedDishes`（新）、`CatalogServiceImpl`、`FoodAutoConfiguration` | 判断本身；接入 `InvManagedPort` 与库存归属配置 |
 | `food-web` `BizCatalogController`、`MpCatalogController` | 读完菜单后调一次 |
 | 流程表与接口文档 | 重出 |
 
@@ -104,9 +104,9 @@ Pocket（`cc46dfef`，只读看过）现在这样判断，主菜只认得出第�
 - 库存归库存服务管时，某道菜现在还剩几份、原料够不够做。那要批量问库存服务，是另一件事；Pocket 的 `DishReach` 现在逐个规格问。
 - 能卖的菜也回 `STOCK_UNAVAILABLE`（§1 表第一行）。Pocket 靠 `stockStatus` 区分，不受影响。
 
-## §4 要确认的
+## §4 已确认的（2026-12-24，用户「照方案写」）
 
-| # | 问题 | 建议 |
+| # | 问题 | 定为 |
 |---|---|---|
 | 1 | 只标「不能点」，还是连原因一起给 | 先只标。要让店长看到原因，再在返回最外层加一个清单（菜单、菜品、规格、原因）；最外层不进报价，可以加，但 Pocket 要改 |
 | 2 | 顾客扫码菜单要不要一起标 | 一起标，判断相同 |
@@ -121,4 +121,22 @@ Pocket（`cc46dfef`，只读看过）现在这样判断，主菜只认得出第�
 | AC4 | `CatalogServiceTest`：读一次菜单调一次 `managedSkus`；加菜、报价时为 0 次，先报价、再改成记库存，报价依据不变 |
 | 守门 | `Food*Guard*Test`、`Food*Boundary*Test` |
 
-写本方案时只读了代码，没有跑过；§1 表里「送单」一栏，80145 与 80137 各行有[首店方案 §7](首店-库存归谁管-方案.md) 的本机实测。
+§1 表里「送单」一栏，80145 与 80137 各行有[首店方案 §7](首店-库存归谁管-方案.md) 的本机实测。
+
+## §6 实际改动与验证（2026-12-24）
+
+与方案一致，另有一处测试环境的修正：`FoodPlatformStockRecipeNativeIT` 与先付那个类的启动配置相同，一起跑时会共用同一个宿主，用到没有配方的餐牌，等于没测到配方。已让它单独起宿主。
+
+| 测试 | 结果 |
+|---|---|
+| `CatalogServiceTest` | 20 条通过；先放空壳跑过一次，5 条按预期失败 |
+| `CatalogApiTest`、`CatalogTransportTest` | 各 2 条通过；`CatalogApiTest` 在控制器没接之前 2 条都失败 |
+| `CartServiceTest`、`DiningPricingServiceTest`、`DiningPricingFactsServiceTest`、`DiningPriceSourcePolicyTest` | 36、6、11、6 条通过：加菜与报价不受影响 |
+| 守门 `Food*Guard*Test`、`Food*Boundary*Test` | 5 个类 7 条通过 |
+| 本机真库加真库存服务：`FoodPlatformStockPostpayNativeIT`、`…PrepayNativeIT`、`…RecipeNativeIT` | 5、5、2 条通过：桌上、外带的记库存菜，以及有配方的菜，菜单先标出、硬送回 80145；改成不记库存后不标，也送得成 |
+
+没有实跑的：
+
+- 加料与套餐可选的菜只有单元测试，没有真的送单对照。
+- 顾客扫码菜单只测到会调这一步，没有真库对照。
+- Pocket 没有连这个版本看过页面，判断条件是照 `cc46dfef` 的代码写的。
