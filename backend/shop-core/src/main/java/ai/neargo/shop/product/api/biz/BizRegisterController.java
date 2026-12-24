@@ -5,8 +5,10 @@ import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.product.dto.GoodsVO;
 import ai.neargo.shop.product.policy.GoodsViewStatuses;
 import ai.neargo.shop.product.service.MerchantGoodsListService;
+import ai.neargo.shop.product.service.RegisterShelves;
 import ai.neargo.shop.product.service.SkuIdentityService.BarcodeVO;
 import ai.neargo.shop.product.service.SkuListPrices;
+import ai.neargo.shop.spi.user.StoreCategoryPort.Shelf;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Profile;
@@ -22,10 +24,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class BizRegisterController {
     private final MerchantGoodsListService goodsList;
     private final SkuListPrices listPrices;
+    private final RegisterShelves shelves;
 
-    public BizRegisterController(MerchantGoodsListService goodsList, SkuListPrices listPrices) {
+    public BizRegisterController(MerchantGoodsListService goodsList, SkuListPrices listPrices,
+                                 RegisterShelves shelves) {
         this.goodsList = goodsList;
         this.listPrices = listPrices;
+        this.shelves = shelves;
     }
 
     /**
@@ -43,19 +48,26 @@ public class BizRegisterController {
     /**
      * @param type    商品类型：实物、服务等，收银端据此分开实物与服务项目
      * @param weighed 是否称重商品；空 = 没填过，按计件处理
+     * @param categoryName 本店货架上的分类名；不在本店货架上为空
+     * @param categorySort 店主排的分类顺序，小的在前；不在本店货架上为空
      */
     public record RegisterProduct(String goodsNo, String title, String cover, List<RegisterSku> skus, String type,
-                                  Boolean weighed) {
-        /** @param catalogPrices 本店此刻的目录内售价，SKU 号 → 价 */
-        static RegisterProduct from(GoodsVO item, Map<String, Long> catalogPrices) {
+                                  Boolean weighed, String categoryNo, String categoryName, Integer categorySort) {
+        /**
+         * @param catalogPrices 本店此刻的目录内售价，SKU 号 → 价
+         * @param shelves       本店货架，类目号 → 名字与顺序
+         */
+        static RegisterProduct from(GoodsVO item, Map<String, Long> catalogPrices, Map<String, Shelf> shelves) {
             List<RegisterSku> skus = item.skus() == null ? List.of() : item.skus().stream()
                     .map(s -> new RegisterSku(s.skuNo(), s.optionValues(), s.barcode(),
                             SkuListPrices.pick(catalogPrices.get(s.skuNo()), s.storePrice(), s.price()).orZero(), s.stock(),
                             Boolean.TRUE.equals(s.salePaused()), s.saleLimitLeft(), s.saleUnit(), s.barcodes(),
                             s.merchantSkuCode()))
                     .toList();
+            Shelf shelf = item.categoryNo() == null ? null : shelves.get(item.categoryNo());
             return new RegisterProduct(item.goodsNo(), item.title(), item.cover(), skus, item.type(),
-                    item.weighed());
+                    item.weighed(), item.categoryNo(), shelf == null ? null : shelf.displayName(),
+                    shelf == null ? null : shelf.sort());
         }
     }
 
@@ -67,7 +79,8 @@ public class BizRegisterController {
                 store, Math.max(1, page), Math.max(1, Math.min(size, 50)));
         var catalogPrices = listPrices.catalogPrices(store, result.records().stream().filter(g -> g.skus() != null)
                 .flatMap(g -> g.skus().stream()).map(GoodsVO.SkuVO::skuNo).toList());
-        return PageData.of(result.records().stream().map(g -> RegisterProduct.from(g, catalogPrices)).toList(),
+        var shelf = shelves.of(store, result.records());
+        return PageData.of(result.records().stream().map(g -> RegisterProduct.from(g, catalogPrices, shelf)).toList(),
                 result.total(), result.page(), result.size());
     }
 }
