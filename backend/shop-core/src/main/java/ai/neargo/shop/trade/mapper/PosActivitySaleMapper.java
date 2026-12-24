@@ -228,7 +228,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     int decideAllocations(String tenant, String subNo, String orderNo, String status);
 
     record Coverage(String currency, Long firstPaid) {}
-    record Line(String subNo,String currency,long paidAt,Boolean memberAtPayment,int qty,long paid,long discount,
+    record Line(String subNo,long itemId,String currency,long paidAt,Boolean memberAtPayment,int qty,long paid,long discount,
                 long refundQty,long refundMinor,boolean cashReturned,boolean missingReturn) {}
 
     /** 订单改造 K3：零售单只读门店订单（付款时间、币别、应付第 2 波起在门店订单上；单店不再有合并支付单） */
@@ -266,8 +266,30 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
             + " AND p.amount_minor=s.pay_amount AND r.amount_minor=-p.amount_minor AND r.status=" + CONFIRMED
             + " AND r.deleted=0 ";
 
+    /** 店员在订单上退的：不建售后单，记在退款义务上；替售后退的由售后单自己减 */
+    String COUNTER_REFUND = "o.execution_no LIKE '" + StoreOrderRefundMapper.PREFIX
+            + "%' AND o.after_sale_no IS NULL AND o.deleted=0 ";
+
+    /**
+     * @param linesJson  退了哪几行（{@code ServiceLineRefunds.Lines}）；只退金额的为空
+     * @param paidMinor  已经退成的钱
+     */
+    record CounterRefund(String subNo, String linesJson, long paidMinor) {}
+
+    /** 期间内付清的门店单，到 {@code end} 为止在订单上退掉的，一次退款一行 */
     @Select("""
-        SELECT s.store_order_no sub_no,s.currency,s.paid_at,
+        SELECT s.store_order_no sub_no,MAX(o.result_json) lines_json,
+          SUM(CASE WHEN o.state='SUCCEEDED' THEN o.amount_minor ELSE 0 END) paid_minor
+        FROM ord_store_order s JOIN ord_refund_obligation o ON o.tenant_no=s.tenant_no
+          AND o.store_order_no=s.store_order_no AND
+        """ + COUNTER_REFUND + SCOPED_FILTER + """
+        AND s.paid_at >= #{start} AND o.finished_at < #{end}
+        GROUP BY s.store_order_no,o.execution_no
+        """)
+    List<CounterRefund> counterRefunds(String tenant, String entity, String store, long start, long end);
+
+    @Select("""
+        SELECT s.store_order_no sub_no,i.id item_id,s.currency,s.paid_at,
           CASE
         """ + MEMBERSHIP + """
           WHEN '1' THEN TRUE WHEN '0' THEN FALSE END member_at_payment,
@@ -300,7 +322,11 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         """ + CASH_RETURN + """
             AND r.received_at IS NOT NULL) AND NOT EXISTS(
               SELECT 1 FROM ord_after_sale a WHERE a.tenant_no=s.tenant_no AND a.store_order_no=s.store_order_no
-              AND a.deleted=0 AND a.status='REFUNDED'))) missing_return
+              AND a.deleted=0 AND a.status='REFUNDED') AND NOT EXISTS(
+              SELECT 1 FROM ord_refund_obligation o WHERE o.tenant_no=s.tenant_no AND o.store_order_no=s.store_order_no
+              AND o.state='SUCCEEDED' AND
+        """ + COUNTER_REFUND + """
+          ))) missing_return
         """ + SCOPED_SALE + """
         JOIN ord_item i ON i.tenant_no=s.tenant_no AND i.store_order_no=s.store_order_no AND i.deleted=0
         """ + SCOPED_FILTER + """
