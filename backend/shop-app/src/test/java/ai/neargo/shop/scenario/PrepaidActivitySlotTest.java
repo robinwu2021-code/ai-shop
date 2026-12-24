@@ -130,7 +130,7 @@ class PrepaidActivitySlotTest {
                 + " VALUES('MAIN',?,?,1,1,?,?,'T',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')",
                 "V" + no, no, json.writeValueAsString(new PublishedSnapshot(definition, null)), "0".repeat(64));
         jdbc.update("INSERT INTO pmt_quota(tenant_no,quota_no,target_type,target_no,activity_no,quota_dimension,user_no,"
-                + "currency,quota_limit,quota_held,quota_used,budget_held_minor,budget_used_minor,per_user_limit,deleted,"
+                + "currency,quota_limit,quota_held,quota_used,budget_held_amount,budget_used_amount,per_user_limit,deleted,"
                 + "version,created_at,updated_at,created_by,updated_by) VALUES('MAIN',?,'ACTIVITY',?,?,'TOTAL','','CNY',?,"
                 + "0,0,0,0,5,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')", "Q" + no, no, no, quota);
         return no;
