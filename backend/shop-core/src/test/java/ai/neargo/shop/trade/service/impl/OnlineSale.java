@@ -57,7 +57,7 @@ enum OnlineSale {
     }),
     /** 满减的预算只剩 5 元 */
     CUT_BUDGET_LOW(c -> {
-        c.cut("CUT", 10_000, 1333).setBudgetMinor(500L);
+        c.cut("CUT", 10_000, 1333).setBudgetAmount(500L);
         return c.cart(null, null, null, "A*2", "B*1");
     }),
     /** 店铺 95 折券，跨本主体两家店，不减别家的 */

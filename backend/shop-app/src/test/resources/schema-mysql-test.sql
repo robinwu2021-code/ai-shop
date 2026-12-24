@@ -1664,7 +1664,7 @@ CREATE TABLE IF NOT EXISTS mkt_attribution (
   channel varchar(32) DEFAULT NULL,
   source varchar(16) NOT NULL,
   rule_version_no varchar(32) DEFAULT NULL,
-  expire_at bigint NOT NULL,
+  expire_at datetime(3) NOT NULL,
   tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
@@ -27735,13 +27735,13 @@ CREATE TABLE pmt_quota (
   quota_limit bigint DEFAULT NULL,
   quota_held bigint DEFAULT NULL,
   quota_used bigint DEFAULT NULL,
-  budget_limit_minor bigint DEFAULT NULL,
-  budget_held_minor bigint DEFAULT NULL,
-  budget_used_minor bigint DEFAULT NULL,
-  outstanding_minor bigint DEFAULT NULL,
+  budget_limit_amount bigint DEFAULT NULL,
+  budget_held_amount bigint DEFAULT NULL,
+  budget_used_amount bigint DEFAULT NULL,
+  outstanding_amount bigint DEFAULT NULL,
   per_user_limit int DEFAULT NULL,
-  max_paid_minor bigint DEFAULT NULL,
-  max_bonus_minor bigint DEFAULT NULL,
+  max_paid_amount bigint DEFAULT NULL,
+  max_bonus_amount bigint DEFAULT NULL,
   max_bonus_bps int DEFAULT NULL,
   require_review tinyint DEFAULT NULL,
   enabled tinyint DEFAULT NULL,
@@ -27777,7 +27777,7 @@ CREATE TABLE pmt_reservation (
   store_no varchar(32) DEFAULT NULL,
   currency varchar(8) DEFAULT NULL,
   quota_units int DEFAULT NULL,
-  budget_minor bigint DEFAULT NULL,
+  budget_amount bigint DEFAULT NULL,
   status varchar(10) DEFAULT NULL,
   permit_snapshot text NULL,
   deadline datetime(3) DEFAULT NULL,
@@ -28091,6 +28091,148 @@ $$
 DROP TABLE IF EXISTS ord_store_collection
 $$
 ALTER TABLE mbr_reach_log ADD CONSTRAINT uk_mbr_reach_task_member UNIQUE (task_no, member_no)
+$$
+ALTER TABLE mbr_member RENAME COLUMN total_spent_minor TO total_spent_amount
+$$
+ALTER TABLE mbr_member RENAME COLUMN d90_spent_minor TO d90_spent_amount
+$$
+ALTER TABLE mbr_store_profile RENAME COLUMN total_spent_minor TO total_spent_amount
+$$
+ALTER TABLE mbr_store_profile RENAME COLUMN d90_spent_minor TO d90_spent_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN trigger_amount_minor TO trigger_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN benefit_amount_minor TO benefit_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN budget_minor TO budget_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN budget_used_minor TO budget_used_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN enroll_reserved_minor TO enroll_reserved_amount
+$$
+ALTER TABLE pmt_enrollment RENAME COLUMN platform_max_minor TO platform_max_amount
+$$
+ALTER TABLE pmt_enrollment RENAME COLUMN merchant_max_minor TO merchant_max_amount
+$$
+ALTER TABLE pmt_group RENAME COLUMN group_price_minor TO group_price_amount
+$$
+ALTER TABLE pmt_group RENAME COLUMN origin_price_minor TO origin_price_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN benefit_cap_minor TO benefit_cap_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN min_amount_minor TO min_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN paid_amount_minor TO paid_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN bonus_amount_minor TO bonus_amount
+$$
+ALTER TABLE ent_issue_batch RENAME COLUMN max_exposure_minor TO max_exposure_amount
+$$
+ALTER TABLE ent_use_intent RENAME COLUMN discount_minor TO discount_amount
+$$
+ALTER TABLE ent_use_intent RENAME COLUMN reversed_discount_minor TO reversed_discount_amount
+$$
+ALTER TABLE ent_usage RENAME COLUMN amount_minor TO amount
+$$
+ALTER TABLE mbr_reach_log RENAME COLUMN ordered_amount_minor TO ordered_amount
+$$
+ALTER TABLE pmt_brand_cost_source RENAME COLUMN total_minor TO total_amount
+$$
+ALTER TABLE mbr_member DROP COLUMN first_order_at
+$$
+ALTER TABLE mbr_member ADD COLUMN first_order_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member DROP COLUMN last_order_at
+$$
+ALTER TABLE mbr_member ADD COLUMN last_order_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member DROP COLUMN joined_at
+$$
+ALTER TABLE mbr_member ADD COLUMN joined_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member DROP COLUMN claimed_at
+$$
+ALTER TABLE mbr_member ADD COLUMN claimed_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member_source DROP COLUMN occurred_at
+$$
+ALTER TABLE mbr_member_source ADD COLUMN occurred_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_store_profile DROP COLUMN first_order_at
+$$
+ALTER TABLE mbr_store_profile ADD COLUMN first_order_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_store_profile DROP COLUMN last_order_at
+$$
+ALTER TABLE mbr_store_profile ADD COLUMN last_order_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member_tag DROP COLUMN tagged_at
+$$
+ALTER TABLE mbr_member_tag ADD COLUMN tagged_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_segment DROP COLUMN counted_at
+$$
+ALTER TABLE mbr_segment ADD COLUMN counted_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_activity DROP COLUMN start_at
+$$
+ALTER TABLE pmt_activity ADD COLUMN start_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_activity DROP COLUMN end_at
+$$
+ALTER TABLE pmt_activity ADD COLUMN end_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_activity DROP COLUMN enroll_deadline
+$$
+ALTER TABLE pmt_activity ADD COLUMN enroll_deadline datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_enrollment DROP COLUMN reviewed_at
+$$
+ALTER TABLE pmt_enrollment ADD COLUMN reviewed_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_group DROP COLUMN end_at
+$$
+ALTER TABLE pmt_group ADD COLUMN end_at datetime(3) NOT NULL
+$$
+ALTER TABLE pmt_group DROP COLUMN notified_at
+$$
+ALTER TABLE pmt_group ADD COLUMN notified_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_group_member DROP COLUMN joined_at
+$$
+ALTER TABLE pmt_group_member ADD COLUMN joined_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_task DROP COLUMN scheduled_at
+$$
+ALTER TABLE mbr_reach_task ADD COLUMN scheduled_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_reach_task DROP COLUMN sent_at
+$$
+ALTER TABLE mbr_reach_task ADD COLUMN sent_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_task DROP COLUMN stats_until
+$$
+ALTER TABLE mbr_reach_task ADD COLUMN stats_until datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_log DROP COLUMN sent_at
+$$
+ALTER TABLE mbr_reach_log ADD COLUMN sent_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_reach_log DROP COLUMN opened_at
+$$
+ALTER TABLE mbr_reach_log ADD COLUMN opened_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_reach_log DROP COLUMN ordered_at
+$$
+ALTER TABLE mbr_reach_log ADD COLUMN ordered_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mkt_attribution DROP COLUMN expire_at
+$$
+ALTER TABLE mkt_attribution ADD COLUMN expire_at datetime(3) NOT NULL
+$$
+ALTER TABLE mkt_attribution_log DROP COLUMN at
+$$
+ALTER TABLE mkt_attribution_log ADD COLUMN at datetime(3) NOT NULL
 $$
 CREATE PROCEDURE t_nullable(IN p_table VARCHAR(64), IN p_columns TEXT)
 BEGIN

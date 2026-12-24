@@ -68,7 +68,7 @@ class LimitedPriceAtTheCounterTest {
         flash.setStatus(PmtActivity.RUNNING);
         flash.setTriggerType(PmtActivity.TRIGGER_GOODS);
         flash.setBenefitType(PmtActivity.BENEFIT_PRICE);
-        flash.setBenefitAmountMinor(8000L);
+        flash.setBenefitAmount(8000L);
         flash.setQuota(10);
         when(heads.selectOne(any())).thenReturn(flash);
         when(heads.selectList(any())).thenReturn(List.of(flash));
@@ -106,10 +106,10 @@ class LimitedPriceAtTheCounterTest {
         assertThat(offer.limitedPrice()).isTrue();
         assertThat(offer.orderOffer()).isFalse();
         // 特价 88.75 元、标价 90 元：每件减 1.25 元，取到整元减 1 元，两件减 2 元
-        flash.setBenefitAmountMinor(8875L);
+        flash.setBenefitAmount(8875L);
         assertThat(offer(null).amountMinor()).isEqualTo(200);
         // 特价不比标价低：没有减的
-        flash.setBenefitAmountMinor(9000L);
+        flash.setBenefitAmount(9000L);
         assertThat(offer(null)).isNull();
     }
 
@@ -140,7 +140,7 @@ class LimitedPriceAtTheCounterTest {
         assertThat(offer(null)).isNull();
         flash.setQuotaUsed(9);
         assertThat(offer(null)).isNotNull();
-        flash.setBudgetMinor(1999L);
+        flash.setBudgetAmount(1999L);
         assertThat(offer(null)).isNull();
     }
 

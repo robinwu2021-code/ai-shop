@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.common.BizException;
@@ -92,7 +93,7 @@ public class ActivityServiceImpl implements ActivityService {
             a.setActivityNo(BizKey.next(BizKey.PROMO_ACTIVITY));
             a.setEntityNo(entityNo);
             a.setQuotaUsed(0);
-            a.setBudgetUsedMinor(0L);
+            a.setBudgetUsedAmount(0L);
             a.setStatus(PmtActivity.RUNNING);
         } else if (PmtActivity.ENDED.equals(a.getStatus())) {
             // 已结束的不能改：时段已过、限量已用，改完只会立刻又结束一次
@@ -134,7 +135,7 @@ public class ActivityServiceImpl implements ActivityService {
     /** 开始了没有：进行中或暂停着、且开始时刻已过（长期活动没有开始时刻，建好即开始） */
     private static boolean started(PmtActivity a) {
         boolean live = PmtActivity.RUNNING.equals(a.getStatus()) || PmtActivity.PAUSED.equals(a.getStatus());
-        return live && (a.getStartAt() == null || a.getStartAt() <= System.currentTimeMillis());
+        return live && (a.getStartAt() == null || UtcTime.millis(a.getStartAt()) <= System.currentTimeMillis());
     }
 
     /**
@@ -180,18 +181,18 @@ public class ActivityServiceImpl implements ActivityService {
         a.setGoal(d.goal());
         a.setStoreNo(blank(d.storeNo()) ? null : d.storeNo());
         a.setTriggerType(blank(d.triggerType()) ? PmtActivity.TRIGGER_NONE : d.triggerType());
-        a.setTriggerAmountMinor(d.triggerAmountMinor());
+        a.setTriggerAmount(d.triggerAmountMinor());
         a.setTriggerQty(d.triggerQty());
         a.setBenefitType(d.benefitType());
-        a.setBenefitAmountMinor(d.benefitAmountMinor());
+        a.setBenefitAmount(d.benefitAmountMinor());
         a.setBenefitQty(d.benefitQty());
         a.setBenefitRef(d.benefitRef());
         a.setScheduleType(blank(d.scheduleType()) ? PmtActivity.ONE_OFF : d.scheduleType());
-        a.setStartAt(d.startAt());
-        a.setEndAt(d.endAt());
+        a.setStartAt(UtcTime.of(d.startAt()));
+        a.setEndAt(UtcTime.of(d.endAt()));
         a.setScheduleRule(d.scheduleRule());
         a.setQuota(d.quota());
-        a.setBudgetMinor(d.budgetMinor());
+        a.setBudgetAmount(d.budgetMinor());
         /*
          * 集单 / 拼团参数**只在对应触发下落库**，其余玩法一律清空 ——
          * 否则把一个集单活动改成满减后，它身上还挂着截单时刻，
@@ -200,9 +201,9 @@ public class ActivityServiceImpl implements ActivityService {
         if (PmtActivity.TRIGGER_COMBO.equals(a.getTriggerType())) {
             // 组合活动的条件与优惠都在 pmt_activity_rule 里：主表那一组清空，免得被当成某个旧玩法读
             a.setBenefitType(PmtActivity.BENEFIT_COMBO);
-            a.setTriggerAmountMinor(null);
+            a.setTriggerAmount(null);
             a.setTriggerQty(null);
-            a.setBenefitAmountMinor(null);
+            a.setBenefitAmount(null);
             a.setBenefitQty(null);
             a.setBenefitRef(null);
         }
@@ -373,7 +374,7 @@ public class ActivityServiceImpl implements ActivityService {
         }
         switch (a.getTriggerType()) {
             case PmtActivity.TRIGGER_AMOUNT -> {
-                if (nz(a.getTriggerAmountMinor()) <= 0) {
+                if (nz(a.getTriggerAmount()) <= 0) {
                     throw BizException.of(ErrorCode.BAD_REQUEST);
                 }
             }
@@ -443,7 +444,7 @@ public class ActivityServiceImpl implements ActivityService {
         }
         switch (a.getBenefitType()) {
             case PmtActivity.BENEFIT_CUT, PmtActivity.BENEFIT_PRICE -> {
-                if (nz(a.getBenefitAmountMinor()) <= 0) {
+                if (nz(a.getBenefitAmount()) <= 0) {
                     throw BizException.of(ErrorCode.BAD_REQUEST);
                 }
             }
@@ -462,7 +463,7 @@ public class ActivityServiceImpl implements ActivityService {
          * 没有结束时间又没有上限 = 永久敞口。商家建的时候想的是「一直有这个优惠」，
          * 不是「无论花多少」—— 这两句话在他心里是一回事，在账上不是。
          */
-        boolean capped = a.getQuota() != null || nz(a.getBudgetMinor()) > 0;
+        boolean capped = a.getQuota() != null || nz(a.getBudgetAmount()) > 0;
         if (PmtActivity.ALWAYS_ON.equals(a.getScheduleType()) && !capped) {
             throw BizException.of(ErrorCode.ACTIVITY_ALWAYS_ON_NEEDS_CAP);
         }
@@ -481,7 +482,8 @@ public class ActivityServiceImpl implements ActivityService {
         }
 
         if (PmtActivity.ONE_OFF.equals(a.getScheduleType())) {
-            if (nz(a.getStartAt()) <= 0 || nz(a.getEndAt()) <= nz(a.getStartAt())) {
+            long start = nz(UtcTime.millis(a.getStartAt()));
+            if (start <= 0 || nz(UtcTime.millis(a.getEndAt())) <= start) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
         }
@@ -680,11 +682,11 @@ public class ActivityServiceImpl implements ActivityService {
                 : Math.max(0, a.getQuota() - nz(a.getQuotaUsed()));
         Long exposure = a.getQuota() == null ? null : a.getQuota() * perUse(a);
         return new ActivityVO(a.getActivityNo(), a.getName(), a.getGoal(), a.getStoreNo(),
-                a.getTriggerType(), a.getTriggerAmountMinor(), a.getTriggerQty(),
-                a.getBenefitType(), a.getBenefitAmountMinor(), a.getBenefitQty(),
-                a.getBenefitRef(), a.getScheduleType(), a.getStartAt(), a.getEndAt(),
+                a.getTriggerType(), a.getTriggerAmount(), a.getTriggerQty(),
+                a.getBenefitType(), a.getBenefitAmount(), a.getBenefitQty(),
+                a.getBenefitRef(), a.getScheduleType(), UtcTime.millis(a.getStartAt()), UtcTime.millis(a.getEndAt()),
                 a.getScheduleRule(), a.getQuota(), nz(a.getQuotaUsed()), left,
-                a.getBudgetMinor(), nz(a.getBudgetUsedMinor()), exposure,
+                a.getBudgetAmount(), nz(a.getBudgetUsedAmount()), exposure,
                 audiences, goods, a.getStatus(), a.getEndedReason(),
                 a.isActiveAt(System.currentTimeMillis(), marketZone()) && a.hasQuotaLeft(),
                 a.getCutoffTime(), a.getPickupOffset(), a.getPickupFrom(),
@@ -695,7 +697,7 @@ public class ActivityServiceImpl implements ActivityService {
     /** 单次优惠。改单价那种算不出来（要看原价），保守记 0 —— 敞口以限量为准 */
     private long perUse(PmtActivity a) {
         return PmtActivity.BENEFIT_CUT.equals(a.getBenefitType())
-                ? nz(a.getBenefitAmountMinor()) : 0L;
+                ? nz(a.getBenefitAmount()) : 0L;
     }
 
     private PmtActivity require(String entityNo, String activityNo) {

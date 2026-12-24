@@ -2,6 +2,7 @@ package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.AudiencePreviewVO;
 import ai.neargo.shop.member.dto.MemberVOs.BatchTagVO;
 import ai.neargo.shop.member.dto.MemberVOs.MemberQuery;
@@ -100,7 +101,7 @@ public class MemberAudienceServiceImpl implements MemberAudienceService {
         int newThisMonth = Math.toIntExact(memberTagMapper.selectCount(Wrappers.<MbrMemberTag>lambdaQuery()
                 .eq(MbrMemberTag::getEntityNo, entityNo)
                 .eq(MbrMemberTag::getTagNo, tagNo)
-                .ge(MbrMemberTag::getTaggedAt, monthStart)));
+                .ge(MbrMemberTag::getTaggedAt, UtcTime.of(monthStart))));
         return new TagUsageVO(tag, newThisMonth,
                 refPort.activitiesUsing(entityNo, AudienceItem.TAG, tagNo),
                 segmentService.usingTag(entityNo, tagNo));

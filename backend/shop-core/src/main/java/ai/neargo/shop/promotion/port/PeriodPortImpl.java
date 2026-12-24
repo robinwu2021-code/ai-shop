@@ -85,7 +85,7 @@ public class PeriodPortImpl implements PeriodPort {
                 day = day.plusDays(1);
                 continue;
             }
-            if (a.getEndAt() != null && cutoffAt > a.getEndAt()) {
+            if (a.getEndAt() != null && cutoffAt > UtcTime.millis(a.getEndAt())) {
                 // 下一期已经在活动结束之后：这件货此刻不在任何一期里，按普通单
                 return Optional.empty();
             }
@@ -147,7 +147,7 @@ public class PeriodPortImpl implements PeriodPort {
                 day = day.plusDays(1);
                 continue;
             }
-            if (a.getEndAt() != null && cutoffAt > a.getEndAt()) {
+            if (a.getEndAt() != null && cutoffAt > UtcTime.millis(a.getEndAt())) {
                 return Optional.empty();
             }
             PmtPeriod p = find(a.getActivityNo(), day);
@@ -161,7 +161,7 @@ public class PeriodPortImpl implements PeriodPort {
                     .filter(PeriodOrderPort.PeriodLine::paidAndKept)
                     .mapToInt(PeriodOrderPort.PeriodLine::qty).sum();
             return Optional.of(new BatchView(a.getActivityNo(), a.getName(),
-                    a.getBenefitAmountMinor() == null ? 0L : a.getBenefitAmountMinor(),
+                    a.getBenefitAmount() == null ? 0L : a.getBenefitAmount(),
                     p == null ? cutoffAt : cutoffMillis(p),
                     p == null ? day.plusDays(offset).toString() : p.getPickupDate(),
                     a.getPickupFrom(), ordered));
@@ -181,7 +181,7 @@ public class PeriodPortImpl implements PeriodPort {
                         .in(PmtActivity::getActivityNo, activityNos)
                         .eq(PmtActivity::getTriggerType, PmtActivity.TRIGGER_CUTOFF)
                         .eq(PmtActivity::getStatus, PmtActivity.RUNNING)))
-                .stream().filter(a -> a.getStartAt() == null || a.getStartAt() <= at).toList();
+                .stream().filter(a -> a.getStartAt() == null || UtcTime.millis(a.getStartAt()) <= at).toList();
     }
 
     private void assertRoom(PmtActivity a, PmtPeriod p, int qty) {

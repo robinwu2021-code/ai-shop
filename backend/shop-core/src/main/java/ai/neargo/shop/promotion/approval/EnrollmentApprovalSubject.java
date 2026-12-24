@@ -90,9 +90,9 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
     public Snapshot snapshot(String enrollmentNo) {
         var e = row(enrollmentNo);
         var goods = goods(enrollmentNo);
-        long need = num(e.get("platform_max_minor"));
-        long reserved = num(e.get("enroll_reserved_minor"));
-        Object budget = e.get("budget_minor");
+        long need = num(e.get("platform_max_amount"));
+        long reserved = num(e.get("enroll_reserved_amount"));
+        Object budget = e.get("budget_amount");
         Map<String, Object> fields = new HashMap<>();
         fields.put("platformMaxMinor", need);
         fields.put(RECHECK_FIELD, need >= recheckMinor);
@@ -102,7 +102,7 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
                         Fact.of("商家", nz(e.get("entity_name")) + "（" + e.get("entity_no") + "）"),
                         Fact.of("报名份数", String.valueOf(e.get("quota"))),
                         Fact.of("平台补贴上限", yuan(need)),
-                        Fact.of("商家承担上限", yuan(num(e.get("merchant_max_minor")))),
+                        Fact.of("商家承担上限", yuan(num(e.get("merchant_max_amount")))),
                         Fact.change("活动已占预算", yuan(reserved), yuan(reserved + need)),
                         Fact.of("活动预算", budget == null ? "不限" : yuan(num(budget))),
                         Fact.of("报名商品", goods.size() + " 个：" + String.join("、", goods.subList(0, Math.min(10, goods.size()))))));
@@ -133,8 +133,8 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
     }
 
     static long revision(Map<String, Object> e, List<String> goods) {
-        String s = e.get("version") + "|" + e.get("status") + "|" + e.get("quota") + "|" + e.get("platform_max_minor")
-                + "|" + e.get("merchant_max_minor") + "|" + String.join(",", goods);
+        String s = e.get("version") + "|" + e.get("status") + "|" + e.get("quota") + "|" + e.get("platform_max_amount")
+                + "|" + e.get("merchant_max_amount") + "|" + String.join(",", goods);
         var crc = new CRC32();
         crc.update(s.getBytes(StandardCharsets.UTF_8));
         return crc.getValue();
@@ -142,8 +142,8 @@ public class EnrollmentApprovalSubject implements ApprovalSubject {
 
     private Map<String, Object> row(String enrollmentNo) {
         var rows = DataScopeContext.executeWithoutScope(() -> db.queryForList(
-                "SELECT e.enrollment_no,e.activity_no,e.entity_no,e.quota,e.platform_max_minor,e.merchant_max_minor,e.status,e.version,"
-                        + " a.name AS activity_name,a.budget_minor,a.enroll_reserved_minor"
+                "SELECT e.enrollment_no,e.activity_no,e.entity_no,e.quota,e.platform_max_amount,e.merchant_max_amount,e.status,e.version,"
+                        + " a.name AS activity_name,a.budget_amount,a.enroll_reserved_amount"
                         + " FROM pmt_enrollment e LEFT JOIN pmt_activity a ON a.activity_no=e.activity_no AND a.deleted=0"
                         + " WHERE e.enrollment_no=? AND e.deleted=0", enrollmentNo));
         if (rows.isEmpty()) throw new ApprovalApplyException("NOT_FOUND", "报名不存在：" + enrollmentNo);

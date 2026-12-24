@@ -18,7 +18,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-/** 会员营销库 V13（库-14 第一批）：在 V12 的存量结构和存量数据上补约束。 */
+/** 会员营销库 V13 起（库-14）：在 V12 的存量结构和存量数据上补约束、改金额列名。 */
 @EnabledIfEnvironmentVariable(named = "COMMERCE_MYSQL_URL", matches = "jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/\\?.*")
 class MemberTargetSchemaMysqlTest {
     private static final String CHECK = "-- 核对：";
@@ -37,9 +37,13 @@ class MemberTargetSchemaMysqlTest {
         root.execute("CREATE DATABASE " + schema);
         source = new DriverManagerDataSource(url.replace("/?", "/" + schema + "?"), user, password);
         db = new JdbcTemplate(source);
-        Flyway.configure().dataSource(source)
+        migrateTo("12");
+    }
+
+    private int migrateTo(String version) {
+        return Flyway.configure().dataSource(source)
                 .locations(MemberSchemaConfig.LOCATION).table(MemberSchemaConfig.HISTORY_TABLE)
-                .target("13").load().migrate();
+                .target(version).load().migrate().migrationsExecuted;
     }
 
     @AfterEach
@@ -58,7 +62,7 @@ class MemberTargetSchemaMysqlTest {
         db.update("INSERT INTO mbr_reach_log (task_no, member_no) VALUES ('R1', 'M1'), ('R1', 'M2')");
         assertThat(hits()).as("干净的数据，核对语句都没有结果").isEmpty();
 
-        assertThat(MemberSchemaConfig.migrate(source)).isOne();
+        assertThat(migrateTo("13")).isOne();
 
         assertThat(db.queryForMap("SELECT tenant_no, user_no, CAST(updated_at AS CHAR) AS updated FROM pmt_quota"
                 + " WHERE quota_no = 'Q1'")).as("空值补齐，更新时间不动")
@@ -72,7 +76,7 @@ class MemberTargetSchemaMysqlTest {
 
     @Test
     void newKeysRejectDuplicatesAndStillAllowWhatTheCodeWrites() {
-        MemberSchemaConfig.migrate(source);
+        migrateTo("13");
 
         accepts("INSERT INTO ent_template (template_no, version_no) VALUES ('T1', 'V1')");
         accepts("INSERT INTO ent_template (template_no, version_no) VALUES ('T1', 'V2')");
@@ -93,6 +97,40 @@ class MemberTargetSchemaMysqlTest {
 
         accepts("INSERT INTO mbr_setting (entity_no) VALUES ('E1')");
         rejects("INSERT INTO mbr_setting (entity_no) VALUES ('E1')", "uk_mbr_setting_entity");
+    }
+
+    @Test
+    void amountColumnsAreRenamedAndValuesStay() {
+        db.update("INSERT INTO ent_usage (usage_no, amount_minor) VALUES ('US1', 1234)");
+        db.update("INSERT INTO ent_ledger (entry_no, instance_no, asset_seq, principal_delta)"
+                + " VALUES ('L1', 'I1', 1, -5)");
+        migrateTo("13");
+
+        assertThat(migrateTo("14")).isOne();
+
+        assertThat(db.queryForObject("SELECT amount FROM ent_usage", Long.class)).isEqualTo(1234L);
+        assertThat(db.queryForObject("SELECT principal_delta_amount FROM ent_ledger", Long.class)).isEqualTo(-5L);
+        assertThat(db.queryForList("SELECT CONCAT(table_name, '.', column_name) FROM information_schema.columns"
+                + " WHERE table_schema = ? AND column_name LIKE '%\\_minor'", String.class, schema)).isEmpty();
+    }
+
+    @Test
+    void millisecondColumnsBecomeUtcTimes() {
+        migrateTo("14");
+        db.update("INSERT INTO mbr_member (member_no, scope_no, entity_no, person_no, joined_at, updated_at)"
+                + " VALUES ('M1', 'E1', 'E1', 'P1', 1767225600123, '2026-12-01')");
+        db.update("INSERT INTO mbr_member (member_no, scope_no, entity_no, person_no)"
+                + " VALUES ('M2', 'E1', 'E1', 'P2')");
+
+        assertThat(migrateTo("15")).isOne();
+
+        assertThat(db.queryForMap("SELECT CAST(joined_at AS CHAR) AS joined, last_order_at,"
+                + " CAST(updated_at AS CHAR) AS updated FROM mbr_member WHERE member_no = 'M1'"))
+                .containsEntry("joined", "2026-01-01 00:00:00.123").containsEntry("last_order_at", null)
+                .containsEntry("updated", "2026-12-01 00:00:00.000");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_member WHERE joined_at IS NULL", Integer.class)).isOne();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ?"
+                + " AND column_name LIKE '%\\_ms'", Integer.class, schema)).isZero();
     }
 
     @ParameterizedTest(name = "{0}: {2}")
@@ -131,7 +169,7 @@ class MemberTargetSchemaMysqlTest {
 
         assertThat(hits()).as("执行前的核对语句能查出来").isNotEmpty()
                 .allMatch(sql -> sql.contains(" FROM " + table + " "));
-        assertThatThrownBy(() -> MemberSchemaConfig.migrate(source)).isInstanceOf(FlywayException.class)
+        assertThatThrownBy(() -> migrateTo("13")).isInstanceOf(FlywayException.class)
                 .hasStackTraceContaining(table);
 
         assertThat(count(table)).as("一行不丢").isEqualTo(before);

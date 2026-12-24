@@ -707,8 +707,8 @@ class CounterCampaignFenceIT extends CheckoutFlowFixture {
         String no = unique();
         Row row = new Row("pmt_enrollment", "enrollment_no", no, "ENTITY", entityNo);
         return insert(row, tenant,
-                "INSERT INTO pmt_enrollment(enrollment_no,activity_no,entity_no,quota,platform_max_minor,"
-                + "merchant_max_minor,status,tenant_no,created_at,updated_at)"
+                "INSERT INTO pmt_enrollment(enrollment_no,activity_no,entity_no,quota,platform_max_amount,"
+                + "merchant_max_amount,status,tenant_no,created_at,updated_at)"
                 + " VALUES (?,?,?,10,100,100,'SUBMITTED',?,NOW(),NOW())", no, activity, entityNo, tenant);
     }
 

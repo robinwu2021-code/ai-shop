@@ -733,7 +733,7 @@ CREATE TABLE IF NOT EXISTS mkt_attribution (
   channel varchar(32) DEFAULT NULL,
   source varchar(16) NOT NULL,
   rule_version_no varchar(32) DEFAULT NULL,
-  expire_at bigint NOT NULL,
+  expire_at datetime(3) NOT NULL,
   tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,

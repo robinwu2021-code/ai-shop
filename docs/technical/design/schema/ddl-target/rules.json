@@ -89,9 +89,7 @@
       "prd_catalog_item_sku.price": "price_amount",
       "ord_store_order.discount_platform": "discount_platform_amount",
       "ord_store_order.discount_merchant": "discount_merchant_amount",
-      "ord_item.price": "price_amount",
-      "ent_ledger.principal_delta": "principal_delta_amount",
-      "ent_ledger.bonus_delta": "bonus_delta_amount"
+      "ord_item.price": "price_amount"
     }
   },
   "own_no": {
