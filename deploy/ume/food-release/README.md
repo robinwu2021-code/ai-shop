@@ -415,4 +415,60 @@ bash db.sh rollback 55
 
 没验的：正式库的真实数据量与当时的负载；`.61`、`.81` 上的实际命令；真机、真实刷卡与扫码、打印机；带会员营销 V13–V15 的代码走新店。
 
+### 冻结前全跑（12-24，`4db88d69b0`）
+
+首店包的餐饮整链、守门、退款和会员几组各跑了一遍。**没有全过**：红的都查明了原因，没有发现新的、首店要用的功能缺陷。商家自建活动在正式库上不生效，是已知的，这次的测试看不出来，见下面「会员营销库」一段。用例和代码都没有为此改过。
+
+两种库分开看，后一种不能当作前一种：
+
+| 用的库 | 跑了 | 结果 |
+|---|---|---|
+| **照正式库结构**：13 份脚本执行完的结构，三个库分开，另有任务库；首店开关，服务费关着 | 39 类 250 条 | 32 类全过；7 类里红 18 条，合计过 232 条 |
+| **只用仓库迁移建的表**：单库。这 6 类不支持分库，正式库结构上**没有验过** | 6 类 30 条 | 5 类全过；1 类红 3 条 |
+
+**会员营销库不是正式结构**：上表第一行照正式结构的是行业库、交易库和主库；会员营销库用的是仓库迁移建的表。差别在 `pmt_activity` 的 `tenant_no`、`owner`：测试里有默认值，正式库没有，要到会员营销 `V16` 才补，首店包不带。所以下面凡是用到商家自建活动的用例，通过了也**不代表首店能用**；首店开业时商家自己建的活动显示进行中，但一单都不减（见[美业换包单](../beauty-next-release/README.md) §1，用户已选不带 `V16`）。
+
+照正式库结构那次，多留了违禁词和收款商户两张旧表，原因同上。`FoodPostpayFlowNativeIT` 跑的时候没开外带后付，它有一条专门验默认关着；开着的情形由 `FoodTakeawayPostpayNativeIT` 9 条验过。
+
+**照正式库结构红的 18 条**
+
+| 类 | 红 / 总数 | 原因 | 表建齐时 |
+|---|---|---|---|
+| `FoodPrepayChargeNativeIT` | 1 / 2 | 缺 `ord_pricing_fee_revision`。服务费，首店关着 | 2 条全过（另一个会话跑的） |
+| `FoodPostpayFeeNativeIT` | 2 / 3 | 同上 | 本次没跑 |
+| `FoodMenuPricePostpayNativeIT` | 10 / 10 | 整类写死打开服务费，缺 `fnb_fee_source_binding`（9 条）、`ord_pricing_fee_revision`（1 条） | 本次没跑；不涉及服务费的 7 条另外补验，见下 |
+| `FoodPrepayCompositionNativeIT` | 2 / 3 | 缺 `fnb_modifier`。加料、套餐，首店关着 | 也红，要到 `v2` 才有 |
+| `FoodPrepayInvoiceNativeIT` | 1 / 7 | 同上，是加料和套餐开票那条 | 也红，要到 `v2` 才有 |
+| `FoodSalesQuotaPostpayNativeIT` | 1 / 5 | 同上，是套餐里含限量菜那条 | 本次没跑；建表稿里没有这张表 |
+| `FoodPostpaySplitDatabaseNativeIT` | 1 / 20 | 不是缺表：用例假设外带后付关着，首店是打开的，行为符合预期 | 不适用 |
+
+加料、套餐读的 `fnb_modifier`，任何一份建表稿里都没有；`v2` 在 `bc94d37c5c` 改成走商品表。首店这两样不开，不挡开业。
+
+**补验 7 条，是临时改了开关跑的**：把 `FoodMenuPricePostpayNativeIT` 里的服务费改成关（没有提交），照正式库结构跑不涉及服务费的 7 条，全过。验的是：餐牌价试算与下单一致、会员活动与券同零售柜台逐项一致、店员凭授权打折、授权只认本店且未过期、放台后按付款时的活动算、服务员结账交给收银员、全退后还券。其中用到活动的，受上面「会员营销库」那条限制。
+
+**只用仓库迁移的表**
+
+- 全过：`FoodFixedUrlNativeIT` 6、`FoodNonPaymentNativeHttpIT` 12、`FoodOfflineDraftNativeIT` 2、`FoodOperationalCloseNativeHttpIT` 2、`FoodQueueNumberNativeIT` 4。
+- `FoodChannelVerticalNativeIT` 4 条红 3：用例夹具过时，它假定商家税率是 0，现在是 5%；外卖首店不开。三条都停在准备数据那一步，后面的外卖流程这次没有验到。
+
+**其余几组**（各用测试自己建的库，也不算正式库结构）
+
+| 组 | 结果 |
+|---|---|
+| 库存服务 `NewMerchantInventoryNativeIT` | 2 条全过，只起库存服务，不碰商城的库 |
+| 餐饮守门 5 类 | 7 条全过 |
+| `IndustryServiceOrderMysqlTest`、`FoodPaidOrderRefundTest` | 21 条、15 条，全过 |
+| 会员 `MemberMarketingMysqlDualDatabaseTest`、`MemberSchemaMysqlTest`、`MemberScopeSplitDatabaseMysqlTest` | 6 条、1 条、4 条，全过 |
+| 会员 `MemberScopeMergeMysqlTest` | 5 条红 1：时间值是对的，用例按另一种文字格式比较；`v2` 的 `76b669693b` 已改 |
+| 会员 `MemberMarketingWithoutLegacyTablesTest` | 7 条红 1：用例要减 1.5 元，现行规则向下取到整元，减了 1 元；`v2` 已把用例改成 2 元。头一次误套了 MySQL 参数，7 条全红，不算数，这是按它自己的 H2 重跑的 |
+| 会员 `MemberTargetSchemaMysqlTest` | 原样跑，23 条红 22：迁移从 `V14` 改名成 `V13`，用例的停止点没跟着改。临时把停止点改成 12（没有提交）再跑，红 8，见下 |
+
+`MemberTargetSchemaMysqlTest` 剩下的 8 条，都是用例没跟上：
+
+- 4 条造数据时少写了必填列（`rule_hash`、`payload_hash`），没走到要验的那一步。
+- 3 条是空值：核对语句查得出来，`V13` 也停下了，只是报错里没有表名，用例要找表名。
+- 1 条要求所有表的更新时间都换类型，实际剩 3 张没换，正是待迁出的三张评价表，`v2` 的用例已把它们排除在外。
+
+`v2` 在 `3c8b8e3e10` 改好了这个类，但连着 `V14` 以后的迁移，不能直接拿来验首店包。也就是说，`V13` 对活动版本、名额预留两张表的重复数据会不会停下，首店包上没有验到；执行前要照脚本里的核对语句先查，见[美业换包单](../beauty-next-release/README.md)。
+
 执行记录：只跑过两项只读核对（12-24，发件箱与 `.81` 配置，见 §2）。
