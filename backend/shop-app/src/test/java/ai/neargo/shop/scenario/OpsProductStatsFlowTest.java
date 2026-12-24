@@ -2,7 +2,9 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.store.entity.PrdSku;
+import ai.neargo.shop.store.entity.PrdSpecDim;
 import ai.neargo.shop.store.mapper.GoodsMappers.SkuMapper;
+import ai.neargo.shop.store.mapper.SpecMappers.SpecDimMapper;
 import ai.neargo.shop.support.TestLogin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -41,6 +45,9 @@ class OpsProductStatsFlowTest {
 
     @Autowired
     private SkuMapper skuMapper;
+
+    @Autowired
+    private SpecDimMapper specDimMapper;
 
     private MockMvc mvc() {
         return MockMvcBuilders.webAppContextSetup(context)
@@ -115,6 +122,36 @@ class OpsProductStatsFlowTest {
             DataScopeContext.clear();
             DataScopeContext.executeWithoutScope(() -> skuMapper.deleteById(id));
         }
+    }
+
+    @Test
+    @DisplayName("★★ 规格维度只数平台预设与商家自建 —— 餐饮的选项组、加料、套餐也存在这张表，不是规格")
+    void foodOptionGroupsAreNotSpecDims() throws Exception {
+        String token = TestLogin.admin(mvc(), json);
+        long before = stats(token).get("specDims").asLong();
+
+        List<Long> food = List.of(seedDim("MCH_OPTION"), seedDim("MCH_MODIFIER"), seedDim("MCH_BUNDLE"));
+        List<Long> retail = List.of(seedDim("PLATFORM"), seedDim("MERCHANT"));
+        try {
+            assertThat(stats(token).get("specDims").asLong()).isEqualTo(before + retail.size());
+        } finally {
+            DataScopeContext.executeWithoutScope(() -> specDimMapper.deleteByIds(food)
+                    + specDimMapper.deleteByIds(retail));
+        }
+    }
+
+    private Long seedDim(String scope) {
+        PrdSpecDim dim = new PrdSpecDim();
+        dim.setDimNo("DSTAT-" + System.nanoTime());
+        dim.setCode(dim.getDimNo());
+        dim.setName("统计");
+        dim.setValueType("ENUM");
+        dim.setUsageType("SALE");
+        dim.setScope(scope);
+        dim.setEntityNo("PLATFORM".equals(scope) ? null : "E-STAT-PROBE");
+        dim.setStatus("ACTIVE");
+        DataScopeContext.executeWithoutScope(() -> specDimMapper.insert(dim));
+        return dim.getId();
     }
 
     private Long seedSku(String barcode, String code) {
