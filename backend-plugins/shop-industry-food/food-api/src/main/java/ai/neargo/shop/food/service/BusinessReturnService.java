@@ -13,6 +13,7 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnSummaryVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
 import ai.neargo.shop.food.dto.CartAccess;
+import java.math.BigDecimal;
 import java.util.List;
 
 /** 退菜申请：只占住本批次的数量，不动钱也不动库存；付过钱的在批准时才退（{@link BusinessReturnApprovalService}）。 */
@@ -79,6 +80,15 @@ public interface BusinessReturnService {
      * @param waiting 还有菜现在停不了（店员的退菜没定案、上一张还在停），之后要再试
      */
     record RefundedStop(String returnNo,Long version,boolean waiting) {}
+    /**
+     * 这批里算在那张门店订单上、还没上完也没停掉的菜。会向零售查询，不能在事务里调。
+     *
+     * @param startedQty 已经开始做、还没上的；其余的还没开始
+     */
+    record Unfinished(String taskNo,long version,String foodLineNo,BigDecimal qty,BigDecimal startedQty) {}
+    default List<Unfinished> unfinished(String entity,String store,String storeOrderNo,String batchNo) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
     /** 顾客凭扫码会话（或登录）申请退自己桌的菜，等店员批准；不需要登录。 */
     CustomerReturnVO customerApply(CartAccess access,CustomerApplyReq request,String key);
     CustomerReturnVO customerGet(CartAccess access,String returnNo);

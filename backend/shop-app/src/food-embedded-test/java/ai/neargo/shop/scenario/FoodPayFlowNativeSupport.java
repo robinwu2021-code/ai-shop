@@ -6,8 +6,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
+import ai.neargo.auth.store.SubjectKind;
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
+import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.pay.client.PayCatalogInternalApi.CatalogChannel;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
 import ai.neargo.shop.spi.pay.CollectionRefundPort;
@@ -211,6 +214,27 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
             ScriptUtils.executeSqlScript(connection, script);
             return null;
         });
+    }
+
+    /** @param no 商家员工号 */
+    record Colleague(String no, String token) { }
+
+    /** 店员：在这些店各给一个角色，直接发登录凭证 */
+    Colleague colleague(String role, String... stores) throws Exception {
+        String no = host.post("/biz/staff", Map.of("loginPhone", "138" + String.format("%08d",
+                System.nanoTime() % 100_000_000), "displayName", "native " + role), staff, host.key())
+                .path("mchAccountNo").asString();
+        for (String store : stores)
+            host.post("/biz/staff/store", Map.of("mchAccountNo", no, "storeNo", store, "role", role, "granted", true),
+                    staff, host.key());
+        return new Colleague(no, tokens.issue(TokenStore.SessionData.of(new LoginUser(Realm.MERCHANT, SubjectKind.MCH,
+                no, "native colleague", List.of(), List.of(), "MAIN", null))));
+    }
+
+    /** 自定义角色，回角色码 */
+    String role(String... perms) throws Exception {
+        return host.post("/biz/roles", Map.of("name", "NC_" + host.key().substring(0, 6), "perms", List.of(perms)),
+                staff, host.key()).path("roleCode").asString();
     }
 
     record Buyer(String userNo, String token) {}
@@ -506,6 +530,68 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         }
         assertThat(host.post(approve, approval, staff, key)).as("重放不再退一次").isEqualTo(result);
         return result;
+    }
+
+    /** 订单页把整单退完：没做的那道停掉，做好的那道还没上，异常留着、提醒店员 */
+    JsonNode refundWholeWhileOneDishIsCooking(String batch, String storeOrder, long amount) throws Exception {
+        host.post("/biz/store-orders/refunds", Map.of("storeOrderNo", storeOrder, "amountMinor", amount,
+                "reason", "native whole", "requestKey", host.key()), staff, host.key());
+        assertThat(storeOrderStatus(storeOrder)).isEqualTo("REFUNDED");
+        String event = event(storeOrder, "STORE_ORDER_REFUNDED");
+        host.deliver(event, "food-direct-refund");
+        assertThat(sql.update("UPDATE sys_outbox_delivery SET status='PENDING',completed_at=NULL WHERE event_no=?"
+                + " AND handler_id='food-direct-refund'", event)).as("同一条消息再送一次").isOne();
+        host.deliver(event, "food-direct-refund");
+        assertThat(sql.queryForList("SELECT CAST(t.void_qty AS SIGNED) FROM " + ind("fnb_kitchen_task") + " t JOIN "
+                + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no WHERE k.batch_no=? AND t.task_role='MAKE'",
+                Long.class, batch)).as("只停没做的那道").containsExactlyInAnyOrder(0L, 1L);
+
+        var row = refundedOrder(storeOrder, "OPEN");
+        assertThat(row.path("fullyRefunded").asBoolean()).as(row.toString()).isTrue();
+        assertThat(row.path("unfinished")).hasSize(1);
+        var cooking = row.path("unfinished").path(0);
+        assertThat(cooking.path("batchNo").asString()).isEqualTo(batch);
+        assertThat(cooking.path("foodLineNo").asString()).isEqualTo(foodLines(batch).getFirst());
+        assertThat(cooking.path("title").asString()).isNotBlank();
+        assertThat(cooking.path("qty").decimalValue()).isEqualByComparingTo("1");
+        assertThat(cooking.path("startedQty").decimalValue()).isEqualByComparingTo("1");
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM sys_outbox WHERE aggregate_id=?"
+                + " AND event_type='FOOD_ORDER_EXCEPTION'", Long.class, row.path("exceptionNo").asString()))
+                .as("只提醒一次").isOne();
+        recoverTransactions();
+        assertThat(refundedOrder(storeOrder, "OPEN")).as("还没上完，不自己了结").isNotNull();
+        return cooking;
+    }
+
+    /** 店员按列表给的编号与版本，把在做的那份报损 */
+    void disposeOf(JsonNode cooking) throws Exception {
+        host.post("/biz/x/food/tasks/" + cooking.path("taskNo").asString() + ":loss", Map.of("version",
+                cooking.path("version").asLong(), "qty", cooking.path("qty").decimalValue(), "reason", "native loss"),
+                staff, host.key());
+    }
+
+    void refundedOrderEndsByItself(String storeOrder) throws Exception {
+        recoverTransactions();
+        assertThat(refundedOrder(storeOrder, "OPEN")).isNull();
+        assertThat(refundedOrder(storeOrder, "HANDLED").path("resolution").asString()).isEqualTo("AUTO");
+        assertThat(sql.queryForObject("SELECT SUM(amount_minor) FROM ord_payment WHERE store_order_no=? AND deleted=0",
+                Long.class, storeOrder)).as("收多少退多少，没有多退").isZero();
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_order_exception")
+                + " WHERE kind='SHORTAGE_UNREFUNDED' AND detail_json LIKE ?", Long.class, "%" + storeOrder + "%"))
+                .isZero();
+    }
+
+    private JsonNode refundedOrder(String storeOrder, String status) throws Exception {
+        var numbers = sql.queryForList("SELECT exception_no FROM " + ind("fnb_order_exception")
+                + " WHERE kind='REFUNDED_ELSEWHERE' AND detail_json LIKE ?", String.class, "%" + storeOrder + "%");
+        return host.post("/biz/x/food/order-exception/list", Map.of("status", status, "size", 100), staff, host.key())
+                .path("records").valueStream()
+                .filter(row -> numbers.contains(row.path("exceptionNo").asString())).findFirst().orElse(null);
+    }
+
+    /** 单库跑时任务没装进应用，直接调它做的事 */
+    private void recoverTransactions() {
+        context.getBean(OrderExceptionService.class).stopRefunded(200);
     }
 
     interface Scene { void play() throws Exception; }
