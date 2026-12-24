@@ -393,7 +393,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         }
         var prepared = prepareSource(command, staff);
         authorizedSource(command, prepared, staff);
-        if (!inventoryOwnsStock() && stocked(fulfillment)) requireNothingToDeduct(command, prepared.source());
+        if (!inventoryOwnsStock() && stocked(fulfillment))
+            requireNothingToDeduct(command, prepared.source(), declaration.stockUnsupported());
         var quote = revalidate(command, staff);
         if (quote.manual() != null
                 && (command.manualApprovedBy() == null || command.manualApprovedBy().isBlank()))
@@ -1819,7 +1820,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
      * 库存不归库存服务管时，只收整单都不扣库存的：没有记库存的菜，也没有扣料清单（首店-库存归谁管 §3 C1）。
      * 在写建单意图之前判，被拒就没有意图、占用要收。
      */
-    private void requireNothingToDeduct(Command command, Snapshot source) {
+    private void requireNothingToDeduct(Command command, Snapshot source, ErrorCode refusal) {
         var deducted = tracked(source, Set.of());
         if (deducted.isEmpty()) {
             var plan = sources.demandPlan(command, STOCK_CHECK, STOCK_CHECK);
@@ -1832,7 +1833,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         var scope = command.identity();
         var titles = goods.snapshot(deducted.stream().sorted().toList(), Map.of(scope.entityNo(), scope.storeNo()))
                 .values().stream().map(SkuSnapshot::title).distinct().sorted().collect(Collectors.joining(", "));
-        throw BizException.of(ErrorCode.FOOD_DISH_STOCK_UNSUPPORTED, titles);
+        throw BizException.of(refusal, titles);
     }
 
     /** 清单里没有的，只能是套餐外壳或不记库存的菜；记库存的少一道都不收 */

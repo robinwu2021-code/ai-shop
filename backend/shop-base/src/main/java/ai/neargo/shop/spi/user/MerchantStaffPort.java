@@ -25,6 +25,10 @@ public interface MerchantStaffPort {
     String ROLE_FOOD_MANAGER = "SYS_FNB_MANAGER";
     String ROLE_FOOD_CASHIER = "SYS_FNB_CASHIER";
 
+    /** 行业门店自己的角色里，来单要通知、售后要通知的；只通知这件事所在那家店的人（{@link #storeStaffUserNos}），收银员不管售后 */
+    Set<String> INDUSTRY_ORDER_ROLES = Set.of(ROLE_FOOD_MANAGER, ROLE_FOOD_CASHIER);
+    Set<String> INDUSTRY_AFTER_SALE_ROLES = Set.of(ROLE_FOOD_MANAGER);
+
     /**
      * 店主 + 在该商家任一门店持有给定角色之一的员工，去重后的 userNo 列表。
      *

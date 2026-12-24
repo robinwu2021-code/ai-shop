@@ -4,8 +4,8 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.trade.SubOrderBuyerPort;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.StoreOrderValues.Admission;
-import ai.neargo.shop.trade.order.StoreOrderValues.Caller;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -114,7 +114,8 @@ public class SubOrderBuyerPortImpl implements SubOrderBuyerPort {
                                 OrdSubOrder::getAdmissionKind)
                         .eq(OrdSubOrder::getStoreOrderNo, subOrderNo).last("LIMIT 1")));
         return sub == null ? Optional.empty() : Optional.of(new Placement(sub.getFulfillment(),
-                Caller.FOOD.equals(sub.getCaller()) && Admission.STORE_SALE.equals(sub.getAdmissionKind())));
+                Admission.STORE_SALE.equals(sub.getAdmissionKind())
+                        && StoreOrderIndustryPolicy.announcedBeforeBill(sub.getCaller())));
     }
 
 }

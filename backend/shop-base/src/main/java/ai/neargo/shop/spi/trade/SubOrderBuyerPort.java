@@ -57,9 +57,9 @@ public interface SubOrderBuyerPort {
 
     /**
      * @param fulfillment 履约方式（{@code Fulfillments}）；门店收银结帐即交付的为空
-     * @param foodBill    餐饮后付的结帐单：菜在付款前就下过、做过，付清不算来了新单
+     * @param alreadyAnnounced 下单时已经提醒过，这张单只是收钱（例如餐饮后付的结帐单），付清不算来了新单
      */
-    record Placement(String fulfillment, boolean foodBill) {
+    record Placement(String fulfillment, boolean alreadyAnnounced) {
     }
 
     record Buyer(String userNo, String orderNo) {
