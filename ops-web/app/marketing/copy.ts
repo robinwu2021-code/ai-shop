@@ -196,8 +196,6 @@ const zh = {
   colIssueNo: "发放单号",
   colCoupon: "券",
   colTarget: "发放对象",
-  colCount: "张数",
-  colAmount: "占用预算",
   colOperator: "操作人",
   colTime: "时间",
 
@@ -256,7 +254,6 @@ const zh = {
   campaignNotice:
     "这里是商家自己建的活动，也就是顾客结算时实际生效的那些。平台看得见、能强制停止，但不能建也不能改内容 —— 那是商家自己的经营决定。强制停止要写原因（商家看得见），停了不能恢复。平台自己发起的活动在「平台活动」。",
   searchCoupons: "搜索券编号 / 名称",
-  searchIssues: "搜索发放单号 / 券名 / 操作人",
   searchCampaigns: "搜索活动编号 / 名称 / 商家",
   searchSlots: "搜索位号 / 标题",
   filterCouponType: "按券类型筛选",
@@ -318,6 +315,20 @@ const zh = {
   btnSaveCoupon: "保存券模板",
   toastCouponSaved: "券模板已保存",
   issuedLockedNotice: "已发放 {n} 张 —— 发行量不能改到低于它。",
+
+  // 发放记录（功能-23）
+  issuesNotice: "平台发给单个顾客的、商家按人群批量发的都在这里。顾客自己领的券和活动送的券不在内。",
+  issueFilterMerchant: "按商家筛选", issueFilterMerchantPh: "完整商家编号",
+  issueFilterCoupon: "按券筛选", issueFilterCouponPh: "完整券编号",
+  emptyIssuesFiltered: "没有符合条件的发放记录。编号要填完整。",
+  colIssueMode: "发放方式", colIssuedPlanned: "已发 / 计划", colSkipped: "跳过", colMaxExposure: "最多优惠",
+  issuePlatform: "平台", issueOneUser: "指定顾客",
+  issueMode_SINGLE_USER: "平台发给个人", issueMode_TARGETED: "商家批量发放",
+  issueAudJoin: "、",
+  issueAud_ALL: "全部会员", issueAud_LEVEL: "{value}", issueAud_TAG: "标签 {value}", issueAud_SEGMENT: "人群 {value}", issueAud_SOURCE: "来源：{value}",
+  issueLEVEL_NEW: "新客", issueLEVEL_REGULAR: "常客", issueLEVEL_LOYAL: "熟客", issueLEVEL_SLEEPING: "沉睡会员",
+  issueSOURCE_ORDER: "下单", issueSOURCE_SHARE: "分享", issueSOURCE_SCAN: "扫码", issueSOURCE_MANUAL: "手工录入", issueSOURCE_FAVORITE: "收藏", issueSOURCE_SEARCH: "搜索",
+  issueSkip_UNREACHABLE: "联系不到", issueSkip_ALREADY_HAS: "已领满", issueSkip_SOLD_OUT: "券已发完",
 };
 
 const en: typeof zh = {
@@ -511,8 +522,6 @@ const en: typeof zh = {
   colIssueNo: "Issue no.",
   colCoupon: "Coupon",
   colTarget: "Issued to",
-  colCount: "Count",
-  colAmount: "Budget used",
   colOperator: "Operator",
   colTime: "Time",
 
@@ -568,7 +577,6 @@ const en: typeof zh = {
   campaignNotice:
     "These are campaigns merchants set up themselves \u2014 the ones that actually apply at checkout. The platform can see them and force-stop them, but cannot create or edit them: that is the merchant's own call. A force stop needs a reason (the merchant sees it) and cannot be undone. Campaigns the platform runs are under Platform campaigns.",
   searchCoupons: "Search coupon no. / name",
-  searchIssues: "Search issue no. / coupon name / operator",
   searchCampaigns: "Search campaign no. / name / merchant",
   searchSlots: "Search slot no. / title",
   filterCouponType: "Filter by coupon type",
@@ -626,6 +634,20 @@ const en: typeof zh = {
   btnSaveCoupon: "Save coupon template",
   toastCouponSaved: "Coupon template saved",
   issuedLockedNotice: "{n} already issued — total count cannot go below that.",
+
+  // Issue records
+  issuesNotice: "Coupons sent by the platform to one customer and coupons sent in bulk by merchants. Coupons customers claimed themselves or earned from campaigns are not included.",
+  issueFilterMerchant: "Filter by merchant", issueFilterMerchantPh: "Full merchant no.",
+  issueFilterCoupon: "Filter by coupon", issueFilterCouponPh: "Full coupon no.",
+  emptyIssuesFiltered: "No matching issue records. Enter the full number.",
+  colIssueMode: "Method", colIssuedPlanned: "Issued / planned", colSkipped: "Skipped", colMaxExposure: "Max discount",
+  issuePlatform: "Platform", issueOneUser: "Selected customer",
+  issueMode_SINGLE_USER: "Platform to one customer", issueMode_TARGETED: "Merchant bulk issue",
+  issueAudJoin: ", ",
+  issueAud_ALL: "All members", issueAud_LEVEL: "{value}", issueAud_TAG: "Tag {value}", issueAud_SEGMENT: "Segment {value}", issueAud_SOURCE: "Source: {value}",
+  issueLEVEL_NEW: "New", issueLEVEL_REGULAR: "Regular", issueLEVEL_LOYAL: "Loyal", issueLEVEL_SLEEPING: "Dormant",
+  issueSOURCE_ORDER: "Order", issueSOURCE_SHARE: "Share", issueSOURCE_SCAN: "Scan", issueSOURCE_MANUAL: "Manual entry", issueSOURCE_FAVORITE: "Favorite", issueSOURCE_SEARCH: "Search",
+  issueSkip_UNREACHABLE: "Unreachable", issueSkip_ALREADY_HAS: "At limit", issueSkip_SOLD_OUT: "Sold out",
 };
 
 export const MARKETING_COPY: PageCopy<typeof zh> = { zh, en };

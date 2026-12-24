@@ -51,6 +51,7 @@ export const zh = {
     deniedTitle: "没有这个页面的权限",
     deniedDesc: "你的角色没有开放这一页。需要的话请联系管理员在「角色权限」里授予。",
     lockedDesc: "「{feature}」将于 {phase} 开放，系统当前处于 {current}。",
+    pendingDesc: "这个页面的服务还没有上线，菜单里暂时不显示。开放后会重新出现在菜单里。",
     backHome: "返回工作台",
   },
   login: {

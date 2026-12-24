@@ -5,6 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const mock = vi.hoisted(() => ({ types: vi.fn(), rows: vi.fn(), detail: vi.fn(), stats: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api: { pointsTypes: mock.types, pointsTransactions: mock.rows, pointsTransaction: mock.detail, pointsPeriodStats: mock.stats } }));
+// 流水这半页目前收起（backend-pending.ts）；这里测的是恢复之后的整页，收起时的样子见 backend-pending.test.ts
+vi.mock("@/lib/backend-pending", () => ({ isBackendPending: () => false }));
 vi.mock("@/lib/use-can", () => ({ useCan: () => () => true }));
 vi.mock("@/app/points/earning-events", () => ({ EarningEvents: () => null }));
 vi.mock("@/app/points/order-earning-details", () => ({ OrderEarningDetails: () => null }));

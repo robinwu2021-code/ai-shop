@@ -33401,6 +33401,12 @@
           "ar": null
         },
         {
+          "key": "phase.pendingDesc",
+          "zh-CN": "这个页面的服务还没有上线，菜单里暂时不显示。开放后会重新出现在菜单里。",
+          "en": "The service behind this page is not live yet, so it is hidden from the menu. It will return to the menu once it opens.",
+          "ar": null
+        },
+        {
           "key": "phase.suffix",
           "zh-CN": "阶段功能",
           "en": "phase feature",

@@ -20,7 +20,6 @@ export const marketingHttp: MarketingApi = {
     client.post("/ops/coupon/issue", {
       couponNo: v.couponNo, target: v.target, targetDesc: v.targetDesc, userNo: v.userNo, count: v.count,
     }),
-  listCouponIssues: (q) => client.get("/ops/coupon-issues", q),
   archiveCoupon: (no) => client.post("/ops/coupon/archive", { couponNo: no }),
   unarchiveCoupon: (no) => client.post("/ops/coupon/unarchive", { couponNo: no }),
 
