@@ -207,7 +207,7 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
 
 > **12-24 餐饮会话补充：打包的提交决定要不要多跑一份脚本。** 定价换表（1.5）已合进 `v2`，美业每次送审也会读 `ord_pricing_definition` 的新列，列不在就会报错。二选一：
 >
-> 1. 用它合入之前的提交 `4f1763be41` 打包：本单不变。
+> 1. 用它合入之前的提交打包：本单不变。**用 `66755bacf1`**，它含美业 H 批（5.42、5.43）、不含 `V22`；`4f1763be41` 没有 H 批。
 > 2. 用更新的 `v2` 打包：换包前先在 `n_trade_full` 执行 [`55`](../v2-166-release/55-trade-pricing-definition-versions.sql)（代码迁移 `V22`；表里 0 行，结构已批准，执行要用户另外批准）。
 
 1. `git diff --name-status <核对过的 4039d21fc7> <新提交> -- '*.sql'`：有新脚本就补进本单、`db.sh` 与 `pack.sh`。
