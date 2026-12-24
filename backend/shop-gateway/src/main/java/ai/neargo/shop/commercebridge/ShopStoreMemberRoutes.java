@@ -236,7 +236,7 @@ final class ShopStoreMemberRoutes {
             // 会员储值（TDD-会员储值账本迁入会员营销库 §2.9），权限在各接口上判
             HostRoute.of("GET", "/biz/stored-value/plan/(?:list|get)"),
             HostRoute.of("POST", "/biz/stored-value/plan/(?:create|status/update)"),
-            HostRoute.of("GET", "/biz/stored-value/recharge/get"),
+            HostRoute.of("GET", "/biz/stored-value/recharge/(?:get|list)"),
             HostRoute.of("POST", "/biz/stored-value/recharge/(?:create|receive|cancel|reverse)"),
             HostRoute.of("GET", "/biz/stored-value/payment/get"),
             HostRoute.of("POST", "/biz/stored-value/payment/(?:create|cancel|refund)"),

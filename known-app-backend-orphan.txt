@@ -209,6 +209,7 @@ b-app GET /biz/stored-value/payment/get
 b-app GET /biz/stored-value/plan/get
 b-app GET /biz/stored-value/plan/list
 b-app GET /biz/stored-value/recharge/get
+b-app GET /biz/stored-value/recharge/list
 b-app GET /biz/stored-value/record/get
 b-app GET /biz/stored-value/record/list
 b-app POST /biz/stored-value/payment/cancel

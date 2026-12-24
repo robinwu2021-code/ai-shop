@@ -15,6 +15,7 @@ import ai.neargo.shop.storedvalue.service.StoredValueRechargeService;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.CloseCmd;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.CreateCmd;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.ReceiveCmd;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,8 +43,8 @@ class StoredValueRechargeServiceTest {
     @BeforeEach
     void openStore() {
         StoreOwnerFixture.store(db, entity, store);
-        planNo = plans.create(new StoredValuePlanService.CreateCmd(entity, store, "U1", "充一百送十块", 10000, 1000))
-                .planNo();
+        planNo = plans.create(new StoredValuePlanService.CreateCmd(entity, store, "U1", "充一百送十块", 10000, 1000,
+                null)).planNo();
         when(customers.require(any(), any(), any(), any(), any())).thenReturn("P-" + store);
     }
 
@@ -95,6 +96,28 @@ class StoredValueRechargeServiceTest {
                 .isEqualTo(SvRecharge.CANCELLED);
         refused(ErrorCode.SV_RECHARGE_STATE, () -> receive(no, 10000));
         assertThat(count("sv_account WHERE store_no=?")).isZero();
+    }
+
+    @Test
+    void list_finds_uncollected_newest_first() {
+        String first = create().rechargeNo();
+        when(customers.require(any(), any(), any(), any(), any())).thenReturn("P2-" + store);
+        String second = create().rechargeNo(), third = create().rechargeNo();
+        RechargeVO credited = receive(third, 10000);
+
+        assertThat(list(null, null, 20)).extracting(RechargeVO::rechargeNo).containsExactly(third, second, first);
+        assertThat(list(null, null, 20).getFirst()).as("与单张查询一致").isEqualTo(credited);
+        assertThat(list(null, SvRecharge.WAIT_COLLECTION, 20)).extracting(RechargeVO::rechargeNo)
+                .containsExactly(second, first);
+        assertThat(list("MB2", SvRecharge.WAIT_COLLECTION, 20)).extracting(RechargeVO::rechargeNo)
+                .containsExactly(second);
+        assertThat(list(null, null, 1)).extracting(RechargeVO::rechargeNo).containsExactly(third);
+        assertThat(recharges.list(entity, "OTHER-STORE", null, null, 20)).isEmpty();
+        assertThat(recharges.list("OTHER-ENTITY", store, null, null, 20)).isEmpty();
+    }
+
+    private List<RechargeVO> list(String memberNo, String status, int limit) {
+        return recharges.list(entity, store, memberNo, status, limit);
     }
 
     private RechargeVO create() {
