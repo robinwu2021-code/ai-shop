@@ -18,16 +18,21 @@ function row(n: number, over: Partial<StoreOrderOpsRow["order"]>): StoreOrderOps
       payAmount: 128000, refundedMinor: 0, currency: "TWD", itemSummary: "乌龙茶礼盒", itemCount: 2, cardLast4: null,
       checkoutAt: T0 + n * 3_600_000, createdAt: T0 + n * 3_600_000 - 120_000, paidAt: T0 + n * 3_600_000,
       orderKind: "NORMAL", remark: null, operatorNo: "SF0001", entry: "CASH", payOrderNo: null, collectState: null,
-      refundState: null, ...over,
+      refundState: null, paymentMethods: ["CASH"], refundedItemCount: 0, ...over,
     },
   };
 }
 
 const ORDERS: StoreOrderOpsRow[] = [
-  row(1, { entry: "COLLECT_QR", payOrderNo: "PYO-DEMO-0001" }),
-  row(2, { payState: "PARTIAL_REFUNDED", refundedMinor: 30000, entry: "TERMINAL_READER", cardLast4: "4242", payOrderNo: "PYO-DEMO-0002" }),
-  row(3, { payState: "UNPAID", status: "WAIT_PAY", paidAt: null, checkoutAt: null, entry: null, orderKind: "QUICK_PAY", itemSummary: null, itemCount: 0 }),
-  row(4, { payState: "CANCELLED", status: "CANCELLED", paidAt: null, checkoutAt: null, entry: "COLLECT_LINK", payOrderNo: "PYO-DEMO-0004" }),
+  row(1, { entry: "COLLECT_QR", payOrderNo: "PYO-DEMO-0001", paymentMethods: ["LINE_PAY"] }),
+  row(2, { payState: "PARTIAL_REFUNDED", refundedMinor: 30000, entry: "TERMINAL_READER", cardLast4: "4242", payOrderNo: "PYO-DEMO-0002",
+    paymentMethods: ["CARD"], refundedItemCount: 1 }),
+  row(3, { payState: "UNPAID", status: "WAIT_PAY", paidAt: null, checkoutAt: null, entry: null, orderKind: "QUICK_PAY", itemSummary: null, itemCount: 0,
+    paymentMethods: [] }),
+  row(4, { payState: "CANCELLED", status: "CANCELLED", paidAt: null, checkoutAt: null, entry: "COLLECT_LINK", payOrderNo: "PYO-DEMO-0004", paymentMethods: [] }),
+  // 店里自己收的：现金加外接刷卡机，到店服务做了一份
+  row(5, { status: "FULFILLING", fulfillment: "STORE_VERIFY", caller: "BEAUTY", itemSummary: "肩颈护理", itemCount: 2,
+    paymentMethods: ["CASH", "EXTERNAL_POS"] }),
 ];
 
 function detail(r: StoreOrderOpsRow): StoreOrderDetail {
@@ -36,30 +41,39 @@ function detail(r: StoreOrderOpsRow): StoreOrderDetail {
   return {
     order: r,
     items: o.itemCount ? [{ lineNo: "1", title: o.itemSummary ?? "", skuNo: "SK-DEMO-1", qty: o.itemCount, price: o.payAmount / o.itemCount,
-      amount: o.payAmount, refundedQty: 0, refundedMinor: o.refundedMinor }] : [],
+      amount: o.payAmount, refundedQty: o.refundedItemCount, refundedMinor: o.refundedMinor }] : [],
     attempts: o.payOrderNo ? [{ attemptNo: `CA-${o.storeOrderNo}`, entry: o.entry ?? "COLLECT_QR", status: paid ? "SUCCEEDED" : "EXPIRED",
       amountMinor: o.payAmount, paidMinor: paid ? o.payAmount : null, refundedMinor: o.refundedMinor, currency: o.currency,
-      payOrderNo: o.payOrderNo, terminalNo: o.cardLast4 ? "TM-DEMO-01" : null, payChannel: "DEMO", paymentMethod: o.cardLast4 ? "CARD" : "WALLET",
+      payOrderNo: o.payOrderNo, terminalNo: o.cardLast4 ? "TM-DEMO-01" : null, payChannel: "DEMO", paymentMethod: o.paymentMethods[0] ?? null,
       channelTradeNo: null, cardBrand: o.cardLast4 ? "VISA" : null, cardLast4: o.cardLast4, failCode: null, operatorNo: o.operatorNo,
       createdAt: o.createdAt, paidAt: o.paidAt, settledAt: o.paidAt, expireAt: null }] : [],
     payments: paid ? [
-      { recordNo: `PR-${o.storeOrderNo}-1`, purpose: "PAY", source: o.payOrderNo ? "COLLECTION" : "OFFLINE", method: o.cardLast4 ? "CARD" : "CASH",
-        entry: o.entry, amountMinor: o.payAmount, currency: o.currency, status: "RECORDED", payOrderNo: o.payOrderNo, payChannel: null,
+      { recordNo: `PR-${o.storeOrderNo}-1`, purpose: "PAY", source: o.payOrderNo ? "STORE_COLLECT" : "OFFLINE", method: o.paymentMethods[0] ?? null,
+        entry: o.payOrderNo ? o.entry : null, amountMinor: o.payAmount, currency: o.currency, status: "CONFIRMED", payOrderNo: o.payOrderNo, payChannel: null,
         exceptionReason: null, correctsRecordNo: null, refundNo: null, note: null, recordedBy: o.operatorNo, receivedAt: o.paidAt },
-      ...(o.storeOrderNo === ORDERS[0].order.storeOrderNo ? [{ recordNo: `PR-${o.storeOrderNo}-2`, purpose: "PAY", source: "COLLECTION", method: "WALLET",
-        entry: "COLLECT_QR", amountMinor: o.payAmount, currency: o.currency, status: "EXCEPTION", payOrderNo: "PYO-DEMO-0001-D", payChannel: "DEMO",
+      ...(o.storeOrderNo === ORDERS[0].order.storeOrderNo ? [{ recordNo: `PR-${o.storeOrderNo}-2`, purpose: "PAY", source: "STORE_COLLECT", method: "LINE_PAY",
+        entry: "COLLECT_QR", amountMinor: o.payAmount, currency: o.currency, status: "CONFIRMED", payOrderNo: "PYO-DEMO-0001-D", payChannel: "DEMO",
         exceptionReason: "DUPLICATE", correctsRecordNo: null, refundNo: null, note: null, recordedBy: null, receivedAt: (o.paidAt ?? 0) + 60_000 }] : []),
-      ...(o.refundedMinor ? [{ recordNo: `PR-${o.storeOrderNo}-R`, purpose: "REFUND", source: "TERMINAL", method: "CARD", entry: o.entry,
-        amountMinor: -o.refundedMinor, currency: o.currency, status: "RECORDED", payOrderNo: o.payOrderNo, payChannel: null, exceptionReason: null,
+      ...(o.refundedMinor ? [{ recordNo: `PR-${o.storeOrderNo}-R`, purpose: "REFUND", source: "STORE_COLLECT", method: "CARD", entry: o.entry,
+        amountMinor: -o.refundedMinor, currency: o.currency, status: "CONFIRMED", payOrderNo: o.payOrderNo, payChannel: null, exceptionReason: null,
         correctsRecordNo: `PR-${o.storeOrderNo}-1`, refundNo: "RF-DEMO-0002", note: null, recordedBy: "SF0002", receivedAt: (o.paidAt ?? 0) + DAY }] : []),
     ] : [],
     refunds: o.refundedMinor ? [{ no: "TR-DEMO-0002", kind: "CARD", status: "SUCCEEDED", amountMinor: o.refundedMinor, currency: o.currency,
       reason: "顾客退一件", payOrderNo: o.payOrderNo, refundNo: "RF-DEMO-0002", operatorNo: "SF0002", approverNo: null, failCode: null,
       createdAt: (o.paidAt ?? 0) + DAY - 60_000, settledAt: (o.paidAt ?? 0) + DAY }] : [],
     timeline: [
-      { event: "CREATED", fromStatus: null, status: "WAIT_PAY", label: "建单", operatorType: "STAFF", operatorNo: o.operatorNo, at: o.createdAt },
+      { event: "PLACE", fromStatus: null, status: "WAIT_PAY", label: "建单", operatorType: "MERCHANT", operatorNo: o.operatorNo, at: o.createdAt },
       ...(paid ? [{ event: "PAID", fromStatus: "WAIT_PAY", status: "COMPLETED", label: "付清", operatorType: "SYSTEM", operatorNo: null, at: o.paidAt }] : []),
     ],
+    deliveries: o.fulfillment === "STORE_VERIFY" ? [{ orderLineNo: "LN-DEMO-1", skuNo: "SK-DEMO-1", title: o.itemSummary ?? "", spec: "60 min",
+      dueQty: 2, doneQty: 1, units: [
+        { unitNo: "FU-DEMO-1", ordinal: 1, state: "DONE", workOrderNo: "WO-DEMO-1", startedAt: o.paidAt, finishedAt: (o.paidAt ?? 0) + 3_600_000 },
+        { unitNo: "FU-DEMO-2", ordinal: 2, state: "PENDING", workOrderNo: null, startedAt: null, finishedAt: null },
+      ] }] : [],
+    paymentExceptions: o.storeOrderNo === ORDERS[0].order.storeOrderNo ? [
+      { amountMinor: o.payAmount, currency: o.currency, reason: "DUPLICATE", result: null, refundNo: null, detectedAt: (o.paidAt ?? 0) + 60_000, closedAt: null },
+      { amountMinor: 5000, currency: o.currency, reason: "LATE", result: "RETURNED", refundNo: "RF-DEMO-0001", detectedAt: (o.paidAt ?? 0) + 120_000, closedAt: (o.paidAt ?? 0) + DAY },
+    ] : [],
   };
 }
 

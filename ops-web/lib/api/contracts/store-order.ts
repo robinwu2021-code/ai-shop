@@ -47,8 +47,13 @@ export interface StoreOrderRow {
   payOrderNo?: string | null;
   collectState?: string | null;
   refundState?: string | null;
+  /** 已入账收款的方式，去重；没收款或没记方式的是空数组 */
+  paymentMethods: string[];
+  /** 已退几件，各行合计；只退金额、没选商品的不计 */
+  refundedItemCount: number;
 }
 
+/** `merchantName`：下单时的快照，没有快照的是现名 */
 export interface StoreOrderOpsRow {
   merchantNo: string;
   merchantName?: string | null;
@@ -140,6 +145,37 @@ export interface StoreOrderEvent {
   at?: number | null;
 }
 
+/** 一行服务的交付进度；一份一条 `units`，退掉的也在里面 */
+export interface StoreOrderDelivery {
+  orderLineNo: string;
+  skuNo?: string | null;
+  title: string;
+  spec?: string | null;
+  dueQty: number;
+  doneQty: number;
+  units: StoreOrderDeliveryUnit[];
+}
+
+export interface StoreOrderDeliveryUnit {
+  unitNo: string;
+  ordinal: number;
+  state: string;
+  workOrderNo?: string | null;
+  startedAt?: number | null;
+  finishedAt?: number | null;
+}
+
+/** 多收的付款，只供显示，不算进订单金额；`result` 为空是待处理 */
+export interface StoreOrderPaymentException {
+  amountMinor: number;
+  currency: string;
+  reason: string;
+  result?: string | null;
+  refundNo?: string | null;
+  detectedAt: number;
+  closedAt?: number | null;
+}
+
 export interface StoreOrderDetail {
   order: StoreOrderOpsRow;
   items: StoreOrderItem[];
@@ -147,6 +183,8 @@ export interface StoreOrderDetail {
   payments: StoreOrderPayment[];
   refunds: StoreOrderRefund[];
   timeline: StoreOrderEvent[];
+  deliveries: StoreOrderDelivery[];
+  paymentExceptions: StoreOrderPaymentException[];
 }
 
 export type TerminalExceptionStatus = "EXCEPTION" | "RETURNED";

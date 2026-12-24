@@ -12,13 +12,10 @@ import { Input, Select } from "@/components/ui/input";
 import { HelpNote } from "@/components/ui/help-note";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { IdCell } from "@/components/ui/misc";
-import { labelOf, type StoreOrdersCopy } from "./copy";
+import { labelOf, labelsOf, valuesOf, type StoreOrdersCopy } from "./copy";
 import { ValueBadge } from "./kit";
 import { StoreOrderDetailDrawer } from "./order-detail";
 
-const PAY_STATES: readonly StoreOrderPayState[] = ["UNPAID", "PAID", "PARTIAL_REFUNDED", "REFUNDED", "CANCELLED", "PLATFORM_PAID"];
-const ORDER_KINDS: readonly StoreOrderKind[] = ["NORMAL", "QUICK_PAY", "DINE_BATCH"];
-const ENTRIES = ["CASH", "TERMINAL_READER", "TERMINAL_WALLET_QR", "COLLECT_QR", "COLLECT_LINK", "COLLECT_STANDEE"] as const;
 const SIZE = 20;
 
 export function OrdersTab({ c }: { c: StoreOrdersCopy }) {
@@ -60,7 +57,9 @@ export function OrdersTab({ c }: { c: StoreOrdersCopy }) {
       {r.order.refundState && <><br /><span className="txt-caption text-warning-ink">{labelOf(c, "refundState", r.order.refundState)}</span></>}
     </> },
     { header: c.colPayable, numeric: true, cell: (r) => money(r.order.payAmount, r.order.currency) },
-    { header: c.colRefunded, numeric: true, cell: (r) => r.order.refundedMinor ? money(r.order.refundedMinor, r.order.currency) : c.none },
+    { header: c.colRefunded, numeric: true, cell: (r) => <>{r.order.refundedMinor ? money(r.order.refundedMinor, r.order.currency) : c.none}
+      {r.order.refundedItemCount > 0 && <><br /><span className="txt-caption text-muted-foreground">{fill(c.refundedItems, { n: r.order.refundedItemCount })}</span></>}</> },
+    { header: c.paymentMethods, cell: (r) => labelsOf(c, r.order.paymentMethods.map((m) => ["method", m])) },
     { header: c.entry, cell: (r) => labelOf(c, "entry", r.order.entry) },
     { header: c.colCheckoutAt, cell: (r) => fmtTime(r.order.checkoutAt ?? r.order.paidAt) },
     { header: c.colCreatedAt, cell: (r) => fmtTime(r.order.createdAt) },
@@ -75,15 +74,15 @@ export function OrdersTab({ c }: { c: StoreOrdersCopy }) {
       <label>{c.storeNo}<Input name="storeNo" maxLength={64} /></label>
       <label>{c.payState}<Select name="payState" defaultValue="">
         <option value="">{c.all}</option>
-        {PAY_STATES.map((s) => <option key={s} value={s}>{labelOf(c, "payState", s)}</option>)}
+        {valuesOf(c, "payState").map((s) => <option key={s} value={s}>{labelOf(c, "payState", s)}</option>)}
       </Select></label>
       <label>{c.orderKind}<Select name="orderKind" defaultValue="">
         <option value="">{c.all}</option>
-        {ORDER_KINDS.map((s) => <option key={s} value={s}>{labelOf(c, "orderKind", s)}</option>)}
+        {valuesOf(c, "orderKind").map((s) => <option key={s} value={s}>{labelOf(c, "orderKind", s)}</option>)}
       </Select></label>
       <label>{c.entry}<Select name="entry" defaultValue="">
         <option value="">{c.all}</option>
-        {ENTRIES.map((s) => <option key={s} value={s}>{labelOf(c, "entry", s)}</option>)}
+        {valuesOf(c, "entry").map((s) => <option key={s} value={s}>{labelOf(c, "entry", s)}</option>)}
       </Select></label>
       <label>{c.keyword}<Input name="keyword" maxLength={100} pattern="[A-Za-z0-9_.:\-]*" placeholder={c.keywordPlaceholder} /></label>
       <label>{c.from}<Input name="from" type="date" /></label>

@@ -141,7 +141,7 @@ class CashRefundShiftTest {
         var service = new OrderPageQueryServiceImpl(orders, mock(TradeMappers.OrderItemMapper.class),
                 mock(TerminalPaymentMapper.class), mock(StoreOrderRefundMapper.class), details,
                 mock(StoreCalendars.class), mock(OrderLineDelivery.class),
-                mock(ai.neargo.shop.trade.service.PaymentExceptionNotices.class));
+                mock(ai.neargo.shop.trade.service.PaymentExceptionNotices.class), null);
 
         assertThat(service.opsDetail("SO1").payments()).extracting(OrderPageQueryService.OpsPayment::receivedAt)
                 .containsExactly(REFUNDED.toEpochMilli());

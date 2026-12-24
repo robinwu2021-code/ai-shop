@@ -11,6 +11,7 @@ const TONES: Record<string, BadgeTone> = {
   UNPAID: "warning", PENDING: "warning", EXCEPTION: "danger", FAILED: "danger",
   PARTIAL_REFUNDED: "info", REFUNDED: "info", PROCESSING: "info", PREPARED: "info", PREPARING: "info",
   DUPLICATE: "danger", AMOUNT_MISMATCH: "warning", LATE: "info",
+  DONE: "success", DOING: "info", BLOCKED: "danger",
 };
 
 /** 取值徽标：文案取 `前缀_取值`，没登记的取值灰底显示原值 */
