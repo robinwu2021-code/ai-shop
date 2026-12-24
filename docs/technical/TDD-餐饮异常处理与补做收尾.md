@@ -34,7 +34,7 @@
 - AC8 设备登记重试拿到新凭证；已经用凭证建过会话的不重发；已注销或换代的回 `CONFLICT`。
 - AC11 转成的退菜批准前可以撤回、驳回，异常重新打开并再提醒；系统不自己送厨；可以改补送，也可以再转，只退一次、不会又退又做；批准过的不能反悔。
 - AC10 订单中心直接退款记一条异常；餐饮退菜自己发起的退款不记；同一笔只记一次。
-- AC12 订单中心把整单退完：没开始做的停做并放回库存，做过的不动，不再退钱，这张单的异常自动了结。消息重复、乱序、中途断掉都只停一次、放一次。
+- AC12 订单中心把整单退完：没开始做的停做并放回库存，做过的不动，不再退钱。菜都了了，这张单的异常自动了结；还有在做的，异常留着给店员定，等它上完或停掉再自动了结。消息重复、乱序、中途断掉都只停一次、放一次。
 - AC13 只退了一部分钱：说不清是哪几份，不自动停，留给店员。
 - AC9 平台只能操作数据范围内的门店；结帐、退款结果不明的单不能人工结束。
 
@@ -164,7 +164,26 @@
 
 **重做。** 请求键按订单、批次一张接一张算。上一张没停完的先接着停；停完的再算还剩多少，没有就结束。厨房动作按退菜单防重，放库存按累计数。
 
-**异常。** 都停好了，这一笔直接记成 `HANDLED`、`AUTO`，不提醒；同一张单先前开着的一并了结。
+**异常。** 2026-12-24 用户确认：还有菜在做时，异常先不了结，停不停由店员定。
+
+| 没开始做的停完之后 | 异常 |
+|---|---|
+| 没有别的菜，或其余都已上完、已停掉 | 直接记成已处理，不提醒 |
+| 还有在做的、做好没上的 | `OPEN`，提醒一次；同一张单先前开着的收成最新这一条 |
+
+「还在做」看这张单收的那几道菜的出品任务，重做的也算：不是 `SERVED`、`VOIDED` 就算。做好了没上也算，菜还在店里，得有人决定给不给。
+店员有三种收法：
+
+- 照样上菜，或外带照样交给客人；
+- 报损（厨房任务的 `:loss`，要 `biz:stock`，餐饮角色里只有店长有）；
+- 不等，直接 `CLOSE` 并写原因。没有 `biz:stock` 的服务员、收银员只能用这个，厨房照做。
+
+前两种做完，恢复任务下一轮（2 分钟内）自动记 `AUTO`。只看最近 7 天的，更早的要人 `CLOSE`。
+待处理的异常会挡日结，所以当天关账前要收掉。
+
+缺货退不成钱的 `SHORTAGE_UNREFUNDED`，整单退完时一并了结：钱已经退了。
+
+没有菜在做时，这一笔直接记成 `HANDLED`、`AUTO`，不提醒；同一张单先前开着的一并了结。
 有停不了的（零售问不到、厨房正忙、店员的退菜没定案、单独退过加料凑不成整份、店员撤回了自动停做的那张）照旧 `OPEN` 并提醒，
 恢复任务每轮对最近 7 天、最多 200 条再试，停完自动了结。
 
@@ -217,6 +236,8 @@
 | `items[]` | `foodLineNo`、`skuNo`、`title`、`qty` |
 | `refusal` | 缺货退不了钱的错误码名，其余为空 |
 | `refundNo`、`refundMinor`、`currency` | 在别处退的那笔款，其余为空；单号是渠道退款单号，不是零售的退款单号；说不清是哪一笔时单号为空，只有金额 |
+| `fullyRefunded` | 只有待处理的 `REFUNDED_ELSEWHERE` 有：钱是不是整单退完了。零售一时查不到、其他种类都为空 |
+| `unfinished[]` | 整单退完、还没上完也没停掉的：`batchNo`、`taskNo`、`version`、`foodLineNo`、`title`、`qty`（还剩几份）、`startedQty`（其中已开始做的）。没有就是空数组 |
 | `actions[]` | 现在能做的处理；处理过的为空 |
 | `resolution`、`handledBy`、`handledAt`、`reason`、`returnNo` | 处理结果 |
 
@@ -287,7 +308,7 @@
 | AC9 | `OpsFoodSupportScopeTest.stuckOrdersStayInsideTheOperatorScopeAndLeaveAnAuditTrail`、`DiningTransactionRecoveryServiceTest.platformRetriesStuckOrdersButNeverEndsUndecidedMoney` |
 | AC11 | `PaidReturnRefundTest.withdrawnReturnReopensTheExceptionAndOnlyAPersonSendsItToTheKitchen`、`rejectedReturnCanBeTurnedAgainAndIsRefundedOnce`、`halfTurnedReturnBlocksTheKitchenUntilItIsRejected`、`interruptedReopeningIsFinishedByTheRecovery`、`approvedOnceCannotBeUndoneEvenWhenTheRefundIsRefused`、`approvalAndWithdrawalTogetherOnlyOneWins`、`FoodNoticeServiceTest.orderExceptionsRemindByDefaultAndAreClearedOnceHandled` |
 | AC10 | `PaidReturnRefundTest.partOfTheMoneyRefundedInTheOrderCentreWaitsForAPerson`、`refundStartedByAReturnIsNotAnException`、`directRefundIsNotHiddenByAReturnStillBeingRefunded`、`sameAmountWaitsForTheTerminalAndIsRecordedWhenItFails`、`sameAmountIsRecordedWithoutANumberWhenTheTerminalSucceeds`、`directRefundKeepsItsOwnNumberWhateverArrivesFirst`、`moneyWithoutItsEventIsStillRecordedOnce`、`longCheckingAsksLessOftenAndShowsUpForThePlatform`、`onlyTheRefundedPartOfAFailedReturnIsItsOwn`、`DirectRefundEventConsumerTest` |
-| AC12 | `PaidReturnRefundTest.wholeOrderRefundedInTheOrderCentreStopsOnlyWhatWasNotStarted`、`refundedOrderIsStoppedLaterWhenRetailCouldNotConfirmIt`、`interruptedStopIsFinishedWithoutStoppingTwice`、`dishWithAnUndecidedReturnWaitsForIt`、`ownReturnIsRecognisedByItsNumberAndFinishesAnEarlierDirectRefund`、`refundedBatchThatNeverReachedTheKitchenIsNotCookedLater`、`refundedCheckoutStopsTheDishesItCollected`；整链 `FoodPrepayFlowNativeIT.wholeOrderRefundedInTheOrderCenterStopsTheKitchen` |
+| AC12 | `PaidReturnRefundTest.wholeOrderRefundedInTheOrderCentreStopsOnlyWhatWasNotStarted`、`refundedOrderIsStoppedLaterWhenRetailCouldNotConfirmIt`、`interruptedStopIsFinishedWithoutStoppingTwice`、`dishWithAnUndecidedReturnWaitsForIt`、`ownReturnIsRecognisedByItsNumberAndFinishesAnEarlierDirectRefund`、`refundedBatchThatNeverReachedTheKitchenIsNotCookedLater`、`refundedCheckoutStopsTheDishesItCollected`、`disposingWhatIsStillCookingEndsTheException`（先付堂食、已付清的桌、外带）、`servedDishesNeedNobodyAndTheStaffMayEndItAnyTime`、`openShortageEndsWithTheWholeRefundAndTheListSurvivesRetailBeingDown`；整链 `FoodPrepayFlowNativeIT.wholeOrderRefundedInTheOrderCenterStopsTheKitchen`、`…EndsOnceTheDishIsServed`、`wholeTakeawayRefundedInTheOrderCenterEndsOnceTheDishIsDisposedOf`，`FoodPostpayFlowNativeIT.paidTableRefundedInTheOrderCenterWaitsForTheDishStillCooking` |
 | AC13 | `PaidReturnRefundTest.partOfTheMoneyRefundedInTheOrderCentreWaitsForAPerson` |
 
 ## 6 实现记录
@@ -340,6 +361,15 @@
 | H2：`PaidReturnRefundTest` 65、`BusinessCloseEvidenceTest` 36、`BusinessReturnServiceTest` 25、`DiningTransactionRecoveryServiceTest` 17、`ReservationPreorderDispatchTest` 10、`OpsFoodSupportScopeTest` 5、`CheckAmendmentGuardTest` 4、`DirectRefundEventConsumerTest` 2 | 全部通过，恢复任务跳过 1 个 |
 | 餐饮源码守卫 4 个类、`FoodWebIsolationTest` 9 | 全部通过 |
 | 整个应用（本机 MySQL、真库存服务）：`FoodPrepayFlowNativeIT` 15（含新加的整单退完停菜、同一条消息送两次）、`FoodPrepayCompletionNativeIT` 9、`FoodPostpayFlowNativeIT` 17、`FoodTakeawayPostpayNativeIT` 5 | 全部通过；先付与后付要用各自的库，共用时先付的建车会被拒 |
+
+还有菜在做时留给店员定（§2.3c「异常」，2026-12-24）做完后，没有新表、端点、错误码，异常列表多两个返回字段：
+
+| 范围 | 结果 |
+|---|---|
+| H2：`PaidReturnRefundTest` 69、`DirectRefundEventConsumerTest` 2 | 全部通过 |
+| 整个应用（本机 MySQL 单库）：`FoodPrepayFlowNativeIT` 17、`FoodPostpayFlowNativeIT` 只跑新加的 1 个 | 全部通过 |
+
+整链里「自动了结」是直接调恢复任务做的那一步，没有等定时任务。三个库分开、真实终端退款没跑。
 
 表结构第一版已由「餐饮流程节点清单」会话审查通过，补了一处约束；之后加的 `CHECKING` 与索引也已审过。
 

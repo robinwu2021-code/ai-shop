@@ -23,6 +23,7 @@ import ai.neargo.shop.food.dto.OrderExceptionContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.HandleReq;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.ItemVO;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.ListReq;
+import ai.neargo.shop.food.dto.OrderExceptionContracts.UnfinishedVO;
 import ai.neargo.shop.food.entity.FnbCoreOrderBinding;
 import ai.neargo.shop.food.entity.FnbOrderBatch;
 import ai.neargo.shop.food.entity.FnbOrderException;
@@ -53,6 +54,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -183,21 +186,26 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
                 : judge(entity, store, place, refund, known, false);
         var direct = verdict.direct();
         // 之前记的还开着：这一笔可能正好把单退完
-        boolean stopped = (direct != null || known.stream().anyMatch(row -> OPEN.equals(row.getStatus())))
-                && stopIfRefunded(entity, store, storeOrderNo, place);
+        var left = direct != null || known.stream().anyMatch(row -> OPEN.equals(row.getStatus()))
+                ? stopIfRefunded(entity, store, storeOrderNo, place) : Left.UNSETTLED;
+        boolean stopped = left == Left.NOTHING, opened = false;
         if (direct != null || verdict.checking()) {
             var detail = direct != null ? direct : refund;
             String status = direct == null ? CHECKING : stopped ? HANDLED : OPEN;
             BooleanSupplier still = () -> same(known, refunds(entity, store, storeOrderNo, place));
             if (place.batch() != null) {
-                records.open(place.batch(), REFUNDED_ELSEWHERE, refundNo, detail, status, still);
+                opened = records.open(place.batch(), REFUNDED_ELSEWHERE, refundNo, detail, status, still);
             } else {
-                records.openForCheck(entity, store, place.checkNo(), REFUNDED_ELSEWHERE, refundNo, detail, status,
-                        still);
+                opened = records.openForCheck(entity, store, place.checkNo(), REFUNDED_ELSEWHERE, refundNo, detail,
+                        status, still);
             }
         }
-        if (stopped) settle(known);
+        // 还有菜在做：一张单只留最新的一条等店员定
+        if (stopped || left == Left.COOKING && direct != null && opened) settle(known);
     }
+
+    /** 整单退完之后这张单还剩什么：没退完或还有停不了的、只剩在做的、都了了。 */
+    private enum Left { UNSETTLED, COOKING, NOTHING }
 
     private void settle(List<FnbOrderException> rows) {
         rows.stream().filter(row -> OPEN.equals(row.getStatus()))
@@ -212,21 +220,23 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         for (var order : refunded(byOrder.keySet()).entrySet()) {
             var ref = order.getKey();
             var place = place(ref.entityNo(), ref.storeNo(), ref.storeOrderNo());
-            if (place == null || !stop(ref, place, order.getValue())) continue;
-            settle(byOrder.get(ref));
-            settled++;
+            var left = place == null ? Left.UNSETTLED : stop(ref, place, order.getValue());
+            if (left == Left.UNSETTLED) continue;
+            var rows = byOrder.get(ref);
+            settle(left == Left.COOKING ? rows.subList(1, rows.size()) : rows);
+            if (left == Left.NOTHING) settled++;
         }
         return settled;
     }
 
-    private boolean stopIfRefunded(String entity, String store, String storeOrderNo, Place place) {
+    private Left stopIfRefunded(String entity, String store, String storeOrderNo, Place place) {
         var ref = new Ref(entity, store, storeOrderNo);
         try {
             String currency = refunded(Set.of(ref)).get(ref);
-            return currency != null && stop(ref, place, currency);
+            return currency == null ? Left.UNSETTLED : stop(ref, place, currency);
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD refunded order cannot be read yet: {} {}", storeOrderNo, unavailable.toString());
-            return false;
+            return Left.UNSETTLED;
         }
     }
 
@@ -239,22 +249,27 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
                 .collect(Collectors.toMap(view -> byNo.get(view.storeOrderNo()), IndustryStoreOrderPort.View::currency));
     }
 
-    /** 这张单上没开始做的都停掉。回否表示还有停不了的，留给店员，恢复任务再试。 */
-    private boolean stop(Ref order, Place place, String currency) {
-        boolean all = true;
+    /** 这张单上没开始做的都停掉。还有停不了的留给店员，恢复任务再试；已经在做的不替店员停，等它上完或停掉。 */
+    private Left stop(Ref order, Place place, String currency) {
+        boolean all = true, cooking = false;
         for (String batchNo : place.batchNos()) {
             try {
-                all &= stop(order, batchNo, currency);
+                if (!stop(order, batchNo, currency)) all = false;
+                else if (!returns.get().unfinished(order.entityNo(), order.storeNo(), order.storeOrderNo(), batchNo)
+                        .isEmpty()) cooking = true;
             } catch (RuntimeException later) {
                 LOG.warn("FOOD refunded batch not stopped yet: {} {}", batchNo, later.toString());
                 all = false;
             }
         }
-        // 这批原来没进厨房的，现在也不用送了
-        var overdue = all && place.batch() != null
-                ? records.overdue(order.entityNo(), order.storeNo(), place.batch().getBatchNo()) : null;
-        if (overdue != null) settle(List.of(overdue));
-        return all;
+        if (!all) return Left.UNSETTLED;
+        // 这批原来没进厨房的，现在也不用送了；缺货没退成的，钱也已经退了
+        if (place.batch() != null) {
+            var overdue = records.overdue(order.entityNo(), order.storeNo(), place.batch().getBatchNo());
+            if (overdue != null) settle(List.of(overdue));
+            settle(records.openShortages(order.entityNo(), order.storeNo(), place.batch().getBatchNo()));
+        }
+        return cooking ? Left.COOKING : Left.NOTHING;
     }
 
     private boolean stop(Ref order, String batchNo, String currency) {
@@ -318,10 +333,12 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
                 LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).minus(REDELIVERY));
         var verdict = judge(entity, store, place, refund, others, waited);
         if (verdict.checking()) return false;
-        boolean stopped = verdict.direct() != null && stopIfRefunded(entity, store, refund.storeOrderNo(), place);
+        var left = verdict.direct() == null ? Left.UNSETTLED
+                : stopIfRefunded(entity, store, refund.storeOrderNo(), place);
+        boolean stopped = left == Left.NOTHING;
         if (!records.concluded(row, verdict.direct(), stopped,
                 () -> same(all, refunds(entity, store, refund.storeOrderNo(), place)))) return false;
-        if (stopped) settle(others);
+        if (left != Left.UNSETTLED) settle(others);
         return true;
     }
 
@@ -404,16 +421,57 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         int size = request.size() == null ? 20 : request.size();
         boolean open = !HANDLED.equals(request.status());
         if (open) settleResolved(entity, store);
-        return scoped(() -> {
-            var found = exceptions.selectPage(new Page<FnbOrderException>(page, size),
-                    Wrappers.<FnbOrderException>lambdaQuery()
-                            .eq(FnbOrderException::getEntityNo, entity)
-                            .eq(FnbOrderException::getStoreNo, store)
-                            .eq(request.batchNo() != null, FnbOrderException::getBatchNo, request.batchNo())
-                            .eq(FnbOrderException::getStatus, open ? OPEN : HANDLED)
-                            .orderByDesc(FnbOrderException::getId));
-            return PageData.of(found.getRecords().stream().map(this::view).toList(), found.getTotal(), page, size);
-        });
+        var found = scoped(() -> exceptions.selectPage(new Page<FnbOrderException>(page, size),
+                Wrappers.<FnbOrderException>lambdaQuery()
+                        .eq(FnbOrderException::getEntityNo, entity)
+                        .eq(FnbOrderException::getStoreNo, store)
+                        .eq(request.batchNo() != null, FnbOrderException::getBatchNo, request.batchNo())
+                        .eq(FnbOrderException::getStatus, open ? OPEN : HANDLED)
+                        .orderByDesc(FnbOrderException::getId)));
+        var refunds = open ? refundsNow(found.getRecords()) : Map.<Long, RefundNow>of();
+        return PageData.of(scoped(() -> found.getRecords().stream().map(row -> view(row, refunds.get(row.getId())))
+                .toList()), found.getTotal(), page, size);
+    }
+
+    /** 直接退款的那张单现在怎样：整单退完没有、还有哪些菜没了。 */
+    private record RefundNow(boolean full, List<UnfinishedVO> unfinished) { }
+
+    private Map<Long, RefundNow> refundsNow(List<FnbOrderException> rows) {
+        var result = new HashMap<Long, RefundNow>();
+        var direct = rows.stream().filter(row -> REFUNDED_ELSEWHERE.equals(row.getKind())).toList();
+        if (direct.isEmpty()) return result;
+        try {
+            Function<FnbOrderException, Ref> order = row ->
+                    new Ref(row.getEntityNo(), row.getStoreNo(), records.detail(row).storeOrderNo());
+            var full = refunded(direct.stream().map(order).collect(Collectors.toSet())).keySet();
+            for (var row : direct) {
+                var ref = order.apply(row);
+                result.put(row.getId(), new RefundNow(full.contains(ref),
+                        full.contains(ref) ? unfinished(ref) : List.of()));
+            }
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD refunded orders cannot be read for the list: {}", unavailable.toString());
+        }
+        return result;
+    }
+
+    private List<UnfinishedVO> unfinished(Ref order) {
+        var place = place(order.entityNo(), order.storeNo(), order.storeOrderNo());
+        if (place == null) return List.of();
+        var result = new ArrayList<UnfinishedVO>();
+        for (String batchNo : place.batchNos()) {
+            var left = returns.get().unfinished(order.entityNo(), order.storeNo(), order.storeOrderNo(), batchNo);
+            if (left.isEmpty()) continue;
+            var titles = OrderedSummary.titles(batch(order.entityNo(), order.storeNo(), batchNo).getFrozenRequest());
+            var dishes = scoped(() -> lines.selectList(Wrappers.<FnbOrderLine>lambdaQuery()
+                    .eq(FnbOrderLine::getEntityNo, order.entityNo())
+                    .eq(FnbOrderLine::getBatchNo, batchNo))).stream()
+                    .collect(Collectors.toMap(FnbOrderLine::getFoodLineNo, Function.identity()));
+            for (var task : left)
+                result.add(new UnfinishedVO(batchNo, task.taskNo(), task.version(), task.foodLineNo(),
+                        titles.get(dishes.get(task.foodLineNo()).getSourceLineRef()), task.qty(), task.startedQty()));
+        }
+        return result;
     }
 
     @Override
@@ -508,6 +566,10 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
     }
 
     private ExceptionVO view(FnbOrderException row) {
+        return view(row, null);
+    }
+
+    private ExceptionVO view(FnbOrderException row, RefundNow refund) {
         var detail = records.detail(row);
         var batch = batch(row);
         var titles = batch == null ? null : OrderedSummary.titles(batch.getFrozenRequest());
@@ -527,7 +589,8 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
                 row.getHandledReason(), row.getReturnNo(),
                 REFUNDED_ELSEWHERE.equals(row.getKind()) && detail.explainedTotal() == null ? row.getSourceNo() : null,
                 detail.refundMinor(),
-                detail.currency());
+                detail.currency(), refund == null ? null : refund.full(),
+                refund == null ? List.of() : refund.unfinished());
     }
 
     private static Instant at(LocalDateTime time) {

@@ -30,6 +30,7 @@ import ai.neargo.shop.food.dto.CartAccess;
 import ai.neargo.shop.food.dto.DiningPriceFacts.Unit;
 import ai.neargo.shop.food.dto.KitchenContracts.FrozenRoute;
 import ai.neargo.shop.food.dto.KitchenContracts.FrozenRoutes;
+import ai.neargo.shop.food.dto.KitchenContracts.TaskActionReq;
 import ai.neargo.shop.food.dto.OrderExceptionContracts;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.ExceptionVO;
 import ai.neargo.shop.food.dto.OrderExceptionContracts.HandleReq;
@@ -360,6 +361,12 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
 
         int count(String table) {
             return db.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
+        }
+
+        /** 厨房做一步，一份 */
+        void act(String task, String action) {
+            kitchen.act("E", "S", "COOK", task, new TaskActionReq(task(task, "version").longValue(), action,
+                    BigDecimal.ONE, "厨房"), task + action);
         }
 
         ReturnVO request(String key, String qty) {
@@ -1450,11 +1457,84 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(released(c)).containsOnly(Map.entry(MAIN, "2"), Map.entry(ADDON, "2"));
             assertThat(c.ledger().executed).as("钱已经退过了").isEmpty();
             assertThat(c.count("fnb_return")).isEqualTo(1);
+            assertThat(c.open()).as("还有一份在做，留最新的一条给店员定").singleElement().satisfies(row -> {
+                assertThat(row.refundNo()).isEqualTo("CARD");
+                assertThat(row.fullyRefunded()).isTrue();
+                assertThat(row.actions()).containsExactly("CLOSE");
+                assertThat(row.unfinished()).singleElement().satisfies(task -> {
+                    assertThat(task.taskNo()).isEqualTo("T1");
+                    assertThat(task.qty()).isEqualByComparingTo("1");
+                    assertThat(task.startedQty()).isEqualByComparingTo("1");
+                });
+            });
+            c.act("T1", "READY");
+            assertThat(c.exceptions().stopRefunded(10)).as("做好了还没上").isZero();
+            c.act("T1", "SERVE");
+            assertThat(c.exceptions().stopRefunded(10)).isEqualTo(1);
             assertThat(c.open()).isEmpty();
             assertThat(c.handled()).extracting(ExceptionVO::resolution).containsExactly("AUTO", "AUTO");
             assertThat(c.handled().stream().mapToLong(ExceptionVO::refundMinor).sum()).as("日结照样算得到").isEqualTo(3600);
             assertThat(c.returns().list("E", "S", new ListReq(null, "APPROVED", null, null)).records())
                     .singleElement().satisfies(row -> assertThat(row.origin()).isEqualTo("REFUNDED"));
+        });
+    }
+
+    /** 店员把在做的那份报损了，异常自己了结；报损不会另外生成一条「缺货没退钱」 */
+    @Test
+    void disposingWhatIsStillCookingEndsTheException() {
+        prepaid(c -> cookingWhenRefunded(c, 3600, "2"));
+        settled(false, c -> cookingWhenRefunded(c, 3000, "1"));
+        takeaway(c -> cookingWhenRefunded(c, 2000, "1"));
+    }
+
+    private static void cookingWhenRefunded(Context c, long amount, String stopped) {
+        c.db().update("UPDATE fnb_kitchen_task SET making_qty=1,status='MAKING'");
+        c.refundedWhole("CARD", amount);
+        assertThat(c.task("T1", "void_qty")).isEqualByComparingTo(stopped);
+        assertThat(c.open()).singleElement().satisfies(row -> assertThat(row.unfinished()).hasSize(1));
+        assertThat(c.events()).filteredOn("OPENED"::equals).as("只提醒一次").hasSize(1);
+        c.exceptions().stopRefunded(10);
+        assertThat(c.open()).as("还在做就一直留着").hasSize(1);
+        c.act("T1", "LOSS");
+        assertThat(c.exceptions().stopRefunded(10)).isEqualTo(1);
+        assertThat(c.open()).isEmpty();
+        assertThat(c.handled()).singleElement().satisfies(row -> assertThat(row.resolution()).isEqualTo("AUTO"));
+    }
+
+    /** 菜都上完了才退整单：没有要定的，照旧不提醒；店员也可以不等，写原因直接结束 */
+    @Test
+    void servedDishesNeedNobodyAndTheStaffMayEndItAnyTime() {
+        prepaid(c -> {
+            c.db().update("UPDATE fnb_kitchen_task SET making_qty=3,ready_qty=3,served_qty=3,status='SERVED'");
+            c.refundedWhole("CARD", 3600);
+            assertThat(c.open()).isEmpty();
+            assertThat(c.events()).doesNotContain("OPENED");
+        });
+        prepaid(c -> {
+            c.db().update("UPDATE fnb_kitchen_task SET making_qty=3,status='MAKING'");
+            c.refundedWhole("CARD", 3600);
+            assertThat(c.handle(c.open().getFirst(), "CLOSE", "照样送给客人").status()).isEqualTo("HANDLED");
+            assertThat(c.exceptions().stopRefunded(10)).isZero();
+            assertThat(c.open()).isEmpty();
+        });
+    }
+
+    /** 缺货退不成的，整单在订单页退完就一并了结；零售问不到时列表照样看得到 */
+    @Test
+    void openShortageEndsWithTheWholeRefundAndTheListSurvivesRetailBeingDown() {
+        prepaid(c -> {
+            c.act("T1", "VOID");
+            c.ledger().refuse = true;
+            c.returns().shortage(SHORT);
+            assertThat(c.open()).extracting(ExceptionVO::kind).containsExactly("SHORTAGE_UNREFUNDED");
+            c.db().update("UPDATE fnb_kitchen_task SET making_qty=1,status='MAKING'");
+            c.refundedWhole("CARD", 3600);
+            assertThat(c.open()).extracting(ExceptionVO::kind).containsExactly("REFUNDED_ELSEWHERE");
+            c.ledger().down = true;
+            assertThat(c.open()).singleElement().satisfies(row -> {
+                assertThat(row.fullyRefunded()).isNull();
+                assertThat(row.unfinished()).isEmpty();
+            });
         });
     }
 

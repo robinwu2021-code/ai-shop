@@ -20,7 +20,7 @@ public final class OrderExceptionContracts {
     /** 厨房缺货停做了，付过的钱退不出对应的数。 */
     public static final String SHORTAGE_UNREFUNDED = "SHORTAGE_UNREFUNDED";
 
-    /** 在订单中心直接退了款，不是退菜发起的：做不做由店员定。 */
+    /** 在订单中心直接退了款，不是退菜发起的：做不做由店员定。整单退完的，没开始做的系统已经停掉。 */
     public static final String REFUNDED_ELSEWHERE = "REFUNDED_ELSEWHERE";
 
     /** 预约的客人到店了，预点的菜没能自动送到厨房。 */
@@ -57,14 +57,27 @@ public final class OrderExceptionContracts {
     public record ItemVO(String foodLineNo, String skuNo, String title, BigDecimal qty) {}
 
     /**
+     * 还没上完也没停掉的一份活。停做中的用报损，没开始的用停做。
+     *
+     * @param version 停做、报损时带上
+     * @param qty 还剩几份
+     * @param startedQty 其中已经开始做的
+     */
+    public record UnfinishedVO(String batchNo, String taskNo, long version, String foodLineNo, String title,
+            BigDecimal qty, BigDecimal startedQty) {}
+
+    /**
      * @param occurredAt 没进厨房的是受理时间，缺货的是记下来的时间
      * @param batchNo 后付整张结账单在别处被退款时为空，看 {@code checkNo}
      * @param refusal 退不了钱、预点菜送不出去的错误码名；没进厨房的为空
      * @param actions 现在能做的处理；处理过的为空
      * @param resolution 怎么处理的；待处理的为空
+     * @param fullyRefunded 待处理的「在别处退了款」才有：钱是不是整单退完了；一时查不到为空
+     * @param unfinished 整单退完、还没上完也没停掉的；都了了之后系统自己结束这条
      */
     public record ExceptionVO(String exceptionNo, long version, String kind, String status, String batchNo,
             String checkNo, String tableNo, Instant occurredAt, List<ItemVO> items, String refusal,
             List<String> actions, String resolution, String handledBy, Instant handledAt, String reason,
-            String returnNo, String refundNo, Long refundMinor, String currency) {}
+            String returnNo, String refundNo, Long refundMinor, String currency, Boolean fullyRefunded,
+            List<UnfinishedVO> unfinished) {}
 }
