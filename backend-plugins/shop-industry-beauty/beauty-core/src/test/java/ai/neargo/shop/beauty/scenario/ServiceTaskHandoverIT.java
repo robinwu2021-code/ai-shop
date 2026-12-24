@@ -12,6 +12,8 @@ import ai.neargo.shop.beauty.dto.CreateMyAppointmentReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.WorkOrderDetailVO;
 import ai.neargo.shop.beauty.dto.WorkOrderVO;
+import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
+import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.service.impl.TaskReassignment;
@@ -336,6 +338,22 @@ class ServiceTaskHandoverIT extends StoreSaleFixture {
             startAt(context, opened.workOrderNo(), taskAt(1), 62);
             finishAt(context, opened.workOrderNo(), taskAt(1), 78);
             close(context, opened);
+        });
+    }
+
+    /** 5.51：给技师加了项目，当下这一格就能接手，不用等到下一个五分钟。 */
+    @Test
+    void newlySkilledTechnicianCanTakeOverAtOnce() {
+        withTechnician().run(context -> {
+            var opened = paidWorkOrder(context, 1);
+            at(61);
+            sql.update("UPDATE rsv_personnel_skill SET status='REVOKED' WHERE personnel_no='P2'");
+            assertThat(candidates(context, opened, taskAt(1))).isEmpty();
+            var resources = context.getBean(StoreResourceService.class);
+            resources.updateSkills("E", "S", "A", new UpdatePersonnelSkillsReq("P2",
+                    resources.skills("E", "S", "P2").revision(), List.of("G")));
+            assertThat(candidates(context, opened, taskAt(1))).containsExactly("P2");
+            assign(context, opened, taskAt(1), "P1", "P2", "K-ASSIGN");
         });
     }
 

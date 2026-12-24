@@ -7,6 +7,7 @@ import ai.neargo.shop.beauty.booking.entity.RsvPersonnelSkill;
 import ai.neargo.shop.beauty.booking.entity.RsvResource;
 import ai.neargo.shop.beauty.booking.entity.RsvScheduleRule;
 import ai.neargo.shop.beauty.booking.mapper.BookingMappers;
+import ai.neargo.shop.beauty.booking.policy.CapacityProjection;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
 import ai.neargo.shop.beauty.dto.PersonnelSkillsVO;
 import ai.neargo.shop.beauty.dto.StoreResourceVO;
@@ -295,7 +296,8 @@ public final class StoreResourceServiceImpl implements StoreResourceService {
                 skill.setPersonnelNo(personnelNo);
                 skill.setStoreNo(store);
                 skill.setGoodsNo(goods);
-                skill.setValidFrom(utcNow());
+                // 占用按五分钟一格核资质，从这一格开头起生效，存完当下就能接单、换人
+                skill.setValidFrom(CapacityProjection.floor(utcNow()));
                 skill.setStatus(RsvPersonnelSkill.VERIFIED);
                 skill.setVerifiedBy(actor);
                 skills.insert(skill);
