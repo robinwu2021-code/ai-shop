@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.client;
 
+import ai.neargo.shop.beauty.dto.PublicServiceListVO;
 import ai.neargo.shop.beauty.dto.PublicServiceVO;
 import ai.neargo.shop.beauty.dto.PublicStoreVO;
 import ai.neargo.shop.beauty.dto.ServiceDetailQuery;
@@ -21,6 +22,11 @@ public class RemoteServiceCatalogQueryService implements ServiceCatalogQueryServ
     public PublicServiceVO getPublicService(String skuNo, ServiceDetailQuery query) {
         return BeautyServiceCalls.call(() ->
                 api.getPublicService(new BeautyCatalogInternalApi.PublicLookup(skuNo, query)));
+    }
+    @Override
+    public PublicServiceListVO listPublicServices(String storeNo) {
+        return BeautyServiceCalls.call(() ->
+                api.listPublicServices(new ServiceCatalogFactsInternalApi.StoreLookup(storeNo)));
     }
     @Override
     public ServiceDetailVO getService(String entityNo, String storeNo, String actorNo,

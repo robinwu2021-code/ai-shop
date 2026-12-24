@@ -1,5 +1,6 @@
 package ai.neargo.shop.beauty.spi;
 
+import ai.neargo.shop.beauty.dto.PublicServiceListVO;
 import ai.neargo.shop.beauty.dto.PublicServiceVO;
 import ai.neargo.shop.beauty.dto.PublicStoreVO;
 import ai.neargo.shop.beauty.dto.ServiceDetailQuery;
@@ -12,11 +13,14 @@ import org.springframework.web.service.annotation.PostExchange;
 public interface BeautyCatalogInternalApi {
     String STORE_PATH = "/internal/beauty/catalog/store";
     String PUBLIC_SERVICE_PATH = "/internal/beauty/catalog/public-service";
+    String PUBLIC_SERVICES_PATH = "/internal/beauty/catalog/public-services";
     String SERVICE_PATH = "/internal/beauty/catalog/service";
     @PostExchange(STORE_PATH)
     PublicStoreVO getPublicStore(@RequestBody ServiceCatalogFactsInternalApi.StoreLookup request);
     @PostExchange(PUBLIC_SERVICE_PATH)
     PublicServiceVO getPublicService(@RequestBody PublicLookup request);
+    @PostExchange(PUBLIC_SERVICES_PATH)
+    PublicServiceListVO listPublicServices(@RequestBody ServiceCatalogFactsInternalApi.StoreLookup request);
     @PostExchange(SERVICE_PATH)
     ServiceDetailVO getService(@RequestBody MerchantLookup request);
 

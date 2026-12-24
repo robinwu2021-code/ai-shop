@@ -1,5 +1,6 @@
 package ai.neargo.shop.product.port;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -17,12 +18,14 @@ import org.springframework.stereotype.Component;
 public class ServiceCatalogFactsPortImpl implements ServiceCatalogFactsPort {
     private final StoreDirectoryPort stores;
     private final ServiceProductFactsPort services;
+    private final ServiceGoods goods;
     private final GoodsQueryPort quotes;
     private final StoreSalesCatalogPort catalogs;
     public ServiceCatalogFactsPortImpl(StoreDirectoryPort stores, ServiceProductFactsPort services,
-            GoodsQueryPort quotes, StoreSalesCatalogPort catalogs) {
+            ServiceGoods goods, GoodsQueryPort quotes, StoreSalesCatalogPort catalogs) {
         this.stores = stores;
         this.services = services;
+        this.goods = goods;
         this.quotes = quotes;
         this.catalogs = catalogs;
     }
@@ -41,11 +44,8 @@ public class ServiceCatalogFactsPortImpl implements ServiceCatalogFactsPort {
     @Override
     public Service service(String storeNo, String skuNo) {
         new ServiceCatalogFactsInternalApi.ServiceLookup(storeNo, skuNo);
-        var store = store(storeNo);
-        if (!StoreDirectoryPort.STORE_ACTIVE.equals(store.status())) { throw BizException.of(ErrorCode.NOT_FOUND); }
-        if (store.catalog().configured() && store.catalog().definition().visibleEntry(skuNo) == null) {
-            throw BizException.of(ErrorCode.NOT_FOUND);
-        }
+        var store = open(storeNo);
+        if (!visible(store, skuNo)) { throw BizException.of(ErrorCode.NOT_FOUND); }
         var fact = services.get(store.entityNo(), store.storeNo(), skuNo);
         var quote = quotes.bookingSnapshot(store.entityNo(), store.storeNo(), skuNo);
         if (fact == null || quote == null || !quote.onSale() || !store.entityNo().equals(fact.entityNo())
@@ -56,6 +56,26 @@ public class ServiceCatalogFactsPortImpl implements ServiceCatalogFactsPort {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
         return new Service(store, fact.skuNo(), fact.goodsNo(), quote.title(), quote.cover(),
-                quote.price(), fact.durationMin(), fact.goodsRevision(), fact.skuRevision());
+                quote.price(), fact.durationMin(), fact.goodsRevision(), fact.skuRevision(), quote.spec());
+    }
+    @Override
+    public StoreServices services(String storeNo) {
+        var store = open(storeNo);
+        var skus = DataScopeContext.executeWithoutScope(() -> goods.onSaleSkus(store.entityNo(), store.storeNo()))
+                .stream().filter(sku -> visible(store, sku)).toList();
+        var found = quotes.bookingSnapshots(store.entityNo(), store.storeNo(), skus);
+        return new StoreServices(store, skus.stream().map(found::get)
+                .filter(quote -> quote != null && quote.onSale())
+                .map(quote -> new ServiceItem(quote.skuNo(), quote.goodsNo(), quote.title(), quote.spec(),
+                        quote.cover(), quote.price())).toList());
+    }
+    private Store open(String storeNo) {
+        var store = store(storeNo);
+        if (!StoreDirectoryPort.STORE_ACTIVE.equals(store.status())) { throw BizException.of(ErrorCode.NOT_FOUND); }
+        return store;
+    }
+    /** 没配售卖目录的店全部可见。 */
+    private static boolean visible(Store store, String skuNo) {
+        return !store.catalog().configured() || store.catalog().definition().visibleEntry(skuNo) != null;
     }
 }

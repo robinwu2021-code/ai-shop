@@ -11,13 +11,14 @@ import java.util.List;
  * @param items            当前安排的每一项，含到店后加的；作废的不在里面
  * @param priceMinor       各项价格合计，免费补做的算 0；没排定的为空。建了门店订单的，应付以 payment 为准
  * @param currency         暂时查不到为空
+ * @param timezone         约的时候记下的门店时区；早期没记的为空
  * @param paymentState     {@link AppointmentSummaryVO#UNPAID} 等三种；已取消、爽约的为空
  * @param availableActions 现在能做的：{@link #CHANGE}、{@link #CANCEL}、{@link #PAY}；提交时仍会再判
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MyBookingVO(String storeNo, String storeName, OffsetDateTime startAt, OffsetDateTime endAt,
-        List<AppointmentSummaryVO.Item> items, Long priceMinor, String currency, String paymentState,
-        List<String> availableActions) {
+        List<AppointmentSummaryVO.Item> items, Long priceMinor, String currency, String timezone,
+        String paymentState, List<String> availableActions) {
     /** 改时间、技师或项目。 */
     public static final String CHANGE = "CHANGE";
     /** 自己取消。 */

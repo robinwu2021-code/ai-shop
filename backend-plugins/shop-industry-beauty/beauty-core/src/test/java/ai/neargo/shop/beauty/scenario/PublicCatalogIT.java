@@ -4,10 +4,19 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.neargo.shop.beauty.dto.PublicServiceBriefVO;
+import ai.neargo.shop.beauty.service.ServiceCatalogQueryService;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
+import ai.neargo.shop.beauty.service.impl.TaipeiMarket;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
+import ai.neargo.shop.spi.product.ServiceDefinitionPort;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import ai.neargo.shop.spi.product.StoreSalesCatalogPort;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +32,8 @@ class PublicCatalogIT extends BeautyExecutionFixture {
     private String state = "ACTIVE";
     private String sku = "SKU";
     private int minutes = 60;
+    private StoreSalesCatalogPort.Definition sales;
+    private List<ServiceCatalogFactsPort.ServiceItem> items = List.of();
 
     @BeforeEach
     void database() throws Exception {
@@ -50,14 +61,18 @@ class PublicCatalogIT extends BeautyExecutionFixture {
             Class<?> storeType = Class.forName(port.getName() + "$Store");
             Object store = storeType.getConstructors()[0].newInstance(owner, "S", "门店", "logo", state,
                     "09:00-18:00", "地址", new StoreSalesCatalogPort.Snapshot(
-                            owner, "S", null, 0, null, 0, null, false, null, null));
+                            owner, "S", null, 0, sales == null ? null : "CV", 0, null, sales != null, sales, null));
             if (method.getName().equals("store")) { return store; }
+            if (method.getName().equals("services")) {
+                return new ServiceCatalogFactsPort.StoreServices((ServiceCatalogFactsPort.Store) store, items);
+            }
             return Class.forName(port.getName() + "$Service").getConstructor(storeType, String.class, String.class,
                     String.class, String.class, long.class, int.class)
                     .newInstance(store, sku, "G", "护理", "cover", 9900L, minutes);
         });
         return runner().withUserConfiguration(required("config.BeautyCatalogConfiguration"))
-                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(port, () -> facts);
+                .withBean(ObjectMapper.class, ObjectMapper::new).withBean(StorePrices.class, TaipeiMarket::prices)
+                .withBean(port, () -> facts);
     }
 
     private Class<?> requiredPort() {
@@ -86,7 +101,8 @@ class PublicCatalogIT extends BeautyExecutionFixture {
     void publicStoreSelectsEffectivePolicyAndExcludesInternalEvidence() {
         catalog().run(context -> {
             String response = new ObjectMapper().writeValueAsString(invoke(context, "getPublicStore", "S"));
-            assertThat(response).contains("P1", "30", "门店", "09:00-18:00")
+            assertThat(response).contains("P1", "30", "门店", "09:00-18:00", "\"currency\":\"TWD\"",
+                            "\"timezone\":\"Asia/Taipei\"")
                     .doesNotContain("P2", "snapshotHash", "entityNo", "createdBy", "revisionIndex");
         });
     }
@@ -128,6 +144,92 @@ class PublicCatalogIT extends BeautyExecutionFixture {
             assertThatThrownBy(() -> invoke(context, "getPublicService", "SKU", query("S")))
                     .isInstanceOf(BizException.class);
         });
+    }
+
+    private static ServiceCatalogFactsPort.ServiceItem item(String goods, String sku, long price) {
+        return new ServiceCatalogFactsPort.ServiceItem(sku, goods, "护理" + goods, "规格" + sku, "cover", price);
+    }
+
+    private static StoreSalesCatalogPort.Entry entry(String sku, String group, int position,
+            List<StoreSalesCatalogPort.Window> windows) {
+        return new StoreSalesCatalogPort.Entry(sku, group, position, true, windows.isEmpty()
+                ? StoreSalesCatalogPort.SalesMode.UNRESTRICTED : StoreSalesCatalogPort.SalesMode.WINDOWED, windows);
+    }
+
+    /** 没有售卖目录：照商品域给的顺序；没发布定义、定义停用的不列；门店自带币种与时区。 */
+    @Test
+    void listedServicesNeedAPublishedDefinition() {
+        definitionOf("G2", 90);
+        definitionOf("G3", 30);
+        sql.update("UPDATE prd_service_definition SET status='INACTIVE' WHERE goods_no='G3'");
+        items = List.of(item("G2", "SKU2", 12000), item("G", "SKU", 9900), item("G3", "SKU3", 1), item("G4", "SKU4", 1));
+        catalog().run(context -> {
+            var found = context.getBean(ServiceCatalogQueryService.class).listPublicServices("S");
+            assertThat(found.store().currency()).isEqualTo("TWD");
+            assertThat(found.store().timezone()).isEqualTo("Asia/Taipei");
+            assertThat(found.services()).containsExactly(
+                    new PublicServiceBriefVO("SKU2", "G2", "护理G2", "规格SKU2", "cover", 12000, 90, null, true),
+                    new PublicServiceBriefVO("SKU", "G", "护理G", "规格SKU", "cover", 9900, 60, null, true));
+        });
+    }
+
+    /** 同一件商品的规格各有各的时长：有自己那一行用自己的，没有用商品默认的。 */
+    @Test
+    void eachVariantShowsItsOwnDuration() {
+        new TestServiceDefinitionPort(sql).publish(new ServiceDefinitionPort.Publish("E", "S", "LONG", true, 1,
+                new ServiceDefinitionPort.Timing(120, 0, 0), null, null, null, null, "SEED"));
+        items = List.of(item("G", "SKU", 9900), item("G", "LONG", 19900));
+        catalog().run(context -> assertThat(context.getBean(ServiceCatalogQueryService.class)
+                .listPublicServices("S").services()).extracting(PublicServiceBriefVO::durationMin)
+                .containsExactly(60, 120));
+    }
+
+    /** 有售卖目录：先按分组、再按组内顺序，没分组的在最后（藏起来的由商品域滤掉）；时段外的照列，标明现在不能约。 */
+    @Test
+    void salesCatalogDecidesOrderAndWhetherItCanBeBookedNow() {
+        for (String goods : List.of("G2", "G3")) definitionOf(goods, 30);
+        int today = OffsetDateTime.now(ZoneOffset.UTC).getDayOfWeek().getValue() - 1;
+        // 只在三天后那个星期几开卖，跑到半夜也不会变成开卖中
+        var mask = new StringBuilder("0000000");
+        mask.setCharAt((today + 3) % 7, '1');
+        sales = new StoreSalesCatalogPort.Definition("UTC", List.of(
+                new StoreSalesCatalogPort.Group("LATER", "身体", 2, true),
+                new StoreSalesCatalogPort.Group("FIRST", "脸部", 1, true),
+                new StoreSalesCatalogPort.Group("HIDDEN", "员工", 0, false)), List.of(
+                entry("SKU", null, 0, List.of()), entry("SKU2", "LATER", 1, List.of()),
+                entry("SKU3", "FIRST", 9, List.of(new StoreSalesCatalogPort.Window(mask.toString(), 0, 1440)))));
+        items = List.of(item("G", "SKU", 1), item("G2", "SKU2", 1), item("G3", "SKU3", 1));
+        catalog().run(context -> {
+            var found = context.getBean(ServiceCatalogQueryService.class).listPublicServices("S");
+            assertThat(found.services()).extracting(PublicServiceBriefVO::skuNo).containsExactly("SKU3", "SKU2", "SKU");
+            assertThat(found.services()).extracting(PublicServiceBriefVO::groupKey)
+                    .containsExactly("FIRST", "LATER", null);
+            assertThat(found.services()).extracting(PublicServiceBriefVO::saleableNow)
+                    .containsExactly(false, true, true);
+            assertThat(found.store().catalog().groups()).extracting(StoreSalesCatalogPort.Group::key)
+                    .containsExactly("FIRST", "LATER");
+        });
+    }
+
+    /** 只读、没有生效策略的门店约不了，一律当作没开放。 */
+    @Test
+    void storesThatCannotBeBookedHaveNoList() {
+        items = List.of(item("G", "SKU", 9900));
+        catalog().run(context -> {
+            var service = context.getBean(ServiceCatalogQueryService.class);
+            state = "READONLY";
+            assertThatThrownBy(() -> service.listPublicServices("S")).isInstanceOfSatisfying(BizException.class,
+                    failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+            state = "ACTIVE";
+            sql.update("UPDATE ind_store_policy SET status='INACTIVE'");
+            assertThatThrownBy(() -> service.listPublicServices("S")).isInstanceOfSatisfying(BizException.class,
+                    failure -> assertThat(failure.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        });
+    }
+
+    private void definitionOf(String goods, int duration) {
+        TestServiceDefinitionPort.seed(sql, "E", "S", goods, duration, 0, 0, List.of(), List.of(),
+                T0.minusYears(1).toInstant(ZoneOffset.UTC));
     }
 
     @Test

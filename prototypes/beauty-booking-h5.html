@@ -20,7 +20,7 @@
     <figure id="s01">
       <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span></span><b></b><span>我的預約</span></div><div class="bk-main"><div class="bk-hd"><span class="bk-logo">晴</span><div><h2>晴禾美容</h2><small>示範門店</small></div></div><div class="bk-stack"><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-clock"/></svg><span>10:00–20:00</span></div><div class="bk-ln"><svg aria-hidden="true"><use href="#bk-pin"/></svg><span>示範路 12 號 2 樓</span></div></div><div class="bk-chips"><span class="bk-chip on">臉部護理</span><span class="bk-chip">身體舒緩</span><span class="bk-chip">美甲</span></div><div class="bk-stack"><h3>臉部護理</h3><div><div class="bk-row"><span class="bk-pic "><svg aria-hidden="true"><use href="#bk-leaf"/></svg></span><div><b>深層保濕護理</b><small>90 分鐘</small><span class="bk-price">TWD 1200</span></div></div><div class="bk-row"><span class="bk-pic t2"><svg aria-hidden="true"><use href="#bk-leaf"/></svg></span><div><b>舒敏修護護理</b><small>60 分鐘 · 2 種規格</small><span class="bk-price">TWD 900 起</span></div></div><div class="bk-row"><span class="bk-pic t4"><svg aria-hidden="true"><use href="#bk-leaf"/></svg></span><div><b class=off>亮膚煥采護理</b><small>75 分鐘</small><span class="bk-tag">暫停預約</span></div></div></div></div></div></div>
       <figcaption class="cap"><b>01 门店页</b>门店信息加可约项目，按门店分组排。右上角「我的預約」没登录点了先登录。停售的项目留着、标「暫停預約」，不能往下点。</figcaption>
-      <p class="why">接口：<code>store/get</code>。<b>项目清单现在没有顾客接口</b>（设计 §4 G1），这一屏按补上之后画。门店电话后端不给，所以没有拨号入口。</p>
+      <p class="why">接口：<code>service/list</code>，门店与项目一次返回。门店电话后端不给，所以没有拨号入口。</p>
     </figure>
 
     <figure id="s02">
@@ -127,7 +127,7 @@
 
     <figure id="s16">
       <div class="bk-ph" lang="zh-Hant"><div class="bk-nav"><span></span><b></b><span></span></div><div class="bk-main mid"><div class="bk-ic"><svg aria-hidden="true"><use href="#bk-cal"/></svg></div><h2>這家店還沒有開放網上預約</h2><p><small>請直接聯絡門店預約</small></p></div></div>
-      <figcaption class="cap"><b>16 门店没开放网上预约</b><code>store/get</code> 回 10404。门店号写错也是这一屏。</figcaption>
+      <figcaption class="cap"><b>16 门店没开放网上预约</b><code>service/list</code> 回 10404。门店号写错也是这一屏。</figcaption>
       <p class="why">后端不区分「没开放」和「没有这家店」，文案不猜原因。</p>
     </figure>
 

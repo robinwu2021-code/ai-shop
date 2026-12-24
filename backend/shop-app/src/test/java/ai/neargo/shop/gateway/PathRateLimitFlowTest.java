@@ -17,7 +17,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-/** TDD-免登录查询按IP限流 AC5、AC6：随包的 application.yml 真的挂上了两个美业接口，并且装在真实的认证链上。 */
+/** TDD-免登录查询按IP限流 AC5、AC6：随包的 application.yml 真的挂上了三个美业接口，并且装在真实的认证链上。 */
 @SpringBootTest(properties = {"SHOP_RATE_LIMIT_BEAUTY_STAFF=2"})
 @ActiveProfiles("test")
 @DisplayName("网关 · 限流装进认证链")
@@ -31,12 +31,13 @@ class PathRateLimitFlowTest {
     GatewayProperties properties;
 
     @Test
-    @DisplayName("★★ 默认只有查时段与技师名单两条，一分钟 60 次，单条可用环境变量改")
-    void onlyTheTwoBeautyQueriesAreLimitedByDefault() {
+    @DisplayName("★★ 默认只有查时段、技师名单、项目清单三条，一分钟 60 次，单条可用环境变量改")
+    void onlyTheThreeBeautyQueriesAreLimitedByDefault() {
         assertThat(properties.getRateLimit().isEnabled()).isTrue();
         assertThat(properties.getRateLimit().getRules()).containsExactly(
                 new GatewayProperties.Rule("/mp/x/beauty/availability/list", 60, Duration.ofMinutes(1)),
-                new GatewayProperties.Rule(LIMITED, 2, Duration.ofMinutes(1)));
+                new GatewayProperties.Rule(LIMITED, 2, Duration.ofMinutes(1)),
+                new GatewayProperties.Rule("/mp/x/beauty/service/list", 60, Duration.ofMinutes(1)));
     }
 
     @Test

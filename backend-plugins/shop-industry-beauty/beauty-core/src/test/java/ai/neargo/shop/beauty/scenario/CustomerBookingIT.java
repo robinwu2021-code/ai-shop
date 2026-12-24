@@ -217,6 +217,7 @@ class CustomerBookingIT extends StoreSaleFixture {
                 });
                 assertThat(found.priceMinor()).isEqualTo(2000);
                 assertThat(found.currency()).isEqualTo("TWD");
+                assertThat(found.timezone()).isEqualTo("Asia/Taipei");
                 assertThat(found.paymentState()).isEqualTo(AppointmentSummaryVO.UNPAID);
                 assertThat(found.availableActions())
                         .containsExactly(MyBookingVO.CHANGE, MyBookingVO.CANCEL, MyBookingVO.PAY);

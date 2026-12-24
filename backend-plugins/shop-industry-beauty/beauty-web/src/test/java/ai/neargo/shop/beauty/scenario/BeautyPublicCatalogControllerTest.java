@@ -50,7 +50,8 @@ class BeautyPublicCatalogControllerTest {
                 new Class<?>[]{ServiceCatalogQueryService.class}, (proxy, method, args) -> {
                     last = method.getName() + ":" + Arrays.toString(args);
                     if (method.getName().equals("getPublicStore")) {
-                        return new PublicStoreVO("A", "店", null, "ACTIVE", null, null, "PV", null, null, null);
+                        return new PublicStoreVO("A", "店", null, "ACTIVE", null, null, "PV", null, null, null,
+                                "TWD", "Asia/Taipei");
                     }
                     return null;
                 });
@@ -74,6 +75,10 @@ class BeautyPublicCatalogControllerTest {
                     .andExpect(status().isOk());
             assertThat(last).contains("getPublicService", "SKU", "storeNo=A");
             mvc.perform(get("/mp/x/beauty/service/get").param("skuNo", "SKU")).andExpect(status().isBadRequest());
+            mvc.perform(get("/mp/x/beauty/service/list").param("storeNo", "A").header("X-Entity-No", "spoof"))
+                    .andExpect(status().isOk());
+            assertThat(last).isEqualTo("listPublicServices:[A]");
+            mvc.perform(get("/mp/x/beauty/service/list")).andExpect(status().isBadRequest());
             // 编号改走查询串：没带编号回 400，带编号的旧路径没有了
             mvc.perform(get("/mp/x/beauty/service/get").param("storeNo", "A")).andExpect(status().isBadRequest());
             mvc.perform(get("/mp/x/beauty/store/get")).andExpect(status().isBadRequest());

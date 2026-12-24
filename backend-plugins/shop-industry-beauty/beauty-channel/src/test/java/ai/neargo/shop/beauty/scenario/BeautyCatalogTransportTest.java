@@ -4,8 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
+import ai.neargo.shop.beauty.client.RemoteServiceCatalogQueryService;
+import ai.neargo.shop.beauty.dto.PublicServiceBriefVO;
+import ai.neargo.shop.beauty.port.RemoteServiceCatalogFactsPort;
 import ai.neargo.shop.beauty.service.ServiceCatalogQueryService;
+import ai.neargo.shop.beauty.spi.BeautyCatalogInternalApi;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.spi.product.ServiceCatalogFactsInternalApi;
+import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import ai.neargo.shop.svc.InternalHttp;
 import ai.neargo.shop.svc.ServiceLocator;
 import com.sun.net.httpserver.HttpServer;
@@ -48,6 +54,43 @@ class BeautyCatalogTransportTest {
     @Test
     void transportsPublicLookupWithoutInventingAnActor() throws Exception {
         assertThat(client().getPublicStore("S").storeNo()).isEqualTo("S");
+    }
+    /** 美业独立部署时，清单要过两段：宿主问美业、美业问商品域；空的规格与分组原样带回。 */
+    @Test
+    void listsServicesAcrossBothHops() throws Exception {
+        answer(BeautyCatalogInternalApi.PUBLIC_SERVICES_PATH, "{\"store\":{\"storeNo\":\"S\",\"status\":\"ACTIVE\","
+                + "\"currency\":\"TWD\",\"timezone\":\"Asia/Taipei\"},\"services\":[{\"skuNo\":\"SKU\",\"goodsNo\":\"G\","
+                + "\"title\":\"T\",\"priceMinor\":9900,\"durationMin\":60,\"saleableNow\":true}]}");
+        var listed = new RemoteServiceCatalogQueryService(http().client("BEAUTY", BeautyCatalogInternalApi.class,
+                Duration.ofSeconds(2))).listPublicServices("S");
+        assertThat(listed.store().timezone()).isEqualTo("Asia/Taipei");
+        assertThat(listed.services()).containsExactly(
+                new PublicServiceBriefVO("SKU", "G", "T", null, null, 9900, 60, null, true));
+        close();
+
+        answer(ServiceCatalogFactsInternalApi.SERVICES_PATH, "{\"store\":{\"entityNo\":\"E\",\"storeNo\":\"S\","
+                + "\"status\":\"ACTIVE\"},\"services\":[{\"skuNo\":\"SKU\",\"goodsNo\":\"G\",\"title\":\"T\","
+                + "\"spec\":\"60 min\",\"priceMinor\":9900}]}");
+        var facts = new RemoteServiceCatalogFactsPort(http().client("PLATFORM", ServiceCatalogFactsInternalApi.class,
+                Duration.ofSeconds(2)));
+        assertThat(facts.services("S").services()).containsExactly(
+                new ServiceCatalogFactsPort.ServiceItem("SKU", "G", "T", "60 min", null, 9900));
+        assertThatThrownBy(() -> facts.services("OTHER")).isInstanceOf(IllegalStateException.class);
+    }
+    private void answer(String path, String json) throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(path, exchange -> {
+            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+    }
+    private InternalHttp http() {
+        return new InternalHttp(service -> Optional.of("http://127.0.0.1:" + server.getAddress().getPort()),
+                "catalog-test-key");
     }
     @Test
     void preservesNotFoundInsteadOfReturningAnEmptyPublicStore() throws Exception {

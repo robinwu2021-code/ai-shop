@@ -4,6 +4,7 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.ServiceCatalogQueryService;
 import ai.neargo.shop.beauty.service.impl.ServiceCatalogQueryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceDefinitions;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -18,7 +19,7 @@ public class BeautyCatalogConfiguration {
     @Bean
     ServiceCatalogQueryService serviceCatalogQueryService(BeautyMappers.StorePolicyMapper policies,
             BeautyMappers.StorePolicyVersionMapper versions, ServiceDefinitions definitions,
-            ObjectProvider<ServiceCatalogFactsPort> facts, ObjectMapper json) {
-        return new ServiceCatalogQueryServiceImpl(policies, versions, definitions, facts, json);
+            ObjectProvider<ServiceCatalogFactsPort> facts, StorePrices prices, ObjectMapper json) {
+        return new ServiceCatalogQueryServiceImpl(policies, versions, definitions, facts, prices, json);
     }
 }

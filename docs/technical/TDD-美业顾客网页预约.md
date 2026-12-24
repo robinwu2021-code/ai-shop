@@ -1,14 +1,14 @@
 # TDD-美业顾客网页预约
 
-状态：草稿（等用户看过原型确认，确认前不写代码）
-档位：1（点餐网站新增页面与站内接口；ai-shop 后端这一步不改，只列缺口）
+状态：已确认（用户 2026-12-24 看过原型，定先补后端；页面还没开工）
+档位：1（点餐网站新增页面与站内接口；后端 G1、G2、G8 见 [TDD-美业顾客可约项目清单](TDD-美业顾客可约项目清单.md)）
 关联：[原型](../../prototypes/beauty-booking-h5.html) · [美业-任务清单](美业-任务清单.md) 1.21 · [美业-节点清单与流程](美业-节点清单与流程.md) F03、F04 · [美业-场景清单](美业-场景清单.md) S05、S07、S08、S13 · [TDD-美业顾客预约后端补齐](TDD-美业顾客预约后端补齐.md) §3 · [TDD-免登录查询按IP限流](TDD-免登录查询按IP限流.md)
 代码基线：ai-shop `a86e3ee525`；ai-shop-fnb-h5 `40f9f87`（分支 `claude/food-h5`，只在本机）
 创建：2026-12-24 · 最后更新：2026-12-24
 
 顾客预约的后端已经写好，但没有任何页面在用。本文在现有点餐网站 `ai-shop-fnb-h5` 里加一个预约区：看门店和项目、选技师和时间、手机号登录、约上、到店付款，之后能看、能改时间、能取消。原型 27 屏，下文用「01」到「27」指原型的屏号。
 
-**结论**：页面这边没有走不通的地方，但**开工前后端要先补两处**：可约项目清单（G1）、币种与时区（G2）。见 §4。
+**结论**：页面这边没有走不通的地方。开工前要先补的两处后端，可约项目清单（G1）、币种与时区（G2），已补上，还没部署。其余缺口见 §4。
 
 用户 2026-12-24 已定：放在点餐网站；手机短信验证码登录；首版只做到店付；先原型和设计。点餐网站的餐饮部分仍暂停，不因此恢复。
 
@@ -86,8 +86,8 @@
 
 | 步骤 | 站内接口 | 后端接口 | 送什么 | 用哪些返回字段 |
 |---|---|---|---|---|
-| 门店页 | `GET /api/booking/store` | `GET /store/get` | `storeNo` | `name / logo / openHours / address`；`policy.bookingAheadDays`、`policy.cancelRule`；`catalog.timezone / groups[]` |
-| 项目清单 | 同上，一次返回 | **没有，见 G1** | — | 分组、名称、图、时长、价格、规格、能不能约 |
+| 门店页 | `GET /api/booking/store` | `GET /service/list` | `storeNo` | `store` 里的 `name / logo / openHours / address / currency / timezone`；`policy.bookingAheadDays`、`policy.cancelRule`；`catalog.groups[]` |
+| 项目清单 | 同上，一次返回 | 同上 | — | `services[]` 的 `skuNo / title / spec / cover / priceMinor / durationMin / groupKey / saleableNow`，已排好序 |
 | 项目详情 | `GET /api/booking/service` | `GET /service/get` | `skuNo`、`storeNo` | `title / cover / priceMinor / duration.minutes / notes / sales.saleableNow` |
 | 技师 | `GET /api/booking/staff` | `GET /staff/list` | `storeNo` | `personnelNo / name / services[]`。留下 `goodsNo` 相同、且 `skuNo` 为空或相同的 |
 | 查时段 | `POST /api/booking/slots` | `POST /availability/list` | `storeNo`、`items[{skuNo, qty: 1}]`、`from`、`to`、`stepMinutes: 30`，指定了再加 `requestedPersonnelNo` | `candidates[].startAt / endAt`、`complete` |
@@ -155,7 +155,7 @@
 
 | 后端回什么 | 页面怎么做 | 屏 |
 |---|---|---|
-| `store/get` 10404 | 「這家店還沒有開放網上預約」 | 16 |
+| `service/list` 10404 | 「這家店還沒有開放網上預約」 | 16 |
 | `service/get` 10404，或 `saleableNow=false`，或 `GOODS_SALE_PAUSED` | 项目停售，去看其他项目 | 21 |
 | `GOODS_SALE_LIMIT_SHORT` | 「選的項目今天已經售完，請換一個項目或聯絡門店」 | 21 |
 | 查时段回空表，`complete=true` | **先再查一次 `service/get`**：停售走 21，否则才说约满 | 17 |
@@ -202,7 +202,7 @@
 
 ### 契约变更
 
-- 端点：ai-shop 不变。点餐网站新增 §2.2 的站内接口。G1、G2 由后端另行设计。
+- 端点：点餐网站新增 §2.2 的站内接口。ai-shop 新增 `GET /mp/x/beauty/service/list`，见另一份设计。
 - 库表、权限码：无。
 - i18n：点餐网站加 `zh-Hant`；ai-shop 不变。
 - 配置：沿用 `FOOD_API_MODE`、`FOOD_API_BASE`、`TRUST_X_REAL_IP`、`NEXT_PUBLIC_TERMS_URL`、`NEXT_PUBLIC_PRIVACY_URL`，不改名。后端要打开 `SHOP_OTP_LOGIN_SEND_ENABLED`，默认是关的。
@@ -229,7 +229,7 @@
 
 | 步 | 做什么 | 依赖 | 做完的样子 |
 |---|---|---|---|
-| 0 | 后端补 G1、G2（另开任务） | 用户确认 | 一个请求拿到一家店可约的项目、币种、时区 |
+| 0 | 后端补 G1、G2、G8（**已完成，未部署**） | 用户确认 | 一个请求拿到一家店可约的项目、币种、时区 |
 | 1 | 共用三处改动：发码地址、`reason`、繁体 | — | 点餐原有测试全过 |
 | 2 | `beauty-api.ts` 与模拟后端 | 0 定下返回结构 | 每种拒绝都能在模拟里造出来 |
 | 3 | 01–04 与 15–18、21、23 | 2 | 不登录能选到时间 |
@@ -241,18 +241,18 @@
 
 ## §4 后端缺口
 
-只列出，不在本任务改。路径省略 `backend-plugins/shop-industry-beauty/`，`impl/` 指 `beauty-core/…/service/impl/`，`dto/` 指 `beauty-api/…/dto/`。
+G1、G2、G8 已补，见 [TDD-美业顾客可约项目清单](TDD-美业顾客可约项目清单.md)；其余只列出。路径省略 `backend-plugins/shop-industry-beauty/`，`impl/` 指 `beauty-core/…/service/impl/`，`dto/` 指 `beauty-api/…/dto/`。
 
 | 号 | 缺什么 | 代码位置 | 影响 | 建议 |
 |---|---|---|---|---|
-| **G1** | **没有「这家店能约哪些项目」的顾客接口**。`store/get` 只回分组标题，`service/get` 要先知道 `skuNo` | `impl/ServiceCatalogQueryServiceImpl.java:130`；`dto/PublicSalesCatalogVO.java:8` | **01 屏做不出来** | **开工前补** `GET service/list?storeNo=`，回分组、名称、规格名、图、时长、价格、`saleableNow` |
-| **G2** | 价格没有币种；时区只在 `catalog` 里，没配售卖目录的店是空的；我的预约也没有时区 | `dto/PublicServiceVO.java:6`、`dto/MyBookingVO.java:18` | 金额写不出单位；顾客手机时区和门店不同会显示错时间 | **开工前补**，跟 G1 一起：门店和预约都回 `currency`、`timezone`。后端内部已有每个主体的时区（`impl/AppointmentPreparation.java:121` 的 `market.timeZone`），只是没给顾客 |
+| **G1（已补）** | **没有「这家店能约哪些项目」的顾客接口**。`store/get` 只回分组标题，`service/get` 要先知道 `skuNo` | `impl/ServiceCatalogQueryServiceImpl.java:130`；`dto/PublicSalesCatalogVO.java:8` | **01 屏做不出来** | **开工前补** `GET service/list?storeNo=`，回分组、名称、规格名、图、时长、价格、`saleableNow` |
+| **G2（已补）** | 价格没有币种；时区只在 `catalog` 里，没配售卖目录的店是空的；我的预约也没有时区 | `dto/PublicServiceVO.java:6`、`dto/MyBookingVO.java:18` | 金额写不出单位；顾客手机时区和门店不同会显示错时间 | **开工前补**，跟 G1 一起：门店和预约都回 `currency`、`timezone`。后端内部已有每个主体的时区（`impl/AppointmentPreparation.java:121` 的 `market.timeZone`），只是没给顾客 |
 | G3 | 项目停售时，查时段回空表加 `complete=true`，和约满一样 | `impl/AppointmentAvailabilityServiceImpl.java:66` | 顾客以为约满，一天天往后翻 | 回停售原因。补之前页面多查一次 `service/get` |
 | G4 | 按「现在能不能卖」判断，不是按预约的那个时间 | `impl/AppointmentMatching.java:170` | 设了售卖时段的项目，时段外连以后的日子也约不了 | 先和用户确认售卖时段管的是下单时间还是到店时间 |
 | G5 | 详情没有门店地址、自己取消的截止时间、不能取消的原因 | `dto/MyBookingVO.java:18`；规则在 `impl/AppointmentMatching.java:531` | 22 屏只能说「現在不能自己取消」 | 补 `address` 和截止时间（新字段，暂名 `cancelUntil`） |
 | G6 | 门店信息没有电话 | `dto/PublicStoreVO.java:6` | 多处写「請聯絡門店」，页面却给不出电话 | 补 `phone`，由门店决定公不公开 |
 | G7 | 商品改了价格或时长，下单回 10409，没有原因码 | `impl/AppointmentPreparation.java:286` | 只能重排后自己比对 | 加原因码 |
-| G8 | `service/get` 没有规格名 | `dto/PublicServiceVO.java:6` | 同一项目几种规格分不清 | 随 G1 补 |
+| G8（已补） | `service/get` 没有规格名 | `dto/PublicServiceVO.java:6` | 同一项目几种规格分不清 | 随 G1 补 |
 | G9 | 取消的回应没有 `failureCode` | `dto/CancellationVO.java:5`；`impl/AppointmentServiceImpl.java:457` | 取消被拒时说不出原因 | 与下单、改约一致，补上 |
 | G10 | 付款接口没有付完跳回的地址参数 | `MpAppointmentController.java:116` 的 `PayMyAppointmentReq` | 第二版付完回不到网站 | 第二版前补，做法照餐饮的登记来源名单 |
 | G11 | 我的预约只能按时间倒序 | `impl/AppointmentServiceImpl.java:397` | 「即將到來」超过 100 笔时，最近的反而取不到 | 不急，补一个排序参数 |
@@ -283,7 +283,7 @@
 
 | 号 | 事项 | 建议 |
 |---|---|---|
-| Q1 | 开工前先让后端补 G1、G2 吗 | **先补**。G1 不补，门店页列不出项目；一起补只改一次 |
+| Q1 | 开工前先让后端补 G1、G2 吗 | **已定：先补**（2026-12-24），已补完 |
 | Q2 | 一次约一个还是几个项目 | **首版一个**。后端最多支持 10 个，以后加不用改接口 |
 | Q3 | 改约能不能换项目、换技师 | **首版只改时间**。要换的取消重约，或找门店 |
 | Q4 | 预约区做几种语言 | **首版只做繁体**。点餐站现在是简体和英文，要不要统一另外定 |
@@ -297,3 +297,4 @@
 | 日期 | 事件 |
 |---|---|
 | 2026-12-24 | 原型 27 屏与本文初稿完成，等用户确认 |
+| 2026-12-24 | 用户确认原型与设计，定先补后端；G1、G2、G8 已补。Q2 到 Q8 没有逐条回复，先按建议做 |

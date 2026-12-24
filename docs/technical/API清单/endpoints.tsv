@@ -831,6 +831,7 @@
 美业	C端	POST	/mp/x/beauty/availability/list	POST	/mp/x/beauty/availability/list			不变		MpAvailabilityController#queryPublicAvailability	
 美业	C端	GET	/mp/x/beauty/service-history/list	GET	/mp/x/beauty/service-history/list			不变		MpServiceHistoryController#list	
 美业	C端	GET	/mp/x/beauty/service/get	GET	/mp/x/beauty/service/get			不变		MpServiceController#getPublicService	
+美业	C端	GET	/mp/x/beauty/service/list	GET	/mp/x/beauty/service/list			不变		MpServiceController#listPublicServices	
 美业	C端	GET	/mp/x/beauty/staff/list	GET	/mp/x/beauty/staff/list			不变		MpStaffController#listPublicStaff	
 美业	C端	GET	/mp/x/beauty/store/get	GET	/mp/x/beauty/store/get			不变		MpStoreController#getPublicStore	
 美业	C端	GET	/mp/x/beauty/work-order/get	GET	/mp/x/beauty/work-order/get			不变		MpWorkOrderController#getMyWorkOrder	

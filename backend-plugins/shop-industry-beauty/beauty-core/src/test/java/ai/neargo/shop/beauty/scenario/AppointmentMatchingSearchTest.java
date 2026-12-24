@@ -255,11 +255,12 @@ class AppointmentMatchingSearchTest {
             List<BeautyBooking.Capacity> capacities) {
         var policy = new PublishStorePolicyVersionReq.Policy(7,
                 new PublishStorePolicyVersionReq.CancellationRule(0, true), Set.of("PREPAID_SINGLE"));
-        var store = new PublicStoreVO("S", "store", null, "ACTIVE", "", "", "P", null, policy, null);
+        var store = new PublicStoreVO("S", "store", null, "ACTIVE", "", "", "P", null, policy, null, "TWD",
+                "Asia/Taipei");
         var product = new PublicServiceVO("S", "SKU", "G", "service", null, 1000, "D",
                 new PublishServiceDefinitionVersionReq.Duration(60, 0, 0), List.of(), store,
                 new ServiceSalesVO("C", "GROUP", 0, "UTC", StoreSalesCatalogPort.SalesMode.UNRESTRICTED,
-                        List.of(), true));
+                        List.of(), true), null);
         var catalog = mock(ServiceCatalogQueryService.class);
         when(catalog.getPublicStore("S")).thenReturn(store);
         when(catalog.getPublicService(any(), any())).thenReturn(product);
@@ -267,7 +268,7 @@ class AppointmentMatchingSearchTest {
         var factStore = new ServiceCatalogFactsPort.Store("E", "S", "store", null, "ACTIVE", "", "", null);
         when(facts.store("S")).thenReturn(factStore);
         when(facts.service("S", "SKU")).thenReturn(new ServiceCatalogFactsPort.Service(factStore, "SKU", "G",
-                "service", null, 1000, 60, 1L, 2L));
+                "service", null, 1000, 60, 1L, 2L, null));
         PersonnelFactsPort personnel = q -> {
             read();
             return resources.stream().filter(r -> r.personnelNo() != null).map(r ->

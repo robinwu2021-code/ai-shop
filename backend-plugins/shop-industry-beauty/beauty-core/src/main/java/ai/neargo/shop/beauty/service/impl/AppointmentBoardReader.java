@@ -135,6 +135,7 @@ public final class AppointmentBoardReader {
         return new MyBookingVO(root.getStoreNo(), storeName, root.getStartAt().atOffset(ZoneOffset.UTC),
                 root.getEndAt().atOffset(ZoneOffset.UTC), items(plan, work, services, people, rows.requested),
                 plan == null ? null : price(plan, work, rows.redos.get(root.getAppointmentNo())), currency,
+                root.getTimezone(),
                 order == null ? prepaid(root, rows) : settled(order, work, rows), actions(root, plan, order, rows, online));
     }
 

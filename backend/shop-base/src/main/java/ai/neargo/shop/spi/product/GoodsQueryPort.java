@@ -33,7 +33,16 @@ public interface GoodsQueryPort {
 
     /** Current store quote for one service SKU using the booking marketing owner. */
     default SkuSnapshot bookingSnapshot(String entity, String store, String sku) {
-        return snapshot(List.of(sku), Map.of(entity, store)).get(sku);
+        return bookingSnapshots(entity, store, List.of(sku)).get(sku);
+    }
+
+    /**
+     * {@link #bookingSnapshot} 的批量版。{@code skus} 必须都是这家店的服务：混进别的货，整批都不报价。
+     *
+     * @return skuNo → 快照；查不到的不出现在结果里
+     */
+    default Map<String, SkuSnapshot> bookingSnapshots(String entity, String store, List<String> skus) {
+        return snapshot(skus, Map.of(entity, store));
     }
 
     /**

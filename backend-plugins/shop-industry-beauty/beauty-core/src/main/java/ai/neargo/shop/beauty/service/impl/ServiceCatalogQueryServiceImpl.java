@@ -2,6 +2,8 @@ package ai.neargo.shop.beauty.service.impl;
 
 import ai.neargo.shop.beauty.BeautyTenant;
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.beauty.dto.PublicServiceBriefVO;
+import ai.neargo.shop.beauty.dto.PublicServiceListVO;
 import ai.neargo.shop.beauty.dto.PublicServiceVO;
 import ai.neargo.shop.beauty.dto.PublicSalesCatalogVO;
 import ai.neargo.shop.beauty.dto.ServiceSalesVO;
@@ -17,15 +19,20 @@ import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.ServiceCatalogQueryService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsInternalApi;
 import ai.neargo.shop.spi.product.ServiceCatalogFactsPort;
+import ai.neargo.shop.spi.product.ServiceDefinitionPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -37,15 +44,17 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
     private final BeautyMappers.StorePolicyVersionMapper policyVersions;
     private final ServiceDefinitions definitions;
     private final ObjectProvider<ServiceCatalogFactsPort> facts;
+    private final StorePrices prices;
     private final ObjectMapper json;
 
     public ServiceCatalogQueryServiceImpl(BeautyMappers.StorePolicyMapper policies,
             BeautyMappers.StorePolicyVersionMapper policyVersions, ServiceDefinitions definitions,
-            ObjectProvider<ServiceCatalogFactsPort> facts, ObjectMapper json) {
+            ObjectProvider<ServiceCatalogFactsPort> facts, StorePrices prices, ObjectMapper json) {
         this.policies = policies;
         this.policyVersions = policyVersions;
         this.definitions = definitions;
         this.facts = facts;
+        this.prices = prices;
         this.json = json;
     }
 
@@ -56,12 +65,50 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
         var store = facts.getObject().store(storeNo);
         validateStore(storeNo, store);
         Instant now = Instant.now();
-        return read(() -> publicStore(store, now));
+        var market = prices.market(store.entityNo());
+        return read(() -> publicStore(store, market, now));
     }
 
     @Override
     public PublicServiceVO getPublicService(String skuNo, ServiceDetailQuery query) {
         return detail(null, null, skuNo, query).service();
+    }
+
+    @Override
+    public PublicServiceListVO listPublicServices(String storeNo) {
+        outsideTransaction();
+        var found = facts.getObject().services(storeNo);
+        validateStore(storeNo, found.store());
+        if (!"ACTIVE".equals(found.store().status())) { throw BizException.of(ErrorCode.NOT_FOUND); }
+        Instant now = Instant.now();
+        var market = prices.market(found.store().entityNo());
+        // 默认行的 SKU 号是空串，覆盖行是它自己的
+        var published = new HashMap<List<String>, ServiceDefinitions.Snapshot>();
+        definitions.list(found.store().entityNo(), storeNo, now)
+                .forEach(each -> published.put(List.of(each.definitionNo(), each.skuNo()), each));
+        var catalog = found.store().catalog();
+        var places = new HashMap<String, StoreSalesCatalogPort.Entry>();
+        if (catalog.configured()) {
+            catalog.definition().entries().forEach(entry -> places.put(entry.skuNo(), entry));
+        }
+        var rows = new ArrayList<PublicServiceBriefVO>();
+        for (var item : found.services()) {
+            var definition = published.getOrDefault(List.of(item.goodsNo(), item.skuNo()),
+                    published.get(List.of(item.goodsNo(), ServiceDefinitionPort.DEFAULT_SKU)));
+            if (definition == null || !definition.active()) { continue; }
+            var entry = places.get(item.skuNo());
+            rows.add(new PublicServiceBriefVO(item.skuNo(), item.goodsNo(), item.title(), item.spec(), item.cover(),
+                    item.priceMinor(), definition.duration().minutes(), entry == null ? null : entry.groupKey(),
+                    entry == null || entry.saleableAt(now, catalog.definition().timezone())));
+        }
+        if (catalog.configured()) {
+            var groups = catalog.definition().groups().stream().map(StoreSalesCatalogPort.Group::key).toList();
+            var entries = catalog.definition().entries();
+            rows.sort(Comparator.<PublicServiceBriefVO>comparingInt(row ->
+                            row.groupKey() == null ? groups.size() : groups.indexOf(row.groupKey()))
+                    .thenComparingInt(row -> entries.indexOf(places.get(row.skuNo()))));
+        }
+        return read(() -> new PublicServiceListVO(publicStore(found.store(), market, now), rows));
     }
 
     @Override
@@ -100,16 +147,19 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
                 || definition.duration().minutes() != product.durationMin()) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }
+        var market = prices.market(product.store().entityNo());
         return read(() -> {
-            var store = publicStore(product.store(), now);
+            var store = publicStore(product.store(), market, now);
             var service = new PublicServiceVO(product.store().storeNo(), product.skuNo(), product.goodsNo(),
                     product.title(), product.cover(), product.priceMinor(), definition.definitionVersionNo(),
-                    definition.duration(), definition.notes(), store, sales);
+                    definition.duration(), definition.notes(), store, sales,
+                    product.spec());
             return new ServiceDetailVO(service, definition.definitionNo(), definition.revision());
         });
     }
 
-    private PublicStoreVO publicStore(ServiceCatalogFactsPort.Store store, Instant now) {
+    private PublicStoreVO publicStore(ServiceCatalogFactsPort.Store store, MarketPort.MarketBrief market,
+            Instant now) {
         var head = policies.selectOne(BtyStorePolicy.beautyQuery()
                 .eq(BtyStorePolicy::getTenantNo, BeautyTenant.NO).eq(BtyStorePolicy::getEntityNo, store.entityNo())
                 .eq(BtyStorePolicy::getStoreNo, store.storeNo()).eq(BtyStorePolicy::getStatus, BtyStorePolicy.ACTIVE));
@@ -130,7 +180,8 @@ public class ServiceCatalogQueryServiceImpl implements ServiceCatalogQueryServic
                 store.catalog().configured() ? new PublicSalesCatalogVO(store.catalog().versionNo(),
                         store.catalog().validFrom(), store.catalog().definition().timezone(),
                         store.catalog().definition().groups().stream().filter(g -> g.visible()).toList())
-                        : new PublicSalesCatalogVO(null, null, null, List.of()));
+                        : new PublicSalesCatalogVO(null, null, null, List.of()),
+                market.currency(), market.timeZone());
     }
 
     private void validateStore(String requested, ServiceCatalogFactsPort.Store store) {

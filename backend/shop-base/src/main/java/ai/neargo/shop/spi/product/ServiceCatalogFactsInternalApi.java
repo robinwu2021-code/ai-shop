@@ -9,10 +9,13 @@ import org.springframework.web.service.annotation.PostExchange;
 public interface ServiceCatalogFactsInternalApi {
     String STORE_PATH = "/internal/product/service-catalog/store";
     String SERVICE_PATH = "/internal/product/service-catalog/service";
+    String SERVICES_PATH = "/internal/product/service-catalog/services";
     @PostExchange(STORE_PATH)
     ServiceCatalogFactsPort.Store store(@RequestBody StoreLookup request);
     @PostExchange(SERVICE_PATH)
     ServiceCatalogFactsPort.Service service(@RequestBody ServiceLookup request);
+    @PostExchange(SERVICES_PATH)
+    ServiceCatalogFactsPort.StoreServices services(@RequestBody StoreLookup request);
 
     record StoreLookup(String storeNo) {
         public StoreLookup { require(storeNo); }
