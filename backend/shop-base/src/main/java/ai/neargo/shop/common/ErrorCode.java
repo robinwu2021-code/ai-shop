@@ -423,6 +423,8 @@ public enum ErrorCode {
     STORE_ORDER_CURRENCY_MISMATCH(20030, "err.trade.store_order_currency_mismatch"),
     /** 指定终端收款（TDD-门店销售单指定终端收款）：请求金额不等于剩余应收（一期只收剩余全额）。 */
     STORE_ORDER_AMOUNT_EXCEEDS_DUE(20031, "err.trade.store_order_amount_exceeds_due"),
+    /** 记现金或其他付款：加上已收的超过这张单的应收。回显还差多少（带币种）；找零由收银端算，只报实际收下的那部分。 */
+    STORE_ORDER_PAYMENT_OVER_DUE(20044, "err.trade.store_order_payment_over_due"),
     /** 指定终端收款：这张单已有一笔未结束或待人工处置的终端收款，先查看或撤回那一笔。 */
     STORE_ORDER_TERMINAL_PAYMENT_IN_PROGRESS(20032, "err.trade.store_order_terminal_payment_in_progress"),
     /** 子单有收款码 / 付款链接顾客正在付、或作废结果还不明：终端收款要等它收尾（扫码篇 M6a，ADR-071 Q2） */

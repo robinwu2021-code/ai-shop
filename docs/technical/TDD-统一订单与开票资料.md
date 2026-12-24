@@ -114,7 +114,7 @@ POST /biz/store-orders
   `invoice.timing` 存 `ord_order.invoice_timing`（null = 跟门店设定），响应 `invoiceTiming` 回显。
 - `PUT /biz/store-orders/{orderNo}/invoice-data`：行上可带 `storeItemNo`（与 `name` / `taxType` 互斥），只补空字段，零税率 / 免税不需另授权。
 - `POST /biz/store-orders/{orderNo}/cancel`：已挂收款（`paidMinor > 0`，部分付款）也回 `20024`，先作废现金记录 / 退收款。
-- `StoreSaleView.paidMinor` = 未作废现金记录 + 已成功收款码 / 付款链接（同币别加总）；付清后可大于 `totalMinor`（多收，POS 找零）。
+- `StoreSaleView.paidMinor` = 未作废现金记录 + 已成功收款码 / 付款链接（同币别加总）；只有收款码、付款链接、收款终端多收时会大于 `totalMinor`；店员自己记的付款超过应收会被拒（`20044`，2026-12-24 起，[TDD-Pocket只读数据补充](TDD-Pocket只读数据补充.md) §7.1）。
   `status: AWAITING_PAYMENT → PAID`，准备度随之 `NOT_PAID → READY / NEEDS_INFO`。
 - `POST /biz/payment/offline-records`（`orderNo` = 门店零售单子单号，**只对 `admission_kind='STORE_SALE'`**）：写入同一事务里锁子单、加总、够了就付清。
   单已付清 / 已取消 → `20024`（不再挂现金，挂上就作废不掉）；记录币别 ≠ 订单币别 → `20030 STORE_ORDER_CURRENCY_MISMATCH`。两种都整笔回滚、记录不落。
@@ -260,7 +260,7 @@ BUILD SUCCESS
 |---|---|---|
 | AC7 现金足额 → PAID、`pay_channel=OFFLINE`、子单 COMPLETED、`ORDER_PAID` + `SUB_ORDER_PAID` 各一条、准备度 READY | `StoreOrderMysqlTest#ac7CashForTheFullTotalMarksPaidPublishesOrderPaidAndTurnsReady` | ✅ |
 | AC16 现金 400 + 收款码 600：部分付款不转、不发事件、不能取消；够了转 PAID（`MIXED`） | `#ac16SplitCashAndCollectionSettlesOnlyWhenTheSumReachesTheTotal` | ✅ |
-| 多收：1200 / 1000 照付清，`paidMinor=1200`；付清后再挂现金 20024，后到的收款码照记不再发事件 | `#overpaymentIsAcceptedAndRecordedAsPaidMinor` | ✅ |
+| 多收：现金 1200 / 1000 回 20044、不落记录；收款码 1200 照付清，`paidMinor=1200`；付清后再挂现金 20024，后到的收款码照记不再发事件 | `#cashOverTheDueIsRefusedButAnOverpaidCollectionIsRecorded` | 2026-12-24 改，未重跑 |
 | 作废未付清单的现金 → 重算；更正成足额 → 付清；已付清后作废 / 更正 → 20029 且记录不变 | `#voidingCashOnAnUnpaidOrderRecomputesButOnAPaidOrderIsRejected` | ✅ |
 | 币别不同 20030、已取消单 20024，都不落记录 | `#cashInAnotherCurrencyOrOnACancelledOrderIsRejectedAndNothingIsRecorded` | ✅ |
 | 收款码按 `bizNo` 挂：别店 / 币别不符 / 不是门店零售单不挂；支付单号补单按支付域事实挂、重复到达只挂一次 | `#collectionAttachesByBizNoOfTheSameStoreOnlyOnceAndViaThePaidPayOrder` | ✅ |
@@ -411,7 +411,7 @@ P1 共 6 个提交（`git diff --stat 95209a38f..HEAD`，不含本文）：
    POS 只能靠现金记录付清 —— 发布前要确认，或另开「按 bizNo 拉 near-pay 收款」的补单入口（未做）。
 8. **`20026` 改义**（`STORE_ORDER_STORE_ITEM_UNSUPPORTED` → `…_UNAVAILABLE`）：P1 未发布，复用号段不留死码。
 9. **`invoice_data_source`**：品项 `STORE_ITEM`；默认税别 `STORE_DEFAULT`（只在品名、税别都没填时；填了品名、税别取默认的仍记 `ENTERED`）；补资料选品项仍记 `FILLED`（稽核行有值）。
-10. **多收**：`paidMinor` 如实大于总额，不记找零金额（POS 自己算）；退多收的钱是 P3。
+10. **多收**：收款码等顾客已付的，`paidMinor` 如实大于总额；店员自己记的不能超过应收（2026-12-24 改）。找零金额不上报，POS 自己算。退多收的钱是 P3。
 11. **收款码币别不符 / 别店 / 已取消后到账**：不报错（钱已收），只记日志或只记不转状态，需人工处理。
 12. **SKU 行回落门店默认税别**（用户 2026-11-24「用门店默认税别」，P2 中途追加）：商品没设课税别或 OUT_OF_SCOPE 的 SKU 行取门店
     `defaultTaxType`，`invoice_data_source=STORE_DEFAULT`；门店没设仍待补。改变了 P1 偏差 6 的前提（「SKU 行没税别只能补」）——

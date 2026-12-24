@@ -18,15 +18,15 @@
 
 | 项 | 数 |
 |---|---:|
-| 端点 | 2746 |
+| 端点 | 2769 |
 | 路径要改 | 844 |
 | 其中沿用 n_base 07 已定 | 0 |
 | 其中按规则推导 | 3 |
 | 推导后撞名、已加后缀 | 1 |
 | 仍撞名（要人工定） | 0 |
-| 外部契约不改 | 602 |
-| pocket 在调的接口 | 518（353 个后端有，165 个后端没有） |
-| pocket 已关联接口的页面 | 220 |
+| 外部契约不改 | 608 |
+| pocket 在调的接口 | 547（369 个后端有，178 个后端没有） |
+| pocket 已关联接口的页面 | 224 |
 | pocket 要换路径的接口 | 6 |
 | 其中后端新路径已上线（旧路径留作别名） | 5 |
 
@@ -34,8 +34,8 @@
 
 | 模块 | 端点 | 要改路径 | B端 | 运营端 | C端 | 其他 | pocket 在用 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| [餐饮](模块/餐饮.md) | 686 | 152 | 281 | 8 | 39 | 358 | 48 |
-| [美业](模块/美业.md) | 127 | 0 | 70 | 0 | 15 | 42 | 67 |
+| [餐饮](模块/餐饮.md) | 699 | 152 | 288 | 8 | 39 | 364 | 48 |
+| [美业](模块/美业.md) | 135 | 0 | 78 | 0 | 15 | 42 | 77 |
 | [渠道对接](模块/渠道对接.md) | 110 | 69 | 72 | 3 | 0 | 35 | 1 |
 | [登录与身分](模块/登录与身分.md) | 51 | 9 | 33 | 15 | 0 | 3 | 22 |
 | [储值](模块/储值.md) | 24 | 0 | 17 | 0 | 7 | 0 | 0 |
@@ -43,11 +43,11 @@
 | [积分](模块/积分.md) | 11 | 2 | 0 | 11 | 0 | 0 | 0 |
 | [发票](模块/发票.md) | 93 | 45 | 58 | 22 | 9 | 4 | 24 |
 | [结算与财务](模块/结算与财务.md) | 16 | 6 | 6 | 10 | 0 | 0 | 0 |
-| [售后退款](模块/售后退款.md) | 60 | 36 | 23 | 20 | 7 | 10 | 4 |
+| [售后退款](模块/售后退款.md) | 61 | 36 | 24 | 20 | 7 | 10 | 5 |
 | [收款支付](模块/收款支付.md) | 99 | 44 | 74 | 21 | 1 | 3 | 15 |
 | [履约与物流](模块/履约与物流.md) | 70 | 24 | 35 | 28 | 1 | 6 | 11 |
-| [订单](模块/订单.md) | 154 | 87 | 64 | 49 | 19 | 22 | 13 |
-| [预约与排班](模块/预约与排班.md) | 26 | 16 | 12 | 11 | 1 | 2 | 4 |
+| [订单](模块/订单.md) | 154 | 87 | 64 | 49 | 19 | 22 | 17 |
+| [预约与排班](模块/预约与排班.md) | 26 | 16 | 12 | 11 | 1 | 2 | 5 |
 | [库存](模块/库存.md) | 104 | 37 | 60 | 13 | 0 | 31 | 14 |
 | [规格与类目](模块/规格与类目.md) | 84 | 30 | 30 | 44 | 1 | 9 | 9 |
 | [商品](模块/商品.md) | 132 | 62 | 53 | 39 | 11 | 29 | 5 |
@@ -66,13 +66,13 @@
 | [报表](模块/报表.md) | 15 | 0 | 6 | 3 | 0 | 6 | 1 |
 | [AI](模块/AI.md) | 3 | 0 | 0 | 0 | 0 | 3 | 0 |
 | [系统](模块/系统.md) | 34 | 10 | 0 | 23 | 5 | 6 | 1 |
-| [其他](模块/其他.md) | 51 | 0 | 36 | 15 | 0 | 0 | 21 |
+| [其他](模块/其他.md) | 52 | 0 | 37 | 15 | 0 | 0 | 21 |
 
 ## pocket 对齐
 
 逐页逐接口见 [pocket页面.md](pocket页面.md)（数据版 [pocket页面.tsv](pocket页面.tsv)：页面编号、页面名、pocket 现调用 → 后端现路径 → 新路径）。pocket 侧怎么改交给 pocket 会话；节奏同 [10-pocket接口对照表](../design/数据库设计/n_base/10-pocket接口对照表.md)：后端新路径上线并在 166 冒烟后再交付，旧路径保留别名到 pocket 发版。
 
-### pocket 在调、后端没有的接口（165）
+### pocket 在调、后端没有的接口（178）
 
 后端补这些时直接按建议路径做（同一规则），pocket 也直接接新路径，不再经过旧路径。
 
@@ -80,6 +80,11 @@
 |---|---|---|---|---|
 | GET | `/biz/activity/effect` | `/biz/activity/effect` |  | T10 活動成效 |
 | PUT | `/biz/activity/status` | `/biz/activity/status` |  | T02 活動詳情 |
+| POST | `/biz/after-sale/approve` | `/biz/after-sale/approve` |  | O07 線上訂單詳情 |
+| GET | `/biz/after-sale/by-order` | `/biz/after-sale/by-order` |  | O07 線上訂單詳情 |
+| POST | `/biz/after-sale/confirm-refund` | `/biz/after-sale/confirm-refund` |  | O07 線上訂單詳情 |
+| POST | `/biz/after-sale/receive` | `/biz/after-sale/receive` |  | O07 線上訂單詳情 |
+| POST | `/biz/after-sale/reject` | `/biz/after-sale/reject` |  | O07 線上訂單詳情 |
 | POST | `/biz/auth/pos-pin/recovery/challenge/verify` | `/biz/auth/pos-pin/recovery/challenge/verify` |  | SYS-OTHER 未歸屬（沒有頁面或系統資源追到） |
 | GET | `/biz/business-type/feature-matrix` | `/biz/business-type/feature-matrix` |  | H04 門店、H04p 純收款門店、L01 方案、L02 比較方案、L07 採購訂單詳情、Y02 門店詳情 |
 | GET | `/biz/business-type/plans` | `/biz/business-type/plans` |  | B02 服務中、B03 服務單詳情、L01 方案、OpeningPlanRoute （路由，未標頁面編號） |
@@ -90,9 +95,10 @@
 | GET | `/biz/goods/draft` | `/biz/goods/draft` |  | W02 編輯商品、W03 新增商品 |
 | GET | `/biz/goods/skus/pricing-policy` | `/biz/goods/skus/pricing-policy` |  | W02 編輯商品、W03 新增商品 |
 | PUT | `/biz/goods/skus/pricing-policy` | `/biz/goods/skus/pricing-policy` |  | W02 編輯商品、W03 新增商品 |
-| POST | `/biz/goods/store-price` | `/biz/goods/store-price` |  | W01 商品管理 |
+| POST | `/biz/goods/store-price` | `/biz/goods/store-price` |  | W01 商品管理、W02 編輯商品、W03 新增商品 |
+| POST | `/biz/goods/store-stock` | `/biz/goods/store-stock` |  | SYS-OTHER 未歸屬（沒有頁面或系統資源追到） |
 | POST | `/biz/goods/submit` | `/biz/goods/submit` |  | W01 商品管理、W02 編輯商品、W03 新增商品 |
-| POST | `/biz/goods/toggle` | `/biz/goods/toggle` |  | W01 商品管理 |
+| POST | `/biz/goods/toggle` | `/biz/goods/toggle` |  | W01 商品管理、W02 編輯商品、W03 新增商品 |
 | GET | `/biz/inventory/count` | `/biz/inventory/count` |  | J03 進貨收貨、J04 收貨、J05 盤點單、J07 調撥、J08 調撥單、J09 退貨給供應商 |
 | PUT | `/biz/inventory/count/lines` | `/biz/inventory/count/lines` |  | J03 進貨收貨、J04 收貨、J05 盤點單、J07 調撥、J08 調撥單、J09 退貨給供應商 |
 | POST | `/biz/inventory/count/post` | `/biz/inventory/count/post` |  | J03 進貨收貨、J04 收貨、J05 盤點單、J07 調撥、J08 調撥單、J09 退貨給供應商 |
@@ -138,7 +144,6 @@
 | POST | `/biz/message/read` | `/biz/message/read` |  | M03 通知 |
 | POST | `/biz/my-spec-dim/archive` | `/biz/my-spec-dim/archive` |  | W07 規格管理 |
 | POST | `/biz/my-spec-dim/rename` | `/biz/my-spec-dim/rename` |  | W07 規格管理 |
-| POST | `/biz/order/confirm-offline-pay` | `/biz/order/confirm-offline-pay` |  | O07 線上訂單詳情 |
 | POST | `/biz/order/delivered` | `/biz/order/delivered` |  | O07 線上訂單詳情 |
 | GET | `/biz/order/full` | `/biz/order/full` |  | H11 訂單列表、H12 訂單詳情、H12b 查詢交易狀態、H13 退單・選商品、H14 退款確認、H15 店長授權、H16 退款結果、O01 無單據退貨、O03 退款單、O04 換貨、O06 線上訂單、O07 線上訂單詳情、P01 退款狀態查詢 |
 | POST | `/biz/order/full` | `/biz/order/full` |  | C07 查價與庫存、F01 點餐、F02 桌台點餐、F04 點菜、F07 外送單、F10 餐飲門店、F11 菜單、F12 編輯菜品、F13 沽清、F14 桌台設定、F15 出品看板、F16 外送平台、F17 預訂、F19 分開付、F20 掃碼點餐、F21 帳單、F22 退菜申請、F23 先付單、F24 服務提醒、F25 提醒規則、F26 候位、F27 桌台操作紀錄、F28 待上菜、H05 收銀・掃碼、H05b 收銀・快速收款、H10 收款結果 |
@@ -151,13 +156,14 @@
 | POST | `/biz/payment/link/reissue` | `/biz/payment/link/reissue` |  | H12 訂單詳情 |
 | POST | `/biz/payment/link/void` | `/biz/payment/link/void` |  | H08b 顯示收款碼、H08c 付款連結、H11 訂單列表、H12 訂單詳情 |
 | POST | `/biz/payment/offline-record/refund` | `/biz/payment/offline-record/refund` |  | H13 退單・選商品、H14 退款確認、H15 店長授權、H16 退款結果、P01 退款狀態查詢 |
+| POST | `/biz/payment/offline-record/void` | `/biz/payment/offline-record/void` |  | SYS-OTHER 未歸屬（沒有頁面或系統資源追到） |
 | GET | `/biz/payment/order` | `/biz/payment/order` |  | H05 收銀・掃碼、H05b 收銀・快速收款、H08b 顯示收款碼、H08c 付款連結、H11 訂單列表、H12 訂單詳情、H12b 查詢交易狀態、H13 退單・選商品、H14 退款確認、H15 店長授權、H16 退款結果、O01 無單據退貨、O03 退款單、O04 換貨、P01 退款狀態查詢 |
 | POST | `/biz/payment/order/query` | `/biz/payment/order/query` |  | H12b 查詢交易狀態 |
 | GET | `/biz/print/export` | `/biz/print/export` |  | H07 刷卡、H10 收款結果、I03 發票詳情 |
 | POST | `/biz/print/export/download-grants` | `/biz/print/export/download-grants` |  | H07 刷卡、H10 收款結果、I03 發票詳情 |
 | GET | `/biz/print/invoice/proof-history` | `/biz/print/invoice/proof-history` |  | H07 刷卡、H10 收款結果、I03 發票詳情 |
-| GET | `/biz/store-order` | `/biz/store-order` |  | H07 刷卡、H08b 顯示收款碼、H08c 付款連結、H09 現金、H10 收款結果、H11 訂單列表、H12 訂單詳情、P05 補開票資料 |
-| POST | `/biz/store-order/cancel` | `/biz/store-order/cancel` |  | F21 帳單、H12 訂單詳情 |
+| GET | `/biz/store-order` | `/biz/store-order` |  | H06 選付款方式、H07 刷卡、H08b 顯示收款碼、H08c 付款連結、H09 現金、H10 收款結果、H11 訂單列表、H12 訂單詳情、P05 補開票資料 |
+| POST | `/biz/store-order/cancel` | `/biz/store-order/cancel` |  | B05 結帳、F21 帳單、H12 訂單詳情 |
 | POST | `/biz/store-order/get` | `/biz/store-order/get` |  | F19 分開付、F21 帳單 |
 | POST | `/biz/store-order/invoice-data/update` | `/biz/store-order/invoice-data/update` |  | P05 補開票資料 |
 | POST | `/biz/store-order/terminal-payment/cancel` | `/biz/store-order/terminal-payment/cancel` |  | SYS-OTHER 未歸屬（沒有頁面或系統資源追到） |
@@ -167,8 +173,8 @@
 | POST | `/biz/store-order/terminal-payment/return` | `/biz/store-order/terminal-payment/return` |  | SYS-OTHER 未歸屬（沒有頁面或系統資源追到） |
 | POST | `/biz/store-order/terminal-refund/create` | `/biz/store-order/terminal-refund/create` |  | SYS-OTHER 未歸屬（沒有頁面或系統資源追到） |
 | POST | `/biz/store-order/terminal-refund/get` | `/biz/store-order/terminal-refund/get` |  | SYS-OTHER 未歸屬（沒有頁面或系統資源追到） |
-| POST | `/biz/store/end-sessions` | `/biz/store/end-sessions` |  | B01 預約、B02 服務中、B03 服務單詳情、B04 簽到、B05 結帳、B10 美業門店、B12 代客預約、B13 服務項目、B14 編輯服務項目、B15 技師、B18 業績與提成、B20 療程卡、B21 顧客檔案、B22 線上預約設定、B23 技師的今天、B24 現場開單、B25 顧客、B26 待處理、C02 整單優惠、C03 會員識別、C07 查價與庫存、F01 點餐、F02 桌台點餐、F04 點菜、F07 外送單、F10 餐飲門店、F11 菜單、F12 編輯菜品、F13 沽清、F14 桌台設定、F15 出品看板、F16 外送平台、F17 預訂、F19 分開付、F20 掃碼點餐、F21 帳單、F22 退菜申請、F23 先付單、F24 服務提醒、F25 提醒規則、F26 候位、F27 桌台操作紀錄、F28 待上菜、F30 點餐設定、H04 門店、H04p 純收款門店、H05 收銀・掃碼、H05b 收銀・快速收款、H09 現金、H10 收款結果、H11 訂單列表、J01 庫存、J02 庫存調整、J03 進貨收貨、J04 收貨、J05 盤點單、J06 效期管理、J07 調撥、J08 調撥單、J09 退貨給供應商、J10 庫存同步設定、J11 同步紀錄與對帳、J12 庫存報表、J13 申請調貨、O01 無單據退貨、O04 換貨、O06 線上訂單、O07 線上訂單詳情、Q01 營業報表、Q02 商品排行、Q03 退款與折扣、Q05 收款報表、SYS-SESSION 登入後的門店上下文與行業端頭、T01 活動與優惠券、T02 活動詳情、T03 新增活動、T04 新增優惠券、T05 活動類型與常用活動、T06 自訂活動類型、T07 推送活動、T08 券核銷紀錄、T09 團購取貨、T10 活動成效、T11 核銷兌換券、T12 推送紀錄、T13 推送詳情、V01 會員列表、V02 會員詳情、V03 新增會員、V04 積分明細、V05 標籤管理、V06 會員消費紀錄、V07 儲值紀錄、V08 等級與積分規則、V09 儲值加值、V10 人群、V11 新增人群、V12 人群詳情、V13 會員設定、V14 會員等級規則、W00 商品、W01 商品管理、W02 編輯商品、W03 新增商品、W05 價籤列印、W06 商品分類、W07 規格管理、Z02 門店概況 |
-| GET | `/biz/store/entitlements` | `/biz/store/entitlements` |  | B01 預約、B02 服務中、B03 服務單詳情、B04 簽到、B05 結帳、B10 美業門店、B12 代客預約、B13 服務項目、B14 編輯服務項目、B15 技師、B18 業績與提成、B20 療程卡、B21 顧客檔案、B22 線上預約設定、B23 技師的今天、B24 現場開單、B25 顧客、B26 待處理、C02 整單優惠、C03 會員識別、C07 查價與庫存、F01 點餐、F02 桌台點餐、F04 點菜、F07 外送單、F10 餐飲門店、F11 菜單、F12 編輯菜品、F13 沽清、F14 桌台設定、F15 出品看板、F16 外送平台、F17 預訂、F19 分開付、F20 掃碼點餐、F21 帳單、F22 退菜申請、F23 先付單、F24 服務提醒、F25 提醒規則、F26 候位、F27 桌台操作紀錄、F28 待上菜、F30 點餐設定、H04 門店、H04p 純收款門店、H05 收銀・掃碼、H05b 收銀・快速收款、H09 現金、H10 收款結果、H11 訂單列表、J01 庫存、J02 庫存調整、J03 進貨收貨、J04 收貨、J05 盤點單、J06 效期管理、J07 調撥、J08 調撥單、J09 退貨給供應商、J10 庫存同步設定、J11 同步紀錄與對帳、J12 庫存報表、J13 申請調貨、L01 方案、O01 無單據退貨、O04 換貨、O06 線上訂單、O07 線上訂單詳情、Q01 營業報表、Q02 商品排行、Q03 退款與折扣、Q05 收款報表、SYS-SESSION 登入後的門店上下文與行業端頭、T01 活動與優惠券、T02 活動詳情、T03 新增活動、T04 新增優惠券、T05 活動類型與常用活動、T06 自訂活動類型、T07 推送活動、T08 券核銷紀錄、T09 團購取貨、T10 活動成效、T11 核銷兌換券、T12 推送紀錄、T13 推送詳情、V01 會員列表、V02 會員詳情、V03 新增會員、V04 積分明細、V05 標籤管理、V06 會員消費紀錄、V07 儲值紀錄、V08 等級與積分規則、V09 儲值加值、V10 人群、V11 新增人群、V12 人群詳情、V13 會員設定、V14 會員等級規則、W00 商品、W01 商品管理、W02 編輯商品、W03 新增商品、W05 價籤列印、W06 商品分類、W07 規格管理、Z02 門店概況 |
+| POST | `/biz/store/end-sessions` | `/biz/store/end-sessions` |  | B01 預約、B02 服務中、B03 服務單詳情、B04 簽到、B05 結帳、B10 美業門店、B12 代客預約、B13 服務項目、B14 編輯服務項目、B15 技師、B18 業績與提成、B20 療程卡、B21 顧客檔案、B22 線上預約設定、B23 技師的今天、B24 現場開單、B25 顧客、B26 待處理、C02 整單優惠、C03 會員識別、C07 查價與庫存、F01 點餐、F02 桌台點餐、F04 點菜、F07 外送單、F10 餐飲門店、F11 菜單、F12 編輯菜品、F13 沽清、F14 桌台設定、F15 出品看板、F16 外送平台、F17 預訂、F19 分開付、F20 掃碼點餐、F21 帳單、F22 退菜申請、F23 先付單、F24 服務提醒、F25 提醒規則、F26 候位、F27 桌台操作紀錄、F28 待上菜、F30 點餐設定、H04 門店、H04p 純收款門店、H05 收銀・掃碼、H05b 收銀・快速收款、H06 選付款方式、H09 現金、H10 收款結果、H11 訂單列表、J01 庫存、J02 庫存調整、J03 進貨收貨、J04 收貨、J05 盤點單、J06 效期管理、J07 調撥、J08 調撥單、J09 退貨給供應商、J10 庫存同步設定、J11 同步紀錄與對帳、J12 庫存報表、J13 申請調貨、J14 可售量、J15 可售量對齊、O01 無單據退貨、O04 換貨、O06 線上訂單、O07 線上訂單詳情、Q01 營業報表、Q02 商品排行、Q03 退款與折扣、Q05 收款報表、SYS-SESSION 登入後的門店上下文與行業端頭、T01 活動與優惠券、T02 活動詳情、T03 新增活動、T04 新增優惠券、T05 活動類型與常用活動、T06 自訂活動類型、T07 推送活動、T08 券核銷紀錄、T09 團購取貨、T10 活動成效、T11 核銷兌換券、T12 推送紀錄、T13 推送詳情、V01 會員列表、V02 會員詳情、V03 新增會員、V04 積分明細、V05 標籤管理、V06 會員消費紀錄、V07 儲值紀錄、V08 等級與積分規則、V09 儲值加值、V10 人群、V11 新增人群、V12 人群詳情、V13 會員設定、V14 會員等級規則、W00 商品、W01 商品管理、W02 編輯商品、W03 新增商品、W05 價籤列印、W06 商品分類、W07 規格管理、Z02 門店概況 |
+| GET | `/biz/store/entitlements` | `/biz/store/entitlements` |  | B01 預約、B02 服務中、B03 服務單詳情、B04 簽到、B05 結帳、B10 美業門店、B12 代客預約、B13 服務項目、B14 編輯服務項目、B15 技師、B18 業績與提成、B20 療程卡、B21 顧客檔案、B22 線上預約設定、B23 技師的今天、B24 現場開單、B25 顧客、B26 待處理、C02 整單優惠、C03 會員識別、C07 查價與庫存、F01 點餐、F02 桌台點餐、F04 點菜、F07 外送單、F10 餐飲門店、F11 菜單、F12 編輯菜品、F13 沽清、F14 桌台設定、F15 出品看板、F16 外送平台、F17 預訂、F19 分開付、F20 掃碼點餐、F21 帳單、F22 退菜申請、F23 先付單、F24 服務提醒、F25 提醒規則、F26 候位、F27 桌台操作紀錄、F28 待上菜、F30 點餐設定、H04 門店、H04p 純收款門店、H05 收銀・掃碼、H05b 收銀・快速收款、H06 選付款方式、H09 現金、H10 收款結果、H11 訂單列表、J01 庫存、J02 庫存調整、J03 進貨收貨、J04 收貨、J05 盤點單、J06 效期管理、J07 調撥、J08 調撥單、J09 退貨給供應商、J10 庫存同步設定、J11 同步紀錄與對帳、J12 庫存報表、J13 申請調貨、J14 可售量、J15 可售量對齊、L01 方案、O01 無單據退貨、O04 換貨、O06 線上訂單、O07 線上訂單詳情、Q01 營業報表、Q02 商品排行、Q03 退款與折扣、Q05 收款報表、SYS-SESSION 登入後的門店上下文與行業端頭、T01 活動與優惠券、T02 活動詳情、T03 新增活動、T04 新增優惠券、T05 活動類型與常用活動、T06 自訂活動類型、T07 推送活動、T08 券核銷紀錄、T09 團購取貨、T10 活動成效、T11 核銷兌換券、T12 推送紀錄、T13 推送詳情、V01 會員列表、V02 會員詳情、V03 新增會員、V04 積分明細、V05 標籤管理、V06 會員消費紀錄、V07 儲值紀錄、V08 等級與積分規則、V09 儲值加值、V10 人群、V11 新增人群、V12 人群詳情、V13 會員設定、V14 會員等級規則、W00 商品、W01 商品管理、W02 編輯商品、W03 新增商品、W05 價籤列印、W06 商品分類、W07 規格管理、Z02 門店概況 |
 | GET | `/biz/store/features` | `/biz/store/features` |  | H00a 啟動與版本檢查、H01f 選擇門店、H02 輸入 PIN、H02d 設定新 PIN、H03 開班 |
 | GET | `/biz/store/mall/offline/order/claims` | `/biz/store/mall/offline/order/claims` |  | L07 採購訂單詳情 |
 | POST | `/biz/store/mall/offline/order/claims` | `/biz/store/mall/offline/order/claims` |  | L07 採購訂單詳情 |
@@ -184,6 +190,13 @@
 | GET | `/biz/store/mall/products` | `/biz/store/mall/products` |  | L03 平台商城、L04 商品詳情、L05 確認訂單 |
 | POST | `/biz/store/mall/quotes` | `/biz/store/mall/quotes` |  | L05 確認訂單 |
 | POST | `/biz/store/offline-sale` | `/biz/store/offline-sale` |  | SYS-SYNC 背景補傳（離線單據、補開發票、沽清） |
+| GET | `/biz/store/stock-alignment` | `/biz/store/stock-alignment` |  | J15 可售量對齊 |
+| GET | `/biz/store/stock-alignment/batch` | `/biz/store/stock-alignment/batch` |  | J15 可售量對齊 |
+| POST | `/biz/store/stock-alignment/batch/confirm` | `/biz/store/stock-alignment/batch/confirm` |  | J15 可售量對齊 |
+| POST | `/biz/store/stock-alignment/preview` | `/biz/store/stock-alignment/preview` |  | J15 可售量對齊 |
+| GET | `/biz/store/stock-overview` | `/biz/store/stock-overview` |  | SYS-OTHER 未歸屬（沒有頁面或系統資源追到） |
+| POST | `/biz/store/stock-overview/batch` | `/biz/store/stock-overview/batch` |  | J15 可售量對齊 |
+| GET | `/biz/store/stock-sync` | `/biz/store/stock-sync` |  | J15 可售量對齊 |
 | GET | `/biz/store/subscription` | `/biz/store/subscription` |  | H04 門店、H04p 純收款門店、L01 方案、L02 比較方案、L03 平台商城、L05 確認訂單、L07 採購訂單詳情、W00 商品、Y02 門店詳情 |
 | GET | `/biz/x/commerce/operation` | `/biz/x/commerce/operation` |  | F07 外送單 |
 | POST | `/biz/x/commerce/order/accept` | `/biz/x/commerce/order/accept` |  | F07 外送單 |

@@ -181,6 +181,8 @@ final class ShopStoreMemberRoutes {
             // 门店订单分帐（餐饮点餐 M9 步骤 6，单号在请求体）：权限码 mch:pay:collect 由控制器判
             HostRoute.of("POST", "/biz/store-orders/split-plans/(?:create|get|cancel)"),
             HostRoute.of("POST", "/biz/store-orders/refunds(?:/get|/preview)?"),
+            // 本店退款单列表（TDD-Pocket只读数据补充 §7.2）：控制器 merchantAccount + 退款或收款权限
+            HostRoute.of("GET", "/biz/store-order/refund/list"),
             // 异常收款待办与确认退回：控制器 canBiz mch:pay:refund，按所选门店查
             HostRoute.of("GET", "/biz/store-orders/abnormal-payments"),
             HostRoute.of("POST", "/biz/store-orders/abnormal-payments/return"),

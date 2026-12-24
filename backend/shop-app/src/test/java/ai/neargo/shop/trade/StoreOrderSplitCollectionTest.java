@@ -277,11 +277,11 @@ class StoreOrderSplitCollectionTest {
     }
 
     @Test
-    @DisplayName("有分账时现金不能让合计超过应收；没有分账时照旧能多收")
+    @DisplayName("现金不能让合计超过应收，有没有分账都一样")
     void cashCannotExceedTheOrderOnceSplit() {
         String so = sale(100000);
         var plan = byPerson(so, 2);
-        assertCode(() -> cash(so, 100100, null), ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
+        assertCode(() -> cash(so, 100100, null), ErrorCode.STORE_ORDER_PAYMENT_OVER_DUE);
         // 旧客户端不带份额：按序号往下填，之后按份只能收剩下的
         cash(so, 70000, null);
         assertThat(splits.current(SCOPE, so).shares()).extracting(ShareView::paidMinor).containsExactly(50000L, 20000L);
@@ -290,8 +290,8 @@ class StoreOrderSplitCollectionTest {
         assertThat(orderStatus(so)).isEqualTo("COMPLETED");
 
         String plain = sale(100000);
-        cash(plain, 100100, null);
-        assertThat(orderStatus(plain)).isEqualTo("COMPLETED");
+        assertCode(() -> cash(plain, 100100, null), ErrorCode.STORE_ORDER_PAYMENT_OVER_DUE);
+        assertThat(collected(plain)).as("拒绝的一笔不留痕").isZero();
         assertCode(() -> cash(sale(100000), 50000, "SPS1"), ErrorCode.STORE_ORDER_STATE_INVALID);
     }
 
@@ -317,7 +317,7 @@ class StoreOrderSplitCollectionTest {
                 .containsExactly(20000L, "PARTIAL");
         assertCode(() -> cash.correct(CASHIER, row.recordNo(),
                 new OfflineRecordService.CorrectCmd(100100, "TWD", "CASH", null, "点错", fixed.version())),
-                ErrorCode.STORE_ORDER_AMOUNT_EXCEEDS_DUE);
+                ErrorCode.STORE_ORDER_PAYMENT_OVER_DUE);
 
         cash.voidRecord(CASHIER, row.recordNo(), new OfflineRecordService.VoidCmd("收错", fixed.version()));
         assertThat(splits.current(SCOPE, so).shares()).extracting(ShareView::status).containsOnly("UNPAID");
