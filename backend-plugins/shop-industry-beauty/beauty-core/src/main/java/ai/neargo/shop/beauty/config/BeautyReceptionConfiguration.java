@@ -4,6 +4,7 @@ import ai.neargo.job.api.JobDeclaration;
 import ai.neargo.shop.beauty.job.ReceptionRecoveryJob;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.policy.AppointmentAccess;
+import ai.neargo.shop.beauty.policy.CustomerAllergyStore;
 import ai.neargo.shop.beauty.policy.CustomerOwnership;
 import ai.neargo.shop.beauty.policy.GuestCredentialCrypto;
 import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
@@ -83,9 +84,17 @@ public class BeautyReceptionConfiguration {
     @Bean ReceptionAccess receptionAccess(AppointmentAccess access, ObjectProvider<MerchantOperatorAccessPort> owner) {
         return new ReceptionAccess(access, owner);
     }
-    @Bean GuestRegistrationStore guestRegistrationStore(BeautyMappers.GuestRegistrationMapper rows,
+    @Bean GuestCredentialCrypto guestCredentialCrypto(
             @Value("${shop.member.guest.credential-key:}") String credentialKey) {
-        return new GuestRegistrationStore(rows, new GuestCredentialCrypto(credentialKey));
+        return new GuestCredentialCrypto(credentialKey);
+    }
+    @Bean GuestRegistrationStore guestRegistrationStore(BeautyMappers.GuestRegistrationMapper rows,
+            GuestCredentialCrypto crypto) {
+        return new GuestRegistrationStore(rows, crypto);
+    }
+    @Bean CustomerAllergyStore customerAllergyStore(BeautyMappers.CustomerAllergyMapper rows,
+            GuestRegistrationStore guests, GuestCredentialCrypto crypto) {
+        return new CustomerAllergyStore(rows, guests, crypto);
     }
     @Bean ReceptionIdentity receptionIdentity(ReceptionAccess access, GuestRegistrationStore guests,
             ObjectProvider<CustomerIdentityPort> customers) { return new ReceptionIdentity(access, guests, customers); }
@@ -93,9 +102,10 @@ public class BeautyReceptionConfiguration {
             BeautyMappers.ReceptionOperationMapper operations) { return new ReceptionPreparation(db, operations); }
     @Bean GuestRegistrationServiceImpl guestRegistrationServiceImpl(AppointmentPersistence db, ReceptionAccess access,
             ReceptionIdentity identity, ReceptionPreparation preparations, GuestRegistrationStore guests,
-            BeautyMappers.ReceptionOperationMapper operations, BeautyMappers.GuestClaimReceiptMapper receipts) {
+            BeautyMappers.ReceptionOperationMapper operations, BeautyMappers.GuestClaimReceiptMapper receipts,
+            CustomerAllergyStore allergies) {
         return new GuestRegistrationServiceImpl(db, access, identity, preparations, guests, operations,
-                receipts);
+                receipts, allergies);
     }
     @Bean Clock beautyReceptionClock() { return Clock.systemUTC(); }
     @Bean WorkOrderPreparation workOrderPreparation(AppointmentPersistence db, AppointmentCoordinator appointments,

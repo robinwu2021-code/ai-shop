@@ -62,6 +62,7 @@ class BeautyPrintSourceFactsPortImplTest {
     private final BeautyMappers.ServiceParticipationMapper participations =
             mock(BeautyMappers.ServiceParticipationMapper.class);
     private final BtyWorkOrder order = new BtyWorkOrder();
+    private static final String REMINDER = "施作前請看手機上的過敏提醒，並再向顧客確認";
     private final BtyServiceTask cut = task("BTST1", "G1", "P1", "染劑過敏\t先試敏");
     private final BtyServiceTask dye = task("BTST2", "G2", "P2", null);
     private BeautyPrintSourceFactsPortImpl port;
@@ -169,12 +170,12 @@ class BeautyPrintSourceFactsPortImplTest {
         assertThat(whole.path("fields").path("customerDisplay").asString()).isEqualTo("林小姐（尾號 5678）");
         assertThat(whole.path("fields").path("personnelDisplay").asString()).isEqualTo("小安、阿哲");
         assertThat(whole.path("fields").path("appointmentAt").asString()).isEqualTo("2026-12-24T06:00:00Z");
-        assertThat(whole.path("fields").path("safetyNotice").asString()).isEqualTo("染劑過敏 先試敏");
+        assertThat(whole.path("fields").path("safetyNotice").asString()).isEqualTo("染劑過敏 先試敏；" + REMINDER);
         assertThat(whole.path("lines")).extracting(line -> line.path("title").asString()).containsExactly("剪髮", "染髮");
 
         var second = content(refs("SERVICE_START").getLast());
         assertThat(second.path("fields").path("personnelDisplay").asString()).isEqualTo("阿哲");
-        assertThat(second.path("fields").path("safetyNotice").asString()).contains("過敏");
+        assertThat(second.path("fields").path("safetyNotice").asString()).isEqualTo(REMINDER);
         assertThat(second.path("lines")).hasSize(1);
     }
 

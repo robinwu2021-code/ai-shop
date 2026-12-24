@@ -9,6 +9,7 @@ import ai.neargo.shop.beauty.entity.BtyGuestClaimReceipt;
 import ai.neargo.shop.beauty.entity.BtyReceptionOperation;
 import ai.neargo.shop.beauty.entity.IndGuestRegistration;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.beauty.policy.CustomerAllergyStore;
 import ai.neargo.shop.beauty.policy.GuestFact;
 import ai.neargo.shop.beauty.policy.GuestRegistrationStore;
 import ai.neargo.shop.beauty.policy.ReceptionAccess;
@@ -31,11 +32,14 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
     /** 接待操作的唯一写入口（TDD §2.2.1）。 */
     private final ReceptionSteps steps;
     private final BeautyMappers.GuestClaimReceiptMapper receipts;
+    private final CustomerAllergyStore allergies;
     public GuestRegistrationServiceImpl(AppointmentPersistence db, ReceptionAccess access, ReceptionIdentity identities,
             ReceptionPreparation preparations, GuestRegistrationStore guests,
-            BeautyMappers.ReceptionOperationMapper operations, BeautyMappers.GuestClaimReceiptMapper receipts) {
+            BeautyMappers.ReceptionOperationMapper operations, BeautyMappers.GuestClaimReceiptMapper receipts,
+            CustomerAllergyStore allergies) {
         this.db = db; this.access = access; this.identities = identities; this.preparations = preparations;
         this.guests = guests; this.operations = operations; this.receipts = receipts;
+        this.allergies = allergies;
         this.steps = new ReceptionSteps(db, operations);
     }
     @Override
@@ -91,7 +95,7 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
         return guests.get(scope, guest).claimed() ? finish(op, () -> guests.locked(scope, guest))
                 : pending(op, "REQUIRES_FRESH_IDENTITY_PROOF");
     }
-    /** 一个行业事务：锁接待操作 → 认领（{@code claim} 锁登记行）→ 写回执 → 落结果。登记行锁着，同一散客不会并发写回执。 */
+    /** 一个行业事务：锁接待操作 → 认领（{@code claim} 锁登记行）→ 写回执 → 过敏提醒归到账号 → 落结果。登记行锁着，同一散客不会并发写回执。 */
     private GuestClaimVO finish(BtyReceptionOperation observed, Supplier<GuestFact> claim) {
         return steps.update(observed, op -> {
             AppointmentPersistence.require(op.getRequestHash().equals(observed.getRequestHash()));
@@ -116,6 +120,7 @@ public final class GuestRegistrationServiceImpl implements GuestRegistrationServ
                 AppointmentPersistence.require(fact.userNo().equals(receipt.getUserNo())
                         && fact.revision() == receipt.getClaimRevision() && hash.equals(receipt.getOwnerReceiptHash()));
             }
+            allergies.claimed(op.getEntityNo(), fact.guestNo(), fact.userNo());
             var result = new GuestClaimVO(op.getOperationNo(), fact.guestNo(), fact.userNo(), fact.revision(),
                     BtyReceptionOperation.SUCCEEDED, null);
             op.setPhase(BtyReceptionOperation.SUCCEEDED); op.setResult(db.json.writeValueAsString(result));

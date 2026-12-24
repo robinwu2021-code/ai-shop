@@ -38,6 +38,7 @@ import ai.neargo.shop.beauty.api.biz.BizAppointmentController;
 import ai.neargo.shop.beauty.api.biz.BizScheduleBoardController;
 import ai.neargo.shop.beauty.api.biz.BizScheduleExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizServiceAftersaleController;
+import ai.neargo.shop.beauty.api.biz.BizCustomerAllergyController;
 import ai.neargo.shop.beauty.api.biz.BizServiceHistoryController;
 import ai.neargo.shop.beauty.api.biz.BizStoreAuditController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
@@ -61,7 +62,10 @@ import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.CloseServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.CreateStoreResourceReq;
+import ai.neargo.shop.beauty.dto.CustomerAllergyVO;
 import ai.neargo.shop.beauty.dto.DayOverviewVO;
+import ai.neargo.shop.beauty.dto.DeleteCustomerAllergyReq;
+import ai.neargo.shop.beauty.dto.SaveCustomerAllergyReq;
 import ai.neargo.shop.beauty.dto.OpenAppointmentWorkOrderReq;
 import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleActionReq;
@@ -75,6 +79,7 @@ import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.CustomerAllergyService;
 import ai.neargo.shop.beauty.service.DayOverviewService;
 import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
@@ -133,6 +138,7 @@ class BeautyNoIdPathTest {
     private final StaffDirectoryService staffDirectory = mock(StaffDirectoryService.class);
     private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
+    private final CustomerAllergyService allergies = mock(CustomerAllergyService.class);
     private final StoreAuditService audits = mock(StoreAuditService.class);
     private final StaleAppointmentService staleAppointments = mock(StaleAppointmentService.class);
     private final ReceptionService receptions = mock(ReceptionService.class);
@@ -161,6 +167,7 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("dayOverviews", dayOverviews);
         beans.registerSingleton("histories", histories);
         beans.registerSingleton("audits", audits);
+        beans.registerSingleton("allergies", allergies);
         beans.registerSingleton("staleAppointments", staleAppointments);
         beans.registerSingleton("staffDirectory", staffDirectory);
         beans.registerSingleton("receptions", receptions);
@@ -185,6 +192,7 @@ class BeautyNoIdPathTest {
                         new MpAvailabilityController(beans.getBeanProvider(AppointmentAvailabilityService.class)),
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
                         new BizStaleAppointmentController(beans.getBeanProvider(StaleAppointmentService.class), stores),
+                        new BizCustomerAllergyController(beans.getBeanProvider(CustomerAllergyService.class), stores),
                         new BizStoreAuditController(beans.getBeanProvider(StoreAuditService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
                         new BizServiceAftersaleController(beans.getBeanProvider(ServiceAftersaleService.class), stores),
@@ -220,6 +228,33 @@ class BeautyNoIdPathTest {
         perform(get("/biz/x/beauty/trade-exception/list").header("X-Store-No", "FOREIGN"))
                 .andExpect(jsonPath("$.code").value(10403));
         verify(tradeExceptions).list("E", "S", "U");
+    }
+
+    /** 过敏提醒：对象恰好一个，内容去掉首尾空白后 1–200 字，第一次填要同意。 */
+    @Test void customer_allergy_shapes() throws Exception {
+        when(allergies.get("E", "S", "U", "A1", null)).thenReturn(CustomerAllergyVO.empty(CustomerAllergyVO.NONE, true));
+        perform(get("/biz/x/beauty/customer-allergy/get").param("appointmentNo", "A1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("NONE")).andExpect(jsonPath("$.text").doesNotExist());
+        verify(allergies).get("E", "S", "U", "A1", null);
+        perform(json("/biz/x/beauty/customer-allergy/save",
+                "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"text\":\" 染劑 \",\"expectedRevision\":0,\"consent\":true}"))
+                .andExpect(status().isOk());
+        verify(allergies).save("E", "S", "U", new SaveCustomerAllergyReq(null, null, "W1", "T1", "染劑", 0L, true));
+        perform(json("/biz/x/beauty/customer-allergy/delete", "{\"memberNo\":\"M1\",\"expectedRevision\":2}"))
+                .andExpect(status().isOk());
+        verify(allergies).delete("E", "S", "U", new DeleteCustomerAllergyReq(null, "M1", 2L));
+        for (String bad : List.of(
+                "{\"appointmentNo\":\"A1\",\"text\":\"染劑\",\"expectedRevision\":0}",
+                "{\"appointmentNo\":\"A1\",\"text\":\"  \",\"expectedRevision\":1}",
+                "{\"appointmentNo\":\"A1\",\"text\":\"" + "敏".repeat(201) + "\",\"expectedRevision\":1}",
+                "{\"appointmentNo\":\"A1\",\"memberNo\":\"M1\",\"text\":\"染劑\",\"expectedRevision\":1}",
+                "{\"workOrderNo\":\"W1\",\"text\":\"染劑\",\"expectedRevision\":1}",
+                "{\"text\":\"染劑\",\"expectedRevision\":1}")) {
+            perform(json("/biz/x/beauty/customer-allergy/save", bad)).andExpect(jsonPath("$.code").value(10400));
+        }
+        perform(json("/biz/x/beauty/customer-allergy/delete", "{\"expectedRevision\":2}"))
+                .andExpect(jsonPath("$.code").value(10400));
+        verifyNoMoreInteractions(allergies);
     }
 
     @Test void write_paths_take_number_from_body() throws Exception {

@@ -31,6 +31,8 @@ public final class BeautyAudit {
         RECEPTION_EXCEPTION_RESOLVE("了結接待異常", false),
         APPOINTMENT_NO_SHOW("記爽約", false),
         GUEST_CLAIM("散客認成會員", true),
+        ALLERGY_SAVE("改過敏提醒", false),
+        ALLERGY_DELETE("刪除過敏提醒", false),
         TASK_ASSIGN("換技師", false),
         TASK_STOP("提前結束", false),
         TASK_EXTEND("改預計結束時間", false),

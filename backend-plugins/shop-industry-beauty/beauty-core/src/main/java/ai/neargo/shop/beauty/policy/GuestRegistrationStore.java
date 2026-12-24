@@ -18,6 +18,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 散客登记（{@code ind_guest_registration}，行业库）的唯一读写处（TDD-散客登记迁行业库 §2.2）。
@@ -136,6 +138,24 @@ public final class GuestRegistrationStore {
                         .eq(IndGuestRegistration::getGuestNo, guestNo)
                         .isNotNull(IndGuestRegistration::getClaimedUserNo))).stream()
                 .map(IndGuestRegistration::getClaimedUserNo).findFirst();
+    }
+
+    /** 本店这些散客里被认领了的：散客号 → 账号。 */
+    public Map<String, String> owners(String entityNo, String storeNo, Collection<String> guestNos) {
+        if (guestNos.isEmpty()) { return Map.of(); }
+        return DataScopeContext.executeWithoutScope(() -> rows.selectList(Wrappers.<IndGuestRegistration>lambdaQuery()
+                        .select(IndGuestRegistration::getGuestNo, IndGuestRegistration::getClaimedUserNo)
+                        .eq(IndGuestRegistration::getTenantNo, BeautyTenant.NO)
+                        .eq(IndGuestRegistration::getEntityNo, entityNo)
+                        .eq(IndGuestRegistration::getStoreNo, storeNo)
+                        .in(IndGuestRegistration::getGuestNo, guestNos)
+                        .isNotNull(IndGuestRegistration::getClaimedUserNo))).stream()
+                .collect(Collectors.toMap(IndGuestRegistration::getGuestNo, IndGuestRegistration::getClaimedUserNo));
+    }
+
+    /** 锁住登记行，返回认领的账号；没认领为空，没有这位散客 404。 */
+    String lockedOwner(String entityNo, String storeNo, String guestNo) {
+        return found(rows.selectScopedForUpdate(entityNo, storeNo, guestNo)).getClaimedUserNo();
     }
 
     /** 登记时留的称呼与电话；{@code userNo} 是认领的账号，没认领为空。只给展示用，电话出去前要遮罩。 */

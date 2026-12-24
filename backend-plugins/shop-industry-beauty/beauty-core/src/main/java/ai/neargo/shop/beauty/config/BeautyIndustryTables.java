@@ -24,6 +24,8 @@ public final class BeautyIndustryTables {
                     // A6 原拟并入，读代码后保留独立表（用户 2026-11-28 定，TDD §8-Q1）
                     "bty_guest_claim_receipt",
                     "bty_arrival_challenge",
+                    // 顾客的过敏提醒（TDD-美业过敏提醒，V13）
+                    "bty_customer_allergy",
                     "bty_source_allocation_guard",
                     // 行业共用表：门店策略头与修订（B-2 已并）
                     "ind_store_policy",

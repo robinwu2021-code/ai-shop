@@ -8,6 +8,8 @@ import ai.neargo.shop.beauty.dto.ClaimGuestReq;
 import ai.neargo.shop.beauty.dto.MyAppointmentQuery;
 import ai.neargo.shop.beauty.dto.RegisterGuestReq;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
+import ai.neargo.shop.beauty.policy.CustomerAllergyStore;
+import ai.neargo.shop.beauty.policy.ReceptionIdentity.VerifiedIdentity;
 import ai.neargo.shop.beauty.service.AppointmentService;
 import ai.neargo.shop.beauty.service.GuestRegistrationService;
 import ai.neargo.shop.beauty.service.ReceptionService;
@@ -257,6 +259,72 @@ class GuestClaimReceiptIT extends BeautyExecutionFixture {
             allowed = false;
             assertThatThrownBy(() -> service.issueArrivalChallenge("E", "S", "B", "K"))
                     .isInstanceOf(BizException.class);
+        });
+    }
+
+    private CustomerAllergyStore.Entry allergyOf(org.springframework.context.ApplicationContext c, String kind, String ref) {
+        var who = new VerifiedIdentity(kind, ref);
+        return c.getBean(CustomerAllergyStore.class).find("E", "S", List.of(who)).get(who);
+    }
+
+    private void allergy(org.springframework.context.ApplicationContext c, String kind, String ref, String text) {
+        industryTx(c, () -> c.getBean(CustomerAllergyStore.class).save("E", new VerifiedIdentity(kind, ref), text, 0));
+    }
+
+    /** 过敏提醒跟着认领走：只有散客有就归到账号；认领失败的一起退回；重复认领不变。 */
+    @Test void allergyFollowsTheClaimedGuest() {
+        guest("GUE1");
+        business().run(c -> {
+            var service = c.getBean(GuestRegistrationService.class);
+            allergy(c, "GUEST", "GUE1", "對染髮劑過敏");
+            failAudit = true;
+            assertThatThrownBy(() -> service.claimGuest("E", "S", "A", "GUE1", claim, "K"))
+                    .hasMessage("receipt-audit-rollback");
+            assertThat(text("SELECT identity_ref FROM bty_customer_allergy")).isEqualTo("GUE1");
+            failAudit = false;
+            service.claimGuest("E", "S", "A", "GUE1", claim, "K");
+            service.claimGuest("E", "S", "A", "GUE1", claim, "K");
+            assertThat(text("SELECT CONCAT(identity_kind,':',identity_ref) FROM bty_customer_allergy"))
+                    .isEqualTo("USER:U1");
+            assertThat(allergyOf(c, "USER", "U1").text()).isEqualTo("對染髮劑過敏");
+            // 旧单上记的仍是散客号，读到的是账号名下那一份
+            assertThat(allergyOf(c, "GUEST", "GUE1").text()).isEqualTo("對染髮劑過敏");
+        });
+    }
+
+    /** 两边都有：不一样的都留，超过 200 字也不丢；一样的留一份；第二位散客认到同一账号接在后面。 */
+    @Test void allergiesOnBothSidesAreKept() {
+        guest("GUE1"); guest("GUE2"); guest("GUE3");
+        business().run(c -> {
+            var service = c.getBean(GuestRegistrationService.class);
+            String known = "會".repeat(150), another = "客".repeat(150);
+            allergy(c, "USER", "U1", known);
+            allergy(c, "GUEST", "GUE1", another);
+            allergy(c, "GUEST", "GUE2", known + "\n" + another);
+            service.claimGuest("E", "S", "A", "GUE1", claim, "K1");
+            assertThat(allergyOf(c, "USER", "U1").text()).isEqualTo(known + "\n" + another);
+            service.claimGuest("E", "S", "A", "GUE2", claim, "K2");
+            service.claimGuest("E", "S", "A", "GUE3", claim, "K3");
+            assertThat(allergyOf(c, "USER", "U1").text()).isEqualTo(known + "\n" + another);
+            assertThat(count("bty_customer_allergy")).isOne();
+        });
+    }
+
+    /** 认领与填写同时发生，填的内容不会留在旧散客号下。 */
+    @Test void savingDuringAClaimEndsUpOnTheAccount() {
+        guest("GUE1");
+        business().run(c -> {
+            var store = c.getBean(CustomerAllergyStore.class);
+            var claiming = CompletableFuture.runAsync(() -> {
+                login("A");
+                try { c.getBean(GuestRegistrationService.class).claimGuest("E", "S", "A", "GUE1", claim, "K"); }
+                finally { SecurityContextHolder.clearContext(); }
+            });
+            industryTx(c, () -> store.save("E", store.settle("E", "S", new VerifiedIdentity("GUEST", "GUE1")),
+                    "對染髮劑過敏", 0));
+            claiming.join();
+            assertThat(text("SELECT CONCAT(identity_kind,':',identity_ref) FROM bty_customer_allergy"))
+                    .isEqualTo("USER:U1");
         });
     }
 }
