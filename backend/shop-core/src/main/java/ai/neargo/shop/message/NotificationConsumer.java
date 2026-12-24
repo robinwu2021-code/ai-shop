@@ -466,21 +466,34 @@ public class NotificationConsumer implements OutboxConsumer {
         private final String scene;
         private final Supplier<Set<String>> lookup;
         private Set<String> stores;
+        private boolean storeUnknown;
 
         CustomerScope(String scene, Supplier<Set<String>> lookup) {
             this.scene = scene;
             this.lookup = lookup;
         }
 
-        /** 平台开着、门店也没关才发（TDD-打印出票与消息门店配置 §3.4）。 */
+        /**
+         * 平台开着、门店也没关才发（TDD-打印出票与消息门店配置 §3.4）。
+         * 门店或它的开关读不出来时照平台发：不能因为一个开关，把这条和后面的人都丢了。
+         */
         boolean on(String channel) {
             if (!routing.enabled(scene, MsgSceneChannel.AUD_C_USER, channel)) {
                 return false;
             }
-            if (stores == null) {
-                stores = lookup.get();
+            if (storeUnknown) {
+                return true;
             }
-            return prefs.onCustomer(stores, scene, channel);
+            try {
+                if (stores == null) {
+                    stores = lookup.get();
+                }
+                return prefs.onCustomer(stores, scene, channel);
+            } catch (RuntimeException e) {
+                storeUnknown = true;
+                log.warn("[notify] 查不出门店的消息开关，照平台设定发 scene={} channel={}", scene, channel, e);
+                return true;
+            }
         }
     }
 
