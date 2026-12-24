@@ -684,7 +684,7 @@ CREATE TABLE IF NOT EXISTS mbr_favorite (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT mbr_favorite__uk_user_store UNIQUE (user_no, store_no),
@@ -719,7 +719,7 @@ CREATE TABLE IF NOT EXISTS pmt_invite (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT pmt_invite__uk_pmt_invite_invitee UNIQUE (tenant_no, activity_no, invitee_user_no)
@@ -739,7 +739,7 @@ CREATE TABLE IF NOT EXISTS mkt_attribution (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT mkt_attribution__uk_user_entity UNIQUE (user_no, entity_no)
