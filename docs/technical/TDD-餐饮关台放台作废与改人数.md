@@ -82,6 +82,11 @@
 - 被拒、已取消的批次没有菜要做，不算；放台时还有批次没落定，照旧回 10409。
 - 一道菜分给几桌的，自己那几份都退了就不算，不必等别桌那几份做完（放台原来要等整道）。
 
+**放台途中又送来一批菜**：靠帐单那一行排队，不锁菜品行。放台先锁帐单行再读批次和菜；送单先提交「准备中」的批次，再锁同一行问帐单还收不收（`admitPlacement`）。
+批次先提交的，放台数得到，回 10409；放台先锁到的，那批被拒并作废，不进厨房。退菜、移菜也都先锁帐单行。
+菜品行原来那把锁什么都没防住，已去掉：等到锁也只是把菜列出来，不会因此拒绝。
+取消开台在锁帐单之前先判断一次，锁住之后再判断一次，同样不需要锁菜品行；只退其中几张桌时不关帐单，不涉及。
+
 返回值带一份「当时的批次、退菜状态」；帐单行锁住之后再比一次，变了就拒绝。
 零售应收在锁外读，不在餐饮事务里调零售。
 
@@ -120,7 +125,7 @@
 | AC1 | `CheckClosingTest#aTableWhoseDishesWereAllReturnedCanBeClosed`；真零售 `FoodPostpayFlowNativeIT#tableWithEveryDishReturnedCanBeCleared`（桌台待清、占用原因 `CLEARED`、不留结帐单） |
 | AC2 | `CheckClosingTest#onlyCartsWithSomethingInThemBlockClosing`、`CheckServiceTest#unknownDraftStatusIsNotProofOfNoWork` |
 | AC3 | `CheckClosingTest#moneyOrUnsettledWorkKeepsTheTableOpen`、`#aBatchMovedInCountsAsMoneyOwed`、`#aBatchAcceptedWhileReadingTheBillStopsTheClose` |
-| AC9 | `CheckClosingTest#dishesTheKitchenHasNotFinishedKeepTheTableOpen`、`#dishesNotYetSentToTheKitchenKeepTheTableOpen`；`OrderOperationsAcceptanceTest#serviceReleaseWaitsForTheKitchen`；整链 `FoodReleaseGapNativeIT`；真零售 `FoodPostpayFlowNativeIT#aTableOfGiftsIsClearedOnlyAfterTheKitchenIsDone` |
+| AC9 | `CheckClosingTest#dishesTheKitchenHasNotFinishedKeepTheTableOpen`、`#dishesNotYetSentToTheKitchenKeepTheTableOpen`；`OrderOperationsAcceptanceTest#serviceReleaseWaitsForTheKitchen`；整链 `FoodReleaseGapNativeIT`（含放台与送单同时发生的两种先后）；真零售 `FoodPostpayFlowNativeIT#aTableOfGiftsIsClearedOnlyAfterTheKitchenIsDone` |
 | AC4 | `OrderOperationsAcceptanceTest#serviceReleaseAcceptsSettledReturnsAndRefusesOpenOnes` |
 | AC5 | `CheckClosingTest#writingOffAReleasedCheckKeepsTheUnpaidAmount`、`#aReleasedCheckOwingNothingIsCancelledWithoutWriteOff` |
 | AC6 | 同上、`#writeOffNeverCoversMoneyTakenOrAnOpenReturn`、`CheckApiTest#cancellingACheckNeedsTheAftersalePermissionAndAReason` |

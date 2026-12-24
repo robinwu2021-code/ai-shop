@@ -370,6 +370,8 @@ public class CheckCollaborationServiceImpl implements CheckCollaborationService 
                                 FoodCommandFingerprint.hash(check, Long.toString(expected), reason),
                                 OperationVO.class,
                                 () -> {
+                                    // 先锁帐单行，下面的读才都在锁之后：送单提交「准备中」的批次后也要锁这一行问一次，
+                                    // 所以批次要么在这里数得到，要么问的时候已经放台、被作废。
                                     guard.assertPartyMutable(e, store, check);
                                     if (version(e, store, check) != expected) conflict();
                                     var lines =
