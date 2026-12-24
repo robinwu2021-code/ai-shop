@@ -4,6 +4,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.Phones;
 import ai.neargo.shop.user.entity.UsrPerson;
 import ai.neargo.shop.user.entity.UsrPersonMergeLog;
 import ai.neargo.shop.user.mapper.UserMappers.PersonMapper;
@@ -70,7 +71,7 @@ public class PersonServiceImpl implements PersonService {
         if (hash == null) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        UsrPerson exist = byHash(hash);
+        UsrPerson exist = byPhone(phone);
         if (exist != null) {
             return exist;
         }
@@ -87,7 +88,7 @@ public class PersonServiceImpl implements PersonService {
              * 两个请求同时给同一个号建档 —— 唯一键挡下之后**回读那一份**，不是报错。
              * 商家在店里一边录一边有人下单，这个并发是常态。
              */
-            UsrPerson raced = byHash(hash);
+            UsrPerson raced = byPhone(phone);
             if (raced == null) {
                 throw e;
             }
@@ -101,7 +102,7 @@ public class PersonServiceImpl implements PersonService {
         String hash=crypto.hash(phone);
         if(hash==null)throw BizException.of(ErrorCode.BAD_REQUEST);
         return ai.neargo.common.data.scope.DataScopeContext.executeWithoutScope(()->
-                Optional.ofNullable(byHash(hash)).filter(p->UsrPerson.ACTIVE.equals(p.getStatus())));
+                Optional.ofNullable(byPhone(phone)).filter(p->UsrPerson.ACTIVE.equals(p.getStatus())));
     }
 
     @Override
@@ -218,7 +219,7 @@ public class PersonServiceImpl implements PersonService {
             // 微信登录没授权手机号：没有人档，也就不是任何商家的会员。这不是错误
             return Optional.empty();
         }
-        UsrPerson byPhone = byHash(hash);
+        UsrPerson byPhone = byPhone(phone);
 
         // A 这个号还没有人档：建一份、直接绑上
         if (byPhone == null) {
@@ -350,7 +351,7 @@ public class PersonServiceImpl implements PersonService {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
         UsrPerson mine = findByUser(userNo).orElse(null);
-        UsrPerson target = byHash(hash);
+        UsrPerson target = byPhone(newPhone);
         if (target != null && target.getUserNo() != null && !target.getUserNo().isBlank()
                 && !userNo.equals(target.getUserNo()) && !accountGone(target.getUserNo())) {
             throw BizException.of(ErrorCode.PERSON_PHONE_TAKEN);
@@ -368,6 +369,27 @@ public class PersonServiceImpl implements PersonService {
         mine.setPhoneTail(crypto.tail(newPhone));
         personMapper.updateById(mine);
         claimMembers(mine.getPersonNo());
+    }
+
+    /**
+     * 先按原样精确找，找不到再试同一个台湾号的其他写法。
+     *
+     * <p>店员在柜台输入 {@code 0912345678}，顾客自己注册时是 {@code +886912345678}，两种写法的哈希不同。
+     * 只按原样找，同一个人会有两份人档：会员一直停在线索，发不了券，也停用不了。
+     * 不改哈希口径：库里已有的行都按原样算过，一改就全对不上。
+     */
+    private UsrPerson byPhone(String phone) {
+        UsrPerson exact = byHash(crypto.hash(phone));
+        if (exact != null) {
+            return exact;
+        }
+        for (String alias : Phones.taiwanAliases(phone)) {
+            UsrPerson found = byHash(crypto.hash(alias));
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     private UsrPerson byHash(String hash) {
