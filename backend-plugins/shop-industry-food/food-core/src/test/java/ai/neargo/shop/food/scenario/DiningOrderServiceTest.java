@@ -3505,6 +3505,15 @@ class DiningOrderServiceTest extends FoodWriteGuardFixture {
             discounts(c);
             refusedBeforeAnyBatch(c, ErrorCode.BAD_REQUEST, () -> c.service.staffPlace("E", "A", "STAFF",
                     staffRequest(), "OFF-6", DiningPlaceAuthority.reprice("SELF")));
+            // 活动、券也一样：不建点菜单时零售不会替我们拒，收下就会折两次
+            var quote = c.pricing.revalidateStaff(null, "STAFF", null, "Q", DIGEST);
+            var activity = new PricingCheckoutPort.QuoteVO(quote.quoteNo(), quote.status(), quote.expiresAt(),
+                    quote.sourceVersion(), quote.sourceHash(), quote.currency(), quote.lines(), quote.totals(),
+                    quote.confirmationDigest(),
+                    List.of(new IndustryStoreOrderPort.Discount("ACTIVITY", "A1", "满减", 300)), null);
+            doReturn(activity).when(c.pricing).revalidateStaff(any(), anyString(), any(), anyString(), anyString());
+            refusedBeforeAnyBatch(c, ErrorCode.BAD_REQUEST, () -> c.service.staffPlace("E", "A", "STAFF",
+                    staffRequest(), "OFF-9", DiningPlaceAuthority.reprice("SELF")));
         });
     }
 

@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.PricingCheckoutPort.Activities;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.Manual;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort.QuoteVO;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,6 +90,29 @@ class DiningPricingServiceTest {
         assertThatThrownBy(() -> service.staffQuote("E", "S", "A", new DiningQuoteReq("C", 4, discounted()), "KEY"))
                 .isInstanceOfSatisfying(BizException.class, refused -> assertThat(refused.errorCode())
                         .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+    }
+    /** 活动、券也一样：旧零售不认识这一栏，会照原价报；店员和顾客都不能拿到这份报价 */
+    @Test void aQuoteThatIgnoredTheChosenActivityOrCouponIsNotReturned() {
+        when(carts.getCart("E", "S", "C")).thenReturn(new CartResultVO(cart("S", 4, "OPEN")));
+        when(carts.customerGetCart("C", guest)).thenReturn(new CartResultVO(cart("S", 4, "OPEN")));
+        var ignored = new QuoteVO("Q", "CONFIRMED", "2026-12-24T00:00:00Z", 4, "a".repeat(64), "TWD", List.of(), null,
+                "a".repeat(64));
+        when(core.quoteStaff(any(), any(), any(), any(), any())).thenReturn(ignored);
+        when(core.quoteCustomer(any(), any(), any(), any())).thenReturn(ignored);
+        for (var selection : List.of(new Selection(List.of("CP1"), null, null),
+                new Selection(List.of(), null, null, new Activities("AUTO", null), null, null),
+                new Selection(List.of(), null, null, new Activities(null, List.of("A1")), null, null))) {
+            var asked = new DiningQuoteReq("C", 4, selection);
+            assertThatThrownBy(() -> service.staffQuote("E", "S", "A", asked, "KEY"))
+                    .isInstanceOfSatisfying(BizException.class, refused -> assertThat(refused.errorCode())
+                            .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+            assertThatThrownBy(() -> service.customerQuote("S", guest, asked, "KEY"))
+                    .isInstanceOfSatisfying(BizException.class, refused -> assertThat(refused.errorCode())
+                            .isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+        }
+        // 明说不用活动的，与没选一样，不要求带回
+        var none = new DiningQuoteReq("C", 4, new Selection(List.of(), null, null, new Activities("NONE", null), null, null));
+        assertThat(service.staffQuote("E", "S", "A", none, "KEY")).isEqualTo(ignored);
     }
     /** 顾客不能给自己打折，也不能报别人的会员号 */
     @Test void customersCannotAskForADiscountOrNameAMember() {

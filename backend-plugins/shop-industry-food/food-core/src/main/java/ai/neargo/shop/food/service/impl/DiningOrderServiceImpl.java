@@ -558,8 +558,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     () -> pricing().getStaff(scope, actor, source, req.quoteNo()));
             if (!quote.sourceHash().equals(projection.prices().sourceSnapshotHash()))
                 throw conflict();
-            // 后付的人工折扣在整桌结帐时打，点菜单不收
-            if (quote.manual() != null && !prepay) throw BizException.of(ErrorCode.BAD_REQUEST);
+            if (!prepay) undiscounted(quote);
             var policy = policies.getPolicy(entity, store, new GetPolicyQuery(clock.instant()));
             // 门店付法管堂食和外送；店员代下的外带每张单自己选
             if (!(pickup && (prepay || takeawayPostpay)) && !req.payMode().equals(policy.payPolicy())) throw conflict();
@@ -893,6 +892,14 @@ public class DiningOrderServiceImpl implements DiningOrderService {
         return view(reload(original), core);
     }
 
+    /**
+     * 后付的活动、券、人工折扣都在整桌结帐时算一次，点菜的报价带了就拒，免得折两次
+     * （零售-先付单用活动券与整单折扣 §4 第 2 项）。不建点菜单时请求到不了零售，只能在这里拒。
+     */
+    private static void undiscounted(QuoteVO quote) {
+        if (quote.manual() != null || quote.discounts() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
+    }
+
     private void saleableUnits(DiningPriceFacts evidence, String mode) {
         if (evidence == null
                 || evidence.payload() == null
@@ -957,6 +964,7 @@ public class DiningOrderServiceImpl implements DiningOrderService {
                     () -> pricing().getCustomer(source, credentials(access), req.quoteNo()));
             // 人工折扣只有店员能给
             if (quote.manual() != null) throw BizException.of(ErrorCode.BAD_REQUEST);
+            if ("POSTPAY".equals(req.payMode())) undiscounted(quote);
             var projection =
                     DiningPricingSourcePolicy.project(
                             sourceFacts,

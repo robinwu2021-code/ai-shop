@@ -1,5 +1,6 @@
 package ai.neargo.shop.food.foodclient;
 
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.spi.trade.IndustryOrderPort.Command;
 import ai.neargo.shop.spi.trade.PricingSourceFacts;
@@ -17,6 +18,7 @@ import ai.neargo.shop.food.spi.DiningOrderInternalApi;
 import ai.neargo.shop.svc.ServiceName;
 import ai.neargo.svc.client.ServiceCallException;
 import ai.neargo.svc.client.ServiceCalls;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /** Ambiguous placement is returned to the original source intent; this client never invents a second key. */
@@ -81,7 +83,15 @@ public class RemoteDiningOrderService implements DiningOrderService {
             return result;
         } catch (ServiceCallException failure) { throw remoteFailure(failure); }
     }
+    /** 打折下单时的拒绝：只剩状态码的话，店员看不出是缺权限、授权单失效还是折太多 */
+    private static final Set<ErrorCode> DISCOUNT_REFUSALS =
+            Set.of(ErrorCode.MANAGER_GRANT_INVALID, ErrorCode.STORE_ORDER_TOTAL_INVALID);
+
     private static RuntimeException remoteFailure(ServiceCallException failure) {
+        String reason = failure.remoteErrorCode();
+        if (ErrorCode.BIZ_ROLE_FORBIDDEN.name().equals(reason))
+            return BizException.of(ErrorCode.BIZ_ROLE_FORBIDDEN, BizPerms.labelOf(BizPerms.ORDER_REPRICE));
+        for (var refusal : DISCOUNT_REFUSALS) if (refusal.name().equals(reason)) return BizException.of(refusal);
         ErrorCode code = switch (failure.statusCode()) {
             case 400 -> ErrorCode.BAD_REQUEST;
             case 403 -> ErrorCode.FORBIDDEN;

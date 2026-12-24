@@ -7,6 +7,7 @@ import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnable
 import ai.neargo.shop.food.dto.DiningOrderBatchVO;
 import ai.neargo.shop.food.service.DiningOrderService;
 import ai.neargo.shop.food.spi.DiningOrderInternalApi;
+import ai.neargo.shop.svc.InternalServiceResponses;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -55,12 +56,13 @@ public class InternalDiningOrderController {
     public ResponseEntity<Void> businessFailure(BizException failure) {
         int status = switch (failure.errorCode()) {
             case BAD_REQUEST -> 400;
-            case FORBIDDEN -> 403;
+            case FORBIDDEN, BIZ_ROLE_FORBIDDEN -> 403;
             case NOT_FOUND -> 404;
-            case CONFLICT, FOOD_TABLE_RESERVED -> 409;
+            case CONFLICT, FOOD_TABLE_RESERVED, MANAGER_GRANT_INVALID, STORE_ORDER_TOTAL_INVALID -> 409;
             case PRICING_OWNER_UNSUPPORTED -> 503;
             default -> 500;
         };
-        return ResponseEntity.status(status).build();
+        return ResponseEntity.status(status)
+                .header(InternalServiceResponses.ERROR_CODE_HEADER, failure.errorCode().name()).build();
     }
 }
