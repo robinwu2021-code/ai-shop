@@ -1747,6 +1747,55 @@ class PrintDatabaseAcceptanceTest {
         assertEquals("CANCELLED", jobRow(queued.getFirst().getJobNo()).getDeliveryStage());
     }
 
+    /** 安卓代理：打印机回话确认过的记「设备已确认」，当场放开；没回话的仍是「已交出」，两种分得开。 */
+    @Test
+    void androidAgentMayConfirmWhatThePrinterAnswered() throws Exception {
+        var phone = new LocalAgent("confirm", "ANDROID");
+        phone.testPrint("answered");
+        phone.testPrint("silent");
+        var answered = phone.claim().getFirst();
+        assertEquals("ACK", phone.report(answered, ObservedPrintStatus.CONFIRMED, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        assertEquals("COMPLETED", jobRow(answered.jobNo()).getDeliveryStage());
+        assertEquals("DEVICE_CONFIRMED", jobRow(answered.jobNo()).getResultEvidence());
+        var silent = phone.claim().getFirst();
+        assertNotEquals(answered.jobNo(), silent.jobNo());
+        assertEquals("ACK", phone.report(silent, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.NONE));
+        assertEquals("QUEUE_ACCEPTED", jobRow(silent.jobNo()).getResultEvidence());
+    }
+
+    /** 等装纸等太久，先记成结果不明；之后打印机回话了，照样改成完成。 */
+    @Test
+    void lateDeviceConfirmationSettlesAnUncertainJob() throws Exception {
+        var phone = new LocalAgent("confirm-late", "ANDROID");
+        phone.testPrint("paper-out");
+        var attempt = phone.claim().getFirst();
+        assertEquals("ACK", phone.report(attempt, ObservedPrintStatus.UNKNOWN, PrintEvidenceLevel.NONE));
+        assertEquals("UNKNOWN", jobRow(attempt.jobNo()).getDeliveryStage());
+        assertEquals("ACK", phone.report(attempt, ObservedPrintStatus.CONFIRMED, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        assertEquals("COMPLETED", jobRow(attempt.jobNo()).getDeliveryStage());
+        phone.testPrint("next");
+        assertEquals(1, phone.claim().size());
+    }
+
+    /** 能报的只有这一种组合；电脑代理看不到出纸，仍然什么凭证都不能报。 */
+    @Test
+    void deviceConfirmationIsRefusedFromDesktopAndForOtherStatuses() throws Exception {
+        var desktop = new LocalAgent("confirm-desktop", "WINDOWS");
+        desktop.testPrint("job");
+        var onDesktop = desktop.claim().getFirst();
+        assertEquals("REJECTED", desktop.report(onDesktop, ObservedPrintStatus.CONFIRMED, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        assertEquals("ACCEPTED", jobRow(onDesktop.jobNo()).getDeliveryStage());
+
+        var phone = new LocalAgent("confirm-other", "ANDROID");
+        phone.testPrint("job");
+        var onPhone = phone.claim().getFirst();
+        assertEquals("REJECTED", phone.report(onPhone, ObservedPrintStatus.ACCEPTED, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        assertEquals("REJECTED", phone.report(onPhone, ObservedPrintStatus.UNKNOWN, PrintEvidenceLevel.DEVICE_CONFIRMED));
+        for (var level : List.of(PrintEvidenceLevel.PROVIDER_CONFIRMED, PrintEvidenceLevel.MANUAL_CONFIRMED, PrintEvidenceLevel.QUEUE_ACCEPTED))
+            assertEquals("REJECTED", phone.report(onPhone, ObservedPrintStatus.CONFIRMED, level));
+        assertEquals("ACCEPTED", jobRow(onPhone.jobNo()).getDeliveryStage());
+    }
+
     @Test
     void negativePaginationCannotDisableQueryBounds() {
         var devices = context.getBean(PrintDeviceService.class);

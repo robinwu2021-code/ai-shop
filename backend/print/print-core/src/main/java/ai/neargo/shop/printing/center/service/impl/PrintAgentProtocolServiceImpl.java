@@ -340,7 +340,15 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
         return new DeviceAttemptVO(v, at.getStatus(), rt != null && !v.cancelRequested(), v.cancelRequested());
     }
 
-    /** 代理报 ACCEPTED 即整张票已进本机系统队列；凭证级别由服务端定，代理自己只能报 NONE。 */
+    /** 代理一般只能报 NONE；安卓代理直接连打印机、能读到回话，印完确认过的可以报「设备已确认」。 */
+    private static boolean evidenceAllowed(PrnAgent agent, DeviceResultReq r) {
+        return r.evidenceLevel() == PrintEvidenceLevel.NONE
+                || "ANDROID".equals(agent.getPlatform())
+                        && r.status() == ObservedPrintStatus.CONFIRMED
+                        && r.evidenceLevel() == PrintEvidenceLevel.DEVICE_CONFIRMED;
+    }
+
+    /** 代理报 ACCEPTED 即整张票已交出（电脑：进了系统队列；安卓：送进打印机但没有回话），凭证级别由服务端定。 */
     private static PrintEvidenceLevel evidence(DeviceResultReq r) {
         return r.status() == ObservedPrintStatus.ACCEPTED ? PrintEvidenceLevel.QUEUE_ACCEPTED : r.evidenceLevel();
     }
@@ -355,11 +363,11 @@ public class PrintAgentProtocolServiceImpl implements PrintAgentProtocolService 
     }
 
     public DeviceResultVO reportResult(String attemptNo, DeviceResultReq r, PrintAgentIdentity i) {
-        current(i, r.sessionEpoch());
+        var agent = current(i, r.sessionEpoch());
         require(r.eventNo() != null && r.eventNo().matches("[A-Za-z0-9_-]{1,64}"), "print.invalidEvent");
         try {
             var at = attempt(attemptNo, i);
-            require(r.evidenceLevel() == PrintEvidenceLevel.NONE, "print.agentEvidenceUnsupported");
+            require(evidenceAllowed(agent, r), "print.agentEvidenceUnsupported");
             json.verify(r.details());
             var ack =
                     receipts.ingest(
