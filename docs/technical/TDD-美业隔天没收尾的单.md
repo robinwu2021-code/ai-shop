@@ -124,7 +124,7 @@
 | AC8 | Pocket `ScheduleExceptionsTest#missingStaleEndpointDoesNotBlockTheOthers`、`RemoteBeautyTest#staleVisitsAreRead` |
 | AC9、AC10 | `StaleAppointmentIT#arrivedWithoutWorkOrderIsSettledByCancelling`：过了时段，开单、爽约、顾客取消被拒，商家取消成功并从列表消失，同键重放、换键再送、操作纪录一笔、接待异常另外了结；`#cancelledAfterArrivalFreesTheSlotAndStillCountsAsVisited`：当天取消、同一时间再约、报表算到店；`#openedIsRefusedAndMoneyFollowsTheUsualCancellation`：开了单的拒绝且不动未付的单、未付的一起取消、付过的进待办；`RedoAppointmentIT#oneRedoAtATime`：补做能重排 |
 | AC11 | `StaleAppointmentIT#cancellingAndOpeningTogetherOnlyOneWins`：两边都停在同一把锁上再放开，正好一个成功，服务单数与预约状态对得上 |
-| §3 取消时的通知 | `StaleAppointmentIT#cancellingAfterArrivalNotifiesTheCustomerOnce`（6.15 补）：预约过的，顾客与原来派到的技师各收一条，重复提交不再发；`#walkInsGetNoAppointmentNotices`：现场开单只在开好单时告诉技师，单没开成就取消，谁都不通知 |
+| §3 取消时的通知 | `StaleAppointmentIT#cancellingAfterArrivalNotifiesTheCustomerOnce`（6.15 补）：预约过的，顾客与原来派到的技师各收一条，重复提交不再发；`#walkInsGetNoAppointmentNotices`：现场开单只在开好单时告诉技师，单没开成就取消，谁都不通知；`WalkInRecoveryIT#walkInSourceSurvivesRetryAndRecovery`：断线重试、恢复补建的，来源也是 `WALK_IN` |
 | AC12 | Pocket `ReceptionUiTest#arrivedAppointmentShowsCancelByPermission`、`BeautyControllersTest#arrivedAppointmentCanBeCancelled`、`#arrivedCancellationSucceeds` |
 
 结果（2026-12-24，本机，合上 ai-shop v2 `58866da127`、Pocket main `640fd32c` 之后）：

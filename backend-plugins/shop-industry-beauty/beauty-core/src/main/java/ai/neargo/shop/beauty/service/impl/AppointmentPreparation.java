@@ -496,7 +496,7 @@ public final class AppointmentPreparation {
                         && entity.equals(built.getEntityNo()) && store.equals(built.getStoreNo()));
                 return op;
             }
-            var root = createRoot(preview, payload.appointmentNo(), "WALK_IN");
+            var root = createRoot(preview, payload.appointmentNo(), BtyAppointment.WALK_IN);
             workOrders.verifyCreateLocked(match);
             if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, preview.getEntityNo(), preview.getStoreNo());
             // 锁等待之后才看时间：计划已开始就整体回滚，交给重新排期（不把「已过开始时间」记成资源拒绝）
@@ -558,7 +558,8 @@ public final class AppointmentPreparation {
     }
 
     private BtyAppointment createRoot(BtyAppointmentArrangement p) {
-        return createRoot(p, BizKey.next("BTA"), "CONSUMER".equals(p.getActorRealm()) ? "ONLINE" : "STAFF");
+        return createRoot(p, BizKey.next("BTA"),
+                "CONSUMER".equals(p.getActorRealm()) ? BtyAppointment.ONLINE : BtyAppointment.STAFF);
     }
     private BtyAppointment createRoot(BtyAppointmentArrangement p, String number, String source) {
         if (ownershipWrites != null) ownershipWrites.lockAndCheck(BeautyTenant.NO, p.getEntityNo(), p.getStoreNo());
