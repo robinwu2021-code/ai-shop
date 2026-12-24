@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -58,6 +59,7 @@ import ai.neargo.shop.spi.user.UserScopeFactsPort;
 import ai.neargo.shop.trade.delivery.SellableKinds;
 import ai.neargo.shop.trade.delivery.SellableKinds.Route;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
+import ai.neargo.shop.trade.dto.PricingQuoteCommands.Benefits;
 import ai.neargo.shop.trade.dto.PricingQuoteCommands.Context;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
@@ -118,6 +120,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -155,6 +158,14 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Autowired
     public void setSaleRestrictions(SaleRestrictionPort saleRestrictions) {
         this.saleRestrictions = saleRestrictions;
+    }
+
+    /** 报价带的活动与券在建单时占住 */
+    private PrepaidOrderBenefits benefits;
+
+    @Autowired
+    public void setBenefits(PrepaidOrderBenefits benefits) {
+        this.benefits = benefits;
     }
 
     /** 先付单的开票资料取商品课税别与门店默认（{@link LineInvoiceFacts}）；手工构造的测试里没有 */
@@ -355,7 +366,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 .orElseThrow(IndustryOrderServiceImpl::unsupported);
     }
 
-    private static String placementHash(Command command, String fulfillment) {
+    private static String placementHash(Command original, String fulfillment) {
+        var command = original.withManualApprovedBy(null);
         if (Fulfillments.DINE_IN.equals(fulfillment))
             return PricingSnapshotHash.of(List.of("INDUSTRY_DINE_IN_PLACEMENT_V1", command));
         if (Fulfillments.MERCHANT_DELIVERY.equals(fulfillment))
@@ -383,6 +395,10 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         authorizedSource(command, prepared, staff);
         if (!inventoryOwnsStock() && stocked(fulfillment)) requireNothingToDeduct(command, prepared.source());
         var quote = revalidate(command, staff);
+        if (quote.manual() != null
+                && (command.manualApprovedBy() == null || command.manualApprovedBy().isBlank()))
+            throw StoreOrderServiceImpl.forbidden(BizPerms.ORDER_REPRICE);
+        if (quote.discounts() != null) sameMember(command, prepared);
         var party = command.identity().partyNo() == null ? null : sources.party(command);
         // 匿名方（无买家）只能后付，或员工代下的店内先付、外带先付（没有买家能在线付，只能当面收，步骤 7a/7c）
         if (party != null && command.mode() != Mode.POSTPAY
@@ -787,16 +803,17 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
 
     @Override
     public Result cancelUnpaid(Identity identity, String orderNo, String reason) {
-        return closeUnpaid(() -> get(identity, orderNo), orderNo, reason);
+        return closeUnpaid(() -> get(identity, orderNo), reason, closer -> closer.closeUnpaid(orderNo, reason));
     }
 
     @Override
     public Result cancelUnpaidForStore(Scope scope, String actorNo, String orderNo, String reason) {
-        return closeUnpaid(() -> getForStore(scope, actorNo, orderNo), orderNo, reason);
+        return closeUnpaid(() -> getForStore(scope, actorNo, orderNo), reason,
+                closer -> closer.cancelUnpaid(orderNo, reason, actorNo));
     }
 
     /** {@code read} 负责核对归属；关单前后各读一次 */
-    private Result closeUnpaid(Supplier<Result> read, String orderNo, String reason) {
+    private Result closeUnpaid(Supplier<Result> read, String reason, Consumer<OrderService> close) {
         var current = read.get();
         if (!"PREPAY".equals(current.orderMode())) throw unsupported();
         if (!"WAIT_PAY".equals(current.status())) return current;
@@ -805,7 +822,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         if (closer == null) throw unsupported();
         // 归属已由上面的 read 核过；合并支付单没有登记商家范围，店员登录时不关掉过滤就查不到单、关不掉
         DataScopeContext.executeWithoutScope(() -> {
-            closer.closeUnpaid(orderNo, reason);
+            close.accept(closer);
             return null;
         });
         return read.get();
@@ -1114,6 +1131,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             command.quoteNo(),
                             feePlan);
         } else if (order.getFeeMinor() != 0) throw conflict();
+        if (retainedResult.has("benefits"))
+            occupy(sub, command, json.treeToValue(retainedResult.get("benefits"), Benefits.class), prepared, guard);
         binding.setEconomicsHash(retained.economicsHash());
         if (guard.party() != null) binding.setPartySnapshot(json.writeValueAsString(guard.party()));
         binding.setAllocationsJson(
@@ -1158,6 +1177,22 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 binding.getDemandPlanSnapshot() == null
                         ? null
                         : json.readValue(binding.getDemandPlanSnapshot(), Plan.class));
+    }
+
+    /** 报价按哪位会员算的，就要由哪位下单；报价没带会员的不核对。占库存之前就拒 */
+    private void sameMember(Command command, Prepared prepared) {
+        var identity = command.identity();
+        var stored = quotes.get(new Context(identity.tenantNo(), identity.entityNo(), identity.storeNo(),
+                prepared.source().subjectNo(), identity.actorNo()), command.quoteNo());
+        var member = json.treeToValue(json.readTree(stored.resultSnapshot()).get("benefits"), Benefits.class).userNo();
+        if (member != null && !member.equals(identity.buyerNo())) throw conflict();
+    }
+
+    private void occupy(OrdSubOrder order, Command command, Benefits chosen, Prepared prepared, Guard guard) {
+        var categories = new HashMap<String, String>();
+        guard.skus().forEach((no, sku) -> categories.put(no, sku.categoryNo()));
+        benefits.occupy(order, command.quoteNo(), chosen, prepared.source().prices().units(), categories,
+                command.manualApprovedBy());
     }
 
     private Guard guards(
@@ -1269,7 +1304,10 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 || !entityCurrency(identity.entityNo()).equals(quote.currency())
                 || quote.totals().discountMinor() < 0
                 || quote.totals().discountMinor() > quote.totals().goodsMinor()
-                || mode == Mode.PREPAY && !declaration.prepaidConcession() && quote.totals().discountMinor() != 0
+                // 后付的优惠在结帐时一次算，点菜单带了就会折两次
+                || mode == Mode.POSTPAY && quote.discounts() != null
+                || mode == Mode.PREPAY && !declaration.prepaidConcession() && quote.discounts() == null
+                        && quote.totals().discountMinor() != 0
                 || quote.totals().receivableMinor() < 0
                 || quote.lines().size() != prepared.source().prices().units().size())
             throw unsupported();

@@ -15,15 +15,17 @@ import org.junit.jupiter.api.Test;
  */
 class CounterOperatorSourceTest {
     private static final Path CORE = Path.of("../shop-core/src/main/java/ai/neargo/shop/trade/api/biz");
-    private static final Path STORED_VALUE =
-            Path.of("../shop-gateway/src/main/java/ai/neargo/shop/portal/biz/BizStoredValueRechargeController.java");
-    /** 作用域、当面收款确认、储值充值收款与撤销：这些语句里出现登录号就是写错了。 */
-    private static final Pattern LOGIN_NO = Pattern.compile(
-            "(?:new (?:\\w+\\.)?(?:Counter|Scope|ReceiveCmd|CloseCmd)|\\.confirmOfflinePay)\\([^;]*?currentUserNo");
+    private static final Path GATEWAY = Path.of("../shop-gateway/src/main/java/ai/neargo/shop/portal/biz");
+    /** 作用域、当面收款确认、出码收款与查自己那笔、储值充值收款与撤销：这些语句里出现登录号就是写错了。 */
+    private static final Pattern LOGIN_NO = Pattern.compile("(?:new (?:\\w+\\.)?(?:Counter|Scope|ReceiveCmd|CloseCmd)"
+            + "|\\.confirmOfflinePay|collections\\.collect(?:ion)?|return ownStatus)\\([^;]*?currentUserNo");
 
     @Test
     void counterEntriesTakeTheOperatorFromOnePlace() throws Exception {
-        List<Path> sources = new ArrayList<>(List.of(STORED_VALUE));
+        List<Path> sources = new ArrayList<>(List.of(
+                GATEWAY.resolve("BizStoredValueRechargeController.java"),
+                GATEWAY.resolve("pay/BizStoreOrderCollectionController.java"),
+                GATEWAY.resolve("pay/BizPaymentController.java")));
         try (var files = Files.list(CORE)) {
             files.filter(f -> f.toString().endsWith(".java")).forEach(sources::add);
         }

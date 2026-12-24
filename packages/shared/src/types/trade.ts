@@ -367,7 +367,7 @@ export interface OrderAmount {
   discountMinor: number;
   /**
    * 应付。下单前是 `goodsMinor + freightMinor - discountMinor - pointsDeductMinor`；
-   * 商家端已建好的单直接是这张单的应收，含服务费与税外加，可能不等于左边几项相加
+   * 已建好的单直接是这张单的应收，含服务费与税外加，可能不等于左边几项相加
    */
   payableMinor: number;
   /** 实付。未支付时为 0；称重差价补退后与 payableMinor 可能不等 */

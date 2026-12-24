@@ -41448,6 +41448,41 @@
         "module": "shop-base"
       },
       {
+        "host": "Closing",
+        "name": "PAID",
+        "value": "PAID",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Closing",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Actor",
+        "name": "STAFF",
+        "value": "STAFF",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Actor",
+        "name": "CUSTOMER",
+        "value": "CUSTOMER",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Actor",
+        "name": "SYSTEM",
+        "value": "SYSTEM",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "host": "OrderEvents",
         "name": "AGG_ORDER",
         "value": "ORDER",
@@ -61106,6 +61141,14 @@
       "type": "String",
       "value": "\"EAN13|UPC|ITF14|STORE|PLU\"",
       "zh": "",
+      "module": "shop-core"
+    },
+    {
+      "host": "SpecDimRules",
+      "name": "LIBRARY_SCOPES",
+      "type": "List<String>",
+      "value": "List.of(PLATFORM, MERCHANT)",
+      "zh": "规格库的归属范围。",
       "module": "shop-core"
     },
     {

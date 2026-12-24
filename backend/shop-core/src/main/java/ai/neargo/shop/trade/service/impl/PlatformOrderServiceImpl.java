@@ -250,7 +250,8 @@ public class PlatformOrderServiceImpl implements PlatformOrderService {
                         s.getFulfillment(), s.getEntityNo(), s.getEntityName(),
                         List.of(),
                         OrderVO.Amount.of(nz(s.getGoodsAmount()), nz(s.getFreightAmount()),
-                                nz(s.getDiscountAmount()), nz(s.getPayAmount()), "CNY"),
+                                nz(s.getDiscountAmount()), nz(s.getPayAmount()),
+                                s.getCurrency() == null ? "CNY" : s.getCurrency()).withPayable(s.getPayAmount()),
                         s.getVerifyCode(), s.getPickupNo(), s.getPickupName(),
                         // 平台侧也要看得到快递单号：客服处理「货到哪了」全靠它
                         // 收件人先不下发：平台端列表是「查单」不是「送货」，

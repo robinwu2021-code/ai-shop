@@ -151,10 +151,13 @@ public interface OrderBenefitPort {
     /** 放回这一单占的券；重复调用只放一次。单号与什么时候调同 {@link #releaseActivities} */
     void releaseCoupon(String storeOrderNo);
 
-    /** 整单退完：两样都放回 */
+    /** 整单退完：两样都放回。活动放不回也照样放券，再把失败抛给调用方重来 */
     default void release(String storeOrderNo) {
-        releaseActivities(storeOrderNo);
-        releaseCoupon(storeOrderNo);
+        try {
+            releaseActivities(storeOrderNo);
+        } finally {
+            releaseCoupon(storeOrderNo);
+        }
     }
 
     // ------------------------------------------------------------------ 线上下单（TDD-试算与报价统一 §6.8）

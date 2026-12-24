@@ -27,6 +27,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.OrderMapper;
 import ai.neargo.shop.trade.mapper.TradeMappers.SubOrderMapper;
 import ai.neargo.shop.trade.payment.OfflineReceipt;
 import ai.neargo.shop.trade.payment.StoreCollection;
+import ai.neargo.shop.trade.policy.PriceQuoteAllocationCodes;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -830,7 +831,10 @@ public class StoreOrderSettlementServiceImpl implements StoreOrderSettlementServ
         // 餐饮点餐 M9 步骤 7c：行业先付单当面收齐 —— 合并支付单经 P7 置已付（与线上付款同一结果），门店订单进待履约（厨房照做），
         // 到店服务直接进履约中（同线上付款）；不走零售的活动事实与 P1 结帐即完成
         boolean prepay = StoreOrderGate.industryPrepay(sub);
-        if (prepay) payGroupCollected(sub, channel, now);
+        if (prepay) {
+            payGroupCollected(sub, channel, now);
+            unscoped(() -> posFacts.decideOnlineAllocations(tenant, subNo, PriceQuoteAllocationCodes.Status.COMMITTED));
+        }
         // 旧人工收款单（ADR-072）没有零售的活动事实；付清进履约中，与其他已付旧单同一状态（它记着由服务执行决定完成，转不成已完成）
         boolean manual = StoreOrderGate.historicalManual(sub);
         var facts = prepay || manual ? null : unscoped(() -> posFacts.canonicalFacts(tenant, subNo, orderNo));

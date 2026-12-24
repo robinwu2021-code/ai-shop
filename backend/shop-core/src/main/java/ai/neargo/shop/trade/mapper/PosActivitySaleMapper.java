@@ -47,11 +47,20 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
      * @param owner      谁出钱；门店订单都是商家
      * @param name       活动名、券名、等级名；人工优惠为空
      * @param reason     人工优惠的原因；其余为空
+     * @param approvedBy 人工优惠是谁授权的（员工号）；其余为空
      */
     record Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                       String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                       String version, String originalVersion, long basis, long discount, String currency,
-                      String userNo, String owner, String name, String reason) {
+                      String userNo, String owner, String name, String reason, String approvedBy) {
+        public Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
+                          String subNo, String kind, String status, int step, String applyNo, String benefitRef,
+                          String version, String originalVersion, long basis, long discount, String currency,
+                          String userNo, String owner, String name, String reason) {
+            this(tenant, allocationNo, quoteNo, quoteLineNo, orderNo, subNo, kind, status, step, applyNo, benefitRef,
+                    version, originalVersion, basis, discount, currency, userNo, owner, name, reason, null);
+        }
+
         public Allocation(String tenant, String allocationNo, String quoteNo, String quoteLineNo, String orderNo,
                           String subNo, String kind, String status, int step, String applyNo, String benefitRef,
                           String version, String originalVersion, long basis, long discount, String currency,
@@ -104,7 +113,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
         """)
     int linkOnlineQuote(String tenant, String subNo, String payGroupNo, String quoteNo);
 
-    /** 线上单付清或取消：按报价号找，没有报价的单（旧算法建的）碰不到任何行 */
+    /** 线上单、行业先付单付清或取消：按报价号找，没有报价的单（旧算法建的）碰不到任何行 */
     @Update("""
         UPDATE ord_price_quote_allocation SET status=#{status},decided_at=CURRENT_TIMESTAMP(3),version=version+1
         WHERE tenant_no=#{tenant} AND quote_no=(SELECT s.quote_no FROM ord_store_order s
@@ -150,7 +159,9 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
           pay_group_no,store_order_no,currency,status,user_no,benefit_name,reason)
         VALUES (#{tenant},#{allocationNo},#{quoteNo},#{quoteLineNo},#{kind},'DISCOUNT',#{step},#{benefitRef},#{owner},
           #{applyNo},#{version},#{basis},#{discount},
-          CASE WHEN #{originalVersion} IS NULL THEN NULL WHEN #{kind}=""" + PriceQuoteAllocationCodes.Sql.MEMBER_PRICE + """
+          CASE WHEN #{approvedBy} IS NOT NULL THEN JSON_OBJECT('approvedBy',#{approvedBy})
+            WHEN #{originalVersion} IS NULL THEN NULL
+            WHEN #{kind}=""" + PriceQuoteAllocationCodes.Sql.MEMBER_PRICE + """
             THEN JSON_OBJECT('ruleVersion',#{originalVersion}) ELSE JSON_OBJECT('activityVersion',#{originalVersion}) END,
           NULLIF(#{orderNo},#{subNo}),#{subNo},#{currency},#{status},#{userNo},#{name},#{reason})
         """)
@@ -167,10 +178,13 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     List<MemberPriceShare> memberPrices(String tenant, String subNo);
 
     /** 只认订单自己指向的那张：两套报价的旧单里，另一张也记着这个订单号 */
-    String POS_QUOTE_JOIN = """
+    String ORDER_QUOTE_JOIN = """
         q.tenant_no=s.tenant_no AND q.quote_no=s.quote_no AND q.entity_no=s.entity_no AND q.store_no=s.store_no
         AND q.retained_ref=COALESCE(s.pay_group_no,s.store_order_no) AND q.deleted=0
-        AND q.engine_spec_version IN """ + SALE_ENGINES + "\n";
+        """;
+
+    /** 行业先付单的报价不在内：它没有柜台那份会员事实 */
+    String POS_QUOTE_JOIN = ORDER_QUOTE_JOIN + "AND q.engine_spec_version IN " + SALE_ENGINES + "\n";
 
     /** @param kind 见 {@link PriceQuoteAllocationCodes.Kind} */
     record RecordedDiscount(String kind, String name, String reason, String owner, long amountMinor) {}
@@ -179,7 +193,7 @@ public interface PosActivitySaleMapper extends TradeSqlMapper {
     @Select("""
         SELECT a.allocation_kind kind,a.benefit_name name,a.reason,a.owner,SUM(a.amount_minor) amount_minor
         FROM ord_store_order s JOIN ord_price_quote q ON
-        """ + POS_QUOTE_JOIN + """
+        """ + ORDER_QUOTE_JOIN + """
         JOIN ord_price_quote_allocation a ON a.tenant_no=q.tenant_no AND a.quote_no=q.quote_no AND a.deleted=0
         WHERE s.tenant_no=#{tenant} AND s.store_order_no=#{subNo} AND s.deleted=0
         GROUP BY a.step_order,a.allocation_kind,a.benefit_ref,a.owner,a.benefit_name,a.reason

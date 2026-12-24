@@ -3478,10 +3478,12 @@ public class OrderServiceImpl implements OrderService {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), order.getPayGroupNo());
         }
 
+        // 谁取消的照实记；平台代取消不是门店订单自己的一种发起方，跟着合并支付单取消，记系统
+        Actor canceller = actor == Actor.PLATFORM ? Actor.SYSTEM : actor;
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
-            var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, operatorNo, label,
+            var fired = statusWriter.order(sub, OrderEvent.CANCEL, canceller, operatorNo, label,
                     OrderContext.authorizedOnly());
-            // 与超时关单、店员取消一致：行业靠取消事件收尾（零售任务 T4.7）
+            // 与超时关单、店员取消一致：行业靠取消事件收尾（零售任务 T4.7），先付单占的活动与券也靠它放回
             if (fired.changed()) eventBus.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(),
                     sub.getPayGroupNo(), sub.getCaller(), sub.getEntityNo(), sub.getStoreNo(),
                     OrderEvent.CANCEL.name(), reason));
@@ -4475,7 +4477,8 @@ public class OrderServiceImpl implements OrderService {
                                 // 三个积分字段被写死成 0，端上永远看不到抵扣
                                 nz(s.getPointsDeductMinor()),
                                 s.getPointsDeduct() == null ? 0 : s.getPointsDeduct(),
-                                order == null ? CURRENCY_CNY : order.getCurrency()),
+                                order == null ? CURRENCY_CNY : order.getCurrency())
+                                .withPayable(s.getPayAmount()),
                         s.getVerifyCode(),
                         s.getPickupNo(),
                         s.getPickupName(),
@@ -4591,7 +4594,7 @@ public class OrderServiceImpl implements OrderService {
                         // 不汇总的话支付页显示的是未抵扣的价格，用户以为多扣了钱
                         subs.stream().mapToLong(x -> nz(x.getPointsDeductMinor())).sum(),
                         subs.stream().mapToInt(x -> x.getPointsDeduct() == null ? 0 : x.getPointsDeduct()).sum(),
-                        order.getCurrency()),
+                        order.getCurrency()).withPayable(order.getPayAmount()),
                 null, null, null,
                 order.getPayDeadlineAt(), millis(order.getCreatedAt()), order.getPaidAt(),
                 // 支付视角跨商家，没有单一快递号 —— 它在每个子单上。收件人与预约时间同理

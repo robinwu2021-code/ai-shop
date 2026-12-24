@@ -2,6 +2,7 @@ package ai.neargo.shop.spi.trade;
 
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.pricing.TaxClass;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,11 +24,17 @@ public interface IndustryStoreOrderPort {
     /**
      * 一行汇总后的商品。
      *
-     * @param sourceBatchNo 来源批次（{@code ord_item.source_batch_no}）
+     * @param sourceBatchNo 来源批次（{@code ord_item.source_batch_no}）；整桌的费用不属于哪一批，为空
      * @param skuNo         商品 SKU；空 = 费用行（按 {@code name} 记自订行）
      * @param amountMinor   行金额（已扣退菜、优惠），{@code quantity} 只作显示
+     * @param taxClass      费用行的课税别，用收费规则定的；空 = 用门店默认的。有货号的行按商品算，给了就拒绝
      */
-    record Line(String sourceBatchNo, String skuNo, String name, int quantity, long amountMinor) { }
+    record Line(String sourceBatchNo, String skuNo, String name, int quantity, long amountMinor,
+            @JsonInclude(JsonInclude.Include.NON_NULL) TaxClass taxClass) {
+        public Line(String sourceBatchNo, String skuNo, String name, int quantity, long amountMinor) {
+            this(sourceBatchNo, skuNo, name, quantity, amountMinor, null);
+        }
+    }
 
     /**
      * @param caller        行业：{@code FOOD}、{@code BEAUTY}（允许的履约方式与行价规则见零售的行业策略表）
@@ -208,6 +215,49 @@ public interface IndustryStoreOrderPort {
             }
         }
         return found;
+    }
+
+    /** {@link #closings} 一次至多问几张 */
+    int CLOSINGS_MAX = 100;
+
+    /**
+     * 一批门店订单各是怎么结束的：谁收清的、每一笔谁收的，或谁取消的（零售-门店订单收款与取消记录只读接口）。
+     * 查不到的、别家门店的、还没付清也没取消的，不在结果里；超过 {@link #CLOSINGS_MAX} 张回 {@code BAD_REQUEST}。
+     */
+    default List<Closing> closings(String entityNo, String storeNo, List<String> storeOrderNos) {
+        return List.of();
+    }
+
+    /**
+     * @param action     {@link #PAID} / {@link #CANCELLED}；付清后又退款的仍是 PAID，退款不在这里
+     * @param occurredAt 毫秒时间戳
+     * @param actor      取消的人；付清时是最后一笔收款的人。不知道是谁时为空
+     * @param reason     取消原因，付清为空
+     * @param receipts   收进来的每一笔，先收的在前；取消的为空表
+     */
+    record Closing(String storeOrderNo, String action, long occurredAt, Actor actor, String reason,
+            List<Receipt> receipts) {
+        public static final String PAID = "PAID";
+        public static final String CANCELLED = "CANCELLED";
+    }
+
+    /**
+     * 一笔收款。
+     *
+     * @param method     与 {@link View#paymentMethods} 同一套词
+     * @param receivedAt 毫秒时间戳
+     * @param actor      收款的人；收款码、付款链接是出码的店员。不知道是谁时为空
+     */
+    record Receipt(String method, long amountMinor, String currency, long receivedAt, Actor actor) { }
+
+    /**
+     * @param kind {@link #STAFF} / {@link #CUSTOMER} / {@link #SYSTEM}
+     * @param no   店员的员工号，其余为空
+     */
+    record Actor(String kind, String no) {
+        public static final String STAFF = "STAFF";
+        public static final String CUSTOMER = "CUSTOMER";
+        public static final String SYSTEM = "SYSTEM";
     }
 
     /**

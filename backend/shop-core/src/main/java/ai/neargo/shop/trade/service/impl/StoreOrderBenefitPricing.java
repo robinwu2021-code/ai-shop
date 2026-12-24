@@ -67,11 +67,12 @@ final class StoreOrderBenefitPricing {
     /**
      * @param activityMinor 活动与会员价合计：报价的头只有活动、券、人工三列
      * @param payable   每行应付：先扣这一行的活动优惠，剩下的按比例摊券与整单优惠 —— 建单主干同一摊法
+     * @param activityLines 每行减在活动与会员价上的，合计是 {@code activityMinor}
      * @param itemLines 见 {@link Quoted#itemLines}
      * @param memberPrice 见 {@link Quoted#memberPrice}
      */
     record Priced(long goodsMinor, long activityMinor, long couponMinor, long manualMinor, long receivableMinor,
-            long[] payable, List<DiscountView> discounts, List<UnavailableView> unavailable,
+            long[] payable, long[] activityLines, List<DiscountView> discounts, List<UnavailableView> unavailable,
             Map<String, List<Integer>> itemLines, MemberPrice memberPrice) {}
 
     private final OrderBenefitPort benefits;
@@ -126,9 +127,22 @@ final class StoreOrderBenefitPricing {
         long manualMinor = manual(manual.off(base - feeMinor, step), base, step, discounts);
         long receivable = base - manualMinor;
         return new Priced(goodsMinor, activityMinor, couponMinor, manualMinor, receivable,
-                LineShares.allocate(receivable, remaining, fees, step), discounts, used.unused().stream()
+                LineShares.allocate(receivable, remaining, fees, step),
+                IntStream.range(0, amounts.length).mapToLong(i -> amounts[i] - remaining[i]).toArray(), discounts,
+                used.unused().stream()
                         .map(no -> new UnavailableView(CounterQuoteService.DISCOUNT_ACTIVITY, no,
                                 CounterQuoteService.REASON_EXCLUSIVE)).toList(), itemLines, memberPrice);
+    }
+
+    /** 行业怎么选活动：没写时点了名按点名，没点名就是不用 —— 行业单不替店员自动带出 */
+    static Choice choice(String mode, List<String> activityNos, String couponNo) {
+        if (mode == null) mode = activityNos == null || activityNos.isEmpty() ? CounterQuoteService.ACTIVITY_NONE
+                : CounterQuoteService.ACTIVITY_EXPLICIT;
+        return switch (mode) {
+            case CounterQuoteService.ACTIVITY_AUTO, CounterQuoteService.ACTIVITY_EXPLICIT,
+                    CounterQuoteService.ACTIVITY_NONE -> new Choice(mode, activityNos, couponNo);
+            default -> throw BizException.of(ErrorCode.BAD_REQUEST);
+        };
     }
 
     /** 没写或不认识的按自动带出 */
