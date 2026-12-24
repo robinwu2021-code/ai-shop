@@ -165,21 +165,21 @@ sudo bash /data0/app/ai-shop-v2-job/try-job.sh job-selftest
 **外网入口还没放行**：代理在店里走 HTTPS 连进来，用 `/device/print/v1/`；网关（`ai-shop-beauty81.locations.conf`）现在只放 `/biz/`、`/mp/` 等几条，其余一律 404。要加一条转到 `.81` 的 `/device/print/`，另行批准。
 
 代理的安装包和真打印机都还没有验过，开业前要在店里那台电脑上装好、连打几张。Pocket 现在不能当代理。
+做法比较见[首店打印方案](../../../docs/technical/方案-首店打印与放开打印机.md)。
 
-## 6 请主会话代查（只读）
+## 6 现场情况（主会话 12-24 只读代查）
 
-`.81`：可用内存够不够 320MB、镜像在不在、有没有人在盯健康检查。
+| 查什么 | 结果 | 说明 |
+|---|---|---|
+| `backlog.sql` 积压 | 各段都是 0 行 | 现在启用不会一次关掉一批旧单。**启用前再跑一次** |
+| `n_base.shedlock` | 在 | 不用建 |
+| `job_cursor` | 正式库没有 | **建 `n_job` 时一起请用户批准**（§0 第 2 条） |
+| `n_service.prn_printer` | 一台都没登记 | 用户 12-24 定：店内网络打印机；上线时要登记 |
+| `.81` 可用内存 | 4426 MB | 够，调度进程上限 320 MB |
+| `eclipse-temurin:21-jre-alpine` | 已在 `.81` | 不用拉 |
+| 别的监控容器 | 没有看到 | 健康检查变红不会有人收到通知，§4 的情况要自己看 |
 
-```bash
-free -m; sudo docker images eclipse-temurin:21-jre-alpine; sudo docker ps --format '{{.Names}} {{.Status}}'
-```
-
-`.61`：`bash db.sh check`（只读），再跑 `backlog.sql`。另外看打印的两张表在不在、首店打印机是哪一种：
-
-```sql
-SELECT table_schema, table_name FROM information_schema.tables WHERE table_name IN ('prn_device_log','job_cursor','shedlock');
-SELECT store_no, connection_type, COUNT(*) FROM n_service.prn_printer GROUP BY store_no, connection_type;
-```
+建库前还要跑 `bash db.sh check`（只读），这次没有代查。
 
 ## 7 验过什么、没验什么
 
@@ -194,4 +194,6 @@ SELECT store_no, connection_type, COUNT(*) FROM n_service.prn_printer GROUP BY s
 - 商城重启期间：调度进程自己重试，配置不丢，商城回来后继续。
 - 没有接 `job_cursor` 且门店启用了打印场景：`print-lifecycle` 每轮失败；接上后每轮成功。
 
-没验：`.61`、`.81` 上的实际命令；正式数据量；真打印机、真飞鹅；带美业功能的包（会多出美业任务，同样默认停）；§2.5 的拷包命令只看过没执行。
+现场只做过 §6 的只读代查：积压 0 行，所以「补得对不对」在正式数据上也还没有证据。
+
+没验：`.61`、`.81` 上的实际建库、部署命令；有积压时的表现；真打印机、真飞鹅；带美业功能的包（会多出美业任务，同样默认停）；§2.5 的拷包命令只看过没执行。
