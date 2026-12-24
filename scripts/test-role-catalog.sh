@@ -114,12 +114,31 @@ echo 'PASS: atomic publish, rename and repeatable deployment'
 # 餐饮两个模板：发布触发器装好之后执行，直接投影成共享角色；重跑不重复，运营改过的不覆盖
 food=backend/shop-app/src/main/resources/db/n_base/V8__food_role_templates.sql
 sql < "$food"
-assert_sql "SELECT GROUP_CONCAT(name ORDER BY role_code) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code LIKE 'SYS_FNB_%'" 餐饮收银员,餐饮服务员
+assert_sql "SELECT GROUP_CONCAT(name ORDER BY role_code) FROM mch_role WHERE entity_no='@SYSTEM' AND role_code LIKE 'SYS_FNB_%'" 餐饮收银员,餐饮店长,餐饮服务员
 assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_WAITER'" biz:order:view,biz:receive,biz:verify,mch:pay:collect
 assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_CASHIER'" 7
-assert_sql "SELECT COUNT(*) FROM mch_role_template t JOIN mch_role_template_rev r USING(tenant_no,template_code) WHERE t.template_code LIKE 'FNB_%' AND t.availability='OPEN' AND t.audience='ALL' AND t.draft_rev IS NULL AND r.applicability->>'$.industry'='FOOD'" 2
+assert_sql "SELECT COUNT(*) FROM mch_role_point m WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_MANAGER'" 11
+assert_sql "SELECT COUNT(*) FROM mch_role_point p WHERE entity_no='@SYSTEM' AND role_code IN ('SYS_FNB_WAITER','SYS_FNB_CASHIER') AND NOT EXISTS (SELECT 1 FROM mch_role_point m WHERE m.entity_no='@SYSTEM' AND m.role_code='SYS_FNB_MANAGER' AND m.perm_code=p.perm_code)" 0
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_FNB_MANAGER' AND perm_code='biz:finance'" 0
+assert_sql "SELECT COUNT(*) FROM mch_role_template t JOIN mch_role_template_rev r USING(tenant_no,template_code) WHERE t.template_code LIKE 'FNB_%' AND t.availability='OPEN' AND t.audience='ALL' AND t.draft_rev IS NULL AND r.applicability->>'$.industry'='FOOD'" 3
 sql -e "UPDATE mch_role_template SET availability='CLOSED',updated_by='ops' WHERE template_code='FNB_WAITER'"
 sql < "$food"
 assert_sql "SELECT availability FROM mch_role_template WHERE template_code='FNB_WAITER'" CLOSED
-assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code LIKE 'FNB_%'" 11
+assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code LIKE 'FNB_%'" 22
 echo 'PASS: food role templates'
+# 店长模板加对齐权限：投影到共享店长，重跑不再发版，有草稿时不动，不改主体副本
+align=backend/shop-app/src/main/resources/db/n_base/V10__manager_stock_align.sql
+sql -e "UPDATE mch_role_template SET draft_rev=9 WHERE template_code='MANAGER'"
+sql < "$align" >/dev/null
+assert_sql "SELECT published_rev FROM mch_role_template WHERE template_code='MANAGER'" 1
+sql -e "UPDATE mch_role_template SET draft_rev=NULL WHERE template_code='MANAGER'"
+for round in 1 2; do sql < "$align" >/dev/null; done
+assert_sql "SELECT published_rev FROM mch_role_template WHERE template_code='MANAGER'" 2
+assert_sql "SELECT GROUP_CONCAT(perm_code ORDER BY perm_code) FROM mch_role_point WHERE entity_no='@SYSTEM' AND role_code='SYS_MANAGER'" biz:order:view,biz:stock,biz:stock:align,pos:shift:others
+assert_sql "SELECT COUNT(*) FROM mch_role_template_point WHERE template_code='MANAGER' AND rev=1" 2
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='D' AND perm_code IN ('biz:stock','biz:stock:align')" 0
+for round in 1 2; do sql < "$dir/28-stock-align-perm.sql"; done
+assert_sql "SELECT COUNT(*) FROM mch_role_point WHERE entity_no='*' AND role_code='MANAGER' AND perm_code IN ('biz:stock','biz:stock:align')" 2
+assert_sql "SELECT version FROM mch_role WHERE entity_no='*' AND role_code='MANAGER'" 1
+assert_sql "SELECT COUNT(*) FROM sys_function_point WHERE point_code='biz:stock:align' AND backend_status='IMPLEMENTED'" 1
+echo 'PASS: manager stock alignment'

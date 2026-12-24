@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.order.mapper;
 
 import ai.neargo.shop.common.config.TradeSqlMapper;
+import ai.neargo.shop.trade.order.entity.OrdRefundExecution;
 import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
@@ -29,6 +30,20 @@ public interface AfterSaleRefundMapper extends TradeSqlMapper {
     String REFUND_IN_PAYMENTS = "EXISTS (SELECT 1 FROM ord_refund_obligation f WHERE f.tenant_no='MAIN'"
             + " AND f.store_order_no=ord_after_sale.store_order_no AND f.after_sale_no=ord_after_sale.after_sale_no"
             + " AND f.kind='" + KIND + "' AND f.amount_minor>0 AND f.deleted=0)";
+
+    /**
+     * 这张售后的钱没退成，要人处理：统一退款单等着退、却没有一笔在途；或旧执行（{@code RF-}）失败。
+     * 与售后详情的退款进度同一口径。外层直接查 {@code ord_after_sale}，不取别名。
+     */
+    String REFUND_FAILED = "EXISTS (SELECT 1 FROM ord_refund_obligation f WHERE f.tenant_no='MAIN'"
+            + " AND f.store_order_no=ord_after_sale.store_order_no AND f.after_sale_no=ord_after_sale.after_sale_no"
+            + " AND f.deleted=0 AND ((f.kind='" + KIND + "' AND f.state='" + WAITING_CASH + "'"
+            + " AND NOT EXISTS (SELECT 1 FROM ord_refund_obligation g WHERE g.tenant_no='MAIN'"
+            + " AND g.store_order_no=f.store_order_no AND g.after_sale_no=f.after_sale_no AND g.id<>f.id"
+            + " AND g.deleted=0 AND g.state IN ('" + OrdRefundExecution.PENDING + "','"
+            + OrdRefundExecution.PROCESSING + "')))"
+            + " OR (f.kind='" + OrdRefundExecution.CASH + "' AND f.execution_no LIKE 'RF-%' AND f.state='"
+            + OrdRefundExecution.FAILED + "')))";
 
     record Row(long id, String afterSaleNo, String storeOrderNo, String payload, String state, int attempts,
             String errorCode, long nextAttemptAt, Long finishedAt) {

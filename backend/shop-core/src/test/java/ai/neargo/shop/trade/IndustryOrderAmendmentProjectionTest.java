@@ -15,7 +15,6 @@ import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentRows;
-import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentRows.ReductionColumn;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
@@ -50,8 +49,8 @@ class IndustryOrderAmendmentProjectionTest {
                 .thenReturn(
                         List.of(
                                 new IndustryOrderAmendmentRows.Applied(
-                                        "A", "b".repeat(64), "RETURN", "{}", 0)));
-        when(f.persistence.reduced(f.ref, 7L, ReductionColumn.QUANTITY))
+                                        "A", "b".repeat(64), "RETURN_DISH", 0)));
+        when(f.persistence.reduced(f.ref, 7L))
                 .thenReturn(new BigDecimal("0.250"));
         var result = f.service.effectiveAllocations(f.ref, List.of(f.original));
         assertThat(result.sourceHash()).hasSize(64);
@@ -109,7 +108,7 @@ class IndustryOrderAmendmentProjectionTest {
             when(orders.selectOne(any())).thenReturn(order);
             when(subs.selectOne(any())).thenReturn(new OrdSubOrder());
             when(items.selectList(any())).thenReturn(List.of());
-            when(persistence.reduced(any(), anyLong(), any())).thenReturn(BigDecimal.ZERO);
+            when(persistence.reduced(any(), anyLong())).thenReturn(BigDecimal.ZERO);
             var manager = mock(PlatformTransactionManager.class);
             when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
             service =
@@ -128,6 +127,7 @@ class IndustryOrderAmendmentProjectionTest {
                             null,
                             null,
                             IndustrySourceFixture.registry(),
+                            null,
                             null);
         }
     }

@@ -30,7 +30,11 @@ import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.trade.event.SubOrderCompletion;
 import ai.neargo.shop.spi.trade.PricingFeeFacts;
 import ai.neargo.shop.spi.trade.PricingFeeScopePort;
+import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
+import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
+import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -38,7 +42,6 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentRows;
 import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentRows.Journal;
-import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentRows.ReductionColumn;
 import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
@@ -102,6 +105,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
     private final ObjectProvider<PricingFeeScopePort> fees;
     private final IndustrySourceRegistry industries;
     private final IndustryStockHolds holds;
+    private final IndustryLineProgress progress;
 
     private record Facts(
             OrdIndustryOrderSource source, OrdOrder order, OrdSubOrder sub, List<OrdItem> items) {}
@@ -121,7 +125,8 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
             ObjectProvider<IndustryAmendmentSourcePort> evidence,
             ObjectProvider<PricingFeeScopePort> fees,
             IndustrySourceRegistry industries,
-            IndustryStockHolds holds) {
+            IndustryStockHolds holds,
+            IndustryLineProgress progress) {
         this.persistence = persistence;
         this.writer = writer;
         this.events = events;
@@ -141,6 +146,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         this.fees = fees;
         this.industries = industries;
         this.holds = holds;
+        this.progress = progress;
     }
 
     @Override
@@ -163,7 +169,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         var known = sql(() -> byKey(ref, operation));
         if (known != null) {
             same(known, hash);
-            if ("CONFIRMED".equals(known.status())) return sql(() -> project(known, ref));
+            if (known.confirmed()) return sql(() -> project(known, ref));
             return execute(known, c);
         }
         var source = evidence(ref).get(ref, c.sourceReturnNo());
@@ -180,7 +186,8 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                 write(
                         () -> {
                             var f = facts(ref, true);
-                            eligible(f, c.expectedSubVersion());
+                            eligible(f);
+                            if (!Objects.equals(f.sub().getVersion(), c.expectedSubVersion())) throw conflict();
                             var prior = byKey(ref, operation);
                             if (prior != null) {
                                 same(prior, hash);
@@ -236,31 +243,13 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                                 }
                                 if (!Set.of("CANCEL", "LOSS", "KEEP", "COMP", "GIFT")
                                         .contains(r.disposition())) throw bad();
-                                var previous =
-                                        reduced(ref, original.getId(), ReductionColumn.QUANTITY);
+                                var previous = persistence.reduced(ref, original.getId());
                                 var cumulative = previous.add(quantity);
                                 if (cumulative.compareTo(original.getSaleQuantity()) > 0)
                                     throw conflict();
-                                BigDecimal handed =
-                                        persistence.fulfilled(
-                                                ref, original.getId(), r.sourceComponentRef());
-                                var outstanding =
-                                        original.getSaleQuantity()
-                                                .subtract(
-                                                        reduced(
-                                                                ref,
-                                                                original.getId(),
-                                                                ReductionColumn.PHYSICAL))
-                                                .subtract(handed);
-                                if (outstanding.signum() < 0) throw conflict();
-                                var physical =
-                                        Set.of("KEEP", "COMP", "GIFT").contains(r.disposition())
-                                                ? BigDecimal.ZERO
-                                                : "LOSS".equals(r.disposition())
-                                                        ? quantity.min(outstanding)
-                                                        : quantity;
-                                if (physical.compareTo(outstanding) > 0) throw conflict();
-                                long priorMoney = moneyReduced(ref, original.getId());
+                                if ("CANCEL".equals(r.disposition())
+                                        && quantity.compareTo(outstanding(original)) > 0) throw conflict();
+                                long priorMoney = persistence.moneyReduced(ref, original.getId());
                                 long goodsBase =
                                         Math.subtractExact(
                                                 allocation.amountMinor(),
@@ -308,7 +297,6 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                                 deltas.add(
                                         new Calculated(
                                                 r,
-                                                physical,
                                                 delta,
                                                 netDelta,
                                                 Math.subtractExact(delta, netDelta)));
@@ -318,63 +306,63 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                             if (Math.addExact(
                                             effectiveDebt(ref, f.order().getPayAmount()), debtDelta)
                                     < 0) throw conflict();
-                            persistence.insert(
-                                    new IndustryOrderAmendmentRows.ReturnDraft(
-                                            ref.scope().tenantNo(),
-                                            ref.scope().entityNo(),
-                                            ref.scope().storeNo(),
-                                            ref.orderNo(),
-                                            ref.subOrderNo(),
+                            var draft =
+                                    new IndustryOrderAmendmentRows.Draft(
+                                            ref,
                                             no,
                                             operation,
                                             hash,
-                                            "RETURN",
+                                            OrdAfterSale.RETURN_DISH,
                                             c.sourceReturnNo(),
-                                            c.sourceHash(),
-                                            json.writeValueAsString(c),
-                                            json.writeValueAsString(source),
-                                            "PREPARED",
+                                            false,
                                             c.actorNo(),
-                                            c.expectedSubVersion(),
+                                            c.reason(),
                                             f.order().getCurrency(),
                                             debtDelta,
-                                            c.replacementCartNo()));
+                                            Math.negateExact(
+                                                    deltas.stream().mapToLong(Calculated::net).sum()),
+                                            Math.negateExact(
+                                                    deltas.stream().mapToLong(Calculated::tax).sum()));
+                            persistence.insert(draft);
                             for (var d : deltas)
                                 persistence.insertLine(
-                                        no,
+                                        draft,
                                         new IndustryOrderAmendmentRows.Line(
                                                 d.line().orderItemId(),
-                                                d.line().sourceComponentRef(),
                                                 d.line().quantity(),
-                                                d.physical(),
-                                                "CANCEL".equals(d.line().disposition())
-                                                        ? d.line().quantity()
-                                                        : BigDecimal.ZERO,
-                                                d.line().unit(),
                                                 d.line().disposition(),
                                                 d.money(),
                                                 d.net(),
-                                                d.tax()),
-                                        c.actorNo());
-                            persistence.returnMoney(
-                                    no,
-                                    Math.negateExact(
-                                            deltas.stream().mapToLong(Calculated::net).sum()),
-                                    Math.negateExact(
-                                            deltas.stream().mapToLong(Calculated::tax).sum()));
+                                                d.tax()));
                             return byKey(ref, operation);
                         });
         return execute(prepared, c);
     }
 
-    private record Calculated(
-            Reduction line, BigDecimal physical, long money, long net, long tax) {}
+    private record Calculated(Reduction line, long money, long net, long tax) {}
+
+    /** 还没交付、也没免掉的份数 */
+    private BigDecimal outstanding(OrdItem item) {
+        var now = progress.of(item);
+        var left = item.getSaleQuantity().subtract(now.voided()).subtract(now.done());
+        if (left.signum() < 0) throw conflict();
+        return left;
+    }
+
+    /** 这次退菜免掉几份交付：顾客留着的一份不免；报损的可能是上过的，只免还没交的 */
+    private BigDecimal released(OrdItem item, IndustryOrderAmendmentRows.Line line) {
+        return switch (line.disposition()) {
+            case "CANCEL" -> line.quantity();
+            case "LOSS" -> line.quantity().min(outstanding(item));
+            default -> BigDecimal.ZERO;
+        };
+    }
 
     private Receipt execute(Journal journal, Command c) {
         var ref = c.reference();
         try {
             var f = sql(() -> facts(ref, false));
-            if (holds.nothing(f.source())) return confirm(journal, c, null);
+            if (holds.nothing(f.source())) return confirm(journal, c);
             var p = plan(f);
             var proof = provider(inventory).query(p.scope());
             var targets = new ArrayList<InventoryDemandPlanPort.Target>();
@@ -392,7 +380,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                     if (branches.size() != 1) throw conflict();
                     var branch = branches.getFirst();
                     var cumulative =
-                            sql(() -> reduced(ref, r.orderItemId(), ReductionColumn.CANCEL))
+                            sql(() -> persistence.cancelled(ref, r.orderItemId()))
                                     .add(r.quantity());
                     for (var leaf : branch.leaves()) {
                         BigDecimal target;
@@ -420,7 +408,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                                         l.leafRef().equals(target.leafRef())
                                                 && l.releasedQty().compareTo(target.cumulativeQty())
                                                         >= 0)) throw conflict();
-            return confirm(journal, c, proof);
+            return confirm(journal, c);
         } catch (RuntimeException unknown) {
             write(
                     () -> {
@@ -431,21 +419,24 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         }
     }
 
-    /** @param proof 库存的放回回执；整单都不记库存的没有 */
-    private Receipt confirm(Journal journal, Command c, InventoryDemandPlanPort.Receipt proof) {
+    private Receipt confirm(Journal journal, Command c) {
         var ref = c.reference();
         return write(
                 () -> {
-                    var current = byKey(ref, journal.operationKey());
-                    if ("CONFIRMED".equals(current.status())) return project(current, ref);
+                    // 先锁订单再看办没办完：同一个键并发两次时，后到的只能拿回结果，不能再减一遍
                     var locked = facts(ref, true);
-                    eligible(locked, current.expectedSubVersion());
-                    appendDebt(current, ref, c.reason());
-                    persistence.confirm(
-                            current.id(), proof == null ? null : json.writeValueAsString(proof), c.actorNo());
+                    var current = byKey(ref, journal.operationKey());
+                    if (current.confirmed()) return project(current, ref);
+                    eligible(locked);
+                    for (var line : persistence.lines(current.amendmentNo())) {
+                        var item = item(locked, line.orderItemId());
+                        var released = released(item, line);
+                        if (released.signum() > 0) progress.release(locked.sub(), item, released, c.actorNo());
+                    }
+                    persistence.confirm(current.id(), c.actorNo());
                     provider(fees)
-                            .reconcileOnAmendment(ref, current.amendmentNo(), current.sourceHash());
-                    closeSatisfied(locked, ref, c.actorNo());
+                            .reconcileOnAmendment(ref, current.amendmentNo(), c.sourceHash());
+                    closeSatisfied(locked, c.actorNo());
                     return project(byKey(ref, current.operationKey()), ref);
                 });
     }
@@ -473,9 +464,41 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                     });
         sameReference(row, ref);
         if (!actor.equals(row.actorNo())) throw forbidden();
-        if (!"CONFIRMED".equals(row.status()) && "RETURN".equals(row.kind()))
-            return execute(row, json.readValue(row.commandSnapshot(), Command.class));
+        if (!row.confirmed()) return execute(row, resume(row, ref));
         return sql(() -> project(row, ref));
+    }
+
+    /** 命令没有另存：行和原因在售后单上，来源摘要与替换单回头问行业要。期望版本用不上，受理时已经核过 */
+    private Command resume(Journal row, Reference ref) {
+        var source = evidence(ref).get(ref, row.sourceReturnNo());
+        var lines = sql(() -> {
+            var f = facts(ref, false);
+            return persistence.lines(row.amendmentNo()).stream().map(l -> {
+                var item = item(f, l.orderItemId());
+                return new Reduction(l.orderItemId(), item.getSourceComponentRef(), l.quantity(),
+                        item.getQuantityUnit(), l.disposition());
+            }).toList();
+        });
+        return new Command(ref, row.actorNo(), 0, row.sourceReturnNo(), source.sourceHash(), lines, row.reason(),
+                source.replacementCartNo());
+    }
+
+    private Reference reference(Journal row) {
+        var source = sql(() -> sources.selectOne(Wrappers.<OrdIndustryOrderSource>lambdaQuery()
+                .eq(OrdIndustryOrderSource::getTenantNo, row.tenantNo())
+                .eq(OrdIndustryOrderSource::getEntityNo, row.entityNo())
+                .eq(OrdIndustryOrderSource::getStoreNo, row.storeNo())
+                .eq(OrdIndustryOrderSource::getOrderNo, row.orderNo())
+                .eq(OrdIndustryOrderSource::getSubOrderNo, row.subOrderNo())));
+        return new Reference(new Scope(row.tenantNo(), row.entityNo(), row.storeNo()),
+                new PricingSourceRef(source.getSourceSystem(), source.getSourceType(), source.getSourceNo(),
+                        source.getSourceVersion(), null, null),
+                row.orderNo(), row.subOrderNo());
+    }
+
+    private static OrdItem item(Facts f, Long id) {
+        return f.items().stream().filter(i -> i.getId().equals(id)).findFirst()
+                .orElseThrow(IndustryOrderAmendmentServiceImpl::conflict);
     }
 
     @Override
@@ -498,7 +521,8 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                         same(prior, hash);
                         return project(prior, ref);
                     }
-                    eligible(f, c.expectedSubVersion());
+                    eligible(f);
+                    if (!Objects.equals(f.sub().getVersion(), c.expectedSubVersion())) throw conflict();
                     exclusive(f);
                     var authority =
                             provider(fees)
@@ -516,37 +540,23 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                     if (Math.addExact(effectiveDebt(ref, f.order().getPayAmount()), delta) < 0)
                         throw conflict();
                     String no = BizKey.next("IAMD");
-                    persistence.insert(
-                            new IndustryOrderAmendmentRows.ReturnDraft(
-                                    ref.scope().tenantNo(),
-                                    ref.scope().entityNo(),
-                                    ref.scope().storeNo(),
-                                    ref.orderNo(),
-                                    ref.subOrderNo(),
+                    var draft =
+                            new IndustryOrderAmendmentRows.Draft(
+                                    ref,
                                     no,
                                     operation,
                                     hash,
-                                    "FEE",
+                                    OrdAfterSale.AMEND,
                                     null,
-                                    c.sourceHash(),
-                                    json.writeValueAsString(c),
-                                    json.writeValueAsString(authority),
-                                    "CONFIRMED",
+                                    true,
                                     c.actorNo(),
-                                    c.expectedSubVersion(),
+                                    c.reason(),
                                     authority.currency(),
                                     delta,
-                                    null));
-                    persistence.feeMoney(
-                            no,
-                            feeMoney.netDelta(),
-                            feeMoney.taxDelta(),
-                            json.writeValueAsString(
-                                    new FeeAuthorityEvidence(authority, feeMoney.taxSnapshot())));
-                    for (var line : feeMoney.lines())
-                        persistence.insertFeeLine(no, line, c.actorNo());
-                    var row = byKey(ref, operation);
-                    appendDebt(row, ref, c.reason());
+                                    feeMoney.netDelta(),
+                                    feeMoney.taxDelta());
+                    persistence.insert(draft);
+                    for (var line : feeMoney.lines()) persistence.insertFeeLine(draft, line);
                     provider(fees)
                             .completeAdjustment(
                                     ref.scope(),
@@ -556,7 +566,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                                     c.actorNo(),
                                     key);
                     bump(f.sub());
-                    return project(row, ref);
+                    return project(byKey(ref, operation), ref);
                 });
     }
 
@@ -568,7 +578,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         int completed = 0;
         for (var row : pending)
             try {
-                var r = execute(row, json.readValue(row.commandSnapshot(), Command.class));
+                var r = execute(row, resume(row, reference(row)));
                 if (!r.pending()) completed++;
             } catch (RuntimeException unknown) {
                 LoggerFactory.getLogger(getClass())
@@ -580,20 +590,10 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         return completed;
     }
 
-    private record FeeAuthorityEvidence(
-            PricingFeeScopePort.AdjustmentAuthority authority, String frozenTax) {}
-
-    private record FeeTaxBasis(
-            MerchantTaxSnapshot merchantTax,
-            String originalInvoice,
-            TaxLineResult before,
-            TaxLineResult after) {}
-
     private record FeeMoney(
             long grossDelta,
             long netDelta,
             long taxDelta,
-            String taxSnapshot,
             List<IndustryOrderAmendmentRows.FeeLine> lines) {
         public FeeMoney {
             lines = List.copyOf(lines);
@@ -679,7 +679,6 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                     allocation.orderItemId(),
                     new IndustryOrderAmendmentRows.FeeLine(
                             allocation.orderItemId(),
-                            allocation.componentRef(),
                             Math.addExact(previous == null ? 0 : previous.amountMinor(), delta)));
         }
         long grossDelta = Math.subtractExact(after.gross().minor(), before.gross().minor());
@@ -691,7 +690,6 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                 grossDelta,
                 Math.subtractExact(after.net().minor(), before.net().minor()),
                 Math.subtractExact(after.tax().minor(), before.tax().minor()),
-                json.writeValueAsString(new FeeTaxBasis(tax, first.invoiceRef(), before, after)),
                 List.copyOf(lineDeltas.values()));
     }
 
@@ -906,10 +904,8 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                                                                                     List.of(
                                                                                             a
                                                                                                     .amendmentNo(),
-                                                                                            a
-                                                                                                    .sourceHash(),
-                                                                                            a
-                                                                                                    .kind(),
+                                                                                            a.requestHash(),
+                                                                                            a.type(),
                                                                                             a
                                                                                                     .receivableDeltaMinor()))
                                                                     .toList()));
@@ -918,10 +914,7 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                                         var qty =
                                                 line.saleQuantity()
                                                         .subtract(
-                                                                persistence.reduced(
-                                                                        ref,
-                                                                        line.orderItemId(),
-                                                                        ReductionColumn.QUANTITY));
+                                                                persistence.reduced(ref, line.orderItemId()));
                                         long amount =
                                                 Math.addExact(
                                                         Math.subtractExact(
@@ -980,31 +973,13 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                                 }));
     }
 
-    private void appendDebt(Journal row, Reference ref, String reason) {
-        persistence.appendDebt(
-                new IndustryOrderAmendmentRows.Debt(
-                        ref.scope().tenantNo(),
-                        ref.scope().entityNo(),
-                        ref.scope().storeNo(),
-                        ref.orderNo(),
-                        ref.subOrderNo(),
-                        row.amendmentNo(),
-                        row.currency(),
-                        row.receivableDeltaMinor(),
-                        row.sourceHash(),
-                        reason,
-                        row.actorNo(),
-                        row.netDeltaMinor(),
-                        row.taxDeltaMinor()));
-    }
-
-    private void closeSatisfied(Facts f, Reference ref, String actor) {
+    private void closeSatisfied(Facts f, String actor) {
         boolean complete = true;
         boolean hasDelivered = false;
         for (var item : f.items()) {
-            var physical = persistence.reduced(ref, item.getId(), ReductionColumn.PHYSICAL);
-            var target = item.getSaleQuantity().subtract(physical);
-            var delivered = persistence.fulfilled(ref, item.getId(), item.getSourceComponentRef());
+            var now = progress.of(item);
+            var target = item.getSaleQuantity().subtract(now.voided());
+            var delivered = now.done();
             if (target.signum() < 0 || delivered.compareTo(target) > 0) throw conflict();
             if (delivered.compareTo(target) != 0) complete = false;
             if (delivered.signum() > 0) hasDelivered = true;
@@ -1083,14 +1058,13 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
         return new Facts(source, order, sub, original);
     }
 
-    private void eligible(Facts f, long version) {
+    private void eligible(Facts f) {
         if (!"POSTPAY".equals(f.source().getOrderMode())
                 || !"ACCEPTED".equals(f.source().getStatus())
                 || !OrdOrder.WAIT_PAY.equals(f.order().getStatus())
                 || f.order().getPaidAt() != null
                 || !Set.of(OrdSubOrder.WAIT_FULFILL, OrdSubOrder.FULFILLING, OrdSubOrder.COMPLETED)
-                        .contains(f.sub().getStatus())
-                || !Objects.equals(f.sub().getVersion(), version)) throw conflict();
+                        .contains(f.sub().getStatus())) throw conflict();
     }
 
     private void exclusive(Facts f) {
@@ -1117,14 +1091,6 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                 json, f.source().getAllocationsJson());
     }
 
-    private BigDecimal reduced(Reference ref, Long item, ReductionColumn column) {
-        return persistence.reduced(ref, item, column);
-    }
-
-    private long moneyReduced(Reference ref, Long item) {
-        return persistence.moneyReduced(ref, item);
-    }
-
     private long effectiveDebt(Reference ref, Long base) {
         if (base == null) throw conflict();
         return Math.addExact(
@@ -1133,31 +1099,24 @@ public class IndustryOrderAmendmentServiceImpl implements IndustryOrderAmendment
                         ref.scope().tenantNo(), ref.scope().entityNo(), ref.orderNo()));
     }
 
+    /** 只用在办完的改单上；替换单由行业自己记，这里不返回 */
     private Receipt project(Journal row, Reference ref) {
         var f = facts(ref, false);
-        var ls =
-                persistence.lines(row.amendmentNo()).stream()
-                        .map(
-                                l ->
-                                        new Line(
-                                                l.orderItemId(),
-                                                l.sourceComponentRef(),
-                                                l.quantity(),
-                                                l.physicalReductionQty(),
-                                                l.unit(),
-                                                l.receivableReductionMinor()))
-                        .toList();
-        return new Receipt(
-                row.amendmentNo(),
-                ref,
-                row.status(),
-                !"CONFIRMED".equals(row.status()),
-                row.currency(),
-                row.receivableDeltaMinor(),
-                effectiveDebt(ref, f.order().getPayAmount()),
-                f.sub().getVersion(),
-                ls,
-                row.replacementCartNo());
+        var lines = persistence.lines(row.amendmentNo()).stream().map(l -> {
+            var item = item(f, l.orderItemId());
+            return new Line(l.orderItemId(), item.getSourceComponentRef(), l.quantity(), released(row, ref, item, l),
+                    item.getQuantityUnit(), l.receivableReductionMinor());
+        }).toList();
+        return new Receipt(row.amendmentNo(), ref, row.confirmed() ? "CONFIRMED" : "PREPARED", !row.confirmed(),
+                row.currency(), row.receivableDeltaMinor(), effectiveDebt(ref, f.order().getPayAmount()),
+                f.sub().getVersion(), lines, null);
+    }
+
+    /** 每张改单免掉几份没有另存，由累计免掉的份数按先后还原：先办的先占满 */
+    private BigDecimal released(Journal row, Reference ref, OrdItem item, IndustryOrderAmendmentRows.Line line) {
+        if (!Set.of("CANCEL", "LOSS").contains(line.disposition())) return BigDecimal.ZERO;
+        return progress.of(item).voided().subtract(persistence.releasableBefore(ref, item.getId(), row.id()))
+                .max(BigDecimal.ZERO).min(line.quantity());
     }
 
     private Journal byKey(Reference ref, String key) {

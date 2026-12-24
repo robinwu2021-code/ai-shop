@@ -1,16 +1,13 @@
 package ai.neargo.shop.trade.mapper;
 
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort.Reference;
+
 import java.math.BigDecimal;
 
 public final class IndustryOrderAmendmentRows {
     private IndustryOrderAmendmentRows() {}
 
-    public enum ReductionColumn {
-        QUANTITY,
-        PHYSICAL,
-        CANCEL
-    }
-
+    /** @param confirmed 已经算进应收，不会再变 */
     public record Journal(
             Long id,
             String tenantNo,
@@ -21,28 +18,17 @@ public final class IndustryOrderAmendmentRows {
             String amendmentNo,
             String operationKey,
             String requestHash,
-            String kind,
+            String type,
             String sourceReturnNo,
-            String sourceHash,
-            String commandSnapshot,
-            String evidenceSnapshot,
-            String inventorySnapshot,
-            String status,
+            boolean confirmed,
             String actorNo,
-            long expectedSubVersion,
+            String reason,
             String currency,
-            long receivableDeltaMinor,
-            String replacementCartNo,
-            Long netDeltaMinor,
-            Long taxDeltaMinor) {}
+            long receivableDeltaMinor) {}
 
     public record Line(
             Long orderItemId,
-            String sourceComponentRef,
             BigDecimal quantity,
-            BigDecimal physicalReductionQty,
-            BigDecimal cancelQty,
-            String unit,
             String disposition,
             long receivableReductionMinor,
             long netReductionMinor,
@@ -51,48 +37,26 @@ public final class IndustryOrderAmendmentRows {
     public record FeeApplication(
             String quoteNo, String ruleNo, String revisionNo, String scopeNo, long feeMinor) {}
 
-    public record FeeLine(Long orderItemId, String sourceComponentRef, long amountMinor) {}
+    public record FeeLine(Long orderItemId, long amountMinor) {}
 
-    public record Applied(
-            String amendmentNo,
-            String sourceHash,
-            String kind,
-            String inventorySnapshot,
-            long receivableDeltaMinor) {}
+    public record Applied(String amendmentNo, String requestHash, String type, long receivableDeltaMinor) {}
 
-    public record ReturnDraft(
-            String tenantNo,
-            String entityNo,
-            String storeNo,
-            String orderNo,
-            String subOrderNo,
+    /**
+     * @param sourceReturnNo 行业的退菜单号；改费用没有
+     * @param closed         记下就办完（改费用），不用等库存放回
+     */
+    public record Draft(
+            Reference reference,
             String amendmentNo,
             String operationKey,
             String requestHash,
-            String kind,
+            String type,
             String sourceReturnNo,
-            String sourceHash,
-            String commandSnapshot,
-            String evidenceSnapshot,
-            String status,
+            boolean closed,
             String actorNo,
-            long expectedSubVersion,
+            String reason,
             String currency,
             long receivableDeltaMinor,
-            String replacementCartNo) {}
-
-    public record Debt(
-            String tenantNo,
-            String entityNo,
-            String storeNo,
-            String orderNo,
-            String subOrderNo,
-            String amendmentNo,
-            String currency,
-            long amountMinor,
-            String sourceHash,
-            String reason,
-            String actorNo,
-            Long netDeltaMinor,
-            Long taxDeltaMinor) {}
+            long netDeltaMinor,
+            long taxDeltaMinor) {}
 }

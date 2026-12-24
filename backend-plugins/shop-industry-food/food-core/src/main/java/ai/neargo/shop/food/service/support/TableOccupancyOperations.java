@@ -38,6 +38,7 @@ import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -78,7 +79,7 @@ public final class TableOccupancyOperations {
     private final TableMapper tables;
     private final TableOccupancyMapper occupancies;
     private final TableOperationMapper operations;
-    private final ReservationTableMapper reservationTables;
+    private final UpcomingReservations reservations;
     private final FoodIndustryOperationsMapper industry;
     private final TableResourceLocks locks;
     private final TransactionTemplate industryTx;
@@ -102,7 +103,7 @@ public final class TableOccupancyOperations {
         this.tables = tables;
         this.occupancies = occupancies;
         this.operations = operations;
-        this.reservationTables = reservationTables;
+        this.reservations = reservationTables == null ? null : new UpcomingReservations(reservationTables, json);
         this.industry = industry;
         this.locks = new TableResourceLocks(areas, tables);
         this.industryTx = new TransactionTemplate(industryManager);
@@ -149,11 +150,20 @@ public final class TableOccupancyOperations {
                 .in(FnbTable::getTableNo, numbers));
     }
 
-    /** 待清的桌子还没准备好，不接新客人（扫码、先付下单）；开台、入座在分配座位时挡。 */
+    /**
+     * 先付下单前：待清的桌子不接新客人；桌上还没人坐的，后面的预约也不能太近。已经坐着的客人加点不受预约影响。
+     * 开台、入座在分配座位时挡。
+     */
     public void requireReady(String entity, String store, String tableNo) {
         var rows = tableRows(entity, store, List.of(tableNo));
-        if (rows.size() == 1 && FnbTable.TO_CLEAN.equals(rows.getFirst().getTurnoverState())) {
+        if (rows.size() != 1) {
+            return;
+        }
+        if (FnbTable.TO_CLEAN.equals(rows.getFirst().getTurnoverState())) {
             throw BizException.of(ErrorCode.CONFLICT);
+        }
+        if (reservations != null && occupancies.activeForTable(entity, tableNo).isEmpty()) {
+            reservations.requireFree(entity, rows.getFirst(), Instant.now(), null);
         }
     }
 
@@ -291,18 +301,26 @@ public final class TableOccupancyOperations {
             if (!released.test(entity, number)) {
                 continue;
             }
-            industryTx.executeWithoutResult(status -> {
-                var still = active(entity, number);
-                if (still.isEmpty()) {
-                    return;
-                }
-                var locked = locks.lock(entity, store, tableNos(still), null, false);
-                endOccupancies(still, "CLEARED");
-                touch(entity, locked, "SYSTEM", FnbTable.TO_CLEAN);
-            });
+            endClosed(entity, store, number);
             ended++;
         }
         return ended;
+    }
+
+    /** 帐单已经结束的，结束它的占台、桌子转待清。锁住桌之后再读一次：店员可能刚清完，不能把清好的桌又标成待清。 */
+    public void endClosed(String entity, String store, String checkNo) {
+        industryTx.executeWithoutResult(status -> {
+            var seated = active(entity, checkNo);
+            if (seated.isEmpty()) {
+                return;
+            }
+            var locked = locks.lock(entity, store, tableNos(seated), null, false);
+            var still = active(entity, checkNo);
+            endOccupancies(still, "CLEARED");
+            var left = new HashSet<>(tableNos(still));
+            touch(entity, locked.stream().filter(table -> left.contains(table.getTableNo())).toList(), "SYSTEM",
+                    FnbTable.TO_CLEAN);
+        });
     }
 
     // ---------- 改座位、清台、换台 ----------
@@ -533,13 +551,15 @@ public final class TableOccupancyOperations {
     }
 
     /**
-     * 先付客人提早离开、店员确认清台：在调用方的行业事务里、锁住桌之后调，结束先付占用，提交后撤扫码会话并通知。
-     * 没有占用，或有预点单占着，回冲突（预点单走结帐、放台）。桌台行由调用方改。
+     * 付过钱的客人离开了、店员确认清台：在调用方的行业事务里、锁住桌之后调，结束这张桌的占用，提交后撤扫码会话并通知。
+     * 先付的占用、付清的预点单（{@code paid}）能清；没有占用，或有没付清的预点单占着，回冲突（走结帐、放台）。
+     * 桌台行由调用方改。
      */
-    public void endPrepayEarly(FnbTable locked, String actor) {
+    public void endPaid(FnbTable locked, String actor, Predicate<String> paid) {
         requireSettled(locked);
         var open = occupancies.activeForTable(locked.getEntityNo(), locked.getTableNo());
-        if (open.isEmpty() || open.stream().anyMatch(row -> !FnbTableOccupancy.PREPAY.equals(row.getSourceKind()))) {
+        if (open.isEmpty() || open.stream().anyMatch(row -> !FnbTableOccupancy.PREPAY.equals(row.getSourceKind())
+                && (row.getCheckNo() == null || !paid.test(row.getCheckNo())))) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         endOccupancies(open, "CLEARED");
@@ -593,9 +613,11 @@ public final class TableOccupancyOperations {
             }
             var target = locked.stream().filter(row -> row.getTableNo().equals(to)).findFirst().orElseThrow();
             if (!"ACTIVE".equals(target.getStatus()) || !IDLE.equals(target.getTurnoverState())
-                    || target.getResourceNo() != null || !occupancies.activeForTable(entity, to).isEmpty()
-                    || reservationTables != null && reservationTables.pending(entity, store, to, now()) > 0) {
+                    || target.getResourceNo() != null || !occupancies.activeForTable(entity, to).isEmpty()) {
                 throw BizException.of(ErrorCode.FOOD_TABLE_TARGET_BUSY);
+            }
+            if (reservations != null) {
+                reservations.requireFree(entity, target, Instant.now(), null);
             }
             admit.run();
             var old = open.getFirst();
@@ -815,20 +837,15 @@ public final class TableOccupancyOperations {
         if (reservedUntil != null && !reservedUntil.isAfter(at)) {
             throw BizException.of(ErrorCode.CONFLICT);
         }
-        if (reservationTables != null) {
-            for (var table : targets) {
-                long conflicts = reservedUntil == null
-                        ? reservationTables.pending(entity, table.getStoreNo(), table.getTableNo(), local(at))
-                        : reservationTables.overlaps(entity, table.getStoreNo(), table.getTableNo(), local(at),
-                                local(reservedUntil), null);
-                if (conflicts > 0) {
-                    throw BizException.of(ErrorCode.CONFLICT);
-                }
-            }
-        }
         var active = new LinkedHashMap<String, List<FnbTableOccupancy>>();
         for (var table : targets) {
-            active.put(table.getTableNo(), occupancies.activeForTable(entity, table.getTableNo()));
+            var seated = occupancies.activeForTable(entity, table.getTableNo());
+            active.put(table.getTableNo(), seated);
+            // 自己已经坐着的桌不再问预约：改人数、部分清台、加桌都不是新占一张桌
+            if (reservations != null
+                    && seated.stream().noneMatch(row -> own != null && own.equals(row.getCheckNo()))) {
+                reservations.requireFree(entity, table, at, reservedUntil);
+            }
         }
         return TableOccupancyPolicy.allocate(targets, active, party, mode, own);
     }

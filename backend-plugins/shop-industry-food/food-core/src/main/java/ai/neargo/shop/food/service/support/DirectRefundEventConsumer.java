@@ -44,6 +44,6 @@ public class DirectRefundEventConsumer extends PayloadOutboxConsumer {
                 payload.path("entityNo").asString(null), payload.path("storeNo").asString(null),
                 payload.path("storeOrderNo").asString(null), payload.path("refundNo").asString(null),
                 payload.path("refundMinor").asLong(), payload.path("refundedMinorTotal").asLong(),
-                payload.path("currency").asString(null)));
+                payload.path("currency").asString(null), payload.path("refundOrderNo").asString(null)));
     }
 }

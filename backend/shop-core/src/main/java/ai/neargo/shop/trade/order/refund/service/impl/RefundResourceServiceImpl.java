@@ -2,7 +2,7 @@ package ai.neargo.shop.trade.order.refund.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
-import ai.neargo.shop.spi.marketing.CouponPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.platform.PlatformSwitchPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.order.aftersale.AfterSaleResourceReturn;
@@ -34,11 +34,11 @@ public class RefundResourceServiceImpl implements RefundResourceService {
     private final TransactionTemplate independent;
 
     public RefundResourceServiceImpl(RefundExecutionStore executions, StockPort stock, StoreOrderMapper children,
-            ObjectProvider<CouponPort> coupons, ObjectProvider<PlatformSwitchPort> switches, ObjectMapper json,
+            ObjectProvider<OrderBenefitPort> benefits, ObjectProvider<PlatformSwitchPort> switches, ObjectMapper json,
             @Value("${shop.inventory.stock-authority:PLATFORM}") String authority,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
         this.executions = executions;
-        this.resources = new AfterSaleResourceReturn(stock, children, coupons, switches, authority);
+        this.resources = new AfterSaleResourceReturn(stock, children, benefits, switches, authority);
         this.json = json;
         this.independent = new TransactionTemplate(manager);
         independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);

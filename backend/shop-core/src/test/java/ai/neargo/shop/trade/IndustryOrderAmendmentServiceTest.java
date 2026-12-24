@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,6 +39,8 @@ import ai.neargo.shop.spi.trade.PricingFeeScopePort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
+import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.entity.OrdIndustryOrderSource;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdOrder;
@@ -48,6 +51,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
+import ai.neargo.shop.trade.order.transition.TradeStatusWriter;
 import ai.neargo.shop.trade.service.impl.IndustryOrderAmendmentServiceImpl;
 import ai.neargo.shop.trade.stock.IndustryStockHolds;
 
@@ -64,6 +68,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -89,7 +94,7 @@ class IndustryOrderAmendmentServiceTest {
             assertThat(receipt.receivableAdjustmentMinor()).isEqualTo(-100);
             verify(f.evidence(source.sourceSystem())).get(f.ref, "RETURN");
             verify(f.evidence("FOOD".equals(source.sourceSystem()) ? "BEAUTY" : "FOOD"), never()).get(any(), any());
-            verify(f.persistence).appendDebt(any());
+            verify(f.persistence).confirm(1L, "actor");
         }
     }
 
@@ -104,7 +109,7 @@ class IndustryOrderAmendmentServiceTest {
 
         when(f.holds.nothing(f.bound)).thenReturn(true);
         assertThat(f.service.amend(f.command(), "KEY").status()).isEqualTo("CONFIRMED");
-        verify(f.persistence).appendDebt(any());
+        verify(f.persistence).confirm(1L, "actor");
         verifyNoInteractions(f.inventory);
     }
 
@@ -117,6 +122,63 @@ class IndustryOrderAmendmentServiceTest {
         var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE, 1_200);
         f.quoteWithFee(1_100);
         assertThat(f.service.amend(f.command(), "KEY").receivableAdjustmentMinor()).isEqualTo(-50);
+    }
+
+    /** 库存放回没结果：改单停在未完成，不改应收；再查一次就从售后单还原命令接着办，不用版本号对得上 */
+    @Test
+    void anUnresolvedReturnIsResumedFromTheAfterSaleRow() {
+        var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        doThrow(new IllegalStateException("inventory")).when(f.inventory)
+                .releaseTo(any(), anyString(), anyString(), any());
+        assertThatThrownBy(() -> f.service.amend(f.command(), "KEY")).isInstanceOf(IllegalStateException.class);
+        verify(f.persistence).unknown(1L);
+        verify(f.persistence, never()).confirm(anyLong(), anyString());
+        assertThat(f.released).isZero();
+
+        doReturn(f.receipt("1")).when(f.inventory).releaseTo(any(), anyString(), anyString(), any());
+        var resumed = f.service.query(f.ref, "actor", "KEY");
+        assertThat(resumed.status()).isEqualTo("CONFIRMED");
+        assertThat(resumed.receivableAdjustmentMinor()).isEqualTo(-100);
+        assertThat(resumed.lines()).singleElement().satisfies(l -> {
+            assertThat(l.reducedQty()).isEqualByComparingTo("1");
+            assertThat(l.physicalReductionQty()).isEqualByComparingTo("1");
+            assertThat(l.sourceComponentRef()).isEqualTo(REF);
+        });
+        assertThat(f.released).isEqualByComparingTo("1");
+    }
+
+    /** 同一个审批键并发两次：后到的等到锁时先到的已经办完，只拿回结果，不能再减一遍 */
+    @Test
+    void theLoserOfAConcurrentConfirmReleasesNothing() {
+        var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        doAnswer(call -> {
+            f.whileWaitingForTheLock = () -> {
+                f.released = f.released.add(BigDecimal.ONE);
+                f.persistence.confirm(1L, "actor");
+            };
+            return f.receipt("1");
+        }).when(f.inventory).releaseTo(any(), anyString(), anyString(), any());
+        assertThat(f.service.amend(f.command(), "KEY").status()).isEqualTo("CONFIRMED");
+        assertThat(f.released).isEqualByComparingTo("1");
+    }
+
+    /** 两份里上了一份：撤掉没上的一份就都了结；报损的是上过的那份，不能再免一份；顾客留着的一份都不免 */
+    @Test
+    void onlyPortionsNotYetServedAreReleased() {
+        for (var c : List.of(Map.entry("CANCEL", "1"), Map.entry("LOSS", "1"), Map.entry("KEEP", "0"))) {
+            var f = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+            f.disposition = c.getKey();
+            f.delivered = BigDecimal.ONE;
+            var line = f.service.amend(f.command(), "KEY").lines().getFirst();
+            assertThat(line.physicalReductionQty()).as(c.getKey()).isEqualByComparingTo(c.getValue());
+        }
+        var served = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        served.disposition = "LOSS";
+        served.delivered = new BigDecimal("2");
+        assertThat(served.service.amend(served.command(), "KEY").lines().getFirst().physicalReductionQty()).isZero();
+        var cancelled = new Fixture(IndustrySourceFixture.DEMO_SOURCE);
+        cancelled.delivered = new BigDecimal("2");
+        assertCode(cancelled, ErrorCode.CONFLICT);
     }
 
     @Test
@@ -149,6 +211,14 @@ class IndustryOrderAmendmentServiceTest {
         final IndustryAmendmentSourcePort demo = mock(IndustryAmendmentSourcePort.class);
         final InventoryDemandPlanPort inventory = mock(InventoryDemandPlanPort.class);
         final IndustryStockHolds holds = mock(IndustryStockHolds.class);
+        final IndustryLineProgress progress = mock(IndustryLineProgress.class);
+        final List<IndustryOrderAmendmentRows.Line> lines = new ArrayList<>();
+        final TradeStatusWriter writer = mock(TradeStatusWriter.class);
+        final OutboxEventBus events = mock(OutboxEventBus.class);
+        BigDecimal delivered = BigDecimal.ZERO;
+        BigDecimal released = BigDecimal.ZERO;
+        String disposition = "CANCEL";
+        Runnable whileWaitingForTheLock = () -> { };
         final Reference ref;
         OrdIndustryOrderSource bound;
         List<IndustryAmendmentSourcePort> registered = List.of(food, demo);
@@ -176,7 +246,12 @@ class IndustryOrderAmendmentServiceTest {
             order.setPayAmount(receivable);
             order.setCurrency("TWD");
             order.setStatus(OrdOrder.WAIT_PAY);
-            when(orders.selectOne(any())).thenReturn(order);
+            when(orders.selectOne(any())).thenAnswer(call -> {
+                var other = whileWaitingForTheLock;
+                whileWaitingForTheLock = () -> { };
+                other.run();
+                return order;
+            });
             var sub = new OrdSubOrder();
             sub.setId(1L);
             sub.setStoreOrderNo("SUB");
@@ -197,9 +272,9 @@ class IndustryOrderAmendmentServiceTest {
             when(manager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
             ObjectProvider<InventoryDemandPlanPort> stock = provider(List.of(inventory));
             ObjectProvider<PricingFeeScopePort> fees = provider(List.of(mock(PricingFeeScopePort.class)));
-            service = new IndustryOrderAmendmentServiceImpl(persistence, null, null, manager, json, sources, orders,
+            service = new IndustryOrderAmendmentServiceImpl(persistence, writer, events, manager, json, sources, orders,
                     subs, items, owners, stock, evidenceProvider(), fees,
-                    IndustrySourceFixture.registry(IndustrySourceFixture.DEMO), holds);
+                    IndustrySourceFixture.registry(IndustrySourceFixture.DEMO), holds, progress);
         }
 
         Command command() {
@@ -211,12 +286,15 @@ class IndustryOrderAmendmentServiceTest {
         }
 
         private void evidence() {
-            var found = new IndustryAmendmentSourcePort.Evidence(ref, "RETURN", RETURN_HASH, "HANDLED", "actor",
-                    List.of(reduction()), null);
             when(food.sourceSystem()).thenReturn("FOOD");
-            when(food.get(ref, "RETURN")).thenReturn(found);
+            when(food.get(ref, "RETURN")).thenAnswer(call -> found());
             when(demo.sourceSystem()).thenReturn("BEAUTY");
-            when(demo.get(ref, "RETURN")).thenReturn(found);
+            when(demo.get(ref, "RETURN")).thenAnswer(call -> found());
+        }
+
+        private IndustryAmendmentSourcePort.Evidence found() {
+            return new IndustryAmendmentSourcePort.Evidence(ref, "RETURN", RETURN_HASH, "HANDLED", "actor",
+                    List.of(reduction()), null);
         }
 
         private OrdIndustryOrderSource binding(PricingSourceRef source) {
@@ -250,6 +328,10 @@ class IndustryOrderAmendmentServiceTest {
             return row;
         }
 
+        InventoryDemandPlanPort.Receipt receipt(String released) {
+            return receipt(json.readValue(bound.getDemandPlanSnapshot(), InventoryDemandPlanPort.Plan.class), released);
+        }
+
         private static InventoryDemandPlanPort.Receipt receipt(InventoryDemandPlanPort.Plan plan, String released) {
             return new InventoryDemandPlanPort.Receipt(plan.scope(), plan.planNo(), plan.planHash(), "ACCEPTED_UNPAID",
                     3, Instant.now(), List.of(new InventoryDemandPlanPort.Progress("LEAF", REF, "SUB", "FINISHED_SKU",
@@ -262,16 +344,27 @@ class IndustryOrderAmendmentServiceTest {
             var row = new AtomicReference<IndustryOrderAmendmentRows.Journal>();
             when(persistence.byKey(any(), anyString())).thenAnswer(call -> row.get());
             doAnswer(call -> {
-                IndustryOrderAmendmentRows.ReturnDraft d = call.getArgument(0);
-                row.set(journal(d, "PREPARED"));
+                IndustryOrderAmendmentRows.Draft d = call.getArgument(0);
+                row.set(journal(d, false));
                 doAnswer(confirm -> {
-                    row.set(journal(d, "CONFIRMED"));
+                    row.set(journal(d, true));
                     return null;
-                }).when(persistence).confirm(anyLong(), any(), anyString());
+                }).when(persistence).confirm(anyLong(), anyString());
                 return null;
             }).when(persistence).insert(any());
-            when(persistence.reduced(any(), anyLong(), any())).thenReturn(BigDecimal.ZERO);
-            when(persistence.fulfilled(any(), anyLong(), anyString())).thenReturn(BigDecimal.ZERO);
+            doAnswer(call -> {
+                lines.add(call.getArgument(1));
+                return null;
+            }).when(persistence).insertLine(any(), any());
+            when(persistence.lines(any())).thenAnswer(call -> List.copyOf(lines));
+            when(persistence.reduced(any(), anyLong())).thenReturn(BigDecimal.ZERO);
+            when(persistence.cancelled(any(), anyLong())).thenReturn(BigDecimal.ZERO);
+            when(persistence.releasableBefore(any(), anyLong(), anyLong())).thenReturn(BigDecimal.ZERO);
+            when(progress.of(any())).thenAnswer(call -> new IndustryLineProgress.Progress(delivered, released));
+            doAnswer(call -> {
+                released = released.add(call.getArgument(2));
+                return null;
+            }).when(progress).release(any(), any(), any(), anyString());
             var unit = unit(100);
             when(persistence.quoteResult(any(), eq("PQ"))).thenReturn(json.writeValueAsString(Map.of("lines",
                     List.of(Map.of("source", unit, "amounts", Map.of("receivableMinor", 200, "netMinor", 200))))));
@@ -302,16 +395,15 @@ class IndustryOrderAmendmentServiceTest {
                             Map.of("receivableMinor", receivable, "netMinor", receivable, "taxMinor", 0))))));
         }
 
-        private static IndustryOrderAmendmentRows.Journal journal(IndustryOrderAmendmentRows.ReturnDraft d,
-                String status) {
-            return new IndustryOrderAmendmentRows.Journal(1L, d.tenantNo(), d.entityNo(), d.storeNo(), d.orderNo(),
-                    d.subOrderNo(), d.amendmentNo(), d.operationKey(), d.requestHash(), d.kind(), d.sourceReturnNo(),
-                    d.sourceHash(), d.commandSnapshot(), d.evidenceSnapshot(), null, status, d.actorNo(),
-                    d.expectedSubVersion(), d.currency(), d.receivableDeltaMinor(), d.replacementCartNo(), 0L, 0L);
+        private static IndustryOrderAmendmentRows.Journal journal(IndustryOrderAmendmentRows.Draft d,
+                boolean confirmed) {
+            return new IndustryOrderAmendmentRows.Journal(1L, "MAIN", "E", "S", "O", "SUB", d.amendmentNo(),
+                    d.operationKey(), d.requestHash(), d.type(), d.sourceReturnNo(), confirmed, d.actorNo(), d.reason(),
+                    d.currency(), d.receivableDeltaMinor());
         }
 
-        private static Reduction reduction() {
-            return new Reduction(10L, REF, BigDecimal.ONE, "EA", "CANCEL");
+        private Reduction reduction() {
+            return new Reduction(10L, REF, BigDecimal.ONE, "EA", disposition);
         }
 
         @SuppressWarnings("unchecked")

@@ -59,6 +59,15 @@ public class AbsentTables implements InnerInterceptor {
                     "tax_no",
                     "email", "amount_minor", "status", "invoice_no", "issued_at", "reject_reason", "operator_no",
                     "tenant_no", "created_at", "created_by", "updated_at", "updated_by", "version", "deleted")),
+            // 按法律形式配的准入限制：没配就不限制，见 AdmissionPortImpl。有法律形式的主体每次下单都查它
+            entry("mch_admission_policy", List.of("legal_form", "required_deposit_minor", "single_order_limit_minor",
+                    "daily_amount_limit_minor", "ban_qualified_category", "banned_category_codes", "enabled", "remark",
+                    "id", "tenant_no", "created_at", "created_by", "updated_at", "updated_by", "version", "deleted")),
+            // 小区目录：查不到名字就显示编号，见 CommunityQueryPortImpl#communityName
+            entry("cmt_community", List.of("community_no", "name", "address", "lat_e6", "lng_e6", "status", "city_code",
+                    "region_code", "kind", "origin_code", "coords_source", "source", "alias", "points_enabled", "grid",
+                    "parent_no", "fence_radius", "archived_at", "id", "tenant_no", "created_at", "created_by",
+                    "updated_at", "updated_by", "version", "deleted")),
             // 设计里已并进运单
             entry("lgs_channel_subscription", List.of("id", "shipment_no", "identity_key", "source_shipment_no",
                     "source_shipment_version", "carrier", "waybill_no", "channel", "state", "ref", "error", "attempts",

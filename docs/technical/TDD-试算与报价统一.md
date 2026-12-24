@@ -1,6 +1,6 @@
 # TDD-试算与报价统一
 
-状态：第 1 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.1）；第 2 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.3）；第 3 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.4）；第 4 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.5）；第 6 步里开票把折扣归到课税别这一处提前做了（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.6）；第 6 步的税、行业试算的步长、费用行进发票已实现，柜台费用与柜台改价限额只做了判定与设计（2026-12-23 已合入 v2，没有上线，见 §6.9）；第 5 步已实现，开关默认 `LEGACY`（没有上线；带库的测试没跑，见 §6.8）；会员价（Q9）已实现（2026-12-23 已合入 v2，未部署；带库的测试没跑，见 §6.10）；第 6 步的其余部分与第 7 步是草稿，没有改代码。§9 的口径 2026-12-23 都已定（Q10 已实现，见 §6.7）；只剩点数抵扣怎么开票要问会计师 活动名称进分摊表（§6.11）甲、乙两步 2026-12-23 已合入 v2、未部署（交易库 V21 要先于换包执行），丙、丁未做；第 7 步（§6.12）已出设计，未实现；Q14 到 Q19 待定。
+状态：第 1 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.1）；第 2 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.3）；第 3 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.4）；第 4 步已实现（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.5）；第 6 步里开票把折扣归到课税别这一处提前做了（2026-12-23 已合入 v2，没有上线；带库的测试没跑，见 §6.6）；第 6 步的税、行业试算的步长、费用行进发票已实现，柜台费用与柜台改价限额只做了判定与设计（2026-12-23 已合入 v2，没有上线，见 §6.9）；第 5 步已实现，开关默认 `LEGACY`（没有上线；带库的测试没跑，见 §6.8）；会员价（Q9）已实现（2026-12-23 已合入 v2，未部署；带库的测试没跑，见 §6.10）；第 6 步的其余部分与第 7 步是草稿，没有改代码。§9 的口径 2026-12-23 都已定（Q10 已实现，见 §6.7）；只剩点数抵扣怎么开票要问会计师 活动名称进分摊表（§6.11）甲、乙两步 2026-12-23 已合入 v2、未部署（交易库 V21 要先于换包执行），丙、丁未做；第 7 步（§6.12）已出设计，其中 7.1 的三项（退券与放回活动名额只走 `OrderBenefitPort`、`PosActivityPort` 收回会员营销）2026-12-23 已合入 v2、未部署，其余未实现；Q14 到 Q19 待定。
 档位：1（第 1–3 步不动端点与库表；第 5 步给线上下单加两个可空字段；第 7 步动库表，开工前另出迁移方案）
 关联：[零售-任务清单](零售-任务清单.md) G30、G17、G29、T2.2、T3.19；[泛零售-领域对象-订单域](泛零售-领域对象-订单域.md) 差距 D45、D46，对象 GO-O03 到 GO-O08；[TDD-零售柜台服务端算价](TDD-零售柜台服务端算价.md)；[TDD-行业结账用活动和券](TDD-行业结账用活动和券.md)；[TDD-挂单认领按报价建单](TDD-挂单认领按报价建单.md)
 创建：2026-12-23 · 基线 v2@f537b4f129 · 分支 `claude/retail-c8-quote-design-ab6ff0`
@@ -410,7 +410,7 @@ interface OrderBenefitPort {
 | `POST /mp/order/preview` 返回 | 加 `priceDigest`，可空 | 第 5 步 |
 | 线上建单请求 | 加 `priceDigest`，可空；带了才核对 | 第 5 步 |
 | `POST /biz/store-order/quote/create` 返回 | `discounts[].kind` 的取值不变；门店配了费用规则时 `totals` 加 `feeMinor`、`taxMinor`，可空 | 第 6 步 |
-| `PricingCheckoutPort` | 签名不变。`Selection` 带活动或券时不再一律拒绝 | 第 6 步 |
+| `PricingCheckoutPort` | 方法不变。`Selection` 加活动、会员号、整单折扣三个可空的栏，`QuoteVO` 加 `discounts`；带券不再一律拒绝。见[先付单用活动、券、整单折扣](零售-先付单用活动券与整单折扣.md) §3 | 第 6 步 |
 | 等级规则的发布与读取、会员经营口径的读取 | 每级加 `payableRateBp`，可空 | §6.10 |
 | 试算返回的 `discounts[].kind`、订单详情与线上预览的 `discountLines[].kind`、`IndustryStoreOrderPort.Discount#kind` | 加一个取值 `MEMBER_PRICE` | §6.10 |
 | 其余 | 不变 | |
@@ -1284,7 +1284,7 @@ WHERE a.deleted = 0 AND a.benefit_name IS NULL AND a.allocation_kind IN ('ACTIVI
 
 原有用例钉住的值一个没改，只跟着改了构造与方法的参数。
 
-### 6.12 第 7 步：计价定义并表与过渡收尾（设计，未实现）
+### 6.12 第 7 步：计价定义并表与过渡收尾（7.1 做了三项，其余未实现）
 
 第 7 步做两件事：同一种规则只留一张定义表；前六步为了能逐步换而留下的东西收掉。
 
@@ -1439,6 +1439,58 @@ WHERE a.deleted = 0 AND a.benefit_name IS NULL AND a.allocation_kind IN ('ACTIVI
 零售要不要自己的计价模板、费用收哪几条，在 §6.9「柜台按门店配置算费用：要先定的」里，这里不重复。
 
 **推断，没有验证**：旧表在正式库里有没有（S5、S11）；发布与锁落在两个库上，由 Mapper 走哪个数据源推出；`ord_pricing_funding_source` 的完整流程只看了表结构与调用方；餐饮插件自己的 `fnb_fee_…` 两张表没有看，对照表写着也要并进分摊。
+
+#### 第 7.1 步（已实现）
+
+2026-12-23 实现，没有上线。金额、状态、对外接口、库表都没动，没有开关，没有迁移。
+
+**逐项重核与处置**
+
+| # | 重核结果 | 处置 |
+|---|---|---|
+| 13 退券 | 五处都在 | 做了。都改调 `OrderBenefitPort#releaseCoupon` |
+| 14 放回活动名额 | 两处都在，都在 `OrderServiceImpl`（取消、关单） | 做了。改调 `#releaseActivities`。`CampaignPort#release` 再没有人调，连同路由里的转发一起去掉 |
+| 15 `PosActivityPort` | 只剩会员营销自己用 | 做了。移到 `promotion.service`，改名 `OrderActivityService`（架构约束规定叫 Port 的接口只能放在 `spi` 包）；只做转发的 `PosActivityPortImpl` 去掉 |
+| 10 两套报价实体 | 还在。用 `shop-store-mybatis` 那套的仍只有 `PaymentPortImpl`、`OrderPlacementPortImpl` | **没做**，只出改法，见下 |
+| 20 `itemLines` 为空的分支 | 还在，在 `StoreOrderService.Quoted` | **没做**。等换包 5 分钟后再去 |
+
+放回仍是同一个方法、同一本账，先后也没变：库存、券、报价分摊、活动名额。
+
+**沿用下来的一处**：端口注释要求单取消成了、交易事务提交之后才放回，柜台与行业门店单是这样做的。线上取消、关单一直在交易事务里放回，这次没改。交易库与会员营销库分开时，放回之后交易事务才失败，券和名额会先回去（推断，没有跑）。
+
+**两套报价实体留一套：改法**
+
+留 `shop-store-mybatis` 那套，它由设计 DDL 生成，有闸门对账。要改：
+
+1. `trade.entity` 下的三个实体删掉，`TradeMappers` 里的三个报价 Mapper 删掉，改用 `QuoteMappers`。
+2. 九个主代码类换类型：`PriceQuoteServiceImpl`、`CounterQuoteServiceImpl`、`IndustryBenefitOrderServiceImpl`、`StoreOrderServiceImpl`、`CounterQuoteCoupons`、`StoreOrderBenefitPricing`、`StoreSaleDiscounts`、`PricingFundingSourceServiceImpl`、`PricingFundingSourcePolicy`，外加开票的 `SubOrderInvoiceSourcePortImpl`。
+3. 用到它们的测试跟着换；`PricingQuotePersistenceTest` 按主库的老迁移建表，要改成按交易库基线建。
+
+这次不做，因为不只是换类型：生成的那套报价头多 8 列、分摊多 18 列，换过去后每次查报价都会多查这些列。报价头那 8 列在交易库基线里有，主库建表的 `V558` 里没有；报价表还落在主库的环境，换完就查不了报价。分摊的 `benefit_name` 要先跑 `V21`。先只读确认正式环境的报价三张表都在交易库、列齐全，再做；也可以放到 7.6 删完报价头的列之后，那时两套的差别更小。
+
+**改了哪些**
+
+| 提交 | 主代码 |
+|---|---|
+| 退券 | `OrderServiceImpl`（两行）、`AfterSaleResourceReturn`、`RefundResourceServiceImpl`、`RefundObligationServiceImpl`、`AfterSaleServiceImpl` |
+| 放回活动名额 | `OrderServiceImpl`（两行）、`CampaignPort`、`CampaignPortRouter`、`OrderBenefitPort`（只改注释） |
+| `PosActivityPort` | `OrderActivityService`、`ActivityPricingService(Impl)`、`OrderBenefitPortImpl`、`CheckoutBenefits`、`BenefitCart` |
+
+**验证**
+
+| 看什么 | 用例 | 结果 |
+|---|---|---|
+| 线上取消、到点关单：那张券、那两个活动各放一次；再来一次不多放。三种算价开关都一样 | `OnlineOrderBenefitReleaseTest` | 6 条通过；改之前在旧代码上也通过 |
+| 积分单退款：整笔付款的每张单都退完或取消了才退券 | `AfterSaleRefundSuccessPathsTest` | 10 条通过，新增 1 条，同上 |
+| 退券任务：没退成的留着再来，退成之后不再退 | `RefundObligationStorageTest` | 3 条通过，新增 1 条，同上 |
+| 普通单退款：整笔都退完才退券 | `RefundResourceFrozenAllocationTest` | 1 条通过，加了断言，同上 |
+| 直接调旧方法的存量例外 | `OrderBenefitPortGuardTest` | 从 11 项降到 7 项，剩下的都归 7.3 |
+| 放回只有一个入口，主代码全仓都算 | `OrderBenefitPortGuardTest#givingBackHasOneDoor`（新增） | 通过。`backend-plugins` 不在扫描面，另外搜过，没有人调 |
+| 算价、占用、报价没有变 | 营销与下单的单元测试，连同上面的共 28 个类 | 515 条，514 条通过，1 条原本就跳过（`ArchitectureTest`） |
+
+原有用例钉住的值一个都没改；跟着改的只有类型名、方法名（`cancel` 改叫 `release`）与装配。
+
+**没跑**：Spring 场景测试（`CloseRaceReleaseTest`、`CouponCenterFlowTest`、`MemberMarketingWithoutLegacyTablesTest` 等）、真 MySQL（`StoreOrderMysqlTest` 改了类型名，只编译过）、全量套件。真的起一次应用也没有做；新增的依赖按源码查过，不会形成循环。
 
 ## 7 风险与过渡
 

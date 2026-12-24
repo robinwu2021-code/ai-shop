@@ -26586,6 +26586,11 @@ INSERT IGNORE INTO sys_function_point
 SELECT 'mch:pay:external:refund','BIZ_ROLE_PERMS','线下收款退款（非现金）','mch:pay:external:refund','IMPLEMENTED',0,'NONE','ACTION',821,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='mch:pay:external:refund')
 $$
+INSERT IGNORE INTO sys_function_point
+(point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
+SELECT 'biz:stock:align','BIZ_ROLE_PERMS','盘点后对齐全店可售量','biz:stock:align','IMPLEMENTED',1,'INLINE','ACTION',850,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+WHERE NOT EXISTS (SELECT 1 FROM sys_function_point WHERE point_code='biz:stock:align')
+$$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:read"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:read"',perms)=0
 $$
 UPDATE mch_role SET perms=CONCAT(LEFT(TRIM(perms),CHAR_LENGTH(TRIM(perms))-1),CASE WHEN TRIM(perms)='[]' THEN '' ELSE ',' END,'"biz:invoice:issue"]'),updated_at=CURRENT_TIMESTAMP,version=version+1 WHERE entity_no='*' AND builtin=1 AND role_code='MANAGER' AND deleted=0 AND LOCATE('"biz:invoice:issue"',perms)=0
@@ -27456,6 +27461,8 @@ $$
 ALTER TABLE ord_item MODIFY COLUMN pay_group_no varchar(64) NULL
 $$
 ALTER TABLE ord_after_sale MODIFY COLUMN pay_group_no varchar(64) NULL
+$$
+ALTER TABLE ord_after_sale MODIFY COLUMN user_no varchar(32) NULL
 $$
 ALTER TABLE ord_pay_group MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY'
 $$

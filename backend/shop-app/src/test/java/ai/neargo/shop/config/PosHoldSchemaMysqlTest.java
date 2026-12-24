@@ -52,7 +52,8 @@ class PosHoldSchemaMysqlTest {
             assertThat(db.queryForObject("SELECT COUNT(*) FROM ord_pos_hold", Integer.class)).isEqualTo(1);
             Row parked = holds.find(cashier, "H1");
             assertThat(parked).isEqualTo(new Row("H1", digest, "TWD", 100, "[]", PosHoldStatus.OPEN, null, null, null,
-                    null, 1, 0, parked.expiresAtMs(), null));
+                    null, 1, 0, parked.expiresAtMs(), null, "clerk", parked.createdAtMs()));
+            assertThat(System.currentTimeMillis() - parked.createdAtMs()).isBetween(-5_000L, 60_000L);
             // 到期时间由库换算成时间戳：会话时区不管是什么，都是 15 分钟后
             assertThat(parked.expiresAtMs() - System.currentTimeMillis()).isBetween(14 * 60_000L, 15 * 60_000L + 5_000);
             assertThat(holds.find(new Counter("E1", "S2", "cashier"), "H1")).as("别的门店看不到").isNull();

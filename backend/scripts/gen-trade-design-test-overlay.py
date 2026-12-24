@@ -86,6 +86,8 @@ for table in ['ord_pay_group', 'ord_store_order', 'ord_item', 'ord_price_quote',
 # the legacy chain has these NOT NULL / narrower; a single-store sale has no pay group and statuses are 24 wide
 for table in ['ord_store_order', 'ord_item', 'ord_after_sale']:
     lines.append('ALTER TABLE %s MODIFY COLUMN pay_group_no varchar(64) NULL;' % table)
+# an industry return is filed by staff; the buyer is not on it
+lines.append('ALTER TABLE ord_after_sale MODIFY COLUMN user_no varchar(32) NULL;')
 for table in ['ord_pay_group', 'ord_store_order']:
     lines.append("ALTER TABLE %s MODIFY COLUMN status varchar(24) NOT NULL DEFAULT 'WAIT_PAY';" % table)
 # the legacy chain made these NOT NULL; the design leaves them out of the quote row

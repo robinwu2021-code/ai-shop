@@ -68,6 +68,11 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
                 && of(caller).map(p -> p.retailGoods() && GoodsTypes.physical(line.getCategoryType())).orElse(true);
     }
 
+    /** 费用行（餐饮的服务费）：行业单里没有货号的行，见 {@code IndustryStoreOrderPort.Line}。不打折。零售柜台手输的行是商品，不算 */
+    public static boolean fee(String caller, String lineKind) {
+        return OrdItem.LINE_CUSTOM.equals(lineKind) && industry(caller);
+    }
+
     /** 付清即交付：没有履约方式（零售柜台当面交货），或表里该行业该履约方式标了即交付（订单状态机 §10 第 2 条） */
     public static boolean deliveredAtCheckout(String caller, String fulfillment) {
         return fulfillment == null || of(caller).filter(p -> p.fulfillments().contains(fulfillment))

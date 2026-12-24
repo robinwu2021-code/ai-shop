@@ -15,6 +15,8 @@ INSERT INTO p0_role(role_code,name) VALUES
 INSERT INTO p0_point VALUES
 ('MANAGER','biz:order:view'),
 ('MANAGER','pos:shift:others'),
+('MANAGER','biz:stock'),
+('MANAGER','biz:stock:align'),
 ('CLERK','biz:order:create'),
 ('CLERK','pay:cash:receive'),
 ('CLERK','pos:shift:own'),
@@ -31,7 +33,8 @@ INSERT INTO sys_function_point
 SELECT v.code,'BIZ_ROLE_PERMS',v.label,v.code,v.state,v.ready,IF(v.ready=1,'INLINE','NONE'),'ACTION',v.seq,'MAIN',NOW(),NOW()
 FROM (SELECT 'mch:pay:cash:refund' code,'原现金单退款' label,'IMPLEMENTED' state,1 ready,820 seq
       UNION ALL SELECT 'biz:delivery:self','本人配送任务','PENDING',0,830
-      UNION ALL SELECT 'biz:sv:refund','储值消费原单退款','IMPLEMENTED',0,840) v
+      UNION ALL SELECT 'biz:sv:refund','储值消费原单退款','IMPLEMENTED',0,840
+      UNION ALL SELECT 'biz:stock:align','盘点后对齐全店可售量','IMPLEMENTED',1,850) v
 WHERE NOT EXISTS (SELECT 1 FROM sys_function_point f WHERE f.point_code=v.code);
 UPDATE sys_function_point SET name='重发本店员工临时密码'
 WHERE tenant_no='MAIN' AND point_code='biz:staff:pwd-reset';

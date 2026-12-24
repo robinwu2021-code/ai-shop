@@ -17,6 +17,7 @@ import ai.neargo.shop.food.service.impl.OrderExceptionServiceImpl;
 import ai.neargo.shop.food.service.support.DiningPostpayCheckout;
 import ai.neargo.shop.food.service.support.DirectRefundEventConsumer;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.PaidCheckTables;
 import ai.neargo.shop.food.service.support.PrepayBatchTables;
 import ai.neargo.shop.food.service.support.PrepayTableTransfer;
 import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
@@ -79,6 +80,7 @@ import ai.neargo.shop.food.service.DiningIdentityService;
 import ai.neargo.shop.food.service.impl.DiningBatchQueryServiceImpl;
 import ai.neargo.shop.food.mapper.DiningBatchQueryMapper;
 import ai.neargo.shop.food.service.BusinessShareService;
+import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.impl.BusinessReturnServiceImpl;
 import ai.neargo.shop.food.service.impl.BusinessShareServiceImpl;
@@ -539,10 +541,12 @@ public class FoodAutoConfiguration {
     OrderExceptionService orderExceptionService(OrderExceptionMapper exceptions, OrderBatchMapper batches,
             OrderLineMapper lines, CoreOrderBindingMapper bindings, SettlementMapper settlements,
             SettlementItemMapper settlementItems, OrderExceptionRecords records, ObjectProvider<KitchenTaskService> kitchen,
-            ObjectProvider<BusinessReturnService> returns, ObjectProvider<ReservationPreorderDispatch> preorders) {
+            ObjectProvider<BusinessReturnService> returns, ObjectProvider<ReservationPreorderDispatch> preorders,
+            ObjectProvider<BusinessReturnApprovalService> approvals, ObjectProvider<IndustryStoreOrderPort> storeOrders) {
         return new OrderExceptionServiceImpl(exceptions, batches, lines, bindings, settlements, settlementItems,
                 records, kitchen::getObject, returns::getObject, Clock.systemUTC())
-                .withPreorders(preorders::getIfAvailable);
+                .withPreorders(preorders::getIfAvailable)
+                .withRefundedStops(approvals::getObject, storeOrders::getIfUnique);
     }
 
     @Bean
@@ -640,8 +644,8 @@ public class FoodAutoConfiguration {
     @Bean
     @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
     OfflineTableBillPort offlineTableBillPort(TableMapper tables,
-            TableOccupancyMapper occupancies, DiningPostpayCheckout postpay) {
-        return new OfflineTableBillPortImpl(tables, occupancies, postpay);
+            TableOccupancyMapper occupancies, CheckMapper checks, DiningPostpayCheckout postpay) {
+        return new OfflineTableBillPortImpl(tables, occupancies, checks, postpay);
     }
 
     /** 一桌后付的帐单（只读）；收款走结帐建的门店订单（订单改造 V2） */
@@ -784,6 +788,15 @@ public class FoodAutoConfiguration {
         return new PrepayTableOccupancy(new PrepayDiningBatches(batches, policies, Clock.systemUTC())
                 .withOccupancies(() -> tables), tables, carts::getIfAvailable)
                 .withTransfers(transfers::getIfAvailable);
+    }
+
+    /** 付清后桌子等菜上完再转待清（TDD-餐饮付清后等菜上完再清台）。 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    PaidCheckTables paidCheckTables(CheckMapper checks, OrderLineMapper lines, FoodIndustryOperationsMapper industry,
+            ReturnItemMapper returns, LinePortions portions, OrderExceptionRecords exceptions,
+            TableOccupancyOperations tables) {
+        return new PaidCheckTables(checks, lines, industry, returns, portions, exceptions, tables);
     }
 
     /** 先付桌换到空桌（TDD-餐饮先付换桌与完成 §2）。 */

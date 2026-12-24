@@ -383,7 +383,7 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
                 "{\"status\":\"" + status + "\"}");
     }
 
-    private Kitchen kitchen(org.springframework.boot.test.context.assertj.AssertableApplicationContext c) {
+    Kitchen kitchen(org.springframework.boot.test.context.assertj.AssertableApplicationContext c) {
         var db = prepare(c).sql();
         table(db, FnbCheck.class, "fnb_check"); table(db, FnbOrderBatch.class, "fnb_order_batch");
         table(db, FnbOrderLine.class, "fnb_order_line"); table(db, FnbOrderComponent.class, "fnb_order_component");
@@ -404,7 +404,7 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
         return f;
     }
 
-    private record Kitchen(JdbcTemplate sql, KitchenTaskServiceImpl service) {
+    record Kitchen(JdbcTemplate sql, KitchenTaskServiceImpl service) {
         void batch(String no, String check, String store, String status) {
             sql.update("INSERT INTO fnb_order_batch(tenant_no,entity_no,store_no,batch_no,check_no,status,accepted_at,version,deleted) VALUES ('MAIN','E',?,?,?,?,?,0,0)", store,no,check,status,LocalDateTime.of(2026,10,25,0,0));
         }
@@ -429,7 +429,7 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
         BigDecimal qty(String task,String column) { return sql.queryForObject("SELECT "+column+" FROM fnb_kitchen_task WHERE task_no=?",BigDecimal.class,task); }
     }
 
-    private static void table(JdbcTemplate sql,Class<?> entity,String table) {
+    static void table(JdbcTemplate sql,Class<?> entity,String table) {
         var columns = new ArrayList<String>();
         for (Class<?> type=entity;type!=Object.class;type=type.getSuperclass()) for (var field:type.getDeclaredFields()) {
             if (Modifier.isStatic(field.getModifiers())) continue;
@@ -446,7 +446,7 @@ class KitchenLifecycleAcceptanceTest extends FoodWriteGuardFixture {
         }
         sql.execute("CREATE TABLE "+table+" ("+String.join(",",columns)+")");
     }
-    private static <T> MapperFactoryBean<T> mapper(Class<T> type,SqlSessionTemplate template) {
+    static <T> MapperFactoryBean<T> mapper(Class<T> type,SqlSessionTemplate template) {
         var bean=new MapperFactoryBean<>(type); bean.setSqlSessionTemplate(template); return bean;
     }
     @Configuration(proxyBeanMethods=false)

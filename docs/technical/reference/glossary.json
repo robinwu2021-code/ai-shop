@@ -19406,6 +19406,12 @@
           "ar": "عرض المنتجات وتعديل المخزون"
         },
         {
+          "key": "perm.biz:stock:align",
+          "zh-CN": "盘点后对齐全店可售量",
+          "en": "Align store-wide sellable stock after a count",
+          "ar": "مواءمة الكمية المتاحة للبيع في المتجر بعد الجرد"
+        },
+        {
           "key": "perm.biz:store",
           "zh-CN": "店铺装修与配送规则",
           "en": "Shop styling and delivery rules",
@@ -34659,6 +34665,12 @@
           "ar": "لا يزال على هذه الطاولة طلب غير مدفوع. حصّل المبلغ أو ألغِ الطلب أولًا."
         },
         {
+          "key": "err.food.table_reserved",
+          "zh-CN": "{0} 在 {1} 有预约，现在不能安排别的客人，请换一张桌。",
+          "en": "{0} is reserved for {1}. Seat this party at another table.",
+          "ar": "الطاولة {0} محجوزة للساعة {1}. اختر طاولة أخرى لهؤلاء الضيوف."
+        },
+        {
           "key": "err.food.table_target_busy",
           "zh-CN": "目标桌不是空桌，请换一张。",
           "en": "The target table is not free. Choose another one.",
@@ -37810,13 +37822,6 @@
       "zh": "履约单元：一个订单行里可以单独交付的一份，记是否已交付。",
       "module": "shop-store-mybatis",
       "package": "ai.neargo.shop.store.entity"
-    },
-    {
-      "table": "ord_industry_fulfillment",
-      "class": "OrdIndustryFulfillment",
-      "zh": "Original-source fulfillment metadata; no payment state or inventory ledger is duplicated.",
-      "module": "shop-core",
-      "package": "ai.neargo.shop.trade.entity"
     },
     {
       "table": "ord_industry_order_source",
@@ -43898,6 +43903,13 @@
         "module": "shop-core"
       },
       {
+        "host": "StoreCatalogStages",
+        "name": "PREVIOUS",
+        "value": "PREVIOUS",
+        "zh": "上一版：每个餐牌只留一行",
+        "module": "shop-core"
+      },
+      {
         "host": "TopicTypes",
         "name": "TOPIC",
         "value": "TOPIC",
@@ -45305,6 +45317,13 @@
         "module": "shop-core"
       },
       {
+        "host": "IndustryLineProgress",
+        "name": "SOURCE_KIND",
+        "value": "INDUSTRY_ORDER",
+        "zh": "source_kind：行业单的交付进度",
+        "module": "shop-core"
+      },
+      {
         "host": "CartItemVO",
         "name": "REASON_OFF_SHELF",
         "value": "OFF_SHELF",
@@ -45516,6 +45535,20 @@
       },
       {
         "host": "OrdAfterSale",
+        "name": "RETURN_DISH",
+        "value": "RETURN_DISH",
+        "zh": "行业单退菜：只减应收，不退钱。",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdAfterSale",
+        "name": "AMEND",
+        "value": "AMEND",
+        "zh": "行业单改费用：只改应收，不退钱",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdAfterSale",
         "name": "REASON_NOT_WANTED",
         "value": "NOT_WANTED",
         "zh": "── 售后原因（`reason` 列）────────────────────────────────────────── 收编到实体上，与上面两组取值域同处。",
@@ -45630,13 +45663,6 @@
         "host": "OrdExpressPickup",
         "name": "FAILED",
         "value": "FAILED",
-        "zh": "",
-        "module": "shop-core"
-      },
-      {
-        "host": "OrdIndustryFulfillment",
-        "name": "PROOF_VALIDATED",
-        "value": "PROOF_VALIDATED",
         "zh": "",
         "module": "shop-core"
       },
@@ -47003,6 +47029,48 @@
         "name": "LEGACY",
         "value": "LEGACY_INVENTORY",
         "zh": "",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "PENDING",
+        "value": "PENDING",
+        "zh": "status：已受理，库存还没出",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "DOING",
+        "value": "DOING",
+        "zh": "status：结果不明，等补做。",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "DELIVERED",
+        "value": "DELIVERED",
+        "zh": "status：办完了，结果看 stage",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "PARTIAL",
+        "value": "PARTIAL",
+        "zh": "stage：交了一部分",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "VERIFIED",
+        "value": "VERIFIED",
+        "zh": "stage：全部交完，订单已完成",
+        "module": "shop-core"
+      },
+      {
+        "host": "IndustryFulfillmentCodes",
+        "name": "PROOF_VALIDATED",
+        "value": "PROOF_VALIDATED",
+        "zh": "stage：渠道单的出库凭据已核对，只在推进订单状态的那个事务里出现",
         "module": "shop-core"
       },
       {
@@ -49871,6 +49939,7 @@
           "FOOD_CHECK_NOT_MERGEABLE",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
+          "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
           "DAY_CLOSE_SHIFT_OPEN",
@@ -51364,16 +51433,6 @@
         ],
         "zh": "",
         "module": "shop-base"
-      },
-      {
-        "name": "ReductionColumn",
-        "values": [
-          "QUANTITY",
-          "PHYSICAL",
-          "CANCEL"
-        ],
-        "zh": "",
-        "module": "shop-core"
       },
       {
         "name": "RefundProgress",
@@ -57738,7 +57797,7 @@
       "host": "IndustrySourceDeclaration",
       "name": "FOOD",
       "type": "IndustrySourceDeclaration",
-      "value": "new IndustrySourceDeclaration(\"FOOD\", \"FOOD\", List.of(\"CART\", \"CHECK\"), Set.of(\"CART\"), Set.of(\"CART\"), Set.of(\"CART\", \"CHANNEL_ORDER\"), Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false)",
+      "value": "new IndustrySourceDeclaration(\"FOOD\", \"FOOD\", List.of(\"CART\", \"CHECK\"), Set.of(\"CART\"), Set.of(\"CART\"), Set.of(\"CART\", \"CHANNEL_ORDER\"), Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false, true)",
       "zh": "餐饮的声明，照抄放开之前写死的范围。",
       "module": "shop-base"
     },
@@ -57924,6 +57983,14 @@
       "type": "String",
       "value": "\"biz:stock\"",
       "zh": "改库存（含门店库存）。",
+      "module": "shop-base-auth"
+    },
+    {
+      "host": "BizPerms",
+      "name": "STOCK_ALIGN",
+      "type": "String",
+      "value": "\"biz:stock:align\"",
+      "zh": "盘点后按库存重算全店线上可售量：预览差异、确认写回（TDD-店长门店可售量对齐）。",
       "module": "shop-base-auth"
     },
     {
@@ -58498,7 +58565,7 @@
       "host": "BizPerms",
       "name": "LABELS",
       "type": "Map<String, String>",
-      "value": "Map.ofEntries( Map.entry(DELIVERY_SELF, \"本人配送任务\"), Map.entry(CASH_REFUND, \"原现金单退款\"), Map.entry(SV_REFUND, \"储值退款\"), Map.entry(EXTERNAL_REFUND, \"线下收款退款（非现金）\"), Map.entry(PRINT_READ, \"查看打印任务\"), Map.entry(PRINT_SUBMIT, \"提交打印\"), Map.entry(PRINT_REPRINT, \"补打小票\"), Map.entry(PRINT_EXTRA, \"加印小票\"), Map.entry(PRINT_DEVICE, \"管理打印设备\"), Map.entry(PRINT_CONFIG, \"配置打印模板与路由\"), Map.entry(PRINT_RESOLVE, \"核实打印异常\"), Map.entry(PRINT_SIMULATE, \"模拟打印\"), Map.entry(PRINT_EXPORT, \"导出打印PDF\"), Map.entry(INVOICE_READ, \"查看发票\"), Map.entry(INVOICE_ISSUE, \"开立发票\"), Map.entry(INVOICE_VOID, \"作废发票与开折让\"), Map.entry(INVOICE_SETUP, \"发票设置（税制与号段）\"), Map.entry(INVOICE_TAX_OVERRIDE, \"自订品项选零税率或免税\"), Map.entry(ORDER_CREATE, \"门店收银建单\"), Map.entry(ORDER_REPRICE, \"收银时改成交价\"), Map.entry(PRICING_TAX_READ, \"查看商家税配置\"), Map.entry(PRICING_TAX_UPDATE, \"维护商家税配置（仅主体属主）\"), Map.entry(PRICING_CONFIG_READ, \"查看门店结账规则\"), Map.entry(PRICING_CONFIG_UPDATE, \"编辑门店结账规则草稿\"), Map.entry(PRICING_CONFIG_PUBLISH, \"发布门店结账规则\"), Map.entry(SERVICE_TASK_SELF, \"操作本人服务任务\"), Map.entry(SERVICE_TASK_VIEW, \"查看门店服务任务\"), Map.entry(SERVICE_TASK_COORDINATE, \"协调服务任务\"), Map.entry(SERVICE_TASK_APPROVE, \"审核服务调整\"), Map.entry(SERVICE_TASK_CLOSE, \"关闭已结清服务工单\"), Map.entry(BOOKING_VIEW, \"查看预约\"), Map.entry(BOOKING_MANAGE, \"创建、调整及取消预约\"), Map.entry(RECEIVE, \"到货登记与分拣\"), Map.entry(VERIFY, \"核销取货\"), Map.entry(SHIP, \"发货与标记送达\"), Map.entry(ORDER_VIEW, \"看订单与金额\"), Map.entry(CASH_RECEIVE, \"确认线下实收\"), Map.entry(CHECKOUT_PREPARE, \"准备服务购买报价\"), Map.entry(MANUAL_CONFIRM, \"人工确认服务收款\"), Map.entry(STOCK, \"看商品、改库存\"), Map.entry(REPORT_EXPORT, \"导出经营报表\"), Map.entry(GOODS, \"建商品、改价、上下架\"), Map.entry(CAMPAIGN, \"营销活动与报价\"), Map.entry(REVIEW, \"回评价、差评申诉\"), Map.entry(AFTERSALE, \"处理售后\"), Map.entry(CUSTOMER, \"顾客列表与经营数据\"), Map.entry(STORE, \"店铺装修与配送规则\"), Map.entry(STORE_ADMIN, \"建店、停用、挂收款号、管员工\"), Map.entry(SV_PLAN_READ, \"查看门店储值方案\"), Map.entry(SV_PLAN_MANAGE, \"管理门店储值方案\"), Map.entry(SV_RECHARGE_CREATE, \"办理与取消未实收储值\"), Map.entry(SV_RECHARGE_RECEIVE, \"核验储值实收\"), Map.entry(SV_RECHARGE_READ, \"查看储值办理进度\"), Map.entry(SV_ACCOUNT_READ, \"查看顾客储值可用余额\"), Map.entry(SV_CONSUME_CREATE, \"使用储值核销服务\"), Map.entry(ENT_USE, \"核销权益\"), Map.entry(ENT_ISSUE, \"定向发放权益\"), Map.entry(ENT_READ, \"查看权益与核销记录\"), Map.entry(ENT_TEMPLATE_READ, \"查看权益模板\"), Map.entry(ENT_TEMPLATE_WRITE, \"编辑权益模板\"), Map.entry(ENT_TEMPLATE_PUBLISH, \"发布与停用权益模板\"), Map.entry(ENT_ISSUE_MANAGE, \"管理权益发行规则\"), Map.entry(PAY_COLLECT, \"代客收款（出动态收款码）\"), Map.entry(PAY_REFUND, \"发起原路退款\"), Map.entry(PAY_STATEMENT, \"看本店收款流水\"), Map.entry(PAY_APP_GRANT, \"授权第三方代本店收款或退款\"), Map.entry(PAY_QR, \"生成与停用本店收款码\"), Map.entry(PAY_ORDER_VIEW, \"查看本店收款记录（列表与详情）\"), Map.entry(PAY_OFFLINE_RECORD, \"记录 App 外收款\"), Map.entry(PAY_OFFLINE_MANAGE, \"更正与作废 App 外收款\"), Map.entry(FINANCE, \"结算账单与收款进件\"), Map.entry(POS_SHIFT_OWN, \"开班、交自己的班\"), Map.entry(POS_SHIFT_OTHERS, \"看别人的班次\"), Map.entry(POS_SHIFT_DAYEND, \"日结\"), Map.entry(POS_CASH_DRAWER, \"开钱箱（不收款）\"), Map.entry(POS_CASH_OUT, \"从钱箱取出现金、现金进出\"), Map.entry(POS_REFUND_NORECEIPT, \"无单据退货\"), Map.entry(POS_DINE_VOID, \"退菜（餐饮）\"), Map.entry(POS_DINE_GIFT, \"赠送（餐饮）\"), Map.entry(POS_DINE_MERGE, \"并台拆单（餐饮）\"), Map.entry(POS_TERMINAL_ACTIVATE, \"启用刷卡终端\"), Map.entry(POS_DEVICE, \"装置管理\"), Map.entry(POS_DEVICE_UPDATE, \"装置软件更新\"), Map.entry(POS_OFFLINE_LARGE, \"离线大额收款\"), Map.entry(STAFF_PWD_RESET, \"重发本店员工临时密码\"))",
+      "value": "Map.ofEntries( Map.entry(DELIVERY_SELF, \"本人配送任务\"), Map.entry(CASH_REFUND, \"原现金单退款\"), Map.entry(SV_REFUND, \"储值退款\"), Map.entry(EXTERNAL_REFUND, \"线下收款退款（非现金）\"), Map.entry(PRINT_READ, \"查看打印任务\"), Map.entry(PRINT_SUBMIT, \"提交打印\"), Map.entry(PRINT_REPRINT, \"补打小票\"), Map.entry(PRINT_EXTRA, \"加印小票\"), Map.entry(PRINT_DEVICE, \"管理打印设备\"), Map.entry(PRINT_CONFIG, \"配置打印模板与路由\"), Map.entry(PRINT_RESOLVE, \"核实打印异常\"), Map.entry(PRINT_SIMULATE, \"模拟打印\"), Map.entry(PRINT_EXPORT, \"导出打印PDF\"), Map.entry(INVOICE_READ, \"查看发票\"), Map.entry(INVOICE_ISSUE, \"开立发票\"), Map.entry(INVOICE_VOID, \"作废发票与开折让\"), Map.entry(INVOICE_SETUP, \"发票设置（税制与号段）\"), Map.entry(INVOICE_TAX_OVERRIDE, \"自订品项选零税率或免税\"), Map.entry(ORDER_CREATE, \"门店收银建单\"), Map.entry(ORDER_REPRICE, \"收银时改成交价\"), Map.entry(PRICING_TAX_READ, \"查看商家税配置\"), Map.entry(PRICING_TAX_UPDATE, \"维护商家税配置（仅主体属主）\"), Map.entry(PRICING_CONFIG_READ, \"查看门店结账规则\"), Map.entry(PRICING_CONFIG_UPDATE, \"编辑门店结账规则草稿\"), Map.entry(PRICING_CONFIG_PUBLISH, \"发布门店结账规则\"), Map.entry(SERVICE_TASK_SELF, \"操作本人服务任务\"), Map.entry(SERVICE_TASK_VIEW, \"查看门店服务任务\"), Map.entry(SERVICE_TASK_COORDINATE, \"协调服务任务\"), Map.entry(SERVICE_TASK_APPROVE, \"审核服务调整\"), Map.entry(SERVICE_TASK_CLOSE, \"关闭已结清服务工单\"), Map.entry(BOOKING_VIEW, \"查看预约\"), Map.entry(BOOKING_MANAGE, \"创建、调整及取消预约\"), Map.entry(RECEIVE, \"到货登记与分拣\"), Map.entry(VERIFY, \"核销取货\"), Map.entry(SHIP, \"发货与标记送达\"), Map.entry(ORDER_VIEW, \"看订单与金额\"), Map.entry(CASH_RECEIVE, \"确认线下实收\"), Map.entry(CHECKOUT_PREPARE, \"准备服务购买报价\"), Map.entry(MANUAL_CONFIRM, \"人工确认服务收款\"), Map.entry(STOCK, \"看商品、改库存\"), Map.entry(STOCK_ALIGN, \"盘点后对齐全店可售量\"), Map.entry(REPORT_EXPORT, \"导出经营报表\"), Map.entry(GOODS, \"建商品、改价、上下架\"), Map.entry(CAMPAIGN, \"营销活动与报价\"), Map.entry(REVIEW, \"回评价、差评申诉\"), Map.entry(AFTERSALE, \"处理售后\"), Map.entry(CUSTOMER, \"顾客列表与经营数据\"), Map.entry(STORE, \"店铺装修与配送规则\"), Map.entry(STORE_ADMIN, \"建店、停用、挂收款号、管员工\"), Map.entry(SV_PLAN_READ, \"查看门店储值方案\"), Map.entry(SV_PLAN_MANAGE, \"管理门店储值方案\"), Map.entry(SV_RECHARGE_CREATE, \"办理与取消未实收储值\"), Map.entry(SV_RECHARGE_RECEIVE, \"核验储值实收\"), Map.entry(SV_RECHARGE_READ, \"查看储值办理进度\"), Map.entry(SV_ACCOUNT_READ, \"查看顾客储值可用余额\"), Map.entry(SV_CONSUME_CREATE, \"使用储值核销服务\"), Map.entry(ENT_USE, \"核销权益\"), Map.entry(ENT_ISSUE, \"定向发放权益\"), Map.entry(ENT_READ, \"查看权益与核销记录\"), Map.entry(ENT_TEMPLATE_READ, \"查看权益模板\"), Map.entry(ENT_TEMPLATE_WRITE, \"编辑权益模板\"), Map.entry(ENT_TEMPLATE_PUBLISH, \"发布与停用权益模板\"), Map.entry(ENT_ISSUE_MANAGE, \"管理权益发行规则\"), Map.entry(PAY_COLLECT, \"代客收款（出动态收款码）\"), Map.entry(PAY_REFUND, \"发起原路退款\"), Map.entry(PAY_STATEMENT, \"看本店收款流水\"), Map.entry(PAY_APP_GRANT, \"授权第三方代本店收款或退款\"), Map.entry(PAY_QR, \"生成与停用本店收款码\"), Map.entry(PAY_ORDER_VIEW, \"查看本店收款记录（列表与详情）\"), Map.entry(PAY_OFFLINE_RECORD, \"记录 App 外收款\"), Map.entry(PAY_OFFLINE_MANAGE, \"更正与作废 App 外收款\"), Map.entry(FINANCE, \"结算账单与收款进件\"), Map.entry(POS_SHIFT_OWN, \"开班、交自己的班\"), Map.entry(POS_SHIFT_OTHERS, \"看别人的班次\"), Map.entry(POS_SHIFT_DAYEND, \"日结\"), Map.entry(POS_CASH_DRAWER, \"开钱箱（不收款）\"), Map.entry(POS_CASH_OUT, \"从钱箱取出现金、现金进出\"), Map.entry(POS_REFUND_NORECEIPT, \"无单据退货\"), Map.entry(POS_DINE_VOID, \"退菜（餐饮）\"), Map.entry(POS_DINE_GIFT, \"赠送（餐饮）\"), Map.entry(POS_DINE_MERGE, \"并台拆单（餐饮）\"), Map.entry(POS_TERMINAL_ACTIVATE, \"启用刷卡终端\"), Map.entry(POS_DEVICE, \"装置管理\"), Map.entry(POS_DEVICE_UPDATE, \"装置软件更新\"), Map.entry(POS_OFFLINE_LARGE, \"离线大额收款\"), Map.entry(STAFF_PWD_RESET, \"重发本店员工临时密码\"))",
       "zh": "权限码 → 给店主看的一句话（V71）。",
       "module": "shop-base-auth"
     },
@@ -60904,6 +60971,14 @@
     },
     {
       "host": "OrdAfterSale",
+      "name": "CUSTOMER_ONLY",
+      "type": "String",
+      "value": "\"COALESCE(type,'') NOT IN ('RETURN_DISH','AMEND')\"",
+      "zh": "只看顾客售后：退菜和改费用也写在这张表，但不进商家待办、平台工单、时效处理， 也不算「有进行中的售后」。",
+      "module": "shop-core"
+    },
+    {
+      "host": "OrdAfterSale",
       "name": "REASONS",
       "type": "List<String>",
       "value": "List.of( REASON_NOT_WANTED, REASON_DAMAGED, REASON_MISSING, REASON_WRONG_ITEM, REASON_QUALITY, REASON_EXPIRED, REASON_OTHER)",
@@ -60916,22 +60991,6 @@
       "type": "List<String>",
       "value": "List.of(CREATED, ACCEPTED, PICKED)",
       "zh": "进行中的几种：同一子单同时只能有一张",
-      "module": "shop-core"
-    },
-    {
-      "host": "OrdIndustryFulfillment",
-      "name": "BUYER_CONFIRM_PENDING",
-      "type": "String",
-      "value": "ai.neargo.shop.spi.trade.IndustryFulfillmentPort.BUYER_CONFIRM_PENDING",
-      "zh": "状态取值（零售域状态短值换值表）：只在这里写字面量，别处引用本常量。",
-      "module": "shop-core"
-    },
-    {
-      "host": "OrdIndustryFulfillment",
-      "name": "HANDOVER_COMPLETE",
-      "type": "String",
-      "value": "ai.neargo.shop.spi.trade.IndustryFulfillmentPort.HANDOVER_COMPLETE",
-      "zh": "",
       "module": "shop-core"
     },
     {
@@ -60996,6 +61055,22 @@
       "type": "String",
       "value": "Fulfillments.STORE_VERIFY",
       "zh": "到店核销（服务品类）。",
+      "module": "shop-core"
+    },
+    {
+      "host": "IndustryOrderAmendmentMapper",
+      "name": "TYPES",
+      "type": "String",
+      "value": "\"('\" + OrdAfterSale.RETURN_DISH + \"','\" + OrdAfterSale.AMEND + \"')\"",
+      "zh": "行业单的改单，拼进别处的条件用",
+      "module": "shop-core"
+    },
+    {
+      "host": "IndustryOrderAmendmentMapper",
+      "name": "APPLIED",
+      "type": "String",
+      "value": "\"a.type IN \" + TYPES + \" AND a.status='\" + AfterSaleStatus.CLOSED.name() + \"'\"",
+      "zh": "已经算进应收的改单",
       "module": "shop-core"
     },
     {
@@ -61620,6 +61695,22 @@
       "type": "Set<String>",
       "value": "Set.of(\"TO_POINTS\", OrdOrder.POINTS_PENDING)",
       "zh": "支付单积分待确认：短值 TO_POINTS，旧值 POINTS_PENDING",
+      "module": "shop-core"
+    },
+    {
+      "host": "IndustryFulfillmentCodes",
+      "name": "BUYER_CONFIRM_PENDING",
+      "type": "String",
+      "value": "IndustryFulfillmentPort.BUYER_CONFIRM_PENDING",
+      "zh": "stage：全部交完，等顾客确认",
+      "module": "shop-core"
+    },
+    {
+      "host": "IndustryFulfillmentCodes",
+      "name": "HANDOVER_COMPLETE",
+      "type": "String",
+      "value": "IndustryFulfillmentPort.HANDOVER_COMPLETE",
+      "zh": "stage：全部交给骑手",
       "module": "shop-core"
     },
     {

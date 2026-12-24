@@ -13,11 +13,12 @@ public final class StoreOrderProjectionSql {
     private StoreOrderProjectionSql() {}
 
     /**
-     * 堂食点菜单（后付）接单时还没收钱，钱由结帐单收：没单独收过款就是未付，结帐单付清时由
-     * {@code StoreOrderProjectionMapper#markPaid} 改成 PAID，之后保持。
+     * 先吃后付的点菜单接单时还没收钱，钱由结帐单收：没单独收过款就是未付。这批收清了由 {@link DineBatchPayStates}
+     * 改成 PAID，一分没收（作废、全退光）改成 CANCELLED，之后刷新都保持。
      */
-    static final String DINE_BATCH = " WHEN s.order_kind = 'DINE_BATCH' AND s.pay_state <> 'PAID'"
-            + " AND (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IS NULL THEN 'UNPAID'";
+    static final String DINE_BATCH = " WHEN s.order_kind = 'DINE_BATCH'"
+            + " AND (SELECT g.paid_at FROM ord_pay_group g WHERE g.pay_group_no = s.pay_group_no) IS NULL"
+            + " THEN CASE WHEN s.pay_state IN ('PAID','CANCELLED') THEN s.pay_state ELSE 'UNPAID' END";
 
     /**
      * 编译期常量（注解里要用），所以整段写死。抄的 11 列：有合并支付单就取它的值，没有就保持；

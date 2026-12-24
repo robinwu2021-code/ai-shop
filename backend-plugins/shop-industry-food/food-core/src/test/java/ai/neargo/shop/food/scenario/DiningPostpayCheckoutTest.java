@@ -2,6 +2,7 @@ package ai.neargo.shop.food.scenario;
 
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -220,7 +221,7 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     sql.getMapper(SettlementMapper.class), sql.getMapper(SettlementItemMapper.class), () -> roots,
                     () -> storeOrders, new ObjectMapper(), Clock.systemUTC(), context.getBean(PlatformTransactionManager.class));
             test.accept(new Context(service, storeOrders, f, sql.getMapper(SettlementMapper.class), orderStatus, failCreate,
-                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), service),
+                    new OfflineTableBillPortImpl(sql.getMapper(TableMapper.class), sql.getMapper(TableOccupancyMapper.class), sql.getMapper(CheckMapper.class), service),
                     sql.getMapper(CheckMapper.class), sql, roots));
         });
     }
@@ -621,6 +622,9 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
             occupy(c.f(), "T1", "C2", SEATED);
             assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isEmpty();
             assertThat(c.settlements().selectCount(null)).isZero();
+            // 拼桌的另一桌付清了、还在等菜：不会再付一次，收的就是没付的那桌
+            c.f().sql().update("INSERT INTO fnb_check(entity_no,check_no,store_no,status,pay_mode) VALUES('E','C2','A','CLOSED','POSTPAY')");
+            assertThat(c.offline().storeOrderOf(paidTable("5", at, 4500))).isPresent();
         });
     }
 
@@ -1896,7 +1900,8 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     new FoodIndustryOperationsMapper(c.f().source()), new CheckBusinessGuardServiceImpl(mapper), state,
                     parties, new ObjectMapper(), Clock.systemUTC(), manager);
             test.accept(new Gifting(c, new CheckGiftServiceImpl(c.service(), portions,
-                    c.sql().getMapper(LineGiftMapper.class), c.sql().getMapper(OperationReceiptMapper.class), mapper,
+                    c.sql().getMapper(LineGiftMapper.class), c.sql().getMapper(TableOccupancyMapper.class),
+                    c.sql().getMapper(OperationReceiptMapper.class), mapper,
                     new CheckBusinessGuardServiceImpl(mapper), state, () -> grants, () -> null,
                     new GiftCosts(c.sql().getMapper(OrderLineMapper.class), null, null, () -> null),
                     new ObjectMapper(), Clock.systemUTC(), manager), portions, grants, trail, moves,
@@ -1981,6 +1986,19 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 店长当场授权的撤销：当场的回应和赠菜纪录都带那位店长 */
+    @Test void aRevokedGiftShowsWhoApprovedIt() {
+        gifting(g -> {
+            var gift = g.give("g1", "FL1", "1").gifts().getFirst().giftNo();
+            var undone = g.gifts().revoke("E", "A", "CLERK",
+                    new RevokeReq("C1", 1L, List.of(gift), "点错了", "G1"), "N1", "r1");
+            assertThat(undone.gifts().getFirst().revokeApproverNo()).isEqualTo("BOSS");
+            var listed = g.gifts().list("E", "A", "BOSS", new CheckGiftContracts.ListReq("C1", null, null, null, null));
+            assertThat(listed.records()).singleElement()
+                    .satisfies(r -> assertThat(r.revokeApproverNo()).isEqualTo("BOSS"));
+        });
+    }
+
     /** 核销了授权单但没赠成（桌已经变了）：同一请求重送还认，换一批菜就不认 */
     @Test void aGrantOnlyCoversTheRequestItWasUsedFor() {
         gifting(g -> {
@@ -2012,6 +2030,23 @@ class DiningPostpayCheckoutTest extends FoodWriteGuardFixture {
                     CheckGiftServiceImpl.GIFT);
             assertThat(g.gifts().list("E", "A", "STAFF", new CheckGiftContracts.ListReq("C1", null, null, null, null))
                     .total()).isEqualTo(3);
+        });
+    }
+
+    /** 纪录里的桌是赠的那一刻坐的：之后换桌不改，换桌后再赠的是新桌 */
+    @Test void giftRecordsNameTheTablesAtThatMoment() {
+        gifting(g -> {
+            var db = g.c().f().sql();
+            g.give("g1", "FL2", null);
+            var moved = LocalDateTime.now(ZoneOffset.UTC);
+            db.update("UPDATE fnb_table_occupancy SET ended_at=? WHERE check_no='C1'", moved);
+            db.update("INSERT INTO fnb_table_occupancy(entity_no,occupancy_no,table_no,check_no,started_at) "
+                    + "VALUES('E','OCC-2','T2','C1',?)", moved);
+            g.give("g2", "FL3", null);
+            var rows = g.gifts().list("E", "A", "STAFF", new CheckGiftContracts.ListReq("C1", null, null, null, null))
+                    .records();
+            assertThat(rows).extracting(CheckGiftContracts.GiftVO::foodLineNo, CheckGiftContracts.GiftVO::tableNos)
+                    .containsExactly(tuple("FL3", List.of("T2")), tuple("FL2", List.of("T1")));
         });
     }
 

@@ -10,6 +10,10 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
+import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
+import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
@@ -44,6 +48,7 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.trade.StoreTerminalPaymentResultPort;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.marketing.OrderBenefitPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.MerchantScopeFactsPort;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
@@ -51,6 +56,9 @@ import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
 import ai.neargo.shop.trade.assembler.PricingQuoteAssembler;
 import ai.neargo.shop.trade.dto.PricingPreparation.Prepared;
 import ai.neargo.shop.trade.dto.PricingPreparation.RuntimeConfig;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
+import ai.neargo.shop.trade.delivery.OrderLineDelivery;
+import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
 import ai.neargo.shop.trade.order.policy.PaymentImpactPolicy;
 import ai.neargo.shop.trade.policy.IndustrySourceRegistry;
@@ -70,10 +78,12 @@ import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import ai.neargo.shop.trade.service.StoreTerminalPaymentService;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import ai.neargo.shop.trade.service.impl.IndustryFulfillmentServiceImpl;
+import ai.neargo.shop.trade.service.impl.IndustryOrderAmendmentServiceImpl;
 import ai.neargo.shop.trade.service.impl.IndustryOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.OrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.PriceQuoteServiceImpl;
 import ai.neargo.shop.trade.service.impl.PricingCheckoutServiceImpl;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,6 +99,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -162,11 +173,17 @@ class IndustryServiceOrderMysqlTest {
         var root = new JdbcTemplate(new DriverManagerDataSource(StoreOrderMysqlTest.Db.URL, StoreOrderMysqlTest.Db.USER,
                 StoreOrderMysqlTest.Db.PASS));
         var jdbc = new JdbcTemplate(StoreOrderMysqlTest.Db.ds);
-        for (var table : List.of("ord_industry_fulfillment", "ord_industry_fulfillment_progress", "ord_industry_amendment",
-                "ord_pricing_definition")) {
+        for (var table : List.of("ord_pricing_definition")) {
             jdbc.execute(root.queryForMap("SHOW CREATE TABLE " + StoreOrderMysqlTest.Db.TEMPLATE + "." + table)
                     .get("Create Table").toString().replaceAll(" AUTO_INCREMENT=[0-9]+", ""));
         }
+        // 正式库没有 ord_industry_fulfillment*、ord_industry_amendment* 与应收调整表，这里也不建（零售-行业履约改用现有表-对照方案）
+        var design = Files.readString(Path.of(System.getProperty("user.dir")).getParent().getParent()
+                .resolve("docs/technical/design/schema/ddl/05-n_trade.sql"));
+        var fulfillment = Pattern.compile("CREATE TABLE `ord_fulfillment` \\(.*?\\n\\) ENGINE[^;]*", Pattern.DOTALL)
+                .matcher(design);
+        assertTrue(fulfillment.find());
+        jdbc.execute(fulfillment.group());
     }
 
     @AfterAll
@@ -277,6 +294,39 @@ class IndustryServiceOrderMysqlTest {
 
         assertEquals("COMPLETED", state(order).split("\\|")[0]);
         assertEquals(1, eventsOf(order, "SUB_ORDER_COMPLETED").size());
+    }
+
+    /** 自送任务也在 ord_fulfillment，待交付的服务也在 ord_fulfillment_unit：各看各的，互不挡、互不改 */
+    @Test
+    void deliveriesOfOtherKindsInTheSameTablesAreLeftAlone() {
+        var order = place("W-SHARED");
+        cashIn(order, TOTAL);
+        long a = item(order, "SKU-S1"), b = item(order, "SKU-S2");
+        jdbc.update("INSERT INTO ord_fulfillment(tenant_no,fulfillment_no,entity_no,store_no,store_order_no,"
+                + "source_system,source_type,source_no,fulfillment_kind,status,stage) VALUES('MAIN','DT-SHARED','E1','S1',?,'SELF',"
+                + "'SUB_ORDER',?,'SELF_DELIVERY','PENDING','ASSIGNED')", order.subOrderNo(), order.subOrderNo());
+
+        assertEquals("PARTIAL", done(order, "F-SHARED-1", Map.of(a, 1)).status());
+        assertEquals("DOING|1.000000|INDUSTRY_ORDER", jdbc.queryForObject("SELECT CONCAT_WS('|',state,done_qty,"
+                + "source_kind) FROM ord_fulfillment_unit WHERE order_item_id=?", String.class, a));
+        assertTrue(new OrderLineDelivery(mapper(OrderItemMapper.class),
+                mapper(FulfillmentUnitMapper.class))
+                .services(List.of(mapper(StoreOrderMapper.class).selectOne(
+                        Wrappers.<OrdSubOrder>query()
+                                .eq("store_order_no", order.subOrderNo())))).isEmpty(), "不能列成待认领的服务");
+        var last = done(order, "F-SHARED-2", Map.of(a, 3, b, 1));
+        assertEquals("VERIFIED", last.status());
+        assertEquals(last.fulfillmentNo(), done(order, "F-SHARED-2", Map.of(a, 3, b, 1), last.subOrderVersion() - 1)
+                .fulfillmentNo(), "同一个键重放，拿回同一张");
+        fulfillments.recover(200);
+        assertEquals("PENDING|ASSIGNED", jdbc.queryForObject("SELECT CONCAT_WS('|',status,stage) FROM ord_fulfillment"
+                + " WHERE fulfillment_no='DT-SHARED'", String.class));
+
+        // 顾客确认收货要先有一张出过库的交付单：分两次交付只有最后那张算
+        var subs = mapper(StoreOrderMapper.class);
+        assertEquals(0, subs.countIndustryFulfillmentReceipts("MAIN", "E1", "S1", order.orderNo(), order.subOrderNo()));
+        jdbc.update("UPDATE ord_fulfillment SET inventory_receipt_json='{}' WHERE store_order_no=?", order.subOrderNo());
+        assertEquals(1, subs.countIndustryFulfillmentReceipts("MAIN", "E1", "S1", order.orderNo(), order.subOrderNo()));
     }
 
     /** 退款还在处理：份数占着但不算退成，订单行不动；到账后才记，重复到账不重复记 */
@@ -822,6 +872,11 @@ class IndustryServiceOrderMysqlTest {
         return fulfillments.fulfill(command(order, version(order), cumulative), key);
     }
 
+    private IndustryFulfillmentPort.Receipt done(IndustryOrderPort.Result order, String key,
+            Map<Long, Integer> cumulative, long version) {
+        return fulfillments.fulfill(command(order, version, cumulative), key);
+    }
+
     private IndustryFulfillmentPort.Fulfill command(IndustryOrderPort.Result order, long version,
             Map<Long, Integer> cumulative) {
         var source = jdbc.queryForObject("SELECT source_no FROM ord_industry_order_source WHERE order_no=?",
@@ -1040,6 +1095,9 @@ class IndustryServiceOrderMysqlTest {
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));
         service.setProjection(context.getBean(ai.neargo.shop.trade.order.projection.StoreOrderProjection.class));
         ReflectionTestUtils.setField(service, "stockAuthority", "INVENTORY");
+        // 下单返回、订单查询都要读改单，正式环境装配着这两个
+        service.amendmentProjection(amendmentRows());
+        service.amendmentSourceProjection(amendments());
         return service;
     }
 
@@ -1063,9 +1121,33 @@ class IndustryServiceOrderMysqlTest {
                         ai.neargo.shop.numbering.DocumentOwner.CORE, (DataSourceTransactionManager) tx), generator, tx);
     }
 
+    private IndustryOrderAmendmentMapper amendmentRows() {
+        return new IndustryOrderAmendmentMapper(jdbc.getDataSource());
+    }
+
+    private IndustryOrderAmendmentServiceImpl amendments() {
+        var none = new StaticListableBeanFactory();
+        return new IndustryOrderAmendmentServiceImpl(amendmentRows(),
+                context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class),
+                context.getBean(OutboxEventBus.class), tx, JsonMapper.builder().build(),
+                mapper(ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper.class),
+                mapper(ai.neargo.shop.trade.order.mapper.PaymentMapper.class),
+                mapper(ai.neargo.shop.trade.order.mapper.StoreOrderMapper.class),
+                mapper(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class), owners(),
+                none.getBeanProvider(ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.class),
+                none.getBeanProvider(ai.neargo.shop.spi.trade.IndustryAmendmentSourcePort.class),
+                none.getBeanProvider(ai.neargo.shop.spi.trade.PricingFeeScopePort.class), registry(),
+                mock(ai.neargo.shop.trade.stock.IndustryStockHolds.class), progress());
+    }
+
+    private IndustryLineProgress progress() {
+        return new IndustryLineProgress(mapper(ai.neargo.shop.trade.order.mapper.OrderItemMapper.class),
+                mapper(ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper.class));
+    }
+
     private IndustryFulfillmentService fulfillment() {
         var service = new IndustryFulfillmentServiceImpl(
-                mapper(ai.neargo.shop.trade.mapper.IndustryFulfillmentMapper.class),
+                mapper(ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentMapper.class),
                 mapper(ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper.class),
                 mapper(ai.neargo.shop.trade.order.mapper.PaymentMapper.class),
                 mapper(ai.neargo.shop.trade.order.mapper.StoreOrderMapper.class),
@@ -1075,7 +1157,7 @@ class IndustryServiceOrderMysqlTest {
                 context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class),
                 context.getBean(OutboxEventBus.class), JsonMapper.builder().build(), tx,
                 mapper(ai.neargo.shop.trade.order.mapper.StatusCasMapper.class), registry());
-        service.configurePartial(mapper(ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper.class),
+        service.configurePartial(progress(), amendmentRows(),
                 new StaticListableBeanFactory().getBeanProvider(ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.class));
         return service;
     }
@@ -1095,6 +1177,7 @@ class IndustryServiceOrderMysqlTest {
         service.setStatusWriter(context.getBean(ai.neargo.shop.trade.order.transition.TradeStatusWriter.class));
         ReflectionTestUtils.setField(service, "storeSettlements", context.getBeanProvider(StoreOrderSettlementService.class));
         ReflectionTestUtils.setField(service, "saleQuotes", saleQuotes());
+        ReflectionTestUtils.setField(service, "orderBenefits", context.getBean(OrderBenefitPort.class));
         service.setPaymentImpact(new PaymentImpactPolicy(mapper(ai.neargo.shop.trade.order.mapper.PaymentMapper.class),
                 mapper(ai.neargo.shop.trade.order.mapper.StoreOrderMapper.class), mock(MerchantQueryPort.class),
                 context.getBeanProvider(StoreTerminalPaymentService.class),

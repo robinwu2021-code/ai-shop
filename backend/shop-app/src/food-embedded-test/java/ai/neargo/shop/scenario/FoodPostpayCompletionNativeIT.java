@@ -52,6 +52,61 @@ class FoodPostpayCompletionNativeIT extends FoodPayFlowNativeSupport {
         assertThat(payBill(seated)).isEqualTo("COMPLETED");
     }
 
+    /** 付清时一道没上、一道没叫起：桌子照样用餐中，付清后还能叫起、做、上；最后一道上完当场转待清 */
+    @Test
+    void aPaidTableStaysInUseUntilItsLastDishIsServed() throws Exception {
+        var seated = seat();
+        var course = host.post("/biz/x/food/course/create", Map.of("checkNo", seated.check(), "name", "主菜",
+                "sequenceNo", 2), staff, host.key());
+        courses.put("B", course.path("courseNo").asString());
+        String batch = place(seated);
+        payBill(seated);
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
+                .isEqualTo("CLOSED");
+        maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
+        assertThat(turnover(seated)).isEqualTo("IN_USE");
+
+        host.post("/biz/x/food/course/status/update", Map.of("courseNo", course.path("courseNo").asString(), "version",
+                course.path("version").asLong(), "action", "FIRE"), staff, host.key());
+        String first = foodLines(batch).getFirst(), last = foodLines(batch).getLast();
+        cook(first, batch);
+        serve(batch, first);
+        assertThat(turnover(seated)).isEqualTo("IN_USE");
+        cook(last, batch);
+        serve(batch, last);
+        assertThat(turnover(seated)).isEqualTo("TO_CLEAN");
+        assertThat(sql.queryForObject("SELECT o.ended_at>c.closed_at FROM " + ind("fnb_table_occupancy") + " o JOIN "
+                + ind("fnb_check") + " c ON c.check_no=o.check_no WHERE o.check_no=?", Boolean.class, seated.check()))
+                .as("离开的时间在付清之后").isTrue();
+    }
+
+    /** 付清后菜没上完，店员照样能清台：桌子空闲，记录里是店员清的；厨房的任务原样留着 */
+    @Test
+    void staffCleanAPaidTableBeforeItsDishesAreServed() throws Exception {
+        var seated = seat();
+        String batch = place(seated);
+        payBill(seated);
+        assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", seated.check()))
+                .isEqualTo("CLOSED");
+        String table = sql.queryForObject("SELECT table_no FROM " + ind("fnb_table_occupancy") + " WHERE check_no=?",
+                String.class, seated.check());
+        host.post("/biz/x/food/table/clean", Map.of("tableNo", table, "version", sql.queryForObject("SELECT version FROM "
+                + ind("fnb_table") + " WHERE table_no=?", Long.class, table)), staff, host.key());
+        maintenance.run(FoodMaintenanceService.Task.TABLE_RECOVERY, 100);
+        assertThat(turnover(seated)).isEqualTo("IDLE");
+        assertThat(host.post("/biz/x/food/table/record/list", Map.of("checkNo", seated.check(), "size", 100), staff,
+                host.key()).path("records").valueStream().map(row -> row.path("action").asString()).toList())
+                .containsOnlyOnce("CLEAN_TABLE").doesNotContain("TABLE_RELEASED");
+        assertThat(sql.queryForList("SELECT DISTINCT t.status FROM " + ind("fnb_kitchen_task") + " t JOIN "
+                + ind("fnb_order_line") + " l ON l.food_line_no=t.food_line_no WHERE l.batch_no=?", String.class, batch))
+                .containsExactly("QUEUED");
+    }
+
+    private String turnover(Seated seated) {
+        return sql.queryForObject("SELECT turnover_state FROM " + ind("fnb_table") + " WHERE table_no=(SELECT table_no FROM "
+                + ind("fnb_table_occupancy") + " WHERE check_no=?)", String.class, seated.check());
+    }
+
     private String place(Seated seated) throws Exception {
         String batch = staffPlace(Map.of("checkNo", seated.check()), Map.of("buyerNo", seated.buyer().userNo()))
                 .path("batchNo").asString();

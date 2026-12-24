@@ -71,6 +71,17 @@ class InternalCheckApiTest {
                     .contentType(MediaType.APPLICATION_JSON).content("{}")) .andExpect(status().isBadRequest());
         });
     }
+    /** 桌子有预约是明确的拒绝，不能回 500 让对方当成结果不明 */
+    @Test void reservedTableIsAPlainRefusalWhenOpeningAndSharing() {
+        runner.run(c -> {
+            var mvc=mvc(c);
+            for(String[] spec:List.of(
+                    new String[]{CheckInternalApi.OPEN_PATH,"{\"entityNo\":\"E\",\"storeNo\":\"A\",\"actorNo\":\"reserved\",\"idempotencyKey\":\"original\",\"request\":{\"tableNos\":[],\"partySize\":2,\"payMode\":\"PREPAY\",\"tableVersions\":[],\"sharingMode\":\"EXCLUSIVE\",\"seats\":[]}}"},
+                    new String[]{CheckInternalApi.SHARE_PATH,"{\"entityNo\":\"E\",\"storeNo\":\"A\",\"actorNo\":\"staff\",\"idempotencyKey\":\"original\",\"tableNo\":\"reserved\",\"request\":{\"version\":0,\"partySize\":1,\"payMode\":\"PREPAY\"}}"}))
+                mvc.perform(post(spec[0]).header(InternalHttp.TOKEN_HEADER,"wire").with(ai.neargo.shop.food.scope.FoodScopeTestSigning.system())
+                        .contentType(MediaType.APPLICATION_JSON).content(spec[1])).andExpect(status().isConflict());
+        });
+    }
     MockMvc mvc(WebApplicationContext c) { return MockMvcBuilders.webAppContextSetup(c).addFilters(c.getBean(FilterChainProxy.class)).build(); }
     @Configuration(proxyBeanMethods=false) @EnableWebMvc
     @Import({FoodInternalSecurityConfiguration.class, InternalCheckController.class, InternalTableSharingController.class, InternalTableOperationController.class})
@@ -80,6 +91,7 @@ class InternalCheckApiTest {
                 if(m.getDeclaringClass()==Object.class) return m.getName().equals("hashCode")?System.identityHashCode(p):"fixture";
                 assertThat(a[0]).isEqualTo("E");assertThat(a[1]).isEqualTo("A");
                 if(a.length>2 && "conflict".equals(a[2])) throw BizException.of(ErrorCode.CONFLICT);
+                if(a.length>2 && "reserved".equals(a[2])) throw BizException.of(ErrorCode.FOOD_TABLE_RESERVED,"T1","18:00");
                 if(List.of("openCheck","saveSeats","clearCheck","cancelCheck","transferCheck","combineTables","openSharedCheck").contains(m.getName())) {
                     assertThat(a[a.length-1]).isEqualTo("original");assertThat(a[m.getName().equals("openCheck")?2:3]).isEqualTo("staff");
                 }

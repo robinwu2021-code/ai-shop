@@ -39,7 +39,8 @@ class DisplayNamesTest {
     private final GuestRegistrationStore guests = mock(GuestRegistrationStore.class);
     private final DisplayNames names = new DisplayNames(provider(GoodsCatalogQueryPort.class, goods),
             provider(PersonnelFactsPort.class, personnel), provider(UserQueryPort.class, users),
-            provider(MemberQueryPort.class, members), guests, Clock.systemUTC());
+            provider(MemberQueryPort.class, members), new StaticListableBeanFactory().getBeanProvider(
+                    ai.neargo.shop.spi.user.StoreDirectoryPort.class), guests, Clock.systemUTC());
 
     private static <T> ObjectProvider<T> provider(Class<T> type, T bean) {
         return new StaticListableBeanFactory(Map.of("bean", bean)).getBeanProvider(type);

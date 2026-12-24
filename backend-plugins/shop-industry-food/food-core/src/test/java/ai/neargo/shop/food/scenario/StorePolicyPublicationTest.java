@@ -82,6 +82,36 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
         });
     }
 
+    /** 预约前留桌多久由商家自己设；不认识这一项的端存设定时不冲掉，写错的不收 */
+    @Test void storesSetHowLongBeforeAReservationTheTableIsHeld() {
+        runner().withUserConfiguration(Publication.class).run(c -> {
+            fixture(c);
+            var service = c.getBean(StoreOperationService.class);
+            var latest = new GetPolicyQuery(null);
+            service.createPolicy("E", "A", "actor", seating(List.of(), 0), "a");
+            assertThat(hold(service)).isEqualTo(120);
+            service.createPolicy("E", "A", "actor", seating(List.of("RESERVATION_HOLD_MINUTES:45"), 1), "b");
+            assertThat(hold(service)).isEqualTo(45);
+            service.createPolicy("E", "A", "actor", seating(List.of(StoreSeatingOptions.GUEST_AUTO_JOIN), 2), "c");
+            assertThat(service.getPolicy("E", "A", latest).capabilities()).containsExactlyInAnyOrder(
+                    StoreSeatingOptions.GUEST_AUTO_JOIN, "RESERVATION_HOLD_MINUTES:45");
+            service.saveTradingOptions("E", "A", "ops", trading(true, 90, false, 3), "ops");
+            assertThat(hold(service)).as("平台改它的开关不影响").isEqualTo(45);
+            service.createPolicy("E", "A", "actor", seating(List.of("RESERVATION_HOLD_MINUTES:0"), 4), "d");
+            assertThat(hold(service)).isZero();
+            for (var wrong : List.of(List.of("RESERVATION_HOLD_MINUTES:1441"), List.of("RESERVATION_HOLD_MINUTES:"),
+                    List.of("RESERVATION_HOLD_MINUTES:-1"),
+                    List.of("RESERVATION_HOLD_MINUTES:30", "RESERVATION_HOLD_MINUTES:60")))
+                assertCode(() -> service.createPolicy("E", "A", "actor", seating(wrong, 5), "e"), ErrorCode.BAD_REQUEST);
+            assertThat(hold(service)).isZero();
+        });
+    }
+
+    private static int hold(StoreOperationService service) {
+        return StoreSeatingOptions.reservationHoldMinutes(
+                service.getPolicy("E", "A", new GetPolicyQuery(null)).capabilities());
+    }
+
     private static SaveTradingOptionsReq trading(boolean prepay, int minutes, boolean defer, long version) {
         return new SaveTradingOptionsReq(prepay, minutes, defer, version);
     }
@@ -223,7 +253,7 @@ class StorePolicyPublicationTest extends FoodWriteGuardFixture {
             assertCode(() -> service.createPolicy("E", "A", "actor",
                     new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "PREPAY", List.of("CASHIER"), null, 0L), "key"),
                     ErrorCode.FORBIDDEN);
-            // 入桌的两项门店设定和别的能力混在一起也不放行
+            // 入桌的门店设定和别的能力混在一起也不放行
             assertCode(() -> service.createPolicy("E", "A", "actor",
                     new CreatePolicyReq("Asia/Shanghai", 240, FIRST, "PREPAY",
                             List.of(StoreSeatingOptions.GUEST_AUTO_JOIN, "CASHIER"), null, 0L), "key"),

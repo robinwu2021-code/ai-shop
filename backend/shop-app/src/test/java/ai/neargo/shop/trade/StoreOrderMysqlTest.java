@@ -65,7 +65,7 @@ import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
 import ai.neargo.shop.merchant.port.StoreOwnershipWritePortImpl;
 import ai.neargo.shop.spi.user.UserQueryPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.store.mapper.FulfillmentMappers.FulfillmentUnitMapper;
 import ai.neargo.shop.trade.service.impl.StoreOrderBenefitReturnConsumer;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
@@ -111,6 +111,7 @@ import ai.neargo.shop.trade.service.impl.PosHoldServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreOrderSettlementServiceImpl;
 import ai.neargo.shop.trade.service.impl.StoreSaleDetail;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.delivery.OrderLineDelivery;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
@@ -190,7 +191,7 @@ class StoreOrderMysqlTest {
     static final Scope MANAGER = new Scope("E1", "S1", "U2", true, true);
     static final BuyerCmd CARRIER = new BuyerCmd("CARRIER", null, null, "3J0002", "/ABC+123", null);
 
-    @Autowired PosActivityPort activities;
+    @Autowired OrderActivityService activities;
     @Autowired ai.neargo.shop.common.CashSteps cashSteps;
     @Autowired ai.neargo.shop.spi.marketing.OrderBenefitPort benefits;
     @Autowired PosSaleMemberPort members;
@@ -1125,13 +1126,13 @@ class StoreOrderMysqlTest {
         assertEquals(2400, refundLines(order, null, "CP-RF-0001", itemId(order), 1).amountMinor(), "每件退的是摊掉券之后的实付");
         deliverRefunds(order);
         assertEquals(order.storeOrderNo(), coupons.usedBy.get("CP-RF"), "部分退不退券");
-        verify(activities, never()).cancel(order.storeOrderNo());
+        verify(activities, never()).release(order.storeOrderNo());
 
         refund(order, null, "CP-RF-0002");
         assertEquals("REFUNDED|4800", orderState(order));
         deliverRefunds(order);
         assertFalse(coupons.usedBy.containsKey("CP-RF"), "整单退完券退回");
-        verify(activities, atLeastOnce()).cancel(order.storeOrderNo());
+        verify(activities, atLeastOnce()).release(order.storeOrderNo());
         var again = quotedOrder(counter.create(CLERK, quoteCmd("POS-CP-RF2", "M1", "NONE", "CP-RF", quoteSku("SKU-A", 1))),
                 "K-CP-RF2");
         assertEquals(again.storeOrderNo(), coupons.usedBy.get("CP-RF"), "退回的券能再用");
@@ -1741,13 +1742,13 @@ class StoreOrderMysqlTest {
         when(activities.evaluate(org.mockito.ArgumentMatchers.eq("MAIN"), org.mockito.ArgumentMatchers.eq("E1"),
                 org.mockito.ArgumentMatchers.eq("S1"), org.mockito.ArgumentMatchers.eq("U-M1"),
                 org.mockito.ArgumentMatchers.eq("TWD"), org.mockito.ArgumentMatchers.eq("ACT-Q1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("ACT-Q1", "滿額折", 300, new long[] {5000, 0}, true));
+                .thenReturn(new OrderActivityService.Offer("ACT-Q1", "滿額折", 300, new long[] {5000, 0}, true));
         // 建单时活动的主人按报价金额重算扣量：期望金额必须是报价上的 300
         when(activities.apply(org.mockito.ArgumentMatchers.eq("MAIN"), org.mockito.ArgumentMatchers.eq("E1"),
                 org.mockito.ArgumentMatchers.eq("S1"), any(), any(), org.mockito.ArgumentMatchers.eq("U-M1"),
                 org.mockito.ArgumentMatchers.eq("TWD"), org.mockito.ArgumentMatchers.eq("ACT-Q1"),
                 org.mockito.ArgumentMatchers.eq(300L), anyList()))
-                .thenReturn(new PosActivityPort.Use("USE-Q1", "AV-Q1", new long[] {5000, 0}, true));
+                .thenReturn(new OrderActivityService.Use("USE-Q1", "AV-Q1", new long[] {5000, 0}, true));
 
         var quote = counter.create(CLERK, quoteCmd("POS-QUOTED", "M1", null, null, quoteSku("SKU-A", 2),
                 new ai.neargo.shop.trade.service.CounterQuoteService.LineCmd("CUSTOM", null, 1, 500L, "包裝", "TAXABLE", null)));
@@ -1872,9 +1873,9 @@ class StoreOrderMysqlTest {
         when(members.requireUser("MAIN", "E1", "S1", "M1")).thenReturn("U-M1");
         when(activities.running("MAIN", "E1", "S1")).thenReturn(List.of("ACT-H1"));
         when(activities.evaluate(eq("MAIN"), eq("E1"), eq("S1"), eq("U-M1"), eq("TWD"), eq("ACT-H1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("ACT-H1", "滿額折", 300, new long[] {5000}, true));
+                .thenReturn(new OrderActivityService.Offer("ACT-H1", "滿額折", 300, new long[] {5000}, true));
         when(activities.apply(eq("MAIN"), eq("E1"), eq("S1"), any(), any(), eq("U-M1"), eq("TWD"), eq("ACT-H1"),
-                eq(300L), anyList())).thenReturn(new PosActivityPort.Use("USE-H1", "AV-H1", new long[] {5000}, true));
+                eq(300L), anyList())).thenReturn(new OrderActivityService.Use("USE-H1", "AV-H1", new long[] {5000}, true));
         coupons.amounts.put("CP-H1", 200L);
         String no = parkAndClaim("HOLD-FLOW-0000001");
 
@@ -2008,7 +2009,7 @@ class StoreOrderMysqlTest {
         when(members.requireUser("MAIN","E1","S1","M1")).thenReturn("U-M1");
         when(members.active("MAIN","E1","S1","M1")).thenReturn(true);
         when(activities.apply(any(),any(),any(),any(),any(),any(),any(),any(),org.mockito.ArgumentMatchers.anyLong(),any()))
-                .thenReturn(new PosActivityPort.Use("USE-POS","AV1",new long[]{2500,0},true));
+                .thenReturn(new OrderActivityService.Use("USE-POS","AV1",new long[]{2500,0},true));
         var cmd=new CreateCmd("K-EFFECT","POS-EFFECT","POS","TWD",
                 List.of(sku("SKU-A",1,2500),custom(1,500,"包裝","TAXABLE")),
                 List.of(new AdjustmentCmd("ACTIVITY",null,-200,"ACT-POS")),null,null,1,"M1");
@@ -2411,12 +2412,17 @@ class StoreOrderMysqlTest {
                 "退一件", "OFFREF-0001"));
         assertEquals(500L, jdbc.queryForObject("SELECT refunded_minor FROM ord_store_order WHERE store_order_no=?",
                 Long.class, order.subOrderNo()), "部分退，重送不多退");
-        // 外部刷卡等非现金的线下收款，钱不在系统里也不在钱箱里：退款先拒绝（岗位权限规则）
+        // 外部刷卡等非现金的线下收款，要单独的权限码 mch:pay:external:refund 才退得了
         var external = orders.importOffline(CLERK, offline("OFF-H1X", Instant.now(), 1000, offlineLine(null, "手輸", 2, 500, 0)));
         cash.record(cashScope(), new OfflineRecordService.RecordCmd("PAY-OFF-H1X", 1000, "TWD", "EXTERNAL_POS",
                 external.subOrderNo(), null, null, null));
-        assertCode(ErrorCode.STORE_ORDER_STATE_INVALID, () -> refunds.refund(scope,
-                new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(external.subOrderNo(), 500L, "退一件", "OFFREF-0002")));
+        var cmd = new ai.neargo.shop.trade.service.StoreOrderRefundService.RefundCmd(external.subOrderNo(), 500L, "退一件",
+                "OFFREF-0002");
+        assertCode(ErrorCode.BIZ_ROLE_FORBIDDEN, () -> refunds.refund(scope, cmd));
+        var allowed = new ai.neargo.shop.trade.service.StoreOrderRefundService.Scope("E1", "S1", "U1", true, true, false, true);
+        assertEquals("EXTERNAL", refunds.refund(allowed, cmd).legs().getFirst().kind());
+        assertEquals(500L, jdbc.queryForObject("SELECT refunded_minor FROM ord_store_order WHERE store_order_no=?",
+                Long.class, external.subOrderNo()));
     }
 
     /** G31 第 3 步：列表条件落在 ord_payment 原列与原值上；表里与对外两套取值都要对得上 */
@@ -5348,10 +5354,16 @@ class StoreOrderMysqlTest {
         }
 
         @Bean
+        IndustryLineProgress industryLineProgress(ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
+                FulfillmentUnitMapper units) {
+            return new IndustryLineProgress(items, units);
+        }
+
+        @Bean
         ai.neargo.shop.trade.service.impl.ServiceLineRefunds serviceLineRefunds(
                 ai.neargo.shop.trade.order.mapper.OrderItemMapper items,
                 ai.neargo.shop.trade.mapper.StoreOrderRefundMapper plans,
-                ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper progress,
+                IndustryLineProgress progress,
                 ai.neargo.shop.trade.order.mapper.StatusCasMapper locks,
                 ai.neargo.shop.trade.order.transition.TradeStatusWriter writer, OutboxEventBus events,
                 ai.neargo.shop.common.CashSteps cashSteps) {
@@ -5394,10 +5406,10 @@ class StoreOrderMysqlTest {
         ai.neargo.shop.spi.product.SaleRestrictionPort saleRestrictions() {
             return mock(ai.neargo.shop.spi.product.SaleRestrictionPort.class);
         }
-        @Bean PosActivityPort posActivityPort() { return mock(PosActivityPort.class); }
+        @Bean OrderActivityService posActivityPort() { return mock(OrderActivityService.class); }
         @Bean FakeCoupons coupons() { return new FakeCoupons(); }
         @Bean
-        ai.neargo.shop.spi.marketing.OrderBenefitPort orderBenefits(PosActivityPort activities, FakeCoupons coupons,
+        ai.neargo.shop.spi.marketing.OrderBenefitPort orderBenefits(OrderActivityService activities, FakeCoupons coupons,
                 ai.neargo.shop.common.CashSteps cashSteps) {
             return new ai.neargo.shop.promotion.port.OrderBenefitPortImpl(activities, coupons, cashSteps,
                     mock(ai.neargo.shop.spi.member.MemberQueryPort.class));
@@ -5425,7 +5437,7 @@ class StoreOrderMysqlTest {
         @Bean
         PosHoldService posHolds(PosHoldMapper holds, GoodsQueryPort goods, StoreOrderService orders,
                 OfflineRecordService records, tools.jackson.databind.ObjectMapper json) {
-            return new PosHoldServiceImpl(holds, goods, orders, records, json);
+            return new PosHoldServiceImpl(holds, goods, orders, records, json, mock(MerchantQueryPort.class));
         }
 
         /** 商品快照替身：建单主干与柜台试算读同一份门店现价 */

@@ -12,7 +12,7 @@ public interface AfterSaleMapper extends TradeTableMapper<OrdAfterSale> {
     /** After-sales cases of one store that are not finished (refunded, rejected or closed). */
     @Select("SELECT COUNT(*) FROM ord_after_sale a JOIN ord_store_order s ON s.store_order_no = a.store_order_no"
             + " WHERE s.store_no = #{storeNo} AND a.deleted = 0"
-            + " AND a.status NOT IN " + AfterSaleStatus.ENDED_SQL)
+            + " AND a.status NOT IN " + AfterSaleStatus.ENDED_SQL + " AND " + OrdAfterSale.CUSTOMER_ONLY)
     long countOpenByStore(@Param("storeNo") String storeNo);
 
 }

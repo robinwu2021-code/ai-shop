@@ -49,7 +49,9 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -256,7 +258,7 @@ public final class BusinessDayFacts {
         orderExceptions(r);
         pending(dayBatches).forEach(b -> r.issue("SYNC", b.getBatchNo(), "ORDER_PENDING", "ORDER", r.date,
                 b.getBatchNo(), b.getCheckNo(), b.getTableNo(), null));
-        earlierUnpaid(r, actor, dayBatches);
+        earlierUnpaid(r, actor, dayBatches, bounds);
         if (bounds != null && refundRecords != null)
             lateRefunds(r, bounds.getFirst().toInstant(ZoneOffset.UTC), bounds.getLast().toInstant(ZoneOffset.UTC));
         if (day != null) {
@@ -461,9 +463,9 @@ public final class BusinessDayFacts {
 
     /**
      * 上次日结列为未收的，现在怎样了：外带还没收的再列一次（没放台、放了台的桌在 {@link #openChecks} 已经列了）；
-     * 收回来的单独列，不并进这天的实收。
+     * 收回来的单独列在收到钱的那天，不并进实收。
      */
-    private void earlierUnpaid(Reading r, String actor, List<FnbOrderBatch> dayBatches) {
+    private void earlierUnpaid(Reading r, String actor, List<FnbOrderBatch> dayBatches, List<LocalDateTime> bounds) {
         var last = days.selectOne(Wrappers.<FnbBusinessDay>lambdaQuery()
                 .eq(FnbBusinessDay::getEntityNo, r.entity)
                 .eq(FnbBusinessDay::getStoreNo, r.store)
@@ -476,13 +478,14 @@ public final class BusinessDayFacts {
         if (run == null) return;
         var listed = uncollectedAtClose(r, run);
         var tableNos = listed.stream().filter(i -> "RELEASED_UNPAID".equals(i.reason())).map(Issue::sourceRef).toList();
-        var bills = in(tableNos, part -> settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+        var settled = in(tableNos, part -> settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
                         .eq(FnbSettlement::getTenantNo, MAIN)
                         .eq(FnbSettlement::getEntityNo, r.entity)
                         .in(FnbSettlement::getQuoteRef,
                                 part.stream().map(DiningPostpayCheckout.QUOTE_PREFIX::concat).toList())
                         .eq(FnbSettlement::getStatus, "SETTLED")
-                        .isNotNull(FnbSettlement::getCoreCashierRef))).stream()
+                        .isNotNull(FnbSettlement::getCoreCashierRef)));
+        var bills = settled.stream()
                 .collect(Collectors.toMap(s -> s.getQuoteRef().substring(DiningPostpayCheckout.QUOTE_PREFIX.length()),
                         FnbSettlement::getCoreCashierRef, (a, b) -> b));
         var pickups = batches(r, listed.stream().filter(i -> "PICKUP_UNPAID".equals(i.reason()))
@@ -492,6 +495,8 @@ public final class BusinessDayFacts {
         var views = views(r, bills.values());
         var items = tableItems(r, bills.values());
         var today = dayBatches.stream().map(FnbOrderBatch::getBatchNo).collect(Collectors.toSet());
+        var paidAt = paidAt(r, tableNos, settled, pickups.keySet());
+        var open = openEnds(r, listed, bounds);
         for (var issue : listed) {
             String order = bills.get(issue.sourceRef());
             var state = states.get(issue.sourceRef());
@@ -500,6 +505,16 @@ public final class BusinessDayFacts {
             if (state == null && batch != null && PLACED.contains(batch.getStatus())) notAccepted(r, batch);
             if (view != null && Set.of(View.PAID, View.REFUNDED).contains(view.status())) {
                 if (!r.currency.equals(view.currency())) continue;
+                var at = paidAt.get(issue.sourceRef());
+                if (at != null && bounds != null && !at.isBefore(bounds.getLast())) {
+                    // 这天结束时还没收到；留在这天的快照里，收到的那天才找得到它
+                    r.unpaid(issue.sourceRef(), issue.reason(), issue.handleAt(), issue.businessDate(),
+                            issue.batchNo(), issue.checkNo(), issue.tableNo(), issue.amountMinor(), r.currency);
+                    continue;
+                }
+                // 收到钱的那天还没关，或者之后有更早的一天没关：由那天列
+                if (open.stream().anyMatch(d -> d.date().isAfter(issue.businessDate())
+                        && (at == null || at.isBefore(d.endsAt())))) continue;
                 // 这桌坐过切日时，这天的那几批已经算在这天的实收里
                 long amount = paid(view) - (order == null ? 0 : share(paid(view), items.getOrDefault(order, List.of()), today));
                 r.late = Math.addExact(r.late, amount);
@@ -508,6 +523,62 @@ public final class BusinessDayFacts {
                         issue.tableName(), amount));
             }
         }
+    }
+
+    /**
+     * 餐饮什么时候知道收清的（UTC）：桌看帐单关闭，外带看已收清的记录，再不行看结帐单最后一次改（大约）。
+     * 直接付在原零售订单上的外带没有时刻，不在里面。
+     */
+    private Map<String, LocalDateTime> paidAt(Reading r, List<String> tableNos, List<FnbSettlement> tableBills,
+            Set<String> pickupNos) {
+        var result = new HashMap<String, LocalDateTime>();
+        var pickupBills = in(pickupNos, part -> settlements.selectList(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, MAIN)
+                .eq(FnbSettlement::getEntityNo, r.entity)
+                .in(FnbSettlement::getQuoteRef, part.stream().map(DiningPostpayCheckout.BATCH_PREFIX::concat).toList())
+                .eq(FnbSettlement::getStatus, "SETTLED")));
+        for (var bill : Stream.concat(tableBills.stream(), pickupBills.stream()).toList())
+            if (bill.getUpdatedAt() != null)
+                // 这一列是本机时区
+                result.put(bill.getQuoteRef().substring(bill.getQuoteRef().indexOf(':') + 1), LocalDateTime.ofInstant(
+                        bill.getUpdatedAt().atZone(ZoneId.systemDefault()).toInstant(), ZoneOffset.UTC));
+        for (var check : checks(r, tableNos))
+            if ("CLOSED".equals(check.getStatus()) && check.getClosedAt() != null)
+                result.put(check.getCheckNo(), check.getClosedAt());
+        for (var row : in(pickupNos, part -> receipts.selectList(Wrappers.<FnbOperationReceipt>lambdaQuery()
+                .eq(FnbOperationReceipt::getTenantNo, MAIN)
+                .eq(FnbOperationReceipt::getEntityNo, r.entity)
+                .eq(FnbOperationReceipt::getStoreNo, r.store)
+                .eq(FnbOperationReceipt::getObjectType, PickupReceipts.BATCH)
+                .in(FnbOperationReceipt::getObjectNo, part)
+                .eq(FnbOperationReceipt::getAction, PickupReceipts.COLLECTED))))
+            result.put(row.getObjectNo(), row.getCreatedAt());
+        return result;
+    }
+
+    private record OpenDay(LocalDate date, LocalDateTime endsAt) { }
+
+    /** 最早那张未收之后、这天之前，这个币种还没关帐的日子和它结束的时刻（UTC）；没开过的也算没关。 */
+    private List<OpenDay> openEnds(Reading r, Collection<Issue> listed, List<LocalDateTime> bounds) {
+        var first = listed.stream().map(Issue::businessDate).min(Comparator.naturalOrder()).orElse(r.date);
+        if (!first.plusDays(1).isBefore(r.date)) return List.of();
+        var opened = days.selectList(Wrappers.<FnbBusinessDay>lambdaQuery()
+                        .eq(FnbBusinessDay::getEntityNo, r.entity)
+                        .eq(FnbBusinessDay::getStoreNo, r.store)
+                        .gt(FnbBusinessDay::getBusinessDate, first)
+                        .lt(FnbBusinessDay::getBusinessDate, r.date)).stream()
+                .collect(Collectors.toMap(FnbBusinessDay::getBusinessDate, Function.identity()));
+        var signed = signedAt(r, List.copyOf(opened.keySet()));
+        var result = new ArrayList<OpenDay>();
+        for (var date = first.plusDays(1); date.isBefore(r.date); date = date.plusDays(1)) {
+            var day = opened.get(date);
+            if (day != null && ("CLOSED".equals(day.getStatus()) || signed.containsKey(date + r.currency))) continue;
+            // 没开过的那天没有起止，按这天的开始往前推
+            var end = day != null ? day.getEndsAt() : bounds == null ? LocalDateTime.MAX
+                    : bounds.getFirst().minusDays(ChronoUnit.DAYS.between(date, r.date) - 1);
+            result.add(new OpenDay(date, end));
+        }
+        return result;
     }
 
     /** 这天退出去的一笔；{@code batchNo}、{@code checkNo} 至少有一个 */

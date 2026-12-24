@@ -17,7 +17,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
@@ -50,7 +50,7 @@ class IndustryBenefitOrderServiceTest {
 
     private final PriceQuoteMapper quotes = mock(PriceQuoteMapper.class);
     private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
-    private final PosActivityPort activities = mock(PosActivityPort.class);
+    private final OrderActivityService activities = mock(OrderActivityService.class);
     private final PosSaleMemberPort members = mock(PosSaleMemberPort.class);
     private final CouponPort coupons = mock(CouponPort.class);
     private final StoreOrderService orders = mock(StoreOrderService.class);
@@ -69,7 +69,7 @@ class IndustryBenefitOrderServiceTest {
         when(ownership.withStoreLock(any(), any(), any(), any()))
                 .thenAnswer(a -> a.<Supplier<?>>getArgument(3).get());
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("A1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("A1", "满减", 300, new long[] {1800, 1200}, true));
+                .thenReturn(new OrderActivityService.Offer("A1", "满减", 300, new long[] {1800, 1200}, true));
         when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(
                 200, true, List.of(new CouponPort.MerchantDiscount("E1", 200, "S1")), "两百券"));
         when(orders.create(any(), any())).thenReturn(placed);
@@ -167,6 +167,41 @@ class IndustryBenefitOrderServiceTest {
         verify(orders, never()).create(any(), any());
     }
 
+    /** 两道菜 8000、服务费 3000 */
+    private static CreateCmd tableWithFee(long discount) {
+        var sent = table(discount);
+        var lines = List.of(new LineCmd("SKU", "SKU-A", 1, 4000L, "面", null, null, "B1", 4000L),
+                new LineCmd("SKU", "SKU-B", 1, 4000L, "汤", null, null, "B1", 4000L),
+                new LineCmd("CUSTOM", null, 1, 3000L, "其他费用", null, null, "B1", 3000L));
+        return new CreateCmd(sent.idempotencyKey(), sent.clientOrderNo(), null, "TWD", lines, sent.adjustments(),
+                null, null, null, "M1", null, sent.source(), null);
+    }
+
+    /** 服务费不打折（用户 2026-12-23）：券按菜钱算，店员改价按剩下的菜钱算，减额都不摊给费用行 */
+    @Test
+    void theFeeLineTakesNoPartInCouponsOrReprices() {
+        var bases = ArgumentCaptor.forClass(List.class);
+        when(coupons.allocate(eq("USER-1"), eq("CP-1"), bases.capture())).thenReturn(new CouponPort.Allocation(
+                800, true, List.of(new CouponPort.MerchantDiscount("E1", 800, "S1")), "九折券"));
+        var row = ArgumentCaptor.forClass(OrdPriceQuote.class);
+        service.create(SCOPE, tableWithFee(0), new Benefit("NONE", null, "CP-1", 9000L,
+                new Manual("PERCENT", null, 8200, "熟客")));
+        verify(quotes).insert(row.capture());
+        assertThat(((CouponPort.MerchantAmount) bases.getValue().getFirst()).goodsAmount()).isEqualTo(8000);
+        var lines = JsonMapper.builder().build().readTree(row.getValue().getResultSnapshot()).path("lines");
+        assertThat(lines.get(2).path("payableMinor").asLong()).isEqualTo(3000);
+        assertThat(lines.get(0).path("payableMinor").asLong() + lines.get(1).path("payableMinor").asLong())
+                .isEqualTo(row.getValue().getReceivableMinor() - 3000);
+    }
+
+    @Test
+    void aRepriceMayNotEatIntoTheFeeButTheTablesOwnRoundingMay() {
+        assertCode(ErrorCode.STORE_ORDER_TOTAL_INVALID, () -> service.quote(SCOPE, tableWithFee(0),
+                new Benefit("NONE", null, null, null, new Manual("AMOUNT", 8100L, null, "招待"))));
+        assertThat(service.quote(SCOPE, tableWithFee(8100), new Benefit("NONE", null, null, null)).totalMinor())
+                .isEqualTo(2900);
+    }
+
     @Test
     void repriceNeedsAReasonAndOneWayOfCounting() {
         assertCode(ErrorCode.BAD_REQUEST, () -> new Manual("AMOUNT", 100L, null, " "));
@@ -209,7 +244,7 @@ class IndustryBenefitOrderServiceTest {
                 "FLASH-1", 500));
         when(activities.limitedPrices("MAIN", "E1", "S1")).thenReturn(List.of("FLASH-1"));
         when(activities.evaluate(any(), any(), any(), eq("USER-1"), any(), eq("FLASH-1"), anyList()))
-                .thenReturn(new PosActivityPort.Offer("FLASH-1", "限時特價", 1000, new long[] {1000}, false, "V", true));
+                .thenReturn(new OrderActivityService.Offer("FLASH-1", "限時特價", 1000, new long[] {1000}, false, "V", true));
         var order = new CreateCmd("S-1", "S-1", null, "TWD", List.of(new LineCmd("SKU", "SKU-A", 2, 2000L, null, null,
                 null, "B1", 4000L)), List.of(), null, null, null, "M1", null,
                 new Source("BEAUTY", "STORE_VERIFY", null, null, null), null);

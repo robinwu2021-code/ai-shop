@@ -24,7 +24,7 @@ import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.promotion.port.OrderBenefitPortImpl;
 import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.CouponPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.member.PosSaleMemberPort;
 import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
@@ -33,6 +33,7 @@ import ai.neargo.shop.spi.product.GoodsTypes;
 import ai.neargo.shop.spi.product.SaleRestrictionPort;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Benefit;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.StoreAvailability;
 import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.spi.user.StoreOwnershipWritePort;
@@ -144,7 +145,7 @@ class StoreSalePlacementTest {
     /** 占用与锁，按发生的先后 */
     private final List<String> trace = new ArrayList<>();
     private final GoodsQueryPort goods = mock(GoodsQueryPort.class);
-    private final PosActivityPort activities = mock(PosActivityPort.class);
+    private final OrderActivityService activities = mock(OrderActivityService.class);
     private final CouponPort coupons = mock(CouponPort.class);
     private final PosHoldMapper holds = mock(PosHoldMapper.class);
     private final StockPort stock = mock(StockPort.class);
@@ -170,7 +171,7 @@ class StoreSalePlacementTest {
                 benefits, "posFacts", db.facts, "counterQuotes", db.quotes, "saleRestrictions",
                 restrictions, "storeDirectory", stores, "cashSteps", STEPS)
                 .forEach((field, value) -> ReflectionTestUtils.setField(orders, field, value));
-        held = new PosHoldServiceImpl(holds, goods, orders, records, json);
+        held = new PosHoldServiceImpl(holds, goods, orders, records, json, mock(MerchantQueryPort.class));
         counter = new CounterQuoteServiceImpl(db.quotes, goods, restrictions, benefits, members, orders, held, json, STEPS,
                 db.tx, 300);
         industry = new IndustryBenefitOrderServiceImpl(db.quotes, goods, benefits, members, orders, ownership,
@@ -210,12 +211,12 @@ class StoreSalePlacementTest {
         when(goods.bookingSnapshot(any(), any(), any())).thenAnswer(a -> sku(a.getArgument(2)));
         // 唯一的活动：整单减 10 元，按行金额分
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("ORDER-10"), anyList())).thenAnswer(a ->
-                new PosActivityPort.Offer("ORDER-10", "减十元", 1000, weights(a.getArgument(6)), true));
+                new OrderActivityService.Offer("ORDER-10", "减十元", 1000, weights(a.getArgument(6)), true));
         when(activities.itemOffers(any(), anyList())).thenReturn(Set.of());
         when(activities.apply(any(), any(), any(), any(), any(), any(), any(), any(), anyLong(), anyList()))
                 .thenAnswer(a -> {
                     trace.add("活动" + a.getArgument(4) + a.getArgument(7) + "/" + a.getArgument(8) + inTransaction());
-                    return new PosActivityPort.Use("USE-1", "V-1", weights(a.getArgument(9)), true);
+                    return new OrderActivityService.Use("USE-1", "V-1", weights(a.getArgument(9)), true);
                 });
         when(coupons.allocate(eq("USER-1"), eq("CP-1"), anyList())).thenReturn(new CouponPort.Allocation(700, true,
                 List.of(new CouponPort.MerchantDiscount("E1", 700, "S1")), "七元券"));
@@ -224,7 +225,7 @@ class StoreSalePlacementTest {
         var row = new PosHoldMapper.Row(HOLD, "digest", "TWD", 9200, "[{\"skuNo\":\"SKU-A\",\"title\":\"A\","
                 + "\"quantity\":3,\"unitPriceMinor\":2500},{\"skuNo\":\"SKU-C\",\"title\":\"C\",\"quantity\":1,"
                 + "\"unitPriceMinor\":1700}]", PosHoldStatus.CLAIMED, "U1", CheckoutDigests.hash(TOKEN), null, null, 1, 1,
-                0, 0L);
+                0, 0L, "U1", 0);
         when(holds.find(any(), eq(HOLD))).thenReturn(row);
         when(holds.lock(any(), eq(HOLD))).thenAnswer(a -> {
             trace.add("锁挂单" + inTransaction());
@@ -251,7 +252,7 @@ class StoreSalePlacementTest {
         return TransactionSynchronizationManager.isActualTransactionActive() ? "" : "（事务外）";
     }
 
-    private static long[] weights(List<PosActivityPort.Line> lines) {
+    private static long[] weights(List<OrderActivityService.Line> lines) {
         return lines.stream().mapToLong(l -> l.quantity() * l.unitPriceMinor()).toArray();
     }
 

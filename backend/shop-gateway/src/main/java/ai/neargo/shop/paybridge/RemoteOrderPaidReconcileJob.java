@@ -9,6 +9,7 @@ import ai.neargo.shop.spi.settle.SettlePort;
 import ai.neargo.shop.spi.trade.OrderRepairPort;
 import ai.neargo.shop.trade.entity.OrdOrder;
 import ai.neargo.shop.trade.mapper.TradeMappers;
+import ai.neargo.shop.trade.order.mapper.DineBatchMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -69,6 +70,7 @@ public class RemoteOrderPaidReconcileJob implements JobHandler {
         var waiting = DataScopeContext.executeWithoutScope(() -> orders.selectList(Wrappers.<OrdOrder>lambdaQuery()
                 .eq(OrdOrder::getStatus, OrdOrder.WAIT_PAY)
                 .ge(OrdOrder::getCreatedAt, since)
+                .apply(DineBatchMapper.NOT_DINE_BATCH_GROUP)
                 .orderByDesc(OrdOrder::getId)
                 .last("LIMIT " + Math.max(1, limit))));
         int repaired = 0;

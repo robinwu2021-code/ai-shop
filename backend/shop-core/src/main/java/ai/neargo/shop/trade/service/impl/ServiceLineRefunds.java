@@ -5,10 +5,10 @@ import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.event.OutboxEventBus;
+import ai.neargo.shop.trade.delivery.IndustryLineProgress;
 import ai.neargo.shop.trade.entity.OrdItem;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.event.SubOrderCompletion;
-import ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper.LineExecution;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
@@ -67,7 +67,7 @@ public class ServiceLineRefunds {
 
     private final OrderItemMapper items;
     private final StoreOrderRefundMapper plans;
-    private final IndustryPartialFulfillmentMapper progress;
+    private final IndustryLineProgress progress;
     private final StatusCasMapper locks;
     private final TradeStatusWriter writer;
     private final OutboxEventBus events;
@@ -75,7 +75,7 @@ public class ServiceLineRefunds {
     private final JsonMapper json = JsonMapper.builder().build();
 
     public ServiceLineRefunds(OrderItemMapper items, StoreOrderRefundMapper plans,
-            IndustryPartialFulfillmentMapper progress, StatusCasMapper locks, TradeStatusWriter writer,
+            IndustryLineProgress progress, StatusCasMapper locks, TradeStatusWriter writer,
             OutboxEventBus events, CashSteps cashSteps) {
         this.items = items;
         this.plans = plans;
@@ -210,9 +210,7 @@ public class ServiceLineRefunds {
                 || locks.openAfterSaleNo(sub.getStoreOrderNo()) != null) return false;
         boolean any = false;
         for (var item : itemsOf(sub)) {
-            var done = progress.quantity(sub.getTenantNo(), sub.getEntityNo(), sub.getStoreOrderNo(), item.getId(),
-                    item.getSourceComponentRef());
-            if (done == null) done = BigDecimal.ZERO;
+            var done = progress.of(item).done();
             if (done.compareTo(owed(item)) < 0) return false;
             any |= done.signum() > 0;
         }

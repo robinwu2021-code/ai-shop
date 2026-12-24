@@ -10,6 +10,7 @@ import ai.neargo.shop.common.Masks;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.personnel.PersonnelFactsPort;
 import ai.neargo.shop.spi.product.GoodsCatalogQueryPort;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.spi.user.UserQueryPort;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -39,18 +40,28 @@ public final class DisplayNames {
     private final ObjectProvider<PersonnelFactsPort> personnel;
     private final ObjectProvider<UserQueryPort> users;
     private final ObjectProvider<MemberQueryPort> members;
+    private final ObjectProvider<StoreDirectoryPort> stores;
     private final GuestRegistrationStore guests;
     private final Clock clock;
 
     public DisplayNames(ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<PersonnelFactsPort> personnel,
             ObjectProvider<UserQueryPort> users, ObjectProvider<MemberQueryPort> members,
-            GuestRegistrationStore guests, Clock clock) {
+            ObjectProvider<StoreDirectoryPort> stores, GuestRegistrationStore guests, Clock clock) {
         this.goods = goods;
         this.personnel = personnel;
         this.users = users;
         this.members = members;
+        this.stores = stores;
         this.guests = guests;
         this.clock = clock;
+    }
+
+    /** 门店号 → 门店名，不分主体。 */
+    Map<String, String> stores(Collection<String> storeNos) {
+        return inBatches(storeNos, batch -> stores.getObject().cards(batch).values().stream()
+                .filter(card -> card.storeName() != null)
+                .collect(Collectors.toMap(StoreDirectoryPort.StoreCard::storeNo,
+                        StoreDirectoryPort.StoreCard::storeName)));
     }
 
     /** 商品号 → 项目名。 */
@@ -136,7 +147,7 @@ public final class DisplayNames {
         return result;
     }
 
-    private static <T> T quietly(String what, T fallback, Supplier<T> read) {
+    static <T> T quietly(String what, T fallback, Supplier<T> read) {
         try {
             return read.get();
         } catch (RuntimeException unavailable) {

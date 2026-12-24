@@ -16,6 +16,7 @@ import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
 import ai.neargo.shop.trade.order.points.OrderPointsClosureFlowService;
+import ai.neargo.shop.trade.support.IndustryFulfillmentCodes;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
@@ -171,7 +172,8 @@ public class TradeStatusWriter {
                           && List.of("FULFILLING", "COMPLETED").contains(to);
                 if (aggregate != Aggregate.ORDER || !sub.getStoreOrderNo().equals(no) || !valid) return false;
                 return DataScopeContext.executeWithoutScope(() -> casMapper.casChannelFulfillment(
-                        no, fulfillmentNo, kind, from, to, java.time.LocalDateTime.now(), completionTime)) == 1;
+                        no, fulfillmentNo, IndustryFulfillmentCodes.kind(kind), from, to,
+                        java.time.LocalDateTime.now(), completionTime)) == 1;
             }
         };
         var guardedGate = new StateTransitionGate(channelStore, new StatusLogStore(channelLogs), SignalPublisher.NONE);

@@ -99,13 +99,13 @@ public class CashShiftServiceImpl implements CashShiftService {
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
     public ShiftView current(Counter c) {
         ShiftRow row = shifts.openOf(c, c.actor());
-        return row == null ? null : view(c, row, zone(c));
+        return row == null ? null : detailed(c, row);
     }
 
     @Override
     @Transactional(transactionManager = ModuleDataSources.TRADE_TX_MANAGER, readOnly = true)
     public ShiftView get(Counter c, String shiftNo) {
-        return view(c, owned(c, shifts.findShift(c, shiftNo)), zone(c));
+        return detailed(c, owned(c, shifts.findShift(c, shiftNo)));
     }
 
     @Override
@@ -227,21 +227,31 @@ public class CashShiftServiceImpl implements CashShiftService {
         return row;
     }
 
+    /** 带上各种方式的收退与优惠；一天的清单不带，免得每个班多查两次 */
+    private ShiftView detailed(Counter c, ShiftRow s) {
+        LocalDateTime until = until(s);
+        return view(c, s, zone(c)).withMoney(shifts.moneyByMethod(c, s, until), shifts.discount(c, s, until));
+    }
+
+    private static LocalDateTime until(ShiftRow s) {
+        return ShiftStatus.OPEN.equals(s.status()) ? OPEN_END : s.closedAt();
+    }
+
     private ShiftView view(Counter c, ShiftRow s, ZoneId zone) {
         Ledger ledger = shifts.ledger(c, s.shiftNo());
         boolean open = ShiftStatus.OPEN.equals(s.status());
-        Cash live = shifts.cash(c, s, s.currency(), open ? OPEN_END : s.closedAt());
+        Cash live = shifts.cash(c, s, s.currency(), until(s));
         if (open) {
             return new ShiftView(s.shiftNo(), s.status(), s.businessDate().toString(), s.deviceNo(), s.cashierNo(),
                     s.currency(), iso(s.openedAt(), zone), null, null, ledger.opening(), ledger.payIn(),
-                    ledger.payOut(), live.sale(), live.refund(), ledger.net() + live.net(), null, null, null, 0);
+                    ledger.payOut(), live.sale(), live.refund(), ledger.net() + live.net(), null, null, null, 0, null, null);
         }
         CountRow count = shifts.findCount(c, s.closeCountNo());
         long frozen = s.cashSaleAmount() - s.cashRefundAmount();
         return new ShiftView(s.shiftNo(), s.status(), s.businessDate().toString(), s.deviceNo(), s.cashierNo(),
                 s.currency(), iso(s.openedAt(), zone), iso(s.closedAt(), zone), s.closedBy(), ledger.opening(),
                 ledger.payIn(), ledger.payOut(), s.cashSaleAmount(), s.cashRefundAmount(), count.expectedAmount(),
-                count.countedAmount(), count.varianceAmount(), count.reason(), live.net() - frozen);
+                count.countedAmount(), count.varianceAmount(), count.reason(), live.net() - frozen, null, null);
     }
 
     private EntryView entry(EntryRow e, ZoneId zone) {

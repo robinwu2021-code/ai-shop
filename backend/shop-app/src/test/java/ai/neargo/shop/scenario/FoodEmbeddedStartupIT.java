@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ai.neargo.shop.ShopApplication;
 import ai.neargo.shop.idem.SysIdempotentMapper;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
-import ai.neargo.shop.trade.mapper.IndustryPartialFulfillmentMapper;
+import ai.neargo.shop.trade.mapper.IndustryOrderAmendmentMapper;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -16,6 +16,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+
+import java.util.List;
 
 /**
  * Real embedded host startup against a disposable native database; never uses deployment
@@ -49,6 +51,11 @@ import org.springframework.test.context.DynamicPropertySource;
             "spring.flyway.placeholder-replacement=false"
         })
 class FoodEmbeddedStartupIT {
+    /** 应用连测试库的参数；{@code FOOD_CHAIN_WATCH} 见 {@code FoodSplitDatabases} */
+    static final String OPTIONS = "?allowPublicKeyRetrieval=true&useSSL=false"
+            + (System.getenv("FOOD_CHAIN_WATCH") == null
+            ? "" : "&queryInterceptors=ai.neargo.shop.scenario.AbsentTableWatch");
+
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
         String root = System.getenv("FOOD_HOST_SMOKE_JDBC_URL");
@@ -57,12 +64,17 @@ class FoodEmbeddedStartupIT {
         }
         resetPrimary(root);
         registry.add(
-                "spring.datasource.url", () -> root + "?allowPublicKeyRetrieval=true&useSSL=false");
+                "spring.datasource.url", () -> root + OPTIONS);
         registry.add("spring.datasource.username", () -> databaseUser());
         registry.add("spring.datasource.password", () -> databasePassword());
         registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
         // 778f7bc4a 起会员营销句柄必须显式绑定（主应用不连支付库）：与主库同址同账号，同 application-h2db.yml 的做法
-        registry.add("shop.datasources.food-smoke-member.url", () -> root + "?allowPublicKeyRetrieval=true&useSSL=false");
+        // 整套放三库跑时换个主机名写法：地址相同会与主库合成同一组句柄，而正式环境的会员营销库是单独的库、自己提交
+        String member = "true".equals(System.getenv("FOOD_CHAIN_SPLIT")) ? root.replace("127.0.0.1", "localhost") : root;
+        // 照正式表清单跑时会员营销库单独开一个，见 FoodSplitDatabases
+        String owned = System.getenv("FOOD_CHAIN_PROD_TABLES") != null ? member + "_mbr" : member;
+        registry.add("shop.datasources.food-smoke-member.url",
+                () -> owned + OPTIONS);
         registry.add("shop.datasources.food-smoke-member.username", () -> databaseUser());
         registry.add("shop.datasources.food-smoke-member.password", () -> databasePassword());
         registry.add("shop.modules.member-marketing.datasource", () -> "food-smoke-member");
@@ -111,6 +123,11 @@ class FoodEmbeddedStartupIT {
                             java.nio.charset.StandardCharsets.UTF_8),
                     false, false, "--", "$$", "/*", "*/");
             counterCampaignFence(sql, source.getConnection());
+            // 建表脚本带着旧迁移链的这几张，正式库从来没有；代码谁还在用，当场报缺表
+            for (String table : List.of("ord_industry_amendment", "ord_industry_amendment_line",
+                    "ord_industry_fee_line_adjustment", "ord_industry_fulfillment", "ord_industry_fulfillment_progress",
+                    "ord_industry_receivable_adjustment"))
+                sql.execute("DROP TABLE `" + table + "`");
         } catch (java.sql.SQLException | java.io.IOException e) {
             throw new IllegalStateException("主库建表失败：" + e.getMessage(), e);
         } finally {
@@ -213,7 +230,7 @@ class FoodEmbeddedStartupIT {
                                         "ai.neargo.shop.food.service.DiningOrderAuthorityService")))
                 .hasSize(1);
         context.getBean(ai.neargo.shop.marketing.campaign.CounterCampaignFence.class).validateSchema();
-        assertThat(context.getBean(IndustryPartialFulfillmentMapper.class).pending(1)).hasSizeLessThanOrEqualTo(1);
+        assertThat(context.getBean(IndustryOrderAmendmentMapper.class).pending(1)).hasSizeLessThanOrEqualTo(1);
         assertThat(
                         sql.queryForObject(
                                 "SELECT MAX(CAST(version AS UNSIGNED)) FROM fnb_flyway_history"

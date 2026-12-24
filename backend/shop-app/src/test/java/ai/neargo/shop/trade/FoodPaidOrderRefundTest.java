@@ -330,10 +330,13 @@ class FoodPaidOrderRefundTest {
 
     /** 这一行已经上了几份 */
     private void served(Order o, int index, int quantity) {
-        jdbc.update("INSERT INTO ord_industry_fulfillment_progress (tenant_no, entity_no, sub_order_no, order_item_id,"
-                + " source_component_ref, fulfilled_qty, unit, plan_hash, created_by)"
-                + " VALUES ('MAIN', ?, ?, ?, ?, ?, 'EA', ?, 'OP1')", E, o.so(), o.items().get(index), ref(o, index), quantity,
-                "0".repeat(64));
+        String line = "LN-" + o.items().get(index);
+        jdbc.update("UPDATE ord_item SET line_no=? WHERE id=?", line, o.items().get(index));
+        jdbc.update("INSERT INTO ord_fulfillment_unit (tenant_no, unit_no, entity_no, store_order_no, source_line_no,"
+                + " order_item_id, unit_ordinal, source_kind, source_component_ref, done_qty, state)"
+                + " VALUES ('MAIN', ?, ?, ?, ?, ?, 1, 'INDUSTRY_ORDER', ?, ?, 'DOING')",
+                "FU-" + o.items().get(index), E,
+                o.so(), line, o.items().get(index), ref(o, index), quantity);
     }
 
     private int completions(Order o) {

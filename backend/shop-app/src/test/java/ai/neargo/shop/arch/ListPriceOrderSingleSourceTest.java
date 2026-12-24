@@ -66,7 +66,9 @@ class ListPriceOrderSingleSourceTest {
             "StoreSkuWrites.java");
 
     private static final List<String> CATALOG_PRICE_READERS = List.of(
-            "CatalogMappers.java", "CatalogPriceSqlMapper.java", "PrdCatalogItemSku.java", "SkuListPrices.java");
+            "CatalogMappers.java", "CatalogPriceSqlMapper.java", "PrdCatalogItemSku.java", "SkuListPrices.java",
+            // 餐牌编辑：读写餐牌自己那几行的售价，不替别处选价
+            "StoreMenuPortImpl.java", "StoreMenuSqlMapper.java");
 
     @Test
     void theOrderOfListPricesIsDecidedOnlyInSkuListPrices() throws IOException {

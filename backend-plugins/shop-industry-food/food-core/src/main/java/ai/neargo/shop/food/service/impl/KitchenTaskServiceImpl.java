@@ -63,6 +63,7 @@ import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.ServiceSlotService;
 import ai.neargo.shop.food.service.support.KitchenTaskLabels;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
+import ai.neargo.shop.food.service.support.PaidCheckTables;
 import ai.neargo.shop.spi.idempotency.RequestIdempotencyPort;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
@@ -133,6 +134,22 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
     @Autowired
     public void configureProduction(ObjectProvider<ProductionConsumptionService> production) {
         this.production = production;
+    }
+
+    private Supplier<PaidCheckTables> paidTables = () -> null;
+
+    /** 付清后等菜上完的桌：最后一道上完或退完时告诉它；桌还占着的，轮次照样能叫起。 */
+    @Autowired(required = false)
+    public void configurePaidTables(ObjectProvider<PaidCheckTables> provider) {
+        this.paidTables = provider::getIfAvailable;
+    }
+
+    /** 提交后再看桌子能不能转待清；没做成的由清台补做扫描补。 */
+    private void dishEnded(String entity, String batchNo) {
+        var tables = paidTables.get();
+        if (tables != null)
+            AfterCommit.runOutsideTransaction("food-paid-table " + batchNo, write.getTransactionManager(),
+                    () -> tables.dishEnded(entity, batchNo));
     }
 
     private ObjectProvider<FoodStationRuntimeService> stationRuntime;
@@ -735,6 +752,8 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                             originalOperation);
         if (event == null) throw conflict();
         refreshTicket(entity, task.getTicketNo(), actor);
+        if (Set.of("SERVED", "VOIDED").contains(task.getStatus()))
+            dishEnded(entity, head(entity, task.getTicketNo()).getBatchNo());
         return event(event);
     }
 
@@ -863,7 +882,8 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                 req,
                 CourseVO.class,
                 () -> {
-                    check(entity, store, checkNo);
+                    // 付清后不能加菜，也就不开新的轮次
+                    if (!CheckSettlementState.live(check(entity, store, checkNo).getStatus())) throw conflict();
                     var row = new FnbCourse();
                     stamp(row, actor);
                     row.setEntityNo(entity);
@@ -1116,17 +1136,20 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
             return local;
         }
         var node = json.readTree(batch.getFrozenRequest()).get("inventoryPlan");
-        if (node == null || node.isNull()) return local;
-        if (fulfillment == null) throw conflict();
-        var owner = fulfillment.getIfUnique();
-        if (owner == null) throw conflict();
+        boolean planned = node != null && !node.isNull();
+        if (!planned && !Set.of("PREPAY", "POSTPAY").contains(String.valueOf(batch.getPayMode()))) return local;
         var all = custodyReceipts(entity, store, batchNo);
         var selected =
                 all.stream()
                         .filter(r -> r.operationNo().equals(local.operationNo()))
                         .findFirst()
                         .orElseThrow(KitchenTaskServiceImpl::conflict);
-        var plan = json.treeToValue(node, InventoryDemandPlanPort.Plan.class);
+        // 没有清单：点的菜都不用原料、也没占库存。有零售单的仍要回报上了几份，不然那张单一直停在待履约
+        if (!planned && selected.orderNo() == null) return local;
+        if (fulfillment == null) throw conflict();
+        var owner = fulfillment.getIfUnique();
+        if (owner == null) throw conflict();
+        String planHash = planned ? json.treeToValue(node, InventoryDemandPlanPort.Plan.class).planHash() : null;
         PricingSourceRef sourceReference;
         if ("CHANNEL".equals(batch.getPayMode())) {
             var nativeSource =
@@ -1175,7 +1198,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                 known.subOrderVersion(),
                                 "DELIVERY".equals(req.kind()) ? "DELIVERY_HANDOVER" : "DINE_IN",
                                 selected.operationNo(),
-                                plan.planHash(),
+                                planHash,
                                 null,
                                 selected.recipientNo(),
                                 selected.recipientRef(),
@@ -1396,6 +1419,7 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                     .toList()));
         }
         if (matched != requested.size()) throw conflict();
+        if (!packing) dishEnded(entity, batchNo);
         String action = packing ? "PACK_CONFIRMED" : "CUSTODY_HANDOVER";
         var receipt =
                 new CustodyReceiptVO(
@@ -1689,8 +1713,10 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                 .eq(FnbCheck::getStoreNo, store)
                                 .eq(FnbCheck::getCheckNo, number));
         if (row == null) throw missing();
-        // 结帐中客人还在桌上，轮次照样能看、能叫起。
-        if (!CheckSettlementState.live(row.getStatus())) throw conflict();
+        // 结帐中、付清了还没走的，客人都在桌上，轮次照样能看、能叫起。
+        if (CheckSettlementState.live(row.getStatus())) return row;
+        var tables = paidTables.get();
+        if (tables == null || !tables.seated(row)) throw conflict();
         return row;
     }
 

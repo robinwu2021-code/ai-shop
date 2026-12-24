@@ -75,14 +75,15 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
                 + " WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'trg_ccf_pmt_%'", String.class))
             sql.execute("DROP TRIGGER " + trigger);
         // 报价表的这些列可空、没有检查约束
+        var trade = tradeSql();
         for (String table : List.of("ord_price_quote", "ord_price_quote_line", "ord_price_quote_allocation")) {
-            for (String check : sql.queryForList("SELECT constraint_name FROM information_schema.table_constraints"
+            for (String check : trade.queryForList("SELECT constraint_name FROM information_schema.table_constraints"
                     + " WHERE table_schema=DATABASE() AND table_name=? AND constraint_type='CHECK'", String.class, table))
-                sql.execute("ALTER TABLE " + table + " DROP CHECK " + check);
-            for (var column : sql.queryForList("SELECT column_name AS name, column_type AS type"
+                trade.execute("ALTER TABLE " + table + " DROP CHECK " + check);
+            for (var column : trade.queryForList("SELECT column_name AS name, column_type AS type"
                     + " FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=?"
                     + " AND is_nullable='NO' AND column_default IS NULL AND extra=''", table))
-                sql.execute("ALTER TABLE " + table + " MODIFY " + column.get("name") + " " + column.get("type"));
+                trade.execute("ALTER TABLE " + table + " MODIFY " + column.get("name") + " " + column.get("type"));
         }
     }
 
@@ -398,18 +399,16 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
     }
 
     /**
-     * 人工打八折：应收 (80.00 × 0.8) + 30.00 = 94.00，快照里服务费 30.00 都对。
-     * 已知的错：零售把折扣也摊到服务费那行（清单 X20），所以一道菜实付记成 34.00、退 34.00，应该是 32.00。
-     * 零售让服务费行不参加摊分以后，这里要改成 3200、3200、3000。
+     * 人工打八折：应收 (80.00 × 0.8) + 30.00 = 94.00。折扣只摊在两道菜上（清单 X20），退一道就是它实付的 32.00。
      */
     @Test
-    void aManualDiscountRefundsSlightlyTooMuchUntilRetailKeepsTheFeeOut() throws Exception {
+    void aManualDiscountLeavesTheTableFeeWholeWhenADishIsReturned() throws Exception {
         var table = tableWithFee();
         String settlement = settleWithFee(table, Map.of("manual",
                 Map.of("kind", "PERCENT", "payableRateBp", 8000, "reason", "等太久")), 9400);
         assertThat(snapshot(settlement).toString()).contains("等太久", "1600");
-        assertThat(paidShares(orderOf(settlement))).containsExactly(3400L, 3400L, 2600L);
-        assertThat(refundLastDish(table, settlement)).isEqualTo(3400);
+        assertThat(paidShares(orderOf(settlement))).containsExactly(3200L, 3200L, TABLE_FEE);
+        assertThat(refundLastDish(table, settlement)).isEqualTo(3200);
     }
 
     /** 真的签授权单（店长 PIN）再打折：过期的、别家门店签的、用过的都不认；拒绝后这桌还能接着结 */
@@ -476,6 +475,7 @@ class FoodMenuPricePostpayNativeIT extends FoodPayFlowNativeSupport {
         assertThat(await("CLOSED", "SELECT status FROM " + ind("fnb_check") + " WHERE check_no=?", check))
                 .isEqualTo("CLOSED");
         assertThat(retailMoney().since(before)).isEqualTo(new Retail(7500, 0));
+        paidOn(day.plusDays(1), check);
         assertThat(previewDay(day.plusDays(1)).path("report").path("money").path("lateCollectedMinor").asLong())
                 .as("补收与零售当天实收相等").isEqualTo(7500);
     }

@@ -28,6 +28,7 @@ import ai.neargo.shop.beauty.service.impl.GuestRegistrationServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ReceptionCoordinator;
 import ai.neargo.shop.beauty.service.impl.RedoAppointments;
 import ai.neargo.shop.beauty.service.impl.SchedulingReportServiceImpl;
+import ai.neargo.shop.beauty.service.impl.StorePrices;
 import ai.neargo.shop.beauty.service.impl.ServiceOperationQueryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.ServiceOperationRecoveryServiceImpl;
 import ai.neargo.shop.beauty.service.impl.WorkOrderCoordinator;
@@ -107,8 +108,9 @@ public class BeautyAppointmentConfiguration {
     @Bean
     DisplayNames displayNames(ObjectProvider<GoodsCatalogQueryPort> goods, ObjectProvider<PersonnelFactsPort> personnel,
             ObjectProvider<UserQueryPort> users, ObjectProvider<MemberQueryPort> members,
+            ObjectProvider<ai.neargo.shop.spi.user.StoreDirectoryPort> stores,
             GuestRegistrationStore guests, @Qualifier("beautyReceptionClock") Clock clock) {
-        return new DisplayNames(goods, personnel, users, members, guests, clock);
+        return new DisplayNames(goods, personnel, users, members, stores, guests, clock);
     }
     /** 免费补做的预约（TDD-美业核心流程补齐-第二批 5.29）。 */
     @Bean
@@ -119,8 +121,9 @@ public class BeautyAppointmentConfiguration {
     @Bean
     AppointmentBoardReader appointmentBoardReader(AppointmentPersistence db, BeautyMappers.WorkOrderMapper orders,
             BeautyMappers.ServiceTaskMapper tasks, BeautyMappers.TradeBindingMapper bindings,
-            BeautyMappers.ServiceSubmissionMapper submissions, DisplayNames names, RedoAppointments redos) {
-        return new AppointmentBoardReader(db, orders, tasks, bindings, submissions, names, redos);
+            BeautyMappers.ServiceSubmissionMapper submissions, DisplayNames names, RedoAppointments redos,
+            ObjectProvider<StorePrices> prices) {
+        return new AppointmentBoardReader(db, orders, tasks, bindings, submissions, names, redos, prices);
     }
     @Bean
     AppointmentServiceImpl appointmentServiceImpl(AppointmentPersistence db, AppointmentAccess access,

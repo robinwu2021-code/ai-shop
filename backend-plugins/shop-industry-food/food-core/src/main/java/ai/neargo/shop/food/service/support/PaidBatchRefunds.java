@@ -81,6 +81,9 @@ public final class PaidBatchRefunds {
         return this;
     }
 
+    /** 谁发起的退菜：顾客只能退留在自己桌的份；厨房缺货、整批没做的不分桌 */
+    public enum ReturnFrom { CUSTOMER, STAFF, SYSTEM }
+
     /** 从这一份里退几件 */
     public record Chosen(LinePortions.Portion portion, BigDecimal qty) {
         public PortionReturn returned() {
@@ -92,12 +95,12 @@ public final class PaidBatchRefunds {
      * 要退的菜里分过份的，各退哪几份；没分过的不在结果里。没指定时先挑还没结帐、没赠送的，再挑赠送的；都结过帐时只在
      * 一张结帐单里挑，几张都有就说不清该退谁的钱，要指定哪一份。只读本地的表。
      *
-     * @param ownTable 只挑没分去别桌的：顾客只能退自己这桌的
+     * @param checkNo 店员从哪张预点单发起，只挑这桌的；没带又有几桌都还有份，拒绝，不替他挑
      */
-    public List<Chosen> pick(FnbOrderBatch batch, List<Line> wanted, boolean ownTable) {
+    public List<Chosen> pick(FnbOrderBatch batch, List<Line> wanted, ReturnFrom from, String checkNo) {
         if (portions == null || !"POSTPAY".equals(batch.getPayMode())) return List.of();
         var split = portions.load(batch.getEntityNo(), List.of(batch.getBatchNo()));
-        var homes = !ownTable || split.all().isEmpty() ? Map.<String, String>of()
+        var homes = from != ReturnFrom.CUSTOMER || split.all().isEmpty() ? Map.<String, String>of()
                 : sql(() -> lines.owners(batch.getEntityNo(), batch.getBatchNo())).stream().collect(Collectors.toMap(
                         DishOwner::foodLineNo, DishOwner::homeCheckNo, (x, y) -> x));
         var result = new ArrayList<Chosen>();
@@ -113,8 +116,12 @@ public final class PaidBatchRefunds {
                 rows = rows.stream().filter(p -> p.portionNo().equals(line.portionNo())).toList();
                 if (rows.isEmpty()) throw conflict();
             }
-            if (ownTable) rows = rows.stream()
+            if (from == ReturnFrom.CUSTOMER) rows = rows.stream()
                     .filter(p -> p.checkNo().equals(homes.get(p.foodLineNo()))).toList();
+            if (checkNo != null) rows = rows.stream().filter(p -> p.checkNo().equals(checkNo)).toList();
+            else if (from == ReturnFrom.STAFF && rows.stream().filter(p -> p.free().signum() > 0)
+                    .map(LinePortions.Portion::checkNo).distinct().count() > 1)
+                throw BizException.of(ErrorCode.FOOD_LINE_SPLIT);
             result.addAll(pick(batch, rows, line.qty()));
         }
         return result;
@@ -173,6 +180,28 @@ public final class PaidBatchRefunds {
         var bills = bills(batch, foodLineNos, chosen);
         if (bills.size() > 1) throw BizException.of(ErrorCode.FOOD_RETURN_DIFFERENT_BILLS);
         return bills.isEmpty() || bills.getFirst() == null ? null : settled(batch, bills.getFirst());
+    }
+
+    /** 这张门店订单收的是这批里的哪几行；不是收这批的钱就回空。会调一次交易服务，不能在事务里 */
+    public Paid on(FnbOrderBatch batch, String storeOrderNo) {
+        if ("PREPAY".equals(batch.getPayMode())) {
+            var paid = prepaid(batch);
+            return paid == null || !storeOrderNo.equals(paid.storeOrderNo()) ? null : paid;
+        }
+        var bill = sql(() -> settlements.selectOne(Wrappers.<FnbSettlement>lambdaQuery()
+                .eq(FnbSettlement::getTenantNo, "MAIN")
+                .eq(FnbSettlement::getEntityNo, batch.getEntityNo())
+                .eq(FnbSettlement::getStoreNo, batch.getStoreNo())
+                .eq(FnbSettlement::getCoreCashierRef, storeOrderNo)
+                .orderByDesc(FnbSettlement::getId).last("LIMIT 1")));
+        return bill == null ? null : settled(batch, bill);
+    }
+
+    /** 分过份的那一份还能退几件；没有这一份回零 */
+    public BigDecimal free(FnbOrderBatch batch, String portionNo) {
+        return portions == null ? BigDecimal.ZERO : portions.load(batch.getEntityNo(), List.of(batch.getBatchNo()))
+                .all().stream().filter(p -> p.portionNo().equals(portionNo)).findFirst()
+                .map(LinePortions.Portion::free).orElse(BigDecimal.ZERO);
     }
 
     /** 这几道菜（分过份的看选中的份）各自已付清的结帐单，去重；还没付的记一个空。 */

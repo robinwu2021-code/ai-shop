@@ -208,7 +208,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
 
     private OrderExceptionService exceptions;
 
-    /** 装上后，每轮恢复顺带把受理超过一小时还没进厨房的批次记成异常，提醒店员处理；还分不清的直接退款再认一次。 */
+    /** 装上后，每轮恢复顺带把受理超过一小时还没进厨房的批次记成异常，提醒店员处理；还分不清的直接退款再认一次，整单退完还没停的再停一次。 */
     public DiningTransactionRecoveryServiceImpl withOrderExceptions(OrderExceptionService exceptions) {
         this.exceptions = exceptions;
         return this;
@@ -230,6 +230,11 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             exceptions.recheckRefunds(50);
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD refund recheck skipped: {}", unavailable.toString());
+        }
+        try {
+            exceptions.stopRefunded(200);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD refunded orders not stopped: {}", unavailable.toString());
         }
     }
 

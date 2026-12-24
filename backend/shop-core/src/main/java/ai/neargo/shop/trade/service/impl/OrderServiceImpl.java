@@ -71,6 +71,7 @@ import ai.neargo.shop.trade.order.mapper.AfterSaleMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.mapper.PaymentMapper;
+import ai.neargo.shop.trade.order.mapper.DineBatchMapper;
 import ai.neargo.shop.trade.order.mapper.StoreOrderMapper;
 import ai.neargo.shop.trade.order.points.OrderPointsCoordinator.Decision;
 import ai.neargo.shop.trade.order.policy.PaymentImpactPolicy;
@@ -3185,7 +3186,7 @@ public class OrderServiceImpl implements OrderService {
             OrderVO vo = orderView(material).withDetail(
                     reviewQueryPort.reviewed(sub.getStoreOrderNo()),
                     afterSaleService.ofSubOrder(sub.getStoreOrderNo()).orElse(null),
-                    subOrderMapper.selectCount(Wrappers.<OrdSubOrder>lambdaQuery()
+                    sub.getPayGroupNo() == null ? 1 : subOrderMapper.selectCount(Wrappers.<OrdSubOrder>lambdaQuery()
                             .eq(OrdSubOrder::getPayGroupNo, sub.getPayGroupNo())).intValue(),
                     // 「现在申请仅退款会不会秒退」由后端答。端上此前拿一份 ¥50 的常量比金额，
                     // 而后端阈值是 ¥100，且常量表达不了总开关与「下单 N 小时内」那两半
@@ -3212,7 +3213,9 @@ public class OrderServiceImpl implements OrderService {
                         ? null : periodPort.openUntil(sub.getPeriodNo(), System.currentTimeMillis());
                 vo = vo.withBatch(sub.getArriveDate(), until);
             }
-            if (!StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
+            // 结帐单在店里直接收款，没有合并支付单
+            if (order.getPayGroupNo() != null
+                    && !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(order.getAdmissionKind())) {
                 vo = vo.withPaymentResolution(paymentResolutions.view(order.getPayGroupNo(), userNo));
             }
             return vo.withLogisticsSync(logisticsSyncOf(sub.getStoreOrderNo()));
@@ -3379,6 +3382,7 @@ public class OrderServiceImpl implements OrderService {
                 result.records().stream()
                         .filter(m -> !StoreOrderValues.Admission.MANUAL_OFFLINE.equals(m.payment().getAdmissionKind()))
                         .map(m -> m.payment().getPayGroupNo())
+                        .filter(java.util.Objects::nonNull)
                         .distinct()
                         .toList();
         var conflicts = paymentResolutions.views(payNos, buyerNo);
@@ -3386,7 +3390,8 @@ public class OrderServiceImpl implements OrderService {
                 : logisticsPort.summariesOf(result.records().stream()
                         .map(m -> m.order().getStoreOrderNo()).toList());
         return PageData.of(result.records().stream().map(m -> orderView(m)
-                        .withPaymentResolution(conflicts.get(m.payment().getPayGroupNo()))
+                        .withPaymentResolution(m.payment().getPayGroupNo() == null ? null
+                                : conflicts.get(m.payment().getPayGroupNo()))
                         .withLogisticsSync(asLogisticsSync(summaries.get(m.order().getStoreOrderNo())))).toList(),
                 result.total(), result.page(), result.size());
     }
@@ -3482,10 +3487,10 @@ public class OrderServiceImpl implements OrderService {
                     OrderEvent.CANCEL.name(), reason));
         }
         stockPort.release(order.getPayGroupNo());
-        couponPort.release(order.getPayGroupNo());
+        orderBenefits.releaseCoupon(order.getPayGroupNo());
         subOrders(order.getPayGroupNo()).forEach(sub -> saleQuotes.cancelled(sub));
         // All suborders are durably CANCELLED in this transaction before marketing returns its capacity.
-        campaignPort.release(order.getPayGroupNo());
+        orderBenefits.releaseActivities(order.getPayGroupNo());
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
             // 名额还回去。幂等标记在子单上 —— 与超时关闭那条路同时到达也只还一次
             releaseAppointmentSlot(sub);
@@ -3556,7 +3561,8 @@ public class OrderServiceImpl implements OrderService {
         creationRecovery.recoverAbandoned(now);
         List<OrdOrder> expired = orderMapper.selectList(Wrappers.<OrdOrder>lambdaQuery()
                 .in(OrdOrder::getStatus, OrdOrder.WAIT_PAY, OrdOrder.POINTS_PENDING)
-                .le(OrdOrder::getPayDeadlineAt, now));
+                .le(OrdOrder::getPayDeadlineAt, now)
+                .apply(DineBatchMapper.NOT_DINE_BATCH_GROUP));
 
         int closed = 0;
         for (OrdOrder order : expired) {
@@ -3632,14 +3638,14 @@ public class OrderServiceImpl implements OrderService {
         }
         // 幂等：release 只作用于 LOCKED 的锁定行，重复跑不会把库存加两遍
         stockPort.release(order.getPayGroupNo());
-        couponPort.release(order.getPayGroupNo());
+        orderBenefits.releaseCoupon(order.getPayGroupNo());
         subOrders(order.getPayGroupNo()).forEach(sub -> saleQuotes.cancelled(sub));
         /*
          * **活动配额也要退**（执行计划 B6）。此前这一行没有 ——
          * 限量 100 份的活动被没付款的单吃掉量，运营看到的「已用 N 份」里
          * 有几份从来没成交，而库存、券、积分三样都退了，唯独它不退。
          */
-        campaignPort.release(order.getPayGroupNo());
+        orderBenefits.releaseActivities(order.getPayGroupNo());
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
             releaseAppointmentSlot(sub);
         }

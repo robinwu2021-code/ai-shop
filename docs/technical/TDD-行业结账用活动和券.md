@@ -65,6 +65,14 @@
 **优惠怎么叠加**：与零售柜台相同，依次是活动 → 券 → 手工整单优惠。
 单品活动一行至多一个；整单活动至多一个，只在没被单品活动减过的行上算；券一张，按活动之后的金额算；`discountMinor` 最后扣，超过剩余就拒绝。活动优惠记在它减的那几行上，券和手工优惠按各行剩余金额比例摊，写进 `ord_item.paid_share_minor`，退款照旧按它退。
 
+**费用行不打折**（用户 2026-12-23，清单 X20；2026-12-24 已写）：行业送来的没有货号的行就是费用（`IndustryStoreOrderPort.Line`，餐饮的服务费）。
+它不进券的基数，店员改价按不含它的金额算、也不能减到它头上；券和整单优惠都不摊给它，`paid_share_minor` 是原价，退菜因此不会多退。
+
+- 行业自己算好的 `discountMinor` 可能含整桌的零头：先减在菜上，菜减光了才减到费用，不因此拒绝。
+- 判断只有一处：`StoreOrderIndustryPolicy#fee`。试算与建单用同一个摊法（`LineShares#allocate` 带费用行的那个），会员营销靠 `OrderBenefitPort.Line.fee` 认它。
+- 对外契约、库表没有变。零售柜台手输金额的行是商品，照旧参加；美业不收没有货号的行，不受影响。
+- 测试：`OrderBenefitPortTest#theFeeTakesNoPartInTheCoupon`、`IndustryBenefitOrderServiceTest`（两条）、`IndustryBenefitOrderScenarioTest#theFeeLineIsPaidInFull`、`FoodMenuPricePostpayNativeIT#aManualDiscountLeavesTheTableFeeWholeWhenADishIsReturned`。
+
 > `TDD-三行业优惠规则-组合与多券.md` 是未实现的提案，里面「活动与券互斥」的口径与零售现行不同。本次按零售现行。
 
 **模块**

@@ -24,7 +24,7 @@ import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
 import ai.neargo.shop.spi.marketing.ActivityOrderFactsPort;
 import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
-import ai.neargo.shop.spi.marketing.PosActivityPort.Line;
+import ai.neargo.shop.promotion.service.OrderActivityService.Line;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import ai.neargo.shop.spi.member.MemberQueryPort.MemberSnapshot;
 import ai.neargo.shop.spi.pay.MarketPort;

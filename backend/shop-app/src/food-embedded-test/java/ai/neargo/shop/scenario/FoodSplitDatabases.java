@@ -6,9 +6,11 @@ import ai.neargo.job.api.JobHandler;
 import ai.neargo.job.api.JobInvocation;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.job.api.TriggerType;
+import ai.neargo.shop.common.config.AbsentTables;
 import ai.neargo.shop.common.config.ModuleDataSources;
 
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.AbstractDataSource;
@@ -16,9 +18,14 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -39,6 +46,13 @@ import javax.sql.DataSource;
  *
  * <p>行业库照 n_industry 建表脚本建（{@code FoodEmbeddedStartupIT}）；交易库的餐饮表照
  * {@code deploy/ume/food-tables/03} 建；主库不留餐饮迁移历史，与正式环境按脚本建表一样。
+ *
+ * <p>别的整链类也能照三库跑，不用另写子类：环境变量 {@code FOOD_CHAIN_SPLIT=true}，再加
+ * {@code SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING=true}（原因见 {@link #ALLOW_JOB_STORE}）。
+ *
+ * <p>再给 {@code FOOD_CHAIN_PROD_TABLES=<库名、表名两列的文件>}，各库只留正式库有的表，会员营销库也单独开一个：
+ * 代码用到而正式库没有的表当场报缺表。{@code FOOD_CHAIN_EXTRA_TABLES}（逗号分隔）是已知缺、先留着的，好看到后面还缺什么。
+ * 加上 {@code FOOD_CHAIN_WATCH=1} 就不删，只把用到的记成日志 {@code [absent]}，一次列全。
  */
 final class FoodSplitDatabases {
     /**
@@ -60,9 +74,26 @@ final class FoodSplitDatabases {
     private static final List<String> REQUIRED_JOBS = List.of("food-transaction-recovery", "food-table-recovery",
             "food-production-recovery", "food-return-amendment-recovery", "industry-non-payment-recovery",
             "industry-transaction-recovery", "order-auto-close", "print-lifecycle");
-    private static final String OPTIONS = "?allowPublicKeyRetrieval=true&useSSL=false";
+    private static final String FEE_SCRIPT = "db/industry/food/V21__food_fee_source_bindings.sql";
+    /** 正式环境在服务库、任务库、密钥库的表：清单里没有这几个库，核对不了，留在主库照旧跑。 */
+    private static final Predicate<String> NOT_LISTED = Pattern.compile(
+            "(?:prn|notify|ivc|risk|lgs|msg|rt|job|sec|mch_notify)_.+|sys_notify_log").asMatchPredicate();
+    private static final Predicate<String> MEMBER = Pattern.compile("(?:ent|mbr|mkt|pmt|pts|rvw|sv)_.+")
+            .asMatchPredicate();
+    /** 正式代码认得的「没建就当空表读」，照 {@code AbsentTables} 的名单（服务库的除外）。 */
+    private static final Set<String> READ_AS_EMPTY = Set.of("ord_points_binding", "ord_points_refund_execution",
+            "ord_points_refund_binding", "ord_store_pricing_config", "trd_shipping_upload", "ord_express_pickup",
+            "ord_invoice_request");
+    private static boolean untrimmed;
+    private static final String OPTIONS = FoodEmbeddedStartupIT.OPTIONS;
+    private static volatile Map<String, Set<String>> absent = Map.of();
 
     private FoodSplitDatabases() { }
+
+    /** 这次把所有整链都放到三库下跑 */
+    static boolean requested() {
+        return "true".equals(System.getenv("FOOD_CHAIN_SPLIT"));
+    }
 
     static String root() {
         return System.getenv("FOOD_HOST_SMOKE_JDBC_URL");
@@ -109,8 +140,82 @@ final class FoodSplitDatabases {
         FoodEmbeddedStartupIT.resetPrimary(root() + "_trd");
         keep(source("_trd"), RETAIL_ON_TRADE);
         new ResourceDatabasePopulator(script()).execute(source("_trd"));
+        if (likeProduction()) {
+            var member = production("n_member");
+            main.execute("CREATE DATABASE IF NOT EXISTS `" + schema("_mbr") + "`");
+            FoodEmbeddedStartupIT.resetPrimary(root() + "_mbr");
+            keep(source("_mbr"), table -> member.contains(table) || MEMBER.test(table));
+            var trade = production("n_trade_full");
+            // 这几张应用第一次读到时就记住在不在，等演示数据灌完再删就晚了
+            for (String suffix : List.of("", "_trd"))
+                keep(source(suffix), table -> !READ_AS_EMPTY.contains(table) || trade.contains(table)
+                        || extra().contains(table));
+            var members = new JdbcTemplate(source("_mbr"));
+            // 正式会员营销库没有旧迁移链建的这批触发器
+            for (String trigger : members.queryForList("SELECT trigger_name FROM information_schema.triggers"
+                    + " WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'trg_ccf_pmt_%'", String.class))
+                members.execute("DROP TRIGGER `" + trigger + "`");
+            untrimmed = true;
+        }
 
         keep(source(""), table -> !RETAIL_ON_TRADE.test(table) && !table.startsWith("fnb_"));
+        // 收费功能正式环境关着，建表脚本不含它的两张表（代码经主库句柄读写）；整套放三库跑时有打开收费的类，这里补建
+        if (requested()) new ResourceDatabasePopulator(new ClassPathResource(FEE_SCRIPT)).execute(source(""));
+    }
+
+    static boolean likeProduction() {
+        return System.getenv("FOOD_CHAIN_PROD_TABLES") != null;
+    }
+
+    /**
+     * 演示数据灌完、第一条用例之前做：演示数据自己会写正式库没有的表，那不是流程的问题。
+     * 餐饮在交易库的表还没在正式库执行，建表脚本已批准，照样留着。
+     */
+    private static void trimToProduction() {
+        if (!untrimmed) return;
+        untrimmed = false;
+        var extra = extra();
+        var trade = production("n_trade_full");
+        var member = production("n_member");
+        var base = production("n_base");
+        if (System.getenv("FOOD_CHAIN_WATCH") != null) {
+            absent = Map.of(schema("_mbr"), missing("_mbr", member, extra),
+                    schema("_trd"), missing("_trd", trade, extra), schema(""), missing("", base, extra));
+            return;
+        }
+        keep(source("_mbr"), table -> member.contains(table) || extra.contains(table));
+        keep(source("_trd"), table -> trade.contains(table) || FOOD_ON_TRADE.contains(table)
+                || extra.contains(table) && RETAIL_ON_TRADE.test(table));
+        keep(source(""), table -> base.contains(table) || NOT_LISTED.test(table)
+                || extra.contains(table) && !RETAIL_ON_TRADE.test(table));
+        // 演示数据读过的表，「在不在」已经记住了；删完重新认
+        ((Map<?, ?>) ReflectionTestUtils.getField(AbsentTables.class, "PRESENT")).clear();
+    }
+
+    /** 只看不删时，这个库里正式库没有的表。 */
+    static Set<String> absent(String database) {
+        return database == null ? Set.of() : absent.getOrDefault(database, Set.of());
+    }
+
+    private static Set<String> missing(String suffix, Set<String> production, Set<String> extra) {
+        return tables(new JdbcTemplate(source(suffix))).stream().filter(table -> !production.contains(table)
+                && !extra.contains(table) && !NOT_LISTED.test(table) && !FOOD_ON_TRADE.contains(table))
+                .collect(Collectors.toSet());
+    }
+
+    private static Set<String> extra() {
+        return Set.copyOf(List.of(System.getenv().getOrDefault("FOOD_CHAIN_EXTRA_TABLES", "").split(",")));
+    }
+
+    private static Set<String> production(String database) {
+        try (var lines = Files.lines(Path.of(System.getenv("FOOD_CHAIN_PROD_TABLES")))) {
+            var tables = lines.map(line -> line.split("\t")).filter(row -> database.equals(row[0]))
+                    .map(row -> row[1].strip()).collect(Collectors.toSet());
+            assertThat(tables).as(database).isNotEmpty();
+            return tables;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static FileSystemResource script() {
@@ -136,9 +241,16 @@ final class FoodSplitDatabases {
 
     /** 用例里没写库名的交易表，改查交易库；只给用例自己用，应用的连接不经过这里。 */
     static JdbcTemplate fixture(JdbcTemplate main) {
-        var trade = tables(new JdbcTemplate(source("_trd")));
+        if (!likeProduction()) return fixture(main, "_trd");
+        var sql = fixture(fixture(main, "_mbr"), "_trd");
+        trimToProduction();
+        return sql;
+    }
+
+    private static JdbcTemplate fixture(JdbcTemplate main, String suffix) {
+        var trade = tables(new JdbcTemplate(source(suffix)));
         var name = Pattern.compile("(?<![\\w.`'])(" + String.join("|", trade) + ")(?![\\w'])");
-        String qualified = "`" + schema("_trd") + "`.$1";
+        String qualified = "`" + schema(suffix) + "`.$1";
         return new JdbcTemplate(new AbstractDataSource() {
             @Override public Connection getConnection() throws SQLException {
                 return rewriting(Connection.class, main.getDataSource().getConnection(), name, qualified);
@@ -182,7 +294,9 @@ final class FoodSplitDatabases {
     static void verify(ApplicationContext context) {
         assertThat(context.getBean(ModuleDataSources.TRADE_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
         assertThat(context.getBean(ModuleDataSources.INDUSTRY_DATA_SOURCE)).isNotSameAs(context.getBean("dataSource"));
-        assertThat(food("")).isEmpty();
+        var fees = List.of("fnb_fee_contract_claim", "fnb_fee_source_binding");
+        if (likeProduction() && absent.isEmpty()) fees = fees.stream().filter(extra()::contains).toList();
+        assertThat(food("")).isEqualTo(requested() ? fees : List.of());
         assertThat(food("_trd")).containsExactlyInAnyOrderElementsOf(FOOD_ON_TRADE);
     }
 

@@ -153,7 +153,7 @@ class ReservationPreorderDispatchTest {
         assertThat(at(NOW.plusSeconds(60)).runDue(10)).as("第二次之后隔一分钟").isEqualTo(new Report(0, 0));
         assertThat(at(NOW.plusSeconds(90)).runDue(10)).isEqualTo(new Report(0, 1));
         verify(exceptions).openForCheck(eq("E"), eq("S"), eq("CHECK"), eq(OrderExceptionContracts.PREORDER_NOT_SENT),
-                eq("PRE"), eq(OrderExceptionRecords.Detail.refused("CONFLICT")), eq(false), any());
+                eq("PRE"), eq(OrderExceptionRecords.Detail.refused("CONFLICT")), eq("OPEN"), any());
         assertThat(db.queryForObject("SELECT send_error FROM fnb_reservation_preorder", String.class))
                 .isEqualTo("CONFLICT");
     }

@@ -13,6 +13,7 @@ public interface BusinessReturnApprovalService {
             ApproveReq request,
             String key);
 
+    /** 只看停在哪、退款结果如何；不会接着停菜、放库存或发起退款。 */
     ApprovalVO get(String entity, String store, String actor, String returnNo);
 
     ApprovalVO linkReplacement(

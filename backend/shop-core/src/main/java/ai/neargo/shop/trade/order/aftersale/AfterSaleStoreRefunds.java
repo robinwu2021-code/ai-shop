@@ -90,6 +90,11 @@ public class AfterSaleStoreRefunds {
         this.enabled = enabled;
     }
 
+    /** 开关现在开没开，给端上显示用；一张售后归不归这里执行看 {@link #owns} */
+    public boolean enabled() {
+        return enabled;
+    }
+
     /** 申请时给买家看的退款额：走统一退款单的台币只到元，否则就是方案的合计 */
     public long payable(OrdSubOrder order, List<OrdItem> orderItems, RefundPlan plan) {
         return enabled ? BasicRefundPolicy.payable(order, orderItems, plan, cashSteps.of(order.getCurrency()))

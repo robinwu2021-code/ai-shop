@@ -36,12 +36,16 @@ import ai.neargo.shop.food.mapper.FoodMappers.OrderLineMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementItemMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.SettlementMapper;
 import ai.neargo.shop.food.policy.OrderedSummary;
+import ai.neargo.shop.food.dto.BusinessReturnApprovalContracts.ApproveReq;
+import ai.neargo.shop.food.service.BusinessReturnApprovalService;
 import ai.neargo.shop.food.service.BusinessReturnService;
 import ai.neargo.shop.food.service.KitchenTaskService;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords;
 import ai.neargo.shop.food.service.support.OrderExceptionRecords.Detail;
 import ai.neargo.shop.food.service.support.ReservationPreorderDispatch;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Ref;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import java.time.Clock;
@@ -50,7 +54,9 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -67,6 +73,8 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
     /** 更早的不追：上线那天不把历史单全翻出来。 */
     private static final Duration LOOK_BACK = Duration.ofDays(7);
 
+    private static final String REFUNDED_REASON = "整单已在订单中心退款";
+
     private final OrderExceptionMapper exceptions;
     private final OrderBatchMapper batches;
     private final OrderLineMapper lines;
@@ -78,6 +86,8 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
     private final Supplier<BusinessReturnService> returns;
     private final Clock clock;
     private Supplier<ReservationPreorderDispatch> preorders = () -> null;
+    private Supplier<BusinessReturnApprovalService> approvals = () -> null;
+    private Supplier<IndustryStoreOrderPort> storeOrders = () -> null;
 
     public OrderExceptionServiceImpl(OrderExceptionMapper exceptions, OrderBatchMapper batches, OrderLineMapper lines,
             CoreOrderBindingMapper bindings, SettlementMapper settlements, SettlementItemMapper settlementItems,
@@ -97,6 +107,14 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
 
     public OrderExceptionServiceImpl withPreorders(Supplier<ReservationPreorderDispatch> preorders) {
         this.preorders = preorders;
+        return this;
+    }
+
+    /** 装上后，整单已在别处退完的自动停做没开始的菜；没装就一律留给店员。 */
+    public OrderExceptionServiceImpl withRefundedStops(Supplier<BusinessReturnApprovalService> approvals,
+            Supplier<IndustryStoreOrderPort> storeOrders) {
+        this.approvals = approvals;
+        this.storeOrders = storeOrders;
         return this;
     }
 
@@ -155,22 +173,97 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
 
     @Override
     public void recordRefund(String entity, String store, String storeOrderNo, String refundNo, long refundMinor,
-            long refundedTotal, String currency) {
+            long refundedTotal, String currency, String refundOrderNo) {
         var place = place(entity, store, storeOrderNo);
         if (place == null) return;
-        var refund = Detail.refund(storeOrderNo, refundMinor, refundedTotal, currency);
+        var refund = Detail.refund(storeOrderNo, refundMinor, refundedTotal, currency, refundOrderNo);
         var known = refunds(entity, store, storeOrderNo, place);
         // 记过的不再认；核对中的由恢复任务认
-        if (known.stream().anyMatch(row -> refundNo.equals(row.getSourceNo()))) return;
-        var verdict = judge(entity, store, place, refund, known, false);
-        if (verdict.direct() == null && !verdict.checking()) return;
-        var detail = verdict.checking() ? refund : verdict.direct();
-        BooleanSupplier still = () -> same(known, refunds(entity, store, storeOrderNo, place));
-        if (place.batch() != null) {
-            records.open(place.batch(), REFUNDED_ELSEWHERE, refundNo, detail, verdict.checking(), still);
-        } else {
-            records.openForCheck(entity, store, place.checkNo(), REFUNDED_ELSEWHERE, refundNo, detail,
-                    verdict.checking(), still);
+        var verdict = known.stream().anyMatch(row -> refundNo.equals(row.getSourceNo())) ? Verdict.OWN
+                : judge(entity, store, place, refund, known, false);
+        var direct = verdict.direct();
+        // 之前记的还开着：这一笔可能正好把单退完
+        boolean stopped = (direct != null || known.stream().anyMatch(row -> OPEN.equals(row.getStatus())))
+                && stopIfRefunded(entity, store, storeOrderNo, place);
+        if (direct != null || verdict.checking()) {
+            var detail = direct != null ? direct : refund;
+            String status = direct == null ? CHECKING : stopped ? HANDLED : OPEN;
+            BooleanSupplier still = () -> same(known, refunds(entity, store, storeOrderNo, place));
+            if (place.batch() != null) {
+                records.open(place.batch(), REFUNDED_ELSEWHERE, refundNo, detail, status, still);
+            } else {
+                records.openForCheck(entity, store, place.checkNo(), REFUNDED_ELSEWHERE, refundNo, detail, status,
+                        still);
+            }
+        }
+        if (stopped) settle(known);
+    }
+
+    private void settle(List<FnbOrderException> rows) {
+        rows.stream().filter(row -> OPEN.equals(row.getStatus()))
+                .forEach(row -> records.finish(row, AUTO, "SYSTEM", null, null, () -> true));
+    }
+
+    @Override
+    public int stopRefunded(int limit) {
+        var byOrder = records.openRefunds(limit).stream().collect(Collectors.groupingBy(row ->
+                new Ref(row.getEntityNo(), row.getStoreNo(), records.detail(row).storeOrderNo())));
+        int settled = 0;
+        for (var order : refunded(byOrder.keySet()).entrySet()) {
+            var ref = order.getKey();
+            var place = place(ref.entityNo(), ref.storeNo(), ref.storeOrderNo());
+            if (place == null || !stop(ref, place, order.getValue())) continue;
+            settle(byOrder.get(ref));
+            settled++;
+        }
+        return settled;
+    }
+
+    private boolean stopIfRefunded(String entity, String store, String storeOrderNo, Place place) {
+        var ref = new Ref(entity, store, storeOrderNo);
+        try {
+            String currency = refunded(Set.of(ref)).get(ref);
+            return currency != null && stop(ref, place, currency);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD refunded order cannot be read yet: {} {}", storeOrderNo, unavailable.toString());
+            return false;
+        }
+    }
+
+    /** 零售说已经整单退完的那些，带币种。事件与退款入账不是同一个事务，停菜前以零售现在的状态为准。 */
+    private Map<Ref, String> refunded(Set<Ref> orders) {
+        var port = storeOrders.get();
+        if (port == null || orders.isEmpty()) return Map.of();
+        var byNo = orders.stream().collect(Collectors.toMap(Ref::storeOrderNo, Function.identity()));
+        return port.list(orders).stream().filter(view -> IndustryStoreOrderPort.View.REFUNDED.equals(view.status()))
+                .collect(Collectors.toMap(view -> byNo.get(view.storeOrderNo()), IndustryStoreOrderPort.View::currency));
+    }
+
+    /** 这张单上没开始做的都停掉。回否表示还有停不了的，留给店员，恢复任务再试。 */
+    private boolean stop(Ref order, Place place, String currency) {
+        boolean all = true;
+        for (String batchNo : place.batchNos()) {
+            try {
+                all &= stop(order, batchNo, currency);
+            } catch (RuntimeException later) {
+                LOG.warn("FOOD refunded batch not stopped yet: {} {}", batchNo, later.toString());
+                all = false;
+            }
+        }
+        // 这批原来没进厨房的，现在也不用送了
+        var overdue = all && place.batch() != null
+                ? records.overdue(order.entityNo(), order.storeNo(), place.batch().getBatchNo()) : null;
+        if (overdue != null) settle(List.of(overdue));
+        return all;
+    }
+
+    private boolean stop(Ref order, String batchNo, String currency) {
+        while (true) {
+            var next = returns.get().stopRefunded(order.entityNo(), order.storeNo(), order.storeOrderNo(), batchNo,
+                    currency);
+            if (next.returnNo() == null) return !next.waiting();
+            approvals.get().approve(order.entityNo(), order.storeNo(), "SYSTEM", next.returnNo(),
+                    new ApproveReq(next.version(), REFUNDED_REASON, null), next.returnNo());
         }
     }
 
@@ -218,14 +311,18 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
         String entity = row.getEntityNo(), store = row.getStoreNo();
         var refund = records.detail(row);
         var place = place(entity, store, refund.storeOrderNo());
-        if (place == null) return records.concluded(row, null, () -> true);
+        if (place == null) return records.concluded(row, null, false, () -> true);
         var all = refunds(entity, store, refund.storeOrderNo(), place);
         var others = all.stream().filter(other -> !other.getId().equals(row.getId())).toList();
         boolean waited = row.getCreatedAt().isBefore(
                 LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC).minus(REDELIVERY));
         var verdict = judge(entity, store, place, refund, others, waited);
-        return !verdict.checking() && records.concluded(row, verdict.direct(),
-                () -> same(all, refunds(entity, store, refund.storeOrderNo(), place)));
+        if (verdict.checking()) return false;
+        boolean stopped = verdict.direct() != null && stopIfRefunded(entity, store, refund.storeOrderNo(), place);
+        if (!records.concluded(row, verdict.direct(), stopped,
+                () -> same(all, refunds(entity, store, refund.storeOrderNo(), place)))) return false;
+        if (stopped) settle(others);
+        return true;
     }
 
     /** {@code direct} 为空又不在核对，就是退菜自己的，或已经记过。 */
@@ -235,7 +332,7 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
     }
 
     /**
-     * 这笔退款是不是直接退的。每个事件正好是一笔退款：金额和退菜的哪一笔都不同，就一定是直接退的；
+     * 这笔退款是不是直接退的。事件带着零售的退款单号就按单号认，没带的按金额：每个事件正好是一笔退款：金额和退菜的哪一笔都不同，就一定是直接退的；
      * 相同的看累计金额，多出来的才是直接退的，但说不清是其中哪一笔，不写退款单号。
      *
      * @param others 这张单另外记过的
@@ -261,6 +358,9 @@ public class OrderExceptionServiceImpl implements OrderExceptionService {
             LOG.warn("FOOD refund cannot be checked yet: {} {}", refund.storeOrderNo(), unavailable.toString());
             return Verdict.LATER;
         }
+        if (refund.refundOrderNo() != null && own.refundNos().contains(refund.refundOrderNo())) return Verdict.OWN;
+        // 有单号而不是自己的，就是直接退的；自己有一笔还没拿到单号时说不准
+        if (refund.refundOrderNo() != null && !own.unknown()) return new Verdict(false, refund);
         if (own.unknown() || own.processing().contains(amount)) return Verdict.LATER;
         if (!own.done().contains(amount)) return new Verdict(false, refund);
         long left = total - recorded - own.done().stream().mapToLong(Long::longValue).sum();

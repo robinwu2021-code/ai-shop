@@ -308,10 +308,12 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
         List<String> nos = subs.stream().map(OrdSubOrder::getStoreOrderNo).toList();
         Map<String, String> firstTitle = new HashMap<>();
         Map<String, Integer> count = new HashMap<>();
+        Map<String, Integer> refunded = new HashMap<>();
         for (OrdItem item : unscoped(() -> items.selectList(new QueryWrapper<OrdItem>().eq("tenant_no", "MAIN")
                 .in("store_order_no", nos).orderByAsc("store_order_no").orderByAsc("line_no")))) {
             firstTitle.putIfAbsent(item.getStoreOrderNo(), item.getTitle());
             count.merge(item.getStoreOrderNo(), item.getQty() == null ? 0 : item.getQty(), Integer::sum);
+            refunded.merge(item.getStoreOrderNo(), item.getRefundedQty() == null ? 0 : item.getRefundedQty(), Integer::sum);
         }
         Map<String, String> last4 = new HashMap<>();
         Map<String, OrdTerminalPayment> shown = new HashMap<>();
@@ -343,7 +345,8 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
                     s.getPaidAt(), s.getOrderKind(), s.getRemark(), s.getOperatorNo(),
                     cash ? CASH : a == null ? null : a.getEntry(), a == null ? null : a.getPayOrderNo(),
                     a == null ? null : collectState(a.getStatus()), refundStates.get(s.getStoreOrderNo()),
-                    methods.stream().map(OrderPageQueryServiceImpl::shownMethod).distinct().toList()));
+                    methods.stream().map(OrderPageQueryServiceImpl::shownMethod).distinct().toList(),
+                    refunded.getOrDefault(s.getStoreOrderNo(), 0)));
         }
         return out;
     }

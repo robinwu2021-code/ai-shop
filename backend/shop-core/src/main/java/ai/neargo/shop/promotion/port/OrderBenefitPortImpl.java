@@ -6,11 +6,11 @@ import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.CashSteps;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.ProportionalShares;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.marketing.ActivityRefusal;
 import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import ai.neargo.shop.spi.marketing.CouponPort;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,18 +33,18 @@ import org.springframework.stereotype.Component;
  * 券按活动之后的金额算，至多一张。店员改过价的行不参加单品活动，按改后的价参加整单活动与券（§9 Q10）。
  * 会员价是单品优惠里的一项（{@link MemberPriceOffer}）；会员带、不带它各算一遍，取应收低的，一样就不带（§6.10）。
  *
- * <p>一个活动、一张券各减多少，还是 {@link PosActivityPort}、{@link CouponPort} 那两段算法；这里只管先后、取舍与摊到行。
+ * <p>一个活动、一张券各减多少，还是 {@link OrderActivityService}、{@link CouponPort} 那两段算法；这里只管先后、取舍与摊到行。
  * 试算与占用走同一段摊法，建单后每行减多少就是试算时给的。
  */
 @Component
 public class OrderBenefitPortImpl implements OrderBenefitPort {
-    private final PosActivityPort activities;
+    private final OrderActivityService activities;
     private final CouponPort coupons;
     private final CashSteps cashSteps;
     private final MemberQueryPort members;
     private final CheckoutBenefits online;
 
-    public OrderBenefitPortImpl(PosActivityPort activities, CouponPort coupons, CashSteps cashSteps,
+    public OrderBenefitPortImpl(OrderActivityService activities, CouponPort coupons, CashSteps cashSteps,
             MemberQueryPort members) {
         this.activities = activities;
         this.coupons = coupons;
@@ -88,7 +88,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         var applied = new ArrayList<Applied>();
         var unused = new ArrayList<String>();
         activities(cart, choice, member, goods, step, left, applied, unused);
-        if (choice.couponNo() != null) applied.add(coupon(cart, choice.couponNo(), step, left));
+        if (choice.couponNo() != null) applied.add(coupon(cart, choice.couponNo(), step, goods.couponable(left)));
         return new Result(applied, unused);
     }
 
@@ -103,7 +103,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
             case NONE -> List.of();
         };
         long[] off = new long[left.length];
-        var itemOffers = new ArrayList<PosActivityPort.Offer>();
+        var itemOffers = new ArrayList<OrderActivityService.Offer>();
         var orderOffers = new ArrayList<String>();
         // 店员点名的活动用不上：整笔报错并说清每一个为什么，不悄悄算一个没有它的价
         var refused = new LinkedHashMap<String, ActivityRefusal>();
@@ -126,7 +126,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         if (!auto) taggedPrices(cart, candidates, member, goods, step, off, left, applied);
         // 整单活动取减得最多的；一样多留先遇到的
         var yielded = goods.lines(off);
-        PosActivityPort.Offer best = null;
+        OrderActivityService.Offer best = null;
         var outOfReach = new HashSet<String>();
         for (String no : orderOffers) {
             var offer = evaluate(cart, no, yielded);
@@ -165,7 +165,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
      * 一个活动在这一车上能减多少。店员改过价的行不给单品活动看，免得它在改后的价上再减、或凑进买赠的件数；
      * 整单活动看整车。是哪一类要求过值才知道，所以先藏起改过价的行问一次。
      */
-    private PosActivityPort.Offer offered(Cart cart, String activityNo, BenefitCart goods) {
+    private OrderActivityService.Offer offered(Cart cart, String activityNo, BenefitCart goods) {
         if (cart.lines().stream().noneMatch(Line::repriced)) return evaluate(cart, activityNo, goods.lines());
         var item = evaluate(cart, activityNo, goods.only(i -> !cart.lines().get(i).repriced()));
         if (item != null && !item.orderOffer()) return item;
@@ -180,10 +180,10 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
      * @param member 不给会员价为空
      * @return 能减、但没有分到行的活动号
      */
-    private List<String> items(Cart cart, List<PosActivityPort.Offer> offers, MemberPriceOffer member, BenefitCart goods,
+    private List<String> items(Cart cart, List<OrderActivityService.Offer> offers, MemberPriceOffer member, BenefitCart goods,
             long step, long[] off, long[] left, List<Applied> applied) {
         long[] mine = member == null ? new long[left.length] : member.off();
-        var priced = new PosActivityPort.Offer[left.length];
+        var priced = new OrderActivityService.Offer[left.length];
         long[] cut = new long[left.length];
         for (var offer : offers) {
             if (!offer.limitedPrice()) continue;
@@ -221,7 +221,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     }
 
     /** 这个活动只减分给它的行；比原来能减的少了，就只拿这几行重新求值 */
-    private void assign(Cart cart, PosActivityPort.Offer offer, IntPredicate given, BenefitCart goods, long step,
+    private void assign(Cart cart, OrderActivityService.Offer offer, IntPredicate given, BenefitCart goods, long step,
             long[] off, long[] left, Map<String, Applied> used) {
         long[] weights = goods.weights(offer.weights());
         var reached = IntStream.range(0, weights.length).filter(i -> weights[i] > 0).boxed().toList();
@@ -248,12 +248,12 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         items(cart, offers, member, goods, step, off, left, applied);
     }
 
-    private PosActivityPort.Offer evaluate(Cart cart, String activityNo, List<PosActivityPort.Line> lines) {
+    private OrderActivityService.Offer evaluate(Cart cart, String activityNo, List<OrderActivityService.Line> lines) {
         return unlessUnavailable(() -> activities.evaluate(cart.tenantNo(), cart.entityNo(), cart.storeNo(), cart.userNo(),
                 cart.currency(), activityNo, lines));
     }
 
-    private ActivityRefusal refusal(Cart cart, String activityNo, List<PosActivityPort.Line> lines) {
+    private ActivityRefusal refusal(Cart cart, String activityNo, List<OrderActivityService.Line> lines) {
         return unlessUnavailable(() -> activities.refusal(cart.tenantNo(), cart.entityNo(), cart.storeNo(), cart.userNo(),
                 cart.currency(), activityNo, lines));
     }
@@ -268,7 +268,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
     }
 
     /** 把一个活动摊到行上；碰到已经被别的活动减过的行、或减得比行金额还多，就不用它，回空 */
-    private static Applied take(PosActivityPort.Offer offer, BenefitCart goods, long step, long[] off, long[] left) {
+    private static Applied take(OrderActivityService.Offer offer, BenefitCart goods, long step, long[] off, long[] left) {
         long[] shares = ProportionalShares.allocate(offer.amountMinor(), goods.weights(offer.weights()), step);
         if (!fits(shares, off, left) || Arrays.stream(shares).sum() != offer.amountMinor()) return null;
         subtract(shares, off, left);
@@ -314,6 +314,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         if (chosen.isEmpty()) return out;
         if (chosen.size() > 1 || cart.userNo() == null) throw BizException.of(ErrorCode.BAD_REQUEST);
         var coupon = chosen.getFirst();
+        left = goods.couponable(left);
         long[] shares = couponShares(coupon.amountMinor(), Arrays.stream(left).sum(), left, step);
         // 锁着券行再判一次可用：同一张券已被另一张未取消的单占着，这里回 COUPON_NOT_APPLICABLE，整单回滚
         coupons.markUsed(cart.userNo(), coupon.benefitNo(), storeOrderNo, new CouponPort.Allocation(coupon.amountMinor(),
@@ -356,7 +357,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
         return out;
     }
 
-    private PosActivityPort.Use apply(String storeOrderNo, Cart cart, Pick pick, List<PosActivityPort.Line> lines) {
+    private OrderActivityService.Use apply(String storeOrderNo, Cart cart, Pick pick, List<OrderActivityService.Line> lines) {
         try {
             return activities.apply(cart.tenantNo(), cart.entityNo(), cart.storeNo(), storeOrderNo, storeOrderNo,
                     cart.userNo(), cart.currency(), pick.benefitNo(), pick.amountMinor(), lines);
@@ -373,7 +374,7 @@ public class OrderBenefitPortImpl implements OrderBenefitPort {
 
     @Override
     public void releaseActivities(String storeOrderNo) {
-        activities.cancel(storeOrderNo);
+        activities.release(storeOrderNo);
     }
 
     @Override

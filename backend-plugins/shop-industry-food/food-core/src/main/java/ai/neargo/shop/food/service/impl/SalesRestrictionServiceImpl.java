@@ -13,6 +13,7 @@ import ai.neargo.shop.food.dto.SalesRestrictionVO;
 import ai.neargo.shop.food.dto.SalesRestrictionEvaluationVO;
 import ai.neargo.shop.food.entity.FnbOperationReceipt;
 import ai.neargo.shop.food.service.support.ConfigReceipts;
+import ai.neargo.shop.food.service.support.OwnQuotaClaims;
 import ai.neargo.shop.food.entity.FnbStorePolicy;
 import ai.neargo.shop.food.mapper.FoodMappers.StorePolicyMapper;
 import ai.neargo.shop.food.policy.FoodCommandFingerprint;
@@ -166,7 +167,7 @@ public class SalesRestrictionServiceImpl implements SalesRestrictionService {
             var selected = rows.uncleared(entity, store, List.of(sku), false).stream()
                     .filter(r -> !r.startsAt().isAfter(now) && (r.expiresAt() == null || r.expiresAt().isAfter(now))
                             && overlap(r.orderSource(), source) && overlap(r.fulfillment(), fulfillment))
-                    .map(r -> view(r, now)).toList();
+                    .map(r -> view(OwnQuotaClaims.before(r), now)).toList();
             BigDecimal remaining = null; boolean blocked = false;
             for (var r : selected) {
                 if ("SOLD_OUT".equals(r.mode())) blocked = true;

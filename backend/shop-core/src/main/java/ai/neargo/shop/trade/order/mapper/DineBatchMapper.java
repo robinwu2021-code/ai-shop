@@ -1,0 +1,110 @@
+package ai.neargo.shop.trade.order.mapper;
+
+import ai.neargo.shop.common.config.TradeSqlMapper;
+
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
+
+/** 先吃后付的点菜单（{@code order_kind = DINE_BATCH}）与收它的结帐单。批次号是建点菜单时的幂等键。 */
+@Mapper
+public interface DineBatchMapper extends TradeSqlMapper {
+
+    /** 还记着未付的点菜单 */
+    record Unpaid(Long id, String storeOrderNo, String entityNo, String storeNo, String status, String batchNo,
+            LocalDateTime createdAt) { }
+
+    /** 收了某张点菜单的结帐单 */
+    record Bill(String batchOrderNo, String billNo) { }
+
+    String COLUMNS = "s.id, s.store_order_no, s.entity_no, s.store_no, s.status, c.idem_key AS batch_no, s.created_at";
+    String UNPAID = " s.tenant_no = 'MAIN' AND s.order_kind = 'DINE_BATCH' AND s.pay_state = 'UNPAID' AND s.deleted = 0";
+
+    /** 查 {@code ord_pay_group} 时排除点菜单的支付单：钱由结帐单收，它自己一直是待付款 */
+    String NOT_DINE_BATCH_GROUP = "NOT EXISTS (SELECT 1 FROM ord_store_order s"
+            + " WHERE s.pay_group_no = ord_pay_group.pay_group_no AND s.order_kind = 'DINE_BATCH')";
+
+    /** 点菜单的合并支付单号，与它的批次号 */
+    record BatchRef(String payGroupNo, String batchNo) { }
+
+    /** 这些合并支付单里，自己没收过钱的点菜单 */
+    @Select("""
+            <script>
+            SELECT s.pay_group_no, c.idem_key AS batch_no
+              FROM ord_store_order s
+              JOIN ord_pay_group g ON g.pay_group_no = s.pay_group_no AND g.paid_at IS NULL
+              JOIN ord_create_intent c ON c.pay_no = s.pay_group_no
+             WHERE s.tenant_no = 'MAIN' AND s.entity_no = #{entity} AND s.store_no = #{store}
+               AND s.order_kind = 'DINE_BATCH' AND s.deleted = 0
+               AND s.pay_group_no IN <foreach collection="payGroupNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+            </script>
+            """)
+    List<BatchRef> unpaidBatches(@Param("entity") String entityNo, @Param("store") String storeNo,
+            @Param("payGroupNos") Collection<String> payGroupNos);
+
+    /** 这些门店订单里付清过的，退过款的也算 */
+    @Select("""
+            <script>
+            SELECT store_order_no FROM ord_store_order
+             WHERE pay_state IN ('PAID','PARTIAL_REFUNDED','REFUNDED')
+               AND store_order_no IN <foreach collection="orderNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+            </script>
+            """)
+    List<String> paidOrders(@Param("orderNos") Collection<String> orderNos);
+
+    /** 结帐单收的那几次点菜里还记着未付的（结帐单的行记着批次号） */
+    @Select("SELECT DISTINCT " + COLUMNS + " FROM ord_store_order b"
+            + " JOIN ord_store_order s ON s.tenant_no = b.tenant_no AND s.store_no = b.store_no"
+            + " JOIN ord_create_intent c ON c.pay_no = s.pay_group_no"
+            + " JOIN ord_item i ON i.store_order_no = b.store_order_no AND i.source_batch_no = c.idem_key"
+            + " WHERE b.store_order_no = #{no} AND" + UNPAID)
+    List<Unpaid> unpaidOf(@Param("no") String billNo);
+
+    /** 按编号往后取一段 */
+    @Select("SELECT " + COLUMNS + " FROM ord_store_order s JOIN ord_create_intent c ON c.pay_no = s.pay_group_no"
+            + " WHERE s.id > #{after} AND" + UNPAID + " ORDER BY s.id LIMIT #{limit}")
+    List<Unpaid> unpaidAfter(@Param("after") long afterId, @Param("limit") int limit);
+
+    /** 这些点菜单由哪几张已付清的结帐单收（堂食整桌、后付外带） */
+    @Select("""
+            <script>
+            SELECT DISTINCT s.store_order_no AS batch_order_no, b.store_order_no AS bill_no
+              FROM ord_store_order s
+              JOIN ord_create_intent c ON c.pay_no = s.pay_group_no
+              JOIN ord_store_order b ON b.tenant_no = s.tenant_no AND b.store_no = s.store_no AND b.id > s.id
+               AND b.order_channel = 'STORE' AND b.order_kind = 'NORMAL' AND b.fulfillment IN ('DINE_IN','STORE_PICKUP')
+               AND b.pay_state IN ('PAID','PARTIAL_REFUNDED','REFUNDED')
+              JOIN ord_item i ON i.store_order_no = b.store_order_no AND i.source_batch_no = c.idem_key
+             WHERE s.store_order_no IN <foreach collection="orderNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+             ORDER BY b.store_order_no
+            </script>
+            """)
+    List<Bill> paidBillsOf(@Param("orderNos") Collection<String> batchOrderNos);
+
+    /**
+     * 这些点菜单的支付单里，已经由这几张结帐单收的（一批只收了一部分也算）
+     *
+     * @param currentRead 锁定读，理由见 {@code PurchaseLimitGuard#requireForCreate}
+     */
+    @Select("""
+            <script>
+            SELECT c.pay_no FROM ord_create_intent c JOIN ord_item i ON i.source_batch_no = c.idem_key
+             WHERE c.pay_no IN <foreach collection="payGroupNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+               AND i.store_order_no IN <foreach collection="billNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+            <if test="currentRead">FOR UPDATE</if>
+            </script>
+            """)
+    Set<String> billedGroups(@Param("payGroupNos") Collection<String> payGroupNos,
+            @Param("billNos") Collection<String> billNos, @Param("currentRead") boolean currentRead);
+
+    /** 只改还记着未付的，所以重复处理时只有第一次算数 */
+    @Update("UPDATE ord_store_order SET pay_state = #{state}"
+            + " WHERE store_order_no = #{no} AND order_kind = 'DINE_BATCH' AND pay_state = 'UNPAID'")
+    int conclude(@Param("no") String batchOrderNo, @Param("state") String payState);
+}

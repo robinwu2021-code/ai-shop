@@ -85,6 +85,7 @@ import ai.neargo.shop.trade.service.PricingSourceService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.StoreOrderService;
 import ai.neargo.shop.trade.stock.IndustryStockHolds;
+import ai.neargo.shop.trade.support.DerivedNumbers;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -421,7 +422,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                         prepared,
                                         quote,
                                         guard,
-                                        fulfillment));
+                                        fulfillment,
+                                        declaration.ownsSaleLimit()));
         return command.mode() == Mode.POSTPAY
                 ? acceptUnpaidOriginal(command.identity(), created.orderNo())
                 : created;
@@ -894,7 +896,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             Prepared prepared,
             PricingCheckoutPort.QuoteVO quote,
             Guard guard,
-            String fulfillment) {
+            String fulfillment,
+            boolean saleLimitTaken) {
         var intent = intents.lock(orderNo);
         exact(intent, command.identity(), hash);
         var binding = binding(command.identity(), orderNo, true);
@@ -988,6 +991,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             audit(item, identity);
             item.setPayGroupNo(orderNo);
             item.setStoreOrderNo(sub.getStoreOrderNo());
+            item.setLineNo(DerivedNumbers.line(sub.getStoreOrderNo(), unit.sourceLineNo() + "|" + unit.componentRef()));
             item.setGoodsNo(unit.goodsNo());
             item.setSkuNo(unit.skuNo());
             item.setTitle(sku.title());
@@ -1050,7 +1054,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                             "price",
                             priceEvidence));
         }
-        if (saleRestrictions != null)
+        if (saleRestrictions != null && !saleLimitTaken)
             saleRestrictions.sell(
                     SaleRestrictionPort.Sale.enforced(
                             identity.entityNo(), identity.storeNo(), sub.getStoreOrderNo(),

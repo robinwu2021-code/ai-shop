@@ -23,7 +23,7 @@ import ai.neargo.shop.spi.marketing.OrderBenefitPort.Line;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.MemberPrice;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Occupied;
 import ai.neargo.shop.spi.marketing.OrderBenefitPort.Pick;
-import ai.neargo.shop.spi.marketing.PosActivityPort;
+import ai.neargo.shop.promotion.service.OrderActivityService;
 import ai.neargo.shop.spi.member.MemberQueryPort;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +39,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 class MemberPriceTest {
     private static final Choice AUTO = new Choice(ActivityMode.AUTO, null, null);
 
-    private final PosActivityPort activities = mock(PosActivityPort.class);
+    private final OrderActivityService activities = mock(OrderActivityService.class);
     private final CouponPort coupons = mock(CouponPort.class);
     private final MemberQueryPort members = mock(MemberQueryPort.class);
     private final OrderBenefitPort port = new OrderBenefitPortImpl(activities, coupons, CashStepsFixture.taiwan(), members);
@@ -82,10 +82,10 @@ class MemberPriceTest {
     private void item(String no, boolean limited, LongUnaryOperator each) {
         running.add(no);
         when(activities.evaluate(any(), any(), any(), any(), any(), eq(no), anyList())).thenAnswer(a -> {
-            long[] off = a.<List<PosActivityPort.Line>>getArgument(6).stream()
+            long[] off = a.<List<OrderActivityService.Line>>getArgument(6).stream()
                     .mapToLong(l -> l.quantity() * each.applyAsLong(l.unitPriceMinor())).toArray();
             long sum = java.util.Arrays.stream(off).sum();
-            return sum == 0 ? null : new PosActivityPort.Offer(no, no, sum, off, false, "V", limited);
+            return sum == 0 ? null : new OrderActivityService.Offer(no, no, sum, off, false, "V", limited);
         });
         if (limited) when(activities.limitedPrices(any(), any(), any())).thenReturn(List.of(no));
     }
@@ -95,11 +95,11 @@ class MemberPriceTest {
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("CUT"), anyList())).thenAnswer(a -> {
             long[] weights = weights(a.getArgument(6));
             return java.util.Arrays.stream(weights).sum() < threshold ? null
-                    : new PosActivityPort.Offer("CUT", "满减", off, weights, true, "V");
+                    : new OrderActivityService.Offer("CUT", "满减", off, weights, true, "V");
         });
     }
 
-    private static long[] weights(List<PosActivityPort.Line> lines) {
+    private static long[] weights(List<OrderActivityService.Line> lines) {
         return lines.stream().mapToLong(l -> l.quantity() * l.unitPriceMinor()).toArray();
     }
 
@@ -135,7 +135,7 @@ class MemberPriceTest {
     void giftsWorthMoreWinTheLine() {
         running.add("GIFT");
         when(activities.evaluate(any(), any(), any(), any(), any(), eq("GIFT"), anyList())).thenReturn(
-                new PosActivityPort.Offer("GIFT", "买二送一", 10_000, new long[] {10_000}, false, "V"));
+                new OrderActivityService.Offer("GIFT", "买二送一", 10_000, new long[] {10_000}, false, "V"));
         assertThat(priced(listed(3, 10_000))).isEqualTo("20000 GIFT=10000");
     }
 
@@ -237,7 +237,7 @@ class MemberPriceTest {
     void occupyingRecordsTheQuotedMemberPrice() {
         when(activities.itemOffers(any(), anyList())).thenReturn(Set.of());
         when(activities.apply(any(), any(), any(), any(), any(), any(), any(), eq("CUT"), anyLong(), anyList()))
-                .thenAnswer(a -> new PosActivityPort.Use("USE", "V", weights(a.getArgument(9)), true));
+                .thenAnswer(a -> new OrderActivityService.Use("USE", "V", weights(a.getArgument(9)), true));
         var used = port.occupy("OS-1", cart("USER-1", "CNY", listed(1, 10_000), new Line("G2", "C1", 1, 8000)), List.of(
                 Pick.activity("CUT", 400), Pick.memberPrice(new MemberPrice("GOLD", "LR-0", List.of(500L, 0L)))));
         assertThat(used).containsExactly(

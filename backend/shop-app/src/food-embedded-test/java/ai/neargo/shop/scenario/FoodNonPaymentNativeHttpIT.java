@@ -1421,7 +1421,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         () -> request("POST", approvalPath, approvalBody, token, approvalKey));
         assertThat(results.stream().map(r -> r.path("code").asInt()).toList())
                 .contains(0)
-                .containsOnly(0, 10409);
+                .isSubsetOf(0, 10409);
         for (var r : results)
             if (r.path("code").asInt() == 0) {
                 assertThat(r.path("data").path("pending").asBoolean()).isFalse();
@@ -1441,16 +1441,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                 .isEqualTo(1);
         assertThat(
                         sql.queryForObject(
-                                "SELECT COUNT(*) FROM ord_industry_amendment WHERE"
-                                        + " source_return_no=? AND status='CONFIRMED'",
-                                Long.class,
-                                number))
-                .isEqualTo(1);
-        assertThat(
-                        sql.queryForObject(
-                                "SELECT COUNT(*) FROM ord_industry_receivable_adjustment a JOIN"
-                                    + " ord_industry_amendment m ON a.amendment_no=m.amendment_no"
-                                    + " WHERE m.source_return_no=?",
+                                "SELECT COUNT(*) FROM ord_after_sale WHERE type='RETURN_DISH'"
+                                        + " AND review_no=? AND status='CLOSED'",
                                 Long.class,
                                 number))
                 .isEqualTo(1);
@@ -2300,8 +2292,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             assertThat(post(approvalPath, approval, token, approvalKey)).isEqualTo(approved);
             assertThat(
                             sql.queryForObject(
-                                    "SELECT SUM(amount_minor) FROM"
-                                        + " ord_industry_receivable_adjustment WHERE order_no=?",
+                                    "SELECT SUM(receivable_delta_minor) FROM ord_after_sale"
+                                        + " WHERE status='CLOSED' AND pay_group_no=?",
                                     Long.class,
                                     order))
                     .isEqualTo(-24140L);

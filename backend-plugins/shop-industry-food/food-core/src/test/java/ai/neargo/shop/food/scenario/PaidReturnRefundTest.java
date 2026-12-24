@@ -22,6 +22,7 @@ import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerApplyReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.CustomerLine;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.Line;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ListReq;
+import ai.neargo.shop.food.dto.BusinessReturnContracts.PortionReturn;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.RejectReq;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ReturnVO;
 import ai.neargo.shop.food.dto.BusinessReturnContracts.ShortageFact;
@@ -86,6 +87,7 @@ import ai.neargo.shop.spi.trade.IndustryAmendmentSourcePort;
 import ai.neargo.shop.spi.trade.IndustryOrderAmendmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryOrderRefundPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -95,6 +97,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -152,6 +155,20 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         boolean down;
         boolean eventsDown;
         int asked;
+        /** 门店订单现在的状态 */
+        final Map<String, String> orders = new HashMap<>();
+
+        IndustryStoreOrderPort storeOrders() {
+            var port = mock(IndustryStoreOrderPort.class);
+            when(port.list(any())).thenAnswer(call -> {
+                outsideTransaction();
+                if (down) throw new IllegalStateException("retail down");
+                return call.<Collection<IndustryStoreOrderPort.Ref>>getArgument(0).stream()
+                        .map(ref -> new IndustryStoreOrderPort.View(ref.storeOrderNo(), null,
+                                orders.getOrDefault(ref.storeOrderNo(), "PAID"), "CNY", 3600, 3600)).toList();
+            });
+            return port;
+        }
 
         @Override public List<Item> items(String entity, String store, String order) {
             outsideTransaction();
@@ -300,7 +317,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         void stuckAtTheTerminal() {
             ledger.outcome = IndustryOrderRefundPort.PROCESSING;
             approve(request("k1", "1"), "a1");
-            exceptions.recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY");
+            exceptions.recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY", null);
             assertThat(count("fnb_order_exception WHERE status='CHECKING'")).isEqualTo(1);
             assertThat(open()).isEmpty();
             wait3h();
@@ -319,6 +336,16 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             int before = ledger.asked;
             exceptions.recheckRefunds(10);
             return ledger.asked > before;
+        }
+
+        /** 订单页把整单退完：事件带着零售的退款单号 */
+        void refundedWhole(String refundNo, long amount) {
+            ledger.orders.put("SO1", "REFUNDED");
+            exceptions.recordRefund("E", "S", "SO1", refundNo, amount, 3600, "CNY", "SRF-" + refundNo);
+        }
+
+        List<ExceptionVO> handled() {
+            return exceptions.list("E", "S", new OrderExceptionContracts.ListReq("HANDLED", null, null, null)).records();
         }
 
         void wait3h() {
@@ -480,7 +507,8 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             service.orderExceptions(records);
             var exceptions = new OrderExceptionServiceImpl(rows, batches, lines, bindings,
                     sql.getMapper(SettlementMapper.class), sql.getMapper(SettlementItemMapper.class), records,
-                    () -> kitchen, () -> service, later);
+                    () -> kitchen, () -> service, later)
+                    .withRefundedStops(() -> approvals, ledger::storeOrders);
             test.accept(new Context(db, ledger, fault, service, approvals, kitchen, events, json, exceptions,
                     stock));
         });
@@ -633,7 +661,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 停住的单打得开：读的时候接着做又没做成，照样回停在哪，页面才能续做或撤回 */
+    /** 停住的单打得开，只看不做：厨房好了再打开也不停菜、不退钱，仍可撤回；由恢复作业接着做 */
     @Test
     void approvalStuckAtTheKitchenCanStillBeOpened() {
         prepaid(c -> {
@@ -647,7 +675,11 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             untouchedMoneyAndStock(c);
 
             c.fault().heal();
-            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).pending()).isTrue();
+            untouchedMoneyAndStock(c);
+            assertThat(c.task("T1", "void_qty")).as("打开不会停菜").isEqualByComparingTo("0");
+
+            c.approvals().recover(10);
             refundedOnce(c, asked);
         });
     }
@@ -740,6 +772,23 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.approvals().recover(10).processed()).isZero();
             c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
             assertThat(c.approvals().recover(10).processed()).isEqualTo(1);
+            assertThat(c.text("SELECT status FROM fnb_return")).isEqualTo("APPROVED");
+            assertThat(c.ledger().executed).hasSize(1);
+        });
+    }
+
+    /** 打开时只问已经发出去的那笔：问到了就记下来，问不到照上次的显示，都不会再退一次 */
+    @Test
+    void openingAReturnOnlyAsksAboutTheRefundAlreadySent() {
+        prepaid(c -> {
+            c.ledger().outcome = IndustryOrderRefundPort.PROCESSING;
+            var asked = c.request("k1", "1");
+            c.approve(asked, "a1");
+            c.ledger().down = true;
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("PROCESSING");
+            c.ledger().down = false;
+            c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
+            assertThat(c.approvals().get("E", "S", "BOSS", asked.returnNo()).refund().status()).isEqualTo("SUCCEEDED");
             assertThat(c.text("SELECT status FROM fnb_return")).isEqualTo("APPROVED");
             assertThat(c.ledger().executed).hasSize(1);
         });
@@ -856,9 +905,9 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
     void refundMadeElsewhereOnACollectedTakeawayIsTiedToItsBatch() {
         takeaway(c -> {
             c.approve(c.request("k1", "1"), "a1");
-            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1000, 1000, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1000, 1000, "CNY", null);
             assertThat(c.open()).isEmpty();
-            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 300, 1300, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 300, 1300, "CNY", null);
             assertThat(c.open()).singleElement().satisfies(row -> {
                 assertThat(row.batchNo()).isEqualTo("B");
                 assertThat(row.refundMinor()).isEqualTo(300);
@@ -1356,9 +1405,9 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
     }
 
     @Test
-    void refundMadeInTheOrderCentreWaitsForAPersonAndNeverStopsTheKitchen() {
+    void partOfTheMoneyRefundedInTheOrderCentreWaitsForAPerson() {
         prepaid(c -> {
-            for (int i = 0; i < 2; i++) c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY");
+            for (int i = 0; i < 2; i++) c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY", null);
             var row = c.open().getFirst();
             assertThat(c.open()).hasSize(1);
             assertThat(row.kind()).isEqualTo("REFUNDED_ELSEWHERE");
@@ -1368,18 +1417,146 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(row.actions()).containsExactly("CLOSE");
             assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("0");
             c.handle(row, "CLOSE", "菜已经上了");
-            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY", null);
             assertThat(c.open()).isEmpty();
         });
         settled(false, c -> {
-            c.exceptions().recordRefund("E", "S", "SET-OTHER", "X", 1, 1, "CNY");
-            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 2000, 2000, "CNY");
+            c.exceptions().recordRefund("E", "S", "SET-OTHER", "X", 1, 1, "CNY", null);
+            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 2000, 2000, "CNY", null);
             assertThat(c.open()).singleElement().satisfies(row -> {
                 assertThat(row.checkNo()).isEqualTo("C1");
                 assertThat(row.batchNo()).isNull();
                 assertThat(row.items()).isEmpty();
             });
             assertThat(c.handle(c.open().getFirst(), "CLOSE", "知道了").status()).isEqualTo("HANDLED");
+        });
+    }
+
+    /** 订单页整单退完：没开始的停做、放回库存，做过的不动，钱不再退一次；重发、同一次退款的另一笔先到后到都一样 */
+    @Test
+    void wholeOrderRefundedInTheOrderCentreStopsOnlyWhatWasNotStarted() {
+        prepaid(c -> {
+            c.db().update("UPDATE fnb_kitchen_task SET making_qty=1,status='MAKING'");
+            // 现金那一笔先到，单还没退完
+            c.exceptions().recordRefund("E", "S", "SO1", "CASH", 600, 600, "CNY", "SRF-1");
+            assertThat(c.open()).hasSize(1);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("0");
+
+            for (int i = 0; i < 2; i++) c.refundedWhole("CARD", 3000);
+            c.exceptions().stopRefunded(10);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("2");
+            assertThat(c.db().queryForObject("SELECT COUNT(*) FROM fnb_kitchen_event WHERE event_type IN "
+                    + "('LOSS','RETURN_LOSS')", Integer.class)).as("做过的不动").isZero();
+            assertThat(released(c)).containsOnly(Map.entry(MAIN, "2"), Map.entry(ADDON, "2"));
+            assertThat(c.ledger().executed).as("钱已经退过了").isEmpty();
+            assertThat(c.count("fnb_return")).isEqualTo(1);
+            assertThat(c.open()).isEmpty();
+            assertThat(c.handled()).extracting(ExceptionVO::resolution).containsExactly("AUTO", "AUTO");
+            assertThat(c.handled().stream().mapToLong(ExceptionVO::refundMinor).sum()).as("日结照样算得到").isEqualTo(3600);
+            assertThat(c.returns().list("E", "S", new ListReq(null, "APPROVED", null, null)).records())
+                    .singleElement().satisfies(row -> assertThat(row.origin()).isEqualTo("REFUNDED"));
+        });
+    }
+
+    /** 事件先于退款入账、零售一时问不到：先提醒店员，恢复任务补停 */
+    @Test
+    void refundedOrderIsStoppedLaterWhenRetailCouldNotConfirmIt() {
+        prepaid(c -> {
+            c.exceptions().recordRefund("E", "S", "SO1", "CARD", 3600, 3600, "CNY", "SRF-1");
+            c.ledger().down = true;
+            assertThatThrownBy(() -> c.exceptions().stopRefunded(10)).isInstanceOf(IllegalStateException.class);
+            c.ledger().down = false;
+            assertThat(c.exceptions().stopRefunded(10)).as("单还没退完").isZero();
+            assertThat(c.open()).hasSize(1);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("0");
+
+            c.ledger().orders.put("SO1", "REFUNDED");
+            assertThat(c.exceptions().stopRefunded(10)).isEqualTo(1);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("3");
+            assertThat(c.open()).isEmpty();
+        });
+    }
+
+    /** 停到一半断掉的接着停，不会停两次、放两次 */
+    @Test
+    void interruptedStopIsFinishedWithoutStoppingTwice() {
+        prepaid(c -> {
+            c.fault().refused = true;
+            c.refundedWhole("CARD", 3600);
+            assertThat(c.open()).as("停不了就让店员知道").hasSize(1);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("0");
+            c.fault().heal();
+            assertThat(c.exceptions().stopRefunded(10)).isEqualTo(1);
+            assertThat(c.exceptions().stopRefunded(10)).isZero();
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("3");
+            assertThat(c.count("fnb_return")).isEqualTo(1);
+            assertThat(released(c)).containsOnly(Map.entry(MAIN, "3"), Map.entry(ADDON, "3"));
+            assertThat(c.open()).isEmpty();
+        });
+    }
+
+    /** 店员的退菜还没定案：别的份先停，等它定了再停剩下的 */
+    @Test
+    void dishWithAnUndecidedReturnWaitsForIt() {
+        prepaid(c -> {
+            var asked = c.request("k1", "1");
+            c.refundedWhole("CARD", 3600);
+            assertThat(c.open()).hasSize(1);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("0");
+            c.reject(asked, "r1");
+            assertThat(c.exceptions().stopRefunded(10)).isEqualTo(1);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("3");
+            assertThat(c.open()).isEmpty();
+        });
+    }
+
+    /** 退菜自己退完整单的不停菜；先直接退了一部分、再由退菜退完的，剩下的要停 */
+    @Test
+    void ownReturnIsRecognisedByItsNumberAndFinishesAnEarlierDirectRefund() {
+        prepaid(c -> {
+            c.approve(c.request("k1", "1"), "a1");
+            c.ledger().orders.put("SO1", "REFUNDED");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY", "SRX1");
+            assertThat(c.count("fnb_order_exception")).isZero();
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("1");
+        });
+        prepaid(c -> {
+            // 金额和退菜的一样，也按单号认得出是直接退的
+            c.approve(c.request("k1", "1"), "a1");
+            c.exceptions().recordRefund("E", "S", "SO1", "D1", 1200, 1200, "CNY", "SRF-1");
+            assertThat(c.open()).singleElement().satisfies(row -> assertThat(row.refundNo()).isEqualTo("D1"));
+            c.ledger().orders.put("SO1", "REFUNDED");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 3600, "CNY", "SRX1");
+            assertThat(c.open()).isEmpty();
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("3");
+            assertThat(c.ledger().executed).hasSize(1);
+            assertThat(released(c)).containsOnly(Map.entry(MAIN, "3"), Map.entry(ADDON, "3"));
+        });
+    }
+
+    /** 还没进厨房的整批停掉，「没进厨房」那条也了结；迟到的受理事件不再做出来 */
+    @Test
+    void refundedBatchThatNeverReachedTheKitchenIsNotCookedLater() {
+        uncooked(c -> {
+            assertThat(c.open()).singleElement().satisfies(row -> assertThat(row.kind()).isEqualTo("KITCHEN_OVERDUE"));
+            c.refundedWhole("CARD", 3600);
+            assertThat(c.open()).isEmpty();
+            assertThat(released(c)).containsOnly(Map.entry(MAIN, "3"), Map.entry(ADDON, "3"));
+            c.kitchen().accepted("E", "S", "B", "EVENT");
+            assertThat(c.count("fnb_kitchen_task")).isZero();
+            assertThat(c.ledger().executed).isEmpty();
+        });
+    }
+
+    /** 后付整桌：只停这张单收的那批；没有零售单的批次由餐饮自己放回库存 */
+    @Test
+    void refundedCheckoutStopsTheDishesItCollected() {
+        settled(false, c -> {
+            c.refundedWhole("CARD", 3000);
+            assertThat(c.task("T1", "void_qty")).isEqualByComparingTo("2");
+            org.mockito.Mockito.verify(c.stock()).sync(any());
+            assertThat(c.open()).isEmpty();
+            assertThat(c.handled()).singleElement().satisfies(row -> assertThat(row.checkNo()).isEqualTo("C1"));
         });
     }
 
@@ -1390,27 +1567,27 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             var asked = c.request("k1", "1");
             c.ledger().lostReply = true;
             assertThatThrownBy(() -> c.approve(asked, "a1")).isInstanceOf(IllegalStateException.class);
-            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY", null);
             c.exceptions().recheckRefunds(10);
             assertThat(c.count("fnb_order_exception WHERE status='CHECKING'")).isEqualTo(1);
             c.approve(asked, "a1");
             // 渠道单号和餐饮记的退款单号不是一回事
             assertThat(c.exceptions().recheckRefunds(10)).isEqualTo(1);
-            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY", null);
             assertThat(c.open()).isEmpty();
             // 删掉的那行还占着来源编号：重投时就算又分不清，也不再存一行
             c.ledger().down = true;
-            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY", null);
             c.ledger().down = false;
             assertThat(c.count("fnb_order_exception WHERE source_no='PR-1' AND deleted=1")).isEqualTo(1);
             assertThat(c.count("fnb_order_exception")).isEqualTo(1);
             // 同一张单后来又在订单中心退了 300：只记那 300，再重投也不多记
-            for (int i = 0; i < 2; i++) c.exceptions().recordRefund("E", "S", "SO1", "PR-2", 300, 1500, "CNY");
+            for (int i = 0; i < 2; i++) c.exceptions().recordRefund("E", "S", "SO1", "PR-2", 300, 1500, "CNY", null);
             assertThat(c.open()).singleElement().satisfies(row -> assertThat(row.refundMinor()).isEqualTo(300));
         });
         settled(false, c -> {
             c.approve(c.request("k1", "1"), "a1");
-            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1000, 1000, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1000, 1000, "CNY", null);
             assertThat(c.open()).isEmpty();
         });
     }
@@ -1423,14 +1600,14 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             prepaid(c -> {
                 c.ledger().outcome = IndustryOrderRefundPort.PROCESSING;
                 c.approve(c.request("k1", "1"), "a1");
-                c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 500, 500, "CNY");
+                c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 500, 500, "CNY", null);
                 assertThat(c.open()).singleElement().satisfies(row -> {
                     assertThat(row.refundNo()).isEqualTo("DIRECT");
                     assertThat(row.refundMinor()).isEqualTo(500);
                 });
                 c.ledger().settle(end);
                 if (IndustryOrderRefundPort.SUCCEEDED.equals(end))
-                    c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1700, "CNY");
+                    c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1700, "CNY", null);
                 assertThat(c.open()).hasSize(1);
             });
         }
@@ -1439,7 +1616,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             c.ledger().outcome = IndustryOrderRefundPort.PROCESSING;
             c.approve(c.request("k1", "1"), "a1");
             c.ledger().settle(IndustryOrderRefundPort.FAILED);
-            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY", null);
             assertThat(c.open()).singleElement()
                     .satisfies(row -> assertThat(row.refundMinor()).isEqualTo(1200));
         });
@@ -1448,7 +1625,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             c.ledger().outcome = IndustryOrderRefundPort.PROCESSING;
             c.approve(c.request("k1", "1"), "a1");
             c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
-            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1200, "CNY", null);
             assertThat(c.open()).isEmpty();
         });
         // 要去终端刷卡退、还没去的，不会是它
@@ -1456,7 +1633,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             c.ledger().outcome = IndustryOrderRefundPort.PROCESSING;
             c.approve(c.request("k1", "1"), "a1");
             c.ledger().legs("TERMINAL_REQUIRED");
-            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY", null);
             assertThat(c.open()).singleElement()
                     .satisfies(row -> assertThat(row.refundNo()).isEqualTo("DIRECT"));
         });
@@ -1474,7 +1651,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.exceptions().recheckRefunds(10)).isEqualTo(1);
             for (int i = 0; i < 2; i++) {
                 c.exceptions().recheckRefunds(10);
-                c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY");
+                c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY", null);
                 assertThat(c.open()).singleElement().satisfies(row -> {
                     assertThat(row.refundNo()).isEqualTo("DIRECT");
                     assertThat(row.refundMinor()).isEqualTo(1200);
@@ -1531,9 +1708,9 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
                 c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
                 if (recheckFirst) c.exceptions().recheckRefunds(10);
                 for (int i = 0; i < 2; i++) {
-                    c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 2400, "CNY");
+                    c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 2400, "CNY", null);
                     c.exceptions().recheckRefunds(10);
-                    c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY");
+                    c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 1200, 1200, "CNY", null);
                 }
                 assertThat(c.open()).singleElement().satisfies(row -> {
                     assertThat(row.refundNo()).isNull();
@@ -1552,10 +1729,10 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             c.approve(c.request("k1", "1"), "a1");
             c.ledger().settle(IndustryOrderRefundPort.SUCCEEDED);
             c.ledger().down = true;
-            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 500, 500, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 500, 500, "CNY", null);
             assertThat(c.exceptions().recheckRefunds(10)).isZero();
             c.ledger().down = false;
-            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1700, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1700, "CNY", null);
             for (int i = 0; i < 2; i++) c.exceptions().recheckRefunds(10);
             assertThat(c.open()).singleElement().satisfies(row -> {
                 assertThat(row.refundNo()).isEqualTo("DIRECT");
@@ -1570,12 +1747,12 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
     void moneyWithoutItsEventIsStillRecordedOnce() {
         prepaid(c -> {
             c.approve(c.request("k1", "1"), "a1");
-            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1700, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 1200, 1700, "CNY", null);
             assertThat(c.exceptions().recheckRefunds(10)).isZero();
             assertThat(c.open()).isEmpty();
             c.wait3h();
             assertThat(c.exceptions().recheckRefunds(10)).isEqualTo(1);
-            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 500, 500, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 500, 500, "CNY", null);
             assertThat(c.open()).singleElement().satisfies(row -> {
                 assertThat(row.refundNo()).isNull();
                 assertThat(row.refundMinor()).isEqualTo(500);
@@ -1590,9 +1767,9 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             c.ledger().outcome = IndustryOrderRefundPort.PROCESSING;
             c.approve(c.request("k1", "1"), "a1");
             c.ledger().halfFailed(700);
-            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 700, 700, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "PR-1", 700, 700, "CNY", null);
             assertThat(c.open()).isEmpty();
-            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 500, 1200, "CNY");
+            c.exceptions().recordRefund("E", "S", "SO1", "DIRECT", 500, 1200, "CNY", null);
             assertThat(c.open()).singleElement()
                     .satisfies(row -> assertThat(row.refundMinor()).isEqualTo(500));
         });
@@ -1657,7 +1834,7 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
         });
     }
 
-    /** 指明退收过钱的那份：只退那份的钱；没指明先退没结帐的，不退钱 */
+    /** 指明退收过钱的那份：只退那份的钱；从没结帐的那桌发起，只退那桌的，不退钱 */
     @Test
     void aPortionIsRefundedOnTheTableThatPaidForIt() {
         onTwoTables(c -> {
@@ -1667,10 +1844,36 @@ class PaidReturnRefundTest extends FoodWriteGuardFixture {
             assertThat(c.ledger().executed).hasSize(1);
         });
         onTwoTables(c -> {
-            c.request("k1", "1");
+            c.returns().create("E", "S", "CLERK", "B", dish("1", "C2"), "k1");
             assertThat(c.db().queryForObject("SELECT request_snapshot FROM fnb_return", String.class))
                     .contains("\"portionNo\":\"P2\"").doesNotContain("\"portionNo\":\"P1\"");
             assertThat(c.ledger().executed).isEmpty();
+        });
+    }
+
+    private static CreateReq dish(String qty, String checkNo) {
+        return new CreateReq(0L, List.of(new Line("L", new BigDecimal(qty), null)), "太咸", checkNo);
+    }
+
+    /** 两桌都有份：只退发起的那桌；没说是哪桌的拒绝，不替他挑；另一桌退完了就只剩一桌，不用说 */
+    @Test
+    void aStaffReturnTakesThePortionOfTheTableItStartedFrom() {
+        onTwoTables(c -> {
+            assertThat(code(() -> c.request("k1", "1"))).isEqualTo(ErrorCode.FOOD_LINE_SPLIT);
+            assertThat(code(() -> c.returns().create("E", "S", "CLERK", "B", dish("2", "C1"), "k2")))
+                    .as("这桌只有一份").isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            assertThat(code(() -> c.returns().create("E", "S", "CLERK", "B", dish("1", "C9"), "k3")))
+                    .as("这桌没有这道菜").isEqualTo(ErrorCode.FOOD_PORTION_QTY_INVALID);
+            assertThat(c.db().queryForObject("SELECT COUNT(*) FROM fnb_return", Integer.class)).isZero();
+
+            var paid = c.returns().create("E", "S", "CLERK", "B", dish("1", "C1"), "k4");
+            assertThat(c.approve(paid, "a1").refund().amountMinor()).isEqualTo(1000);
+            c.request("k5", "1");
+            assertThat(c.db().queryForObject("SELECT request_snapshot FROM fnb_return ORDER BY id DESC LIMIT 1",
+                    String.class)).contains("\"portionNo\":\"P2\"");
+            assertThat(c.returns().list("E", "S", new ListReq(null, null, null, null)).records())
+                    .as("还在审核中就看得出退的是哪一份").singleElement()
+                    .satisfies(r -> assertThat(r.portions()).extracting(PortionReturn::portionNo).containsExactly("P2"));
         });
     }
 

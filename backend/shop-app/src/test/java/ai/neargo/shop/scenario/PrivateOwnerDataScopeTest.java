@@ -20,7 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class PrivateOwnerDataScopeTest {
     private static final List<String> TABLES = List.of(
-            "ord_industry_fulfillment", "ord_industry_order_source",
+            "ord_fulfillment", "ord_industry_order_source",
             "ord_manual_price_adjustment", "ord_manual_price_policy", "ord_price_quote",
             "ord_pricing_funding_source", "ord_pricing_definition",
             "prd_sku", "prn_attempt", "prn_job");

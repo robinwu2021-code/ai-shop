@@ -30,7 +30,7 @@ public final class BusinessReturnContracts {
 
     private BusinessReturnContracts() {}
 
-    /** @param portionNo 退哪一份；不传时由服务端按「先没结帐、再没赠送」挑，没分过份的菜不要传 */
+    /** @param portionNo 退哪一份；不传时在发起的那张桌里按「先没结帐、再没赠送」挑，没分过份的菜不要传 */
     public record Line(
             @NotBlank @Size(max = 32) String foodLineNo,
             @JsonDeserialize(using = SalesRestrictionPolicy.DecimalDeserializer.class) @NotNull
@@ -51,12 +51,18 @@ public final class BusinessReturnContracts {
         }
     }
 
+    /** @param checkNo 从哪张预点单发起；菜分到几桌时只退这桌的份。不传又分不清是哪桌的，拒绝 */
     public record CreateReq(
             @JsonDeserialize(using = CatalogRevisionDeserializer.class) @NotNull Long batchVersion,
             @NotNull @Size(min = 1, max = 256) List<@Valid Line> lines,
-            @NotBlank @Size(max = 255) String reason) {
+            @NotBlank @Size(max = 255) String reason,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(min = 1, max = 32) String checkNo) {
         public CreateReq {
             if (lines != null) lines = List.copyOf(lines);
+        }
+
+        public CreateReq(Long batchVersion, List<Line> lines, String reason) {
+            this(batchVersion, lines, reason, null);
         }
 
         @JsonAnySetter
@@ -127,7 +133,9 @@ public final class BusinessReturnContracts {
             @JsonInclude(JsonInclude.Include.NON_NULL) RefundVO refund) {}
 
     /** 列表里的一行。origin：STAFF 店员申请，CUSTOMER 顾客申请，SHORTAGE 厨房缺货自动生成，
-     * UNCOOKED 没进厨房的整批转来的（批准前可以撤回、驳回，之后异常重新打开）。 */
+     * UNCOOKED 没进厨房的整批转来的（批准前可以撤回、驳回，之后异常重新打开），
+     * REFUNDED 钱已在订单页整单退完、系统自动停做的（不再退钱）。
+     * portions：分到几桌的菜退的是哪几份，审核中也有；没分过的菜不在里面，都没分过就不带。 */
     public record ReturnSummaryVO(
             String returnNo,
             String checkNo,
@@ -140,7 +148,8 @@ public final class BusinessReturnContracts {
             String actorNo,
             Instant requestedAt,
             List<SummaryLine> lines,
-            @JsonInclude(JsonInclude.Include.NON_NULL) RefundVO refund) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) RefundVO refund,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<PortionReturn> portions) {
         public ReturnSummaryVO {
             lines = List.copyOf(lines);
         }
