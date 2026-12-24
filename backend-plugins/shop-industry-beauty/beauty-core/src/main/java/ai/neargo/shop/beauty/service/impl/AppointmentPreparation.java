@@ -308,10 +308,7 @@ public final class AppointmentPreparation {
                 var root = target == null ? createRoot(preview) : db.lock(target);
                 AppointmentPersistence.require(root != null
                         && (root.getVersion() == expected || target == null && expected == 0));
-                boolean reception = "RECEPTION_CHANGE".equals(action);
-                AppointmentPersistence.require(reception ? BtyAppointment.ARRIVED.equals(root.getStatus())
-                        && db.roots.countWorkOrders(root.getEntityNo(), root.getStoreNo(), root.getAppointmentNo()) == 0
-                        : BtyAppointment.HELD.equals(root.getStatus()) || BtyAppointment.CONFIRMED.equals(root.getStatus()));
+                requireChangeable(root, action);
                 if (target != null) {
                     AppointmentPersistence.require(Objects.equals(root.getHoldNo(), target.getHoldNo()));
                 }
@@ -338,6 +335,23 @@ public final class AppointmentPreparation {
             if (winner == null) { throw race; }
             return winner;
         }
+    }
+    /**
+     * 这张预约现在的状态能不能做这种变更。已到店的只有两种：开单时换安排，商家取消；都要还没开服务单。开单与变更都锁着
+     * 预约改，所以锁内看到没有服务单号，就是还没开。
+     */
+    void requireChangeable(BtyAppointment root, String action) {
+        if (!BtyAppointment.ARRIVED.equals(root.getStatus())) {
+            AppointmentPersistence.require(!"RECEPTION_CHANGE".equals(action)
+                    && (BtyAppointment.HELD.equals(root.getStatus())
+                            || BtyAppointment.CONFIRMED.equals(root.getStatus())));
+            return;
+        }
+        boolean storeCancels = "CANCEL".equals(action) && MERCHANT.equals(access.actor().realm());
+        AppointmentPersistence.require(storeCancels || "RECEPTION_CHANGE".equals(action));
+        if (root.getWorkOrderNo() == null) return;
+        throw storeCancels ? BeautyReasons.conflict(BeautyReasons.WORK_ORDER_OPENED)
+                : BizException.of(ErrorCode.CONFLICT);
     }
     /**
      * 取消、爽约的原因与凭证记在预约上（与受理同一个锁住预约的事务、释放成功之后；只改这两列）。
