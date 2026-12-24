@@ -25,6 +25,7 @@ import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,14 +53,18 @@ public class StockSyncServiceImpl implements StockSyncService {
     private final StockLockSqlMapper lockMapper;
     /** 门店库存的本地实现：写回时本店还没有库存行就经它开 */
     private final StockPort storeStock;
+    /** 写回关着时没有哪家店开着同步，同步表一次都不碰：正式库没有这张表 */
+    private final boolean writeback;
 
     public StockSyncServiceImpl(SellableRuleMapper ruleMapper, StoreStockSyncMapper syncMapper,
                                 StockSyncLogMapper logMapper, StoreSkuSqlMapper storeStockMapper,
                                 SkuMapper skuMapper, MerchantQueryPort merchants, GoodsMapper goodsMapper,
-                                StockLockSqlMapper lockMapper, @Qualifier("stockPortImpl") StockPort storeStock) {
+                                StockLockSqlMapper lockMapper, @Qualifier("stockPortImpl") StockPort storeStock,
+                                @Value("${shop.inventory.remote-stock-sync.enabled:false}") boolean writeback) {
         this.goodsMapper = goodsMapper;
         this.lockMapper = lockMapper;
         this.storeStock = storeStock;
+        this.writeback = writeback;
         this.ruleMapper = ruleMapper;
         this.syncMapper = syncMapper;
         this.logMapper = logMapper;
@@ -129,7 +134,7 @@ public class StockSyncServiceImpl implements StockSyncService {
 
     @Override
     public PrdStoreStockSync syncOf(String storeNo) {
-        if (storeNo == null) {
+        if (storeNo == null || !writeback) {
             return null;
         }
         return DataScopeContext.executeWithoutScope(() -> syncMapper.selectOne(
@@ -139,9 +144,17 @@ public class StockSyncServiceImpl implements StockSyncService {
 
     @Override
     public List<String> enabledEntities() {
+        return enabledStores().stream().map(EnabledStore::entityNo).distinct().toList();
+    }
+
+    @Override
+    public List<EnabledStore> enabledStores() {
+        if (!writeback) {
+            return List.of();
+        }
         return DataScopeContext.executeWithoutScope(() -> syncMapper.selectList(
                         Wrappers.<PrdStoreStockSync>lambdaQuery().eq(PrdStoreStockSync::getEnabled, 1)))
-                .stream().map(PrdStoreStockSync::getEntityNo).distinct().toList();
+                .stream().map(s -> new EnabledStore(s.getEntityNo(), s.getStoreNo())).toList();
     }
 
     @Override
@@ -179,6 +192,9 @@ public class StockSyncServiceImpl implements StockSyncService {
     }
 
     private PrdStoreStockSync ensure(String entityNo, String storeNo, String operator) {
+        if (!writeback) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
         PrdStoreStockSync s = syncOf(storeNo);
         if (s != null) {
             return s;
