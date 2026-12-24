@@ -393,6 +393,25 @@
 | 修改 | `T/dto/AfterSaleVO.java`、`T/dto/OrderVO.java`、`T/service/impl/MerchantOrderServiceImpl.java` | 字段；订单行给行号 |
 | 修改 | `ErrorCode.java`、三份 `messages*.properties` | `AFTERSALE_CASH_RETURN_REQUIRED` |
 
+### 2.11 退成之后，前一次的失败不再列（D36）
+
+2026-12-24。档位 0–1：改一条查询，没有动端点、字段、库表、错误码、配置。来源：[零售-核心链路验证](零售-核心链路验证-2026-12-23.md) §10.4。
+
+**原因。** 与验证文档说的一致。售后每次再退都用新的退款号（§2.5），每次在 `ord_refund_obligation` 留自己的行。买家未备货时申请，系统先自动退一次；现金要等店员（§2.8），留一笔 `FAILED`。店员来退成了，成的是第二个退款号，第一笔没有人动它。退款单列表 `GET /biz/store-order/refund/list` 按退款号一行一行列，同一笔钱就出现两次，「要處理」里那条永远消不掉。售后待办（`REFUND_FAILED`）看的是方案行，没有这个问题。
+
+**做法。** 再退的金额就是没退成的那部分，所以后一次一发起，前面失败的几笔就由它接手。列表不再列「失败、而且同一张售后后来又发起过」的那几笔（`StoreRefundListMapper#TAKEN_OVER`）。
+
+| 情形 | 列表里 |
+|---|---|
+| 第一次失败，还没再退 | 列第一次，失败 |
+| 第二次也失败 | 只列第二次，失败 |
+| 第二次退成 | 只列第二次，已退 |
+| 第一次两笔成了一笔，第二次补另一笔 | 第一次只剩成的那笔，已退；第二次已退。合计正好 |
+| 不是替售后退的 | 不变 |
+
+- **读的时候认，不改数据**：失败的行与原因留在库里，已经留下的旧行不用处理。没有改成 `SKIPPED`，因为按 near-pay 退款单号找订单（`payRefunds`）要认失败的行。
+- **没有做**：店员在柜台自己发起的退款，失败后换一次新的退款再退成，前一条照旧列着。两次之间没有关联，分不清是重退还是另一笔。
+
 ## §3 选型
 
 | 问题 | 采纳 | 没采纳与理由 |
@@ -449,6 +468,8 @@
 **按商品行退（§2.9）**：`AfterSaleLineApplyTest`，4 条，申请入口：按行实付算、开关关着照旧拒绝、退货退款不放开、上一张没了结不能开下一张。`AfterSaleStoreRefundFlowTest` 加 3 条：退一件只放掉一件的占用；同一 SKU 几行合成一个数；只放开零售线上单。`BasicPartialRefundPolicyTest` 加 1 条：有优惠的单分两次退，运费在第二次。先用空壳方法看着新用例红，再填实现；「照旧拒绝」「退货退款不放开」两条钉的是不变的行为，本来就该绿。没有在 MySQL 上跑过，没有在应用里点过。
 
 **给店员看的几项（§2.10）**：`AfterSaleDeskReadsTest` 加 15 条（含参数化）、`AfterSaleStoreRefundFlowTest` 加 3 条并改 2 条断言、`StoreSaleFullDetailTest`、`RefundFailMessagesTest` 各加断言；`AfterSaleRefundSuccessPathsTest`、`AfterSaleCashShiftTest`、`IndustryAfterSaleServiceTest` 照旧全过。用例与实现一起写，没有先单独看它红。没有在 MySQL 上跑过，没有在应用里点过。
+
+**前一次的失败不再列（§2.11）**：`StoreRefundListTest` 加 1 条，先红（列出 `SRX-2`、`SRX-1` 两条）后绿。只在内存库上跑过。
 
 除「记账没成」、现金进班次与按商品行退，§5.2 的新测试是与实现一起写的，没有逐条看着它先红。
 

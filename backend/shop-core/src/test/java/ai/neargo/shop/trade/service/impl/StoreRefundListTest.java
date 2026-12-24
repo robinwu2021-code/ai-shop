@@ -153,6 +153,29 @@ class StoreRefundListTest {
         assertThatThrownBy(() -> rows(List.of("DONE"))).isInstanceOf(BizException.class);
     }
 
+    /**
+     * 售后每次再退，退的都是还没退成的那部分（D36）：后一次发起了，前一次失败的那笔就由它接手，不再单独列。
+     * 前一次已经退成的那笔照列；最后一次仍失败、不是替售后退的、别的售后的，都不受影响。
+     */
+    @Test
+    void aFailureTakenOverByALaterAttemptOfTheSameAfterSaleIsNotListedAgain() {
+        forAfterSale("SRX-1", "AS1", "COLLECT", 300, "SUCCEEDED", 0);
+        forAfterSale("SRX-1", "AS1", "COLLECT", 700, "FAILED", 0);
+        assertThat(rows(List.of(State.FAILED))).as("还没人接手").extracting(Row::refundNo).containsExactly("SRX-1");
+
+        forAfterSale("SRX-2", "AS1", "CASH", 700, "FAILED", 1);
+        assertThat(rows(List.of(State.FAILED))).as("又失败了，只列最后一次").extracting(Row::refundNo)
+                .containsExactly("SRX-2");
+
+        forAfterSale("SRX-3", "AS1", "CASH", 700, "SUCCEEDED", 2);
+        planned("SRX-4", "SO1", "COLLECT", "R1", "PO-1", 50, "FAILED", "RF-4", null, 3);
+        forAfterSale("SRX-5", "AS2", "COLLECT", 80, "FAILED", 4);
+        assertThat(rows(List.of(State.FAILED))).extracting(Row::refundNo).containsExactly("SRX-5", "SRX-4");
+        assertThat(rows(List.of(State.SUCCEEDED))).extracting(Row::refundNo, Row::amountMinor).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("SRX-3", 700L), org.assertj.core.groups.Tuple.tuple("SRX-1", 300L));
+        assertThat(all()).hasSize(4);
+    }
+
     /** 日期按门店的一天算：台北 12-24 是 UTC 12-23 16:00 起 */
     @Test
     void datesAreTheStoresOwn() {
@@ -229,6 +252,11 @@ class StoreRefundListTest {
                 + "payload_json,state,authority_proof,error_code,created_by,created_at,finished_at)"
                 + " VALUES(?,?,?,?,'TWD',?,?,?,?,?,'SF-1',?,?)", refundNo, order, kind, source, amount, payOrderNo, state,
                 proof, error, stored(minutes), finished);
+    }
+
+    private void forAfterSale(String refundNo, String afterSaleNo, String kind, long amount, String state, int minutes) {
+        planned(refundNo, "SO1", kind, "R1", null, amount, state, null, null, minutes);
+        db.sql.update("UPDATE ord_refund_obligation SET after_sale_no=? WHERE execution_no=?", afterSaleNo, refundNo);
     }
 
     private void terminal(String no, String refundNo, String payOrderNo, long amount, String status, String failCode,
