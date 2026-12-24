@@ -40,6 +40,34 @@ class KitchenTicketLayoutTest {
         inOrderAndInsideThePaper(layout, width);
     }
 
+    /** 换行时标点跟着前一个字走，不落到行首；字一个不少。 */
+    @ParameterizedTest
+    @ValueSource(ints = {58, 80})
+    void punctuationNeverStartsALine(int width) {
+        var fact = ticket(Map.of());
+        // 每次多一个字，让每个标点都轮到换行的位置
+        for (int shift = 0; shift < 30; shift++) {
+            String note = "字".repeat(shift) + LONG_NOTE + "（不要太鹹！？）2.5 份、「小碗」。";
+            ((Map<String, Object>) ((List<?>) fact.get("lines")).getFirst()).put("preparationNote", note);
+            var layout = layout("KITCHEN", width, fact);
+            for (var run : runs(layout))
+                assertFalse("，。、；：！？）」』】》…".contains(run.text().substring(0, 1)), run.text());
+            assertTrue(joined(layout, 12).contains(note), note);
+            inOrderAndInsideThePaper(layout, width);
+        }
+        var again = new PrintSystemSlotPolicy(metrics, json).instantiateCopy(layout("KITCHEN", width, ticket(Map.of())),
+                new SystemPrintSlots("PJ2", PrintJobKind.REPRINT, 1, TIME, "PJ1", LONG_NOTE, Set.of(), null));
+        for (var run : runs(again)) assertFalse("，。、；：".contains(run.text().substring(0, 1)), run.text());
+    }
+
+    /** 整行都是标点时没有字可以跟，照常换行，不卡住。 */
+    @Test
+    void aNoteOfOnlyPunctuationStillPrints() {
+        var fact = ticket(Map.of());
+        ((Map<String, Object>) ((List<?>) fact.get("lines")).getFirst()).put("preparationNote", "！".repeat(60));
+        assertTrue(joined(layout("KITCHEN", 58, fact), 12).contains("！".repeat(60)));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {58, 80})
     void takeawayShowsItsNumberOnOneLineAndTheNameBelow(int width) {

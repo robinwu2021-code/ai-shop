@@ -20,6 +20,7 @@ import java.util.*;
 final class CompactPrintLayout {
     private static final BigDecimal MM = new BigDecimal("0.3527777778");
     private static final int KITCHEN_TITLE = 12;
+    private static final String NOT_AT_LINE_START = "，。、；：！？）」』】》…,.;:!?)]}";
     /** 数量栏与菜名之间的空 */
     private static final BigDecimal LEAD_GAP = BigDecimal.valueOf(3);
     private static final Map<String, String> TRADITIONAL =
@@ -47,7 +48,9 @@ final class CompactPrintLayout {
                                 "补打 · " + notice,
                                 font,
                                 isKitchen ? KITCHEN_TITLE : 8,
-                                width.subtract(BigDecimal.valueOf(8)))
+                                width.subtract(BigDecimal.valueOf(8)),
+                                false,
+                                isKitchen)
                         .size();
         // 出品站名多长都要印出来，厨房票不限行数
         if (headerLines > 3 && !isKitchen) throw new PrintFailure("print.systemMarkLimit");
@@ -99,8 +102,8 @@ final class CompactPrintLayout {
             var lines =
                     new ArrayList<>(
                             hanging
-                                    ? wrap(left.substring(leadLength).strip(), font, size, available.subtract(column))
-                                    : wrap(left, font, size, available));
+                                    ? wrap(left.substring(leadLength).strip(), font, size, available.subtract(column), false, isKitchen)
+                                    : wrap(left, font, size, available, false, isKitchen));
             // 数量太宽放不进自己那栏：先单独占一行，菜名从下一行起
             boolean leadAlone =
                     !lead.isEmpty() && measure(lead, font, size).add(LEAD_GAP).compareTo(column) > 0;
@@ -382,7 +385,9 @@ final class CompactPrintLayout {
                         (kind.isEmpty() ? "" : kind + " · ") + header.path("notice").asText(),
                         font,
                         KITCHEN_TITLE,
-                        available);
+                        available,
+                        false,
+                        true);
         if (titles.size() > count) throw new PrintFailure("print.systemMarkLimit");
         var drawings = new ArrayList<PrintDrawing>(page.drawings().subList(0, start));
         // 多出来的一个槽位是通用票头的提示行，厨房票的提示都在票尾
@@ -414,7 +419,7 @@ final class CompactPrintLayout {
                 lines.add(traditional ? TRADITIONAL.getOrDefault(warning, warning) : warning);
         if (marks.reason() != null && !marks.reason().isBlank()) lines.add(kind + "原因：" + marks.reason());
         var wrapped = new ArrayList<String>();
-        for (String line : lines) wrapped.addAll(wrap(line, font, 8, available));
+        for (String line : lines) wrapped.addAll(wrap(line, font, 8, available, false, true));
         if (wrapped.size() > 10) throw new PrintFailure("print.systemMarkLimit");
         BigDecimal y = footer.path("anchorY").decimalValue();
         for (String line : wrapped) {
@@ -444,13 +449,24 @@ final class CompactPrintLayout {
     }
 
     private List<String> wrap(String value, FontRef f, int size, BigDecimal limit) {
-        return wrap(value, f, size, limit, false);
+        return wrap(value, f, size, limit, false, false);
     }
 
     private List<String> wrap(
             String value, FontRef f, int size, BigDecimal limit, boolean atomicNumber) {
+        return wrap(value, f, size, limit, atomicNumber, false);
+    }
+
+    /** {@code tidy}：标点不落行首，换行时带上前一个字。只有厨房票用，别的票版面不变。 */
+    private List<String> wrap(
+            String value,
+            FontRef f,
+            int size,
+            BigDecimal limit,
+            boolean atomicNumber,
+            boolean tidy) {
         var out = new ArrayList<String>();
-        var line = new StringBuilder();
+        var line = new ArrayList<String>();
         BigDecimal width = BigDecimal.ZERO;
         var matcher =
                 java.util.regex.Pattern.compile(
@@ -459,8 +475,8 @@ final class CompactPrintLayout {
         while (matcher.find()) {
             String token = matcher.group();
             if (token.equals("\n")) {
-                out.add(line.toString());
-                line.setLength(0);
+                out.add(String.join("", line));
+                line.clear();
                 width = BigDecimal.ZERO;
                 continue;
             }
@@ -474,15 +490,29 @@ final class CompactPrintLayout {
                 BigDecimal w = measure(unit, f, size);
                 if (w.compareTo(limit) > 0) throw new PrintFailure("print.glyphTooWide");
                 if (width.add(w).compareTo(limit) > 0) {
-                    out.add(line.toString());
-                    line.setLength(0);
-                    width = BigDecimal.ZERO;
+                    int cut = tidy ? lineBreak(line, unit) : line.size();
+                    var carried = String.join("", line.subList(cut, line.size()));
+                    // 带下去放不下就照常换行
+                    if (measure(carried + unit, f, size).compareTo(limit) > 0) {
+                        cut = line.size();
+                        carried = "";
+                    }
+                    out.add(String.join("", line.subList(0, cut)));
+                    line.subList(0, cut).clear();
+                    width = carried.isEmpty() ? BigDecimal.ZERO : measure(carried, f, size);
                 }
-                line.append(unit);
+                line.add(unit);
                 width = width.add(w);
             }
         }
-        if (!line.isEmpty() || out.isEmpty()) out.add(line.toString());
+        if (!line.isEmpty() || out.isEmpty()) out.add(String.join("", line));
         return out;
+    }
+
+    /** 这一行从哪里断开：下一行第一个字不能是标点；前面没有字可带时断在行尾。 */
+    private static int lineBreak(List<String> line, String next) {
+        int cut = line.size();
+        while (cut > 0 && NOT_AT_LINE_START.contains(next)) next = line.get(--cut);
+        return cut > 0 ? cut : line.size();
     }
 }
