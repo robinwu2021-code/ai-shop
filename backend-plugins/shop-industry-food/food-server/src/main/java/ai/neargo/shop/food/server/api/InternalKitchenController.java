@@ -3,6 +3,7 @@ package ai.neargo.shop.food.server.api;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.food.config.ConditionalOnFoodEnabled;
 import ai.neargo.shop.food.config.FoodPersistenceConfiguration.PersistenceEnabled;
+import ai.neargo.shop.food.dto.KitchenContracts.BatchFireVO;
 import ai.neargo.shop.food.dto.KitchenContracts.CourseVO;
 import ai.neargo.shop.food.dto.KitchenContracts.EventVO;
 import ai.neargo.shop.food.dto.KitchenContracts.FrozenRoutes;
@@ -45,6 +46,10 @@ public class InternalKitchenController {
     @PostMapping(KitchenInternalApi.ACT_PATH)
     public EventVO act(@Valid @RequestBody KitchenInternalApi.TaskCommand c) {
         return service.act(c.entityNo(),c.storeNo(),c.actorNo(),c.taskNo(),c.definition(),c.idempotencyKey());
+    }
+    @PostMapping(KitchenInternalApi.FIRE_PATH)
+    public BatchFireVO fire(@Valid @RequestBody KitchenInternalApi.FireCommand c) {
+        return service.fire(c.entityNo(),c.storeNo(),c.actorNo(),c.definition(),c.idempotencyKey());
     }
     @PostMapping(KitchenInternalApi.REMAKE_PATH)
     public TicketVO remake(@Valid @RequestBody KitchenInternalApi.RemakeCommand c) {

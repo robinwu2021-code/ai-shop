@@ -93,9 +93,12 @@ final class CompactPrintLayout {
                 y = y.add(BigDecimal.valueOf(3));
                 continue;
             }
-            int size = row.path("size").asInt(10);
             String left = row.path("text").asText(), right = row.path("right").asText();
             BigDecimal available = width.subtract(BigDecimal.valueOf(8));
+            int size = row.path("size").asInt(10);
+            // 声明了 minSize 的行尽量排在一行里，缩到最小还放不下才换行
+            for (int least = row.path("minSize").asInt(size);
+                    size > least && measure(left, font, size).compareTo(available) > 0; ) size--;
             boolean hanging = row.has("leadLength");
             int leadLength = row.path("leadLength").asInt();
             String lead = left.substring(0, leadLength);

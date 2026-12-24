@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service;
 
 import ai.neargo.shop.food.dto.PrintFactVO;
+import ai.neargo.shop.spi.food.DiningServiceEvent;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -38,7 +39,10 @@ public interface FoodPrintService {
     void freezeTaskEvent(String entityNo, String storeNo, String eventNo, String taskNo, String action,
             BigDecimal qty, String reason);
 
-    /** 换台：这桌每个还有没出完的菜的工位冻结一张换台单并发就绪事件；没有剩菜的工位不打。按换台操作号去重。 */
+    /** 一次叫起：每个工位冻结一张叫起单，列出这次要做的菜和份数。按 {@code eventNo} 去重，重送读回已冻结的。 */
+    void freezeFire(String entityNo, String storeNo, String eventNo, List<DiningServiceEvent.Fired> fired);
+
+    /** 换台：这桌每个还有菜没上的工位冻结一张换台单并发就绪事件；菜都上完的工位不打。按换台操作号去重。 */
     void freezeTransfer(String entityNo, String storeNo, String checkNo, String transferNo,
             List<String> fromTableNos, List<String> toTableNos);
 

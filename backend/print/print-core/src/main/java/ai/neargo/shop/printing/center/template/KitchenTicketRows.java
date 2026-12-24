@@ -9,13 +9,14 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
- * 厨房四种票的版式（{@code KITCHEN_V1}）：远看先认桌号，再认几份什么菜。行的先后和字号固定在这里，
+ * 厨房票的版式（{@code KITCHEN_V1}）：远看先认桌号，再认几份什么菜。行的先后和字号固定在这里，
  * 模板里的块只声明印哪些字段。编号只留末四码，完整的在冻结快照里。
  */
 final class KitchenTicketRows {
     static final String STYLE = "KITCHEN_V1";
 
-    private static final int PLACE = 28, DISH = 18, DETAIL = 12;
+    private static final String TRANSFER = "TABLE_TRANSFER";
+    private static final int PLACE = 28, MOVE = 22, DISH = 18, DETAIL = 12;
 
     /** 票种、菜前面的提醒字；没有提醒字的为空。 */
     private record Kind(String simplified, String traditional, String mark) {}
@@ -25,7 +26,9 @@ final class KitchenTicketRows {
                     "KITCHEN", new Kind("厨房单", "廚房單", ""),
                     "KITCHEN_ADD", new Kind("加菜单", "加菜單", ""),
                     "KITCHEN_VOID", new Kind("退菜单", "退菜單", "退 "),
-                    "URGE", new Kind("催菜单", "催菜單", "催 "));
+                    "URGE", new Kind("催菜单", "催菜單", "催 "),
+                    "KITCHEN_FIRE", new Kind("叫起单", "叫起單", "做 "),
+                    TRANSFER, new Kind("换桌单", "換桌單", "送 "));
 
     /** 只是「一份」的单位不印，斤、克这些照印。 */
     private static final Set<String> PIECES =
@@ -62,7 +65,7 @@ final class KitchenTicketRows {
                 + CompactReceiptRows.plain(data.path("fields").path("stationName"));
     }
 
-    /** 票尾：第几批、单号末四码；退菜、催菜写的是原来那批。 */
+    /** 票尾：第几批、单号末四码；退菜、催菜、叫起写的是原来那批；一张票上有几批的、换桌的不写。 */
     static String footer(String scene, JsonNode data) {
         var fields = data.path("fields");
         boolean traditional = traditional(data), later = !KINDS.get(scene).mark().isEmpty();
@@ -81,11 +84,16 @@ final class KitchenTicketRows {
     static List<Map<String, Object>> build(String scene, JsonNode data) {
         var fields = data.path("fields");
         var rows = new ArrayList<Map<String, Object>>();
-        String place = CompactReceiptRows.plain(fields.path("placeTitle"));
-        rows.add(row(place.isEmpty() ? CompactReceiptRows.plain(fields.path("tableLabel")) : place, PLACE));
+        // 「12 → 15 號桌」在 58 毫米纸上放不下最大号，略缩一点排在一行
+        rows.add(
+                scene.equals(TRANSFER)
+                        ? Map.of("text", place(scene, fields), "size", PLACE, "minSize", MOVE)
+                        : row(place(scene, fields), PLACE));
         add(rows, fields.path("callName"), DISH);
         String mode = CompactReceiptRows.plain(fields.path("diningMode"));
         rows.add(row((mode.isEmpty() ? "" : mode + " · ") + time(data), DETAIL));
+        if (scene.equals(TRANSFER))
+            rows.add(row(traditional(data) ? "還沒上的菜，改送新桌" : "还没上的菜，改送新桌", DETAIL));
         rows.add(Map.of("type", "rule"));
         for (var item : data.path("lines")) {
             String unit = CompactReceiptRows.plain(item.path("unit"));
@@ -105,6 +113,16 @@ final class KitchenTicketRows {
         }
         rows.add(Map.of("type", "rule"));
         return rows;
+    }
+
+    /** 最大的那行字。换包前冻结的票没有这一栏，用当时有的桌号。 */
+    private static String place(String scene, JsonNode fields) {
+        String place = CompactReceiptRows.plain(fields.path("placeTitle"));
+        if (!place.isEmpty()) return place;
+        return scene.equals(TRANSFER)
+                ? CompactReceiptRows.plain(fields.path("fromTableLabel")) + " → "
+                        + CompactReceiptRows.plain(fields.path("toTableLabel"))
+                : CompactReceiptRows.plain(fields.path("tableLabel"));
     }
 
     private static void detail(List<Map<String, Object>> rows, String label, JsonNode value) {
