@@ -123,6 +123,11 @@ shop:
     # 线上单的优惠按哪一套算（TDD-试算与报价统一 §6.8）：LEGACY 旧算法；COMPARE 旧算法下单、新算法只记差异；
     # UNIFIED 与柜台同一个入口。改了要重启；拨回 LEGACY 即回退，写错值启动失败
     online-pricing: ${SHOP_TRADE_ONLINE_PRICING:LEGACY}
+  pricing:
+    default-config:
+      # 哪些行业的店第一次报价时自动建计价配置（TDD-首次报价自动建定价配置），逗号分隔；设成空就关掉。
+      # 不要随手加 BEAUTY_SERVICE：美业送审先问「启用试算没有」，建了配置就换了一条路
+      industries: ${SHOP_PRICING_DEFAULT_CONFIG_INDUSTRIES:FOOD}
   ops:
     auth:
       # 运营登录第二因子（安全规范 §2.7，G9）：email = 密码对了再发 6 位码到登录邮箱，凭码换会话。

@@ -126,9 +126,7 @@ class PricingQuotePersistenceTest {
                 "V560__pricing_funding_source.sql", "V561__pricing_funding_basis.sql",
                 "V746__price_quote_design_status.sql")) {
             for (String sql : Files.readString(Path.of("../shop-app/src/main/resources/db/migration/" + file))
-                    .replaceAll("(?m)^--[^\\r\\n]*", "")
-                    // V746 按 MySQL 的名字删 V558 的无名 CHECK，MariaDB 上它叫 CONSTRAINT_1
-                    .replace("DROP CHECK ord_price_quote_chk_1", "DROP CONSTRAINT CONSTRAINT_1").split(";")) {
+                    .replaceAll("(?m)^--[^\\r\\n]*", "").split(";")) {
                 if (!sql.isBlank()) jdbc.execute(sql);
             }
         }

@@ -29,6 +29,7 @@ import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Snapshot;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.spi.trade.PricingTaxSettingPort;
 import ai.neargo.shop.trade.dto.PricingPreparation.RuntimeConfig;
+import ai.neargo.shop.trade.policy.DefaultPricingConfig;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import ai.neargo.shop.trade.service.PricingRuntimeConfigService;
 import ai.neargo.shop.trade.service.PricingSourceService;
@@ -49,8 +50,10 @@ class PricingPreparationServiceTest {
     private final PricingRuntimeConfigService rules = mock(PricingRuntimeConfigService.class);
     private final PricingTaxSettingPort taxes = mock(PricingTaxSettingPort.class);
     private final GoodsPricingPolicyPort catalog = mock(GoodsPricingPolicyPort.class);
+    private final DefaultPricingConfig defaults = mock(DefaultPricingConfig.class);
     private final PricingPreparationServiceImpl service = new PricingPreparationServiceImpl(sources, rules, taxes, catalog,
-            IndustrySourceFixture.registry(), IndustrySourceFixture.market("CN", "CNY"), Clock.fixed(NOW, ZoneOffset.UTC));
+            IndustrySourceFixture.registry(), IndustrySourceFixture.market("CN", "CNY"), defaults,
+            Clock.fixed(NOW, ZoneOffset.UTC));
     private Snapshot source(String subject, long amount) {
         return PricingSourceFacts.freeze(scope, subject, source, "POS", "a".repeat(64), List.of(new Component(Kind.MAIN,
                 new PricingUnit("L", null, "G", "S", "V", "L", BigDecimal.ZERO, BigDecimal.ONE,
@@ -92,6 +95,19 @@ class PricingPreparationServiceTest {
         assertThat(service.staff(scope, source).preparationHash()).isEqualTo(prepared.preparationHash());
         verify(sources, times(4)).staff(scope, source);
         verify(rules, times(4)).resolve(scope, "FOOD");
+    }
+    /** X22：先补配置再取配置；只问「启用没有」不会建，来源被拒的也不会建 */
+    @Test void quotingBuildsTheDefaultConfigFirstButAskingWhetherItIsConfiguredDoesNot() throws Exception {
+        ready();
+        assertThat(service.configured(scope, "FOOD")).isFalse();
+        when(sources.staff(scope, source)).thenThrow(BizException.of(ErrorCode.FORBIDDEN));
+        assertThatThrownBy(() -> service.staff(scope, source)).isInstanceOf(BizException.class);
+        verifyNoInteractions(defaults);
+        org.mockito.Mockito.doReturn(source(null, 100)).when(sources).staff(scope, source);
+        service.staff(scope, source);
+        var order = org.mockito.Mockito.inOrder(defaults, rules);
+        order.verify(defaults).ensure(scope, "FOOD");
+        order.verify(rules, times(2)).resolve(scope, "FOOD");
     }
     /** 餐饮验收 X8：凭证到期时间往后推不算内容变了，报过的价还能下单 */
     @Test void laterEvidenceExpiryDoesNotInvalidateAQuoteWithUnchangedContent() throws Exception {
@@ -189,7 +205,7 @@ class PricingPreparationServiceTest {
     private PricingPreparationServiceImpl demoService(String market, String currency) {
         return new PricingPreparationServiceImpl(sources, rules, taxes, catalog,
                 IndustrySourceFixture.registry(IndustrySourceFixture.DEMO),
-                IndustrySourceFixture.market(market, currency), Clock.fixed(NOW, ZoneOffset.UTC));
+                IndustrySourceFixture.market(market, currency), defaults, Clock.fixed(NOW, ZoneOffset.UTC));
     }
     private Snapshot demoSource(String currency) {
         return PricingSourceFacts.freeze(scope, null, IndustrySourceFixture.DEMO_SOURCE, "POS", "a".repeat(64),

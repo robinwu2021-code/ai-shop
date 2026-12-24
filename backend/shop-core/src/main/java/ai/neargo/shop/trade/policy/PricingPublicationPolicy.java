@@ -38,6 +38,7 @@ import ai.neargo.shop.trade.dto.PricingConfigCommands.RevisionVO;
 import ai.neargo.shop.trade.policy.PricingDefinitions.Draft;
 import ai.neargo.shop.trade.policy.PricingDefinitions.Owner;
 import ai.neargo.shop.trade.policy.PricingDefinitions.Publication;
+import ai.neargo.shop.trade.policy.PricingDefinitions.StoreRevision;
 import ai.neargo.shop.trade.policy.PricingDefinitions.TemplateRevision;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
@@ -103,13 +104,30 @@ public class PricingPublicationPolicy {
             var compilation = compile(c, template.definition(), normalized.initialOverride());
             requireValid(compilation);
             return write(c, "INIT", normalized.templateRevisionNo(), false, normalized, key, RevisionVO.class, () -> {
-                fresh(c);
-                var published = definitions.createStore(owner(c, false), c.actorNo(),
-                        new Draft(normalized.initialOverride(), template.schemaVersion(), template),
-                        publication(compilation, normalized.reason(), null, false));
-                return view(c, published);
+                return view(c, firstRevision(c, template, compilation, normalized));
             });
         });
+    }
+
+    /**
+     * 系统替新店建第 1 版。不走防重回执：回执在主库、配置在交易库，建失败会留下一条没完成的回执；
+     * 每家店每个行业只有一份，靠唯一键就够，撞键由调用方处理。
+     */
+    public void createDefault(Context c, InitializeReq req) {
+        authorized(c, false, () -> {
+            var template = templateRevision(c, req.templateRevisionNo());
+            var compilation = compile(c, template.definition(), req.initialOverride());
+            if (!compilation.valid()) throw BizException.of(ErrorCode.PRICING_OWNER_UNSUPPORTED);
+            return transactions.execute(status -> firstRevision(c, template, compilation, req));
+        });
+    }
+
+    private StoreRevision firstRevision(Context c, TemplateRevision template, CompilationResult compilation,
+            InitializeReq req) {
+        fresh(c);
+        return definitions.createStore(owner(c, false), c.actorNo(),
+                new Draft(req.initialOverride(), template.schemaVersion(), template),
+                publication(compilation, req.reason(), null, false));
     }
 
     public DraftVO getDraft(Context c, String no, boolean template) {
@@ -356,7 +374,7 @@ public class PricingPublicationPolicy {
         return view(c, row);
     }
 
-    private RevisionVO view(Context c, PricingDefinitions.StoreRevision row) {
+    private RevisionVO view(Context c, StoreRevision row) {
         var owner = owner(c, false);
         return new RevisionVO(row.revisionNo(), row.configNo(), row.revision(), row.template().revisionNo(),
                 row.override(), row.effective(), row.effectiveHash(),

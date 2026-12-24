@@ -3,6 +3,7 @@ package ai.neargo.shop.trade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -25,6 +27,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +39,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
+import ai.neargo.shop.spi.user.StoreDirectoryPort;
 import ai.neargo.shop.spi.trade.PricingConfigEvidencePort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.trade.service.impl.PricingRuntimeConfigServiceImpl;
@@ -51,6 +55,8 @@ import ai.neargo.shop.trade.dto.PricingConfigCommands.ResetReq;
 import ai.neargo.shop.trade.dto.PricingConfigCommands.UpgradeReq;
 import ai.neargo.shop.trade.dto.PricingConfigCommands.RevisionVO;
 import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
+import ai.neargo.shop.trade.policy.DefaultPricingConfig;
+import ai.neargo.shop.trade.policy.PricingAccessPolicy;
 import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.policy.PricingPublicationPolicy;
 import ai.neargo.shop.trade.service.PricingTemplateService;
@@ -65,10 +71,13 @@ class PricingConfigServiceTest {
     private static JdbcTemplate jdbc;
     private static PricingTemplateService templates;
     private static StorePricingConfigService stores;
+    private static PricingPublicationPolicy policy;
     private static String definition;
     private static DriverManagerDataSource dataSource;
     private static SqlSessionTemplate session;
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** 现在真实的能力凭证：券、叠加、储值都不支持 */
+    private static final PricingCapabilities NO_BENEFITS = new PricingCapabilities(0, 0, false, false, false);
 
     @BeforeAll
     static void setup() throws Exception {
@@ -90,7 +99,7 @@ class PricingConfigServiceTest {
         factory.setConfiguration(config);
         factory.setPlugins(PricingDefinitionTable.optimisticLock());
         session = new SqlSessionTemplate(factory.getObject());
-        var policy = buildPolicy(new RequestIdempotencyPortImpl(session.getMapper(SysIdempotentMapper.class), JSON));
+        policy = buildPolicy(new RequestIdempotencyPortImpl(session.getMapper(SysIdempotentMapper.class), JSON));
         templates = new PricingTemplateServiceImpl(policy);
         stores = new StorePricingConfigServiceImpl(policy);
         definition = JSON.readTree(Files.readString(Path.of("../../docs/technical/design/schema/"
@@ -576,13 +585,90 @@ class PricingConfigServiceTest {
         assertThat(PricingDefinitionTable.stores(jdbc)).isEqualTo(1);
     }
 
-    private RevisionVO initializeRuntimeConfig() throws Exception {
+    /** X22：平台发布过模板，新店第一次报价就有配置；能力凭证里没有券，模板开着的券要关掉，其余照模板 */
+    @Test
+    void theFirstQuoteBuildsAStoreConfigFromTheOnlyPublishedTemplate() throws Exception {
+        var template = publishMerchantTaxTemplate("RUNTIME");
+        defaults(Set.of("FOOD")).ensure(new Scope("MAIN", "E1", "S1"), "FOOD");
+        assertThat(PricingDefinitionTable.stores(jdbc)).isEqualTo(1);
+        var built = runtimeConfig(scope -> { }, NO_BENEFITS).resolve(new Scope("MAIN", "E1", "S1"), "FOOD");
+        assertThat(built.revision()).isEqualTo(1);
+        assertThat(built.templateRevisionNo()).isEqualTo(template.revisionNo());
+        assertThat(built.config().definition().couponLimits().total()).isZero();
+        assertThat(built.config().definition().manualOperations().enabled()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT CONCAT(status,'|',published_by,'|',publish_reason) FROM"
+                + " ord_pricing_definition WHERE revision_no=?", String.class, built.revisionNo()))
+                .isEqualTo("ACTIVE|SYSTEM|首次报价自动建立");
+        assertThat(count("sys_idempotent")).as("建模板的两条回执，自动建不留回执").isEqualTo(2);
+    }
+
+    /** 老板建过、改过的配置一个字都不动 */
+    @Test
+    void anExistingStoreConfigIsNeverTouched() throws Exception {
+        initializeRuntimeConfig();
+        var before = jdbc.queryForList("SELECT * FROM ord_pricing_definition");
+        defaults(Set.of("FOOD")).ensure(new Scope("MAIN", "E1", "S1"), "FOOD");
+        assertThat(jdbc.queryForList("SELECT * FROM ord_pricing_definition")).isEqualTo(before);
+    }
+
+    /** 没有模板、只有草稿、不只一份、行业不在名单里：都不建，也不报错，由后面取配置时回 40190 */
+    @Test
+    void nothingIsBuiltWithoutExactlyOnePublishedTemplateOrForOtherIndustries() throws Exception {
+        var scope = new Scope("MAIN", "E1", "S1");
+        defaults(Set.of("FOOD")).ensure(scope, "FOOD");
+        create();
+        defaults(Set.of("FOOD")).ensure(scope, "FOOD");
+        publishMerchantTaxTemplate("ONE");
+        defaults(Set.of()).ensure(scope, "FOOD");
+        defaults(Set.of("BEAUTY_SERVICE")).ensure(scope, "FOOD");
+        publishMerchantTaxTemplate("TWO");
+        defaults(Set.of("FOOD")).ensure(scope, "FOOD");
+        assertThat(PricingDefinitionTable.stores(jdbc)).isZero();
+        assertThatThrownBy(() -> runtimeConfig(ignored -> { }, NO_BENEFITS).resolve(scope, "FOOD"))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.PRICING_OWNER_UNSUPPORTED));
+    }
+
+    /** 一家新店同时来两个报价：只建一份，两个都不报错、都读得到 */
+    @Test
+    void concurrentFirstQuotesShareOneConfig() throws Exception {
+        publishMerchantTaxTemplate("RUNTIME");
+        var scope = new Scope("MAIN", "E1", "S1");
+        var bothFoundNone = new CyclicBarrier(2);
+        var access = new PricingAccessPolicy(mock(StoreDirectoryPort.class), evidence(ignored -> {
+            try {
+                bothFoundNone.await(10, TimeUnit.SECONDS);
+            } catch (Exception late) {
+                throw new IllegalStateException(late);
+            }
+        }, NO_BENEFITS));
+        var defaults = new DefaultPricingConfig(definitions(), policy, access, Set.of("FOOD"));
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var quotes = List.of(1, 2).stream().map(i -> executor.submit(() -> {
+                defaults.ensure(scope, "FOOD");
+                return runtimeConfig(ignored -> { }, NO_BENEFITS).resolve(scope, "FOOD").revisionNo();
+            })).toList();
+            assertThat(quotes.get(0).get(20, TimeUnit.SECONDS)).isEqualTo(quotes.get(1).get(20, TimeUnit.SECONDS));
+        }
+        assertThat(PricingDefinitionTable.stores(jdbc)).isEqualTo(1);
+    }
+
+    private static DefaultPricingConfig defaults(Set<String> industries) {
+        return new DefaultPricingConfig(definitions(), policy,
+                new PricingAccessPolicy(mock(StoreDirectoryPort.class), evidence(scope -> { }, NO_BENEFITS)),
+                industries);
+    }
+
+    private RevisionVO publishMerchantTaxTemplate(String code) throws Exception {
         String next = JSON.readTree(Files.readString(Path.of("../../docs/technical/design/schema/"
                 + "pricing-merchant-tax-initial-data.example.json"))).path("industryTemplates").get(0)
                 .path("definition").toString();
-        var draft = templates.create(platform(), new CreateTemplateReq("FOOD", "RUNTIME", "Food", next),
-                "RUNTIME_CREATE");
-        var revision = templates.publish(platform(), draft.no(), request(draft), "RUNTIME_PUBLISH");
+        var draft = templates.create(platform(), new CreateTemplateReq("FOOD", code, "Food", next), code + "_CREATE");
+        return templates.publish(platform(), draft.no(), request(draft), code + "_PUBLISH");
+    }
+
+    private RevisionVO initializeRuntimeConfig() throws Exception {
+        var revision = publishMerchantTaxTemplate("RUNTIME");
         return stores.initialize(store(), new InitializeReq(revision.revisionNo(), "runtime"), "RUNTIME_INIT");
     }
 
@@ -593,6 +679,11 @@ class PricingConfigServiceTest {
 
     private PricingRuntimeConfigServiceImpl runtimeConfig(
             Consumer<PricingConfigEvidencePort.Scope> duringRead, PricingCapabilities actualCapabilities) {
+        return new PricingRuntimeConfigServiceImpl(definitions(), evidence(duringRead, actualCapabilities));
+    }
+
+    private static ObjectProvider<PricingConfigEvidencePort> evidence(
+            Consumer<PricingConfigEvidencePort.Scope> duringRead, PricingCapabilities actualCapabilities) {
         var beans = new DefaultListableBeanFactory();
         var expires = Instant.now().plusSeconds(180);
         beans.registerSingleton("runtimeOwner", (PricingConfigEvidencePort) scope -> {
@@ -600,8 +691,7 @@ class PricingConfigServiceTest {
             return new PricingConfigEvidencePort.Evidence(scope, actualCapabilities, "CAP_RUNTIME", expires, Set.of(),
                     List.of(new PricingSourceRef("OWNER", "CAPABILITY", "CAP_RUNTIME", 1, "S1", 1L)));
         });
-        return new PricingRuntimeConfigServiceImpl(definitions(),
-                beans.getBeanProvider(PricingConfigEvidencePort.class));
+        return beans.getBeanProvider(PricingConfigEvidencePort.class);
     }
 
     private static PricingPublicationPolicy buildPolicy(RequestIdempotencyPortImpl idempotency) {

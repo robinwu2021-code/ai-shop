@@ -98,6 +98,18 @@ public class PricingDefinitions {
                 .eq(OrdPricingDefinition::getRevisionNo, revisionNo).ne(OrdPricingDefinition::getStatus, DRAFT)));
     }
 
+    /** 平台给一个行业发布、正在用的模板；只问「是不是正好一份」，所以至多取两份 */
+    public List<TemplateRevision> activeTemplates(String tenantNo, String industryCode) {
+        return rows.selectList(kind(Owner.platform(tenantNo)).eq(OrdPricingDefinition::getIndustryCode, industryCode)
+                .eq(OrdPricingDefinition::getStatus, ACTIVE).last("LIMIT 2"))
+                .stream().map(PricingDefinitions::template).toList();
+    }
+
+    /** 这家店在这个行业建过配置没有，不管现在哪种状态 */
+    public boolean hasStoreConfig(Owner owner, String industryCode) {
+        return rows.exists(kind(owner).eq(OrdPricingDefinition::getIndustryCode, industryCode));
+    }
+
     /** 门店配置这一行所基于的模板版本 */
     public TemplateRevision baseTemplate(OrdPricingDefinition row) {
         return template(version(Owner.platform(row.getTenantNo()), row.getBaseDefinitionNo(), row.getBaseVersionNo()));

@@ -15,7 +15,7 @@ MYSQL = ('mysql:8.4', 'mysql', ['--innodb-buffer-pool-size=64M', '--max-connecti
 MARIADB = ('mariadb:11.4', 'mariadb',
            ['--innodb-buffer-pool-size=32M', '--innodb-log-buffer-size=4M', '--innodb-log-file-size=16M',
             '--max-connections=32', '--performance-schema=OFF'])
-SUITES = {'publication': (MYSQL, 'PricingConfigServiceTest', 28), 'seed': (MYSQL, 'PricingSeedServiceTest', 8),
+SUITES = {'publication': (MYSQL, 'PricingConfigServiceTest', 32), 'seed': (MYSQL, 'PricingSeedServiceTest', 8),
           'quote': (MYSQL, 'PricingQuotePersistenceTest', 31), 'tax': (MARIADB, 'PricingTaxSettingServiceTest', 18),
           'product': (MARIADB, 'ai.neargo.shop.product.GoodsPricingPolicyPersistenceTest', 9)}
 

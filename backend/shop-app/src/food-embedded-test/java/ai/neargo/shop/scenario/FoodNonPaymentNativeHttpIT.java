@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.common.BizException;
-import ai.neargo.shop.common.pricing.PriceTaxMode;
 import ai.neargo.shop.common.pricing.PricingCapabilities;
 import ai.neargo.shop.common.pricing.PricingConfigCompiler;
 import ai.neargo.shop.common.pricing.SystemConstraints;
@@ -24,12 +23,11 @@ import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
 import ai.neargo.shop.trade.dto.PricingConfigCommands;
-import ai.neargo.shop.trade.dto.PricingTaxSettingCommands;
+import ai.neargo.shop.trade.policy.DefaultPricingConfig;
 import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.policy.PricingRuntimeConfigPolicy;
 import ai.neargo.shop.trade.service.PricingPreparationService;
 import ai.neargo.shop.trade.service.PricingRuntimeConfigService;
-import ai.neargo.shop.trade.service.PricingTaxSettingService;
 import ai.neargo.shop.trade.service.PricingTemplateService;
 import ai.neargo.shop.trade.service.StorePricingConfigService;
 
@@ -640,6 +638,38 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                     context.getBean(DiningPricingFactsService.class)
                             .staff("M0001", STORE, cart, updated.path("version").asLong());
             assertThat(sourceFacts).isNotNull();
+            // 新店：税和计价配置一行都没写过，平台默认税也没设过，第一次报价就要能报（零售 X22）
+            sql.update(
+                    "DELETE FROM ord_pricing_definition WHERE definition_kind='STORE_CONFIG'"
+                            + " AND entity_no='M0001' AND store_no=?",
+                    STORE);
+            assertThat(
+                            sql.queryForObject(
+                                    "SELECT COUNT(*) FROM sys_setting WHERE setting_key LIKE"
+                                            + " 'pricing.tax.%'",
+                                    Integer.class))
+                    .isZero();
+            String quoteKey = key();
+            var quoteBody = Map.of("cartNo", cart, "version", updated.path("version").asLong());
+            var quoteResult =
+                    request(
+                            "POST",
+                            "/biz/x/food/stores/" + STORE + "/quotes",
+                            quoteBody,
+                            token,
+                            quoteKey);
+            assertThat(quoteResult.path("code").asInt()).as(quoteResult.toString()).isZero();
+            var quote = quoteResult.path("data");
+            assertThat(quote.path("status").asString()).isEqualTo("READY");
+            assertThat(quote.path("quoteNo").asString()).isNotBlank();
+            assertThat(
+                            sql.queryForList(
+                                    "SELECT CONCAT(published_by,'|',version_no,'|',status) FROM"
+                                            + " ord_pricing_definition WHERE entity_no='M0001' AND"
+                                            + " store_no=?",
+                                    String.class,
+                                    STORE))
+                    .containsExactly("SYSTEM|1|ACTIVE");
             var storedRevision =
                     context.getBean(PricingDefinitions.class)
                             .activeStore(
@@ -681,19 +711,6 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                             null,
                                             null));
             assertThat(prepared).isNotNull();
-            String quoteKey = key();
-            var quoteBody = Map.of("cartNo", cart, "version", updated.path("version").asLong());
-            var quoteResult =
-                    request(
-                            "POST",
-                            "/biz/x/food/stores/" + STORE + "/quotes",
-                            quoteBody,
-                            token,
-                            quoteKey);
-            assertThat(quoteResult.path("code").asInt()).as(quoteResult.toString()).isZero();
-            var quote = quoteResult.path("data");
-            assertThat(quote.path("status").asString()).isEqualTo("READY");
-            assertThat(quote.path("quoteNo").asString()).isNotBlank();
             var loggedIn =
                     post(
                             "/mp/user/login",
@@ -758,6 +775,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
         }
     }
 
+    /** 只做平台那一步：发布一份餐饮模板。门店的税与计价配置不写，第一次报价时自己有（零售 X22） */
     void pricingConfiguration() throws Exception {
         var capabilities = new PricingCapabilities(0, 0, false, false, false);
         var platform =
@@ -771,32 +789,12 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                         "NATIVE-NO-ASSETS",
                         Instant.now().plusSeconds(600),
                         Set.of());
-        var store =
-                new PricingConfigCommands.Context(
-                        "MAIN",
-                        "SF-M0001",
-                        false,
-                        "M0001",
-                        STORE,
-                        capabilities,
-                        "NATIVE-NO-ASSETS",
-                        Instant.now().plusSeconds(600),
-                        Set.of());
-        var taxes = context.getBean(PricingTaxSettingService.class);
-        if (taxes.getMerchant(store).effective() == null)
-            taxes.saveMerchant(
-                    store,
-                    // 台湾门店只收含税、5% 或 0，别的报不了价
-                    new PricingTaxSettingCommands.SaveReq(0, 500, PriceTaxMode.INCLUSIVE),
-                    key());
         if (sql.queryForObject(
-                        "SELECT COUNT(*) FROM ord_pricing_definition WHERE entity_no='M0001' AND"
-                                + " store_no=?",
-                        Integer.class,
-                        STORE)
+                        "SELECT COUNT(*) FROM ord_pricing_definition WHERE definition_kind='TEMPLATE'"
+                                + " AND industry_code='FOOD' AND status='ACTIVE'",
+                        Integer.class)
                 > 0) return;
         var templates = context.getBean(PricingTemplateService.class);
-        var stores = context.getBean(StorePricingConfigService.class);
         var seed =
                 json.readTree(
                         Files.readString(
@@ -813,8 +811,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                 definition),
                         key());
         var preview = templates.preview(platform, draft.no(), draft.draftVersion(), null);
-        var revision =
-                templates.publish(
+        templates.publish(
                         platform,
                         draft.no(),
                         new PricingConfigCommands.PublishReq(
@@ -824,13 +821,6 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                 "native fixture",
                                 null),
                         key());
-        stores.initialize(
-                store,
-                new PricingConfigCommands.InitializeReq(
-                        revision.revisionNo(),
-                        "native fixture",
-                        "{\"couponLimits\":{\"total\":0,\"percent\":0,\"amountTotal\":0,\"cash\":0,\"deduction\":0},\"discountCouponPolicy\":{\"maxUsedPerOrder\":0},\"allowedCouponCombinations\":[],\"storedValueEnabled\":false,\"pointsEnabled\":false,\"manualOperations\":{\"enabled\":false}}"),
-                key());
     }
 
     void deliverCheckEventTwice(String check) throws Exception {
@@ -972,6 +962,8 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                             "NATIVE-NO-ASSETS",
                             Instant.now().plusSeconds(600),
                             Set.of());
+            var scope = new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE);
+            context.getBean(DefaultPricingConfig.class).ensure(scope, "FOOD");
             var active =
                     context.getBean(PricingDefinitions.class)
                             .activeStore(
@@ -997,7 +989,6 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
             var oldTemplateRow = sql.queryForMap(publishedRow, oldTemplate);
             var oldStoreRow = sql.queryForMap(publishedRow, oldStore);
             var runtime = context.getBean(PricingRuntimeConfigService.class);
-            var scope = new PricingSourceFactsPort.Scope("MAIN", "M0001", STORE);
             Assertions.assertThatThrownBy(() -> runtime.resolve(scope, "FOOD"))
                     .isInstanceOf(BizException.class);
             var templates = context.getBean(PricingTemplateService.class);
