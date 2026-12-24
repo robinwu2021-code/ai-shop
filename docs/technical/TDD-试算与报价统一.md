@@ -410,7 +410,7 @@ interface OrderBenefitPort {
 | `POST /mp/order/preview` 返回 | 加 `priceDigest`，可空 | 第 5 步 |
 | 线上建单请求 | 加 `priceDigest`，可空；带了才核对 | 第 5 步 |
 | `POST /biz/store-order/quote/create` 返回 | `discounts[].kind` 的取值不变；门店配了费用规则时 `totals` 加 `feeMinor`、`taxMinor`，可空 | 第 6 步 |
-| `PricingCheckoutPort` | 签名不变。`Selection` 带活动或券时不再一律拒绝 | 第 6 步 |
+| `PricingCheckoutPort` | 方法不变。`Selection` 加活动、会员号、整单折扣三个可空的栏，`QuoteVO` 加 `discounts`；带券不再一律拒绝。见[先付单用活动、券、整单折扣](零售-先付单用活动券与整单折扣.md) §3 | 第 6 步 |
 | 等级规则的发布与读取、会员经营口径的读取 | 每级加 `payableRateBp`，可空 | §6.10 |
 | 试算返回的 `discounts[].kind`、订单详情与线上预览的 `discountLines[].kind`、`IndustryStoreOrderPort.Discount#kind` | 加一个取值 `MEMBER_PRICE` | §6.10 |
 | 其余 | 不变 | |
