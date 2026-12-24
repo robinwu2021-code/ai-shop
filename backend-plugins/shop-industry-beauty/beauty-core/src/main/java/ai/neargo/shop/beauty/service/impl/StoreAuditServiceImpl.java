@@ -25,27 +25,33 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /** 店里查本店的操作记录：判权限、限时间、补姓名，快照里的金额与内部编号不往外带。 */
 public final class StoreAuditServiceImpl implements StoreAuditService {
     /** 审计表只有时间上有索引，一次查多长要有上限。 */
     private static final Duration MAX_WINDOW = Duration.ofDays(31);
+    private static final String FROM = "fromPersonnelNo";
+    private static final String TO = "toPersonnelNo";
     private static final String OWNER = "auth.identity.role.owner";
 
     private final BeautyAudit audit;
     private final AppointmentAccess access;
     private final ObjectProvider<MerchantQueryPort> merchants;
     private final ObjectProvider<MerchantStaffPort> staff;
+    private final DisplayNames people;
     private final ObjectMapper json;
     private final Clock clock;
 
     public StoreAuditServiceImpl(BeautyAudit audit, AppointmentAccess access,
-            ObjectProvider<MerchantQueryPort> merchants, ObjectProvider<MerchantStaffPort> staff, ObjectMapper json,
-            Clock clock) {
+            ObjectProvider<MerchantQueryPort> merchants, ObjectProvider<MerchantStaffPort> staff, DisplayNames people,
+            ObjectMapper json, Clock clock) {
         this.audit = audit;
         this.access = access;
         this.merchants = merchants;
         this.staff = staff;
+        this.people = people;
         this.json = json;
         this.clock = clock;
     }
@@ -65,17 +71,27 @@ public final class StoreAuditServiceImpl implements StoreAuditService {
         }
         var found = audit.page(entity, store, query.action(), query.refNo(), from, to, page, size);
         Map<String, String> names = names(entity, found.records());
-        return PageData.of(found.records().stream().map(row -> view(row, names)).toList(), found.total(),
-                found.page(), found.size());
+        var facts = found.records().stream().map(row -> json.readTree(row.afterJson())).toList();
+        // 看得到这份记录的店长不一定读得了技师名单，所以姓名在这里给
+        var technicians = people.people(entity, store, facts.stream()
+                .flatMap(row -> Stream.of(text(row, FROM), text(row, TO))).toList());
+        return PageData.of(IntStream.range(0, facts.size())
+                .mapToObj(i -> view(found.records().get(i), facts.get(i), names, technicians)).toList(),
+                found.total(), found.page(), found.size());
     }
 
-    private StoreAuditVO view(StoreEntry row, Map<String, String> names) {
-        JsonNode facts = json.readTree(row.afterJson());
+    private static StoreAuditVO view(StoreEntry row, JsonNode facts, Map<String, String> names,
+            Map<String, String> technicians) {
+        String from = text(facts, FROM);
+        String to = text(facts, TO);
         return new StoreAuditVO(row.action(), row.detail(), row.critical(),
                 named(row) ? row.operatorName() : names.get(row.operatorNo()), row.target(),
-                facts.path("workOrderNo").asString(null), facts.path("appointmentNo").asString(null),
-                facts.path("aftersaleNo").asString(null), facts.path("fromPersonnelNo").asString(null),
-                facts.path("toPersonnelNo").asString(null), row.at());
+                text(facts, "workOrderNo"), text(facts, "appointmentNo"), text(facts, "aftersaleNo"), from, to,
+                technicians.get(from), technicians.get(to), row.at());
+    }
+
+    private static String text(JsonNode facts, String key) {
+        return facts.path(key).asString(null);
     }
 
     /** 操作时没填姓名的，现在再查一次；店主还是没填就叫「店主」。 */
