@@ -1,10 +1,12 @@
 package ai.neargo.shop.promotion.entity;
 
 import ai.neargo.shop.common.BaseEntity;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.spi.marketing.ActivityRefusal.Reason;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 活动 = 触发 × 优惠 × 排期 × 限量。
@@ -114,8 +116,8 @@ public class PmtActivity extends BaseEntity {
     private String benefitRef;
 
     private String scheduleType;
-    private Long startAt;
-    private Long endAt;
+    private LocalDateTime startAt;
+    private LocalDateTime endAt;
     private String scheduleRule;
 
     private Integer quota;
@@ -165,7 +167,7 @@ public class PmtActivity extends BaseEntity {
     /** 平台出资占优惠额的万分比（10000 全额 / 5000 一半 / 0 不出）；商家活动为空 */
     private Integer platformShareBp;
     /** 报名截止（毫秒） */
-    private Long enrollDeadline;
+    private LocalDateTime enrollDeadline;
     /** 报名门槛 JSON：minRating / noViolationDays / categoryNos / cityCodes */
     private String enrollRule;
     /** 已通过的报名占掉的平台预算（分）。带条件 UPDATE 占，不超过 budget_amount */
@@ -193,10 +195,10 @@ public class PmtActivity extends BaseEntity {
         if (!RUNNING.equals(status)) {
             return ENDED.equals(status) ? Reason.ENDED : Reason.NOT_RUNNING;
         }
-        if (startAt != null && startAt > now) {
+        if (startAt != null && UtcTime.millis(startAt) > now) {
             return Reason.NOT_IN_PERIOD;
         }
-        if (endAt != null && endAt < now) {
+        if (endAt != null && UtcTime.millis(endAt) < now) {
             return Reason.ENDED;
         }
         return !RECURRING.equals(scheduleType) || RecurringRule.parse(scheduleRule).matches(now, zone)

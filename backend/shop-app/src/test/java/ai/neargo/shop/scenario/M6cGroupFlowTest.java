@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.MktGroupBuy;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
 import ai.neargo.shop.support.TestLogin;
@@ -376,7 +377,7 @@ class M6cGroupFlowTest {
         g.setMinCount(minCount);
         g.setJoinedCount(0);
         g.setStatus("OPEN");
-        g.setEndAt(System.currentTimeMillis() + 86_400_000L);
+        g.setEndAt(UtcTime.of(System.currentTimeMillis() + 86_400_000L));
         groupBuyMapper.insert(g);
         return g.getGroupNo();
     }

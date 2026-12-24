@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.CashStepsFixture;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.config.PromotionFeatureProperties;
 import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
 import ai.neargo.shop.promotion.entity.PmtActivity;
@@ -113,10 +114,10 @@ class ActivityRefusalTest {
         head.setStatus(PmtActivity.ENDED);
         assertThat(reason()).isEqualTo(Reason.ENDED);
         head.setStatus(PmtActivity.RUNNING);
-        head.setEndAt(System.currentTimeMillis() - HOUR);
+        head.setEndAt(UtcTime.of(System.currentTimeMillis() - HOUR));
         assertThat(reason()).isEqualTo(Reason.ENDED);
         head.setEndAt(null);
-        head.setStartAt(System.currentTimeMillis() + HOUR);
+        head.setStartAt(UtcTime.of(System.currentTimeMillis() + HOUR));
         assertThat(reason()).isEqualTo(Reason.NOT_IN_PERIOD);
         head.setStartAt(null);
         head.setStoreNo("S2");

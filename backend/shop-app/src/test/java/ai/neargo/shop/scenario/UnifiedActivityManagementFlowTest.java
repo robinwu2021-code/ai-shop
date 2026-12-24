@@ -17,6 +17,7 @@ import ai.neargo.shop.promotion.service.EntitlementScopeValidationService;
 import ai.neargo.shop.spi.entitlement.EntitlementDefinition.RedemptionScope;
 import ai.neargo.shop.spi.promotion.ActivityCapability;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -65,7 +66,7 @@ class UnifiedActivityManagementFlowTest {
         var draft = service.saveDraft(actor, new SaveDraft(null, null, definition(false)), key());
         var edited = service.saveDraft(actor, new SaveDraft(draft.activityNo(), draft.revision(), definition(true)), key());
         assertThat(edited.revision()).isGreaterThan(draft.revision());
-        assertThat(mm.queryForObject("SELECT end_at FROM pmt_activity WHERE activity_no=?", Long.class,
+        assertThat(mm.queryForObject("SELECT end_at FROM pmt_activity WHERE activity_no=?", LocalDateTime.class,
                 draft.activityNo())).isNull();
         String publishKey = key();
         var version = service.publish(actor, draft.activityNo(), edited.revision(), publishKey);

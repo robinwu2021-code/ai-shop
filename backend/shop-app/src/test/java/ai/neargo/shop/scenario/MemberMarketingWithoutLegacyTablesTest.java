@@ -336,8 +336,8 @@ class MemberMarketingWithoutLegacyTablesTest {
         String person = people.findByPhone(phone).orElseThrow().personNo();
         String no = "MB" + key();
         member.update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,person_no,status,source,"
-                + "first_store_no,joined_at,created_at,updated_at) VALUES('MAIN',?,'ENTITY',?,?,?,'ACTIVE','MANUAL',?,1,"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no, MERCHANT, MERCHANT, person, store());
+                + "first_store_no,joined_at,created_at,updated_at) VALUES('MAIN',?,'ENTITY',?,?,?,'ACTIVE','MANUAL',?,"
+                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no, MERCHANT, MERCHANT, person, store());
         return no;
     }
 

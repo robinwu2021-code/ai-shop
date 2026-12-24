@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 平台活动报名单（详细设计 §1.6）：一个商家对一个平台活动的一次报名。
@@ -34,6 +35,6 @@ public class PmtEnrollment extends BaseEntity {
     private Long merchantMaxAmount;
     private String status;
     private String reviewedBy;
-    private Long reviewedAt;
+    private LocalDateTime reviewedAt;
     private String rejectReason;
 }

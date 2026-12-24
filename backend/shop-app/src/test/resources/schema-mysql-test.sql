@@ -1664,7 +1664,7 @@ CREATE TABLE IF NOT EXISTS mkt_attribution (
   channel varchar(32) DEFAULT NULL,
   source varchar(16) NOT NULL,
   rule_version_no varchar(32) DEFAULT NULL,
-  expire_at bigint NOT NULL,
+  expire_at datetime(3) NOT NULL,
   tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
@@ -28137,6 +28137,102 @@ $$
 ALTER TABLE mbr_reach_log RENAME COLUMN ordered_amount_minor TO ordered_amount
 $$
 ALTER TABLE pmt_brand_cost_source RENAME COLUMN total_minor TO total_amount
+$$
+ALTER TABLE mbr_member DROP COLUMN first_order_at
+$$
+ALTER TABLE mbr_member ADD COLUMN first_order_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member DROP COLUMN last_order_at
+$$
+ALTER TABLE mbr_member ADD COLUMN last_order_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member DROP COLUMN joined_at
+$$
+ALTER TABLE mbr_member ADD COLUMN joined_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member DROP COLUMN claimed_at
+$$
+ALTER TABLE mbr_member ADD COLUMN claimed_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member_source DROP COLUMN occurred_at
+$$
+ALTER TABLE mbr_member_source ADD COLUMN occurred_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_store_profile DROP COLUMN first_order_at
+$$
+ALTER TABLE mbr_store_profile ADD COLUMN first_order_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_store_profile DROP COLUMN last_order_at
+$$
+ALTER TABLE mbr_store_profile ADD COLUMN last_order_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_member_tag DROP COLUMN tagged_at
+$$
+ALTER TABLE mbr_member_tag ADD COLUMN tagged_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_segment DROP COLUMN counted_at
+$$
+ALTER TABLE mbr_segment ADD COLUMN counted_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_activity DROP COLUMN start_at
+$$
+ALTER TABLE pmt_activity ADD COLUMN start_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_activity DROP COLUMN end_at
+$$
+ALTER TABLE pmt_activity ADD COLUMN end_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_activity DROP COLUMN enroll_deadline
+$$
+ALTER TABLE pmt_activity ADD COLUMN enroll_deadline datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_enrollment DROP COLUMN reviewed_at
+$$
+ALTER TABLE pmt_enrollment ADD COLUMN reviewed_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_group DROP COLUMN end_at
+$$
+ALTER TABLE pmt_group ADD COLUMN end_at datetime(3) NOT NULL
+$$
+ALTER TABLE pmt_group DROP COLUMN notified_at
+$$
+ALTER TABLE pmt_group ADD COLUMN notified_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE pmt_group_member DROP COLUMN joined_at
+$$
+ALTER TABLE pmt_group_member ADD COLUMN joined_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_task DROP COLUMN scheduled_at
+$$
+ALTER TABLE mbr_reach_task ADD COLUMN scheduled_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_reach_task DROP COLUMN sent_at
+$$
+ALTER TABLE mbr_reach_task ADD COLUMN sent_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_task DROP COLUMN stats_until
+$$
+ALTER TABLE mbr_reach_task ADD COLUMN stats_until datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_log DROP COLUMN sent_at
+$$
+ALTER TABLE mbr_reach_log ADD COLUMN sent_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_reach_log DROP COLUMN opened_at
+$$
+ALTER TABLE mbr_reach_log ADD COLUMN opened_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mbr_reach_log DROP COLUMN ordered_at
+$$
+ALTER TABLE mbr_reach_log ADD COLUMN ordered_at datetime(3) DEFAULT NULL
+$$
+ALTER TABLE mkt_attribution DROP COLUMN expire_at
+$$
+ALTER TABLE mkt_attribution ADD COLUMN expire_at datetime(3) NOT NULL
+$$
+ALTER TABLE mkt_attribution_log DROP COLUMN at
+$$
+ALTER TABLE mkt_attribution_log ADD COLUMN at datetime(3) NOT NULL
 $$
 CREATE PROCEDURE t_nullable(IN p_table VARCHAR(64), IN p_columns TEXT)
 BEGIN

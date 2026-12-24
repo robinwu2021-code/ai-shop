@@ -2,6 +2,7 @@ package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.SecurityUtils;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.assembler.GroupViewAssembler;
 import ai.neargo.shop.promotion.dto.GroupVOs;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
@@ -85,7 +86,7 @@ public class GroupQueryServiceImpl implements GroupQueryService {
         List<GroupBuyVO> open = scoped(() -> groupBuyMapper.selectList(Wrappers.<MktGroupBuy>lambdaQuery()
                         .eq(MktGroupBuy::getGoodsNo, goodsNo)
                         .eq(MktGroupBuy::getStatus, MktGroupBuy.OPEN)
-                        .gt(MktGroupBuy::getEndAt, now)
+                        .gt(MktGroupBuy::getEndAt, UtcTime.of(now))
                         // 零人的买家团不露出来，理由同 groupBuyList
                         .and(w -> w.isNull(MktGroupBuy::getInitiatorUserNo)
                                 .or().gt(MktGroupBuy::getJoinedCount, 0))
@@ -164,7 +165,7 @@ public class GroupQueryServiceImpl implements GroupQueryService {
                         // ★ 已参团**人数**。C 端 VO 的同名字段是 boolean「我参没参团」，
                         //   发过去 false 当人数用，页面上就是一个不报错的错数字
                         nz(g.getJoinedCount()),
-                        g.getStatus(), nz(g.getEndAt()), millis(g.getCreatedAt())))
+                        g.getStatus(), nz(UtcTime.millis(g.getEndAt())), millis(g.getCreatedAt())))
                 .toList();
     }
 

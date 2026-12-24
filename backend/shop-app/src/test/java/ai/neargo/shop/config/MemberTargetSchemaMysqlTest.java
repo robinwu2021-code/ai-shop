@@ -114,6 +114,25 @@ class MemberTargetSchemaMysqlTest {
                 + " WHERE table_schema = ? AND column_name LIKE '%\\_minor'", String.class, schema)).isEmpty();
     }
 
+    @Test
+    void millisecondColumnsBecomeUtcTimes() {
+        migrateTo("14");
+        db.update("INSERT INTO mbr_member (member_no, scope_no, entity_no, person_no, joined_at, updated_at)"
+                + " VALUES ('M1', 'E1', 'E1', 'P1', 1767225600123, '2026-12-01')");
+        db.update("INSERT INTO mbr_member (member_no, scope_no, entity_no, person_no)"
+                + " VALUES ('M2', 'E1', 'E1', 'P2')");
+
+        assertThat(migrateTo("15")).isOne();
+
+        assertThat(db.queryForMap("SELECT CAST(joined_at AS CHAR) AS joined, last_order_at,"
+                + " CAST(updated_at AS CHAR) AS updated FROM mbr_member WHERE member_no = 'M1'"))
+                .containsEntry("joined", "2026-01-01 00:00:00.123").containsEntry("last_order_at", null)
+                .containsEntry("updated", "2026-12-01 00:00:00.000");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM mbr_member WHERE joined_at IS NULL", Integer.class)).isOne();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ?"
+                + " AND column_name LIKE '%\\_ms'", Integer.class, schema)).isZero();
+    }
+
     @ParameterizedTest(name = "{0}: {2}")
     @CsvSource(delimiter = '|', quoteCharacter = '~', textBlock = """
             pmt_activity | activity_no | ('A1'), ('A1')

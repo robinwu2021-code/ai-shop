@@ -3,6 +3,7 @@ package ai.neargo.shop.scenario;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.entity.MbrMemberStore;
 import ai.neargo.shop.member.entity.MbrReachLog;
@@ -86,7 +87,7 @@ class MemberRefundFlowTest {
         assertThat(m.getD90SpentAmount()).isEqualTo(7_000);
         assertThat(m.getOrderCount()).isEqualTo(2);
         assertThat(m.getD90OrderCount()).isEqualTo(2);
-        assertThat(m.getLastOrderAt()).as("他确实来过，最近下单时间不回退").isEqualTo(now);
+        assertThat(UtcTime.millis(m.getLastOrderAt())).as("他确实来过，最近下单时间不回退").isEqualTo(now);
         assertThat(store(b).getTotalSpentAmount()).as("门店那份同样减").isEqualTo(7_000);
         assertThat(store(b).getOrderCount()).isEqualTo(2);
     }

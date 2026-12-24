@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.OtpStore;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.event.OutboxDispatcher;
 import ai.neargo.shop.event.DomainEvent;
 import ai.neargo.shop.event.SysOutbox;
@@ -113,10 +114,10 @@ class MemberOrderEventFlowTest {
         long now = System.currentTimeMillis();
         deliver(paid(b, "SO-L1" + seq, "RETAIL", 1_000, now));
         deliver(paid(b, "SO-L2" + seq, "RETAIL", 1_000, now - DAY));
-        assertThat(member(b).getLastOrderAt()).isEqualTo(now);
-        assertThat(member(b).getFirstOrderAt()).isEqualTo(now - DAY);
-        assertThat(store(b).getLastOrderAt()).isEqualTo(now);
-        assertThat(store(b).getFirstOrderAt()).isEqualTo(now - DAY);
+        assertThat(UtcTime.millis(member(b).getLastOrderAt())).isEqualTo(now);
+        assertThat(UtcTime.millis(member(b).getFirstOrderAt())).isEqualTo(now - DAY);
+        assertThat(UtcTime.millis(store(b).getLastOrderAt())).isEqualTo(now);
+        assertThat(UtcTime.millis(store(b).getFirstOrderAt())).isEqualTo(now - DAY);
     }
 
     @Test

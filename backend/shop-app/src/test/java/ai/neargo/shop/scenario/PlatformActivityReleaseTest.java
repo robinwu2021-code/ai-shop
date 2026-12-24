@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollCommand;
 import ai.neargo.shop.promotion.dto.PlatformVOs.EnrollRule;
 import ai.neargo.shop.promotion.dto.PlatformVOs.PlatformActivityVO;
@@ -74,7 +75,7 @@ class PlatformActivityReleaseTest {
         made.add(a.activityNo());
         var e = platform.enroll(ENTITY, a.activityNo(), new EnrollCommand(List.of(GOODS), 2));
         platform.review(e.enrollmentNo(), true, null, "OP-1");
-        jdbc.update("update pmt_activity set start_at=? where activity_no=?", now - 1000, a.activityNo());
+        jdbc.update("update pmt_activity set start_at=? where activity_no=?", UtcTime.of(now - 1000), a.activityNo());
 
         String orderNo = "O-PREL-" + seq;
         var hit = new CampaignPort.AppliedActivity(a.activityNo(), ENTITY, 2_000L, 1, 1_000L,

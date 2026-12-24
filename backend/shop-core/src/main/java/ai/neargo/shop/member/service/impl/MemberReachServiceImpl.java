@@ -1,5 +1,6 @@
 package ai.neargo.shop.member.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberRows;
 import ai.neargo.shop.member.entity.MbrReachLog;
@@ -165,7 +166,8 @@ public class MemberReachServiceImpl implements MemberReachService {
             return new OrderedMember(r.getMemberNo(), m == null ? null : m.getRemark(),
                     person.map(PersonPort.PersonView::phoneTail).orElse(null),
                     person.map(PersonPort.PersonView::phoneMasked).orElse(null),
-                    r.getOrderedAmount() == null ? 0 : r.getOrderedAmount(), r.getOrderedAt());
+                    r.getOrderedAmount() == null ? 0 : r.getOrderedAmount(),
+                    UtcTime.millis(r.getOrderedAt()));
         }).toList();
         /*
          * 「没来的」按明细数，不按 发出 − 来了：推送失败的那几个人也有明细行（先记后推），
@@ -183,11 +185,12 @@ public class MemberReachServiceImpl implements MemberReachService {
         int sent = nz(t.getSentCount());
         int opened = stat.opened();
         return new ReachTaskVO(t.getTaskNo(), t.getScene(), t.getTitle(), t.getBody(), t.getAudienceDesc(),
-                t.getSentAt(), t.getStatsUntil(), "SENT".equals(t.getDeliveryStatus()) && System.currentTimeMillis() > t.getStatsUntil(),
+                UtcTime.millis(t.getSentAt()), UtcTime.millis(t.getStatsUntil()),
+                "SENT".equals(t.getDeliveryStatus()) && System.currentTimeMillis() > UtcTime.millis(t.getStatsUntil()),
                 nz(t.getMatchedCount()), sent, nz(t.getPushedCount()), nz(t.getSkippedCount()),
                 parseSkips(t.getSkipDetail()),
                 opened, stat.ordered(), stat.amount(),
-                ordered, notOpened, t.getDeliveryStatus(), t.getScheduledAt(), t.getScheduleZone());
+                ordered, notOpened, t.getDeliveryStatus(), UtcTime.millis(t.getScheduledAt()), t.getScheduleZone());
     }
 
     static List<ReachPlan.Skip> parseSkips(String detail) {

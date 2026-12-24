@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.service.GroupOpenService;
 import ai.neargo.shop.promotion.entity.MktGroupBuy;
 import ai.neargo.shop.promotion.mapper.GroupBuyMappers.GroupBuyMapper;
@@ -347,7 +348,7 @@ class GroupAuditFlowTest {
         g.setOriginPriceAmount(origin);
         g.setMinCount(minCount);
         g.setJoinedCount(0);
-        g.setEndAt(System.currentTimeMillis() + 86_400_000L);
+        g.setEndAt(UtcTime.of(System.currentTimeMillis() + 86_400_000L));
         g.setStatus(status);
         groupBuyMapper.insert(g);
         fixtureGroups.add(g.getGroupNo());

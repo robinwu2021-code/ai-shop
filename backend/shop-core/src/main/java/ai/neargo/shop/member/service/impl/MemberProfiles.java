@@ -3,6 +3,7 @@ package ai.neargo.shop.member.service.impl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.mapper.MemberMappers.MemberMapper;
 import ai.neargo.shop.member.mapper.MemberRows;
@@ -71,7 +72,7 @@ class MemberProfiles {
         m.setD90SpentAmount(0L);
         m.setLevel(MbrMember.LEVEL_NEW);
         m.setReachOptOut(0);
-        m.setJoinedAt(now);
+        m.setJoinedAt(UtcTime.of(now));
         try {
             memberMapper.insert(m);
         } catch (DuplicateKeyException e) {
@@ -144,7 +145,7 @@ class MemberProfiles {
         long now = System.currentTimeMillis();
         for (MbrMember m : leads) {
             m.setStatus(MbrMember.ACTIVE);
-            m.setClaimedAt(now);
+            m.setClaimedAt(UtcTime.of(now));
             memberMapper.updateById(m);
         }
         int entities = (int) leads.stream().filter(m -> MemberRows.ENTITY.equals(m.getScopeType())).count();

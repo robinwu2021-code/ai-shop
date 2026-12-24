@@ -1,6 +1,7 @@
 package ai.neargo.shop.member.service.impl;
 
 import ai.neargo.shop.common.BizKey;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.member.dto.MemberVOs.MemberSourceVO;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.entity.MbrMemberSource;
@@ -73,7 +74,7 @@ class MemberSources {
         row.setInviterRole(from.inviterRole());
         row.setActivityNo(from.activityNo());
         row.setIsFirst(first ? 1 : 0);
-        row.setOccurredAt(at);
+        row.setOccurredAt(UtcTime.of(at));
         sourceMapper.insert(row);
     }
 
@@ -106,7 +107,7 @@ class MemberSources {
                         .orderByDesc(MbrMemberSource::getOccurredAt)).stream()
                 .map(s -> new MemberSourceVO(s.getSourceType(), s.getStoreNo(), s.getLinkNo(),
                         s.getInviterUserNo(), s.getInviterRole(), s.getOperatorNo(),
-                        s.getActivityNo(), nz(s.getIsFirst()) == 1, nz(s.getOccurredAt())))
+                        s.getActivityNo(), nz(s.getIsFirst()) == 1, nz(UtcTime.millis(s.getOccurredAt()))))
                 .toList();
     }
 

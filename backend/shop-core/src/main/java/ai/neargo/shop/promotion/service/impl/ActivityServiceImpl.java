@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.shop.common.time.BusinessCalendar;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.shop.common.BizException;
@@ -134,7 +135,7 @@ public class ActivityServiceImpl implements ActivityService {
     /** 开始了没有：进行中或暂停着、且开始时刻已过（长期活动没有开始时刻，建好即开始） */
     private static boolean started(PmtActivity a) {
         boolean live = PmtActivity.RUNNING.equals(a.getStatus()) || PmtActivity.PAUSED.equals(a.getStatus());
-        return live && (a.getStartAt() == null || a.getStartAt() <= System.currentTimeMillis());
+        return live && (a.getStartAt() == null || UtcTime.millis(a.getStartAt()) <= System.currentTimeMillis());
     }
 
     /**
@@ -187,8 +188,8 @@ public class ActivityServiceImpl implements ActivityService {
         a.setBenefitQty(d.benefitQty());
         a.setBenefitRef(d.benefitRef());
         a.setScheduleType(blank(d.scheduleType()) ? PmtActivity.ONE_OFF : d.scheduleType());
-        a.setStartAt(d.startAt());
-        a.setEndAt(d.endAt());
+        a.setStartAt(UtcTime.of(d.startAt()));
+        a.setEndAt(UtcTime.of(d.endAt()));
         a.setScheduleRule(d.scheduleRule());
         a.setQuota(d.quota());
         a.setBudgetAmount(d.budgetMinor());
@@ -481,7 +482,8 @@ public class ActivityServiceImpl implements ActivityService {
         }
 
         if (PmtActivity.ONE_OFF.equals(a.getScheduleType())) {
-            if (nz(a.getStartAt()) <= 0 || nz(a.getEndAt()) <= nz(a.getStartAt())) {
+            long start = nz(UtcTime.millis(a.getStartAt()));
+            if (start <= 0 || nz(UtcTime.millis(a.getEndAt())) <= start) {
                 throw BizException.of(ErrorCode.BAD_REQUEST);
             }
         }
@@ -682,7 +684,7 @@ public class ActivityServiceImpl implements ActivityService {
         return new ActivityVO(a.getActivityNo(), a.getName(), a.getGoal(), a.getStoreNo(),
                 a.getTriggerType(), a.getTriggerAmount(), a.getTriggerQty(),
                 a.getBenefitType(), a.getBenefitAmount(), a.getBenefitQty(),
-                a.getBenefitRef(), a.getScheduleType(), a.getStartAt(), a.getEndAt(),
+                a.getBenefitRef(), a.getScheduleType(), UtcTime.millis(a.getStartAt()), UtcTime.millis(a.getEndAt()),
                 a.getScheduleRule(), a.getQuota(), nz(a.getQuotaUsed()), left,
                 a.getBudgetAmount(), nz(a.getBudgetUsedAmount()), exposure,
                 audiences, goods, a.getStatus(), a.getEndedReason(),

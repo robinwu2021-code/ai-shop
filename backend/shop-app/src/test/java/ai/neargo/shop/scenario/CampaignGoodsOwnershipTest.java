@@ -3,6 +3,7 @@ package ai.neargo.shop.scenario;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.marketing.campaign.entity.MktCampaign;
 import ai.neargo.shop.marketing.campaign.mapper.CampaignMappers.CampaignMapper;
 import ai.neargo.shop.store.entity.PrdGoods;
@@ -106,8 +107,8 @@ class CampaignGoodsOwnershipTest {
         act.setBenefitQty(PmtActivity.BENEFIT_GIFT.equals(benefit) ? 5 : null);
         act.setBenefitRef(PmtActivity.BENEFIT_GIFT.equals(benefit) ? goodsNo : null);
         act.setScheduleType(PmtActivity.ONE_OFF);
-        act.setStartAt(now - DAY);
-        act.setEndAt(now + DAY);
+        act.setStartAt(UtcTime.of(now - DAY));
+        act.setEndAt(UtcTime.of(now + DAY));
         act.setQuota(100);
         act.setQuotaUsed(0);
         act.setBudgetUsedAmount(0L);

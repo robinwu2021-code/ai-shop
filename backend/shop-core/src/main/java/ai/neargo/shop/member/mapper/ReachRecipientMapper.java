@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /** 预约触达的逐人进度：和发送记录同一张表 {@code mbr_reach_log}，一人一行 */
@@ -42,5 +43,6 @@ public interface ReachRecipientMapper extends ai.neargo.shop.common.config.Membe
         WHERE task_no=#{taskNo} AND member_no=#{memberNo} AND outcome='PENDING'
         """)
     void sent(@Param("taskNo") String taskNo, @Param("memberNo") String memberNo,
-              @Param("reachNo") String reachNo, @Param("channel") String channel, @Param("sentAt") long sentAt);
+              @Param("reachNo") String reachNo, @Param("channel") String channel,
+              @Param("sentAt") LocalDateTime sentAt);
 }

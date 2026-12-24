@@ -5,6 +5,7 @@ import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.CashStepPolicy;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityRule;
@@ -99,7 +100,8 @@ public class ActivityPricingServiceImpl implements ActivityPricingService {
         return snapshotJson.writeValueAsString(java.util.Arrays.asList(head.getTriggerType(),head.getTriggerAmount(),
                 head.getTriggerQty(),head.getBenefitType(),head.getBenefitAmount(),head.getBenefitQty(),head.getBenefitRef(),
                 currency,eval.goodsScopes().stream().map(s -> List.of(s.getScopeType(),s.getRefNo())).toList(),eval.rules(),
-                head.getScheduleType(),head.getStartAt(),head.getEndAt(),head.getScheduleRule(),eval.market().timeZone(),
+                head.getScheduleType(),UtcTime.millis(head.getStartAt()),UtcTime.millis(head.getEndAt()),
+                head.getScheduleRule(),eval.market().timeZone(),
                 entity,head.getStoreNo(),head.getQuota(),head.getBudgetAmount(),
                 eval.audience().stream().map(r->java.util.Arrays.asList(r.getAudienceType(),r.getAudienceValue(),r.getRuleSnapshot())).toList()));
     }

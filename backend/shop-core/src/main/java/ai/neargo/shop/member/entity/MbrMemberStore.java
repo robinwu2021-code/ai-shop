@@ -27,8 +27,8 @@ public class MbrMemberStore extends BaseEntity {
     private String memberNo;
     private String entityNo;
     private String storeNo;
-    private Long firstOrderAt;
-    private Long lastOrderAt;
+    private LocalDateTime firstOrderAt;
+    private LocalDateTime lastOrderAt;
     private Integer orderCount;
     private Long totalSpentAmount;
     private Integer d90OrderCount;

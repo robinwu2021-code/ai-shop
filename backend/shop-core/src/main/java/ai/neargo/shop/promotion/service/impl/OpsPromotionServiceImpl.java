@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
@@ -188,7 +189,7 @@ public class OpsPromotionServiceImpl implements OpsPromotionService {
                 a.getQuota(), nz(a.getQuotaUsed()), a.getBudgetAmount(), nz(a.getBudgetUsedAmount()),
                 audiences, a.getStatus(), a.getEndedReason(), flags,
                 usages == null ? 0 : usages.returnedOrders(a.getActivityNo()),
-                a.getStoreNo(), a.getStartAt(), a.getEndAt(),
+                a.getStoreNo(), UtcTime.millis(a.getStartAt()), UtcTime.millis(a.getEndAt()),
                 count(goods, PmtActivityGoods.GOODS), count(goods, PmtActivityGoods.CATEGORY), a.getDocumentNo());
     }
 

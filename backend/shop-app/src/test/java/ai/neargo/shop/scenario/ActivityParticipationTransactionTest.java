@@ -2,6 +2,7 @@ package ai.neargo.shop.scenario;
 
 import ai.neargo.shop.common.BaseEntity;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.UnifiedActivityDefinition;
 import ai.neargo.shop.promotion.entity.PmtActivity;
 import ai.neargo.shop.promotion.entity.PmtActivityBudget;
@@ -74,7 +75,7 @@ class ActivityParticipationTransactionTest {
         var head = new PmtActivity(); audit(head);
         head.setActivityNo(no); head.setEntityNo("entity"); head.setName("fixture"); head.setOwner("MERCHANT");
         head.setScene("RECHARGE"); head.setStatus("RUNNING"); head.setTriggerType("NONE");
-        head.setBenefitType("COMBO"); head.setScheduleType("ONE_OFF"); head.setStartAt(now.toEpochMilli());
+        head.setBenefitType("COMBO"); head.setScheduleType("ONE_OFF"); head.setStartAt(UtcTime.of(now.toEpochMilli()));
         head.setCurrentVersionNo(no + "V"); head.setDraftSnapshot(json.writeValueAsString(definition));
         heads.insert(head);
         var version = new PmtActivityVersion(); audit(version);

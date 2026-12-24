@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -137,8 +138,8 @@ public class ActivityVersionServiceImpl implements ActivityVersionService {
             }
             var d = resolved;
             row.setName(d.name()); row.setScene(d.scene());
-            row.setScheduleType(d.schedule().type()); row.setStartAt(d.schedule().startAt().toEpochMilli());
-            row.setEndAt(d.schedule().endAt() == null ? null : d.schedule().endAt().toEpochMilli());
+            row.setScheduleType(d.schedule().type()); row.setStartAt(UtcTime.of(d.schedule().startAt().toEpochMilli()));
+            row.setEndAt(UtcTime.of(d.schedule().endAt() == null ? null : d.schedule().endAt().toEpochMilli()));
             row.setDraftSnapshot(json.writeValueAsString(d));
             row.setUpdatedAt(now()); row.setUpdatedBy(actor.actorNo());
             if (command.activityNo() == null) changed(documentNumbers.bind(DocumentType.MARKETING_ACTIVITY, "PMT", "pmt_activity", row, row.getActivityNo(), heads::insert, PmtActivity::setDocumentNo));

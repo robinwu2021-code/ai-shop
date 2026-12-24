@@ -3,6 +3,7 @@ package ai.neargo.shop.promotion.service.impl;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.assembler.GroupViewAssembler;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
 import ai.neargo.shop.promotion.entity.MktGroupBuy;
@@ -53,7 +54,7 @@ public class GroupSettleServiceImpl implements GroupSettleService {
     public int expireOverdue(long now) {
         List<MktGroupBuy> due = scoped(() -> groupBuyMapper.selectList(Wrappers.<MktGroupBuy>lambdaQuery()
                 .eq(MktGroupBuy::getStatus, MktGroupBuy.OPEN)
-                .lt(MktGroupBuy::getEndAt, now)
+                .lt(MktGroupBuy::getEndAt, UtcTime.of(now))
                 .last("limit 200")));
         int failed = 0;
         for (MktGroupBuy g : due) {

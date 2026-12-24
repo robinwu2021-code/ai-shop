@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.service.impl;
 
 import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.DocumentType;
 import ai.neargo.shop.numbering.CoreMarketingDocumentNumbers;
 import ai.neargo.common.data.scope.DataScopeContext;
@@ -137,7 +138,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
             if (d.budgetMinor() != null && d.budgetMinor() < nz(a.getEnrollReservedAmount())) {
                 throw BizException.of(ErrorCode.ACTIVITY_RULE_LOCKED);
             }
-            a.setEnrollDeadline(d.enrollDeadline());
+            a.setEnrollDeadline(UtcTime.of(d.enrollDeadline()));
             a.setBudgetAmount(d.budgetMinor());
         } else {
             apply(a, d);
@@ -164,9 +165,9 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         a.setBenefitType(PmtActivity.BENEFIT_CUT);
         a.setBenefitAmount(d.benefitAmountMinor());
         a.setScheduleType(PmtActivity.ONE_OFF);
-        a.setStartAt(d.startAt());
-        a.setEndAt(d.endAt());
-        a.setEnrollDeadline(d.enrollDeadline());
+        a.setStartAt(UtcTime.of(d.startAt()));
+        a.setEndAt(UtcTime.of(d.endAt()));
+        a.setEnrollDeadline(UtcTime.of(d.enrollDeadline()));
         a.setPlatformShareBp(d.platformShareBp() == null ? 0 : d.platformShareBp());
         a.setBudgetAmount(d.budgetMinor());
         a.setEnrollRule(writeRule(d.enrollRule() == null ? EnrollRule.none() : d.enrollRule()));
@@ -192,10 +193,10 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         if (PmtActivity.TRIGGER_QTY.equals(a.getTriggerType()) && (a.getTriggerQty() == null || a.getTriggerQty() < 1)) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (a.getStartAt() == null || a.getEndAt() == null || a.getEndAt() <= a.getStartAt()) {
+        if (a.getStartAt() == null || a.getEndAt() == null || !a.getEndAt().isAfter(a.getStartAt())) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
-        if (a.getEnrollDeadline() == null || a.getEnrollDeadline() > a.getStartAt()) {
+        if (a.getEnrollDeadline() == null || a.getEnrollDeadline().isAfter(a.getStartAt())) {
             // 报名要在活动开始前截止：开始之后再有人报进来，审核还没过，货已经在按原价卖了
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
@@ -244,7 +245,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
                     .set(PmtEnrollment::getStatus, PmtEnrollment.REJECTED)
                     .set(PmtEnrollment::getRejectReason, reason.trim())
                     .set(PmtEnrollment::getReviewedBy, operatorNo)
-                    .set(PmtEnrollment::getReviewedAt, now)
+                    .set(PmtEnrollment::getReviewedAt, UtcTime.of(now))
                     .eq(PmtEnrollment::getEnrollmentNo, enrollmentNo)
                     .eq(PmtEnrollment::getStatus, PmtEnrollment.SUBMITTED));
             if (moved == 0) {
@@ -270,7 +271,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         int moved = enrollmentMapper.update(null, Wrappers.<PmtEnrollment>lambdaUpdate()
                 .set(PmtEnrollment::getStatus, PmtEnrollment.APPROVED)
                 .set(PmtEnrollment::getReviewedBy, operatorNo)
-                .set(PmtEnrollment::getReviewedAt, now)
+                .set(PmtEnrollment::getReviewedAt, UtcTime.of(now))
                 .eq(PmtEnrollment::getEnrollmentNo, enrollmentNo)
                 .eq(PmtEnrollment::getStatus, PmtEnrollment.SUBMITTED));
         if (moved == 0) {
@@ -313,7 +314,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
      * 被驳回的仍算「可报名」：改了货或份数可以再报一次（唯一键在活动 × 商家上，重报改的是同一行）。
      */
     private static String tabOf(PmtActivity a, PmtEnrollment m, long now) {
-        boolean over = PmtActivity.ENDED.equals(a.getStatus()) || nz(a.getEndAt()) < now;
+        boolean over = PmtActivity.ENDED.equals(a.getStatus()) || nz(UtcTime.millis(a.getEndAt())) < now;
         if (over) {
             return "ENDED";
         }
@@ -322,7 +323,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         if (live) {
             return "ENROLLED";
         }
-        return nz(a.getEnrollDeadline()) >= now ? "ENROLLABLE" : "ENDED";
+        return nz(UtcTime.millis(a.getEnrollDeadline())) >= now ? "ENROLLABLE" : "ENDED";
     }
 
     @Override
@@ -343,7 +344,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         }
         PmtActivity a = requirePlatform(activityNo);
         long now = System.currentTimeMillis();
-        if (!PmtActivity.RUNNING.equals(a.getStatus()) || nz(a.getEnrollDeadline()) < now) {
+        if (!PmtActivity.RUNNING.equals(a.getStatus()) || nz(UtcTime.millis(a.getEnrollDeadline())) < now) {
             throw BizException.of(ErrorCode.ENROLLMENT_CLOSED);
         }
         if (cmd == null || cmd.quota() <= 0 || cmd.goodsNos() == null || cmd.goodsNos().isEmpty()) {
@@ -476,7 +477,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
         return new PlatformActivityVO(a.getActivityNo(), a.getName(),
                 a.getTriggerType(), a.getTriggerAmount(), a.getTriggerQty(),
                 a.getBenefitType(), a.getBenefitAmount(),
-                a.getStartAt(), a.getEndAt(), a.getEnrollDeadline(),
+                UtcTime.millis(a.getStartAt()), UtcTime.millis(a.getEndAt()), UtcTime.millis(a.getEnrollDeadline()),
                 a.getPlatformShareBp() == null ? 0 : a.getPlatformShareBp(), a.getBudgetAmount(),
                 nz(a.getEnrollReservedAmount()),
                 perPlatform, nz(a.getBenefitAmount()) - perPlatform,
@@ -491,7 +492,7 @@ public class PlatformActivityServiceImpl implements PlatformActivityService {
                 goods, e.getQuota() == null ? 0 : e.getQuota(), e.getQuotaUsed() == null ? 0 : e.getQuotaUsed(),
                 nz(e.getPlatformMaxAmount()), nz(e.getMerchantMaxAmount()),
                 m.map(MerchantQueryPort.MerchantBrief::rating).orElse(0d),
-                e.getStatus(), e.getRejectReason(), e.getReviewedAt(),
+                e.getStatus(), e.getRejectReason(), UtcTime.millis(e.getReviewedAt()),
                 e.getCreatedAt() == null ? 0L : e.getCreatedAt().atZone(ZONE).toInstant().toEpochMilli());
     }
 

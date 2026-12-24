@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.service.AttributionService;
 import ai.neargo.shop.member.entity.MbrMember;
 import ai.neargo.shop.member.service.MemberService;
@@ -95,7 +96,7 @@ class MemberEnrollFlowTest {
         assertThat(m.getFirstStoreNo()).isEqualTo("ST-1");
         assertThat(m.getOrderCount()).isEqualTo(1);
         assertThat(m.getTotalSpentAmount()).isEqualTo(6800);
-        assertThat(m.getFirstOrderAt()).isEqualTo(now);
+        assertThat(UtcTime.millis(m.getFirstOrderAt())).isEqualTo(now);
         assertThat(m.getLevel()).isEqualTo(MbrMember.LEVEL_NEW);
     }
 

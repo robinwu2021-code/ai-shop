@@ -4,6 +4,7 @@ import ai.neargo.shop.common.BaseEntity;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.LocalDateTime;
 
 /**
  * 触达记录：<b>频次闸查它，效果也算它</b>。
@@ -32,15 +33,15 @@ public class MbrReachLog extends BaseEntity {
     private String channel;
     private String scene;
     /** 发送时刻。待发 / 跳过的行为空，频次闸与归因只看有值的 */
-    private Long sentAt;
+    private LocalDateTime sentAt;
     /** SENT 已发 / PENDING 待发 / 其余为跳过原因 */
     private String outcome;
-    private Long openedAt;
+    private LocalDateTime openedAt;
     /**
      * 收到后 7 天内下过单没有。<b>效果只认这个</b> ——
      * 打开率不是生意：他点开看了一眼然后关掉，对商家没有任何意义。
      */
-    private Long orderedAt;
+    private LocalDateTime orderedAt;
     /** 归到这次触达的那一单的实付（分）。批次头的成交额由它累加 */
     private Long orderedAmount;
     /** 归到这次触达的那一单。只记触达后的第一单 */

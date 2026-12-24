@@ -1,5 +1,6 @@
 package ai.neargo.shop.scenario;
 
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.support.MerchantApplications;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -195,7 +196,7 @@ class PlatformActivityFlowTest {
         assertThat(again.rejectReason()).as("重报之后不该还挂着上一次的驳回理由").isNull();
 
         jdbc.update("update pmt_activity set enroll_deadline=? where activity_no=?",
-                System.currentTimeMillis() - 1000, a.activityNo());
+                UtcTime.of(System.currentTimeMillis() - 1000), a.activityNo());
         assertThatThrownBy(() -> service.enroll(ENTITY, a.activityNo(), new EnrollCommand(List.of(GOODS), 1)))
                 .isInstanceOf(BizException.class)
                 .extracting(x -> ((BizException) x).errorCode()).isEqualTo(ErrorCode.ENROLLMENT_CLOSED);
@@ -236,7 +237,7 @@ class PlatformActivityFlowTest {
     /** 让活动此刻就在跑（报名在开始之前截止，所以要报完名再把开始时刻挪到过去） */
     private void startNow(String activityNo) {
         jdbc.update("update pmt_activity set start_at=? where activity_no=?",
-                System.currentTimeMillis() - 1000, activityNo);
+                UtcTime.of(System.currentTimeMillis() - 1000), activityNo);
     }
 
     private String buy(String token, String goodsNo, String skuNo, int qty) throws Exception {
