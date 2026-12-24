@@ -60,8 +60,17 @@ public class GoodsSkuWriter {
         this.json = json;
     }
 
-    /** 返回写过的行（新建与更新），供发 SKU 变更事件 */
-    public List<PrdSku> save(String merchantNo, String goodsNo, String ownerStore, List<Sku> given, List<SpecGroup> groups) {
+    /**
+     * 供发 SKU 变更事件。
+     *
+     * @param rows         写过的行（新建与更新）
+     * @param initialStock 这次新建的 SKU 各填了多少库存
+     */
+    public record Saved(List<PrdSku> rows, Map<String, Integer> initialStock) {
+    }
+
+    public Saved save(String merchantNo, String goodsNo, String ownerStore, List<Sku> given,
+                      List<SpecGroup> groups) {
         if (given.size() > MAX_SKUS) {
             throw BizException.of(ErrorCode.BAD_REQUEST);
         }
@@ -104,7 +113,7 @@ public class GoodsSkuWriter {
                 home.stream().map(r -> new SkuBarcodeBook.Wanted(r.getSkuNo(), r.getBarcode())).toList());
         barcodes.follow(home);
         seeding.ensureStoreRows(merchantNo, keptSkuNos);
-        return saved;
+        return new Saved(saved, initial);
     }
 
     /** 在售商品存草稿时先查重：等到运营过审换版才发现撞码，商家已经不在场了 */
