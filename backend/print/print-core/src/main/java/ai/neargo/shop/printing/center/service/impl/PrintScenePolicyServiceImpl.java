@@ -13,6 +13,7 @@ import ai.neargo.shop.printing.center.source.PrintSourceRegistry;
 import ai.neargo.shop.printing.center.support.*;
 import ai.neargo.shop.printing.center.template.*;
 
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import org.springframework.stereotype.Service;
@@ -169,7 +170,15 @@ public class PrintScenePolicyServiceImpl implements PrintScenePolicyService {
                     // 不另存版本（设计）：打印请求上冻结当时的策略内容与行版本号
                     p.setUpdatedAt(now());
                     if (p.getId() == null) policies.insert(p);
-                    else updated(policies.updateById(p));
+                    else {
+                        updated(policies.updateById(p));
+                        // 审计填充会把 updated_at 换成进程时区的时间；出单时按 UTC 比，这里写回 UTC
+                        policies.update(
+                                null,
+                                new UpdateWrapper<PrnScenePolicy>()
+                                        .eq("id", p.getId())
+                                        .set("updated_at", now()));
+                    }
                     return succeeded(
                             "SAVE_SCENE_POLICY",
                             "POLICY",

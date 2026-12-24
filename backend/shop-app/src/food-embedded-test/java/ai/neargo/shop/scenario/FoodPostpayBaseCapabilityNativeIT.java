@@ -294,9 +294,9 @@ class FoodPostpayBaseCapabilityNativeIT extends FoodBaseCapabilityNativeSupport 
                         List.of("IN_APP")), "outputOptions", Map.of("pdfEnabled", true, "pdfProfile",
                         "ORIGINAL_ROLL")));
         policy.put("fallbackPrinterNo", null);
-        // 策略的 updated_at 照进程时区写，出单时当 UTC 比；正式环境固定 -Duser.timezone=UTC，这里照做
+        // 进程不是 UTC 时存的策略，之后的单照样要自动出
         var zone = TimeZone.getDefault();
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Taipei"));
         try {
             host.post("/biz/print/scene-policy/update", Map.of("storeNo", STORE, "scene", scene, "expectedRevision",
                     revision, "policy", policy), staff, host.key());
