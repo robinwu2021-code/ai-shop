@@ -19,9 +19,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSession;
@@ -137,30 +135,29 @@ class MoneySummaryDayBoundaryTest {
         });
     }
 
-    /** 日报、商品榜的退款：取哪些行、每行算在哪天，都与 JVM 时区无关 */
+    /** 日报按门店合计的收与退：取哪些行、算在哪天，与上面的汇总一样，与 JVM 时区无关；储值充值不算 */
     @ParameterizedTest
     @ValueSource(strings = {"UTC", "+04:00", "+08:00", "Pacific/Auckland"})
-    void storeRefundsLandOnTheSameDayWhateverZoneTheJvmRunsIn(String zone) {
+    void storeMoneyLandsOnTheSameDayWhateverZoneTheJvmRunsIn(String zone) {
         open(zone);
-        payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -1, utc(YESTERDAY));
+        payment(Source.OFFLINE, Purpose.PAY, "CASH", null, 300, utc(EARLY));
+        payment(Source.OFFLINE, Purpose.PAY, "CASH", null, 100_000, utc(YESTERDAY));
+        payment(Source.OFFLINE, Purpose.PAY, "CASH", "SV_RECHARGE", 60, utc(LATE));
         payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -2, utc(EARLY));
-        payment(Source.OFFLINE, Purpose.PAY, "CASH", null, -4, utc(LATE));
         payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -10, utc(YESTERDAY));
-        payment(Source.OFFLINE, Purpose.REFUND, "CASH", null, -20, utc(EARLY));
         payment(Source.STORE_COLLECT, Purpose.REFUND, "CARD", null, -40, utc(LATE));
+        legacyPayment("WECHAT", 9, local(EARLY));
         var day = LocalDate.of(2026, 12, 4);
 
-        assertThat(refundsByDay(day, day)).isEqualTo(Map.of(day, 66L));
-        assertThat(refundsByDay(day.minusDays(1), day)).isEqualTo(Map.of(day.minusDays(1), 11L, day, 66L));
+        assertThat(mapper.storeMoney(calendar().range(day, day))).containsExactly(
+                new MoneySummaryMapper.StoreMoney(ENTITY, "S1", 2, 309, 42, 0, 2));
+        assertThat(summary(day, day).business()).satisfies(b -> {
+            assertThat(b.collectedMinor()).isEqualTo(309);
+            assertThat(b.refundedMinor()).isEqualTo(42);
+        });
     }
 
     // ------------------------------------------------------------------ 夹具
-
-    private Map<LocalDate, Long> refundsByDay(LocalDate from, LocalDate to) {
-        var calendar = calendar();
-        return mapper.storeRefunds(calendar.range(from, to)).stream().collect(Collectors.groupingBy(
-                r -> r.day(calendar), Collectors.summingLong(MoneySummaryMapper.StoreRefund::amountMinor)));
-    }
 
     private void open(String zone) {
         jvm = ZoneId.of(zone);

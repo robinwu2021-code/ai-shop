@@ -9,15 +9,13 @@ import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.RETURN;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REVERSED;
 import static ai.neargo.shop.trade.payment.OrderPaymentTimes.RECEIVED_IN_DAYS;
+import static ai.neargo.shop.trade.service.MoneySummaryService.RECHARGE;
 
 import ai.neargo.shop.trade.order.TransactedOrders;
 import ai.neargo.shop.trade.service.MoneySummaryService.Money;
 import ai.neargo.shop.trade.service.MoneySummaryService.Sold;
 import ai.neargo.shop.common.config.TradeSqlMapper;
-import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.time.DayRange;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Param;
@@ -38,8 +36,8 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
                     @Param("days") DayRange days);
 
     /** 一行收款记录算哪种方式。收款表别名 {@code p}；班次汇总也用它，两处不会说成两种方式 */
-    String METHOD = "CASE WHEN p.biz_type='SV_RECHARGE' THEN 'SV_RECHARGE' ELSE COALESCE(p.method, CASE p.source WHEN "
-            + ONLINE + " THEN 'ONLINE' ELSE 'OTHER' END) END";
+    String METHOD = "CASE WHEN p.biz_type='" + RECHARGE + "' THEN '" + RECHARGE + "' ELSE COALESCE(p.method,"
+            + " CASE p.source WHEN " + ONLINE + " THEN 'ONLINE' ELSE 'OTHER' END) END";
 
     /** 退出去的一行，不含退回的异常收款 */
     String IS_REFUND = "0 > p.amount_minor AND NOT (p.purpose=" + REFUND + " AND COALESCE(p.note,'')=" + RETURN + ")";
@@ -53,16 +51,19 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
             + " SUM(CASE WHEN " + IS_REFUND + " THEN 1 ELSE 0 END) AS refunded_count";
 
     /**
-     * 收款记录里进出的钱。现金整笔退会把原行改成 REVERSED 再记一行负数，所以两种状态都要；CANCELLED 是记错作废的，没收过。
-     * 收款码、刷卡旧行没写 {@code received_at}，用建行时间。储值充值单独一种方式 {@code SV_RECHARGE}：是预收，不属于订单。
+     * 哪些收款记录算进这几天，收款表别名 {@code p}。现金整笔退会把原行改成 REVERSED 再记一行负数，所以两种状态都要；
+     * CANCELLED 是记错作废的，没收过。
+     * 收款码、刷卡旧行没写 {@code received_at}，用建行时间。不用小于号，在 {@code <script>} 内外都能拼。
      */
+    String IN_DAYS = " p.tenant_no='MAIN' AND p.deleted=0 AND p.status IN (" + CONFIRMED + "," + REVERSED + ")"
+            + " AND p.purpose IN (" + PAY + "," + DEPOSIT + "," + REFUND + ") AND (" + RECEIVED_IN_DAYS
+            + " OR (p.received_at IS NULL AND p.created_at >= #{days.startLocal}"
+            + " AND #{days.endLocal} > p.created_at))";
+
+    /** 收款记录里进出的钱。储值充值单独一种方式：是预收，不属于订单 */
     @Select("<script>SELECT o.order_channel, o.order_kind, " + METHOD + " AS method, p.currency," + SUMS
             + " FROM ord_payment p LEFT JOIN ord_store_order o ON o.store_order_no=p.store_order_no"
-            + " WHERE p.tenant_no='MAIN' AND p.entity_no=#{entity} AND p.deleted=0"
-            + " AND p.status IN (" + CONFIRMED + "," + REVERSED + ")"
-            + " AND p.purpose IN (" + PAY + "," + DEPOSIT + "," + REFUND + ") AND (" + RECEIVED_IN_DAYS
-            + " OR (p.received_at IS NULL AND p.created_at &gt;= #{days.startLocal}"
-            + " AND p.created_at &lt; #{days.endLocal}))"
+            + " WHERE p.entity_no=#{entity} AND" + IN_DAYS
             + " <if test='stores != null'> AND p.store_no IN"
             + " <foreach collection='stores' item='s' open='(' separator=',' close=')'>#{s}</foreach></if>"
             + " GROUP BY 1,2,3,4 ORDER BY 1,2,3,4</script>")
@@ -83,22 +84,15 @@ public interface MoneySummaryMapper extends TradeSqlMapper {
     List<Money> onlineRefunds(@Param("entity") String entity, @Param("stores") Collection<String> stores,
                               @Param("days") DayRange days);
 
-    /** @param refundedAt UTC，见 {@link ai.neargo.shop.trade.payment.OrderPaymentTimes} */
-    record StoreRefund(String entityNo, String storeNo, LocalDateTime refundedAt, long amountMinor) {
-        /** 这笔退款算在哪一天 */
-        public LocalDate day(BusinessCalendar calendar) {
-            return calendar.dateOfUtc(refundedAt);
-        }
-    }
+    /** 一家店这几天的收与退，不含储值充值 */
+    record StoreMoney(String entityNo, String storeNo, long collectedCount, long collectedMinor, long refundedMinor,
+                      long returnedMinor, long refundedCount) { }
 
-    /** 门店单的退款逐笔（日报用）：与 {@link #payments} 的 refunded 同一条件，退回异常收款不算 */
-    @Select("SELECT p.entity_no, p.store_no, p.received_at AS refunded_at, -p.amount_minor AS amount_minor"
-            + " FROM ord_payment p"
-            + " WHERE p.tenant_no='MAIN' AND p.deleted=0 AND p.status=" + CONFIRMED + " AND p.amount_minor < 0"
-            + " AND p.purpose IN (" + PAY + "," + REFUND + ")"
-            + " AND COALESCE(p.biz_type,'')<>'SV_RECHARGE'"
-            + " AND NOT (p.purpose=" + REFUND + " AND COALESCE(p.note,'')=" + RETURN + ") AND " + RECEIVED_IN_DAYS)
-    List<StoreRefund> storeRefunds(@Param("days") DayRange days);
+    /** 全部门店各自的收与退（日报用），与 {@link #payments} 同一条件、同一组合计；线上单的旧执行同样不在里面 */
+    @Select("SELECT p.entity_no, p.store_no," + SUMS + " FROM ord_payment p WHERE" + IN_DAYS
+            + " AND p.store_no IS NOT NULL AND COALESCE(p.biz_type,'')<>'" + RECHARGE + "'"
+            + " GROUP BY p.entity_no, p.store_no ORDER BY p.entity_no, p.store_no")
+    List<StoreMoney> storeMoney(@Param("days") DayRange days);
 
     /** 主体有没有走支付系统收过钱：有支付单号的收款记录，或发起过的终端收款；大于 0 就是有。作废、删除的也算 */
     @Select("SELECT COUNT(*) FROM (SELECT 1 AS hit WHERE EXISTS(SELECT 1 FROM ord_payment WHERE tenant_no='MAIN'"

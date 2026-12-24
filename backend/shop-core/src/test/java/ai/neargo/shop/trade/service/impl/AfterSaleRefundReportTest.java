@@ -21,6 +21,7 @@ import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Status;
 import ai.neargo.shop.trade.payment.OrderPaymentTimes;
 import ai.neargo.shop.trade.service.MerchantOrderService.DailyAgg;
+import ai.neargo.shop.trade.service.MoneySummaryService;
 import ai.neargo.shop.trade.service.MoneySummaryService.Money;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.support.StoreCalendars;
@@ -145,13 +146,62 @@ class AfterSaleRefundReportTest {
                 .isEqualTo(150L);
     }
 
+    /** 日报与门店首页是同一套数：优惠、实收、退款都相等，储值充值不算营业额，用余额付的算 */
+    @Test
+    void theDailyReportSaysTheSameAsTheHomePage() {
+        order("SO2", "STORE", 500, 60, DAY.atTime(12, 0));
+        paid("CASH", "SUB_ORDER", 500);
+        paid("STORED_VALUE", "SUB_ORDER", 300);
+        paid("CASH", "SV_RECHARGE", 1000);
+        unified("AS1", 150);
+        afterSale("AS2", 40);
+        obligation("RF-AS2", "AS2", "CASH", 40);
+
+        var home = homePage().business();
+        assertThat(home).isEqualTo(new MoneySummaryService.Business(1, 500, 60, 800, 190, 0, 2));
+        assertThat(orders.dailyStoreAggregates(DAY, DAY)).singleElement().satisfies(d -> {
+            assertThat(d.orders()).isEqualTo(1);
+            assertThat(d.gmvMinor()).isEqualTo(home.soldMinor());
+            assertThat(d.discountMinor()).isEqualTo(home.discountMinor());
+            assertThat(d.refundMinor()).isEqualTo(home.refundedMinor());
+            assertThat(d.refundOrders()).isEqualTo(2);
+            assertThat(d.receivedMinor()).isEqualTo(home.receivedMinor()).isEqualTo(610);
+        });
+    }
+
+    /** 离线单按下单那天算，不按补传那天，与首页一致 */
+    @Test
+    void anOfflineOrderBelongsToTheDayItWasSold() {
+        order("SO2", "STORE", 500, 0, DAY.atTime(12, 0));
+        db.update("UPDATE ord_store_order SET created_at=? WHERE store_order_no='SO2'", DAY.plusDays(2).atTime(9, 0));
+
+        assertThat(orders.dailyStoreAggregates(DAY, DAY.plusDays(2))).singleElement()
+                .extracting(DailyAgg::statDate).isEqualTo(DAY);
+    }
+
     // ------------------------------------------------------------------ 夹具
 
-    private void assertRefunded(long minor, int count) {
+    private MoneySummaryService.Summary homePage() {
         var calendars = mock(StoreCalendars.class);
         when(calendars.of("E1")).thenReturn(BusinessCalendar.current());
-        var summary = new MoneySummaryServiceImpl(money, calendars).summary("E1", null, DAY, DAY);
-        assertThat(summary.money().stream().mapToLong(Money::refundedMinor).sum()).as("经营汇总").isEqualTo(minor);
+        return new MoneySummaryServiceImpl(money, calendars).summary("E1", null, DAY, DAY);
+    }
+
+    private void order(String no, String channel, long pay, long discount, LocalDateTime checkoutAt) {
+        db.update("INSERT INTO ord_store_order(tenant_no,entity_no,store_no,store_order_no,order_channel,order_kind,"
+                + "currency,pay_amount,discount_amount,status,checkout_at,created_at,deleted)"
+                + " VALUES('MAIN','E1','S1',?,?,'SALE','TWD',?,?,'COMPLETED',?,?,0)", no, channel, pay, discount,
+                checkoutAt, checkoutAt);
+    }
+
+    private void paid(String method, String bizType, long amount) {
+        var at = OrderPaymentTimes.utc(NOON);
+        db.update("INSERT INTO ord_payment VALUES('MAIN','E1','S1','SO2',?,'TWD',?,?,?,?,NULL,?,?,?,0)", amount,
+                method, bizType, Source.OFFLINE, Purpose.PAY, at, Status.CONFIRMED, at);
+    }
+
+    private void assertRefunded(long minor, int count) {
+        assertThat(homePage().money().stream().mapToLong(Money::refundedMinor).sum()).as("经营汇总").isEqualTo(minor);
         var daily = orders.dailyStoreAggregates(DAY, DAY);
         assertThat(daily.stream().mapToLong(DailyAgg::refundMinor).sum()).as("经营日报金额").isEqualTo(minor);
         assertThat(daily.stream().mapToInt(DailyAgg::refundOrders).sum()).as("经营日报笔数").isEqualTo(count);

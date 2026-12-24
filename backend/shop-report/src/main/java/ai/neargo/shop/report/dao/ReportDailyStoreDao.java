@@ -50,8 +50,8 @@ public class ReportDailyStoreDao {
                        refund_orders, refund_minor, buyers, new_buyers,
                        owned_orders, owned_gmv_minor, attributed_orders, commission_minor, service_fee_minor,
                        freight_income_minor, net_minor, currency,
-                       created_at, updated_at)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                       discount_amount, received_amount, created_at, updated_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     """)
                     .param(r.statDate()).param(r.entityNo()).param(r.storeNo())
                     .param(r.orders()).param(r.gmvMinor())
@@ -61,6 +61,7 @@ public class ReportDailyStoreDao {
                     .param(r.commissionMinor()).param(r.serviceFeeMinor())
                     .param(r.freightIncomeMinor())
                     .param(r.netMinor()).param(r.currency())
+                    .param(r.discountAmount()).param(r.receivedAmount())
                     .param(now).param(now)
                     .update();
         }
@@ -84,7 +85,8 @@ public class ReportDailyStoreDao {
                 SELECT stat_date, entity_no, store_no, orders, gmv_minor,
                        refund_orders, refund_minor, buyers, new_buyers,
                        owned_orders, owned_gmv_minor, attributed_orders, commission_minor, service_fee_minor,
-                       freight_income_minor, net_minor, currency
+                       freight_income_minor, net_minor, currency,
+                       discount_amount, received_amount
                   FROM rpt_daily_store
                  WHERE entity_no = ? AND stat_date BETWEEN ? AND ?
                 """);
@@ -196,6 +198,8 @@ public class ReportDailyStoreDao {
                 rs.getLong("service_fee_minor"),
                 rs.getLong("freight_income_minor"),
                 rs.getLong("net_minor"),
-                rs.getString("currency"));
+                rs.getString("currency"),
+                rs.getObject("discount_amount", Long.class),
+                rs.getObject("received_amount", Long.class));
     }
 }
