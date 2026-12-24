@@ -176,6 +176,99 @@ class StoreRefundListTest {
         assertThat(all()).hasSize(4);
     }
 
+    /** 店员在柜台换一笔重退：同一笔收款、同样金额，后来那笔退成了，前一条失败才收起；还在退、又失败的，两条都列 */
+    @Test
+    void aCounterFailureIsPutAwayOnlyOnceTheRetrySucceeds() {
+        counter("SRX-1", "R1", 300, "FAILED", 0);
+        counter("SRX-2", "R1", 300, "PROCESSING", 1);
+        assertThat(all()).as("还在退").extracting(Row::refundNo).containsExactly("SRX-2", "SRX-1");
+
+        settle("SRX-2", "FAILED");
+        assertThat(all()).as("又失败").extracting(Row::refundNo).containsExactly("SRX-2", "SRX-1");
+
+        settle("SRX-2", "SUCCEEDED");
+        assertThat(all()).as("退成了").extracting(Row::refundNo).containsExactly("SRX-2");
+        assertThat(rows(List.of(State.FAILED))).isEmpty();
+        assertThat(db.sql.queryForObject("SELECT state FROM ord_refund_obligation WHERE execution_no='SRX-1'", String.class))
+                .as("记录不动").isEqualTo("FAILED");
+    }
+
+    /** 金额、收款、订单不同，先退成的，替售后退的：都不算重退，失败照列 */
+    @Test
+    void whatIsNotARetryLeavesTheFailureListed() {
+        order("SO2", "S1");
+        counter("SRX-0", "R1", 300, "SUCCEEDED", 0);
+        counter("SRX-1", "R1", 300, "FAILED", 1);
+        counter("SRX-2", "R1", 200, "SUCCEEDED", 2);
+        counter("SRX-3", "R2", 300, "SUCCEEDED", 3);
+        planned("SRX-4", "SO2", "CASH", "R1", null, 300, "SUCCEEDED", null, null, 4);
+        forAfterSale("SRX-5", "AS1", "CASH", 300, "SUCCEEDED", 5);
+        assertThat(rows(List.of(State.FAILED))).extracting(Row::refundNo).containsExactly("SRX-1");
+    }
+
+    /** 按商品退的，还要行与件数相同（先后不论，只补零头的行不算） */
+    @Test
+    void refundsByLineAreARetryOnlyForTheSameLines() {
+        counter("SRX-1", "R1", 300, "FAILED", 0);
+        lines("SRX-1", "7:1:100", "8:2:200");
+        counter("SRX-2", "R1", 300, "SUCCEEDED", 1);
+
+        lines("SRX-2", "9:1:300");
+        assertThat(rows(List.of(State.FAILED))).as("同价的别的商品").hasSize(1);
+        lines("SRX-2", "7:2:100", "8:1:200");
+        assertThat(rows(List.of(State.FAILED))).as("件数不同").hasSize(1);
+        lines("SRX-2", "8:2:200", "7:1:99", "9:0:1");
+        assertThat(rows(List.of(State.FAILED))).as("同样几件").isEmpty();
+    }
+
+    /** 一次退两笔收款只失败一笔：补退成了，前一次只剩退成的那笔。退哪几行记在第一笔上，补退的照样认得 */
+    @Test
+    void onlyTheFailedPartOfARefundIsPutAway() {
+        counter("SRX-1", "R2", 500, "SUCCEEDED", 0);
+        counter("SRX-1", "R1", 300, "FAILED", 0);
+        lines("SRX-1", "7:1:800");
+        counter("SRX-2", "R1", 300, "SUCCEEDED", 1);
+        lines("SRX-2", "7:1:800");
+        assertThat(all()).extracting(Row::refundNo, Row::amountMinor, Row::state).containsExactly(
+                org.assertj.core.groups.Tuple.tuple("SRX-2", 300L, State.SUCCEEDED),
+                org.assertj.core.groups.Tuple.tuple("SRX-1", 500L, State.SUCCEEDED));
+    }
+
+    /** 已知认不出、按口径会收起：没记退哪几件的两次同额退款，可能本来是两件事（TDD §2.15） */
+    @Test
+    void knownLimitTwoRefundsOfTheSameAmountWithoutLinesCountAsARetry() {
+        counter("SRX-1", "R1", 300, "FAILED", 0);
+        counter("SRX-2", "R1", 300, "SUCCEEDED", 1);
+        lines("SRX-2", "7:1:300");
+        assertThat(rows(List.of(State.FAILED))).as("只有一边记了退哪几件").isEmpty();
+        lines("SRX-2");
+        assertThat(rows(List.of(State.FAILED))).as("两边都没记").isEmpty();
+    }
+
+    /** 已知认不出、按口径会收起：同一行买了几件，分两次各退同样件数，一败一成（TDD §2.15） */
+    @Test
+    void knownLimitTheSameLineRefundedTwiceCountsAsARetry() {
+        counter("SRX-1", "R1", 300, "FAILED", 0);
+        lines("SRX-1", "7:1:300");
+        counter("SRX-2", "R1", 300, "SUCCEEDED", 1);
+        lines("SRX-2", "7:1:300");
+        assertThat(rows(List.of(State.FAILED))).isEmpty();
+    }
+
+    /** 收起的不占一页的位置，翻页不重不漏 */
+    @Test
+    void whatIsPutAwayTakesNoPlaceOnAPage() {
+        for (int i = 1; i <= 3; i++) {
+            counter("SRX-" + i + "A", "R" + i, 300, "FAILED", i * 2);
+            counter("SRX-" + i + "B", "R" + i, 300, "SUCCEEDED", i * 2 + 1);
+        }
+        var first = list.page("E1", "S1", new Query(null, null, null, null, 2));
+        assertThat(first.items()).extracting(Row::refundNo).containsExactly("SRX-3B", "SRX-2B");
+        var second = list.page("E1", "S1", new Query(null, null, null, first.nextCursor(), 2));
+        assertThat(second.items()).extracting(Row::refundNo).containsExactly("SRX-1B");
+        assertThat(second.nextCursor()).isNull();
+    }
+
     /** 日期按门店的一天算：台北 12-24 是 UTC 12-23 16:00 起 */
     @Test
     void datesAreTheStoresOwn() {
@@ -252,6 +345,24 @@ class StoreRefundListTest {
                 + "payload_json,state,authority_proof,error_code,created_by,created_at,finished_at)"
                 + " VALUES(?,?,?,?,'TWD',?,?,?,?,?,'SF-1',?,?)", refundNo, order, kind, source, amount, payOrderNo, state,
                 proof, error, stored(minutes), finished);
+    }
+
+    private void counter(String refundNo, String source, long amount, String state, int minutes) {
+        planned(refundNo, "SO1", "CASH", source, null, amount, state, null, null, minutes);
+    }
+
+    private void settle(String refundNo, String state) {
+        db.sql.update("UPDATE ord_refund_obligation SET state=? WHERE execution_no=?", state, refundNo);
+    }
+
+    /** 退哪几行，写法同 {@link ServiceLineRefunds}：行号:件数:金额；记在这次退款的第一笔上，不给就是没记 */
+    private void lines(String refundNo, String... lines) {
+        String json = lines.length == 0 ? null : "{\"state\":\"VOID\",\"lines\":["
+                + java.util.Arrays.stream(lines).map(l -> l.split(":")).map(l -> "{\"orderItemId\":" + l[0]
+                        + ",\"qty\":" + l[1] + ",\"amountMinor\":" + l[2] + "}").collect(java.util.stream.Collectors.joining(","))
+                + "],\"worthMinor\":300}";
+        db.sql.update("UPDATE ord_refund_obligation SET result_json=? WHERE id=(SELECT MIN(id) FROM ord_refund_obligation"
+                + " WHERE execution_no=?)", json, refundNo);
     }
 
     private void forAfterSale(String refundNo, String afterSaleNo, String kind, long amount, String state, int minutes) {
