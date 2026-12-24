@@ -15,26 +15,50 @@ import java.util.*;
 final class KitchenTicketRows {
     static final String STYLE = "KITCHEN_V1";
 
-    private static final String TRANSFER = "TABLE_TRANSFER";
     private static final int PLACE = 28, MOVE = 22, DISH = 18, DETAIL = 12;
 
-    /** 票种、菜前面的提醒字；没有提醒字的为空。 */
-    private record Kind(String simplified, String traditional, String mark) {}
+    /** 票种、菜前面的提醒字（没有的为空）、换桌这几种在桌号下面的一句话（别的为空）。 */
+    private record Kind(
+            String simplified, String traditional, String mark, String hint, String traditionalHint) {
+        Kind(String simplified, String traditional, String mark) {
+            this(simplified, traditional, mark, "", "");
+        }
+
+        String mark(boolean traditional) {
+            return traditional ? mark.replace('废', '廢') : mark;
+        }
+
+        boolean moves() {
+            return !hint.isEmpty();
+        }
+    }
 
     private static final Map<String, Kind> KINDS =
-            Map.of(
-                    "KITCHEN", new Kind("厨房单", "廚房單", ""),
-                    "KITCHEN_ADD", new Kind("加菜单", "加菜單", ""),
-                    "KITCHEN_VOID", new Kind("退菜单", "退菜單", "退 "),
-                    "URGE", new Kind("催菜单", "催菜單", "催 "),
-                    "KITCHEN_FIRE", new Kind("叫起单", "叫起單", "做 "),
-                    TRANSFER, new Kind("换桌单", "換桌單", "送 "));
+            Map.ofEntries(
+                    Map.entry("KITCHEN", new Kind("厨房单", "廚房單", "")),
+                    Map.entry("KITCHEN_ADD", new Kind("加菜单", "加菜單", "")),
+                    Map.entry("KITCHEN_VOID", new Kind("退菜单", "退菜單", "退 ")),
+                    Map.entry("KITCHEN_REMAKE", new Kind("重做单", "重做單", "重做 ")),
+                    Map.entry("KITCHEN_LOSS", new Kind("报损单", "報損單", "作废 ")),
+                    Map.entry("URGE", new Kind("催菜单", "催菜單", "催 ")),
+                    Map.entry("KITCHEN_FIRE", new Kind("叫起单", "叫起單", "做 ")),
+                    Map.entry("TABLE_TRANSFER", move("换桌单", "換桌單")),
+                    Map.entry(
+                            "TABLE_COMBINE",
+                            new Kind("加桌单", "加桌單", "送 ", "还没上的菜，桌号已改", "還沒上的菜，桌號已改")),
+                    Map.entry("CHECK_MERGE", move("并桌单", "併桌單")),
+                    Map.entry("DISH_MOVE", move("移菜单", "移菜單")),
+                    Map.entry("BATCH_MOVE", move("移菜单", "移菜單")));
 
     /** 只是「一份」的单位不印，斤、克这些照印。 */
     private static final Set<String> PIECES =
             Set.of("EA", "PC", "PCS", "PIECE", "份", "件", "个", "個");
 
     private KitchenTicketRows() {}
+
+    private static Kind move(String simplified, String traditional) {
+        return new Kind(simplified, traditional, "送 ", "还没上的菜，改送新桌", "還沒上的菜，改送新桌");
+    }
 
     static boolean enabled(JsonNode content) {
         return content.path("layout").path("style").asText().equals(STYLE);
@@ -85,20 +109,20 @@ final class KitchenTicketRows {
         var fields = data.path("fields");
         var rows = new ArrayList<Map<String, Object>>();
         // 「12 → 15 號桌」在 58 毫米纸上放不下最大号，略缩一点排在一行
+        var kind = KINDS.get(scene);
         rows.add(
-                scene.equals(TRANSFER)
+                kind.moves()
                         ? Map.of("text", place(scene, fields), "size", PLACE, "minSize", MOVE)
                         : row(place(scene, fields), PLACE));
         add(rows, fields.path("callName"), DISH);
         String mode = CompactReceiptRows.plain(fields.path("diningMode"));
         rows.add(row((mode.isEmpty() ? "" : mode + " · ") + time(data), DETAIL));
-        if (scene.equals(TRANSFER))
-            rows.add(row(traditional(data) ? "還沒上的菜，改送新桌" : "还没上的菜，改送新桌", DETAIL));
+        if (kind.moves()) rows.add(row(traditional(data) ? kind.traditionalHint() : kind.hint(), DETAIL));
         rows.add(Map.of("type", "rule"));
         for (var item : data.path("lines")) {
             String unit = CompactReceiptRows.plain(item.path("unit"));
             String quantity =
-                    KINDS.get(scene).mark()
+                    kind.mark(traditional(data))
                             + CompactReceiptRows.plain(item.path("quantity"))
                             + (PIECES.contains(unit.toUpperCase(Locale.ROOT)) ? "" : " " + unit);
             // 数量单独一栏，后面的字都从同一个位置起；leadLength 之前是数量
@@ -109,7 +133,8 @@ final class KitchenTicketRows {
                             "size", DISH));
             detail(rows, "", item.path("variant"));
             detail(rows, "", item.path("preparationNote"));
-            detail(rows, "原因：", fields.path("voidReason"));
+            for (String reason : List.of("voidReason", "remakeReason", "lossReason"))
+                detail(rows, "原因：", fields.path(reason));
         }
         rows.add(Map.of("type", "rule"));
         return rows;
@@ -119,7 +144,7 @@ final class KitchenTicketRows {
     private static String place(String scene, JsonNode fields) {
         String place = CompactReceiptRows.plain(fields.path("placeTitle"));
         if (!place.isEmpty()) return place;
-        return scene.equals(TRANSFER)
+        return KINDS.get(scene).moves()
                 ? CompactReceiptRows.plain(fields.path("fromTableLabel")) + " → "
                         + CompactReceiptRows.plain(fields.path("toTableLabel"))
                 : CompactReceiptRows.plain(fields.path("tableLabel"));

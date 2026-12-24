@@ -566,6 +566,102 @@
       ]
     },
     {
+      "scene": "KITCHEN_REMAKE",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例门店",
+        "timezone": "Asia/Shanghai"
+      },
+      "source": {
+        "type": "KITCHEN_REMAKE",
+        "no": "SRC-KITCHEN_REMAKE",
+        "factNo": "FACT-KITCHEN_REMAKE",
+        "revision": "1",
+        "occurredAt": "2026-10-23T02:00:00Z"
+      },
+      "fields": {
+        "tableLabel": "A08",
+        "remakeNo": "KV001",
+        "originalReleaseNo": "KR001",
+        "originalTicketNo": "PJ001",
+        "stationName": "热菜",
+        "remakeReason": "菜掉了"
+      },
+      "system": {
+        "ticketNo": "PJ-KITCHEN_REMAKE",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-10-23T02:00:00Z",
+        "warnings": [
+          "ORIGINAL_TICKET_RESULT_UNKNOWN"
+        ],
+        "originalTicketState": {
+          "jobNo": "PJ001",
+          "revision": 4,
+          "status": "UNKNOWN",
+          "observedAt": "2026-10-23T01:59:59Z"
+        }
+      },
+      "lines": [
+        {
+          "lineRef": "LINE001",
+          "title": "示例菜品",
+          "quantity": "1",
+          "unit": "份",
+          "variant": "标准",
+          "preparationNote": "微辣"
+        }
+      ]
+    },
+    {
+      "scene": "KITCHEN_LOSS",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例门店",
+        "timezone": "Asia/Shanghai"
+      },
+      "source": {
+        "type": "KITCHEN_LOSS",
+        "no": "SRC-KITCHEN_LOSS",
+        "factNo": "FACT-KITCHEN_LOSS",
+        "revision": "1",
+        "occurredAt": "2026-10-23T02:00:00Z"
+      },
+      "fields": {
+        "tableLabel": "A08",
+        "lossNo": "KV001",
+        "originalReleaseNo": "KR001",
+        "originalTicketNo": "PJ001",
+        "stationName": "热菜",
+        "lossReason": "菜掉了"
+      },
+      "system": {
+        "ticketNo": "PJ-KITCHEN_LOSS",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-10-23T02:00:00Z",
+        "warnings": [
+          "ORIGINAL_TICKET_RESULT_UNKNOWN"
+        ],
+        "originalTicketState": {
+          "jobNo": "PJ001",
+          "revision": 4,
+          "status": "UNKNOWN",
+          "observedAt": "2026-10-23T01:59:59Z"
+        }
+      },
+      "lines": [
+        {
+          "lineRef": "LINE001",
+          "title": "示例菜品",
+          "quantity": "1",
+          "unit": "份",
+          "variant": "标准",
+          "preparationNote": "微辣"
+        }
+      ]
+    },
+    {
       "scene": "URGE",
       "payloadSchemaVersion": 1,
       "store": {
@@ -722,6 +818,158 @@
       },
       "system": {
         "ticketNo": "PJ-TABLE_TRANSFER",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-10-23T02:00:00Z",
+        "warnings": []
+      },
+      "lines": [
+        {
+          "lineRef": "LINE001",
+          "title": "示例菜品",
+          "quantity": "1",
+          "unit": "份",
+          "variant": "标准",
+          "preparationNote": "微辣"
+        }
+      ]
+    },
+    {
+      "scene": "TABLE_COMBINE",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例门店",
+        "timezone": "Asia/Shanghai"
+      },
+      "source": {
+        "type": "FOOD_TABLE_COMBINE",
+        "no": "SRC-TABLE_COMBINE",
+        "factNo": "FACT-TABLE_COMBINE",
+        "revision": "1",
+        "occurredAt": "2026-10-23T02:00:00Z"
+      },
+      "fields": {
+        "transferNo": "TT001",
+        "fromTableLabel": "A08",
+        "toTableLabel": "B02",
+        "stationName": "热菜"
+      },
+      "system": {
+        "ticketNo": "PJ-TABLE_COMBINE",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-10-23T02:00:00Z",
+        "warnings": []
+      },
+      "lines": [
+        {
+          "lineRef": "LINE001",
+          "title": "示例菜品",
+          "quantity": "1",
+          "unit": "份",
+          "variant": "标准",
+          "preparationNote": "微辣"
+        }
+      ]
+    },
+    {
+      "scene": "CHECK_MERGE",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例门店",
+        "timezone": "Asia/Shanghai"
+      },
+      "source": {
+        "type": "FOOD_CHECK_MERGE",
+        "no": "SRC-CHECK_MERGE",
+        "factNo": "FACT-CHECK_MERGE",
+        "revision": "1",
+        "occurredAt": "2026-10-23T02:00:00Z"
+      },
+      "fields": {
+        "transferNo": "TT001",
+        "fromTableLabel": "A08",
+        "toTableLabel": "B02",
+        "stationName": "热菜"
+      },
+      "system": {
+        "ticketNo": "PJ-CHECK_MERGE",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-10-23T02:00:00Z",
+        "warnings": []
+      },
+      "lines": [
+        {
+          "lineRef": "LINE001",
+          "title": "示例菜品",
+          "quantity": "1",
+          "unit": "份",
+          "variant": "标准",
+          "preparationNote": "微辣"
+        }
+      ]
+    },
+    {
+      "scene": "DISH_MOVE",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例门店",
+        "timezone": "Asia/Shanghai"
+      },
+      "source": {
+        "type": "FOOD_DISH_MOVE",
+        "no": "SRC-DISH_MOVE",
+        "factNo": "FACT-DISH_MOVE",
+        "revision": "1",
+        "occurredAt": "2026-10-23T02:00:00Z"
+      },
+      "fields": {
+        "transferNo": "TT001",
+        "fromTableLabel": "A08",
+        "toTableLabel": "B02",
+        "stationName": "热菜"
+      },
+      "system": {
+        "ticketNo": "PJ-DISH_MOVE",
+        "jobKind": "INITIAL",
+        "copyIndex": 1,
+        "generatedAt": "2026-10-23T02:00:00Z",
+        "warnings": []
+      },
+      "lines": [
+        {
+          "lineRef": "LINE001",
+          "title": "示例菜品",
+          "quantity": "1",
+          "unit": "份",
+          "variant": "标准",
+          "preparationNote": "微辣"
+        }
+      ]
+    },
+    {
+      "scene": "BATCH_MOVE",
+      "payloadSchemaVersion": 1,
+      "store": {
+        "name": "示例门店",
+        "timezone": "Asia/Shanghai"
+      },
+      "source": {
+        "type": "FOOD_BATCH_MOVE",
+        "no": "SRC-BATCH_MOVE",
+        "factNo": "FACT-BATCH_MOVE",
+        "revision": "1",
+        "occurredAt": "2026-10-23T02:00:00Z"
+      },
+      "fields": {
+        "transferNo": "TT001",
+        "fromTableLabel": "A08",
+        "toTableLabel": "B02",
+        "stationName": "热菜"
+      },
+      "system": {
+        "ticketNo": "PJ-BATCH_MOVE",
         "jobKind": "INITIAL",
         "copyIndex": 1,
         "generatedAt": "2026-10-23T02:00:00Z",

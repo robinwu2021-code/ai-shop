@@ -6,6 +6,8 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.event.broker.InboundQueues;
 import ai.neargo.shop.event.outbox.runtime.OutboxProperties;
 import ai.neargo.shop.message.MessageService;
+import ai.neargo.shop.message.notify.MerchantNotifyPrefs;
+import ai.neargo.shop.message.notify.PushSender;
 import ai.neargo.shop.paybridge.impl.PaymentCollectionServiceImpl;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.user.PaymentCollectionFactsPort;
@@ -90,6 +92,12 @@ public class PaymentCollectionConfiguration {
             PaymentCollectionFactsPort facts) {
         return new PaymentCollectionProjection(
                 ds, tx, json, messages, identities, markets, Clock.systemUTC(), facts);
+    }
+
+    @Bean
+    PaymentCollectionPush paymentCollectionPush(
+            PaymentCollectionProjection projection, MerchantNotifyPrefs prefs, PushSender push, ObjectMapper json) {
+        return new PaymentCollectionPush(projection, prefs, push, json);
     }
 
     @Bean(destroyMethod = "close")

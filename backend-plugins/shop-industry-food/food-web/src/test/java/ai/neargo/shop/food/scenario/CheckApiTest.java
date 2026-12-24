@@ -44,6 +44,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import ai.neargo.shop.spi.food.CheckChanged;
 import ai.neargo.shop.spi.food.DiningServiceEvent;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -207,6 +208,10 @@ class CheckApiTest {
                     List<DiningServiceEvent.Fired> fired) { }
             @Override public void freezeTransfer(String entity,String store,String checkNo,String transferNo,
                     List<String> from,List<String> to) { }
+            @Override public void freezeCombine(String entity,String store,String checkNo,String operationNo,
+                    List<String> from,List<String> to) { }
+            @Override public void freezeMoved(String entity,String store,String action,String operationNo,
+                    CheckChanged.Moved moved) { }
             @Override public void freezeBatchTransfer(String entity,String store,List<String> batchNos,
                     String transferNo,List<String> from,List<String> to) { }
         };

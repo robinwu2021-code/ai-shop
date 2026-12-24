@@ -18,6 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 /**
@@ -115,6 +116,20 @@ class BizRoleForbiddenFlowTest {
         forbidden(s, post("/biz/staff/X/store")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"storeNo\":\"X\",\"role\":\"MANAGER\"}"));
+    }
+
+    @Test
+    @DisplayName("★★ 店员看得到通知设置，但改不了 —— 一个开关影响整店的人")
+    void clerkCannotChangeNotifySettings() throws Exception {
+        Staff s = staffWithRoles("18600250035", "通知越权店", "18600250036", "CLERK");
+
+        allowed(s, get("/biz/notify/setting"));
+        String one = "{\"scene\":\"SUB_ORDER_PAID\",\"channel\":\"PUSH\",\"enabled\":false}";
+        for (String path : new String[] {"setting", "sms-phones", "email", "wecom"}) {
+            forbidden(s, put("/biz/notify/" + path).contentType(MediaType.APPLICATION_JSON).content(one));
+            forbidden(s, post("/biz/notify/" + path + "/update").contentType(MediaType.APPLICATION_JSON).content(one));
+        }
+        forbidden(s, post("/biz/notify/wecom/test"));
     }
 
     @Test

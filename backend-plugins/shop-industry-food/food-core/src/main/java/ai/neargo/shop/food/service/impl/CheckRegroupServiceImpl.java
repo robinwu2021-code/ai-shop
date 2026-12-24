@@ -33,6 +33,7 @@ import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.support.LinePortions.Portion;
 import ai.neargo.shop.food.service.support.TableOccupancyOperations;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import ai.neargo.shop.spi.food.CheckChanged;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -178,7 +179,16 @@ public class CheckRegroupServiceImpl implements CheckRegroupService {
         guard.invalidateShares(entity, store, check, actor, reason);
         log.write(entity, store, actor, check, action,
                 check.equals(logged.sourceCheckNo()) ? logged.operationNo() : BizKey.next("FACT"), reason, key, logged);
-        state.publish(entity, store, check, action, logged.operationNo(), reason);
+        state.publish(entity, store, check, action, logged.operationNo(), reason,
+                check.equals(logged.targetCheckNo()) ? moved(entity, logged) : null);
+    }
+
+    /** 打印移菜单要的：放台在提交之后，这时两桌的桌号都还在 */
+    private CheckChanged.Moved moved(String entity, Logged logged) {
+        var tables = parties.tables().get();
+        return new CheckChanged.Moved(TableOccupancyOperations.tableNos(tables.active(entity, logged.sourceCheckNo())),
+                TableOccupancyOperations.tableNos(tables.active(entity, logged.targetCheckNo())),
+                logged.items().stream().map(d -> new CheckChanged.Dish(d.batchNo(), d.foodLineNo(), d.qty())).toList());
     }
 
     /** 锁的顺序 */

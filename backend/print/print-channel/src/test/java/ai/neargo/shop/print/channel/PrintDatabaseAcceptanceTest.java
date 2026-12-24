@@ -679,6 +679,15 @@ class PrintDatabaseAcceptanceTest {
         var facade = context.getBean(PrintFacade.class);
         var skipped = facade.onFact(ref);
         assertTrue(skipped.jobNos().isEmpty());
+        // 厨房单开着就一定要通知店长：关掉、一条通道都没有、不通知店长，都存不进去
+        for (Map<String, Object> silent : List.<Map<String, Object>>of(
+                Map.of("onIncident", false, "channels", List.of("IN_APP"), "recipientRoleKeys", List.of("STORE_MANAGER")),
+                Map.of("onIncident", true, "channels", List.of(), "recipientRoleKeys", List.of("STORE_MANAGER")),
+                Map.of("onIncident", true, "channels", List.of("PUSH"), "recipientRoleKeys", List.of("CLERK"))))
+            assertEquals("print.kitchenAlertRequired", assertThrows(PrintFailure.class, () -> policy.saveScenePolicy(
+                    "KITCHEN", new SaveScenePolicyReq("S2", 0L, new Policy(true, false, Set.of(), null, 15, 120, 3, 60,
+                            600, silent, new PrintOutputOptions(false, PdfOutputProfile.ORIGINAL_ROLL))),
+                    flowActor("kitchen-alert"))).key());
         policy.saveScenePolicy(
                 "ORDER_PAID",
                 new SaveScenePolicyReq(
@@ -1273,6 +1282,29 @@ class PrintDatabaseAcceptanceTest {
         assertEquals(2, ((Number) row.get("VERSION")).intValue());
         assertEquals(Boolean.TRUE, row.get("NO_ENROLL"));
         assertEquals(Boolean.TRUE, row.get("NO_CRED"));
+    }
+
+    @Test
+    void takingOverWithAnotherPhoneRenamesTheAgent() throws Exception {
+        var management = context.getBean(PrintAgentService.class);
+        var generator = java.security.KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        String key = Base64.getEncoder().encodeToString(generator.generateKeyPair().getPublic().getEncoded());
+        String phone = management.createAgent(new CreateAgentReq("S2", "櫃台 P3", "ANDROID"), flowActor("nm-a")).targetNo();
+        String pc = management.createAgent(new CreateAgentReq("S2", "櫃台電腦", "WINDOWS"), flowActor("nm-w")).targetNo();
+        management.issueEnrollment(phone, new IssueEnrollmentReq(0L, key), flowActor("nm-1"));
+        assertEquals("櫃台 P3", management.getAgent(phone, flowActor("read")).agent().name(), "第一次配对不带名字，沿用登记时的");
+        new JdbcTemplate(context.getBean(DataSource.class))
+                .update("UPDATE prn_agent SET credential_version=1 WHERE agent_no IN (?,?)", phone, pc);
+        management.issueEnrollment(phone, new IssueEnrollmentReq(1L, key, "外場 P3"), flowActor("nm-2"));
+        assertEquals("外場 P3", management.getAgent(phone, flowActor("read")).agent().name());
+        for (String bad : List.of(" ", "x".repeat(65)))
+            assertEquals("print.invalidAgent", assertThrows(PrintFailure.class, () -> management.issueEnrollment(
+                    phone, new IssueEnrollmentReq(2L, key, bad), flowActor("nm-bad" + bad.length()))).key());
+        management.issueEnrollment(phone, new IssueEnrollmentReq(2L, key), flowActor("nm-3"));
+        assertEquals("", management.getAgent(phone, flowActor("read")).agent().name(), "旧版 Pocket 不报名字，不留上一台的");
+        management.issueEnrollment(pc, new IssueEnrollmentReq(0L, key), flowActor("nm-4"));
+        assertEquals("櫃台電腦", management.getAgent(pc, flowActor("read")).agent().name());
     }
 
     @Test

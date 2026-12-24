@@ -86,6 +86,25 @@ public class InternalFoodPrintController {
         });
     }
 
+    @PostMapping(FoodPrintFactsInternalApi.ROOT + "/combine")
+    public ResponseEntity<?> combine(@RequestBody FoodPrintFactsInternalApi.Transfer c,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> {
+            prints.freezeCombine(c.entityNo(), c.storeNo(), c.checkNo(), c.transferNo(), c.fromTableNos(),
+                    c.toTableNos());
+            return new FoodPrintFactsInternalApi.Frozen(true);
+        });
+    }
+
+    @PostMapping(FoodPrintFactsInternalApi.ROOT + "/moved")
+    public ResponseEntity<?> moved(@RequestBody FoodPrintFactsInternalApi.Moved c,
+            @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {
+        return InternalServiceResponses.invoke(token, given, () -> {
+            prints.freezeMoved(c.entityNo(), c.storeNo(), c.action(), c.operationNo(), c.moved());
+            return new FoodPrintFactsInternalApi.Frozen(true);
+        });
+    }
+
     @PostMapping(FoodPrintFactsInternalApi.ROOT + "/transfer-batches")
     public ResponseEntity<?> transferBatches(@RequestBody FoodPrintFactsInternalApi.BatchTransfer c,
             @RequestHeader(value = InternalHttp.TOKEN_HEADER, required = false) String given) {

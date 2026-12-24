@@ -46,7 +46,7 @@ class PrintNotifyOutboxRegistrationTest {
                     var json = context.getBean(ObjectMapper.class);
                     var scope = new PrintScope("MAIN", "E1", "S1");
                     var recipients = context.getBean(PrintNotificationRecipientsPort.class);
-                    when(recipients.recipients(scope, Set.of("MANAGER"))).thenReturn(List.of("STAFF1"));
+                    when(recipients.recipients(scope, Set.of("MANAGER", "SYS_FNB_MANAGER"))).thenReturn(List.of("STAFF1"));
                     String policy = json.writeValueAsString(Map.of("onIncident", true,
                             "channels", List.of("IN_APP"), "recipientRoleKeys", List.of("MANAGER")));
                     var event = new PrintAlertRaised(scope, "JOB_UNKNOWN:J1", "JOB_UNKNOWN", "JOB", "J1",
