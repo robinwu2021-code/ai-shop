@@ -93,9 +93,7 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                             a.storeNo().equals(r.storeNo())
                                     && r.platform() != null
                                     && PLATFORMS.contains(r.platform())
-                                    && r.name() != null
-                                    && !r.name().isBlank()
-                                    && r.name().length() <= 64,
+                                    && named(r.name()),
                             "print.invalidAgent");
                     var g = init(new PrnAgent(), scope(a));
                     g.setAgentNo(no("AG"));
@@ -137,6 +135,10 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                 discovered);
     }
 
+    private static boolean named(String name) {
+        return name != null && !name.isBlank() && name.length() <= 64;
+    }
+
     private void save(PrnAgent a) {
         a.setUpdatedAt(now());
         updated(agents.updateById(a));
@@ -151,6 +153,13 @@ public class PrintAgentServiceImpl implements PrintAgentService {
                     var g = agent(no, a);
                     revision(g, r.expectedRevision());
                     require(!"REVOKED".equals(g.getStatus()), "print.agentRevoked");
+                    if (r.name() != null) {
+                        require(named(r.name()), "print.invalidAgent");
+                        g.setName(r.name());
+                    } else if ("ANDROID".equals(g.getPlatform()) && g.getCredentialVersion() > 0) {
+                        // 旧版 Pocket 接手时不报名字：留着就是上一台手机的名字，宁可不写
+                        g.setName("");
+                    }
                     String code = secrets.random();
                     String sealed = secrets.seal(code, r.clientPublicKey());
                     g.setEnrollmentHash(PrintHashes.sha256(code));
