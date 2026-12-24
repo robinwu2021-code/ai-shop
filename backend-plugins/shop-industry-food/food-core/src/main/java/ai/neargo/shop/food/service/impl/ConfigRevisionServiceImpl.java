@@ -265,6 +265,11 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         };
     }
 
+    /** 配方在行业库、引用的选项在商品库：发布期间另开一笔商品事务，才锁得住选项。 */
+    private <T> T withOptionsLocked(String kind, Supplier<T> work) {
+        return "RECIPE".equals(kind) ? productWrite.execute(tx -> work.get()) : work.get();
+    }
+
     /** 上一修订跳过已取消的。 */
     private static String previous(List<FnbConfigRevision> history) {
         return history.stream().filter(r -> !"CANCELLED".equals(r.getStatus()))
@@ -373,7 +378,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
         final PublicationMarketContext marketContext = currency.frozen();
         try {
             return publishing(kind).execute(tx -> idem.execute(key, endpoint, actor, fingerprint,
-                    PublishConfigResultVO.class, () -> {
+                    PublishConfigResultVO.class, () -> withOptionsLocked(kind, () -> {
                 currency.guardTransaction();
                 if (requested.isBefore(now.minusMinutes(5))) throw bad();
                 var locked = capture(entity, store, kind, number, effective, true, fullGoods);
@@ -434,7 +439,7 @@ public class ConfigRevisionServiceImpl implements ConfigRevisionService {
                 publisher.publish(new ConfigPublished(entity, store, audit.getOperationNo(), result.publication()),
                         new PublishOptions("FOOD_CONFIG:" + kind + ":" + number, 1));
                 return result;
-            }));
+            })));
         } catch (ConcurrencyFailureException | DuplicateKeyException | ArithmeticException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }

@@ -374,12 +374,13 @@ public class FoodAutoConfiguration {
             RecipeAdjustmentMapper adjustments, ProductPorts ports,
             RequestIdempotencyPort idem, ObjectMapper json,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager manager,
+            @Qualifier(ModuleDataSources.PRODUCT_TX_MANAGER) PlatformTransactionManager productManager,
             ObjectProvider<GoodsCatalogQueryPort> catalogs, ai.neargo.shop.food.spi.FoodMaterialSource materials,
             CatalogCurrencyService currencies) {
         GoodsCatalogQueryPort catalog = new LazyGoodsCatalogQueryPortImpl(catalogs);
         return new RecipeServiceImpl(heads, lines, actions, ReleasingIdempotency.wrap(idem), json, manager, catalog,
                 materials.port(),
-                adjustments, ports.options(), currencies);
+                adjustments, ports.options(), currencies).withProductTransactions(productManager);
     }
 
     @Bean

@@ -10,6 +10,8 @@ import ai.neargo.shop.spi.product.industry.BundlePort;
 import ai.neargo.shop.spi.product.industry.IndustryGoodsPort;
 import ai.neargo.shop.spi.product.industry.ModifierPort;
 import ai.neargo.shop.spi.product.industry.OptionSpecPort;
+import ai.neargo.shop.spi.product.industry.SalesQuotaPort;
+import ai.neargo.shop.spi.product.industry.StationRoutePort;
 import ai.neargo.shop.spi.product.industry.StoreMenuPort;
 import ai.neargo.shop.store.entity.PrdSpecDim;
 import ai.neargo.shop.store.mapper.GoodsMappers.GoodsMapper;
@@ -18,7 +20,10 @@ import ai.neargo.shop.store.mapper.SpecMappers.SpecValueMapper;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.SqlSessionTemplate;
@@ -50,6 +55,34 @@ class ProductPortsTest extends FoodWriteGuardFixture {
             assertThat(retail.valuesOf("E", "OG")).isEmpty();
             assertThatThrownBy(() -> retail.requireMine("E", "OG"));
             assertThat(new SpecValueCatalogQueryPortImpl(dims, values).getValues("E", List.of("OI"))).isEmpty();
+        });
+    }
+
+    /** 加锁的读出了事务锁就放掉，等于没锁：没开商品事务要当场报错，不加锁的照读 */
+    @Test void lockingReadsNeedTheCallersTransaction() {
+        runner().withUserConfiguration(ProductTables.Ports.class).run(c -> {
+            var f = prepare(c);
+            ProductTables.create(f.sql());
+            var options = c.getBean(OptionSpecPort.class);
+            var menus = c.getBean(StoreMenuPort.class);
+            var goods = c.getBean(IndustryGoodsPort.class);
+            var routes = c.getBean(StationRoutePort.class);
+            var quotas = c.getBean(SalesQuotaPort.class);
+            Map<String, Consumer<Boolean>> reads = new LinkedHashMap<>();
+            reads.put("选项组", lock -> options.group("E", "OG", lock));
+            reads.put("选项", lock -> options.item("E", "OI", lock));
+            reads.put("商品挂的组", lock -> options.linksOfGoods("E", "G", lock));
+            reads.put("组挂的商品", lock -> options.linksOfGroup("E", "OG", lock));
+            reads.put("菜单", lock -> menus.menu("E", "S", "M", lock));
+            reads.put("行业档案", lock -> goods.profile("E", "FOOD", "G", lock));
+            reads.put("出品站路由", lock -> routes.routesOfSku("E", "S", "SKU", lock));
+            reads.put("限量", lock -> quotas.uncleared("E", "S", List.of("SKU"), lock));
+            reads.forEach((name, read) -> {
+                assertThatThrownBy(() -> read.accept(true)).as(name)
+                        .isInstanceOf(IllegalTransactionStateException.class);
+                read.accept(false);
+                f.tx().executeWithoutResult(s -> read.accept(true));
+            });
         });
     }
 

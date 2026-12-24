@@ -18,10 +18,8 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -42,8 +40,7 @@ public class BundlePortImpl implements BundlePort {
     private final BundleChoiceMapper choices;
     private final IndustryCatalogSqlMapper sql;
     private final ObjectMapper json;
-    /** 加锁的读要在调用方已开的商品事务里，没有就报错：出了事务锁立刻放掉，等于没锁 */
-    private final TransactionTemplate callerTransaction;
+    private final CallerTransaction caller;
 
     public BundlePortImpl(SpecDimMapper dims, BundleGroupMapper groups, BundleChoiceMapper choices,
             IndustryCatalogSqlMapper sql, ObjectMapper json,
@@ -53,8 +50,7 @@ public class BundlePortImpl implements BundlePort {
         this.choices = choices;
         this.sql = sql;
         this.json = json;
-        this.callerTransaction = new TransactionTemplate(products);
-        this.callerTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_MANDATORY);
+        this.caller = new CallerTransaction(products);
     }
 
     @Override
@@ -69,11 +65,8 @@ public class BundlePortImpl implements BundlePort {
             return List.of();
         }
         var query = dimQuery(entityNo).in(PrdSpecDim::getDimNo, skuNos).orderByAsc(PrdSpecDim::getDimNo);
-        if (!lock) {
-            return heads(query);
-        }
-        query.last("FOR UPDATE");
-        return callerTransaction.execute(s -> heads(query));
+        query.last(lock, "FOR UPDATE");
+        return caller.read(lock, () -> heads(query));
     }
 
     @Override
@@ -188,11 +181,8 @@ public class BundlePortImpl implements BundlePort {
 
     private PrdSpecDim row(String entityNo, String skuNo, boolean lock) {
         var query = dimQuery(entityNo).eq(PrdSpecDim::getDimNo, skuNo);
-        if (!lock) {
-            return DataScopeContext.executeWithoutScope(() -> dims.selectOne(query));
-        }
-        query.last("FOR UPDATE");
-        return callerTransaction.execute(s -> DataScopeContext.executeWithoutScope(() -> dims.selectOne(query)));
+        query.last(lock, "FOR UPDATE");
+        return caller.read(lock, () -> DataScopeContext.executeWithoutScope(() -> dims.selectOne(query)));
     }
 
     private static LambdaQueryWrapper<PrdSpecDim> dimQuery(String entityNo) {

@@ -984,8 +984,7 @@ class FoodCrossDomainDatabaseTest {
 
         @Bean ai.neargo.shop.spi.product.industry.StationRoutePort stationRoutePort(
                 @Qualifier("foodTradeSqlSessionTemplate") SqlSessionTemplate template) {
-            return new ai.neargo.shop.product.port.industry.StationRoutePortImpl(ProductTables.mapper(template,
-                    ai.neargo.shop.product.mapper.StationRouteSqlMapper.class));
+            return ProductTables.routes(template);
         }
 
         @Bean ai.neargo.shop.spi.product.industry.StoreMenuPort storeMenuPort(

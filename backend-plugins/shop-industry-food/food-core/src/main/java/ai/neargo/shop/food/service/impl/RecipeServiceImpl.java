@@ -69,6 +69,7 @@ public class RecipeServiceImpl implements RecipeService {
     private final MaterialCatalogQueryPort materials;
     private final TransactionTemplate write;
     private final TransactionTemplate read;
+    private TransactionTemplate product;
 
     public RecipeServiceImpl(
             RecipeMapper heads,
@@ -114,6 +115,14 @@ public class RecipeServiceImpl implements RecipeService {
         read = new TransactionTemplate(manager);
         read.setReadOnly(true);
         read.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        product = write;
+    }
+
+    /** 选项在商品库：改配方时在行业事务里再开一笔商品事务，才锁得住引用的选项。 */
+    public RecipeServiceImpl withProductTransactions(PlatformTransactionManager manager) {
+        product = new TransactionTemplate(manager);
+        product.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return this;
     }
 
     @Override
@@ -200,7 +209,7 @@ public class RecipeServiceImpl implements RecipeService {
                                     actor,
                                     hash,
                                     RecipeResultVO.class,
-                                    () -> {
+                                    () -> product.execute(inner -> {
                                         currency.guardTransaction();
                                         var row = head(entity, store, number, true);
                                         if (!req.version().equals(row.getVersion())
@@ -304,7 +313,7 @@ public class RecipeServiceImpl implements RecipeService {
                                                 before,
                                                 result.recipe());
                                         return result;
-                                    }));
+                                    })));
         } catch (ConcurrencyFailureException | DuplicateKeyException failure) {
             throw BizException.of(ErrorCode.CONFLICT);
         }

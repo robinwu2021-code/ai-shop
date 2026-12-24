@@ -142,7 +142,7 @@ public final class ProductTables {
         return new StoreMenuPortImpl(mapper(template, StoreCatalogMapper.class),
                 mapper(template, StoreCategoryMapper.class), mapper(template, CatalogItemMapper.class),
                 mapper(template, CatalogItemSkuMapper.class), mapper(template, CatalogScheduleMapper.class),
-                mapper(template, StoreMenuSqlMapper.class), json);
+                mapper(template, StoreMenuSqlMapper.class), json, transactions(template));
     }
 
     /** 直接塞一条没有时限的限量规则。 */
@@ -156,17 +156,23 @@ public final class ProductTables {
 
     public static SalesQuotaPort quotas(SqlSessionTemplate template) {
         return new SalesQuotaPortImpl(mapper(template, SalesQuotaMapper.class),
-                mapper(template, StockLockMapper.class), mapper(template, SalesQuotaSqlMapper.class));
+                mapper(template, StockLockMapper.class), mapper(template, SalesQuotaSqlMapper.class),
+                transactions(template));
+    }
+
+    public static StationRoutePort routes(SqlSessionTemplate template) {
+        return new StationRoutePortImpl(mapper(template, StationRouteSqlMapper.class), transactions(template));
     }
 
     public static OptionSpecPort options(SqlSessionTemplate template, ObjectMapper json) {
         return new OptionSpecPortImpl(mapper(template, SpecDimMapper.class), mapper(template, SpecValueMapper.class),
-                mapper(template, SpecUsageMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json);
+                mapper(template, SpecUsageMapper.class), mapper(template, IndustryCatalogSqlMapper.class), json,
+                transactions(template));
     }
 
     public static IndustryGoodsPort goods(SqlSessionTemplate template, ObjectMapper json) {
         return new IndustryGoodsPortImpl(mapper(template, GoodsMapper.class),
-                mapper(template, IndustryCatalogSqlMapper.class), json);
+                mapper(template, IndustryCatalogSqlMapper.class), json, transactions(template));
     }
 
     public static BundlePort bundles(SqlSessionTemplate template, ObjectMapper json) {
@@ -207,7 +213,7 @@ public final class ProductTables {
         }
 
         @Bean StationRoutePort stationRoutePort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template) {
-            return new StationRoutePortImpl(mapper(template, StationRouteSqlMapper.class));
+            return routes(template);
         }
 
         @Bean StoreMenuPort storeMenuPort(@Qualifier("foodSqlSessionTemplate") SqlSessionTemplate template,
