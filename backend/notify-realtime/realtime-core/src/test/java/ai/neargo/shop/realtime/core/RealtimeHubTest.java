@@ -223,6 +223,14 @@ class RealtimeHubTest {
         await(() -> pos.frames("refresh").stream().filter(f -> f.containsKey("refs")).count() == 2);
         await(() -> emitter.frames("refresh").size() == base + 1);
         assertThat(emitter.frames("refresh").get(base).get("refs")).isEqualTo(List.of("TABLE:T1"));
+        // 整店信号收窄到店员端（外带的变化）：店员收到全量刷新，顾客不收
+        int posAll = pos.frames("refresh").size();
+        deliver(signal("C4", RealtimeBiz.FOOD_TABLE, "S1", RealtimeTarget.store(RealtimeClients.CASHIER_POS,
+                RealtimeClients.WAITER_POS, RealtimeClients.MERCHANT_APP)));
+        await(() -> pos.frames("refresh").size() == posAll + 1);
+        assertThat(pos.frames("refresh").get(posAll)).isEqualTo(Map.of("v", 1, "biz", "FOOD_TABLE", "all", true));
+        settle();
+        assertThat(emitter.frames("refresh")).hasSize(base + 1);
 
         scope.set(java.util.Optional.of(new RealtimeSubscriber(RealtimeClients.CUSTOMER_H5, "E1", "S1", "S:SESS1",
                 null, Set.of(), Set.of("TABLE:T1", "CHECK:K9"))));
