@@ -30,7 +30,17 @@
 | `n_base` V8（餐饮角色） | 执行即对所有商家发布，归餐饮 |
 | `67`、`68`（near-pay） | 归支付，与这个包无关 |
 
-会员库、打印库、主库、`n_base` 在两个包之间没有新脚本。
+会员库、打印库在两个包之间没有新脚本。
+
+**换包之后才能跑的**（12-24 比对 `4039d21fc7..5027e29226` 查出，归零售，「店长可以做门店可售量对齐」）：
+
+| 序 | 库 | 脚本 | 说明 |
+|---|---|---|---|
+| 1 | 主库 | `V787__stock_align_perm.sql` | 登记功能点 `biz:stock:align`，可重复执行 |
+| 2 | `n_base` | [`28-stock-align-perm.sql`](../n-base-four-domains/28-stock-align-perm.sql) | 共享预置店长补码；先备份 `mch_role`、`mch_role_point` |
+| 3 | `n_base` | `V10__manager_stock_align.sql` | 店长模板另发一版。运营端留着没发布的店长草稿时整份不生效 |
+
+**提前跑第 2、3 份会让店长从可分配角色里消失**。不跑不影响美业，只是店长用不了对齐。`db.sh`、`pack.sh` 还没收这三份，执行前要补；步骤以[零售清单](../../../docs/technical/零售-任务清单.md) §65 为准。
 
 ## 配置
 
@@ -185,8 +195,6 @@ SHOW INDEX FROM n_industry.bty_service_aftersale WHERE Key_name='uk_bty_service_
 | 4 | 前台 | 现场开单，手机填一位会员的 | 查到会员才开单，不会记成散客 |
 
 ## 正式包出来后要重核
-
-0. **库存服务要先发**（12-24 查出）：`4039d21fc7` 之后 v2 进了「新商家建商品时自动开库存账」（`9657a5fda8`），要求先发 `../inventory` 的 `9b42c5a`，再发商城；打包也要用这一版的 `inventory-client`。.81 现在连的库存服务是哪一版、要不要一起换，打包前和库存那边核对。
 
 1. `git diff --name-status <核对过的 4039d21fc7> <新提交> -- '*.sql'`：有新脚本就补进本单、`db.sh` 与 `pack.sh`。
 2. 新增的配置键。
