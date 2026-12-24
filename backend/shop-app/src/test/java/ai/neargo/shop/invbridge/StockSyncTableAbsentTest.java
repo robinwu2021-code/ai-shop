@@ -15,6 +15,7 @@ import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.invbridge.port.PresaleArrivals;
 import ai.neargo.shop.job.JobSupport;
+import ai.neargo.shop.numbering.store.DocumentNumberCoordinator;
 import ai.neargo.shop.product.legacy.LegacyStockMappers.StoreStockSyncMapper;
 import ai.neargo.shop.product.legacy.PrdStoreStockSync;
 import ai.neargo.shop.product.mapper.StoreSkuSqlMapper;
@@ -46,8 +47,12 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import tools.jackson.databind.ObjectMapper;
 
-/** 正式库没有 {@code prd_store_stock_sync}：写回关着时，库存总览、同步页、规则、每晚兜底都不能去碰它（X35） */
+/**
+ * 正式库没有 {@code prd_store_stock_sync}（X35）、{@code prd_stock_sync_operation}（X38）：
+ * 写回关着时，库存总览、同步页、规则、每晚兜底、单品对账都不能去碰它们。
+ */
 class StockSyncTableAbsentTest {
 
     private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
@@ -59,10 +64,12 @@ class StockSyncTableAbsentTest {
     private StockSyncService sync;
     private InventoryWritebackService writeback;
     private StockSyncAppService app;
+    private StockReconcileService reconcile;
+    private DriverManagerDataSource source;
 
     @BeforeEach
     void setUp() throws Exception {
-        var source = new DriverManagerDataSource("jdbc:h2:mem:no-sync-table-" + UUID.randomUUID()
+        source = new DriverManagerDataSource("jdbc:h2:mem:no-sync-table-" + UUID.randomUUID()
                 + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
         var jdbc = new JdbcTemplate(source);
         String script = Files.readString(Path.of("src/test/resources/schema-product-test.sql"));
@@ -101,10 +108,15 @@ class StockSyncTableAbsentTest {
         when(service.stockAt("S", List.of("K"))).thenReturn(List.of(new StockAtRow("K", 20, 5, 0, 15, 1)));
 
         sync = sync(false);
-        writeback = new InventoryWritebackService(sync, managed, products, facts, merchants,
-                mock(StockReconcileService.class),
+        reconcile = reconcile(facts);
+        writeback = new InventoryWritebackService(sync, managed, products, facts, merchants, reconcile,
                 new StaticListableBeanFactory().getBeanProvider(PresaleArrivals.class));
         app = new StockSyncAppService(sync, managed, facts, merchants, writeback);
+    }
+
+    private StockReconcileService reconcile(StockFacts facts) {
+        return new StockReconcileService(source, sync, managed, facts, merchants, new ObjectMapper(),
+                mock(DocumentNumberCoordinator.class));
     }
 
     private StockSyncService sync(boolean on) {
@@ -142,8 +154,25 @@ class StockSyncTableAbsentTest {
     }
 
     private static void forbidden(Runnable call) {
+        rejected(ErrorCode.FORBIDDEN, call);
+    }
+
+    private static void rejected(ErrorCode code, Runnable call) {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(BizException.class,
-                e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.FORBIDDEN));
+                e -> assertThat(e.errorCode()).isEqualTo(code));
+    }
+
+    @Test
+    @DisplayName("★★★ 单品对账：记录是空的，单笔查不到，发起对账拒；自动写回当没写")
+    void reconcileNeverTouchesTheOperationTable() {
+        assertThatThrownBy(() -> reconcile(StockFactsTest.facts(service, true)).records("E", "S", null, 0, 50))
+                .as("这个库里确实没有对账表").hasMessageContaining("prd_stock_sync_operation");
+
+        assertThat(reconcile.records("E", "S", null, 0, 50)).isEmpty();
+        assertThat(reconcile.records("E", "S", "K", 0, 50)).isEmpty();
+        rejected(ErrorCode.NOT_FOUND, () -> reconcile.result("E", "S", "OP-1"));
+        forbidden(() -> reconcile.reconcile("E", "S", "K", "MANUAL", "OP-1"));
+        assertThat(writeback.syncOne("E", "S", "K", "EV")).isNull();
     }
 
     @Test
