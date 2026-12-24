@@ -6,9 +6,11 @@ import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi.ItemSpec;
 import ai.neargo.shop.event.OutboxConsumer;
 import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.invbridge.port.NewSkuStock;
 import ai.neargo.shop.inventory.config.ConditionalOnInventoryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -25,6 +27,7 @@ import java.util.function.Consumer;
  * <ul>
  *   <li>名称 = 商品标题 + 规格（服务的物料只有一个名称字段）；条码、商家编码、规格放进 {@code attributes}；</li>
  *   <li>{@code invManaged=false}（不记库存）：空则归档、有数不动；改成不记库存则归档；SKU 删除退役；上下架改在售标记（§2.28）；</li>
+ *   <li>新 SKU 带了初始库存：建好物料后设进去（TDD-新商家库存开账与商品补投 §2.4）；</li>
  *   <li>业主没开：当场开账、补投这家之前漏掉的商品，再做这一条（TDD-新商家库存开账与商品补投 §2.2）；</li>
  *   <li>不是写入方：重投也不会好，记警告跳过；</li>
  *   <li>服务不可用：抛出，由发件箱重投。</li>
@@ -52,11 +55,14 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
     private final InventoryClient client;
     private final InventoryLedgers ledgers;
     private final ObjectMapper json;
+    private final ObjectProvider<NewSkuStock> newSkuStock;
 
-    public ServiceItemProjectionConsumer(InventoryClient client, InventoryLedgers ledgers, ObjectMapper json) {
+    public ServiceItemProjectionConsumer(InventoryClient client, InventoryLedgers ledgers, ObjectMapper json,
+                                         ObjectProvider<NewSkuStock> newSkuStock) {
         this.client = client;
         this.ledgers = ledgers;
         this.json = json;
+        this.newSkuStock = newSkuStock;
     }
 
     @Override
@@ -120,29 +126,34 @@ public class ServiceItemProjectionConsumer implements OutboxConsumer {
                     skuNo, action, null));
             return;
         }
-        send(entityNo, skuNo, s -> {
+        boolean projected = send(entityNo, skuNo, s -> {
             s.upsertItem((modeChange ? "sku-mode:" : "sku-upsert:") + event.getEventNo(), skuNo, spec(p));
             if (modeChange) {
                 // upsert 不改状态：之前改成不记被归档的，拨回 ACTIVE
                 s.itemState("sku-mode-on:" + event.getEventNo(), skuNo, "ACTIVATE", null);
             }
         });
+        int initial = p.path("initialStock").asInt(0);
+        if (projected && initial > 0) {
+            newSkuStock.ifAvailable(stock -> stock.seed(entityNo, skuNo, text(p, "initialStoreNo"), initial));
+        }
     }
 
-    /** 没有账本就开完再做一次；不可恢复的错误记警告放过（不堵同组后面的事件），服务不可用抛出由发件箱重投 */
-    private void send(String entityNo, String skuNo, Consumer<InventoryClient.Session> call) {
+    /** 没有账本就开完再做一次；不可恢复的错误记警告放过（不堵同组后面的事件），服务不可用抛出由发件箱重投。做成了返回 true */
+    private boolean send(String entityNo, String skuNo, Consumer<InventoryClient.Session> call) {
         InventoryClient.Session session = client.owner(entityNo, null, "SYSTEM");
         InventoryException failed = attempt(session, call);
         if (failed != null && ledgerMissing(failed) && openLedger(entityNo)) {
             failed = attempt(session, call);
         }
         if (failed == null) {
-            return;
+            return true;
         }
         if (!SKIP.contains(failed.error())) {
             throw failed;
         }
         log.warn("[inv-projection-svc] {} / {} 未投影：{}", entityNo, skuNo, failed.error().key());
+        return false;
     }
 
     /** 做成了返回 null */

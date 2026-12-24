@@ -38,6 +38,8 @@ public final class ProductEvents {
      *
      * @param title 商品标题。进销存那边的物料名用它，<b>不是 goodsNo</b> —— 曾经传的是货号，商家在库存清单上看到的是一列 `G0001`
      * @param specText 规格文案，如「10斤装」
+     * @param initialStock 商家建这个 SKU 时填的库存；不是新建则为空。库存以进销存服务为准时，物料建好后由消费方设进去
+     * @param initialStoreNo 这批初始库存在哪家店，空 = 商家默认库位
      */
     public record SkuUpserted(
             String skuNo,
@@ -53,7 +55,9 @@ public final class ProductEvents {
              * 已有的物料若余额为 0 就停用。<b>消费方把缺省（老事件没这个字段）当作 true</b> ——
              * 与改版前的行为一致，宁可多建一件物料，不能漏掉一件该记的货
              */
-            boolean invManaged)
+            boolean invManaged,
+            Integer initialStock,
+            String initialStoreNo)
             implements DomainEvent {
         @Override
         public String aggregateType() {

@@ -5,8 +5,13 @@ import ai.neargo.inventory.api.InventoryException;
 import ai.neargo.inventory.client.InventoryClient;
 import ai.neargo.inventory.client.InventoryHostApi.Item;
 import ai.neargo.inventory.client.InventoryHostApi.OwnerOpened;
+import ai.neargo.inventory.client.InventoryHostApi.StockAtRow;
+import ai.neargo.inventory.client.InventoryReservationClient;
+import ai.neargo.inventory.client.InventoryStockApi.OnHand;
 import ai.neargo.job.api.JobStatus;
 import ai.neargo.shop.event.SysOutbox;
+import ai.neargo.shop.invbridge.port.NewSkuStock;
+import ai.neargo.shop.invbridge.port.StoreLocations;
 import ai.neargo.shop.spi.product.InventoryProductPort;
 import ai.neargo.shop.spi.product.InventoryProductPort.GoodsFact;
 import ai.neargo.shop.spi.product.InventoryProductPort.SkuFact;
@@ -15,9 +20,11 @@ import ai.neargo.shop.spi.user.MerchantQueryPort.MerchantBrief;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,10 +35,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** 新商家自动开库存账、补投漏掉的商品（TDD-新商家库存开账与商品补投 §2.2、§2.3） */
@@ -45,7 +54,9 @@ class InventoryLedgerOpeningTest {
     private final MerchantQueryPort merchants = mock(MerchantQueryPort.class);
     private final InventoryLedgers ledgers = new InventoryLedgers(client, products, merchants);
     private final ServiceItemProjectionConsumer consumer =
-            new ServiceItemProjectionConsumer(client, ledgers, JsonMapper.builder().build());
+            new ServiceItemProjectionConsumer(client, ledgers, JsonMapper.builder().build(),
+                    new StaticListableBeanFactory(Map.of("stock", new NewSkuStock(client, mock(StoreLocations.class))))
+                            .getBeanProvider(NewSkuStock.class));
 
     @BeforeEach
     void setUp() {
@@ -67,6 +78,33 @@ class InventoryLedgerOpeningTest {
         verify(session, times(2)).upsertItem(eq("sku-upsert:E-S1"), eq("S1"), any());
         verify(products).publishModeChanged("M1", "G1", true);
         verify(products).publishModeChanged("M1", "G2", true);
+    }
+
+    @Test
+    @DisplayName("★★★ 建商品填的初始库存：物料建好才设；没填、不记库存、已有库存往来的不设；没设成要重投")
+    void initialStockFollowsTheItem() {
+        var reservations = mock(InventoryReservationClient.class);
+        when(client.reservations()).thenReturn(reservations);
+        when(session.stockAt("ST1", List.of("S1"))).thenReturn(List.of(new StockAtRow("S1", 0, 0, 0, 0, 0)));
+
+        consumer.consume(upserted("S1"));
+        consumer.consume(created("S1", 0, true));
+        consumer.consume(created("S1", 30, false));
+        verifyNoInteractions(reservations);
+
+        consumer.consume(created("S1", 30, true));
+        var order = inOrder(session, reservations);
+        order.verify(session, times(3)).upsertItem(eq("sku-upsert:E-S1"), eq("S1"), any());
+        order.verify(reservations).setOnHand("M1", "SYSTEM:goods",
+                new OnHand(null, "S1", null, "ST1", 30, "OTHER", "GOODS_PAGE"));
+
+        doThrow(InventoryException.of(InventoryError.UNAVAILABLE))
+                .when(reservations).setOnHand(anyString(), anyString(), any());
+        assertThatThrownBy(() -> consumer.consume(created("S1", 30, true))).isInstanceOf(InventoryException.class);
+
+        when(session.stockAt("ST1", List.of("S1"))).thenReturn(List.of(new StockAtRow("S1", 0, 0, 0, 0, 2)));
+        consumer.consume(created("S1", 30, true));
+        verify(reservations, times(2)).setOnHand(anyString(), anyString(), any());
     }
 
     @Test
@@ -131,6 +169,14 @@ class InventoryLedgerOpeningTest {
         event.setEventType("SKU_UPSERTED");
         event.setPayload("""
                 {"entityNo":"M1","skuNo":"%s","title":"茶"}""".formatted(sku));
+        return event;
+    }
+
+    private static SysOutbox created(String sku, int stock, boolean managed) {
+        var event = upserted(sku);
+        event.setPayload("""
+                {"entityNo":"M1","skuNo":"%s","title":"茶","invManaged":%s,"initialStock":%d,"initialStoreNo":"ST1"}"""
+                .formatted(sku, managed, stock));
         return event;
     }
 
