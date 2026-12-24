@@ -95,16 +95,17 @@ public class GoodsSaveSupport {
     }
 
     /** 进销存等下游按 SKU 跟随；SKU 行按市场多行，一个 SKU 只发一次 */
-    public void publishSkuUpserted(String merchantNo, PrdGoods g, List<PrdSku> saved) {
-        if (saved.isEmpty()) {
+    public void publishSkuUpserted(String merchantNo, PrdGoods g, GoodsSkuWriter.Saved saved) {
+        if (saved.rows().isEmpty()) {
             return;
         }
         boolean managed = invManaged.isManaged(g.getEntityNo(), g.getCategoryNo(), g.getInvMode());
         Set<String> sent = new HashSet<>();
-        for (PrdSku row : saved) {
+        for (PrdSku row : saved.rows()) {
             if (row.getSkuNo() != null && sent.add(row.getSkuNo())) {
                 events.publish(new SkuUpserted(row.getSkuNo(), merchantNo, g.getGoodsNo(), g.getTitle(), row.getSpec(),
-                        row.getBarcode(), row.getMerchantSkuCode(), row.getSaleUnit(), managed));
+                        row.getBarcode(), row.getMerchantSkuCode(), row.getSaleUnit(), managed,
+                        saved.initialStock().get(row.getSkuNo()), g.getStoreNo()));
             }
         }
     }

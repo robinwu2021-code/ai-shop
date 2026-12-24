@@ -360,10 +360,111 @@ class StoreOrderServiceImplIndustryCallerTest {
             var line = new OrdItem();
             line.setLineKind(OrdItem.LINE_SKU);
             line.setCategoryType(type);
-            assertThat(StoreOrderIndustryPolicy.coreStock(StoreOrderValues.Caller.RETAIL, line)).as(type).isTrue();
+            assertThat(StoreOrderIndustryPolicy.coreStock(StoreOrderValues.Caller.RETAIL, line)).as(type)
+                    .isEqualTo(!GoodsTypes.SERVICE.equals(type));
             assertThat(StoreOrderIndustryPolicy.coreStock(FOOD, line)).as(type).isFalse();
             assertThat(StoreOrderIndustryPolicy.coreStock(BEAUTY, line)).as(type).isEqualTo(!GoodsTypes.SERVICE.equals(type));
         }
+    }
+
+    /** 5.46：零售单里的服务不占库存；实物、种类为空的旧商品照占。停售与限量仍拦每一行（TDD-限量与临时停售 AC1） */
+    @Test
+    void retailServiceLinesLeaveStockAlone() {
+        var untyped = new SkuSnapshot("SKU-OLD", "G-OLD", "E1", "舊商品", null, null, null, null, 500, 10, true, List.of(),
+                null, null, null, null, null, "S1");
+        when(goods.snapshot(anyList(), anyMap())).thenReturn(Map.of("SKU-CUT", service("SKU-CUT", 80000),
+                "SKU-A", tissue(), "SKU-OLD", untyped));
+        when(stock.lock(anyString(), anyList())).thenReturn(List.of());
+        service.create(SCOPE, retail("K-MIX", retailLine("SKU-CUT", 1, 80000), retailLine("SKU-A", 2, 2500),
+                retailLine("SKU-OLD", 1, 500)));
+        verify(stock).lock(eq(inserted.getStoreOrderNo()), org.mockito.ArgumentMatchers.argThat(needs -> needs.stream()
+                .map(StockPort.SkuQty::skuNo).toList().equals(List.of("SKU-A", "SKU-OLD"))));
+        assertThat(sold().lines()).extracting(SaleRestrictionPort.Line::enforce).containsExactly(true, true, true);
+
+        org.mockito.Mockito.clearInvocations(stock);
+        inserted = null;
+        insertedItems.clear();
+        service.create(SCOPE, retail("K-CUT", retailLine("SKU-CUT", 1, 80000)));
+        verify(stock, never()).lock(anyString(), anyList());
+    }
+
+    /** 5.46：零售单退完只还当初占过的行，服务行不多还 */
+    @Test
+    void refundRestoresOnlyLinesThatHeldStock() {
+        var offline = mock(OfflinePaymentMapper.class);
+        var settlement = new StoreOrderSettlementServiceImpl(orders, subOrders, offline, mock(EventPublisher.class),
+                none(PaidCollectionPort.class), none(InvoicePort.class), tx);
+        ReflectionTestUtils.setField(settlement, "itemLines", items);
+        ReflectionTestUtils.setField(settlement, "stock", stock);
+        ReflectionTestUtils.setField(settlement, "serviceRefunds", mock(ServiceLineRefunds.class));
+        var sub = unpaid("OS9");
+        for (var type : new String[] {GoodsTypes.SERVICE, GoodsTypes.NORMAL, null}) {
+            var line = new OrdItem();
+            line.setId((long) insertedItems.size() + 1);
+            line.setLineKind(OrdItem.LINE_SKU);
+            line.setSkuNo("SKU-" + type);
+            line.setQty(1);
+            line.setCategoryType(type);
+            insertedItems.add(line);
+        }
+        ReflectionTestUtils.invokeMethod(settlement, "restoreStock", sub);
+        verify(stock).restoreSale(anyString(), eq("OS9"), eq(List.of(new StockPort.SkuQty("SKU-NORMAL", 1, "S1"),
+                new StockPort.SkuQty("SKU-null", 1, "S1"))));
+    }
+
+    /** 5.45：收款单确认没有了才取消并放回库存；支付服务拒绝、没应答、还有开着的，都不取消 */
+    @Test
+    void cancelWaitsForAClearAnswerAboutOpenCollections() {
+        var collections = mock(ai.neargo.shop.spi.pay.OpenCollectionPort.class);
+        var writer = mock(TradeStatusWriter.class);
+        var benefits = mock(OrderBenefitPort.class);
+        ReflectionTestUtils.setField(service, "openCollections", new StaticListableBeanFactory(Map.of("c", collections))
+                .getBeanProvider(ai.neargo.shop.spi.pay.OpenCollectionPort.class));
+        ReflectionTestUtils.setField(service, "terminalPayments",
+                none(ai.neargo.shop.trade.service.StoreTerminalPaymentService.class));
+        ReflectionTestUtils.setField(service, "statusWriter", writer);
+        ReflectionTestUtils.setField(service, "events", mock(EventPublisher.class));
+        ReflectionTestUtils.setField(service, "counterQuotes",
+                mock(ai.neargo.shop.trade.mapper.TradeMappers.PriceQuoteMapper.class));
+        ReflectionTestUtils.setField(service, "benefits", benefits);
+        inserted = unpaid("OS8");
+        when(collections.voidOpen("S1", "OS8", "U1"))
+                .thenThrow(new IllegalStateException("controlled pay timeout"))
+                .thenThrow(BizException.of(ErrorCode.PAY_FORBIDDEN))
+                .thenReturn(false, true);
+        assertThatThrownBy(() -> service.cancel(SCOPE, "OS8", "x")).isInstanceOf(IllegalStateException.class);
+        assertCode(() -> service.cancel(SCOPE, "OS8", "x"), ErrorCode.PAY_FORBIDDEN);
+        assertCode(() -> service.cancel(SCOPE, "OS8", "x"), ErrorCode.STORE_ORDER_COLLECTION_PENDING);
+        org.mockito.Mockito.verifyNoInteractions(writer, stock);
+
+        when(writer.order(eq(inserted), eq(OrderEvent.CANCEL), any(), any(), any(), any())).thenReturn(new Fired<>(
+                OrderStatus.WAIT_PAY, OrderStatus.CANCELLED, OrderEvent.CANCEL, Actor.MERCHANT, List.of()));
+        service.cancel(SCOPE, "OS8", "x");
+        verify(stock).release("OS8");
+    }
+
+    private static OrdSubOrder unpaid(String no) {
+        var sub = new OrdSubOrder();
+        sub.setId(8L);
+        sub.setTenantNo("MAIN");
+        sub.setStoreOrderNo(no);
+        sub.setEntityNo("E1");
+        sub.setStoreNo("S1");
+        sub.setCaller(StoreOrderValues.Caller.RETAIL);
+        sub.setAdmissionKind(StoreOrderValues.Admission.STORE_SALE);
+        sub.setStatus(OrdSubOrder.WAIT_PAY);
+        sub.setCurrency("TWD");
+        sub.setPayAmount(3000L);
+        return sub;
+    }
+
+    private static LineCmd retailLine(String sku, int qty, long price) {
+        return new LineCmd(OrdItem.LINE_SKU, sku, qty, price, null, null, null);
+    }
+
+    private static CreateCmd retail(String key, LineCmd... lines) {
+        return new CreateCmd(key, "C-" + key, "POS", "TWD", List.of(lines), List.of(), null, null, null, null, null,
+                new Source(null, null, null, null, null), null);
     }
 
     /** 服务单里随单卖的实物：建单只锁实物行，服务行不碰库存；缺货整张不建（TDD-美业随单买商品） */

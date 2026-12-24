@@ -112,7 +112,7 @@ public final class MemberMappers {
 
         /** 一批任务的效果：进店人数、下单人数、成交额（分）。只数真正发出去的行 */
         @org.apache.ibatis.annotations.Select("<script>SELECT task_no AS \"taskNo\", COUNT(opened_at) AS \"opened\", "
-                + "COUNT(ordered_at) AS \"ordered\", COALESCE(SUM(ordered_amount_minor),0) AS \"amount\" "
+                + "COUNT(ordered_at) AS \"ordered\", COALESCE(SUM(ordered_amount),0) AS \"amount\" "
                 + "FROM mbr_reach_log WHERE outcome='SENT' AND deleted=0 AND task_no IN "
                 + "<foreach collection='taskNos' item='n' open='(' separator=',' close=')'>#{n}</foreach> "
                 + "GROUP BY task_no</script>")

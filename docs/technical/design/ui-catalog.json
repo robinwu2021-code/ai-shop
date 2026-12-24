@@ -3336,8 +3336,8 @@
               "matrix": "P-7.1",
               "tab": false,
               "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
+              "proto": "s01",
+              "protoUrl": "../../../prototypes/ops-coupon-issues.html",
               "preview": "http://localhost:3000/marketing?tab=issues"
             },
             {
@@ -3557,8 +3557,8 @@
               "matrix": "P-7.4",
               "tab": false,
               "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
+              "proto": "s02",
+              "protoUrl": "../../../prototypes/ops-coupon-issues.html",
               "preview": "http://localhost:3000/marketing?tab=member"
             },
             {
@@ -3622,8 +3622,8 @@
               "matrix": "P-12.1",
               "tab": false,
               "status": "已实现",
-              "proto": null,
-              "protoUrl": null,
+              "proto": "s03",
+              "protoUrl": "../../../prototypes/ops-coupon-issues.html",
               "preview": "http://localhost:3000/points/transactions"
             }
           ]

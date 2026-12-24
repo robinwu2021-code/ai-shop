@@ -1444,7 +1444,7 @@ class FoodNonPaymentNativeHttpIT extends FoodEmbeddedStartupIT {
                                 Duration.ofMinutes(2))
                         .orElseThrow();
         var result = facade.handler("PLATFORM", handler).handle(claim.event());
-        assertThat(result.kind()).isEqualTo(DeliveryResult.Kind.SENT);
+        assertThat(result.kind()).as(result.toString()).isEqualTo(DeliveryResult.Kind.SENT);
         assertThat(store.complete(claim, result, Instant.now(), RetryPolicy.defaults())).isTrue();
     }
 

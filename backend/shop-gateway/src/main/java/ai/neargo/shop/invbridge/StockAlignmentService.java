@@ -31,7 +31,7 @@ import java.util.UUID;
  * Durable preview/confirm workflow for initial inventory alignment.
  *
  * <p>远程形态（TDD-进销存独立服务与多业态 §2.29）：取数经 {@link StockFacts}；「已实地盘点」可用，
- * 「以商城为准」要在本地开盘点改实存，账不在本地时回 403（{@link StockSyncAppService#requireLocal}）。
+ * 「以商城为准」要在本地开盘点改实存，账不在本地时回 403（{@link StockSyncAppService#requireAlignment}）。
  */
 @Service
 @ConditionalOnInventoryService
@@ -90,7 +90,7 @@ public class StockAlignmentService {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         // 「以商城为准」要改服务上的实存，服务还没有这个口：在这里就拒
-        syncApp.requireAlignmentMode(mode);
+        syncApp.requireAlignment(entityNo, mode);
         List<StockSyncAppService.AlignRow> rows = syncApp.alignment(entityNo, storeNo).stream()
                 .sorted(Comparator.comparing(StockSyncAppService.AlignRow::skuNo)).toList();
         String snapshot = snapshot(entityNo, storeNo, rows);
@@ -150,7 +150,7 @@ public class StockAlignmentService {
             throw BizException.of(ErrorCode.CONFLICT);
         }
         updateBatch(batchNo, "PROCESSING", operationNo);
-        syncApp.requireAlignmentMode(batch.mode());
+        syncApp.requireAlignment(entityNo, batch.mode());
         for (StoredLine line : lines(batchNo)) {
             if ("COMPLETED".equals(line.status()) || "SKIPPED".equals(line.status())) continue;
             if ("BLOCKED".equals(line.status())) continue;

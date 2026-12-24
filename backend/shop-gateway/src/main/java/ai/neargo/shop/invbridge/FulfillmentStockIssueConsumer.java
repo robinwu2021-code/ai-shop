@@ -21,6 +21,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -108,9 +109,14 @@ public class FulfillmentStockIssueConsumer implements OutboxConsumer {
                 ||!plan.planHash().equals(proof.planHash())||proof.lifecycleVersion()!=protocol
                 ||!Set.of("ACCEPTED_UNPAID","ALLOCATED").contains(proof.status()))invalid();
         var expected=plan.branches().stream().flatMap(b->b.leaves().stream()).toList();
+        // 整件商品在计划里写规格号，库存服务回的是物料号，两个号比不上；定义指纹含物料号，由下面比指纹证明是同一件
+        var finished=plan.branches().stream().flatMap(b->b.leaves().stream()
+                .filter(l->"FINISHED_SKU".equals(InventoryDemandPlanFacts.sourceKind(b,l))))
+                .map(InventoryDemandPlanPort.Leaf::leafRef).collect(Collectors.toSet());
         if(proof.lines().size()!=expected.size()||proof.lines().stream().map(InventoryDemandPlanPort.Progress::leafRef).distinct().count()!=expected.size())invalid();
         for(var leaf:expected){var progress=proof.lines().stream().filter(l->leaf.leafRef().equals(l.leafRef())).findFirst().orElseThrow(()->new IllegalStateException("Missing original local leaf"));
-            if(!leaf.itemRef().equals(progress.itemRef())||!leaf.unit().equals(progress.unit())||!leaf.definitionHash().equals(progress.definitionHash())
+            if(!finished.contains(leaf.leafRef())&&!leaf.itemRef().equals(progress.itemRef())
+                    ||!leaf.unit().equals(progress.unit())||!leaf.definitionHash().equals(progress.definitionHash())
                     ||progress.issuedQty()==null||progress.releasedQty()==null||progress.issuedQty().signum()<0||progress.releasedQty().signum()<0
                     ||progress.issuedQty().add(progress.releasedQty()).compareTo(leaf.quantity())!=0)invalid();
         }

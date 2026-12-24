@@ -241,10 +241,11 @@ public class PrintJobCommandServiceImpl implements PrintJobCommandService {
                     require(req != null, "print.requestMissing");
                     var ref = json.read(req.getSourceRef(), PrintFactRef.class);
                     var guard = sources.require(ref.sourceType()).executionGuard(ref);
+                    require(guard.allowed(), "print.sourceExecutionHeld");
+                    // 可不填：任务接口不返回来源版本，页面只要来源现在还允许打就放行；填了仍要对得上
                     require(
-                            guard.allowed()
-                                    && guard.currentBizRevision()
-                                            .equals(r.expectedSourceRevision()),
+                            r.expectedSourceRevision() == null
+                                    || r.expectedSourceRevision().equals(guard.currentBizRevision()),
                             "print.sourceRevisionConflict");
                     PrintSupport.stage(j, "PENDING");
                     j.setDeadlineAt(now().plusMinutes(10));

@@ -827,7 +827,8 @@ public final class StoreSaleCheckout {
      * 规则 12 与 R10：预约改项目、取消、爽约时取消它还没付的门店订单（送审行前进到 {@code CANCELLED}；已挂工单的任务回到未结）。
      * 还在建单的先推一次再取消。已付（或部分付款）的不动、返回 false——由门店退款。零售正在收这张单时：
      * {@code deferWhileCollecting}（爽约、恢复）记 {@code CANCELLING} 交给恢复任务下一轮再取消；否则（H5 改项目、取消）回
-     * 10409 {@code PAYMENT_IN_PROGRESS}，什么都不改。必须在事务外调用。
+     * 10409 {@code PAYMENT_IN_PROGRESS}，什么都不改。没收过钱、因别的原因取消不了时同样处理，只是原因为
+     * {@code DEPENDENCY_UNAVAILABLE}。必须在事务外调用。
      *
      * @return 有没有一张未付的单被取消（或记为取消中）
      */
@@ -882,15 +883,24 @@ public final class StoreSaleCheckout {
             if (cancelled(cancelled)) onCancelled(entityNo, row.getStoreOrderNo());
             return true;
         } catch (BizException refused) {
+            log.warn("[beauty-store-sale] 送审 {} 的门店订单 {} 取消被拒：{}", row.getSubmissionNo(),
+                    row.getStoreOrderNo(), refused.errorCode());
             if (COLLECTING.contains(refused.errorCode())) {
                 if (!deferWhileCollecting) throw BeautyReasons.conflict(PAYMENT_IN_PROGRESS);
                 advance(row, TradeState.CANCELLING, null, null, null, SYSTEM);
                 return true;
             }
-            // 已付或部分付款：照零售的进度记下，由门店退款
-            refresh(entityNo, storeNo, row.getStoreOrderNo());
-            if (deferWhileCollecting) return false;
-            throw BeautyReasons.conflict(paidDetail);
+            state = refresh(entityNo, storeNo, row.getStoreOrderNo());
+            if (TradeState.CANCELLED.equals(state)) return true;
+            if (received(byStoreOrder(entityNo, storeNo, row.getStoreOrderNo()))) {
+                // 已付或部分付款：照零售的进度记下，由门店退款
+                if (deferWhileCollecting) return false;
+                throw BeautyReasons.conflict(paidDetail);
+            }
+            // 没收过钱，是别的原因（如支付服务答不清还有没有开着的收款单）：同结果不明，稍后再取消
+            if (!deferWhileCollecting) throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+            advance(row, TradeState.CANCELLING, null, null, null, SYSTEM);
+            return true;
         } catch (RuntimeException unknown) {
             if (!deferWhileCollecting) throw BeautyReasons.of(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
             log.warn("[beauty-store-sale] 送审 {} 的门店订单 {} 取消结果不明，记取消中等恢复：{}", row.getSubmissionNo(),
@@ -898,6 +908,12 @@ public final class StoreSaleCheckout {
             advance(row, TradeState.CANCELLING, null, null, null, SYSTEM);
             return true;
         }
+    }
+
+    /** 收过钱：付清、付了一部分，或付了又退的。 */
+    private static boolean received(BtyServiceSubmission row) {
+        return TradeState.PAID.equals(row.getTradeState()) || TradeState.REFUNDED.equals(row.getTradeState())
+                || row.getTradePaidAmount() != null && row.getTradePaidAmount() > 0;
     }
 
     /**

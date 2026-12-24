@@ -75,7 +75,8 @@ class EntitlementScopeValidationTest {
         validation.validate("MAIN", entity, scope("STORES", store));
         validation.validate("MAIN", entity, scope("GOODS", goods));
         validation.validate("MAIN", entity, scope("CATEGORIES", category));
-        jdbc.update("UPDATE mch_store SET status='READONLY' WHERE store_no=?", store);
+        // 套餐到期的只读店：状态还是 ACTIVE，另有停用标记；已有的权益照样能圈到它
+        jdbc.update("UPDATE mch_store SET plan_suspended=1 WHERE store_no=?", store);
         validation.validate("MAIN", entity, scope("STORES", store));
     }
 

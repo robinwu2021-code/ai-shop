@@ -2,6 +2,7 @@ package ai.neargo.shop.trade.service.impl;
 
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
+import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Payment;
 import ai.neargo.shop.trade.dto.MerchantOrderFullVO.Receipt;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
 import ai.neargo.shop.trade.mapper.StoreOrderReceiptMapper;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** 订单详情的全部收款（TDD-Pocket只读数据补充 §7.3）。调用方已核过这张单属于本店 */
@@ -42,9 +44,7 @@ public class StoreOrderReceipts {
         var rows = DataScopeContext.executeWithoutScope(
                 () -> receipts.receipts(sub.getEntityNo(), sub.getStoreNo(), List.of(sub.getStoreOrderNo())));
         if (rows.isEmpty()) return List.of();
-        var operators = rows.stream().map(ReceiptRow::operatorNo).filter(Objects::nonNull).collect(Collectors.toSet());
-        var names = operators.isEmpty() ? Map.<String, String>of()
-                : merchants.staffDisplayNames(sub.getEntityNo(), operators);
+        var names = names(sub.getEntityNo(), rows.stream().map(ReceiptRow::operatorNo));
         var calendar = calendars.of(sub.getEntityNo());
         var now = Instant.now();
         boolean open = !OrdSubOrder.PAID.contains(sub.getStatus());
@@ -58,6 +58,17 @@ public class StoreOrderReceipts {
                     r.returnedMinor(), StoreSaleDetail.paidAt(r.attemptPaidAt(), r.receivedAt(), r.createdAt()),
                     r.operatorNo(), r.operatorNo() == null ? null : names.get(r.operatorNo()), voidable, r.version());
         }).sorted(Comparator.comparing(Receipt::at)).toList();
+    }
+
+    /** 付款明细补上确认人的姓名 */
+    public List<Payment> named(String entityNo, List<Payment> payments) {
+        var names = names(entityNo, payments.stream().map(Payment::confirmedBy));
+        return payments.stream().map(p -> p.confirmedBy() == null ? p : p.named(names.get(p.confirmedBy()))).toList();
+    }
+
+    private Map<String, String> names(String entityNo, Stream<String> operatorNos) {
+        var operators = operatorNos.filter(Objects::nonNull).collect(Collectors.toSet());
+        return operators.isEmpty() ? Map.of() : merchants.staffDisplayNames(entityNo, operators);
     }
 
     private static StoreReceiptStatus status(ReceiptRow r) {

@@ -87,11 +87,7 @@ public final class BizKey {
     public static final String STORED_VALUE_PAYMENT = "SVT";
     /** 轻量审批单（{@code sys_approval}）：店内、商户侧的快速审批 */
     public static final String LIGHT_APPROVAL = "LAP";
-    /** 品牌、门店范围会员的旧号，不再发（新号用 {@link #MEMBER}）；存量重发完再删 */
-    public static final String SCOPE_MEMBER = "MSM";
     public static final String STORE_MEMBER_PROFILE = "MSP";
-    /** 旧对照表的号，不再发 */
-    public static final String MEMBER_SCOPE_LINK = "MSL";
     /** 会员来源明细。每一次来源一行 */
     public static final String MEMBER_SOURCE = "MS";
     /** 会员标签。号不可变，名字可改 —— 关系表存的是它 */
@@ -125,8 +121,8 @@ public final class BizKey {
     public static final String PROMO_ENROLLMENT = "PE";
     /** 平台补贴明细（{@code pmt_platform_subsidy}），也是送支付服务的幂等键 */
     public static final String PROMO_SUBSIDY = "PSB";
-    /** 自动发券规则（{@code pmt_auto_coupon_rule}） */
-    public static final String PROMO_AUTO_COUPON = "PAC";
+    /** 自动发券规则（{@code pmt_auto_coupon_rule}）。不用 PAC：那是收款账户的 */
+    public static final String PROMO_AUTO_COUPON = "ACR";
     /** 触达记录：谁在什么时候被发过什么 */
     public static final String REACH = "RC";
     /** 内容位（首页楼层/轮播/频道）。与预约时段 APS 分开：那是时间段，这是版位 */

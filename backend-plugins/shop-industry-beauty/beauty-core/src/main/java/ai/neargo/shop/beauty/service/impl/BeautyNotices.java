@@ -55,13 +55,15 @@ public final class BeautyNotices {
     private final ObjectProvider<EventPublisher> events;
     private final ObjectProvider<GoodsCatalogQueryPort> goods;
     private final AppointmentPersistence db;
+    private final StorePrices market;
     private final PlatformTransactionManager industry;
 
     public BeautyNotices(ObjectProvider<EventPublisher> events, ObjectProvider<GoodsCatalogQueryPort> goods,
-            AppointmentPersistence db, PlatformTransactionManager industry) {
+            AppointmentPersistence db, StorePrices market, PlatformTransactionManager industry) {
         this.events = events;
         this.goods = goods;
         this.db = db;
+        this.market = market;
         this.industry = industry;
     }
 
@@ -353,8 +355,10 @@ public final class BeautyNotices {
         return counts.size() <= NAMED_SERVICES ? listed : listed + " 等 " + goodsNos.size() + " 項";
     }
 
-    private static String time(LocalDateTime utc, BtyAppointment root) {
-        return TIME.format(utc.atOffset(ZoneOffset.UTC).atZoneSameInstant(ZoneId.of(root.getTimezone())));
+    /** 写店里的时间：时区现取门店的，不看预约上记的（以前的预约记成了 UTC）。 */
+    private String time(LocalDateTime utc, BtyAppointment root) {
+        return TIME.format(utc.atOffset(ZoneOffset.UTC)
+                .atZoneSameInstant(ZoneId.of(market.timeZone(root.getEntityNo()))));
     }
 
     private static String money(String currency, long minor) {

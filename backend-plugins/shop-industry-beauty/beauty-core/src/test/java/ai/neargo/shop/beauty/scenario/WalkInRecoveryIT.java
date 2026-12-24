@@ -155,6 +155,8 @@ class WalkInRecoveryIT extends ReceptionFixture {
                 DataScopeContext.clear();
             }
             assertThat(sql.queryForList("SELECT status FROM bty_appointment", String.class)).containsExactly("ARRIVED");
+            assertThat(sql.queryForList("SELECT timezone FROM bty_appointment", String.class))
+                    .containsExactly("Asia/Taipei");
             // 新约就是一行修订（变更号即预约侧操作号），占用确认后挂在预约单上
             assertThat(sql.queryForList("SELECT CONCAT(action,'/',status) FROM bty_appointment_revision",
                     String.class)).containsExactly("CREATE/CONFIRMED");

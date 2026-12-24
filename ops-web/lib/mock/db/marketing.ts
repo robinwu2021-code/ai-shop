@@ -37,10 +37,10 @@ export const coupons: Coupon[] = [
 ];
 
 export const couponIssues: CouponIssue[] = [
-  { issueNo: "CI9101", couponNo: "CP9001", couponName: "新人首单立减 5 元", target: "NEW_USER", targetDesc: "近 7 日注册新客", count: 200, amount: 100_000, operator: "campaign01", createdAt: "2026-08-04T02:00:00Z" },
-  { issueNo: "CI9102", couponNo: "CP9002", couponName: "满 39 减 8（生鲜）", target: "COMMUNITY", targetDesc: "锦绣花园", count: 80, amount: 64_000, operator: "campaign01", createdAt: "2026-08-04T09:30:00Z" },
+  { issueNo: "CI9101", couponNo: "CP9001", couponName: "新人首单立减 5 元", target: "SINGLE_USER", targetDesc: "阿杰（首单异常补发）", count: 1, amount: 500, operator: "campaign01", createdAt: "2026-08-04T02:00:00Z" },
+  { issueNo: "CI9102", couponNo: "CP9002", couponName: "满 39 减 8（生鲜）", target: "SINGLE_USER", targetDesc: "小满（缺货补偿）", count: 2, amount: 1_600, operator: "campaign01", createdAt: "2026-08-04T09:30:00Z" },
   { issueNo: "CI9103", couponNo: "CP9002", couponName: "满 39 减 8（生鲜）", target: "SINGLE_USER", targetDesc: "海棠（售后补偿）", count: 1, amount: 800, operator: "cs02", createdAt: "2026-08-05T01:10:00Z" },
-  { issueNo: "CI9104", couponNo: "CP9003", couponName: "邻家便利 85 折（店铺定向）", target: "COMMUNITY", targetDesc: "阳光里", count: 127, amount: 63_500, operator: "campaign01", createdAt: "2026-07-21T02:00:00Z" },
+  { issueNo: "CI9104", couponNo: "CP9003", couponName: "邻家便利 85 折（店铺定向）", target: "SINGLE_USER", targetDesc: "老周（投诉安抚）", count: 1, amount: 500, operator: "campaign01", createdAt: "2026-07-21T02:00:00Z" },
 ];
 
 /**

@@ -312,21 +312,20 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 门店销售单一单可有多笔收款，付款明细读收款流水，不从合并支付单推
         if (StoreOrderGate.collectable(sub)) {
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                    storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub),
-                    lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
+                    named(sub, storeSaleDetail.payments(sub)), storeSaleDetail.operations(sub),
+                    storeSaleDetail.invoice(sub), lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
                     sub.getPayState(), receiptsOf(sub));
         }
 
         List<MerchantOrderFullVO.Payment> payments = new java.util.ArrayList<>();
         List<MerchantOrderFullVO.Receipt> receipts = null;
-        if (StoreOrderGate.servicePrepay(sub) && main != null && main.getPayTradeNo() != null
-                && main.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX)) {
-            // 当面收的到店服务单可以分几笔收，明细在收款流水里；合并支付单上只有一个汇总渠道
+        if (StoreOrderGate.industryPrepay(sub) && main != null && collectedAtCounter(main)) {
+            // 当面收的行业先付单可以分几笔收，明细在收款流水里；合并支付单上只有一个汇总渠道，收齐之前什么都没有
             payments.addAll(storeSaleDetail.payments(sub));
             receipts = receiptsOf(sub);
         } else if (main != null && main.getOfflineConfirmedAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("OFFLINE", main.getPayChannel(), nz(sub.getPayAmount()),
-                    main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy(),
+                    main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy(), null,
                     OfflineReceiptCodes.shownMethod(
                             offlineReceipts.groupOfflineMethod(sub.getEntityNo(), main.getPayGroupNo())), null, null));
         } else if (main != null && main.getPaidAt() != null) {
@@ -356,8 +355,18 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             }
         }
         return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                payments, operations, invoice, lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
-                sub.getPayState(), receipts);
+                named(sub, payments), operations, invoice, lineDelivery.progressOf(sub),
+                paymentExceptions.ofStore(sub), payGroup, sub.getPayState(), receipts);
+    }
+
+    /** 当面收齐的，或还没付清的（可能已当面收了一部分）；顾客线上付清的不算 */
+    private static boolean collectedAtCounter(OrdOrder main) {
+        return main.getPayTradeNo() == null ? main.getPaidAt() == null && main.getOfflineConfirmedAt() == null
+                : main.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX);
+    }
+
+    private List<MerchantOrderFullVO.Payment> named(OrdSubOrder sub, List<MerchantOrderFullVO.Payment> payments) {
+        return storeReceipts == null ? payments : storeReceipts.named(sub.getEntityNo(), payments);
     }
 
     private List<MerchantOrderFullVO.Receipt> receiptsOf(OrdSubOrder sub) {
@@ -1013,7 +1022,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
                         nz(s.getDiscountAmount()), nz(s.getPayAmount()),
                         // 币种取主单（P2）：此前写死 CNY，台湾门店的单在商家端显示成人民币
                         s.getCurrency() != null ? s.getCurrency()
-                                : main == null || main.getCurrency() == null ? "CNY" : main.getCurrency()),
+                                : main == null || main.getCurrency() == null ? "CNY" : main.getCurrency())
+                        .withPayable(s.getPayAmount()),
                 s.getVerifyCode(), s.getPickupNo(), s.getPickupName(),
                 null,
                 s.getCreatedAt() == null ? 0L

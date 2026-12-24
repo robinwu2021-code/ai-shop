@@ -56,7 +56,7 @@ class ActivityOrderQuotaSeparateDatabaseTest {
     private String activity() {
         String activity = "A" + id();
         rights.update("INSERT INTO pmt_quota (tenant_no,quota_no,target_type,target_no,activity_no,quota_dimension,user_no,currency,"
-                + "quota_limit,quota_held,quota_used,budget_limit_minor,budget_held_minor,budget_used_minor,per_user_limit,"
+                + "quota_limit,quota_held,quota_used,budget_limit_amount,budget_held_amount,budget_used_amount,per_user_limit,"
                 + "deleted,version,created_at,updated_at,created_by,updated_by) VALUES (?,?,'ACTIVITY',?,?,'TOTAL','','CNY',10,0,0,"
                 + "1000,0,0,5,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'T','T')", TENANT, "Q" + id(), activity, activity);
         return activity;
@@ -204,7 +204,7 @@ class ActivityOrderQuotaSeparateDatabaseTest {
     @Test void merchantActivityFollowsTheOrderToo() {
         String activity = "A" + id();
         rights.update("INSERT INTO pmt_activity(activity_no,entity_no,name,trigger_type,benefit_type,status,quota,quota_used,"
-                + "budget_used_minor,created_at,updated_at) VALUES(?,'E1','立减','NONE','CUT','RUNNING',1,0,0,"
+                + "budget_used_amount,created_at,updated_at) VALUES(?,'E1','立减','NONE','CUT','RUNNING',1,0,0,"
                 + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", activity);
         assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
             quota.reserve(merchant(activity, "O3"));
@@ -224,7 +224,8 @@ class ActivityOrderQuotaSeparateDatabaseTest {
     }
 
     private String state(String activity) {
-        return rights.queryForObject("SELECT status,quota_used,budget_used_minor FROM pmt_activity WHERE activity_no=?",
+        return rights.queryForObject("SELECT status,quota_used,budget_used_amount FROM pmt_activity"
+                + " WHERE activity_no=?",
                 (rs, n) -> rs.getString(1) + " " + rs.getLong(2) + " " + rs.getLong(3), activity);
     }
 

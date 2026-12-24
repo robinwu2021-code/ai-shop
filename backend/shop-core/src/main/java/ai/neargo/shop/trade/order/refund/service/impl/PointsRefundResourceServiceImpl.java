@@ -8,11 +8,13 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.spi.product.StockPort;
 import ai.neargo.shop.trade.entity.OrdAfterSale;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
+import ai.neargo.shop.trade.order.aftersale.AfterSaleRestock;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.RefundExecutionMapper;
 import ai.neargo.shop.trade.order.mapper.RefundObligationMapper;
 import ai.neargo.shop.trade.order.refund.model.RefundPlan;
+import ai.neargo.shop.trade.order.refund.port.AfterSaleLineStore;
 import ai.neargo.shop.trade.order.refund.service.PointsRefundResourceService;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -38,14 +40,16 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
     private final RefundExecutionMapper sources;
     private final CreateIntentMapper intents;
     private final StockPort stock;
+    private final AfterSaleLineStore afterSaleLines;
     private final String authority;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
     public PointsRefundResourceServiceImpl(RefundObligationMapper tasks,RefundExecutionMapper sources,
-            CreateIntentMapper intents,StockPort stock,ObjectMapper json,
+            CreateIntentMapper intents,StockPort stock,AfterSaleLineStore afterSaleLines,ObjectMapper json,
             @Value("${shop.inventory.stock-authority:PLATFORM}") String authority,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager) {
-        this.tasks=tasks; this.sources=sources; this.intents=intents; this.stock=stock; this.json=json;
+        this.tasks=tasks; this.sources=sources; this.intents=intents; this.stock=stock;
+        this.afterSaleLines=afterSaleLines; this.json=json;
         this.authority=authority; this.tx=new TransactionTemplate(manager);
         this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -93,30 +97,10 @@ public class PointsRefundResourceServiceImpl implements PointsRefundResourceServ
                             intents.selectOne(
                                     Wrappers.<OrdCreateIntent>lambdaQuery()
                                             .eq(OrdCreateIntent::getPayNo, child.getPayGroupNo()));
-                    var lines =
-                            plan.lines().stream()
-                                    .filter(line -> line.qty() > 0)
-                                    .map(
-                                            line -> {
-                                                var item =
-                                                        items.stream()
-                                                                .filter(
-                                                                        it ->
-                                                                                it.getId()
-                                                                                        == line
-                                                                                                .itemId())
-                                                                .findFirst()
-                                                                .orElseThrow();
-                                                return new StockPort.SkuQty(
-                                                        item.getSkuNo(),
-                                                        line.qty(),
-                                                        item.getSupplyStoreNo() == null
-                                                                ? child.getStoreNo()
-                                                                : item.getSupplyStoreNo());
-                                            })
-                                    .toList();
+                    var lines = AfterSaleRestock.needs(child, items, plan,
+                            afterSaleLines.unsaleable(as.getAfterSaleNo()));
                     boolean full =
-                            plan.lines().stream().mapToLong(line -> line.qty()).sum()
+                            lines.stream().mapToLong(StockPort.SkuQty::qty).sum()
                                     == items.stream().mapToLong(it -> it.getQty()).sum();
                     var command =
                             new Command(

@@ -466,6 +466,10 @@ export const RULES = [
   ["GET", /^\/ops\/promotion\/activities/, "marketing:campaign:read"],
   ["*", /^\/ops\/promotion\/activities/, "marketing:campaign:update"],
   ["GET", /^\/ops\/promotion\/coupons/, "marketing:coupon:read"],
+  ["GET", /^\/ops\/promotion\/coupon-issue\/list$/, "marketing:coupon:read"],
+  // 平台补贴明细：看是 read，按单重算会改账，是 update
+  ["GET", /^\/ops\/promotion\/platform-subsidy\/list$/, "marketing:campaign:read"],
+  ["POST", /^\/ops\/promotion\/platform-subsidy\/reconcile$/, "marketing:campaign:update"],
 
   // ── 团购与求团 ─────────────────────────────────────────────────────────
   ["GET", /^\/ops\/groups/, "group:campaign:read"],

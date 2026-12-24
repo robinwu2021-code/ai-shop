@@ -3,11 +3,11 @@
 > 由 `python3 scripts/gen-gateway-api-inventory.py` 生成，**请勿手改**。来源是后端源码里实际声明的入口。
 > 总览、分类规则与验证清单见 [网关接口清单](网关接口清单.md)。
 
-共 **1352** 个入口：支付 134、零售 760、餐饮 288、服务业 78、库存 46、平台与通用 46。
+共 **1357** 个入口：支付 135、零售 762、餐饮 288、服务业 80、库存 46、平台与通用 46。
 
-## 支付（134）
+## 支付（135）
 
-网关判权：能提前判 91、只要求登录 24、留给入口判 19。构建：默认构建 134。生产：已入网关 69、未部署 65。
+网关判权：能提前判 92、只要求登录 24、留给入口判 19。构建：默认构建 135。生产：已入网关 69、未部署 66。
 
 ### deposit（2）
 
@@ -186,7 +186,7 @@
 | POST | `/biz/store-orders/split-plans/create` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
 | POST | `/biz/store-orders/split-plans/get` | `@perm.canBiz('mch:pay:collect')` | 能提前判 | 默认构建 | 未部署 | BizStoreOrderSplitController |
 
-### stored-value（17）
+### stored-value（18）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
@@ -203,14 +203,15 @@
 | POST | `/biz/stored-value/recharge/cancel` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueRechargeController |
 | POST | `/biz/stored-value/recharge/create` | `@perm.canBiz('pay:sv:recharge:create')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueRechargeController |
 | GET | `/biz/stored-value/recharge/get` | `@perm.canBiz('pay:sv:recharge:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueRechargeController |
+| GET | `/biz/stored-value/recharge/list` | `@perm.canBiz('pay:sv:recharge:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueRechargeController |
 | POST | `/biz/stored-value/recharge/receive` | `@perm.canBiz('pay:sv:recharge:receive')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueRechargeController |
 | POST | `/biz/stored-value/recharge/reverse` | `@perm.canBiz('biz:sv:refund')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueRechargeController |
 | GET | `/biz/stored-value/record/get` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 | GET | `/biz/stored-value/record/list` | `@perm.canBiz('pay:sv:account:read')` | 能提前判 | 默认构建 | 未部署 | BizStoredValueAccountController |
 
-## 零售（760）
+## 零售（762）
 
-网关判权：能提前判 471、只要求登录 196、留给入口判 93。构建：默认构建 692、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 358。
+网关判权：能提前判 473、只要求登录 196、留给入口判 93。构建：默认构建 694、插件 shop-commerce-integration 68。生产：已入网关 402、未部署 360。
 
 ### activities（6）
 
@@ -299,20 +300,20 @@
 | POST | `/biz/brand-marketing/activity/update` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
 | GET | `/biz/brand-marketing/command/get` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
 | GET | `/biz/brand-marketing/context` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/cost-rule/create` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| GET | `/biz/brand-marketing/cost-rule/list` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/cost-rule/publish` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/cost-statement/cancel` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/cost-statement/confirm` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/cost-statement/generate` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| GET | `/biz/brand-marketing/cost-statement/list` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/coupon-issue/create` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| GET | `/biz/brand-marketing/coupon-issue/list` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/coupon-issue/preview` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/coupon/create` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| GET | `/biz/brand-marketing/coupon/list` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/coupon/pause` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
-| POST | `/biz/brand-marketing/coupon/publish` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandMarketingController |
+| POST | `/biz/brand-marketing/cost-rule/create` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCostController |
+| GET | `/biz/brand-marketing/cost-rule/list` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCostController |
+| POST | `/biz/brand-marketing/cost-rule/publish` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCostController |
+| POST | `/biz/brand-marketing/cost-statement/cancel` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCostController |
+| POST | `/biz/brand-marketing/cost-statement/confirm` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCostController |
+| POST | `/biz/brand-marketing/cost-statement/generate` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCostController |
+| GET | `/biz/brand-marketing/cost-statement/list` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCostController |
+| POST | `/biz/brand-marketing/coupon-issue/create` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCouponController |
+| GET | `/biz/brand-marketing/coupon-issue/list` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCouponController |
+| POST | `/biz/brand-marketing/coupon-issue/preview` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCouponController |
+| POST | `/biz/brand-marketing/coupon/create` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCouponController |
+| GET | `/biz/brand-marketing/coupon/list` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCouponController |
+| POST | `/biz/brand-marketing/coupon/pause` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCouponController |
+| POST | `/biz/brand-marketing/coupon/publish` | 商家身份 | 只要求登录 | 默认构建 | 未部署 | BizBrandCouponController |
 
 ### brands（2）
 
@@ -1409,12 +1410,14 @@
 | GET | `/biz/stores/{storeNo}/receivables/{bizNo}` | `@apiActionGuard.check()` | 留给入口判 | 默认构建 | 已入网关 | BizReceivableController |
 | GET | `/biz/stores/{storeNo}/subscription` | `@perm.memberOfSelectedStore(#storeNo)` | 留给入口判 | 默认构建 | 已入网关 | BizFoundationController |
 
-### times-card（5）
+### times-card（7）
 
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/times-card/create` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
 | GET | `/biz/times-card/get` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
+| GET | `/biz/times-card/issue-failure/list` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
+| POST | `/biz/times-card/issue-failure/retry` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
 | GET | `/biz/times-card/list` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
 | POST | `/biz/times-card/status/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
 | POST | `/biz/times-card/update` | `@perm.canBiz('biz:campaign')` | 能提前判 | 默认构建 | 未部署 | BizTimesCardController |
@@ -2124,9 +2127,9 @@
 | POST | `/biz/x/food/tasks/{taskNo}:urge` | `@perm.canBiz('biz:receive')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 | POST | `/biz/x/food/tasks/{taskNo}:void` | `@perm.canBiz('biz:aftersale')` | 能提前判 | 插件 shop-industry-food | 未部署 | BizKitchenTaskController |
 
-## 服务业（78）
+## 服务业（80）
 
-网关判权：只要求登录 63、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 78。生产：未部署 78。
+网关判权：只要求登录 65、能提前判 12、留给入口判 3。构建：插件 shop-industry-beauty 80。生产：未部署 80。
 
 ### x/beauty/affected-appointment（1）
 
@@ -2159,6 +2162,12 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | POST | `/biz/x/beauty/arrival-challenge/issue` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizArrivalChallengeController |
+
+### x/beauty/audit-log（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/audit-log/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizStoreAuditController |
 
 ### x/beauty/availability（1）
 
@@ -2313,6 +2322,12 @@
 | 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
 |---|---|---|---|---|---|---|
 | GET | `/biz/x/beauty/staff/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizStaffController |
+
+### x/beauty/stale-appointment（1）
+
+| 方法 | 地址 | 权限要求 | 网关判权 | 构建 | 生产 | 入口类 |
+|---|---|---|---|---|---|---|
+| GET | `/biz/x/beauty/stale-appointment/list` | 登录即可 | 只要求登录 | 插件 shop-industry-beauty | 未部署 | BizStaleAppointmentController |
 
 ### x/beauty/store-policy（2）
 

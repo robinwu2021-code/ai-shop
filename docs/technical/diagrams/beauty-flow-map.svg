@@ -44,7 +44,7 @@
 <text x="1101.0" y="268" text-anchor="middle" font-size="11.5" fill="#52606d">N601</text>
 <path d="M1014,255L1039,255" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
 <text x="20" y="220" font-size="12.5" fill="#1f2933" text-anchor="start" font-weight="600">主干 F02</text>
-<rect x="20" y="90" width="118" height="50" rx="7" fill="#fdf0cf" stroke="#a87400" stroke-width="1.4"/>
+<rect x="20" y="90" width="118" height="50" rx="7" fill="#d8efe0" stroke="#2e7d4f" stroke-width="1.4"/>
 <text x="79.0" y="110" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">F01 开店准备</text>
 <text x="79.0" y="128" text-anchor="middle" font-size="11.5" fill="#52606d">规则、项目、技师</text>
 <rect x="20" y="155" width="118" height="34" rx="7" fill="#d8efe0" stroke="#2e7d4f" stroke-width="1.4"/>
@@ -61,25 +61,25 @@
 <path d="M371,140L371,227" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
 <rect x="458" y="90" width="118" height="50" rx="7" fill="#fdf0cf" stroke="#a87400" stroke-width="1.4"/>
 <text x="517.0" y="110" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">F08 试算改价</text>
-<text x="517.0" y="128" text-anchor="middle" font-size="11.5" fill="#52606d">没有门店启用</text>
+<text x="517.0" y="128" text-anchor="middle" font-size="11.5" fill="#52606d">门店开关，默认关</text>
 <path d="M517,140L517,227" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
-<rect x="750" y="90" width="118" height="50" rx="7" fill="#fdf0cf" stroke="#a87400" stroke-width="1.4"/>
+<rect x="750" y="90" width="118" height="50" rx="7" fill="#d8efe0" stroke="#2e7d4f" stroke-width="1.4"/>
 <text x="809.0" y="110" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">F09 服务变化</text>
-<text x="809.0" y="128" text-anchor="middle" font-size="11.5" fill="#52606d">暂停恢复；换人没有</text>
+<text x="809.0" y="128" text-anchor="middle" font-size="11.5" fill="#52606d">暂停、换人、延长</text>
 <path d="M809,230L809,143" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
 <rect x="20" y="340" width="118" height="50" rx="7" fill="#d8efe0" stroke="#2e7d4f" stroke-width="1.4"/>
 <text x="79.0" y="360" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">F04 改约取消</text>
 <text x="79.0" y="378" text-anchor="middle" font-size="11.5" fill="#52606d">N207–N210</text>
 <path d="M79,280L79,337" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
-<rect x="166" y="340" width="118" height="50" rx="7" fill="#fde2e1" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="166" y="340" width="118" height="50" rx="7" fill="#d8efe0" stroke="#2e7d4f" stroke-width="1.4"/>
 <text x="225.0" y="360" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">F06 接待异常</text>
-<text x="225.0" y="378" text-anchor="middle" font-size="11.5" fill="#52606d">登记后没下文</text>
+<text x="225.0" y="378" text-anchor="middle" font-size="11.5" fill="#52606d">登记、处理、了结</text>
 <path d="M225,280L225,337" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
 <rect x="312" y="340" width="118" height="50" rx="7" fill="#d8efe0" stroke="#2e7d4f" stroke-width="1.4"/>
 <text x="371.0" y="360" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">N309 撤单</text>
 <text x="371.0" y="378" text-anchor="middle" font-size="11.5" fill="#52606d">撤一项或整单</text>
 <path d="M371,280L371,337" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
-<path d="M284,365L309,365" fill="none" stroke="#c0392b" stroke-width="1.5" marker-end="url(#r)"/>
+<path d="M284,365L309,365" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
 <rect x="458" y="340" width="118" height="50" rx="7" fill="#d8efe0" stroke="#2e7d4f" stroke-width="1.4"/>
 <text x="517.0" y="360" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">F07 加项</text>
 <text x="517.0" y="378" text-anchor="middle" font-size="11.5" fill="#52606d">N308 先排人再收</text>
@@ -87,11 +87,11 @@
 <path d="M490,340L490,283" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
 <rect x="604" y="340" width="118" height="50" rx="7" fill="#d8efe0" stroke="#2e7d4f" stroke-width="1.4"/>
 <text x="663.0" y="360" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">F10 退款</text>
-<text x="663.0" y="378" text-anchor="middle" font-size="11.5" fill="#52606d">没开工的通</text>
+<text x="663.0" y="378" text-anchor="middle" font-size="11.5" fill="#52606d">没开工的作废</text>
 <path d="M663,280L663,337" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
-<rect x="896" y="340" width="118" height="50" rx="7" fill="#fde2e1" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="896" y="340" width="118" height="50" rx="7" fill="#d8efe0" stroke="#2e7d4f" stroke-width="1.4"/>
 <text x="955.0" y="360" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">N703 做过再退</text>
-<text x="955.0" y="378" text-anchor="middle" font-size="11.5" fill="#52606d">没有依据</text>
+<text x="955.0" y="378" text-anchor="middle" font-size="11.5" fill="#52606d">按比例退或补做</text>
 <path d="M955,280L955,337" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
 <rect x="20" y="440" width="264" height="34" rx="7" fill="#eceef1" stroke="#7a828c" stroke-width="1.4"/>
 <text x="152.0" y="462.0" text-anchor="middle" font-size="13" font-weight="600" fill="#1f2933">预约了结，时段放出</text>
@@ -100,5 +100,5 @@
 <path d="M663,390L663,467L287,467" fill="none" stroke="#52606d" stroke-width="1.5" marker-end="url(#a)"/>
 <text x="480" y="460" font-size="11.5" fill="#52606d" text-anchor="start">全退、都没开工</text>
 <rect x="20" y="500" width="1140" height="40" rx="7" fill="#f5f7fa" stroke="#cbd2d9"/>
-<text x="34" y="525" font-size="12.5" fill="#1f2933" text-anchor="start">F11 恢复：结果不明的建单与收款由系统查到明确为止　·　F16 查看：预约、工单、任务、账单、报表　·　F12–F15 储值次卡、实物耗材、业绩、通知打印：没做</text>
+<text x="34" y="525" font-size="12.5" fill="#1f2933" text-anchor="start">F11 恢复：结果不明的系统会查清；隔天没收尾的单列在待處理　·　F13 随单商品、F15 通知打印：通　·　F14 只有事实　·　F12 储值次卡：没做</text>
 </svg>

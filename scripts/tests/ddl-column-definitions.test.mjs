@@ -183,3 +183,26 @@ test('escaped quotes in SQL comments cannot hide following columns', () => {
         assert.equal(table.cols.find(c => c.name === 'business_status').comment, 'READY / BLOCKED');
     } finally { rmSync(root, {recursive:true, force:true}); }
 });
+
+test('backtick-quoted ALTER clauses replay the same as bare ones', () => {
+    withSql(`CREATE TABLE \`probe\` (
+ \`id\` bigint NOT NULL,
+ \`old_minor\` bigint NOT NULL COMMENT 'amount',
+ \`held_minor\` int NOT NULL COMMENT 'held',
+ \`gone\` int
+) ENGINE=InnoDB;
+ALTER TABLE \`probe\`
+  RENAME COLUMN \`old_minor\` TO \`new_amount\`,
+  CHANGE COLUMN \`held_minor\` \`held_amount\` bigint DEFAULT NULL COMMENT 'held; now nullable',
+  DROP COLUMN \`gone\`,
+  DROP KEY \`uk_x\`,
+  ADD UNIQUE KEY \`uk_y\` (\`new_amount\`),
+  ADD COLUMN \`added\` char(5) DEFAULT NULL COMMENT 'later' AFTER \`id\`;`, read => {
+        assert.deepEqual(read().get('probe').cols, [
+            {name: 'id', type: 'bigint', nullable: false, comment: ''},
+            {name: 'new_amount', type: 'bigint', nullable: false, comment: 'amount'},
+            {name: 'held_amount', type: 'bigint', nullable: true, comment: 'held; now nullable'},
+            {name: 'added', type: 'char', nullable: true, comment: 'later'},
+        ]);
+    });
+});

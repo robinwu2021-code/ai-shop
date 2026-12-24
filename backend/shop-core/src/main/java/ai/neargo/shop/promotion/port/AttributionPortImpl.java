@@ -1,6 +1,7 @@
 package ai.neargo.shop.promotion.port;
 
 import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.dto.AttributionVO;
 import ai.neargo.shop.promotion.entity.EntUsage;
 import ai.neargo.shop.promotion.entity.MktAttribution;
@@ -123,7 +124,7 @@ public class AttributionPortImpl implements AttributionPort {
                         "COUNT(DISTINCT CASE WHEN decision = 'CREATED' THEN user_no END) AS registerUsers",
                         "COUNT(DISTINCT CASE WHEN order_no IS NOT NULL THEN user_no END) AS firstOrderUsers")
                 .eq("source", MktAttribution.STORE_CODE)
-                .between("at", from, to)
+                .between("at", UtcTime.of(from), UtcTime.of(to))
                 .groupBy("entity_no", "store_no");
         List<StoreCodeFunnel> out = new ArrayList<>();
         for (Map<String, Object> r : logMapper.selectMaps(w)) {

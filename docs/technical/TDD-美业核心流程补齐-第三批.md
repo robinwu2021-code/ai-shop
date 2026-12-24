@@ -3,7 +3,7 @@
 状态：已实现（未部署）
 关联：[美业-任务清单](美业-任务清单.md) §1.0 的 5.34；上一批 [TDD-美业核心流程补齐-第二批](TDD-美业核心流程补齐-第二批.md)；[TDD-美业店里标明顾客指定](TDD-美业店里标明顾客指定.md)；[TDD-美业售后与按量退](TDD-美业售后与按量退.md)
 代码基线：ai-shop `1ade335c42`
-创建：2026-12-23 · 最后更新：2026-12-23
+创建：2026-12-23 · 最后更新：2026-12-24
 
 App 接完第二批后，有四处要等后端：售后页接着做刷卡退款、按项指定技师查时段、「顾客指定」按项记、技师印自己的任务单。只改后端；App 怎么接见 §3。
 
@@ -13,7 +13,7 @@ App 接完第二批后，有四处要等后端：售后页接着做刷卡退款�
 |---|---|---|
 | AC1 | 售后的刷卡退款明细带退款申请号和状态，App 接着做那一笔 | `ServiceAftersaleVO.RefundLeg` |
 | AC2 | 几笔收款分开退、部分已退、结果不明时，各笔分得清 | 同上，按 `payOrderNo` 对上；见 §2「终端退款」 |
-| AC3 | 零售还没给申请号时，售后照常能看，新字段为空 | `ServiceAftersaleServiceImpl#legs` |
+| AC3 | 拿不到申请号时，售后照常能看，新字段为空 | `ServiceAftersaleServiceImpl#legs` |
 | AC4 | 查可约时段能按项指定技师，与试算同一套匹配 | `AvailabilityQuery.requestedAssignments` |
 | AC5 | 改约时按项查，不算自己占的时段；不带时与以前一样 | 同上 |
 | AC6 | 「顾客指定」按项标：预约、改约、现场开单 | `AppointmentItemReq.requestedPersonnelNo` |
@@ -44,7 +44,7 @@ App 接完第二批后，有四处要等后端：售后页接着做刷卡退款�
 | 接口 | 字段 | 说明 |
 |---|---|---|
 | 售后各接口返回的 `refundLegs[]` | `payOrderNo` | 退的是哪一笔收款 |
-| 同上 | `refundAttemptNo`、`attemptStatus` | 刷卡那一笔的退款申请号与状态；不是刷卡、或零售还没给为空 |
+| 同上 | `refundAttemptNo`、`attemptStatus` | 刷卡那一笔的退款申请号与状态；不是刷卡、或暂时拿不到时为空 |
 | `availability/list` 请求 | `requestedAssignments` | 与 `appointment/preview` 的同名字段一样 |
 | 各处的 `items[]`（预约、改约、现场开单、查时段） | `requestedPersonnelNo` | 这一项顾客指定的技师 |
 | `appointment/change/preview` 请求 | `designationStated` | `true` 时顾客指定全按这次说的，没标的就是没指定；不给或 `false` 时没标的沿用原来的 |
@@ -68,7 +68,7 @@ App 接完第二批后，有四处要等后端：售后页接着做刷卡退款�
 
 | `attemptStatus` | `outcome` | 含义 | App 做什么 |
 |---|---|---|---|
-| 没有 | `TERMINAL_REQUIRED` | 申请还没建成，或零售还没给申请号 | 重新查一次；还是没有就去订单页 |
+| 没有 | `TERMINAL_REQUIRED` | 申请还没建成，或申请号暂时查不到 | 重新查一次；还是没有就去订单页 |
 | `PREPARING`、`UNKNOWN` | `TERMINAL_REQUIRED` | 申请送出去了，结果不明 | 用申请号查，查到 `PREPARED` 再刷；不另建 |
 | `PREPARED` | `TERMINAL_REQUIRED` | 等刷卡 | 接着刷这一笔 |
 | `PROCESSING` | `PROCESSING` | 刷了，结果没回来 | 只查，不再刷 |
@@ -79,7 +79,7 @@ App 接完第二批后，有四处要等后端：售后页接着做刷卡退款�
 - **部分已退**：整张售后是「退款中」或「没退成」，各条看自己的 `outcome`。重试只退剩下的，明细换成新那一次的，之前退成的只算在 `refundedMinor` 里。
 - **结果不明**：钱的结果以零售为准，申请状态查不到时只是两个新字段为空，明细照给。
 
-零售端口不带申请号，本批只加接口，不改零售代码：
+零售原来的退款端口不带申请号，另加一个只读端口：
 
 ```java
 // backend/shop-base …/spi/trade/IndustryTerminalRefundPort
@@ -87,7 +87,15 @@ List<Attempt> attempts(String entityNo, String storeNo, String storeOrderNo, Str
 record Attempt(String payOrderNo, String refundAttemptNo, String status) { }
 ```
 
-**要零售补的**：实现这个端口。申请号就是 `StoreOrderRefundService.Leg.refundNo`（刷卡那几笔），状态是 `StoreTerminalRefundService.RefundView.status`；只读本地，不去问通道。没有实现时美业的两个新字段为空。
+**零售的实现**（2026-12-24）：`IndustryTerminalRefundPortImpl`，在 `shop-core` 的 `trade/port`，不改库表和端口签名。
+
+- 只读退款计划（`ord_refund_obligation`）和终端退款（`ord_terminal_refund`），不问通道、不改状态。没有刷卡的、查不到的回空表。
+- 商家、门店、门店订单、退款号四样都对上才给，别的商家或门店查不到。
+- 按退款键找申请，不按计划上回填的申请号。申请先落库，送完通道才回填；中途断掉的、被通道拒绝的，计划上没有号，按退款键仍查得到。
+- 一次退款里的每笔刷卡收款至多一条。同一笔收款申请过几次时，只给这次退款自己的那一条：以前几次的已经结束，在订单页或终端另外发起的不属于这张售后，给出去会接着做错的那一笔。
+- 状态与 `StoreTerminalRefundService.RefundView.status` 同名，照原样给，上表七个就是全部。不认识的给 `UNKNOWN` 并记日志：App 会拿申请号去查，不会当成退成，也不会另建一笔。
+
+美业单独部署、没有零售代码时没有这个实现，两个新字段为空，App 去订单页退。
 
 ### 按项指派查时段
 
@@ -133,7 +141,7 @@ record Attempt(String payOrderNo, String refundAttemptNo, String status) { }
 
 | 场景 | 怎么接 | 旧后端 |
 |---|---|---|
-| 售后页刷卡退款 | `refundLegs` 里 `kind=CARD` 且有 `refundAttemptNo` 的，用它接着做：先 `POST /biz/store-order/terminal-refund/get`（`storeOrderNo` 取售后上的），按上面的表走。做完重新查售后 | 没有申请号：照现在的，去订单页 |
+| 售后页刷卡退款 | `refundLegs` 里 `kind=CARD` 且有 `refundAttemptNo` 的，用它接着做：先 `POST /biz/store-order/terminal-refund/get`（`storeOrderNo` 取售后上的），按上面的表走。做完重新查售后 | 没有申请号：去订单页 |
 | 查可约时段 | 给每项选了技师时传 `requestedAssignments`，与试算传同一份；改约同时带 `appointmentNo` | 忽略这个字段。看返回的 `assignments` 里的人对不对，不对就不信这些时段，按选中的时间试算 |
 | 标顾客指定 | 各项指定的是同一个人：照旧用整单字段。各项不同：标在各项的 `requestedPersonnelNo` 上，整单的留空 | 回 400：提示店里后端还没更新，请先不标或整单标同一位 |
 | 改约时改指定 | 页面让店员改过指定的，传 `designationStated=true`，并把每项现在的指定都带上；没动过的不传 | 忽略 `designationStated`，沿用原来的 |
@@ -149,6 +157,7 @@ record Attempt(String payOrderNo, String refundAttemptNo, String status) { }
 |---|---|
 | AC1、AC2 | `ServiceAftersaleRulesTest#cardRefundsCarryTheAttemptOfTheirOwnPayment` |
 | AC1、AC3 | `ServiceAftersaleIT#cardRefundCanBeContinuedFromTheAftersale`（零售端口是替身） |
+| AC1、AC2（零售端口） | `IndustryTerminalRefundPortTest`（支付通道与落帐是替身）：混合付款、逐个状态、范围隔离、空表、多次申请、结果不明与被拒、中途断掉 |
 | AC4 | `AppointmentMatchingSearchTest#searchHonoursTheSameAssignmentsAsThePreview`、`AvailabilityQueryIT#assignmentsMustFitTheItems` |
 | AC4、AC5 | `AvailabilityQueryIT#perItemAssignmentsListWhatThePreviewAccepts`，原有各条不变 |
 | AC6 | `AppointmentMatchingSearchTest#eachItemFollowsItsOwnRequestedPerson`、`WalkInRecoveryIT#walkInKeepsThePersonAskedForOnEachItem` |
@@ -161,7 +170,9 @@ record Attempt(String payOrderNo, String refundAttemptNo, String status) { }
 
 跑过的：美业 `beauty-core` 单测 158、受影响的 16 个连库类 274；`beauty-web` 104、`beauty-channel` 25（跳过 1）、`beauty-server` 52；打印中心 4 个类 13；`BeautyCatalogBeanNamesTest` 2。`ArchitectureTest` 带插件参数有 4 条红，都是原来就有的。全量由主会话跑。
 
-**没验证的**：没有在真实打印中心上印过任务单，技师的接口只用替身验证到「交给打印中心」为止；零售没实现端口，真实的申请号没走过。
+零售端口（2026-12-24）：`IndustryTerminalRefundPortTest` 15，H2 与 MySQL 9.7 各跑一遍都过；退款键抽成一处后，统一退款的 5 个 `shop-core` 类 80、`StoreOrderMysqlTest` 退款相关 43、`FoodPaidOrderRefundTest` 15 全过；`ArchitectureTest` 36（跳过 1）。
+
+**没验证的**：没有在真实打印中心上印过任务单，技师的接口只用替身验证到「交给打印中心」为止；从美业售后到刷卡机的整条链路没有用真实零售和真机走过。
 
 ## §6 偏差与没做的
 
@@ -171,4 +182,4 @@ record Attempt(String payOrderNo, String refundAttemptNo, String status) { }
 
 ## §7 要用户定的
 
-没有挡住上线的。零售何时实现 `IndustryTerminalRefundPort` 由主会话安排；建议与下一拨零售改动一起，在那之前 App 照旧去订单页退。
+没有。`IndustryTerminalRefundPort` 零售已实现（见 §2「终端退款」），随下一次换包生效；换包之前 App 照旧去订单页退。

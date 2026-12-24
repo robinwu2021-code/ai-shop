@@ -39,8 +39,10 @@ import ai.neargo.shop.beauty.api.biz.BizScheduleBoardController;
 import ai.neargo.shop.beauty.api.biz.BizScheduleExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizServiceAftersaleController;
 import ai.neargo.shop.beauty.api.biz.BizServiceHistoryController;
+import ai.neargo.shop.beauty.api.biz.BizStoreAuditController;
 import ai.neargo.shop.beauty.api.biz.BizServiceOperationController;
 import ai.neargo.shop.beauty.api.biz.BizServiceSubmissionController;
+import ai.neargo.shop.beauty.api.biz.BizStaleAppointmentController;
 import ai.neargo.shop.beauty.api.biz.BizStoreResourceController;
 import ai.neargo.shop.beauty.api.biz.BizTradeExceptionController;
 import ai.neargo.shop.beauty.api.biz.BizWorkOrderController;
@@ -53,6 +55,7 @@ import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
 import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
+import ai.neargo.shop.beauty.dto.AssigneeUnavailableReason;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.CloseServiceAftersaleReq;
@@ -64,7 +67,10 @@ import ai.neargo.shop.beauty.dto.RejectServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.ServiceAftersaleActionReq;
 import ai.neargo.shop.beauty.dto.ServiceHistoryVO;
 import ai.neargo.shop.beauty.dto.ServiceTaskExtensionVO;
+import ai.neargo.shop.beauty.dto.StaleAppointmentVO;
 import ai.neargo.shop.beauty.dto.StopServiceTaskReq;
+import ai.neargo.shop.beauty.dto.StoreAuditQuery;
+import ai.neargo.shop.beauty.dto.StoreAuditVO;
 import ai.neargo.shop.beauty.dto.UpdatePersonnelSkillsReq;
 import ai.neargo.shop.beauty.dto.UpdateWeeklyScheduleReq;
 import ai.neargo.shop.beauty.dto.TradeExceptionVO;
@@ -74,12 +80,14 @@ import ai.neargo.shop.beauty.service.ScheduleBoardService;
 import ai.neargo.shop.beauty.service.ScheduleExceptionService;
 import ai.neargo.shop.beauty.service.ServiceAftersaleService;
 import ai.neargo.shop.beauty.service.ServiceHistoryService;
+import ai.neargo.shop.beauty.service.StoreAuditService;
 import ai.neargo.shop.beauty.service.ServiceOperationQueryService;
 import ai.neargo.shop.beauty.service.ServiceOperationRecoveryService;
 import ai.neargo.shop.beauty.service.ServiceSubmissionService;
 import ai.neargo.shop.beauty.service.StoreResourceService;
 import ai.neargo.shop.beauty.service.TradeExceptionService;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
+import ai.neargo.shop.beauty.service.StaleAppointmentService;
 import ai.neargo.shop.beauty.service.WorkOrderItemService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.GlobalExceptionHandler;
@@ -125,6 +133,8 @@ class BeautyNoIdPathTest {
     private final StaffDirectoryService staffDirectory = mock(StaffDirectoryService.class);
     private final DayOverviewService dayOverviews = mock(DayOverviewService.class);
     private final ServiceHistoryService histories = mock(ServiceHistoryService.class);
+    private final StoreAuditService audits = mock(StoreAuditService.class);
+    private final StaleAppointmentService staleAppointments = mock(StaleAppointmentService.class);
     private final ReceptionService receptions = mock(ReceptionService.class);
     private final AppointmentAvailabilityService availability = mock(AppointmentAvailabilityService.class);
     private MockMvc mvc;
@@ -150,6 +160,8 @@ class BeautyNoIdPathTest {
         beans.registerSingleton("tickets", tickets);
         beans.registerSingleton("dayOverviews", dayOverviews);
         beans.registerSingleton("histories", histories);
+        beans.registerSingleton("audits", audits);
+        beans.registerSingleton("staleAppointments", staleAppointments);
         beans.registerSingleton("staffDirectory", staffDirectory);
         beans.registerSingleton("receptions", receptions);
         beans.registerSingleton("availability", availability);
@@ -172,6 +184,8 @@ class BeautyNoIdPathTest {
                         new MpStaffController(beans.getBeanProvider(StaffDirectoryService.class)),
                         new MpAvailabilityController(beans.getBeanProvider(AppointmentAvailabilityService.class)),
                         new BizServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class), stores),
+                        new BizStaleAppointmentController(beans.getBeanProvider(StaleAppointmentService.class), stores),
+                        new BizStoreAuditController(beans.getBeanProvider(StoreAuditService.class), stores),
                         new MpServiceHistoryController(beans.getBeanProvider(ServiceHistoryService.class)),
                         new BizServiceAftersaleController(beans.getBeanProvider(ServiceAftersaleService.class), stores),
                         new BizServiceTaskTicketController(beans.getBeanProvider(ServiceTaskTicketService.class), stores),
@@ -279,11 +293,18 @@ class BeautyNoIdPathTest {
 
     /** 换技师、提前结束（TDD-美业换人接手与提前结束）。权限在服务层判：本人任务或能管预约。 */
     @Test void service_tasks_are_reassigned_and_stopped_through_flat_bodies() throws Exception {
-        when(workflows.listAssigneeCandidates("E", "S", "U", "W1", "T1"))
-                .thenReturn(List.of(new AssigneeCandidateVO("P2", "小美")));
+        var able = new AssigneeCandidateVO("P2", "小美", null);
+        when(workflows.listAssigneeCandidates("E", "S", "U", "W1", "T1", false)).thenReturn(List.of(able));
+        when(workflows.listAssigneeCandidates("E", "S", "U", "W1", "T1", true)).thenReturn(
+                List.of(able, new AssigneeCandidateVO("P3", "小安", AssigneeUnavailableReason.ON_LEAVE)));
         perform(get("/biz/x/beauty/service-task/assignee-candidate/list").param("workOrderNo", "W1")
                 .param("taskNo", "T1")).andExpect(jsonPath("$[0].personnelNo").value("P2"))
-                .andExpect(jsonPath("$[0].displayName").value("小美"));
+                .andExpect(jsonPath("$[0].displayName").value("小美"))
+                .andExpect(jsonPath("$[0].unavailableReason").doesNotExist());
+        perform(get("/biz/x/beauty/service-task/assignee-candidate/list").param("workOrderNo", "W1")
+                .param("taskNo", "T1").param("includeUnavailable", "true"))
+                .andExpect(jsonPath("$[0].unavailableReason").doesNotExist())
+                .andExpect(jsonPath("$[1].unavailableReason").value("ON_LEAVE"));
         String assign = "/biz/x/beauty/service-task/assign", stop = "/biz/x/beauty/service-task/stop";
         String task = "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"expectedTaskRevision\":3,";
         String assignBody = task + "\"fromPersonnelNo\":\"P1\",\"toPersonnelNo\":\"P2\",\"reason\":\"臨時有事\"}";
@@ -302,7 +323,8 @@ class BeautyNoIdPathTest {
                 .andExpect(jsonPath("$.code").value(10400));
         for (var foreign : List.of(json(assign, assignBody), json(stop, stopBody.formatted("0.25", "先走"))))
             perform(foreign.header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
-        verify(workflows).listAssigneeCandidates("E", "S", "U", "W1", "T1");
+        verify(workflows).listAssigneeCandidates("E", "S", "U", "W1", "T1", false);
+        verify(workflows).listAssigneeCandidates("E", "S", "U", "W1", "T1", true);
         verifyNoMoreInteractions(workflows);
     }
 
@@ -539,6 +561,42 @@ class BeautyNoIdPathTest {
                 .andExpect(jsonPath("$.code").value(10403));
         perform(get("/mp/x/beauty/service-history/list").param("page", "2")).andExpect(status().isOk());
         verify(histories).mine("U", 2, 20);
+    }
+
+    /** 隔天没收尾的：分页，一页最多 100；别的店 403。 */
+    @Test void stale_appointments_are_paged_for_the_current_store() throws Exception {
+        when(staleAppointments.list("E", "S", "U", 1, 20)).thenReturn(new PageData<>(List.of(
+                new StaleAppointmentVO(StaleAppointmentVO.NOT_ARRIVED, null)), 1, 1, 20));
+        String path = "/biz/x/beauty/stale-appointment/list";
+        perform(get(path)).andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.records[0].kind").value("NOT_ARRIVED"));
+        perform(get(path).param("page", "2").param("size", "100")).andExpect(status().isOk());
+        verify(staleAppointments).list("E", "S", "U", 2, 100);
+        perform(get(path).param("size", "101")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).param("page", "0")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
+    }
+
+    /** 操作记录：商家与门店只认登录身份，参数里写别的店不起作用，头里写别的店拒绝；一页最多 50。 */
+    @Test void store_audit_scope_comes_from_the_login() throws Exception {
+        when(audits.list("E", "S", "U", new StoreAuditQuery(null, null, null, null), 1, 20))
+                .thenReturn(new PageData<>(List.of(new StoreAuditVO("BEAUTY_TASK_ASSIGN", "換技師", false, "小美", "W1",
+                        "W1", null, null, "P1", "P2", Instant.parse("2026-12-25T10:00:00Z"))), 1, 1, 20));
+        String path = "/biz/x/beauty/audit-log/list";
+        perform(get(path).param("storeNo", "FOREIGN").param("entityNo", "FOREIGN"))
+                .andExpect(jsonPath("$.records[0].refNo").value("W1"))
+                .andExpect(jsonPath("$.records[0].at").value("2026-12-25T10:00:00Z"));
+        verify(audits).list("E", "S", "U", new StoreAuditQuery(null, null, null, null), 1, 20);
+        perform(get(path).param("action", "BEAUTY_TASK_ASSIGN").param("refNo", "W1")
+                .param("from", "2026-12-01T00:00:00+08:00").param("to", "2026-12-02T00:00:00+08:00")
+                .param("page", "2").param("size", "50")).andExpect(status().isOk());
+        verify(audits).list("E", "S", "U", new StoreAuditQuery("BEAUTY_TASK_ASSIGN", "W1",
+                OffsetDateTime.parse("2026-12-01T00:00:00+08:00"), OffsetDateTime.parse("2026-12-02T00:00:00+08:00")),
+                2, 50);
+        perform(get(path).param("size", "51")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).param("refNo", "W1 OR 1")).andExpect(jsonPath("$.code").value(10400));
+        perform(get(path).header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
+        verifyNoMoreInteractions(audits);
     }
 
     /** 受影响的预约：三种查法都从查询串取；日期时刻要么四个都给，要么都不给。权限在服务层判。 */

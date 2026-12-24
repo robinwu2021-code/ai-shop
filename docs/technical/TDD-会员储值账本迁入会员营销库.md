@@ -306,19 +306,20 @@ Flyway 按号顺序执行。大号先上线，再补小号会被拒绝或跳过�
 
 命名按[接口路径规范](./TDD-接口路径不带参数-全量.md)：查询 GET 加 `?`，写操作 POST 加 body。只剩一套充值，所以叫 `recharge`，不再叫 `plan-recharge`。
 
-**B 端 17 个（调用方：Pocket）**
+**B 端 18 个（调用方：Pocket）**
 
 | 组 | 接口 | 权限 |
 |---|---|---|
 | 方案 | `GET /biz/stored-value/plan/list` | `pay:sv:plan:read` |
 | | `GET /biz/stored-value/plan/get?planNo=` | `pay:sv:plan:read` |
-| | `POST /biz/stored-value/plan/create` | `pay:sv:plan:manage` |
+| | `POST /biz/stored-value/plan/create`（可带 `Idempotency-Key`） | `pay:sv:plan:manage` |
 | | `POST /biz/stored-value/plan/status/update` | `pay:sv:plan:manage` |
 | 充值 | `POST /biz/stored-value/recharge/create` | `pay:sv:recharge:create` |
 | | `POST /biz/stored-value/recharge/receive` | `pay:sv:recharge:receive` |
 | | `POST /biz/stored-value/recharge/cancel`（未收款） | `pay:sv:recharge:create` |
 | | `POST /biz/stored-value/recharge/reverse`（未用过，Q6） | `biz:sv:refund` |
 | | `GET /biz/stored-value/recharge/get?rechargeNo=` | `pay:sv:recharge:read` |
+| | `GET /biz/stored-value/recharge/list?storeNo=&memberNo=&status=&size=` | `pay:sv:recharge:read` |
 | 付款 | `POST /biz/stored-value/payment/create` | `pay:sv:consume:create` |
 | | `GET /biz/stored-value/payment/get?paymentNo=` | `pay:sv:consume:create` |
 | | `POST /biz/stored-value/payment/cancel`（顾客未确认） | `pay:sv:consume:create` |
@@ -353,6 +354,35 @@ POST /mp/stored-value/payment/confirm
 { paymentNo, amountMinor }                        金额与请求不同就拒绝，防止页面看到的与实际扣的不一致
 → { status, balanceMinor }
 ```
+
+**给 Pocket：找回待收款的单**
+
+建单后离开页面，用列表找回，不要重新建。
+
+```
+GET /biz/stored-value/recharge/list?status=WAIT_COLLECTION
+→ [ { rechargeNo, status, planNo, planTitle, principalMinor, bonusMinor, currency, createdAt, … } ]
+```
+
+| 入参 | 必填 | 说明 |
+|---|---|---|
+| `storeNo` | 否 | 不传就是当前门店（`X-Store-No`）；传了自己不能管的店返回 403 |
+| `memberNo` | 否 | 只看这位会员。没绑手机号的会员报 80303，与建单一致 |
+| `status` | 否 | `WAIT_COLLECTION` 待收款、`SUBMITTED` 正在入账、`CREDITED` 已入账、`CANCELLED` 已取消、`REVERSING` 正在撤销、`REVERSED` 已撤销；其他值拒绝 |
+| `size` | 否 | 默认 20，1 到 100。没有翻页 |
+
+- 返回数组，新的在前。每一项的字段与 `recharge/get` 完全一样；`balanceMinor` 是账户**现在**的余额，待收款的单为空。
+- 返回里没有顾客姓名。要按顾客找，从会员页带 `memberNo` 进来。
+- 找到后照常收款或取消。收款、取消只认当前门店的单，看别的店的单要先切过去。
+- 建单页同一次办理，网络重试要用同一个 `requestId`，服务端返回原来那张。
+
+**给 Pocket：建方案防重**
+
+`plan/create` 以前每提交一次就建一个，连点两下会有两个一样的方案。现在请求头可带 `Idempotency-Key`（1 到 64 个字符，首尾不能是空格）：
+
+- 进入建方案页时生成一个，提交失败重试用同一个；建成后换新的。
+- 同一家店同一个键返回原来那个方案；键相同但名称或金额变了，返回「冲突」。
+- 不带也能建，但不防重，所以页面必须带。
 
 **119 个旧接口的处置**
 
@@ -512,6 +542,8 @@ POST /mp/stored-value/payment/confirm
 | AC21 | 暂停 | — |
 | AC22 | `StoredValueRechargeServiceTest#reverse_only_untouched_lot` | 单元 |
 
+2026-12-24 加的两项：`StoredValueRechargeServiceTest#list_finds_uncollected_newest_first`、`BizStoredValueRechargeControllerTest`（储值单列表）；`StoredValuePlanServiceTest#same_key_creates_one_plan`（建方案防重）。
+
 另外五条不对应 AC，但必须有：
 `StoredValuePaymentMysqlTest#failed_row_moves_to_back_and_does_not_block_others`、`StoredValueRecoveryJobTest#reports_failed_when_stuck_over_ten_minutes`、
 `StoredValuePaymentMysqlTest#recovery_finishes_each_interrupted_step`（三步各断一次）、
@@ -540,3 +572,4 @@ POST /mp/stored-value/payment/confirm
 | 2026-12-22 | 用户定：账本归会员营销库，开放办理前搬；顾客在 H5 上点确认 |
 | 2026-12-22 | 本设计写成，等用户确认 Q1–Q9 |
 | 2026-12-23 | 用户确认 Q1–Q9；同日定「不新增功能」，见「口径变更」；撤销充值随后由用户恢复。后端第 1–7 步写完，编译通过，测试未运行 |
+| 2026-12-24 | 加储值单列表（离开页面后找回待收款的单），建方案可带 `Idempotency-Key` 防重。不加表、不加迁移 |

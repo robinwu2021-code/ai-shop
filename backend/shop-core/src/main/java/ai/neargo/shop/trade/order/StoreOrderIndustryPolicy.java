@@ -18,10 +18,11 @@ import java.util.Set;
  * @param pricing             行价来源
  * @param deliveredAtCheckout 付清即交付（订单直接落 {@code COMPLETED}）
  * @param retailGoods         单里的实物是本店的零售商品，库存由核心锁、扣、还；否则整张单的库存都归行业
+ * @param prepayInvoicedAsSale 先付单的开票资料与自动开票时机照门店订单（结帐单）；否则照旧看报价的课税别与主体的自动开立开关
  * @param prepayRefundable    先付单不论什么履约方式都能走门店统一退款；否则只有到店服务的能，其余走行业售后
  */
 public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing, boolean deliveredAtCheckout,
-        boolean retailGoods, boolean prepayRefundable) {
+        boolean retailGoods, boolean prepayInvoicedAsSale, boolean prepayRefundable) {
 
     /** 行价来源 */
     public enum Pricing {
@@ -33,9 +34,9 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
 
     private static final Map<String, StoreOrderIndustryPolicy> BY_CALLER = Map.of(
             Caller.FOOD, new StoreOrderIndustryPolicy(Set.of(Fulfillments.DINE_IN, Fulfillments.STORE_PICKUP),
-                    Pricing.INDUSTRY_QUOTE, true, false, true),
+                    Pricing.INDUSTRY_QUOTE, true, false, true, true),
             Caller.BEAUTY, new StoreOrderIndustryPolicy(Set.of(Fulfillments.STORE_VERIFY), Pricing.STORE_PRICE, true, true,
-                    false));
+                    false, false));
 
     /** 表里的行业，顺序固定（拼进 SQL 条件用） */
     public static java.util.List<String> callers() {
@@ -62,10 +63,19 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
         return of(caller).map(StoreOrderIndustryPolicy::retailGoods).orElse(true);
     }
 
-    /** 这一行的库存归核心：建单锁、付清扣、取消与退款归还、停售与限量拦不拦都按它。零售单是全部货号行，行业单只有实物行 */
+    /**
+     * 这一行的库存归核心：建单锁、付清扣、取消与退款归还都按它。只有实物行占库存；零售单里没记种类的旧商品按实物处理，
+     * 与 {@code SellableKinds} 同一口径
+     */
     public static boolean coreStock(String caller, OrdItem line) {
-        return OrdItem.LINE_SKU.equals(line.getLineKind())
-                && of(caller).map(p -> p.retailGoods() && GoodsTypes.physical(line.getCategoryType())).orElse(true);
+        String type = line.getCategoryType();
+        return OrdItem.LINE_SKU.equals(line.getLineKind()) && (GoodsTypes.physical(type)
+                ? coreStock(caller) : !industry(caller) && (type == null || type.isEmpty()));
+    }
+
+    /** 停售、限量不够时拦不拦这一行：零售单还没给出去，货号行都拦；行业单里的服务可能已经做完，只拦归核心管库存的实物 */
+    public static boolean saleRestricted(String caller, OrdItem line) {
+        return industry(caller) ? coreStock(caller, line) : OrdItem.LINE_SKU.equals(line.getLineKind());
     }
 
     /** 费用行（餐饮的服务费）：行业单里没有货号的行，见 {@code IndustryStoreOrderPort.Line}。不打折。零售柜台手输的行是商品，不算 */
@@ -77,6 +87,11 @@ public record StoreOrderIndustryPolicy(Set<String> fulfillments, Pricing pricing
     public static boolean deliveredAtCheckout(String caller, String fulfillment) {
         return fulfillment == null || of(caller).filter(p -> p.fulfillments().contains(fulfillment))
                 .map(StoreOrderIndustryPolicy::deliveredAtCheckout).orElse(false);
+    }
+
+    /** 这种来源的先付单开票照门店订单 */
+    public static boolean prepayInvoicedAsSale(String caller) {
+        return of(caller).map(StoreOrderIndustryPolicy::prepayInvoicedAsSale).orElse(false);
     }
 
     public boolean storePrice() {

@@ -1615,7 +1615,7 @@ DownloadGrant download(String exportNo, PrintActor actor);
 | J17 | CancelJobReq | expectedRevision,reason | PrintOperation |
 | J18 | QueryResultReq | expectedRevision | PrintOperation |
 | J19 | ConfirmManuallyReq | ManualConfirmationReq | PrintOperation |
-| J20 | ReleaseStaleReq | expectedRevision,reason,expectedSourceRevision | PrintOperation |
+| J20 | ReleaseStaleReq | expectedRevision,reason,expectedSourceRevision? | PrintOperation |
 | J21 | ResolveDeviceUncertaintyReq | DeviceResolutionReq | PrintOperation |
 
 ### ai.neargo.shop.print.api.dto.PrintProtocolDtos

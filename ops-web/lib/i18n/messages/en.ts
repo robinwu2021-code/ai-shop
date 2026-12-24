@@ -60,6 +60,7 @@ export const en: Messages = {
     deniedTitle: "No access to this page",
     deniedDesc: "Your role does not include this page. Ask an administrator to grant it under Roles & permissions.",
     lockedDesc: "“{feature}” ships in {phase}; the system is currently on {current}.",
+    pendingDesc: "The service behind this page is not live yet, so it is hidden from the menu. It will return to the menu once it opens.",
     backHome: "Back to dashboard",
   },
   login: {
@@ -270,7 +271,6 @@ export const en: Messages = {
   platformSlotType: { SECKILL: "Flash sale", FLASH: "Limited-time price", FULL_REDUCE: "Spend & save", GIFT: "Buy & get", NEWCOMER: "New-customer bundle" },
   platformSlotStatus: { DRAFT: "Draft", SCHEDULED: "Scheduled", RUNNING: "Running", ENDED: "Ended" },
   slotKind: { HOME_FLOOR: "Home floor", BANNER: "Banner", CHANNEL: "Channel slot" },
-  issueTarget: { ALL: "All users", NEW_USER: "New customers", COMMUNITY: "Selected communities", SINGLE_USER: "Selected users" },
   reviewStatus: { PENDING: "Pending review", PASSED: "Published", REJECTED: "Taken down" },
   appealStatus: { PENDING: "Pending decision", UPHELD: "Appeal upheld", REJECTED: "Review stands" },
   riskFlag: { SAME_DEVICE: "Same device", SAME_IP: "Same IP", TEXT_DUP: "Duplicate text", BURST: "Burst in time" },

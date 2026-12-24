@@ -447,6 +447,16 @@ public enum ErrorCode {
     STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),
     /** 售后要退的有一部分是当面收的现金，而这次没有店员在场：等店员在售后单上确认退款。与「可退的不够」分开 */
     AFTERSALE_CASH_RETURN_REQUIRED(20045, "err.trade.aftersale_cash_return_required"),
+    /** 线上单只退其中几件：这张单不开放（没开统一退款，或不是零售的线上单），只能整单退。与「金额不正确」分开 */
+    AFTERSALE_LINES_NOT_OPEN(20046, "err.trade.aftersale_lines_not_open"),
+    /** 同上：单里有没花钱的商品（赠品），只退付了钱的会把赠品留下 */
+    AFTERSALE_LINES_FREE_ITEM(20047, "err.trade.aftersale_lines_free_item"),
+    /** 同上：用了积分的单 */
+    AFTERSALE_LINES_POINTS_USED(20048, "err.trade.aftersale_lines_points_used"),
+    /** 同上：货还占着没出库，而占用只能整单放掉 */
+    AFTERSALE_LINES_STOCK_RESERVED(20049, "err.trade.aftersale_lines_stock_reserved"),
+    /** 可以只退几件，但要选「仅退款」：货还没发出，没有东西可寄回 */
+    AFTERSALE_LINES_REFUND_ONLY(20050, "err.trade.aftersale_lines_refund_only"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),
@@ -673,6 +683,8 @@ public enum ErrorCode {
     TIMES_CARD_SOLD_OUT(40047, "err.marketing.times_card_sold_out"),
     /** 这个人买的张数会超过每人限购 */
     TIMES_CARD_USER_LIMIT(40048, "err.marketing.times_card_user_limit"),
+    /** 次卡类商品有规格没绑次卡定义：卖出去发不了卡，不能上架 */
+    TIMES_CARD_NOT_DEFINED(40049, "err.marketing.times_card_not_defined"),
 
     /** A disabled new rights workflow is not a missing staff permission and must not trigger a login redirect. */
     ENTITLEMENT_FEATURE_UNAVAILABLE(40040, "err.entitlement.feature_unavailable"),
@@ -1678,6 +1690,8 @@ public enum ErrorCode {
     FOOD_DISH_SOLD_OUT(80137, "err.food.dish_sold_out"),
     /** 点菜被拒：剩下的不够点这么多，参数是菜名、还剩几份 */
     FOOD_DISH_LEFT_SHORT(80138, "err.food.dish_left_short"),
+    /** 下单被拒：这道菜要扣库存，这个环境还没有启用库存服务，参数是菜名。不复用 FOOD_DISH_STOCK_SHORT：补库存没有用 */
+    FOOD_DISH_STOCK_UNSUPPORTED(80145, "err.food.dish_stock_unsupported"),
     /** 这张桌快到预约时间了，不能安排别的客人，参数是桌名、预约几点。不复用 CONFLICT：下一步是换一张桌，不是重试 */
     FOOD_TABLE_RESERVED(80139, "err.food.table_reserved"),
 

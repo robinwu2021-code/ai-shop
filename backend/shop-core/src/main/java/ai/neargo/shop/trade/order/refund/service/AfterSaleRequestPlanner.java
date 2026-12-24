@@ -69,16 +69,20 @@ public class AfterSaleRequestPlanner {
     /**
      * Selected quantities are priced from immutable original shares, never from caller money.
      *
-     * @param byStoreRefund 真 = 退一部分由统一退款单执行：有优惠的也按行实付退，当面收的现金也退得了，不看支付渠道
+     * @param lineBlock {@code null} = 退一部分由统一退款单执行：有优惠的也按行实付退，当面收的现金也退得了，不看支付渠道；
+     *                  有值 = 不能由它执行的原因
      */
     public RefundPlan planOriginal(OrdSubOrder sub, List<OrdItem> original, List<RefundLine> items,
-            Long amount, String reasonCode, long now, boolean byStoreRefund) {
+            Long amount, String reasonCode, long now, ErrorCode lineBlock) {
         if (!window.isOpen(sub.getCompletedAt(), reasonCode, now)) throw BizException.of(ErrorCode.AFTERSALE_WINDOW_CLOSED);
-        RefundPlan plan = BasicRefundPolicy.select(sub, original, items, amount, cashSteps.of(sub.getCurrency()),
-                byStoreRefund);
-        if (!byStoreRefund && (plan.totalMinor() != sub.getPayAmount() || (sub.getRefundedMinor() != null && sub.getRefundedMinor() > 0))
-                && !query.view(sub).partialSupported()) throw BizException.of(ErrorCode.AFTERSALE_CHANNEL_PARTIAL_UNSUPPORTED);
-        return plan;
+        return BasicRefundPolicy.select(sub, original, items, amount, cashSteps.of(sub.getCurrency()), lineBlock);
+    }
+
+    /** 不由统一退款单执行的部分退款，要付款方式支持。按行退的原因更具体，先报那个，再调这里（§2.14） */
+    public void requirePartialChannel(OrdSubOrder sub) {
+        if (!query.view(sub).partialSupported()) {
+            throw BizException.of(ErrorCode.AFTERSALE_CHANNEL_PARTIAL_UNSUPPORTED);
+        }
     }
 
     /** Full server-calculated zero cash still represents physical goods and must retain the same window guard. */

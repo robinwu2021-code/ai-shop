@@ -63,13 +63,28 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
         return "POSTPAY";
     }
 
-    /** 表结构照正式库补齐、发布一份餐饮模板；示范店不用开 */
+    /** 补齐表结构、发布一份餐饮模板；示范店不用开 */
     @BeforeEach
     @Override void openStore() throws Exception {
         host = new FoodChannelVerticalMenuFixture(context, sql, json, port).original;
         ops = tokens.issue(TokenStore.SessionData.of(
                 LoginUser.operator("NATIVE-OPS", "native ops", List.of("SUPER_ADMIN"), List.of("*"))));
         if (ready) return;
+        if (FoodSplitDatabases.real()) companyInDictionary();
+        else completeStructure();
+        publishFoodTemplate();
+        ready = true;
+    }
+
+    /** 正式结构不带数据；正式库的字典里本来就有「公司」这一行 */
+    private void companyInDictionary() {
+        sql.update("INSERT INTO sys_dict_item(tenant_no,dict_type,item_code,name,attrs,sort_no,status,source)"
+                + " VALUES('MAIN','LEGAL_FORM','ENTERPRISE','企业',"
+                + "'{\"legacy_subject\":\"COMPANY\",\"need_license\":true}',30,'ENABLED','OFFICIAL')");
+    }
+
+    /** 测试库还缺的结构：散客约束照 53 放宽，端能力表照主库现在的样子建 */
+    private void completeStructure() throws Exception {
         dropLegacyPartyChecks();
         allowWalkInOrders();
         String design = Files.readString(Path.of("src/test/resources/db/n_base/V1__platform_design.sql"));
@@ -82,8 +97,6 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
                         new FileSystemResource("src/main/resources/db/n_base/" + script));
                 return null;
             });
-        publishFoodTemplate();
-        ready = true;
     }
 
     @Test
@@ -101,6 +114,11 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
 
         eventually("结清关单", () -> "CLOSED".equals(post("/biz/x/food/check/get", Map.of("checkNo", check))
                 .path("check").path("status").asString()));
+        // 整件商品在库存服务上记的是物料号，上完菜的出库核对也要认得，不能每单留一条失败
+        eventually("上完菜的出库核对通过", () -> List.of("SENT").equals(sql.queryForList(
+                "SELECT DISTINCT d.status FROM sys_outbox_delivery d JOIN sys_outbox o ON o.event_no=d.event_no"
+                        + " JOIN ord_industry_order_source s ON o.payload LIKE CONCAT('%\"',s.sub_order_no,'\"%')"
+                        + " WHERE d.handler_id='fulfillment-stock-issue' AND s.store_no=?", String.class, store)));
         builtFromTheTemplate();
     }
 
@@ -115,6 +133,32 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
         paid(placed.path("subOrderNo").asString(), 2 * PRICE);
         cookAndServe(batch);
         builtFromTheTemplate();
+    }
+
+    /** 先付店的候位客人：入座时开的空帐单在付款后作废，桌改由先付单占着，不挡清台。 */
+    @Test
+    void queuedPrepayGuestsLeaveNoEmptyCheckBehind() throws Exception {
+        openNewStore("0912000003", "PREPAY");
+        var table = table();
+        String tableNo = table.path("tableNo").asString();
+        String ticket = "/biz/x/food/queue-tickets/"
+                + post("/biz/x/food/queue-tickets", Map.of("partySize", 2)).path("ticketNo").asString();
+        long called = post(ticket + ":call", Map.of("version", 0)).path("version").asLong();
+        String check = post(ticket + ":seat", Map.of("version", called, "check",
+                with(host.openBody(table), Map.of("payMode", "PREPAY")))).path("checkNo").asString();
+
+        var placed = place(Map.of(), Map.of("tableNo", tableNo), "PREPAY");
+        assertThat(checkStatus(check)).as("还没付款，桌还是他们的").isEqualTo("OPEN");
+        paid(placed.path("subOrderNo").asString(), 2 * PRICE);
+        eventually("空帐单作废", () -> "VOIDED".equals(checkStatus(check)));
+        eventually("桌由先付单占着", () -> List.of("PREPAY").equals(sql.queryForList("SELECT source_kind FROM "
+                + ind("fnb_table_occupancy") + " WHERE table_no=? AND ended_at IS NULL", String.class, tableNo)));
+
+        cookAndServe(placed.path("batchNo").asString());
+    }
+
+    private String checkStatus(String check) throws Exception {
+        return post("/biz/x/food/check/get", Map.of("checkNo", check)).path("check").path("status").asString();
     }
 
     /** 照《零售-餐饮默认定价发布步骤》§4 */
@@ -150,6 +194,9 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
                 "native new " + payPolicy, "COMPANY", "12345675",
                 "file:entity-profile/0123456789abcdef0123456789abcdef", null, null, "UNIFORM_INVOICE"), 1);
 
+        assertThat(sql.queryForObject("SELECT qual_no FROM mch_qualification WHERE entity_no=?"
+                + " AND qual_no LIKE 'EPQ-%'", String.class, entity)).as("正式库这一列是 32 位").hasSize(32);
+
         assertThat(call("GET", "/ops/stores/" + store + "/operational-review", null, ops, null).path("status")
                 .asString()).as("新店是待开业").isEqualTo("PENDING_OPEN");
         call("POST", "/ops/stores/" + store + "/operational-review/decide",
@@ -174,23 +221,37 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
     private void dish() throws Exception {
         post("/biz/store/categories", Map.of("storeNo", store, "items", List.of(Map.of("categoryNo", CATEGORY))));
         var saved = post("/biz/goods/save", Map.of("categoryNo", CATEGORY, "title", "native rice", "skus",
-                List.of(Map.of("optionValues", List.of(), "price", PRICE, "stock", 30)),
+                List.of(Map.of("optionValues", List.of(), "price", PRICE, "stock", openingStock())),
                 "fulfillments", List.of("STORE_PICKUP", "DINE_IN")));
         goods = saved.path("goodsNo").asString();
         sku = saved.path("skus").path(0).path("skuNo").asString();
         // 课税别与能不能参加优惠要逐个规格设过，不设报不了价
         put("/biz/goods/skus/pricing-policy", Map.of("goodsNo", goods, "skuNo", sku, "promotionEligible", true,
                 "taxClass", "STANDARD", "expectedVersion", 0));
-        // 建商品时填的初始库存进不了库存服务：账本与物料随后才由消息建好，建完再盘一次
-        String bySku = "/biz/inventory/item-by-sku?skuNo=" + sku;
-        eventually("库存物料", () -> get(bySku).hasNonNull("itemId"));
-        post("/biz/inventory/adjust", Map.of("itemId", get(bySku).path("itemId").asString(),
-                "countedQty", 30, "reasonCode", "MANUAL"));
+        stockTheDish();
         post("/biz/goods/" + goods + "/submit", Map.of());
         call("POST", "/ops/goods/" + goods + "/audit", Map.of("approved", true), ops, null);
         post("/biz/goods/" + goods + "/toggle", Map.of("onSale", true));
         put(food("/dishes/" + goods), Map.of("dishKind", "SINGLE", "prepSeconds", 0, "presentation", Map.of(),
                 "measurement", Map.of("unit", "EA", "mode", "COUNT", "scale", 0, "allowedDeviation", 0)));
+    }
+
+    int openingStock() { return 30; }
+
+    /** 填的初始库存自己进库存服务，不用再盘；之后在商品页改门店库存也改得动 */
+    void stockTheDish() throws Exception {
+        eventually("初始库存到账", () -> onHand() == 30);
+        post("/biz/goods/" + goods + "/store-stock", Map.of("skuNo", sku, "stock", 40));
+        eventually("改过的库存到账", () -> onHand() == 40);
+    }
+
+    /** 这道菜改成不记库存 */
+    void leaveUncounted() throws Exception {
+        put("/biz/goods/" + goods + "/inv-mode", Map.of("mode", "OFF", "confirm", true));
+    }
+
+    private int onHand() throws Exception {
+        return get("/biz/inventory/item-by-sku?skuNo=" + sku).path("onHand").asInt(-1);
     }
 
     private void stations() throws Exception {
@@ -257,15 +318,13 @@ class FoodNewStoreNativeIT extends FoodPayFlowNativeSupport {
                 "confirmationDigest", quote.path("confirmationDigest").asString(), "payMode", payMode)));
     }
 
-    /** 等消息自己送到厨房，做好、打包、上桌 */
+    /** 等消息自己送到厨房，做好、上桌；内用没有打包任务 */
     private void cookAndServe(String batch) throws Exception {
-        eventually("进厨房", () -> tasks(batch).size() == 4);
-        for (String role : List.of("MAKE", "PACK"))
-            for (String step : List.of("start", "ready"))
-                for (var task : tasks(batch))
-                    if (role.equals(task.path("taskRole").asString()))
-                        post("/biz/x/food/tasks/" + task.path("taskNo").asString() + ":" + step, Map.of("version",
-                                task.path("version").asLong(), "qty", 1, "reason", "native"));
+        eventually("进厨房", () -> tasks(batch).size() == 2);
+        for (String step : List.of("start", "ready"))
+            for (var task : tasks(batch))
+                post("/biz/x/food/tasks/" + task.path("taskNo").asString() + ":" + step, Map.of("version",
+                        task.path("version").asLong(), "qty", 1, "reason", "native"));
         var lines = post("/biz/x/food/batch/get", Map.of("batchNo", batch)).path("items").valueStream()
                 .map(dish -> Map.of("foodLineNo", dish.path("foodLineNo").asString(), "qty", 1)).toList();
         assertThat(lines).hasSize(2);

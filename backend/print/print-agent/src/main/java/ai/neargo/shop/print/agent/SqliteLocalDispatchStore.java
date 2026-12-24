@@ -219,8 +219,7 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                 c -> {
                     var d = find(c, key).orElseThrow();
                     if (d.revision() != revision
-                            || !Set.of(ObservedPrintStatus.RECEIVED, ObservedPrintStatus.ACCEPTED)
-                                    .contains(d.status())
+                            || d.status() != ObservedPrintStatus.RECEIVED
                             || !d.leaseUntil().isAfter(Instant.now())
                             || e.status() != ObservedPrintStatus.SUBMITTING)
                         throw new IllegalStateException("AGENT_NOT_EXECUTABLE");
@@ -279,6 +278,7 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                         throw new IllegalStateException("USE_ATOMIC_PRE_SUBMIT_CANCELLATION");
                     Instant finished =
                             Set.of(
+                                                    ObservedPrintStatus.ACCEPTED,
                                                     ObservedPrintStatus.CONFIRMED,
                                                     ObservedPrintStatus.CANCELLED,
                                                     ObservedPrintStatus.NOT_ACCEPTED,
@@ -326,7 +326,7 @@ public final class SqliteLocalDispatchStore implements LocalDispatchStore {
                 var s =
                         c.prepareStatement(
                                 "SELECT payload FROM local_dispatch WHERE status NOT IN"
-                                    + " ('CONFIRMED','CANCELLED','NOT_ACCEPTED','FAILED') ORDER BY"
+                                    + " ('ACCEPTED','CONFIRMED','CANCELLED','NOT_ACCEPTED','FAILED') ORDER BY"
                                     + " rowid LIMIT ?")) {
             s.setInt(1, Math.min(100, Math.max(1, limit)));
             try (var r = s.executeQuery()) {

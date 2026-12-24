@@ -26,6 +26,7 @@ import ai.neargo.shop.beauty.entity.BtyServiceAftersale;
 import ai.neargo.shop.beauty.entity.BtyWorkOrder;
 import ai.neargo.shop.beauty.mapper.BeautyMappers;
 import ai.neargo.shop.beauty.service.AppointmentService;
+import ai.neargo.shop.beauty.service.ReceptionService;
 import ai.neargo.shop.beauty.service.ServiceAftersaleService;
 import ai.neargo.shop.beauty.service.ServiceTaskWorkflowService;
 import ai.neargo.shop.beauty.service.WorkOrderBillService;
@@ -158,6 +159,13 @@ class RedoAppointmentIT extends StoreSaleFixture {
 
             context.getBean(AppointmentService.class).cancelAppointment("E", "S", "A", first.appointmentNo(),
                     new CancelAppointmentReq(first.revision(), "改天"), "CANCEL");
+            assertThat(aftersale(context).redoAppointmentNo()).isNull();
+            // 签到了没开服务单就走的，取消后也能再排
+            var gone = schedule(context, row.aftersaleNo(), "GONE");
+            long seen = context.getBean(ReceptionService.class).checkIn("E", "S", "A",
+                    request(gone.appointmentNo(), gone.revision()), "ARRIVE").revision();
+            context.getBean(AppointmentService.class).cancelAppointment("E", "S", "A", gone.appointmentNo(),
+                    new CancelAppointmentReq(seen, "走了"), "CANCEL_GONE");
             assertThat(aftersale(context).redoAppointmentNo()).isNull();
             var second = schedule(context, row.aftersaleNo(), "SECOND");
             assertThat(aftersale(context).redoAppointmentNo()).isEqualTo(second.appointmentNo());

@@ -431,10 +431,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 item.setTitle(blankToNull(line.name()));
                 item.setInvoiceName(blankToNull(line.name()));
                 if (settings == null) settings = storeSettings(scope);
-                if (settings.defaultTaxType() != null) {
-                    item.setTaxClass(InvoiceReadinessPolicy.taxClass(settings.defaultTaxType()));
-                    item.setInvoiceDataSource(SOURCE_STORE_DEFAULT);
-                }
+                LineInvoiceFacts.storeDefault(item, settings.defaultTaxType());
             } else if (OrdItem.LINE_SKU.equals(line.kind())
                     && !(offline && !sellsHere(scope, snapshots.get(line.skuNo())))) {
                 var sku = snapshots.get(line.skuNo());
@@ -457,19 +454,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 item.setSpec(sku.spec());
                 item.setCategoryType(sku.categoryType());
                 item.setCategoryNo(sku.categoryNo());
-                item.setInvoiceName(sku.title());
-                var taxClass = taxClasses.get(sku.skuNo());
-                item.setTaxClass(InvoiceReadinessPolicy.taxType(taxClass == null ? null : taxClass.name()) == null
-                        ? null : taxClass.name());
-                item.setInvoiceDataSource(SOURCE_GOODS);
-                if (item.getTaxClass() == null) {
-                    // 商品没设课税别（或 OUT_OF_SCOPE）：取门店默认课税别（用户 2026-11-24「用门店默认税别」）；
-                    // 门店也没设就留空 = 待补，不猜。默认值是店长设定的边界，零税率 / 免税不需另授权
+                // 商品没设课税别（或 OUT_OF_SCOPE）：取门店默认课税别（用户 2026-11-24「用门店默认税别」）
+                if (LineInvoiceFacts.goods(item, sku.title(), taxClasses.get(sku.skuNo()))) {
                     if (settings == null) settings = storeSettings(scope);
-                    if (settings.defaultTaxType() != null) {
-                        item.setTaxClass(InvoiceReadinessPolicy.taxClass(settings.defaultTaxType()));
-                        item.setInvoiceDataSource(SOURCE_STORE_DEFAULT);
-                    }
+                    LineInvoiceFacts.storeDefault(item, settings.defaultTaxType());
                 }
             } else {
                 // 离线单的货号已不在本店：照收，记成手输行
@@ -691,7 +679,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         saleRestrictions.sell(new SaleRestrictionPort.Sale(scope.entityNo(), scope.storeNo(), subOrderNo,
                 offline == null ? java.time.Instant.now() : offline.orderedAt(),
                 lines.stream().map(l -> new SaleRestrictionPort.Line(l.getSkuNo(), l.getTitle(), l.getQty(),
-                        offline == null && StoreOrderIndustryPolicy.coreStock(cmd.source().caller(), l))).toList()));
+                        offline == null && StoreOrderIndustryPolicy.saleRestricted(cmd.source().caller(), l))).toList()));
     }
 
     /**
@@ -757,6 +745,11 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 lineMinor.get(sub.getStoreOrderNo()))).toList();
     }
 
+    /** 开票品名没填时给菜名、服务名（先付单建单时只有它）；要不要补开票资料仍只看开票品名 */
+    private static String shownName(OrdItem line) {
+        return line.getInvoiceName() != null ? line.getInvoiceName() : blankToNull(line.getTitle());
+    }
+
     private StoreSaleView view(Scope scope, OrdSubOrder sub) {
         var lines = unscoped(() -> linesOf(sub.getStoreOrderNo()));
         var missing = InvoiceReadinessPolicy.missing(lines);
@@ -771,7 +764,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
         for (int i = 0; i < lines.size(); i++) {
             var l = lines.get(i);
             String taxType = InvoiceReadinessPolicy.taxType(l.getTaxClass());
-            lineViews.add(new LineView(i + 1, l.getLineKind(), blankToNull(l.getSkuNo()), l.getInvoiceName(), taxType,
+            lineViews.add(new LineView(i + 1, l.getLineKind(), blankToNull(l.getSkuNo()), shownName(l), taxType,
                     l.getQty(), l.getPrice(), l.getAmount(), l.getInvoiceName() != null && taxType != null,
                     payable == null ? null : l.getAmount() - payable.get(i), payable == null ? null : payable.get(i)));
         }

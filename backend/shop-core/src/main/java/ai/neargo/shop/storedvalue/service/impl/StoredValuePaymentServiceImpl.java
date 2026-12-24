@@ -338,7 +338,7 @@ public class StoredValuePaymentServiceImpl implements StoredValuePaymentService 
         u.setAssetKind(i.getAssetKind());
         u.setRedeemMode(SvUsage.POS_ORDER);
         u.setUnits(1);
-        u.setAmountMinor(i.getPayAmount());
+        u.setAmount(i.getPayAmount());
         u.setCurrency(i.getCurrency());
         u.setSourceOrderNo(i.getSourceNo());
         u.setSubOrderNo(i.getSourceNo());

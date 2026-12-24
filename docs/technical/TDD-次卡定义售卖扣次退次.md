@@ -18,6 +18,9 @@
 | AC8 | 总量上限、每人限购：建单时就拒绝，收钱之前生效；并发抢最后一张不超卖 | `TimesCardSalePort#hold`、`CouponGrantService#holdSold` |
 | AC9 | 没付款就取消、建单没成的，名额放开 | `syncSold`、`releaseSold` |
 | AC10 | 到期前提醒持卡人 | 并入 `coupon-expiry-reminder` |
+| AC12 | 付清了没发出去的，商家看得到原因，能重试 | `TimesCardIssueService`，§8.1 |
+| AC13 | 付清、退款事件丢了，也会补发、收回；重复跑不多发 | `TimesCardReissueJob`，§8.2 |
+| AC14 | 次卡商品没设次卡不能上架 | `ListingGate`，§8.3 |
 | AC11 | 旧的售卡流程与 `card-sale-recovery` 去掉 | §3 |
 
 **不做**：前端页面；美业、餐饮的接入（§4）；用过的卡怎么折算退款（§6 待用户定）。
@@ -112,12 +115,16 @@
 | POST | `/biz/times-card/create` | `biz:campaign` | 新建；可选 `totalCount`、`perUserLimit` |
 | POST | `/biz/times-card/update` | `biz:campaign` | 整张改，规格不能换；两个上限不传就是不限 |
 | POST | `/biz/times-card/status/update` | `biz:campaign` | `ACTIVE` / `PAUSED` / `ENDED`，结束后不能恢复 |
+| GET | `/biz/times-card/issue-failure/list` | `biz:campaign` | 付清了没发出去的次卡，只列自己能管的店，新的在前，最多 200 条。`reason`：`NO_BUYER` 没选会员 / `NO_CARD` 没设次卡 / `ISSUE_FAILED` 发放出错 |
+| POST | `/biz/times-card/issue-failure/retry` | `biz:campaign` | `issueNo`。按订单现状再发一次，返回处理后的 `status`：`EXCEPTION` 还是没发出去 / `COMMITTED` 已补发 / `ABORTED` 已退款不用发 |
 | GET | `/biz/coupon-redeem/{code}` | `biz:verify` | 已有。返回多了 `kind`、`goodsNos` |
 | POST | `/biz/coupon-redeem` | `biz:verify` | 已有。入参多了可选的 `units`、`goodsNo`、`requestKey` |
 
-**端口**：`TimesCardSalePort`（能不能卖、占名额、能不能退，给交易）；`TimesCardOrderPort`（订单现状，交易提供）。
+**端口**：`TimesCardSalePort`（能不能上架给商品；能不能卖、占名额、能不能退给交易）；`TimesCardOrderPort`（订单现状、按付清时间分批列出含卡的单，交易提供）。
 
-**错误码**（三语）：`TIMES_CARD_USED(40037)`、`TIMES_CARD_GOODS_MISMATCH(40038)`、`TIMES_CARD_NOT_ON_SALE(40039)`、`TIMES_CARD_BUYER_REQUIRED(40043)`、`COUPON_STORE_MISMATCH(40044)`、`TIMES_CARD_SKU_TAKEN(40045)`、`TIMES_CARD_SKU_INVALID(40046)`、`TIMES_CARD_SOLD_OUT(40047)`、`TIMES_CARD_USER_LIMIT(40048)`。
+**错误码**（三语）：`TIMES_CARD_USED(40037)`、`TIMES_CARD_GOODS_MISMATCH(40038)`、`TIMES_CARD_NOT_ON_SALE(40039)`、`TIMES_CARD_BUYER_REQUIRED(40043)`、`COUPON_STORE_MISMATCH(40044)`、`TIMES_CARD_SKU_TAKEN(40045)`、`TIMES_CARD_SKU_INVALID(40046)`、`TIMES_CARD_SOLD_OUT(40047)`、`TIMES_CARD_USER_LIMIT(40048)`、`TIMES_CARD_NOT_DEFINED(40049)`。
+
+**任务**：`times-card-reissue`，每小时第 20 分，默认停用（§8.2）。
 
 **配置**：删掉 `shop.trade.paid-card-sale.enabled`。
 
@@ -128,7 +135,7 @@
 删除 `CardSaleCoordinator`、`CardSaleRecoveryJob`、`CardSaleRecoveryService`、`CardSaleSnapshotService`、`CardSaleGrantSourcePortImpl`、`PaidCardPaymentGatePortImpl` 及它们专用的端口与测试。
 
 - `ord_card_sale_snapshot` 表留着不读不写，等现场确认没有数据再删。
-- 没有绑定次卡定义的 `CARD` 类商品照旧能卖，只是不发卡（以前也是这样）。
+- 没有绑定次卡定义的 `CARD` 类商品不能上架（§8.3）。以前已经上架的，建单时还没有拦，由零售做（[交接设计](TDD-付清后按商品种类交接.md) 步骤 1）；卖出去的会留下「没发出去」的记录。
 
 ## §4 美业与餐饮怎么接
 
@@ -144,8 +151,11 @@
 | AC6、AC7 | `TimesCardFlowTest`：同键只扣一次、并发不超扣、跨店、项目不符 |
 | AC8、AC9 | `TimesCardFlowTest`：占满拒绝、每人限购、十人抢三张、取消放开、退款不放开、回滚放开、恢复、改上限 |
 | AC10 | `CouponExpiryReminderFlowTest` 加次卡 |
+| AC12 | `TimesCardIssueFlowTest`：三种原因各留一条、重复不多留、重试发出去、退款后终止、门店和主体范围；一行出错别的行照发 |
+| AC13 | `TimesCardIssueFlowTest`：丢事件后补发和收回、重复跑、坏单不挡别的、按付清时间列单；`TimesCardReissueJobTest` |
+| AC14 | `TimesCardIssueFlowTest`：没设、漏一个规格、停用的规格、停售、已结束、换版草稿、普通商品 |
 
-测试已写、已编译，**没有跑**（用户要求最后统一跑）。
+2026-12-23 跑过：`TimesCardIssueFlowTest`、`TimesCardReissueJobTest`、`BizEndpointPermTest`，全部通过。其余已写、已编译，**没有跑**（用户要求最后统一跑）。
 
 | 对什么 | 怎么对 |
 |---|---|
@@ -167,3 +177,48 @@
 - 保留：退款时查卡、退成后收卡；到店券核销查门店；柜台单卖次卡并发卡（须先选会员）。
 - 补回：总量上限、每人限购（§2.2）。
 - 有商家要用再补：每日限次、首次使用起算、自然月有效期、一件多张、冻结与解冻、扣次前顾客确认、草稿。
+
+## §8 没发出去的、补发、上架拦截
+
+来自[交接设计](TDD-付清后按商品种类交接.md) §2.8 的 M2、M3、M4。零售付清就完成，下面都是营销自己的事。
+
+### 8.1 没发出去的留记录
+
+`sync` 发现该发而发不出去时，在 `ent_grant` 留一行，状态 `EXCEPTION`，原因写 `reason_code`。**不加表、不加列**：发放记录本来就有异常状态、原因码和按状态恢复的索引。
+
+- 发放号与真正发放的是同一个，所以一个订单行最多一条，补发成功就把这一条转为 `COMMITTED`，清空原因。
+- 订单行号和规格号存在 `source_snapshot`。
+- 一单有几行次卡时逐行处理：一行出错，先记下来，别的行照发，最后仍把错误抛出去，由事件重投。
+- 没买家、没设次卡不算出错，重投也没用，所以不抛。
+- 之后订单退完或取消，记录转 `ABORTED`，不再列出来。
+- 写记录前锁住主体。`uk_grant` 在正式库是普通索引，不能靠它挡住同一行写两条。
+
+商家看列表、点重试（§2 契约表）。重试就是再走一次 `sync`。
+
+**没有做**，因为原来没有这两种功能，要不要由用户定：
+
+- 给没买家的单指定一位会员再发。
+- 卖出去之后才设的次卡，用到以前的单上（现在按下单那一刻的设置找，找不到）。
+
+这两种现在按金额退款处理。退到 0 时记录自动终止。
+
+### 8.2 补发
+
+任务 `times-card-reissue`，一轮做两件事，各最多 200 单：
+
+1. 往回看 7 天内付清、含卡的单，找出没对齐的（该发没发，或退了没收），逐单调 `sync`。付清不到 5 分钟的留给事件。
+2. 以前没发出去的，按最近一次尝试的先后轮着重试。5 分钟内试过的不试；总发不出去的会排到后面，不挡别的。
+
+- 不另记处理到哪：处理过的每一行都有发放记录，下一轮不会再挑出来。
+- 停久了再开，手动跑一次，把参数 `days` 给大。
+- 有出错的单时任务报 `FAILED`，明细看 §8.1 的列表。
+- 按付清时间列单在交易库上没有合适的索引，现在是整表走一遍。单量大了要给 `ord_store_order`、`ord_pay_group` 的付清时间加索引，由零售定。
+
+### 8.3 上架拦截
+
+所有让商品上架的路径都经过 `ListingGate`，只在这里加一处：类型是 `CARD` 的，每个没停用的规格都要设过次卡，否则 `TIMES_CARD_NOT_DEFINED`。
+
+- 停售的次卡算设过（商家主动停的，建单时会拒绝）；已结束的不算。
+- 设次卡不要求商品已上架，所以顺序是：建商品 → 设次卡 → 上架。
+- 审核通过时自动上架被拦的，商品保持下架，商家自己点上架时看到原因，与类目资质的处理一致。
+- 在架的次卡商品要加规格：先下架，加好规格、设好次卡，再上架。

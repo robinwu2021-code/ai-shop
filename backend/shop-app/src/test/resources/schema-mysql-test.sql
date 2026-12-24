@@ -1610,12 +1610,12 @@ CREATE TABLE IF NOT EXISTS mbr_favorite (
   entity_no varchar(32) DEFAULT NULL,
   store_no varchar(32) DEFAULT NULL,
   goods_no varchar(32) DEFAULT NULL,
-  tenant_no varchar(32) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT mbr_favorite__uk_user_store UNIQUE (user_no, store_no),
@@ -1650,7 +1650,7 @@ CREATE TABLE IF NOT EXISTS pmt_invite (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT pmt_invite__uk_pmt_invite_invitee UNIQUE (tenant_no, activity_no, invitee_user_no)
@@ -1664,13 +1664,13 @@ CREATE TABLE IF NOT EXISTS mkt_attribution (
   channel varchar(32) DEFAULT NULL,
   source varchar(16) NOT NULL,
   rule_version_no varchar(32) DEFAULT NULL,
-  expire_at bigint NOT NULL,
+  expire_at datetime(3) NOT NULL,
   tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT mkt_attribution__uk_user_entity UNIQUE (user_no, entity_no)
@@ -23716,16 +23716,6 @@ WHERE point_code IN (
 $$
 UPDATE pts_point_type SET name=type_code WHERE name IS NULL OR TRIM(name)=''
 $$
-UPDATE sv_account SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE sv_recharge SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE sv_statement SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE sv_user_store_index SET customer_no=user_no WHERE customer_no IS NULL
-$$
-UPDATE mbr_identity_ticket SET customer_no=user_no WHERE customer_no IS NULL
-$$
 INSERT IGNORE INTO sys_function_point
  (point_code,function_code,name,group_name,href,ui_perm_code,perm_code,backend_status,ui_ready,matrix_code,sort,created_at,updated_at)
 SELECT 'OPS_POINTS__TAB_EARNING_RULES','OPS_POINTS','赠送规则','积分配置','/points/earning-rules',
@@ -26464,8 +26454,6 @@ FROM sys_api_resource r
 WHERE r.end_code='biz' AND r.method='GET' AND r.pattern='/biz/day-close/list'
   AND NOT EXISTS (SELECT 1 FROM sys_api_action_rule a WHERE a.resource_id=r.id)
 $$
-UPDATE mbr_member SET scope_no = entity_no WHERE scope_no IS NULL
-$$
 INSERT IGNORE INTO sys_function_point
 (point_code,function_code,name,perm_code,backend_status,ui_ready,ui_kind,point_type,sort,tenant_no,created_at,updated_at)
 SELECT 'biz:ship','BIZ_ROLE_PERMS','发货与标记送达','biz:ship','IMPLEMENTED',1,'INLINE','ACTION',310,'MAIN',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
@@ -27721,13 +27709,13 @@ DROP TABLE IF EXISTS pmt_quota
 $$
 CREATE TABLE pmt_quota (
   id bigint NOT NULL AUTO_INCREMENT,
-  tenant_no varchar(32) DEFAULT NULL,
-  quota_no varchar(32) DEFAULT NULL,
-  target_type varchar(24) DEFAULT NULL,
-  target_no varchar(32) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  quota_no varchar(32) NOT NULL,
+  target_type varchar(24) NOT NULL,
+  target_no varchar(32) NOT NULL,
   activity_no varchar(32) DEFAULT NULL,
-  quota_dimension varchar(16) DEFAULT NULL,
-  user_no varchar(32) DEFAULT NULL,
+  quota_dimension varchar(16) NOT NULL,
+  user_no varchar(32) NOT NULL DEFAULT '',
   store_no varchar(32) DEFAULT NULL,
   period_key varchar(32) DEFAULT NULL,
   service_day date DEFAULT NULL,
@@ -27735,13 +27723,13 @@ CREATE TABLE pmt_quota (
   quota_limit bigint DEFAULT NULL,
   quota_held bigint DEFAULT NULL,
   quota_used bigint DEFAULT NULL,
-  budget_limit_minor bigint DEFAULT NULL,
-  budget_held_minor bigint DEFAULT NULL,
-  budget_used_minor bigint DEFAULT NULL,
-  outstanding_minor bigint DEFAULT NULL,
+  budget_limit_amount bigint DEFAULT NULL,
+  budget_held_amount bigint DEFAULT NULL,
+  budget_used_amount bigint DEFAULT NULL,
+  outstanding_amount bigint DEFAULT NULL,
   per_user_limit int DEFAULT NULL,
-  max_paid_minor bigint DEFAULT NULL,
-  max_bonus_minor bigint DEFAULT NULL,
+  max_paid_amount bigint DEFAULT NULL,
+  max_bonus_amount bigint DEFAULT NULL,
   max_bonus_bps int DEFAULT NULL,
   require_review tinyint DEFAULT NULL,
   enabled tinyint DEFAULT NULL,
@@ -27749,18 +27737,20 @@ CREATE TABLE pmt_quota (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
-  PRIMARY KEY (id)
+  PRIMARY KEY (id),
+  CONSTRAINT uk_quota_no UNIQUE (tenant_no, quota_no),
+  CONSTRAINT uk_quota_target UNIQUE (tenant_no, target_type, target_no, quota_dimension, user_no)
 )
 $$
 DROP TABLE IF EXISTS pmt_reservation
 $$
 CREATE TABLE pmt_reservation (
   id bigint NOT NULL AUTO_INCREMENT,
-  tenant_no varchar(32) DEFAULT NULL,
-  reservation_no varchar(32) DEFAULT NULL,
-  reservation_type varchar(16) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  reservation_no varchar(32) NOT NULL,
+  reservation_type varchar(16) NOT NULL,
   source_type varchar(24) DEFAULT NULL,
   source_no varchar(32) DEFAULT NULL,
   source_snapshot text NULL,
@@ -27775,7 +27765,7 @@ CREATE TABLE pmt_reservation (
   store_no varchar(32) DEFAULT NULL,
   currency varchar(8) DEFAULT NULL,
   quota_units int DEFAULT NULL,
-  budget_minor bigint DEFAULT NULL,
+  budget_amount bigint DEFAULT NULL,
   status varchar(10) DEFAULT NULL,
   permit_snapshot text NULL,
   deadline datetime(3) DEFAULT NULL,
@@ -27788,7 +27778,7 @@ CREATE TABLE pmt_reservation (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT pmt_reservation__uk_reservation UNIQUE (tenant_no, reservation_no),
@@ -27826,6 +27816,10 @@ $$
 ALTER TABLE mbr_segment ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
 ALTER TABLE mbr_segment ALTER COLUMN updated_at SET DEFAULT (CURRENT_TIMESTAMP)
+$$
+ALTER TABLE pmt_activity ADD COLUMN management_no varchar(32) DEFAULT NULL
+$$
+ALTER TABLE pmt_activity ADD COLUMN brand_no varchar(32) DEFAULT NULL
 $$
 ALTER TABLE pmt_activity ALTER COLUMN created_at SET DEFAULT (CURRENT_TIMESTAMP)
 $$
@@ -28087,6 +28081,121 @@ $$
 DROP TABLE IF EXISTS ord_offline_record
 $$
 DROP TABLE IF EXISTS ord_store_collection
+$$
+ALTER TABLE mbr_reach_log ADD CONSTRAINT uk_mbr_reach_task_member UNIQUE (task_no, member_no)
+$$
+ALTER TABLE mbr_member RENAME COLUMN total_spent_minor TO total_spent_amount
+$$
+ALTER TABLE mbr_member RENAME COLUMN d90_spent_minor TO d90_spent_amount
+$$
+ALTER TABLE mbr_store_profile RENAME COLUMN total_spent_minor TO total_spent_amount
+$$
+ALTER TABLE mbr_store_profile RENAME COLUMN d90_spent_minor TO d90_spent_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN trigger_amount_minor TO trigger_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN benefit_amount_minor TO benefit_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN budget_minor TO budget_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN budget_used_minor TO budget_used_amount
+$$
+ALTER TABLE pmt_activity RENAME COLUMN enroll_reserved_minor TO enroll_reserved_amount
+$$
+ALTER TABLE pmt_enrollment RENAME COLUMN platform_max_minor TO platform_max_amount
+$$
+ALTER TABLE pmt_enrollment RENAME COLUMN merchant_max_minor TO merchant_max_amount
+$$
+ALTER TABLE pmt_group RENAME COLUMN group_price_minor TO group_price_amount
+$$
+ALTER TABLE pmt_group RENAME COLUMN origin_price_minor TO origin_price_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN benefit_cap_minor TO benefit_cap_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN min_amount_minor TO min_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN paid_amount_minor TO paid_amount
+$$
+ALTER TABLE ent_template RENAME COLUMN bonus_amount_minor TO bonus_amount
+$$
+ALTER TABLE ent_issue_batch RENAME COLUMN max_exposure_minor TO max_exposure_amount
+$$
+ALTER TABLE ent_use_intent RENAME COLUMN discount_minor TO discount_amount
+$$
+ALTER TABLE ent_use_intent RENAME COLUMN reversed_discount_minor TO reversed_discount_amount
+$$
+ALTER TABLE ent_usage RENAME COLUMN amount_minor TO amount
+$$
+ALTER TABLE mbr_reach_log RENAME COLUMN ordered_amount_minor TO ordered_amount
+$$
+DROP TABLE IF EXISTS pmt_brand_cost_source
+$$
+CREATE TABLE pmt_brand_cost_source (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
+    source_type VARCHAR(16) NOT NULL,
+    source_no VARCHAR(64) NOT NULL,
+    resource_version VARCHAR(64) NOT NULL,
+    order_no VARCHAR(64) NOT NULL,
+    sub_order_no VARCHAR(64) NOT NULL,
+    consumer_entity_no VARCHAR(64) NOT NULL,
+    store_no VARCHAR(64) NOT NULL,
+    total_amount BIGINT NOT NULL,
+    basis_json TEXT NOT NULL,
+    refund_state_json TEXT NULL,
+    payload_hash CHAR(64) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    CONSTRAINT uk_brand_cost_source UNIQUE (tenant_no,source_type,source_no),
+    CHECK (total_amount>0)
+)
+$$
+ALTER TABLE mbr_member MODIFY COLUMN first_order_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN last_order_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN joined_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member MODIFY COLUMN claimed_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member_source MODIFY COLUMN occurred_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_store_profile MODIFY COLUMN first_order_at datetime(3) NULL
+$$
+ALTER TABLE mbr_store_profile MODIFY COLUMN last_order_at datetime(3) NULL
+$$
+ALTER TABLE mbr_member_tag MODIFY COLUMN tagged_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_segment MODIFY COLUMN counted_at datetime(3) NULL
+$$
+ALTER TABLE pmt_activity MODIFY COLUMN start_at datetime(3) NULL
+$$
+ALTER TABLE pmt_activity MODIFY COLUMN end_at datetime(3) NULL
+$$
+ALTER TABLE pmt_activity MODIFY COLUMN enroll_deadline datetime(3) NULL
+$$
+ALTER TABLE pmt_enrollment MODIFY COLUMN reviewed_at datetime(3) NULL
+$$
+ALTER TABLE pmt_group MODIFY COLUMN end_at datetime(3) NOT NULL
+$$
+ALTER TABLE pmt_group MODIFY COLUMN notified_at datetime(3) NULL
+$$
+ALTER TABLE pmt_group_member MODIFY COLUMN joined_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_task MODIFY COLUMN scheduled_at datetime(3) NULL
+$$
+ALTER TABLE mbr_reach_task MODIFY COLUMN sent_at datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_task MODIFY COLUMN stats_until datetime(3) NOT NULL
+$$
+ALTER TABLE mbr_reach_log MODIFY COLUMN sent_at datetime(3) NULL
+$$
+ALTER TABLE mbr_reach_log MODIFY COLUMN opened_at datetime(3) NULL
+$$
+ALTER TABLE mbr_reach_log MODIFY COLUMN ordered_at datetime(3) NULL
+$$
+ALTER TABLE mkt_attribution MODIFY COLUMN expire_at datetime(3) NOT NULL
+$$
+ALTER TABLE mkt_attribution_log MODIFY COLUMN at datetime(3) NOT NULL
 $$
 CREATE PROCEDURE t_nullable(IN p_table VARCHAR(64), IN p_columns TEXT)
 BEGIN

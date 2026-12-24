@@ -217,7 +217,7 @@ public class ActivityOrderQuota {
             log.warn("[活动] 名额或预算已满仍命中：活动 {} 订单 {} 多发 {} 份", r.activityNo(), r.orderNo(), r.units());
             changed(reservations.update(Wrappers.<PmtActivityReservation>lambdaUpdate()
                     .eq(PmtActivityReservation::getId, row.getId())
-                    .set(PmtActivityReservation::getQuotaNo, NOT_HELD).set(PmtActivityReservation::getBudgetMinor, 0L)));
+                    .set(PmtActivityReservation::getQuotaNo, NOT_HELD).set(PmtActivityReservation::getBudgetAmount, 0L)));
         }
         String usageNo = record(r, row.getReservationNo(), held);
         if (shared) {
@@ -263,10 +263,10 @@ public class ActivityOrderQuota {
     private boolean holdMerchant(Request r) {
         return activities.update(null, Wrappers.<PmtActivity>lambdaUpdate().eq(PmtActivity::getActivityNo, r.activityNo())
                 .and(w -> w.isNull(PmtActivity::getQuota).or().apply("quota_used + {0} <= quota", r.units()))
-                .and(w -> w.isNull(PmtActivity::getBudgetMinor).or().le(PmtActivity::getBudgetMinor, 0)
-                        .or().apply("budget_used_minor + {0} <= budget_minor", r.budgetMinor()))
+                .and(w -> w.isNull(PmtActivity::getBudgetAmount).or().le(PmtActivity::getBudgetAmount, 0)
+                        .or().apply("budget_used_amount + {0} <= budget_amount", r.budgetMinor()))
                 .setSql("quota_used = quota_used + {0}", r.units())
-                .setSql("budget_used_minor = budget_used_minor + {0}", r.budgetMinor())) == 1;
+                .setSql("budget_used_amount = budget_used_amount + {0}", r.budgetMinor())) == 1;
     }
 
     /** 限量看报名单（商家报了多少份就是多少份）；平台花掉的钱只累计 */
@@ -279,7 +279,7 @@ public class ActivityOrderQuota {
         }
         changed(activities.update(null, Wrappers.<PmtActivity>lambdaUpdate()
                 .eq(PmtActivity::getActivityNo, r.activityNo())
-                .setSql("budget_used_minor = budget_used_minor + {0}", r.budgetMinor())));
+                .setSql("budget_used_amount = budget_used_amount + {0}", r.budgetMinor())));
         return true;
     }
 
@@ -301,7 +301,7 @@ public class ActivityOrderQuota {
         row.setStoreNo(text(r.storeNo()));
         row.setCurrency(r.currency());
         row.setQuotaUnits(r.units());
-        row.setBudgetMinor(r.budgetMinor());
+        row.setBudgetAmount(r.budgetMinor());
         row.setStatus(shared ? COMMITTED : RESERVED);
         row.setPermitSnapshot("{}");
         row.setPayloadHash(payloadHash(r, key));
@@ -344,7 +344,7 @@ public class ActivityOrderQuota {
         u.setTitle(r.title() == null || r.title().length() <= TITLE_LENGTH ? r.title() : r.title().substring(0, TITLE_LENGTH));
         u.setRedeemMode(held ? r.redeemMode() : EntUsage.QUOTA_OVERRUN);
         u.setUnits(r.units());
-        u.setAmountMinor(amount);
+        u.setAmount(amount);
         u.setCurrency(r.currency());
         u.setFunder(funder);
         u.setSourceOrderNo(r.orderNo());
@@ -472,7 +472,7 @@ public class ActivityOrderQuota {
         }
         Counter counter = counterOf(row);
         if (counter == Counter.PUBLISHED) {
-            changed(accounting.reverseBudget(row.getTenantNo(), row.getActivityNo(), row.getBudgetMinor()));
+            changed(accounting.reverseBudget(row.getTenantNo(), row.getActivityNo(), row.getBudgetAmount()));
             changed(accounting.reverseParticipant(row.getTenantNo(), row.getActivityNo(), row.getUserNo()));
             return;
         }
@@ -484,7 +484,7 @@ public class ActivityOrderQuota {
         changed(activities.update(null, Wrappers.<PmtActivity>lambdaUpdate()
                 .eq(PmtActivity::getActivityNo, row.getActivityNo())
                 .setSql(counter == Counter.MERCHANT, "quota_used = GREATEST(quota_used - {0}, 0)", row.getQuotaUnits())
-                .setSql("budget_used_minor = GREATEST(budget_used_minor - {0}, 0)", row.getBudgetMinor())));
+                .setSql("budget_used_amount = GREATEST(budget_used_amount - {0}, 0)", row.getBudgetAmount())));
     }
 
     // ---- 恢复 ----

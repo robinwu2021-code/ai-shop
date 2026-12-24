@@ -87,7 +87,7 @@ status=ACTIVE/PAUSED/RETIRED；暂停仅阻止新投递，不默认清空队列�
 | ID | 方法与路径 | 请求 | 返回/权限 |
 |---|---|---|---|
 | A01 | GET /biz/print/agents | storeNo,status?,page,size | PageData<AgentVO>；device |
-| A02 | POST /biz/print/agents | storeNo,name,platform | Operation→agentNo、配对材料；device |
+| A02 | POST /biz/print/agents | storeNo,name,platform（`WINDOWS`＝电脑代理，`ANDROID`＝Pocket；其他值回 `print.invalidAgent`） | Operation→agentNo、配对材料；device |
 | A03 | GET /biz/print/agents/{agentNo} | — | AgentDetailVO；device |
 | A04 | POST /biz/print/agents/{agentNo}/enrollments | expectedRevision,clientPublicKey | Operation→加密配对码；device |
 | A05 | POST /biz/print/agents/{agentNo}/revocations | expectedRevision,reason | Operation；device＋resolve |
@@ -168,8 +168,10 @@ J04仅恢复缺失的初打生成流程，已有INITIAL批次直接返回原批�
 | J17 | POST /biz/print/jobs/{jobNo}/cancellations | expectedRevision,reason | Operation；submit，外部取消另需resolve |
 | J18 | POST /biz/print/jobs/{jobNo}/result-queries | expectedRevision | Operation→查询已安排；resolve |
 | J19 | POST /biz/print/jobs/{jobNo}/manual-confirmations | ManualConfirmationReq | Operation；resolve |
-| J20 | POST /biz/print/jobs/{jobNo}/stale-releases | expectedRevision,reason,expectedSourceRevision | Operation；resolve |
+| J20 | POST /biz/print/jobs/{jobNo}/stale-releases | expectedRevision,reason,expectedSourceRevision? | Operation；resolve |
 | J21 | POST /biz/print/printers/{printerNo}/uncertainty-resolutions | DeviceResolutionReq | Operation；device＋resolve |
+
+J20 把过时（`STALE`）的票放回待打，再给 10 分钟；`allowedActions` 有 `RELEASE` 才能用（试印没有）。reason 必填，最多 200 字。expectedSourceRevision 可不填，任务接口也不返回它。错误码：`print.jobNotStale` 已不是过时状态；`print.sourceExecutionHeld` 单子已作废等，来源不允许再打；`print.sourceRevisionConflict` 填了来源版本但对不上；`print.revisionConflict` 任务刚被别人改过，刷新再试。
 
 ReprintReq：
 
@@ -207,7 +209,7 @@ J14返回result.batchNos和按sourceJobNo映射的新jobNos；单票J13保留单
 
 | ID | 方法与路径 | 请求 | 返回 |
 |---|---|---|---|
-| D01 | POST /device/print/v1/pair | agentNo,enrollmentCode,clientPublicKey,platform,softwareVersion | agentNo、sealedCredential、credentialVersion；单次消费配对码 |
+| D01 | POST /device/print/v1/pair | agentNo,enrollmentCode,clientPublicKey,platform,softwareVersion；platform 要和 A02 登记的一致，不一致回 `print.agentUnauthorized`，配对码不消耗 | agentNo、sealedCredential、credentialVersion；单次消费配对码 |
 | D02 | POST /device/print/v1/sessions | softwareVersion,previousSessionEpoch? | sessionEpoch、heartbeatIntervalSeconds=15、serverTime；每次开新会话，旧会话失去执行权 |
 | D03 | POST /device/print/v1/heartbeat | sessionEpoch,printers[],localPendingCount,discoveredPrinters[] | accepted、serverTime、revoked、leases[]、probes[]、cancelAttemptNos[]；兼续租 |
 | D04 | POST /device/print/v1/claims | sessionEpoch,printerNos,maxJobs=1,waitSeconds=0..25 | attempts[]；领取即受理，单机最多一张 |
@@ -233,10 +235,25 @@ claims响应示例：
 ```
 
 - 挡住旧执行方的三道（P2）：① 执行类请求（心跳、领取、回报）的 sessionEpoch 须等于 `prn_agent.session_epoch`，否则 `print.agentSessionLost`；② 执行与续租须打印机运行态 `lease_owner`＝本代理且 `active_attempt_no`＝该投递（条件更新），否则不再续、`executable=false`；③ 投递须属于本代理的打印机。
+- D04 挑票时，过时的任务标 `STALE`、来源不再允许打的标 `CANCELLED` 或 `STALE`，标完接着找下一张，一次最多清 50 张。attempts 为空时照常隔几秒再领。
 - D04幂等由状态给：本代理已持有、租约未过期的投递原样返回，不额外领任务；领取同时把投递与任务置 ACCEPTED。下发完整冻结 PrintLayout 及 hash；代理校验布局/字体 hash，不自行选模板或重新分页。lease 默认60秒，随心跳（每15秒）顺延，D03 的 leases[] 带新 leaseUntil。执行前用 D05 重新确认会话、租约及取消意图。本地发包后失去 lease 只能停止后续发包，不能声称撤回设备中已接收的数据。
 - D03 printers 每项 `{printerNo,connectionRevision,observedAt,health,capabilitySummary}`；服务端不允许通过心跳换绑设备或提高证据等级。命令由状态推出（P3），不再有命令表和命令结果接口：probes[] 是 `health_reason=PROBE_REQUESTED` 的本打印机 `{printerNo,connectionRevision,connection}`，代理探测后在下一次心跳的 printers[] 带回，观测写入即清掉 PROBE_REQUESTED；cancelAttemptNos[] 是任务 `cancel_requested_at` 有值、投递未终结的 attemptNo，代理提交前停下并经 D06 报 CANCELLED，已提交的不撤（UNKNOWN 由服务端兜底），本地从没收到的投递直接报 CANCELLED。
-- D06逐条按当前会话回报；status 是 RECEIVED/SUBMITTING/ACCEPTED/PRINTING/CONFIRMED/NOT_ACCEPTED/UNKNOWN/FAILED/CANCELLED 之一，代理只允许 evidenceLevel=NONE。NOT_ACCEPTED 须带明确未入设备队列的证据；FAILED/CANCELLED 须含 queueTerminated、partialOutput，队列未证实终止时不得释放设备闸门。ACK 只代表证据已持久化，任务最终状态通过 J07/D05 读取。相同 eventNo 返回 DUPLICATE，载荷不同返回 CONFLICT 并告警。
-- 领取（受理）不是打印完成；探测成功也不是任何业务票完成。无可靠完成证据时只能回报 ACCEPTED/UNKNOWN，后续人工核实。
+- D06逐条按当前会话回报；status 是 RECEIVED/SUBMITTING/ACCEPTED/PRINTING/CONFIRMED/NOT_ACCEPTED/UNKNOWN/FAILED/CANCELLED 之一。evidenceLevel 填 `NONE`；只有安卓代理报 CONFIRMED 时可以填 `DEVICE_CONFIRMED`，表示打印机印完后回话确认过，任务完成、凭证记 `DEVICE_CONFIRMED` 并放开打印机，先前报过 UNKNOWN 的也照样改成完成。其他组合一律回 REJECTED，不改任务。ACCEPTED 表示整张票已交给本机系统队列（安卓代理：已送进打印机，但这台不会回话）：服务端记凭证 `QUEUE_ACCEPTED`，任务完成并放开打印机（2026-12-24，见 [TDD-本地代理连续打印](../TDD-本地代理连续打印.md)）。NOT_ACCEPTED 须带明确未入设备队列的证据；FAILED/CANCELLED 须含 queueTerminated、partialOutput，队列未证实终止时不得释放设备闸门。ACK 只代表证据已持久化，任务最终状态通过 J07/D05 读取。相同 eventNo 返回 DUPLICATE，载荷不同返回 CONFLICT 并告警。
+- 领取（受理）不是打印完成；探测成功也不是任何业务票完成。ACCEPTED 只证明进了系统队列，不证明出纸；提交后不确定有没有进队列的报 UNKNOWN，由人工核实。
+
+### 5.1 代理怎么认错误（电脑与 Pocket 相同）
+
+出错时响应体是 `{code,msg,data}`，具体原因在 `data.key` 里（下表第一列）；认证过滤器挡下的 401 没有 `data`。
+
+| 原因 | HTTP | code | 代理该做什么 |
+|---|---|---|---|
+| （没有 `data`，任何要凭证的接口） | 401 | 10401 | 凭证失效、代理已停用或已改由别台配对、或没走 HTTPS。停止领票，提示重新配对；不要一直重试 |
+| `print.agentUnauthorized` | 401 | 10401 | 配对：配对码错、过期，或 platform 和登记的不一致。重新取配对材料 |
+| `print.agentSessionLost` | 422 | 82001 | 别处开了新会话。重新 `sessions`，先处理本地没了结的投递再领票 |
+| `print.attemptNotFound`、`print.forbidden` | 404、403 | 10404、10403 | 投递不属于这台代理。不要打 |
+| `print.protocolLimit`、`print.invalidDiscovery`、`print.invalidEvent` | 422 | 82001 | 参数不合规，改程序，重试没用 |
+
+回报结果（D06）还要看返回体的 `status`：`ACK` 已收、`DUPLICATE` 同一个 eventNo 已收过，两者都算报成功；`CONFLICT` 同一个 eventNo 内容不同；`REJECTED` 不收：凭证级别和状态的组合不对、`details` 的摘要算错，或投递不属于这台代理。
 
 ## 6. 云端回调与内部合同
 

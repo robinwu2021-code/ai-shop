@@ -6,6 +6,7 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.event.SysOutbox;
 import ai.neargo.shop.invbridge.InventoryLedgers;
 import ai.neargo.shop.invbridge.ServiceItemProjectionConsumer;
+import ai.neargo.shop.invbridge.port.NewSkuStock;
 import ai.neargo.shop.invbridge.port.PresaleArrivals;
 import ai.neargo.shop.invbridge.port.RemoteInventoryStockPort;
 import ai.neargo.shop.invbridge.port.ServiceInventoryReservationPort;
@@ -25,6 +26,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.AfterSaleMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
@@ -57,21 +59,30 @@ class NewMerchantInventoryNativeIT {
     private static final List<String> SKUS = List.of("NEW-1", "NEW-2", "NEW-3");
 
     @Test
-    @DisplayName("★★★ 没开过账的商家建商品：自动开账，之前漏掉的商品一起补上，新门店改库存真的生效，三件一起占得到货")
+    @DisplayName("★★★ 没开过账的商家建商品：自动开账，之前漏掉的商品一起补上，填的初始库存进得去、重投不重设，新门店改库存真的生效，三件一起占得到货")
     void aMerchantNobodyOnboardedCanSell() {
         InventoryClient client = client();
         var consumer = new ServiceItemProjectionConsumer[1];
         InventoryProductPort products = products(goodsNo -> consumer[0].consume(republished(goodsNo)));
+        var locations = new StoreLocations(client.reservations());
         consumer[0] = new ServiceItemProjectionConsumer(client, new InventoryLedgers(client, products, merchants()),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(),
+                new StaticListableBeanFactory(Map.of("stock", new NewSkuStock(client, locations)))
+                        .getBeanProvider(NewSkuStock.class));
 
         consumer[0].consume(created(SKUS.get(2)));
 
         assertThat(SKUS).allSatisfy(sku -> assertThat(FoodInventoryService.get().itemIdOfSku(sku)).isNotNull());
         assertThat(profilesOf(MERCHANT)).singleElement().asString().contains("RESERVATION", "PRODUCTION");
 
-        var locations = new StoreLocations(client.reservations());
         StockPort stock = stockPort(client, products, locations);
+        assertThat(SKUS).extracting(sku -> stock.sellable(sku, STORE)).containsExactly(0, 0, 30);
+        stock.setOnHand(SKUS.get(2), STORE, 8, "OTHER");
+        consumer[0].consume(created(SKUS.get(2)));
+        var late = created(SKUS.get(2));
+        late.setEventNo("EVT-LATE");
+        consumer[0].consume(late);
+        assertThat(stock.sellable(SKUS.get(2), STORE)).isEqualTo(8);
         SKUS.forEach(sku -> stock.setOnHand(sku, STORE, 5, "OTHER"));
         assertThat(SKUS).allSatisfy(sku -> assertThat(stock.sellable(sku, STORE)).isEqualTo(5));
 
@@ -132,7 +143,9 @@ class NewMerchantInventoryNativeIT {
         event.setEventNo("EVT-" + sku);
         event.setEventType("SKU_UPSERTED");
         event.setPayload("""
-                {"entityNo":"%s","skuNo":"%s","title":"菜 %s","saleUnit":"PCS"}""".formatted(MERCHANT, sku, sku));
+                {"entityNo":"%s","skuNo":"%s","title":"菜 %s","saleUnit":"PCS",
+                 "initialStock":30,"initialStoreNo":"%s"}"""
+                .formatted(MERCHANT, sku, sku, STORE));
         return event;
     }
 

@@ -17,7 +17,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 活动预算（{@code pmt_activity.budget_minor}）真的会停住活动。
+ * 活动预算（{@code pmt_activity.budget_amount}）真的会停住活动。
  *
  * <p>此前预算只在保存时被要求填（长期活动「限量或预算」二选一），算价只看限量、
  * 扣量时预算无条件累加 —— 只设了预算的长期活动<b>永远不会停</b>，花多少都照减。
@@ -72,7 +72,7 @@ class ActivityBudgetEnforcementTest {
     // ---------------------------------------------------------------- 夹具
 
     private long budgetUsed(String activityNo) {
-        return jdbc.queryForObject("select budget_used_minor from pmt_activity where activity_no=?",
+        return jdbc.queryForObject("select budget_used_amount from pmt_activity where activity_no=?",
                 Long.class, activityNo);
     }
 

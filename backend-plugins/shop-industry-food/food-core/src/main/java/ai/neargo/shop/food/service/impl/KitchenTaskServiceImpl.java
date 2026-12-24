@@ -351,6 +351,9 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                     if (frozen == null || frozen.isNull()) throw conflict();
                     var routes = json.treeToValue(frozen, FrozenRoutes.class);
                     validateRoutes(entity, store, routes);
+                    boolean dineIn = "DINE_IN".equals(batch.getFulfillment());
+                    if (dineIn) routes = withoutPacking(routes);
+                    var needed = routes;
                     var orderLines =
                             lines.selectList(
                                     Wrappers.<FnbOrderLine>lambdaQuery()
@@ -389,11 +392,11 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                     null,
                                     line.getSkuNo(),
                                     line.getQty(),
-                                    routes);
+                                    needed);
                         else {
                             var makeRoutes =
                                     new FrozenRoutes(
-                                            routes.routes().stream()
+                                            needed.routes().stream()
                                                     .filter(r -> "MAKE".equals(r.taskRole()))
                                                     .toList());
                             for (var part : parts)
@@ -416,7 +419,9 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                                                                             .startsWith("BUNDLE_"));
                             boolean bundleModifiers = hasBundleModifierDemand(batch, line, parts);
                             var parentRoutes =
-                                    routes.routes().stream()
+                                    needed.routes().stream()
+                                            // 内用的套餐由里面的菜各自做好，不另外打包
+                                            .filter(r -> !(dineIn && bundled && "PACK".equals(r.taskRole())))
                                             .filter(
                                                     r ->
                                                             r.skuNo().equals(line.getSkuNo())
@@ -441,6 +446,14 @@ public class KitchenTaskServiceImpl implements KitchenTaskService {
                     refreshTicket(entity, head.getTicketNo(), "SYSTEM");
                     return ticket(entity, head(entity, head.getTicketNo()));
                 });
+    }
+
+    /** 内用不打包：还有别的工序的菜不建打包任务。只设了打包这一道的照建，不然没有任务可做。 */
+    private static FrozenRoutes withoutPacking(FrozenRoutes frozen) {
+        var cooked = frozen.routes().stream().filter(r -> !"PACK".equals(r.taskRole())).map(FrozenRoute::skuNo)
+                .collect(Collectors.toSet());
+        return new FrozenRoutes(frozen.routes().stream()
+                .filter(r -> !"PACK".equals(r.taskRole()) || !cooked.contains(r.skuNo())).toList());
     }
 
     private void validateRoutes(String entity, String store, FrozenRoutes frozen) {

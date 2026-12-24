@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -68,7 +70,7 @@ class BeautyNoticesTest {
                 new GoodsSummary("G2", "E", "S", "染髮", null, true, null, 1)));
         var db = new AppointmentPersistence(roots, revisions, mock(BeautyMappers.AppointmentItemMapper.class),
                 mock(BeautyBooking.class), json, null, industry);
-        notices = new BeautyNotices(provider(() -> bus), provider(() -> goods), db, industry);
+        notices = new BeautyNotices(provider(() -> bus), provider(() -> goods), db, TaipeiMarket.prices(), industry);
     }
 
     @SuppressWarnings("unchecked")
@@ -139,6 +141,26 @@ class BeautyNoticesTest {
         assertThat(sent.get(0).body()).isEqualTo("12月24日 14:00 的 剪髮、染髮 已約好。");
         assertThat(sent.get(1).staffRoles()).containsExactly("MANAGER", "CLERK");
         assertThat(sent.get(2).personnelNos()).containsExactly("P1");
+    }
+
+    /** 5.48：台北店约 13:55 就写 13:55。以前的预约存成了 UTC，也一样写店里的时间。 */
+    @ParameterizedTest
+    @ValueSource(strings = {"Asia/Taipei", "UTC"})
+    void timesAreWrittenInTheStoresZoneWhateverTheBookingRecorded(String recorded) {
+        var root = appointment("STAFF", "U1");
+        root.setTimezone(recorded);
+        root.setStartAt(LocalDateTime.parse("2026-12-24T05:55:00"));
+        var revision = revision("CREATE", 1, "MERCHANT", List.of(item("I1", "G1")), by("I1", "P1"));
+        notices.appointmentChanged(root, revision, null);
+        assertThat(sent.getFirst().body()).isEqualTo("12月24日 13:55 的 剪髮 已約好。");
+        assertThat(sent.getLast().body()).isEqualTo("12月24日 14:00，剪髮。"); // 技师看自己那一段几点开始
+
+        // 改到台北清晨，UTC 还是前一天
+        root.setStartAt(LocalDateTime.parse("2026-12-25T23:30:00"));
+        when(revisions.selectOne(any())).thenReturn(revision);
+        notices.appointmentChanged(root, revision("CHANGE", 2, "MERCHANT", List.of(item("I1", "G1")),
+                by("I1", "P1")), 1L);
+        assertThat(sent.getLast().body()).isEqualTo("改到 12月26日 07:30，剪髮。");
     }
 
     @Test

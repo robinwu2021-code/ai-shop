@@ -65,8 +65,10 @@ import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -389,6 +391,28 @@ class AfterSaleStoreRefundFlowTest {
         verifyNoInteractions(stock);
     }
 
+    /** 退回来的只加回能再卖的那几件（§2.13） */
+    @ParameterizedTest
+    @CsvSource({"false,1", "true,0"})
+    void onlyReturnedGoodsThatCanBeSoldAgainGoBackToStock(boolean unsaleable, int restores) {
+        order.setStatus(OrdSubOrder.COMPLETED);
+        afterSale.setType(OrdAfterSale.RETURN_REFUND);
+        afterSale.setReturnReceivedAt(1L);
+        afterSale.setRestockApproved(true);
+        if (unsaleable) {
+            this.unsaleable.add(7L);
+        }
+        source(ONLINE, "R1", "PAY1", 2000);
+        replies(new Result("PR1", "SUCCEEDED", null));
+
+        accept();
+
+        assertClosed(2000, true, false);
+        verify(stock, times(restores)).restoreOriginal("ASR-AS1", "PG1", "SO1",
+                List.of(new StockPort.SkuQty("SKU-A", 2, "S1")));
+        assertThat(storeRefunds.unfinished("AS1")).isFalse();
+    }
+
     @Test
     void aDifferentAmountThanAgreedIsRefusedAndLeavesNothing() {
         source(ONLINE, "R1", "PAY1", 2000);
@@ -458,7 +482,7 @@ class AfterSaleStoreRefundFlowTest {
         item.setRefundedMinor(1000L);
         order.setRefundedMinor(1000L);
         assertThat(BasicRefundPolicy.payable(order, List.of(item), BasicRefundPolicy.select(order, List.of(item),
-                List.of(new RefundLine(7, 1, 0)), null, 100, true), 100)).isEqualTo(1100);
+                List.of(new RefundLine(7, 1, 0)), null, 100, null), 100)).isEqualTo(1100);
     }
 
     /** 退一件不带运费，退完最后一件才带；定了方案就读方案，之后订单再变也不变 */
@@ -509,28 +533,34 @@ class AfterSaleStoreRefundFlowTest {
     /** 只放开零售的线上单；带赠品的、占着货而库存在本地的，也不开 */
     @Test
     void lineRefundsAreOpenOnlyForRetailOnlineOrders() {
-        assertThat(storeRefunds.refundsLines(order, List.of(item))).isTrue();
-        assertThat(storeRefunds(false).refundsLines(order, List.of(item))).isFalse();
+        assertThat(lineBlock()).isNull();
+        assertThat(storeRefunds(false).lineRefundBlock(order, List.of(item)))
+                .isEqualTo(ErrorCode.AFTERSALE_LINES_NOT_OPEN);
 
         order.setInventoryLifecycleVersion(2);
-        assertThat(storeRefunds.refundsLines(order, List.of(item))).isFalse();
+        assertThat(lineBlock()).isEqualTo(ErrorCode.AFTERSALE_LINES_STOCK_RESERVED);
         intent.setStockAuthority("INVENTORY");
-        assertThat(storeRefunds.refundsLines(order, List.of(item))).isTrue();
+        assertThat(lineBlock()).isNull();
 
         order.setAdmissionKind(StoreOrderValues.Admission.STORE_SALE);
-        assertThat(storeRefunds.refundsLines(order, List.of(item))).isFalse();
+        assertThat(lineBlock()).isEqualTo(ErrorCode.AFTERSALE_LINES_NOT_OPEN);
         order.setAdmissionKind(StoreOrderValues.Admission.LEGACY_FUNDED);
         order.setCaller(StoreOrderValues.Caller.FOOD);
-        assertThat(storeRefunds.refundsLines(order, List.of(item))).isFalse();
+        assertThat(lineBlock()).isEqualTo(ErrorCode.AFTERSALE_LINES_NOT_OPEN);
         order.setCaller(StoreOrderValues.Caller.RETAIL);
         item.setPaidShareMinor(0L);
-        assertThat(storeRefunds.refundsLines(order, List.of(item))).isFalse();
+        assertThat(lineBlock()).isEqualTo(ErrorCode.AFTERSALE_LINES_FREE_ITEM);
+    }
+
+    private ErrorCode lineBlock() {
+        return storeRefunds.lineRefundBlock(order, List.of(item));
     }
 
     // ------------------------------------------------------------------ 场景
 
     private final OrdCreateIntent intent = new OrdCreateIntent();
     private final List<RefundLine> saved = new ArrayList<>();
+    private final Set<Long> unsaleable = new HashSet<>();
     private String inventory = "PLATFORM";
 
     private void discounted() {
@@ -746,6 +776,7 @@ class AfterSaleStoreRefundFlowTest {
         when(intents.selectOne(any())).thenReturn(intent);
         var lines = mock(AfterSaleLineStore.class);
         when(lines.lines("AS1")).thenAnswer(call -> List.copyOf(saved));
+        when(lines.unsaleable("AS1")).thenAnswer(call -> Set.copyOf(unsaleable));
         return new AfterSaleStoreRefunds(session.getMapper(AfterSaleRefundMapper.class), afterSales, orders, query,
                 lines, evidence, intents, settlement,
                 provider(StoreOrderRefundService.class, refunds), new ObjectMapper(), CashStepsFixture.taiwan(), manager,

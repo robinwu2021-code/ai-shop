@@ -719,6 +719,7 @@ class BizEndpointPermTest {
                     put("/biz/stored-value/recharge/cancel", BizPerms.SV_RECHARGE_CREATE);
                     put("/biz/stored-value/recharge/reverse", BizPerms.SV_REFUND);
                     put("/biz/stored-value/recharge/get", BizPerms.SV_RECHARGE_READ);
+                    put("/biz/stored-value/recharge/list", BizPerms.SV_RECHARGE_READ);
                     put("/biz/stored-value/payment/create", BizPerms.SV_CONSUME_CREATE);
                     put("/biz/stored-value/payment/get", BizPerms.SV_CONSUME_CREATE);
                     put("/biz/stored-value/payment/cancel", BizPerms.SV_CONSUME_CREATE);
@@ -745,6 +746,8 @@ class BizEndpointPermTest {
                     put("/biz/times-card/create", BizPerms.CAMPAIGN);
                     put("/biz/times-card/update", BizPerms.CAMPAIGN);
                     put("/biz/times-card/status/update", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/issue-failure/list", BizPerms.CAMPAIGN);
+                    put("/biz/times-card/issue-failure/retry", BizPerms.CAMPAIGN);
                     put("/biz/activity-presets", BizPerms.CAMPAIGN);
                     put("/biz/card-product-presets", BizPerms.GOODS);
                     put("/biz/marketing-summary", BizPerms.CAMPAIGN);

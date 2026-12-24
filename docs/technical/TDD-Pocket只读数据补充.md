@@ -76,6 +76,7 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 - 顾客自己在线上付的钱没有收款人，不属于任何班。
 - 付款方式的写法、哪些行算收、哪些算退，与按日汇总共用一段 SQL。现金那一行与班次原有的现金合计相等；用现金充储值的例外，按日汇总一样单列 `SV_RECHARGE`。
 - 优惠合计：成交订单的 `discount_amount`，算在收到最后一笔钱的那个班，跨班分次付的单不会算两次。全额优惠、没有收款的单不属于任何班。
+- 订单数与优惠要查 `ord_store_order`，这张表登记了数据范围，「本人」对的是买家号；商户会话的范围正是「本人」，所以这一句要解除数据范围，否则谁看都是 0（D31，2026-12-24 修）。主体与门店由收款行限定。收款、刷卡、班次几张表没有登记，不受影响。
 
 **按日汇总**：`money[]` 与 `totals[]` 加 `refundedCount`，`sold[]` 与 `totals[]` 加 `discountMinor`。退款笔数数的是退出去的收款记录：一次退款拆到两笔原收款，算两笔。退回的异常收款不算。储值付款照旧不进 `totals`。
 
@@ -257,6 +258,6 @@ Pocket 接完线上售后、会员价、班次之后，有几项数据后端没�
 | AC12 | `StoreRefundListTest`、`BizStoreRefundReadsTest` |
 | AC13 | `BizStoreRefundReadsTest` |
 | AC14 | `StoreOrderReceiptsTest`（直接跑 SQL） |
-| AC15 | `CashShiftCloseViewTest`、`CashShiftMoneyTest`（直接跑 SQL） |
+| AC15 | `CashShiftCloseViewTest`、`CashShiftMoneyTest`（直接跑 SQL；店主与员工两种会话各跑一遍，带数据范围） |
 
 带真库或整个 Spring 的留到统一完整测试：`StoreOrderMysqlTest`、`StoreOrderSplitCollectionTest`、`BizOfflineRecordFlowTest`（前两个的预期已按新规则改）。

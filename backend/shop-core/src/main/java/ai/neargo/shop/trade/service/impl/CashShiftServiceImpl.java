@@ -1,5 +1,6 @@
 package ai.neargo.shop.trade.service.impl;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
@@ -234,7 +235,8 @@ public class CashShiftServiceImpl implements CashShiftService {
     private ShiftView detailed(Counter c, ShiftRow s) {
         LocalDateTime until = until(s);
         MethodMoney external = Objects.requireNonNullElse(shifts.externalCard(c, s, until), NO_EXTERNAL_CARD);
-        Sales sales = shifts.sales(c, s, until);
+        // 订单表的「本人」是买家，商户会话不解开就一张都看不到；主体与门店已由收款行限定
+        Sales sales = DataScopeContext.executeWithoutScope(() -> shifts.sales(c, s, until));
         return view(c, s, zone(c)).withMoney(shifts.moneyByMethod(c, s, until), sales.discountMinor(),
                 sales.orderCount(), external.as(OfflineReceiptCodes.shownMethod(external.method())));
     }

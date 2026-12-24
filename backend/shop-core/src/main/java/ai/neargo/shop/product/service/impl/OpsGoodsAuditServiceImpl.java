@@ -109,7 +109,7 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
     /** 过审兑现上架意向；闸门或规格不过就保持下架待商家处理，不让整次审核失败 */
     private void listIfPossible(PrdGoods g) {
         try {
-            gate.requireListable(g.getEntityNo(), listingStore(g), g.getCategoryNo());
+            gate.requireListable(g.getEntityNo(), listingStore(g), g);
             baker.bakeForPublish(g);
             shelf.openForSale(g, listingStore(g));
         } catch (BizException e) {
@@ -126,7 +126,8 @@ public class OpsGoodsAuditServiceImpl implements OpsGoodsAuditService {
         String categoryNo = cmd.stdNo() == null || cmd.stdNo().isBlank() ? cmd.categoryNo() : commands.applyStd(cmd).categoryNo();
         if (Integer.valueOf(1).equals(live.getOnSale())) {
             try {
-                gate.requireListable(live.getEntityNo(), listingStore(live), categoryNo);
+                gate.requireListable(live.getEntityNo(), listingStore(live), categoryNo,
+                        cmd.skus().stream().map(s -> s.skuNo()).toList());
             } catch (BizException e) {
                 return e.getMessage();
             }

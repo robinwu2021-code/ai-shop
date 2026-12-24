@@ -880,17 +880,17 @@ CREATE TABLE IF NOT EXISTS pmt_auto_coupon_rule (
 ALTER TABLE ent_template ADD COLUMN IF NOT EXISTS sale_sku_no varchar(32) DEFAULT NULL;
 ALTER TABLE mbr_member ADD COLUMN IF NOT EXISTS birthday char(5) DEFAULT NULL;
 
--- 额度与预留：schema-test.sql 里是旧结构（多了约束、少了次卡的列），这里按会员营销库 V1 重建
+-- 额度与预留：schema-test.sql 里是旧结构（多了约束、少了次卡的列），这里按会员营销库 V1、V13 重建
 DROP TABLE IF EXISTS pmt_quota;
 CREATE TABLE pmt_quota (
   id bigint NOT NULL AUTO_INCREMENT,
-  tenant_no varchar(32) DEFAULT NULL,
-  quota_no varchar(32) DEFAULT NULL,
-  target_type varchar(24) DEFAULT NULL,
-  target_no varchar(32) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  quota_no varchar(32) NOT NULL,
+  target_type varchar(24) NOT NULL,
+  target_no varchar(32) NOT NULL,
   activity_no varchar(32) DEFAULT NULL,
-  quota_dimension varchar(16) DEFAULT NULL,
-  user_no varchar(32) DEFAULT NULL,
+  quota_dimension varchar(16) NOT NULL,
+  user_no varchar(32) NOT NULL DEFAULT '',
   store_no varchar(32) DEFAULT NULL,
   period_key varchar(32) DEFAULT NULL,
   service_day date DEFAULT NULL,
@@ -898,13 +898,13 @@ CREATE TABLE pmt_quota (
   quota_limit bigint DEFAULT NULL,
   quota_held bigint DEFAULT NULL,
   quota_used bigint DEFAULT NULL,
-  budget_limit_minor bigint DEFAULT NULL,
-  budget_held_minor bigint DEFAULT NULL,
-  budget_used_minor bigint DEFAULT NULL,
-  outstanding_minor bigint DEFAULT NULL,
+  budget_limit_amount bigint DEFAULT NULL,
+  budget_held_amount bigint DEFAULT NULL,
+  budget_used_amount bigint DEFAULT NULL,
+  outstanding_amount bigint DEFAULT NULL,
   per_user_limit int DEFAULT NULL,
-  max_paid_minor bigint DEFAULT NULL,
-  max_bonus_minor bigint DEFAULT NULL,
+  max_paid_amount bigint DEFAULT NULL,
+  max_bonus_amount bigint DEFAULT NULL,
   max_bonus_bps int DEFAULT NULL,
   require_review tinyint DEFAULT NULL,
   enabled tinyint DEFAULT NULL,
@@ -912,16 +912,18 @@ CREATE TABLE pmt_quota (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
-  PRIMARY KEY (id)
+  PRIMARY KEY (id),
+  CONSTRAINT uk_quota_no UNIQUE (tenant_no, quota_no),
+  CONSTRAINT uk_quota_target UNIQUE (tenant_no, target_type, target_no, quota_dimension, user_no)
 );
 DROP TABLE IF EXISTS pmt_reservation;
 CREATE TABLE pmt_reservation (
   id bigint NOT NULL AUTO_INCREMENT,
-  tenant_no varchar(32) DEFAULT NULL,
-  reservation_no varchar(32) DEFAULT NULL,
-  reservation_type varchar(16) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
+  reservation_no varchar(32) NOT NULL,
+  reservation_type varchar(16) NOT NULL,
   source_type varchar(24) DEFAULT NULL,
   source_no varchar(32) DEFAULT NULL,
   source_snapshot text NULL,
@@ -936,7 +938,7 @@ CREATE TABLE pmt_reservation (
   store_no varchar(32) DEFAULT NULL,
   currency varchar(8) DEFAULT NULL,
   quota_units int DEFAULT NULL,
-  budget_minor bigint DEFAULT NULL,
+  budget_amount bigint DEFAULT NULL,
   status varchar(10) DEFAULT NULL,
   permit_snapshot text NULL,
   deadline datetime(3) DEFAULT NULL,
@@ -949,7 +951,7 @@ CREATE TABLE pmt_reservation (
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by varchar(32) DEFAULT NULL,
-  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_by varchar(32) DEFAULT NULL,
   PRIMARY KEY (id),
   CONSTRAINT pmt_reservation__uk_reservation UNIQUE (tenant_no, reservation_no),
@@ -985,6 +987,8 @@ ALTER TABLE mbr_member_tag ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
 ALTER TABLE mbr_member_tag ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE mbr_segment ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE mbr_segment ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_activity ADD COLUMN IF NOT EXISTS management_no varchar(32) DEFAULT NULL;
+ALTER TABLE pmt_activity ADD COLUMN IF NOT EXISTS brand_no varchar(32) DEFAULT NULL;
 ALTER TABLE pmt_activity ALTER COLUMN activity_no DROP NOT NULL;
 ALTER TABLE pmt_activity ALTER COLUMN entity_no DROP NOT NULL;
 ALTER TABLE pmt_activity ALTER COLUMN name DROP NOT NULL;
@@ -1329,3 +1333,76 @@ CREATE TABLE IF NOT EXISTS ord_payment_exception_notice (
 DROP TABLE IF EXISTS ord_offline_record_event;
 DROP TABLE IF EXISTS ord_offline_record;
 DROP TABLE IF EXISTS ord_store_collection;
+
+-- 会员营销库 V13：同一次触达任务里每个会员只有一行
+ALTER TABLE mbr_reach_log ADD CONSTRAINT IF NOT EXISTS uk_mbr_reach_task_member UNIQUE (task_no, member_no);
+
+-- 会员营销库 V14：金额列统一 _amount（pmt_quota、pmt_reservation 上面直接按新名建）
+ALTER TABLE mbr_member ALTER COLUMN IF EXISTS total_spent_minor RENAME TO total_spent_amount;
+ALTER TABLE mbr_member ALTER COLUMN IF EXISTS d90_spent_minor RENAME TO d90_spent_amount;
+ALTER TABLE mbr_store_profile ALTER COLUMN IF EXISTS total_spent_minor RENAME TO total_spent_amount;
+ALTER TABLE mbr_store_profile ALTER COLUMN IF EXISTS d90_spent_minor RENAME TO d90_spent_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS trigger_amount_minor RENAME TO trigger_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS benefit_amount_minor RENAME TO benefit_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS budget_minor RENAME TO budget_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS budget_used_minor RENAME TO budget_used_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS enroll_reserved_minor RENAME TO enroll_reserved_amount;
+ALTER TABLE pmt_enrollment ALTER COLUMN IF EXISTS platform_max_minor RENAME TO platform_max_amount;
+ALTER TABLE pmt_enrollment ALTER COLUMN IF EXISTS merchant_max_minor RENAME TO merchant_max_amount;
+ALTER TABLE pmt_group ALTER COLUMN IF EXISTS group_price_minor RENAME TO group_price_amount;
+ALTER TABLE pmt_group ALTER COLUMN IF EXISTS origin_price_minor RENAME TO origin_price_amount;
+ALTER TABLE ent_template ALTER COLUMN IF EXISTS benefit_cap_minor RENAME TO benefit_cap_amount;
+ALTER TABLE ent_template ALTER COLUMN IF EXISTS min_amount_minor RENAME TO min_amount;
+ALTER TABLE ent_template ALTER COLUMN IF EXISTS paid_amount_minor RENAME TO paid_amount;
+ALTER TABLE ent_template ALTER COLUMN IF EXISTS bonus_amount_minor RENAME TO bonus_amount;
+ALTER TABLE ent_issue_batch ALTER COLUMN IF EXISTS max_exposure_minor RENAME TO max_exposure_amount;
+ALTER TABLE ent_use_intent ALTER COLUMN IF EXISTS discount_minor RENAME TO discount_amount;
+ALTER TABLE ent_use_intent ALTER COLUMN IF EXISTS reversed_discount_minor RENAME TO reversed_discount_amount;
+ALTER TABLE ent_usage ALTER COLUMN IF EXISTS amount_minor RENAME TO amount;
+ALTER TABLE mbr_reach_log ALTER COLUMN IF EXISTS ordered_amount_minor RENAME TO ordered_amount;
+-- 旧结构对 total_minor 有检查约束，MySQL 不许改名，这里按新列名重建，其余照旧
+DROP TABLE IF EXISTS pmt_brand_cost_source;
+CREATE TABLE pmt_brand_cost_source (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
+    source_type VARCHAR(16) NOT NULL,
+    source_no VARCHAR(64) NOT NULL,
+    resource_version VARCHAR(64) NOT NULL,
+    order_no VARCHAR(64) NOT NULL,
+    sub_order_no VARCHAR(64) NOT NULL,
+    consumer_entity_no VARCHAR(64) NOT NULL,
+    store_no VARCHAR(64) NOT NULL,
+    total_amount BIGINT NOT NULL,
+    basis_json TEXT NOT NULL,
+    refund_state_json TEXT NULL,
+    payload_hash CHAR(64) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    CONSTRAINT uk_brand_cost_source UNIQUE (tenant_no,source_type,source_no),
+    CHECK (total_amount>0)
+);
+
+-- 会员营销库 V15：毫秒时间列换成 datetime(3)，存 UTC
+ALTER TABLE mbr_member MODIFY COLUMN first_order_at datetime(3) NULL;
+ALTER TABLE mbr_member MODIFY COLUMN last_order_at datetime(3) NULL;
+ALTER TABLE mbr_member MODIFY COLUMN joined_at datetime(3) NULL;
+ALTER TABLE mbr_member MODIFY COLUMN claimed_at datetime(3) NULL;
+ALTER TABLE mbr_member_source MODIFY COLUMN occurred_at datetime(3) NOT NULL;
+ALTER TABLE mbr_store_profile MODIFY COLUMN first_order_at datetime(3) NULL;
+ALTER TABLE mbr_store_profile MODIFY COLUMN last_order_at datetime(3) NULL;
+ALTER TABLE mbr_member_tag MODIFY COLUMN tagged_at datetime(3) NOT NULL;
+ALTER TABLE mbr_segment MODIFY COLUMN counted_at datetime(3) NULL;
+ALTER TABLE pmt_activity MODIFY COLUMN start_at datetime(3) NULL;
+ALTER TABLE pmt_activity MODIFY COLUMN end_at datetime(3) NULL;
+ALTER TABLE pmt_activity MODIFY COLUMN enroll_deadline datetime(3) NULL;
+ALTER TABLE pmt_enrollment MODIFY COLUMN reviewed_at datetime(3) NULL;
+ALTER TABLE pmt_group MODIFY COLUMN end_at datetime(3) NOT NULL;
+ALTER TABLE pmt_group MODIFY COLUMN notified_at datetime(3) NULL;
+ALTER TABLE pmt_group_member MODIFY COLUMN joined_at datetime(3) NOT NULL;
+ALTER TABLE mbr_reach_task MODIFY COLUMN scheduled_at datetime(3) NULL;
+ALTER TABLE mbr_reach_task MODIFY COLUMN sent_at datetime(3) NOT NULL;
+ALTER TABLE mbr_reach_task MODIFY COLUMN stats_until datetime(3) NOT NULL;
+ALTER TABLE mbr_reach_log MODIFY COLUMN sent_at datetime(3) NULL;
+ALTER TABLE mbr_reach_log MODIFY COLUMN opened_at datetime(3) NULL;
+ALTER TABLE mbr_reach_log MODIFY COLUMN ordered_at datetime(3) NULL;
+ALTER TABLE mkt_attribution MODIFY COLUMN expire_at datetime(3) NOT NULL;
+ALTER TABLE mkt_attribution_log MODIFY COLUMN at datetime(3) NOT NULL;

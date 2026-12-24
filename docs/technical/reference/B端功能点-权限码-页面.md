@@ -11,7 +11,7 @@
 > 与 [B端功能矩阵-按角色](./B端功能矩阵-按角色.md) 的分工：那份是**角色视角**
 > （谁能碰哪些路径），这份是**功能视角**（哪个功能点归哪个码、画在哪一页）。
 
-统计：**59 个权限码 × 6 个角色 × 616 个受控功能点**
+统计：**59 个权限码 × 6 个角色 × 619 个受控功能点**
 （另有 0 个登录即可、68 个「任一权限即可」）。
 
 > ⚠️ 角色列只有 6 个平台预置角色。商家自定义角色（V71 `mch_role`）按主体存库，
@@ -24,7 +24,7 @@
 | `biz:store:admin` | `STORE_ADMIN` | 建店、改名、停用、设默认店、挂收款号 | 99 | ✅ | — | — | — | — | — |
 | `biz:stock` | `STOCK` | 改库存（含门店库存） | 53 | ✅ | ✅ | — | ✅ | — | — |
 | `biz:goods` | `GOODS` | 建/改商品、上下架、规格模板、识图 | 51 | ✅ | — | — | — | — | — |
-| `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 49 | ✅ | — | — | — | — | — |
+| `biz:campaign` | `CAMPAIGN` | 营销活动、开团、报价 | 51 | ✅ | — | — | — | — | — |
 | `biz:customer` | `CUSTOMER` | 顾客列表（含累计消费额）、经营数据 | 32 | ✅ | — | — | — | — | — |
 | `biz:store` | `STORE` | 门店经营面：装修、配送规则、店铺码、分享物料 | 27 | ✅ | — | — | — | — | — |
 | `biz:finance` | `FINANCE` | 结算账单、费率卡、收款进件、积分开关 | 25 | ✅ | — | — | — | — | — |
@@ -58,9 +58,9 @@
 | `pay:sv:plan:read` | `SV_PLAN_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:plan:manage` | `SV_PLAN_MANAGE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:recharge:create` | `SV_RECHARGE_CREATE` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
+| `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 2 | ✅ | — | — | — | — | — |
 | `biz:print:simulate` | `PRINT_SIMULATE` | 外部收款更正与作废，不含退款 | 2 | ✅ | — | — | — | — | — |
 | `pay:sv:recharge:receive` | `SV_RECHARGE_RECEIVE` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
-| `pay:sv:recharge:read` | `SV_RECHARGE_READ` | 查看主体级权益目录，不授予变更能力 | 1 | ✅ | — | — | — | — | — |
 | `biz:print:extra` | `PRINT_EXTRA` | 外部收款更正与作废，不含退款 | 1 | ✅ | — | — | — | — | — |
 | `biz:sv:refund` | `SV_REFUND` | 装置软件更新 | 1 | ✅ | — | — | — | — | — |
 | `biz:pricing:tax:read` | `PRICING_TAX_READ` | 查看当前授权商家的有效税配置 | 0 | ✅ | — | — | — | — | — |
@@ -368,6 +368,8 @@
 | —（b-app 未接） | — | `/biz/times-card/create` | — | — |
 | —（b-app 未接） | — | `/biz/times-card/update` | — | — |
 | —（b-app 未接） | — | `/biz/times-card/status/update` | — | — |
+| —（b-app 未接） | — | `/biz/times-card/issue-failure/list` | — | — |
+| —（b-app 未接） | — | `/biz/times-card/issue-failure/retry` | — | — |
 | —（b-app 未接） | — | `/biz/activity-presets` | — | — |
 | —（b-app 未接） | — | `/biz/marketing-summary` | — | — |
 | —（b-app 未接） | — | `/biz/activities/{}/effect` | — | — |
@@ -933,6 +935,15 @@
 | —（b-app 未接） | — | `/biz/stored-value/recharge/create` | — | — |
 | —（b-app 未接） | — | `/biz/stored-value/recharge/cancel` | — | — |
 
+### `pay:sv:recharge:read`　查看主体级权益目录，不授予变更能力
+
+**可用角色**：老板
+
+| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
+|---|---|---|---|---|
+| —（b-app 未接） | — | `/biz/stored-value/recharge/get` | — | — |
+| —（b-app 未接） | — | `/biz/stored-value/recharge/list` | — | — |
+
 ### `biz:print:simulate`　外部收款更正与作废，不含退款
 
 **可用角色**：老板
@@ -949,14 +960,6 @@
 | 功能点 | 方法 | 端点 | 契约方法 | 页面 |
 |---|---|---|---|---|
 | —（b-app 未接） | — | `/biz/stored-value/recharge/receive` | — | — |
-
-### `pay:sv:recharge:read`　查看主体级权益目录，不授予变更能力
-
-**可用角色**：老板
-
-| 功能点 | 方法 | 端点 | 契约方法 | 页面 |
-|---|---|---|---|---|
-| —（b-app 未接） | — | `/biz/stored-value/recharge/get` | — | — |
 
 ### `biz:print:extra`　外部收款更正与作废，不含退款
 
@@ -1361,6 +1364,7 @@
 | `/biz/stored-value/recharge/cancel` | `pay:sv:recharge:create` | 老板 |
 | `/biz/stored-value/recharge/create` | `pay:sv:recharge:create` | 老板 |
 | `/biz/stored-value/recharge/get` | `pay:sv:recharge:read` | 老板 |
+| `/biz/stored-value/recharge/list` | `pay:sv:recharge:read` | 老板 |
 | `/biz/stored-value/recharge/receive` | `pay:sv:recharge:receive` | 老板 |
 | `/biz/stored-value/recharge/reverse` | `biz:sv:refund` | 老板 |
 | `/biz/stored-value/record/get` | `pay:sv:account:read` | 老板 |
@@ -1371,6 +1375,8 @@
 | `/biz/stores/{}/receivables/{}` | `undefined` | 老板 |
 | `/biz/times-card/create` | `biz:campaign` | 老板 |
 | `/biz/times-card/get` | `biz:campaign` | 老板 |
+| `/biz/times-card/issue-failure/list` | `biz:campaign` | 老板 |
+| `/biz/times-card/issue-failure/retry` | `biz:campaign` | 老板 |
 | `/biz/times-card/list` | `biz:campaign` | 老板 |
 | `/biz/times-card/status/update` | `biz:campaign` | 老板 |
 | `/biz/times-card/update` | `biz:campaign` | 老板 |

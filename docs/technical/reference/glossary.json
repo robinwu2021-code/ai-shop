@@ -32639,30 +32639,6 @@
           "ar": null
         },
         {
-          "key": "issueTarget.ALL",
-          "zh-CN": "全体用户",
-          "en": "All users",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.COMMUNITY",
-          "zh-CN": "指定社区",
-          "en": "Selected communities",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.NEW_USER",
-          "zh-CN": "新客",
-          "en": "New customers",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.SINGLE_USER",
-          "zh-CN": "指定用户",
-          "en": "Selected users",
-          "ar": null
-        },
-        {
           "key": "lang.label",
           "zh-CN": "语言",
           "en": "Language",
@@ -33401,6 +33377,12 @@
           "ar": null
         },
         {
+          "key": "phase.pendingDesc",
+          "zh-CN": "这个页面的服务还没有上线，菜单里暂时不显示。开放后会重新出现在菜单里。",
+          "en": "The service behind this page is not live yet, so it is hidden from the menu. It will return to the menu once it opens.",
+          "ar": null
+        },
+        {
           "key": "phase.suffix",
           "zh-CN": "阶段功能",
           "en": "phase feature",
@@ -34095,6 +34077,36 @@
           "ar": "قسيمة لزيارتك التالية"
         },
         {
+          "key": "coupon.benefit.cash",
+          "zh-CN": "减 {0} 元",
+          "en": "{0} off",
+          "ar": "خصم {0}"
+        },
+        {
+          "key": "coupon.benefit.free_ship",
+          "zh-CN": "免运费",
+          "en": "Free shipping",
+          "ar": "شحن مجاني"
+        },
+        {
+          "key": "coupon.benefit.gift",
+          "zh-CN": "兑换 {0}",
+          "en": "Redeem {0}",
+          "ar": "استبدال {0}"
+        },
+        {
+          "key": "coupon.benefit.percent",
+          "zh-CN": "{0} 折",
+          "en": "Pay {0}/10 of the price",
+          "ar": "ادفع {0}/10 من السعر"
+        },
+        {
+          "key": "coupon.benefit.times",
+          "zh-CN": "次卡",
+          "en": "Multi-use pass",
+          "ar": "بطاقة متعددة الاستخدام"
+        },
+        {
           "key": "coupon.expiry.audience",
           "zh-CN": "{0} 到期的持券会员",
           "en": "Members holding coupons or cards that expire on {0}",
@@ -34567,6 +34579,12 @@
           "zh-CN": "{0} 还没有库存资料，没有送厨。请到库存里建好，再送单。",
           "en": "{0} has no stock record. The order was not sent. Set it up in Inventory, then send again.",
           "ar": "لا يوجد سجل مخزون للصنف {0}. لم يُرسل الطلب. أنشئ السجل في المخزون ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.dish_stock_unsupported",
+          "zh-CN": "{0} 要扣库存，这家店暂时还不能卖，没有下单。请换一道菜；店家可以把它改成不记库存、不用配方。",
+          "en": "{0} deducts stock, which this store cannot sell yet. The order was not placed. Choose another dish; the store can turn off stock tracking and remove its recipe.",
+          "ar": "الصنف {0} يُخصم من المخزون، وهذا غير متاح للبيع في هذا المتجر بعد. لم يُنشأ الطلب. اختر طبقًا آخر، ويمكن للمتجر إيقاف تتبع مخزونه وإلغاء وصفته."
         },
         {
           "key": "err.food.line_gifted",
@@ -35221,6 +35239,12 @@
           "zh-CN": "这张次卡不能用在这个项目上",
           "en": "This card cannot be used for this item",
           "ar": "لا يمكن استخدام هذه البطاقة لهذا العنصر"
+        },
+        {
+          "key": "err.marketing.times_card_not_defined",
+          "zh-CN": "请先为商品的每个规格设置次卡内容，再上架",
+          "en": "Set up a card for every option of this product before listing it",
+          "ar": "أعد البطاقة لكل خيار من خيارات هذا المنتج قبل عرضه للبيع"
         },
         {
           "key": "err.marketing.times_card_not_on_sale",
@@ -36367,6 +36391,36 @@
           "zh-CN": "生鲜发货后只支持损坏/变质/过期等质量问题的退款",
           "en": "After a fresh item ships, only quality issues (damaged/spoiled/expired) are refundable",
           "ar": "بعد شحن المنتج الطازج، يُقبل الاسترداد فقط لمشاكل الجودة (تلف/فساد/انتهاء صلاحية)"
+        },
+        {
+          "key": "err.trade.aftersale_lines_free_item",
+          "zh-CN": "这张订单里有赠品，不能只退部分商品，可以申请整单退款",
+          "en": "This order includes a free gift, so items cannot be refunded separately. You can request a full refund.",
+          "ar": "يحتوي هذا الطلب على هدية مجانية، لذلك لا يمكن استرداد قيمة بعض المنتجات فقط. يمكنك طلب استرداد كامل."
+        },
+        {
+          "key": "err.trade.aftersale_lines_not_open",
+          "zh-CN": "这张订单暂不支持只退部分商品，可以申请整单退款",
+          "en": "Refunding only some items is not available for this order. You can request a full refund.",
+          "ar": "لا يمكن استرداد قيمة بعض المنتجات فقط في هذا الطلب. يمكنك طلب استرداد كامل."
+        },
+        {
+          "key": "err.trade.aftersale_lines_points_used",
+          "zh-CN": "这张订单用了积分，不能只退部分商品，可以申请整单退款",
+          "en": "Points were used on this order, so items cannot be refunded separately. You can request a full refund.",
+          "ar": "استُخدمت النقاط في هذا الطلب، لذلك لا يمكن استرداد قيمة بعض المنتجات فقط. يمكنك طلب استرداد كامل."
+        },
+        {
+          "key": "err.trade.aftersale_lines_refund_only",
+          "zh-CN": "商品还没有发出，只退部分商品时请选择「仅退款」",
+          "en": "The items have not been shipped yet. To refund only some of them, choose \"Refund only\".",
+          "ar": "لم تُشحن المنتجات بعد. لاسترداد قيمة بعضها فقط، اختر «استرداد المبلغ فقط»."
+        },
+        {
+          "key": "err.trade.aftersale_lines_stock_reserved",
+          "zh-CN": "这张订单的商品是整单备留的，不能只退其中几件，可以申请整单退款",
+          "en": "Stock for this order is reserved as a whole, so items cannot be refunded separately. You can request a full refund.",
+          "ar": "مخزون هذا الطلب محجوز بالكامل كوحدة واحدة، لذلك لا يمكن استرداد قيمة بعض المنتجات فقط. يمكنك طلب استرداد كامل."
         },
         {
           "key": "err.trade.aftersale_partial_need_receipt",
@@ -39758,23 +39812,9 @@
       },
       {
         "host": "BizKey",
-        "name": "SCOPE_MEMBER",
-        "value": "MSM",
-        "zh": "品牌、门店范围会员的旧号，不再发（新号用 MEMBER）。",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "STORE_MEMBER_PROFILE",
         "value": "MSP",
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "MEMBER_SCOPE_LINK",
-        "value": "MSL",
-        "zh": "旧对照表的号，不再发",
         "module": "shop-base"
       },
       {
@@ -39899,8 +39939,8 @@
       {
         "host": "BizKey",
         "name": "PROMO_AUTO_COUPON",
-        "value": "PAC",
-        "zh": "自动发券规则（pmt_auto_coupon_rule）",
+        "value": "ACR",
+        "zh": "自动发券规则（pmt_auto_coupon_rule）。",
         "module": "shop-base"
       },
       {
@@ -44090,6 +44130,20 @@
         "module": "shop-core"
       },
       {
+        "host": "EntGrant",
+        "name": "EXCEPTION",
+        "value": "EXCEPTION",
+        "zh": "该发而没发出去，原因在 reasonCode。",
+        "module": "shop-core"
+      },
+      {
+        "host": "EntGrant",
+        "name": "ABORTED",
+        "value": "ABORTED",
+        "zh": "没发出去，之后退款或取消了，不用再发",
+        "module": "shop-core"
+      },
+      {
         "host": "EntInstance",
         "name": "ACTIVE",
         "value": "ACTIVE",
@@ -46120,6 +46174,20 @@
         "module": "shop-core"
       },
       {
+        "host": "OrdAfterSaleItem",
+        "name": "RESTOCK",
+        "value": "RESTOCK",
+        "zh": "退回来能再卖，加回库存",
+        "module": "shop-core"
+      },
+      {
+        "host": "OrdAfterSaleItem",
+        "name": "LOSS",
+        "value": "LOSS",
+        "zh": "退回来不能再卖，不加回库存",
+        "module": "shop-core"
+      },
+      {
         "host": "OrdCreateIntent",
         "name": "PREPARED",
         "value": "PREPARED",
@@ -47586,7 +47654,7 @@
         "host": "Codes",
         "name": "RETAIL",
         "value": "END_RETAIL",
-        "zh": "零售进阶：进销存、团购（商品与订单是基础功能）。",
+        "zh": "零售进阶：进销存、团购、线上订单（商品与订单是基础功能）。",
         "module": "shop-gateway"
       },
       {
@@ -49768,6 +49836,11 @@
           "STORE_ONLINE_PAY_NOT_OPEN",
           "STORE_ORDER_REFUND_REQUIRED",
           "AFTERSALE_CASH_RETURN_REQUIRED",
+          "AFTERSALE_LINES_NOT_OPEN",
+          "AFTERSALE_LINES_FREE_ITEM",
+          "AFTERSALE_LINES_POINTS_USED",
+          "AFTERSALE_LINES_STOCK_RESERVED",
+          "AFTERSALE_LINES_REFUND_ONLY",
           "INVOICE_REGIME_NOT_ENABLED",
           "INVOICE_SOURCE_NOT_READY",
           "INVOICE_NUMBER_EXHAUSTED",
@@ -49843,6 +49916,7 @@
           "TIMES_CARD_SKU_INVALID",
           "TIMES_CARD_SOLD_OUT",
           "TIMES_CARD_USER_LIMIT",
+          "TIMES_CARD_NOT_DEFINED",
           "ENTITLEMENT_FEATURE_UNAVAILABLE",
           "MEMBER_CODE_INVALID",
           "MEMBER_GUEST_UNAVAILABLE",
@@ -50067,6 +50141,7 @@
           "FOOD_CHECK_NOT_MERGEABLE",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
+          "FOOD_DISH_STOCK_UNSUPPORTED",
           "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",
@@ -51299,6 +51374,7 @@
           "DEVICE_CONFIRMED",
           "PROVIDER_CONFIRMED",
           "MANUAL_CONFIRMED",
+          "QUEUE_ACCEPTED",
           "LOCAL_FALLBACK"
         ],
         "zh": "",
@@ -52300,6 +52376,7 @@
           "SOFTPOS",
           "INVENTORY",
           "GROUP_BUY",
+          "ONLINE_ORDER",
           "FNB_ORDERING",
           "FNB_MENU",
           "FNB_TABLES",
@@ -52421,6 +52498,16 @@
         ],
         "zh": "B 店主、OPS 运营、C 消费者（2026-11-19 加：三端都要能用测试账号从接口验证）。",
         "module": "shop-gateway"
+      },
+      {
+        "name": "TimesCardIssueReason",
+        "values": [
+          "NO_BUYER",
+          "NO_CARD",
+          "ISSUE_FAILED"
+        ],
+        "zh": "付清了的次卡为什么没发出去，记在 ent_grant.reason_code。",
+        "module": "shop-core"
       },
       {
         "name": "TraceStatus",
@@ -53675,9 +53762,6 @@
         "name": "IssueTarget",
         "client": "ops-web",
         "values": [
-          "ALL",
-          "NEW_USER",
-          "COMMUNITY",
           "SINGLE_USER"
         ],
         "zh": "发放对象类型（P-7.1.2 发放留痕）。"

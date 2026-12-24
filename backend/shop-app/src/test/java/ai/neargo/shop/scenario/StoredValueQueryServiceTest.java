@@ -63,7 +63,7 @@ class StoredValueQueryServiceTest {
         when(people.findByPhoneTail("8000")).thenReturn(List.of(person));
         when(people.matchPhones(any(), any())).thenReturn(List.of(view));
         String plan = plans.create(new StoredValuePlanService.CreateCmd(entity, store, "U1", "充一百送十块", 10000,
-                1000)).planNo();
+                1000, null)).planNo();
         String no = recharges.create(new CreateCmd(entity, store, "U1", id(), plan, null, "MB-" + store)).rechargeNo();
         accountNo = recharges.receive(new ReceiveCmd(entity, store, "U1", no, "CASH", 10000, null, null)).accountNo();
     }

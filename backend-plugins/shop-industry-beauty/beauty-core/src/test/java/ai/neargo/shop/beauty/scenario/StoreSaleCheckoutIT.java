@@ -862,6 +862,27 @@ class StoreSaleCheckoutIT extends StoreSaleFixture {
         });
     }
 
+    /** 5.45：爽约时零售因别的原因拒绝取消、又没收过钱：记取消中等恢复，不当成已付留着那张单 */
+    @Test
+    void noShowKeepsRetryingWhenAnUnpaidOrderCannotBeCancelledYet() {
+        business().run(context -> {
+            var booked = book(context, 1, CreateMyAppointmentReq.ONLINE, "BOOK");
+            sql.update("UPDATE bty_appointment SET start_at=? WHERE appointment_no=?",
+                    LocalDateTime.now(ZoneOffset.UTC).minusHours(2), booked.appointmentNo());
+            login(LoginUser.merchant("A", "operator"));
+            cancelFailure = BizException.of(ErrorCode.PAY_FORBIDDEN);
+            context.getBean(AppointmentService.class).recordNoShow("E", "S", "A", booked.appointmentNo(),
+                    new RecordNoShowReq(appointmentRevision(booked.appointmentNo()), "not arrived", "EVIDENCE"),
+                    "NO_SHOW");
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.CANCELLING);
+
+            cancelFailure = null;
+            observedAgo(creates.getFirst().clientOrderNo(), java.time.Duration.ofMinutes(1));
+            runRecoveryJob(context);
+            assertThat(tradeState("SO1")).isEqualTo(TradeState.CANCELLED);
+        });
+    }
+
     @Test
     void paidAppointmentCancelRejected() {
         business().run(context -> {

@@ -12,6 +12,7 @@ import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 import ai.neargo.shop.common.PayScenes;
 import ai.neargo.shop.common.pricing.PricingSnapshotHash;
+import ai.neargo.shop.common.pricing.TaxClass;
 import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.numbering.DocumentSource;
 import ai.neargo.shop.numbering.DocumentType;
@@ -20,8 +21,10 @@ import ai.neargo.shop.spi.inventory.InventoryDemandPlanFacts;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort;
 import ai.neargo.shop.spi.inventory.InventoryDemandPlanPort.Plan;
 import ai.neargo.shop.spi.inventory.InventoryReservationPort;
+import ai.neargo.shop.spi.invoice.InvoicePort;
 import ai.neargo.shop.spi.marketing.AttributionPort;
 import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.product.GoodsPricingPolicyPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort;
 import ai.neargo.shop.spi.product.GoodsQueryPort.SkuSnapshot;
 import ai.neargo.shop.spi.product.InvManagedPort;
@@ -68,6 +71,7 @@ import ai.neargo.shop.trade.mapper.TradeMappers.IndustryOrderSourceMapper;
 import ai.neargo.shop.trade.order.entity.OrdCreateIntent;
 import ai.neargo.shop.trade.order.machine.order.OrderContext;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
+import ai.neargo.shop.trade.order.StoreOrderIndustryPolicy;
 import ai.neargo.shop.trade.order.mapper.CreateIntentMapper;
 import ai.neargo.shop.trade.order.mapper.OrderItemMapper;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
@@ -162,6 +166,16 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     @Autowired
     public void setBenefits(PrepaidOrderBenefits benefits) {
         this.benefits = benefits;
+    }
+
+    /** 先付单的开票资料取商品课税别与门店默认（{@link LineInvoiceFacts}）；手工构造的测试里没有 */
+    private GoodsPricingPolicyPort goodsPolicies;
+    private ObjectProvider<InvoicePort> invoices;
+
+    @Autowired(required = false)
+    public void setInvoiceFacts(GoodsPricingPolicyPort goodsPolicies, ObjectProvider<InvoicePort> invoices) {
+        this.goodsPolicies = goodsPolicies;
+        this.invoices = invoices;
     }
 
     private ai.neargo.shop.trade.stock.IndustryStockOwnerRouter stockOwners;
@@ -377,9 +391,9 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                         : result(binding);
             if (!OrdCreateIntent.PREPARED.equals(prior.getStatus())) throw conflict();
         }
-        if (!"INVENTORY".equals(stockAuthority)) throw unsupported();
         var prepared = prepareSource(command, staff);
         authorizedSource(command, prepared, staff);
+        if (!inventoryOwnsStock() && stocked(fulfillment)) requireNothingToDeduct(command, prepared.source());
         var quote = revalidate(command, staff);
         if (quote.manual() != null
                 && (command.manualApprovedBy() == null || command.manualApprovedBy().isBlank()))
@@ -438,6 +452,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                         prepared,
                                         quote,
                                         guard,
+                                        staff,
                                         fulfillment,
                                         declaration.ownsSaleLimit()));
         return command.mode() == Mode.POSTPAY
@@ -455,6 +470,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
     private void reserve(
             Command command, OrdCreateIntent intent, OrdIndustryOrderSource binding, Snapshot source, Guard guard) {
         Plan exactPlan = frozenPlan(command, binding, source);
+        // 核对过之后菜才改成记库存的：也不能去占
+        if (!inventoryOwnsStock() && (exactPlan != null || !needs(intent).isEmpty())) throw unsupported();
         if (exactPlan != null) {
             var held =
                     demands(binding,exactPlan)
@@ -913,6 +930,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             Prepared prepared,
             PricingCheckoutPort.QuoteVO quote,
             Guard guard,
+            boolean staff,
             String fulfillment,
             boolean saleLimitTaken) {
         var intent = intents.lock(orderNo);
@@ -984,7 +1002,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 : StoreOrderService.KIND_NORMAL);
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
-        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub);
+        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub, staff);
         var allocations = new ArrayList<Allocation>();
         var evidence = new ArrayList<Object>();
         for (var component : prepared.source().composition()) {
@@ -1041,6 +1059,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             item.setWeighed(unit.quantity().stripTrailingZeros().scale() > 0);
             item.setRefundedQty(0);
             item.setRefundedMinor(0L);
+            if (guard.invoice() != null) guard.invoice().freeze(item, unit.sourceLineNo());
             items.insert(item);
             if (item.getId() == null) throw conflict();
             String digest =
@@ -1302,7 +1321,27 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 minutes,
                 party,
                 delivery,
-                deliveryOrigin);
+                deliveryOrigin,
+                mode == Mode.PREPAY ? invoiceFacts(identity, prepared.source()) : null);
+    }
+
+    /**
+     * 加料、套餐里的菜跟着它那道主菜的课税别，与后付结帐单一致：结帐单上一道菜就是一行。
+     * 后付的点菜单不开票（开的是结帐单），不照门店订单开票的行业也不取。
+     */
+    private InvoiceFacts invoiceFacts(Identity identity, Snapshot source) {
+        if (goodsPolicies == null || !StoreOrderIndustryPolicy.prepayInvoicedAsSale(source.source().sourceSystem()))
+            return null;
+        var dishes = source.composition().stream().filter(c -> c.kind() == Kind.MAIN).map(c -> c.unit())
+                .collect(Collectors.toMap(u -> u.sourceLineNo(), u -> u.skuNo()));
+        var bySku = goodsPolicies.taxClasses(new GoodsPricingPolicyPort.Scope(identity.tenantNo(),
+                identity.entityNo(), identity.storeNo()), Set.copyOf(dishes.values()));
+        var port = dishes.values().stream().map(bySku::get).allMatch(LineInvoiceFacts::usable) ? null
+                : invoices.getIfAvailable();
+        var byLine = new HashMap<String, TaxClass>();
+        dishes.forEach((line, sku) -> byLine.put(line, bySku.get(sku)));
+        return new InvoiceFacts(byLine, port == null ? null : port.storeSettings(new InvoicePort.Scope(
+                identity.tenantNo(), identity.entityNo(), identity.storeNo(), identity.actorNo())).defaultTaxType());
     }
 
     private MarketPort markets;
@@ -1774,15 +1813,47 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 });
     }
 
+    private boolean inventoryOwnsStock() {
+        return "INVENTORY".equals(stockAuthority);
+    }
+
+    /** 只用来问「有没有要扣的」，不会建单，清单也不留 */
+    private static final String STOCK_CHECK = "STOCK_CHECK";
+
+    /**
+     * 库存不归库存服务管时，只收整单都不扣库存的：没有记库存的菜，也没有扣料清单（首店-库存归谁管 §3 C1）。
+     * 在写建单意图之前判，被拒就没有意图、占用要收。
+     */
+    private void requireNothingToDeduct(Command command, Snapshot source) {
+        var deducted = tracked(source, Set.of());
+        if (deducted.isEmpty()) {
+            var plan = sources.demandPlan(command, STOCK_CHECK, STOCK_CHECK);
+            if (plan == null) return;
+            var planned = plan.branches().stream().map(b -> b.sourceComponentRef()).collect(Collectors.toSet());
+            deducted = source.composition().stream().map(part -> part.unit())
+                    .filter(unit -> planned.contains(unit.componentRef()))
+                    .map(unit -> unit.skuNo()).collect(Collectors.toSet());
+        }
+        var scope = command.identity();
+        var titles = goods.snapshot(deducted.stream().sorted().toList(), Map.of(scope.entityNo(), scope.storeNo()))
+                .values().stream().map(SkuSnapshot::title).distinct().sorted().collect(Collectors.joining(", "));
+        throw BizException.of(ErrorCode.FOOD_DISH_STOCK_UNSUPPORTED, titles);
+    }
+
     /** 清单里没有的，只能是套餐外壳或不记库存的菜；记库存的少一道都不收 */
     private void requireUntracked(Snapshot source, Set<String> planned) {
+        if (!tracked(source, planned).isEmpty()) throw unsupported();
+    }
+
+    /** 不在清单里、也不是套餐外壳的，哪几个规格记库存 */
+    private Set<String> tracked(Snapshot source, Set<String> planned) {
         var left = source.composition().stream()
                 .filter(part -> !planned.contains(part.unit().componentRef()))
                 .filter(part -> part.kind() != Kind.MAIN || source.composition().stream().noneMatch(
                         c -> c.unit().sourceLineNo().equals(part.unit().sourceLineNo())
                                 && c.kind().name().startsWith("BUNDLE_")))
                 .map(part -> part.unit().skuNo()).distinct().toList();
-        if (!left.isEmpty() && !managed.managedSkus(left).isEmpty()) throw unsupported();
+        return left.isEmpty() ? Set.of() : managed.managedSkus(left);
     }
 
     private InventoryDemandPlanPort demands(OrdIndustryOrderSource source,Plan plan) {
@@ -1873,7 +1944,17 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             int minutes,
             Party party,
             Delivery delivery,
-            MerchantQueryPort.DeliveryOrigin deliveryOrigin) {}
+            MerchantQueryPort.DeliveryOrigin deliveryOrigin,
+            InvoiceFacts invoice) {}
+
+    /** @param taxClasses 来源行 → 那道主菜的商品课税别 */
+    private record InvoiceFacts(Map<String, TaxClass> taxClasses, String defaultTaxType) {
+        void freeze(OrdItem item, String sourceLineNo) {
+            item.setLineKind(OrdItem.LINE_SKU);
+            if (LineInvoiceFacts.goods(item, item.getTitle(), taxClasses.get(sourceLineNo)))
+                LineInvoiceFacts.storeDefault(item, defaultTaxType);
+        }
+    }
 
     private record DeliveryEvidence(Delivery source, MerchantQueryPort.DeliveryOrigin origin) {}
 

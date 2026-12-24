@@ -4,17 +4,21 @@ import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.BizPerms;
 import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.storedvalue.dto.StoredValueRechargeVOs.RechargeVO;
+import ai.neargo.shop.storedvalue.entity.SvRecharge;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.CloseCmd;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.CreateCmd;
 import ai.neargo.shop.storedvalue.service.StoredValueRechargeService.ReceiveCmd;
 import ai.neargo.shop.trade.support.CounterOperator;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -29,6 +33,9 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("api")
 @RestController
 public class BizStoredValueRechargeController {
+
+    private static final String STATUSES = "|" + SvRecharge.WAIT_COLLECTION + "|" + SvRecharge.SUBMITTED + "|"
+            + SvRecharge.CREDITED + "|" + SvRecharge.CANCELLED + "|" + SvRecharge.REVERSING + "|" + SvRecharge.REVERSED;
 
     private final StoredValueRechargeService recharges;
     private final CounterOperator operator;
@@ -71,6 +78,21 @@ public class BizStoredValueRechargeController {
     @GetMapping("/biz/stored-value/recharge/get")
     public RechargeVO get(@RequestParam @NotBlank @Size(max = 32) String rechargeNo) {
         return recharges.get(BizContext.requireMerchantNo(), BizContext.requireStoreNo(), rechargeNo);
+    }
+
+    /**
+     * 储值单列表，新的在前；离开页面后从这里找回待收款的单，免得重复建。
+     *
+     * @param storeNo 不传 = 当前门店；传了要是自己能管的店
+     */
+    @PreAuthorize("@perm.canBiz('" + BizPerms.SV_RECHARGE_READ + "')")
+    @GetMapping("/biz/stored-value/recharge/list")
+    public List<RechargeVO> list(@RequestParam(required = false) @Size(max = 32) String storeNo,
+                                 @RequestParam(required = false) @Size(max = 32) String memberNo,
+                                 @RequestParam(required = false) @Pattern(regexp = STATUSES) String status,
+                                 @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return recharges.list(BizContext.requireMerchantNo(), BizContext.requestedStore(storeNo), memberNo, status,
+                size);
     }
 
     private CloseCmd close(CloseReq req) {

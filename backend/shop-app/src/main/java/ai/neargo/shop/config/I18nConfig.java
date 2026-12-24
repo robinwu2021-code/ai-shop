@@ -1,18 +1,22 @@
 package ai.neargo.shop.config;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.support.ReloadableResourceBundleMessageSource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.util.Collections;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 
 /**
- * 服务端文案本地化：{@code Accept-Language} → zh-CN / en / ar，回落链 zh-CN（[矩阵 C-17.2]）。
+ * 服务端文案本地化：{@code Accept-Language} → zh-CN / zh-TW / en / ar，回落链 zh-CN（[矩阵 C-17.2]）。
  *
  * <p>回落到 zh-CN 而不是系统默认 Locale：服务器 Locale 取决于容器镜像，
  * 同一份代码在不同环境会回落到不同语言 —— 这类问题只在海外环境才暴露。
@@ -32,9 +36,32 @@ public class I18nConfig {
 
     @Bean
     LocaleResolver localeResolver() {
-        var resolver = new AcceptHeaderLocaleResolver();
-        resolver.setDefaultLocale(Locale.SIMPLIFIED_CHINESE);
-        resolver.setSupportedLocales(List.of(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH, Locale.forLanguageTag("ar")));
-        return resolver;
+        return new AcceptHeaderLocaleResolver() {
+            @Override
+            public Locale resolveLocale(HttpServletRequest request) {
+                if (request.getHeader(HttpHeaders.ACCEPT_LANGUAGE) == null) {
+                    return Locale.SIMPLIFIED_CHINESE;
+                }
+                return Collections.list(request.getLocales()).stream().map(I18nConfig::supported)
+                        .filter(Objects::nonNull).findFirst().orElse(Locale.SIMPLIFIED_CHINESE);
+            }
+        };
+    }
+
+    /**
+     * 归到有词条的那几种。繁体有好几种写法（{@code zh-Hant}、{@code zh-TW}、{@code zh-HK}、{@code zh-MO}），
+     * 框架自带的匹配只认语言加地区，会把它们都当成简体。
+     *
+     * @return 没有词条的语言为 null
+     */
+    private static Locale supported(Locale asked) {
+        return switch (asked.getLanguage()) {
+            case "zh" -> "Hant".equals(asked.getScript())
+                    || asked.getScript().isEmpty() && Set.of("TW", "HK", "MO").contains(asked.getCountry())
+                            ? Locale.TRADITIONAL_CHINESE : Locale.SIMPLIFIED_CHINESE;
+            case "en" -> Locale.ENGLISH;
+            case "ar" -> Locale.forLanguageTag("ar");
+            default -> null;
+        };
     }
 }

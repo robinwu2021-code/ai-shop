@@ -2,6 +2,10 @@ package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -27,6 +31,11 @@ import ai.neargo.shop.spi.promotion.ActivityCapability;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.spi.user.PersonPort;
+import ai.neargo.shop.spi.settle.RefundRequest;
+import ai.neargo.shop.spi.settle.SettlePort;
+import ai.neargo.shop.spi.settle.RefundDispatchResult;
+import ai.neargo.shop.spi.settle.RefundDispatchResult.DispatchStatus;
+import ai.neargo.shop.support.CashReceiptFixture;
 import ai.neargo.shop.support.TestLogin;
 import ai.neargo.shop.trade.mapper.StoreOrderRefundMapper;
 import ai.neargo.shop.trade.service.CounterQuoteService;
@@ -56,6 +65,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -87,7 +97,7 @@ class MemberMarketingWithoutLegacyTablesTest {
     @Autowired private ObjectMapper json;
     @Autowired private OtpStore otp;
     @Autowired private CouponTemplateService coupons;
-    @Autowired private JdbcTemplate db;
+    @Autowired protected JdbcTemplate db;
     @Autowired private ActivityService activities;
     @Autowired private ActivityVersionService versions;
     @Autowired private CounterQuoteService quotes;
@@ -99,17 +109,21 @@ class MemberMarketingWithoutLegacyTablesTest {
     @Autowired private MarketPort markets;
     @Autowired private MerchantQueryPort merchants;
     @MockitoBean private EntitlementScopeValidationService admission;
+    @MockitoSpyBean private SettlePort settle;
     /** 柜台单取消前会去收款服务作废没收完的款；这里没有收款 */
     @MockitoBean private OpenCollectionPort collections;
     /** 收退款计划的语句是 MySQL 的 UPDATE … JOIN，H2 跑不了；这里没有计划 */
     @MockitoBean private StoreOrderRefundMapper refundPlans;
-    private JdbcTemplate member;
+    protected JdbcTemplate member;
+    protected JdbcTemplate trade;
     private final List<String> running = new ArrayList<>();
     private MockMvc mvc;
 
     @Autowired
-    void memberMarketingData(@Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource data) {
-        member = new JdbcTemplate(data);
+    void moduleData(@Qualifier(ModuleDataSources.MEMBER_MARKETING_DATA_SOURCE) DataSource memberData,
+            @Qualifier(ModuleDataSources.TRADE_DATA_SOURCE) DataSource tradeData) {
+        member = new JdbcTemplate(memberData);
+        trade = new JdbcTemplate(tradeData);
     }
 
     @BeforeEach
@@ -118,11 +132,16 @@ class MemberMarketingWithoutLegacyTablesTest {
             db.execute("DROP TABLE IF EXISTS " + table);
             member.execute("DROP TABLE IF EXISTS " + table);
         }
+        likeTheLiveDatabase();
+        when(collections.voidOpen(any(), any(), any())).thenReturn(true);
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(SecurityMockMvcConfigurers.springSecurity()).build();
+    }
+
+    /** 测试建表脚本与现场不一样的地方；用正式迁移建库的子类没有这些差别 */
+    void likeTheLiveDatabase() {
         db.execute("CREATE ALIAS IF NOT EXISTS JSON_VALUE FOR \"ai.neargo.shop.support.H2JsonFunctions.value\"");
         db.execute("CREATE ALIAS IF NOT EXISTS JSON_SET FOR \"ai.neargo.shop.support.H2JsonFunctions.set\"");
         COUNTER_TABLES.forEach(this::likeTheLiveSchema);
-        when(collections.voidOpen(any(), any(), any())).thenReturn(true);
-        mvc = MockMvcBuilders.webAppContextSetup(context).apply(SecurityMockMvcConfigurers.springSecurity()).build();
     }
 
     /** 柜台报价和柜台单按现场交易库的结构写：那边这些列可空、没有检查约束，测试建表脚本里还是主库迁移的旧结构 */
@@ -203,14 +222,14 @@ class MemberMarketingWithoutLegacyTablesTest {
     @Test
     @DisplayName("柜台带新模型活动：会员单能下，额度占一份，取消退回")
     void counterOrderWithPublishedActivity() throws Exception {
-        String activity = publishedActivity(150L);
+        String activity = publishedActivity(200L);
         var order = counterOrder(memberOf("13000320004"), 1);
-        assertThat(quota(activity)).containsExactly(1L, 150L);
-        assertThat(records(activity)).containsExactly("USE COMMITTED 150");
+        assertThat(quota(activity)).containsExactly(1L, 200L);
+        assertThat(records(activity)).containsExactly("USE COMMITTED 200");
 
         storeOrders.cancel(counter(), order, "客人不要了");
         assertThat(quota(activity)).containsExactly(0L, 0L);
-        assertThat(records(activity)).containsExactly("USE REVERTED 150", "REVERSAL COMMITTED 150");
+        assertThat(records(activity)).containsExactly("USE REVERTED 200", "REVERSAL COMMITTED 200");
     }
 
     @Test
@@ -227,7 +246,7 @@ class MemberMarketingWithoutLegacyTablesTest {
         assertThat(used(activity)).containsExactly(1L, 200L);
         assertThat(status(token, held)).isEqualTo("USED");
 
-        db.update("UPDATE ord_store_order SET status='REFUNDED' WHERE store_order_no=?", order);
+        trade.update("UPDATE ord_store_order SET status='REFUNDED' WHERE store_order_no=?", order);
         refunded(order, 5_000L, true);
         refunded(order, 5_000L, true);
         assertThat(used(activity)).containsExactly(0L, 0L);
@@ -249,7 +268,7 @@ class MemberMarketingWithoutLegacyTablesTest {
     void counterSaleCountsForTheMember() throws Exception {
         String memberNo = memberOf("13000320006");
         String order = counterOrder(memberNo, 1);
-        long total = db.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", Long.class, order);
+        long total = trade.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", Long.class, order);
         String payment = "PYO" + key();
         assertThat(settlements.attachCollection(new PaidCollection(payment, store(), order, currency(), total, "WX_NATIVE",
                 null, null))).isTrue();
@@ -262,9 +281,56 @@ class MemberMarketingWithoutLegacyTablesTest {
         assertThat(spend(memberNo)).isEqualTo(List.of(0L, 0L));
     }
 
+    @Test
+    @DisplayName("线上带活动和券的单付款后售后退完：券回到券包，活动名额不退，会员单数和消费跟着减")
+    void onlineRefundReturnsTheCoupon() throws Exception {
+        String activity = merchantActivity("线上退款", 300L);
+        String token = TestLogin.consumer(mvc, json, otp, "13000320007");
+        String couponNo = new CouponFixture(coupons).cash(MERCHANT, "线上退款退券", 500L, 1_000L, 10, 1);
+        String held = ok(send(post("/mp/coupon/" + couponNo + "/receive"), token, "{}")).get("userCouponNo").asString();
+        JsonNode order = order(token, held);
+        String orderNo = order.get("subOrders").get(0).get("orderNo").asString();
+        assertThat(used(activity)).containsExactly(1L, 300L);
+
+        new CashReceiptFixture(context).pay(token, order.get("payOrderNo").asString());
+        drain();
+        String person = people.findByPhone("13000320007").orElseThrow().personNo();
+        String memberNo = member.queryForObject("SELECT member_no FROM mbr_member WHERE person_no=? AND entity_no=?",
+                String.class, person, MERCHANT);
+        long paid = trade.queryForObject("SELECT pay_amount FROM ord_store_order WHERE store_order_no=?", Long.class, orderNo);
+        assertThat(spend(memberNo)).isEqualTo(List.of(1L, paid));
+
+        // 收款方在测试里没有接：原支付、分账撤回、退款到账直接给成功；没备货的单申请即退
+        doAnswer(call -> receipt(call.getArgument(0))).when(settle).refundOrigin(anyString(), any(), any());
+        doReturn(true).when(settle).prepareRefundReversal(any(), anyBoolean());
+        doAnswer(call -> arrived(call.getArgument(0))).when(settle).requestRefund(any());
+        doAnswer(call -> arrived(call.getArgument(0))).when(settle).queryRefundExecution(any(RefundRequest.class));
+        ok(send(post("/mp/order/" + orderNo + "/after-sale"), token, "{\"type\":\"REFUND_ONLY\",\"reason\":\"QUALITY\"}"));
+        drain();
+        assertThat(trade.queryForObject("SELECT status FROM ord_store_order WHERE store_order_no=?", String.class, orderNo))
+                .isEqualTo("REFUNDED");
+        assertThat(status(token, held)).isEqualTo("UNUSED");
+        assertThat(spend(memberNo)).isEqualTo(List.of(0L, 0L));
+        // 线上整单退款只退券，活动名额不退（会员营销-节点清单与流程 N26）
+        assertThat(used(activity)).containsExactly(1L, 300L);
+        assertThat(records(activity)).containsExactly("USE COMMITTED 300");
+    }
+
+    private SettlePort.PaymentReceipt receipt(String payGroup) {
+        return trade.queryForObject("SELECT * FROM ord_pay_group WHERE pay_group_no=?", (row, i) ->
+                new SettlePort.PaymentReceipt("P-" + payGroup, payGroup, row.getString("user_no"),
+                        row.getString("pay_channel"), row.getString("pay_trade_no"), row.getLong("pay_amount"),
+                        row.getString("currency"), "SUCCESS", null), payGroup);
+    }
+
+    private static RefundDispatchResult arrived(RefundRequest request) {
+        return new RefundDispatchResult(request.executionNo(), "PR-" + request.executionNo(), DispatchStatus.SUCCEEDED,
+                null, false, System.currentTimeMillis());
+    }
+
     private void refund(String order, String payment, long amount) {
         settlements.recordOrderRefund(new OrderRefund(order, "STORE_COLLECT", null, payment, "WX_NATIVE", "RF-" + key(),
-                db.queryForObject("SELECT record_no FROM ord_payment WHERE pay_order_no=?", String.class, payment), amount, "REFUND", LocalDateTime.now(java.time.ZoneOffset.UTC), "CLERK"));
+                trade.queryForObject("SELECT record_no FROM ord_payment WHERE pay_order_no=?", String.class, payment), amount, "REFUND", LocalDateTime.now(java.time.ZoneOffset.UTC), "CLERK"));
         drain();
     }
 
@@ -275,7 +341,7 @@ class MemberMarketingWithoutLegacyTablesTest {
     }
 
     private List<Long> spend(String memberNo) {
-        return member.queryForObject("SELECT order_count, total_spent_minor FROM mbr_member WHERE member_no=?",
+        return member.queryForObject("SELECT order_count, total_spent_amount FROM mbr_member WHERE member_no=?",
                 (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), memberNo);
     }
 
@@ -336,8 +402,8 @@ class MemberMarketingWithoutLegacyTablesTest {
         String person = people.findByPhone(phone).orElseThrow().personNo();
         String no = "MB" + key();
         member.update("INSERT INTO mbr_member(tenant_no,member_no,scope_type,scope_no,entity_no,person_no,status,source,"
-                + "first_store_no,joined_at,created_at,updated_at) VALUES('MAIN',?,'ENTITY',?,?,?,'ACTIVE','MANUAL',?,1,"
-                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no, MERCHANT, MERCHANT, person, store());
+                + "first_store_no,joined_at,created_at,updated_at) VALUES('MAIN',?,'ENTITY',?,?,?,'ACTIVE','MANUAL',?,"
+                + "CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", no, MERCHANT, MERCHANT, person, store());
         return no;
     }
 
@@ -350,17 +416,17 @@ class MemberMarketingWithoutLegacyTablesTest {
     }
 
     private List<Long> used(String activity) {
-        return member.queryForObject("SELECT quota_used, budget_used_minor FROM pmt_activity WHERE activity_no=?",
+        return member.queryForObject("SELECT quota_used, budget_used_amount FROM pmt_activity WHERE activity_no=?",
                 (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), activity);
     }
 
     private List<Long> quota(String activity) {
-        return member.queryForObject("SELECT quota_used, budget_used_minor FROM pmt_quota WHERE target_no=? "
+        return member.queryForObject("SELECT quota_used, budget_used_amount FROM pmt_quota WHERE target_no=? "
                 + "AND quota_dimension='TOTAL'", (rs, n) -> List.of(rs.getLong(1), rs.getLong(2)), activity);
     }
 
     private List<String> records(String activity) {
-        return member.query("SELECT usage_type, status, amount_minor FROM ent_usage WHERE activity_no=? ORDER BY id",
+        return member.query("SELECT usage_type, status, amount FROM ent_usage WHERE activity_no=? ORDER BY id",
                 (rs, n) -> rs.getString(1) + " " + rs.getString(2) + " " + rs.getLong(3), activity);
     }
 

@@ -1,13 +1,18 @@
 package ai.neargo.shop.beauty.service.impl;
 
+import ai.neargo.shop.common.PageData;
 import ai.neargo.shop.spi.platform.AuditLogPort;
 
 import org.springframework.beans.factory.ObjectProvider;
 
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -56,6 +61,12 @@ public final class BeautyAudit {
         }
     }
 
+    /** 店里能查到的动作：美业自己记的全部。 */
+    static final Set<String> CODES = Arrays.stream(Action.values()).map(Action::code)
+            .collect(Collectors.toUnmodifiableSet());
+    /** 审计对象以外，还能按快照里的这几个号查。 */
+    private static final List<String> REF_KEYS = List.of("workOrderNo", "appointmentNo", "aftersaleNo");
+
     private final ObjectProvider<AuditLogPort> logs;
     private final ObjectMapper json;
 
@@ -81,6 +92,18 @@ public final class BeautyAudit {
         log.record(action.code(), target, Stream.of(action.label, reason).filter(text -> text != null
                 && !text.isBlank()).collect(Collectors.joining("：")), action.critical, null,
                 json.writeValueAsString(after));
+    }
+
+    /**
+     * 本店的记录，从新到旧（TDD-店内操作记录查询）。
+     *
+     * @param action 只看这个动作；为空看全部
+     * @param refNo 只看这个号；为空不筛
+     */
+    PageData<AuditLogPort.StoreEntry> page(String entityNo, String storeNo, String action, String refNo, Instant from,
+            Instant to, int page, int size) {
+        return logs.getObject().storePage(new AuditLogPort.StoreQuery(entityNo, storeNo,
+                action == null ? List.copyOf(CODES) : List.of(action), refNo, REF_KEYS, from, to, page, size));
     }
 
     /** 可以有空值的快照：键、值依次写。 */

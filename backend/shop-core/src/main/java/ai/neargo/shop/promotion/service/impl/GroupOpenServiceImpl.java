@@ -5,6 +5,8 @@ import ai.neargo.shop.auth.SecurityUtils;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.BizKey;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.common.config.ModuleDataSources;
+import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.promotion.assembler.GroupViewAssembler;
 import ai.neargo.shop.promotion.dto.GroupVOs;
 import ai.neargo.shop.promotion.dto.GroupVOs.GroupBuyVO;
@@ -55,7 +57,7 @@ public class GroupOpenServiceImpl implements GroupOpenService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public GroupBuyVO createGroupBuy(CreateGroupBuyCommand cmd) {
         String userNo = SecurityUtils.currentUserNo();
         /*
@@ -80,7 +82,7 @@ public class GroupOpenServiceImpl implements GroupOpenService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public GroupBuyVO createMerchantGroup(String merchantNo, String goodsNo, String activityNo, String pickupNo) {
         var snap = goodsPort.snapshotOfGoods(goodsNo)
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND));
@@ -143,8 +145,8 @@ public class GroupOpenServiceImpl implements GroupOpenService {
         g.setEntityNo(merchantNo);
         g.setTitle(snap.title());
         g.setCover(snap.cover());
-        g.setGroupPriceMinor(rule.groupPriceMinor());
-        g.setOriginPriceMinor(snap.price());
+        g.setGroupPriceAmount(rule.groupPriceMinor());
+        g.setOriginPriceAmount(snap.price());
         g.setMinCount(Math.max(2, rule.minCount()));
         g.setJoinedCount(0);
         /*
@@ -157,7 +159,7 @@ public class GroupOpenServiceImpl implements GroupOpenService {
          * 成团时限**取活动的配置**（TDD-营销-活动统一模型与集单 §1.3 ②）。
          * 此前写死 7 天：活动里配的时限不生效，而界面上显示的是活动里那个数。
          */
-        g.setEndAt(System.currentTimeMillis() + Duration.ofHours(rule.groupHours()).toMillis());
+        g.setEndAt(UtcTime.of(System.currentTimeMillis() + Duration.ofHours(rule.groupHours()).toMillis()));
         scoped(() -> groupBuyMapper.insert(g));
         return views.toGroupBuyVO(g, false);
     }
