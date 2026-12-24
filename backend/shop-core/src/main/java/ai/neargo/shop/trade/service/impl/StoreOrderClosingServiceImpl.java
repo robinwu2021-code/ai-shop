@@ -9,21 +9,24 @@ import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Receipt;
 import ai.neargo.shop.trade.entity.OrdStatusLog;
 import ai.neargo.shop.trade.entity.OrdSubOrder;
-import ai.neargo.shop.trade.mapper.OfflinePaymentMapper;
-import ai.neargo.shop.trade.mapper.OfflinePaymentMapper.CountedReceipt;
+import ai.neargo.shop.trade.mapper.StoreOrderReceiptMapper;
+import ai.neargo.shop.trade.mapper.StoreOrderReceiptMapper.ReceiptRow;
 import ai.neargo.shop.trade.order.machine.order.OrderEvent;
 import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
 import ai.neargo.shop.trade.order.transition.Aggregate;
 import ai.neargo.shop.trade.payment.OfflineReceiptCodes;
 import ai.neargo.shop.trade.payment.OrderPaymentCodes.Source;
-import ai.neargo.shop.trade.payment.OrderPaymentTimes;
+import ai.neargo.shop.trade.payment.OrderPaymentCodes.Status;
 import ai.neargo.shop.trade.service.CollectionEntry;
 import ai.neargo.shop.trade.service.StoreOrderClosingService;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
@@ -32,13 +35,15 @@ import org.springframework.stereotype.Service;
 public class StoreOrderClosingServiceImpl implements StoreOrderClosingService {
 
     private static final List<String> PAID_EVENTS = List.of(OrderEvent.PAID.name(), OrderEvent.PAY_CONFIRMED.name());
+    /** 现金整笔退过的原行是 {@code REVERSED}，钱收过，也算 */
+    private static final Set<String> COUNTED = Set.of(Status.CONFIRMED, Status.REVERSED);
     private static final String OF_STORE = "SELECT 1 FROM ord_store_order o WHERE o.tenant_no=ord_status_log.tenant_no"
             + " AND o.store_order_no=ord_status_log.sub_order_no AND o.entity_no={0} AND o.store_no={1}";
 
     private final OrderStatusLogMapper logs;
-    private final OfflinePaymentMapper payments;
+    private final StoreOrderReceiptMapper payments;
 
-    public StoreOrderClosingServiceImpl(OrderStatusLogMapper logs, OfflinePaymentMapper payments) {
+    public StoreOrderClosingServiceImpl(OrderStatusLogMapper logs, StoreOrderReceiptMapper payments) {
         this.logs = logs;
         this.payments = payments;
     }
@@ -50,7 +55,7 @@ public class StoreOrderClosingServiceImpl implements StoreOrderClosingService {
         return DataScopeContext.executeWithoutScope(() -> {
             var ends = ends(entityNo, storeNo, storeOrderNos);
             var paid = ends.stream().filter(StoreOrderClosingServiceImpl::paid).map(OrdStatusLog::getSubOrderNo).toList();
-            var receipts = paid.isEmpty() ? Map.<String, List<Receipt>>of() : receipts(paid);
+            var receipts = paid.isEmpty() ? Map.<String, List<Receipt>>of() : receipts(entityNo, storeNo, paid);
             return ends.stream().map(end -> closing(end, receipts.getOrDefault(end.getSubOrderNo(), List.of())))
                     .toList();
         });
@@ -68,10 +73,22 @@ public class StoreOrderClosingServiceImpl implements StoreOrderClosingService {
         return first.values();
     }
 
-    private Map<String, List<Receipt>> receipts(List<String> storeOrderNos) {
-        return payments.countedReceipts(storeOrderNos).stream().collect(Collectors.groupingBy(
-                CountedReceipt::storeOrderNo, Collectors.mapping(StoreOrderClosingServiceImpl::receipt,
-                        Collectors.toList())));
+    private Map<String, List<Receipt>> receipts(String entityNo, String storeNo, List<String> storeOrderNos) {
+        return payments.receipts(entityNo, storeNo, storeOrderNos).stream().filter(StoreOrderClosingServiceImpl::counted)
+                .sorted(Comparator.comparing(StoreOrderClosingServiceImpl::at).thenComparing(ReceiptRow::createdAt))
+                .collect(Collectors.groupingBy(ReceiptRow::storeOrderNo,
+                        Collectors.mapping(StoreOrderClosingServiceImpl::receipt, Collectors.toList())));
+    }
+
+    /** 算进这张单的钱：作废的、没记进订单的、整笔重复或晚到的不算；没有请求摘要的线下行不是店员在端上记的，也不算 */
+    private static boolean counted(ReceiptRow row) {
+        return row.recordNo() != null && COUNTED.contains(row.status())
+                && !StoreOrderReceipts.NOT_FOR_THIS_ORDER.contains(Objects.requireNonNullElse(row.exceptionReason(), ""))
+                && (!Source.OFFLINE.equals(row.source()) || row.entered() == 1);
+    }
+
+    private static long at(ReceiptRow row) {
+        return StoreSaleDetail.paidAt(row.attemptPaidAt(), row.receivedAt(), row.createdAt());
     }
 
     private static Closing closing(OrdStatusLog end, List<Receipt> receipts) {
@@ -96,19 +113,16 @@ public class StoreOrderClosingServiceImpl implements StoreOrderClosingService {
         };
     }
 
-    private static Receipt receipt(CountedReceipt row) {
+    private static Receipt receipt(ReceiptRow row) {
         boolean offline = Source.OFFLINE.equals(row.source());
-        return new Receipt(offline ? OfflineReceiptCodes.shownMethod(row.method()) : row.method(), row.amountMinor(),
-                row.currency(), OrderPaymentTimes.instant(row.receivedAt()).toEpochMilli(), collector(row));
+        String method = row.method() == null || row.method().isBlank() ? row.payChannel() : row.method();
+        return new Receipt(offline ? OfflineReceiptCodes.shownMethod(method) : method, row.amountMinor(), row.currency(),
+                at(row), collector(row));
     }
 
-    private static Actor collector(CountedReceipt row) {
-        return switch (row.source()) {
-            case Source.OFFLINE -> staff(row.recordedBy());
-            case Source.ONLINE -> new Actor(Actor.CUSTOMER, null);
-            default -> CollectionEntry.COLLECT_STANDEE.equals(row.entry()) ? new Actor(Actor.CUSTOMER, null)
-                    : staff(row.operatorNo());
-        };
+    private static Actor collector(ReceiptRow row) {
+        boolean byCustomer = Source.ONLINE.equals(row.source()) || CollectionEntry.COLLECT_STANDEE.equals(row.payEntry());
+        return byCustomer ? new Actor(Actor.CUSTOMER, null) : staff(row.operatorNo());
     }
 
     /** 行业的定时任务也走店员入口，操作人写 {@code SYSTEM} */

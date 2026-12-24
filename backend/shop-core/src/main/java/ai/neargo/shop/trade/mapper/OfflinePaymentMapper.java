@@ -354,26 +354,6 @@ public interface OfflinePaymentMapper extends TradeSqlMapper {
             + " GROUP BY p.source,COALESCE(NULLIF(p.method,''),p.pay_channel) ORDER BY MIN(p.id)")
     List<java.util.Map<String, Object>> paidMethods(String storeOrderNo);
 
-    /** 一笔收款和经手的人：线下的记在 {@code recordedBy}，经收款尝试收的记在 {@code operatorNo} */
-    record CountedReceipt(String storeOrderNo, String source, String method, Long amountMinor, String currency,
-            LocalDateTime receivedAt, String recordedBy, String operatorNo, String entry) { }
-
-    /**
-     * 一批门店订单收进来的每一笔，先收的在前；算哪几笔同 {@link #paidMethods}。
-     * 现金整笔退过的原行是 {@code REVERSED}，钱收过，也算。{@code method} 是库里的写法。
-     */
-    @Select("<script>SELECT p.store_order_no,p.source,COALESCE(NULLIF(p.method,''),p.pay_channel) AS method,"
-            + "p.amount_minor,p.currency,p.received_at,p.recorded_by,t.operator_no,t.entry FROM ord_payment p"
-            + " LEFT JOIN ord_terminal_payment t ON t.tenant_no=p.tenant_no AND t.pay_order_no=p.pay_order_no"
-            + " WHERE p.tenant_no='MAIN' AND p.store_order_no IN"
-            + " <foreach collection='storeOrderNos' item='no' open='(' separator=',' close=')'>#{no}</foreach>"
-            + " AND p.purpose=" + PAY + " AND p.status IN (" + CONFIRMED + "," + REVERSED + ") AND p.amount_minor>0"
-            + " AND p.deleted=0 AND COALESCE(p.exception_reason,'') NOT IN (" + DUPLICATE + "," + LATE + ")"
-            + " AND (p.source IN (" + STORE_COLLECT + "," + ONLINE + ")"
-            + " OR (p.source=" + OFFLINE + " AND p.offline_request_hash IS NOT NULL))"
-            + " ORDER BY p.received_at,p.id</script>")
-    List<CountedReceipt> countedReceipts(@Param("storeOrderNos") Collection<String> storeOrderNos);
-
     /**
      * 订单改造 C8：门店订单上所有退款行（现金 + 收款单 + 终端 + 线上），金额为正；{@code kind} 是 note（退回异常收款为 RETURN）。
      * 线上晚到付款的退回不在内：那笔钱从没算进这张订单的实收。

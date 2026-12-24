@@ -1743,7 +1743,7 @@ class StoreOrderMysqlTest {
     }
 
     private StoreOrderClosingServiceImpl closingReader() {
-        return new StoreOrderClosingServiceImpl(statusLogs, collectionRows);
+        return new StoreOrderClosingServiceImpl(statusLogs, receiptRows);
     }
 
     private Map<String, Closing> closings(StoreSaleView... views) {
@@ -3785,6 +3785,7 @@ class StoreOrderMysqlTest {
     }
 
     @Autowired OfflinePaymentMapper collectionRows;
+    @Autowired ai.neargo.shop.trade.mapper.StoreOrderReceiptMapper receiptRows;
     @Autowired OrderStatusLogMapper statusLogs;
 
     @Test
