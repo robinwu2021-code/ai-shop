@@ -199,6 +199,25 @@ class BackendI18nParityTest {
         assertThat(keysOf(BASE)).containsAll(feeKeys);
         referenced.addAll(feeKeys);
 
+        // 平台内置岗位：键由岗位模板码拼出来；简体与模板名一致才会翻译（PlatformRoleNames），两边要对得上
+        var roleNames = new java.util.TreeMap<String, String>();
+        for (String script : List.of("V7__role_catalog", "V8__food_role_templates")) {
+            var roleMatcher = Pattern.compile("'MAIN','([A-Z_]+)',1,'([^']+)','',|'([A-Z_]+)' AS code,'([^']+)' AS name")
+                    .matcher(java.nio.file.Files.readString(
+                            java.nio.file.Path.of("src/main/resources/db/n_base/" + script + ".sql")));
+            while (roleMatcher.find()) {
+                boolean core = roleMatcher.group(1) != null;
+                roleNames.put("role.platform." + roleMatcher.group(core ? 1 : 3).toLowerCase(java.util.Locale.ROOT),
+                        roleMatcher.group(core ? 2 : 4));
+            }
+        }
+        var base = new java.util.Properties();
+        try (var reader = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of("src/main/resources/" + BASE))) {
+            base.load(reader);
+        }
+        assertThat(roleNames).hasSizeGreaterThan(10).allSatisfy((key, name) -> assertThat(base.getProperty(key)).as(key).isEqualTo(name));
+        referenced.addAll(roleNames.keySet());
+
         List<String> orphans = new ArrayList<>();
         for (String key : keysOf(BASE)) {
             if (!referenced.contains(key)) {

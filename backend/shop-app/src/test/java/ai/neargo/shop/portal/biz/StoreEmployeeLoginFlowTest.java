@@ -51,6 +51,7 @@ class StoreEmployeeLoginFlowTest {
     @Autowired private ObjectMapper json;
     @Autowired private OtpStore otpStore;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ai.neargo.shop.merchant.service.MerchantRoleService roles;
     @Autowired private MerchantLoginService logins;
     @Autowired private StoreLoginCodes loginCodes;
     @Autowired private ai.neargo.shop.merchant.mapper.MerchantMappers.MchStoreMapper storeMapper;
@@ -336,6 +337,70 @@ class StoreEmployeeLoginFlowTest {
         assertThat(grant(s, "1001", OWNER_PWD + "x").path("code").asInt()).isEqualTo(10456);
         assertThat(grant(other, "1001", OWNER_PWD).path("code").asInt()).isZero();
         assertThat(grant(s, "8888", OWNER_PWD).path("code").asInt()).isEqualTo(10456);
+    }
+
+    // ---------------------------------------------------------------- 岗位名的语言
+
+    @Test
+    @DisplayName("★★★ 台湾店：平台内置岗位在登录身份、当前门店、角色列表里都是繁体，不显示角色码；简体照旧；改过名的、商家自己取的原样")
+    void platformRoleNamesFollowTheLanguage() throws Exception {
+        Shop s = shop("1870033014");
+        jdbc.update("INSERT INTO mch_role_local(tenant_no, entity_no) VALUES('MAIN', ?)", s.entity());
+        role("@SYSTEM", "SYS_FNB_CASHIER", "餐饮收银员", true);
+        role("@SYSTEM", "SYS_MANAGER", "店长", true);
+        role("@SYSTEM", "SYS_CLERK", "前台", true);
+        role(s.entity(), "R-NIGHT", "夜班收银员", false);
+        try {
+            hold(s, "SYS_FNB_CASHIER");
+            assertThat(shownRole(s, "zh-Hant")).isEqualTo("餐飲收銀員");
+            assertThat(shownRole(s, "zh-CN")).isEqualTo("餐饮收银员");
+            assertThat(contextRoleNames(s, "zh-Hant").get("SYS_FNB_CASHIER").asString()).isEqualTo("餐飲收銀員");
+            assertThat(contextRoleNames(s, "zh-CN").get("SYS_FNB_CASHIER").asString()).isEqualTo("餐饮收银员");
+
+            hold(s, "SYS_MANAGER");
+            assertThat(shownRole(s, "zh-Hant")).as("旧版 Pocket 把「店長」当老板").isEqualTo("主管");
+            assertThat(contextRoleNames(s, "zh-Hant").get("SYS_MANAGER").asString()).isEqualTo("店長");
+
+            hold(s, "R-NIGHT");
+            assertThat(contextRoleNames(s, "zh-Hant").get("R-NIGHT").asString()).isEqualTo("夜班收银员");
+
+            // 直接问服务：/biz/roles 还要读岗位模板表，测试库没有
+            org.springframework.context.i18n.LocaleContextHolder.setLocale(java.util.Locale.TRADITIONAL_CHINESE);
+            assertThat(roles.list(s.entity())).extracting(ai.neargo.shop.merchant.dto.RoleVO::name)
+                    .contains("餐飲收銀員", "店長", "前台", "夜班收银员");
+            hold(s, "SYS_CLERK");
+            assertThat(contextRoleNames(s, "zh-Hant").get("SYS_CLERK").asString()).as("运营改过名的").isEqualTo("前台");
+        } finally {
+            org.springframework.context.i18n.LocaleContextHolder.resetLocaleContext();
+            jdbc.update("DELETE FROM mch_role WHERE entity_no='@SYSTEM'");
+        }
+    }
+
+    private void role(String owner, String code, String name, boolean builtin) {
+        jdbc.update("INSERT INTO mch_role(tenant_no, entity_no, role_code, name, builtin, perms, created_at, updated_at)"
+                + " VALUES('MAIN', ?, ?, ?, ?, '[\"biz:order:view\"]', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                owner, code, name, builtin);
+    }
+
+    /** 店员在这家店改担任这个角色 */
+    private void hold(Shop s, String code) {
+        assertThat(jdbc.update("UPDATE mch_grant SET role_code=? WHERE actor_no=? AND resource_no=? AND grant_kind='ROLE'",
+                code, "MCH:" + s.clerkNo(), s.store())).isEqualTo(1);
+    }
+
+    private String shownRole(Shop s, String language) throws Exception {
+        JsonNode r = send(post("/biz/auth/identities").header("X-Device-Id", s.device())
+                .header("X-Device-Token", s.deviceToken()).header("Accept-Language", language), null,
+                json.writeValueAsString(Map.of("grantType", "STORE_EMPLOYEE_PASSWORD", "storeCode", s.loginCode(),
+                        "principal", "1002", "credential", CLERK_PWD)), "10.19.14.1");
+        assertThat(r.path("code").asInt()).as(r.toString()).isZero();
+        return r.get("data").get("identities").get(0).get("role").asString();
+    }
+
+    private JsonNode contextRoleNames(Shop s, String language) throws Exception {
+        return data(mvc().perform(get("/biz/context").header("Authorization", "Bearer " + s.clerk())
+                .header("X-Store-No", s.store()).header("Accept-Language", language))
+                .andExpect(jsonPath("$.code").value(0)).andReturn().getResponse().getContentAsString()).get("staffRoleNames");
     }
 
     // ---------------------------------------------------------------- U6 U9 补偿
