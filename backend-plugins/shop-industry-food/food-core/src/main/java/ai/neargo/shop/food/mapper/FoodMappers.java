@@ -139,6 +139,23 @@ public final class FoodMappers {
         List<FnbOrderBatch> acceptedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
                 @Param("limit") int limit);
 
+        /** 有零售订单的堂食、配送批次，{@code until} 之前交接过、还没记「已报零售」的。库存由餐饮自己占的不算。 */
+        @Select("SELECT b.entity_no,b.store_no,b.batch_no FROM fnb_order_batch b WHERE b.status='ACCEPTED' "
+                + "AND b.deleted=0 AND b.accepted_at>=#{from} AND b.fulfillment IN ('DINE_IN','DELIVERY') "
+                + "AND b.stock_status IS NULL AND EXISTS (SELECT 1 FROM fnb_core_order_binding c "
+                + "WHERE c.entity_no=b.entity_no AND c.batch_no=b.batch_no AND c.status='BOUND' AND c.deleted=0) "
+                + "AND EXISTS (SELECT 1 FROM fnb_kitchen_ticket k "
+                + "JOIN fnb_kitchen_task t ON t.entity_no=k.entity_no AND t.ticket_no=k.ticket_no "
+                + "JOIN fnb_kitchen_event e ON e.entity_no=t.entity_no AND e.task_no=t.task_no "
+                + "WHERE k.entity_no=b.entity_no AND k.batch_no=b.batch_no AND k.kind='MAKE' "
+                + "AND e.event_type='CUSTODY_HANDOVER' AND e.custody_snapshot IS NOT NULL AND e.created_at<#{until} "
+                + "AND NOT EXISTS (SELECT 1 FROM fnb_operation_receipt r WHERE r.entity_no=b.entity_no "
+                + "AND r.store_no=b.store_no AND r.object_type='ORDER_BATCH' AND r.object_no=b.batch_no "
+                + "AND r.action='HANDOVER_REPORTED' AND r.deleted=0 AND LOCATE(r.request_no,e.custody_snapshot)>0)) "
+                + "ORDER BY b.id LIMIT #{limit}")
+        List<FnbOrderBatch> unreportedHandovers(@Param("from") LocalDateTime from,
+                @Param("until") LocalDateTime until, @Param("limit") int limit);
+
         /** 这段时间里受理、不是定时出品、没有出品单也没记过异常的批次（要人处理的候选）。 */
         @Select("SELECT b.entity_no,b.store_no,b.batch_no,b.check_no,b.table_no,b.accepted_at,b.frozen_request "
                 + "FROM fnb_order_batch b WHERE b.status='ACCEPTED' AND b.deleted=0 AND b.scheduled_at IS NULL "

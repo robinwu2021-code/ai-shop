@@ -7,6 +7,7 @@ import ai.neargo.shop.food.service.support.LinePortions;
 import ai.neargo.shop.food.service.impl.UnpaidPickupServiceImpl;
 import ai.neargo.shop.food.service.support.ManualDiscounts;
 import ai.neargo.shop.food.service.support.PickupReceipts;
+import ai.neargo.shop.food.service.support.HandoverReports;
 import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
 import ai.neargo.shop.food.mapper.FoodMappers.ReturnActionMapper;
 import ai.neargo.shop.food.mapper.FoodMappers.OperationReceiptMapper;
@@ -89,6 +90,7 @@ import ai.neargo.shop.food.service.FoodTableViewService;
 import ai.neargo.shop.food.service.DiningPricingService;
 import ai.neargo.shop.food.service.impl.DiningPricingServiceImpl;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.OfflineTableBillPort;
@@ -506,14 +508,15 @@ public class FoodAutoConfiguration {
             CoreOrderBindingMapper bindings,
             ObjectProvider<CheckCartService> carts, ObjectProvider<SalesQuotaClaimService> quotas,
             ObjectProvider<KitchenTaskService> kitchen, OrderExceptionService exceptions,
-            WrittenOffKitchenStop writtenOff,
+            WrittenOffKitchenStop writtenOff, HandoverReports handovers,
             @Qualifier(ModuleDataSources.TRADE_TX_MANAGER) PlatformTransactionManager manager,
             @Qualifier(ModuleDataSources.INDUSTRY_TX_MANAGER) PlatformTransactionManager orderManager) {
         return new DiningTransactionRecoveryServiceImpl(batches, settlements, returns, orders, checkout,
                 afterSales, Clock.systemUTC(), manager, orderManager).withPaidLookup(items)
                 .withCartSettlement(carts.getIfAvailable()).withQuotaSettlement(quotas.getIfAvailable())
                 .withKitchenDispatch(kitchen.getIfAvailable()).withPrepayExpiry(bindings)
-                .withOrderExceptions(exceptions).withWrittenOffStops(writtenOff);
+                .withOrderExceptions(exceptions).withWrittenOffStops(writtenOff)
+                .withHandoverReports(handovers);
     }
 
     /** 要店员处理的点单异常：厨房受理与缺货退菜都看它的处理结果。 */
@@ -635,6 +638,16 @@ public class FoodAutoConfiguration {
             WrittenOffKitchenStop stops) {
         return new UnpaidPickupServiceImpl(batches, receipts, checkout).withCalls(calls::getIfAvailable)
                 .withKitchenStop(() -> stops);
+    }
+
+    /** 上菜、交给骑手后报给零售，没报成的补报 */
+    @Bean
+    @Conditional(FoodPersistenceConfiguration.PersistenceEnabled.class)
+    HandoverReports handoverReports(OrderBatchMapper batches, OrderLineMapper lines, ReturnItemMapper returns,
+            OperationReceiptMapper receipts, ObjectMapper json, ObjectProvider<IndustryFulfillmentPort> retail,
+            ObjectProvider<KitchenTaskService> kitchen) {
+        return new HandoverReports(batches, lines, returns, receipts, json, retail::getIfUnique, kitchen::getObject,
+                Clock.systemUTC());
     }
 
     /** 作废的外带把没开始做的菜停掉 */

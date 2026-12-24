@@ -1,10 +1,17 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doThrow;
 
+import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import tools.jackson.databind.JsonNode;
 
@@ -16,7 +23,64 @@ import java.util.Map;
  * 退过一部分的，退掉的份数不用再交，剩下的上完就完成。
  */
 class FoodPrepayCompletionNativeIT extends FoodPayFlowNativeSupport {
+    @MockitoSpyBean IndustryFulfillmentPort fulfillment;
+    @Autowired DiningTransactionRecoveryService recovery;
+
     @Override String payPolicy() { return "PREPAY"; }
+
+    /** 最后一次「已上」时零售不通：恢复后一轮内完成，物料不多出 */
+    @Test
+    void aReportRetailMissedIsSentByTheNextRecoveryRound() throws Exception {
+        var order = paid();
+        for (String dish : List.of(order.first(), order.last())) cook(dish, order.batch());
+        serve(order.batch(), order.first());
+        var stock = ledgerOnHand();
+        doThrow(new IllegalStateException("retail down")).when(fulfillment).fulfill(any(), any());
+        assertThat(handover(order.batch(), order.last()).path("code").asInt()).isNotZero();
+        ageHandovers(order.batch());
+        recovery.recoverDue(100);
+        assertThat(storeOrderStatus(order.storeOrder())).as("零售还不通").isEqualTo("WAIT_FULFILL");
+
+        doCallRealMethod().when(fulfillment).fulfill(any(), any());
+        recovery.recoverDue(100);
+        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo("COMPLETED");
+        assertThat(reportedHandovers(order.batch())).isEqualTo(2);
+        recovery.recoverDue(100);
+        assertThat(ledgerOnHand()).isEqualByComparingTo(stock);
+    }
+
+    /** 零售那张单占着没处理完的售后时不收上菜回报：留着，处理完自动报上。餐饮自己的退款不占售后号，这里直接写上 */
+    @Test
+    void aReportWaitsForTheOpenAfterSale() throws Exception {
+        var order = paid();
+        for (String dish : List.of(order.first(), order.last())) cook(dish, order.batch());
+        String afterSale = "UPDATE ord_store_order SET open_after_sale_no=? WHERE store_order_no=?";
+        assertThat(sql.update(afterSale, "AS-NATIVE", order.storeOrder())).isEqualTo(1);
+        assertThat(handover(order.batch(), order.first(), order.last()).path("code").asInt()).isNotZero();
+        ageHandovers(order.batch());
+        recovery.recoverDue(100);
+        assertThat(reportedHandovers(order.batch())).isZero();
+        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo("WAIT_FULFILL");
+
+        assertThat(sql.update(afterSale, null, order.storeOrder())).isEqualTo(1);
+        recovery.recoverDue(100);
+        assertThat(reportedHandovers(order.batch())).isEqualTo(1);
+        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo("COMPLETED");
+    }
+
+    /** 上过的一道没报成就退掉了，再上另一道：累计交接数比剩下的多，零售照收 */
+    @Test
+    void aDishReturnedAfterItsMissedReportStillCompletes() throws Exception {
+        var order = paid();
+        for (String dish : List.of(order.first(), order.last())) cook(dish, order.batch());
+        doThrow(new IllegalStateException("retail down")).when(fulfillment).fulfill(any(), any());
+        handover(order.batch(), order.first());
+        doCallRealMethod().when(fulfillment).fulfill(any(), any());
+        refunded(stopAndReturn(order.batch(), order.first()));
+        serve(order.batch(), order.last());
+        assertThat(storeOrderStatus(order.storeOrder())).isEqualTo("COMPLETED");
+        assertThat(reportedHandovers(order.batch())).isEqualTo(2);
+    }
 
     @Test
     void servedInTwoRoundsCompletesOnTheLastOne() throws Exception {

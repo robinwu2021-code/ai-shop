@@ -1,18 +1,30 @@
 package ai.neargo.shop.scenario;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
+import ai.neargo.shop.food.service.DiningTransactionRecoveryService;
 import ai.neargo.shop.food.service.FoodMaintenanceService;
+import ai.neargo.shop.spi.trade.IndustryFulfillmentPort;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.util.Map;
 
 /** 先吃后付：每批的点菜单随上菜完成，结帐单付清即完成（TDD-餐饮先付换桌与完成 §1） */
 class FoodPostpayCompletionNativeIT extends FoodPayFlowNativeSupport {
     @Autowired FoodMaintenanceService maintenance;
+
+    @MockitoSpyBean IndustryFulfillmentPort fulfillment;
+    @Autowired DiningTransactionRecoveryService recovery;
 
     @Override String payPolicy() { return "POSTPAY"; }
 
@@ -38,6 +50,46 @@ class FoodPostpayCompletionNativeIT extends FoodPayFlowNativeSupport {
         assertThat(records).extracting(row -> row.path("action").asString())
                 .containsOnlyOnce("TABLE_RELEASED", "PAID").doesNotContain("CLEAR", "CHECK_SERVICE_RELEASE");
         assertThat(records.getFirst().path("actorKind").asString()).as(records.toString()).isEqualTo("SYSTEM");
+    }
+
+    /** 最后一次「已上」时零售不通：恢复后一轮内完成，物料不多出 */
+    @Test
+    void aReportRetailMissedIsSentByTheNextRecoveryRound() throws Exception {
+        var seated = seat();
+        String batch = place(seated);
+        for (String dish : foodLines(batch)) cook(dish, batch);
+        var stock = ledgerOnHand();
+        doThrow(new IllegalStateException("retail down")).when(fulfillment).fulfill(any(), any());
+        assertThat(handover(batch, foodLines(batch).toArray(String[]::new)).path("code").asInt()).isNotZero();
+        ageHandovers(batch);
+        recovery.recoverDue(100);
+        assertThat(retailOrder(batch)).as("零售还不通").isNotEqualTo("COMPLETED");
+        assertThat(reportedHandovers(batch)).isZero();
+
+        doCallRealMethod().when(fulfillment).fulfill(any(), any());
+        recovery.recoverDue(100);
+        assertThat(retailOrder(batch)).isEqualTo("COMPLETED");
+        assertThat(reportedHandovers(batch)).isEqualTo(1);
+        recovery.recoverDue(100);
+        assertThat(ledgerOnHand()).isEqualByComparingTo(stock);
+        verify(fulfillment, times(3)).fulfill(argThat(c -> c != null && c.reference().subOrderNo()
+                .equals(storeOrder(batch))), any());
+    }
+
+    /** 上过的一道没报成就退掉了，再上另一道：退掉的不报，剩下的上完照样完成 */
+    @Test
+    void aDishReturnedAfterItsMissedReportIsLeftOut() throws Exception {
+        var seated = seat();
+        String batch = place(seated);
+        String first = foodLines(batch).getFirst(), last = foodLines(batch).getLast();
+        for (String dish : foodLines(batch)) cook(dish, batch);
+        doThrow(new IllegalStateException("retail down")).when(fulfillment).fulfill(any(), any());
+        handover(batch, first);
+        doCallRealMethod().when(fulfillment).fulfill(any(), any());
+        returnLine(batch, first, "LOSS");
+        serve(batch, last);
+        assertThat(retailOrder(batch)).isEqualTo("COMPLETED");
+        assertThat(reportedHandovers(batch)).isEqualTo(2);
     }
 
     /** 没付款前退一道：应收减掉，剩下的上完点菜单照样完成 */
@@ -123,7 +175,11 @@ class FoodPostpayCompletionNativeIT extends FoodPayFlowNativeSupport {
     }
 
     private String retailOrder(String batch) {
-        return storeOrderStatus(sql.queryForObject("SELECT store_order_no FROM " + ind("fnb_core_order_binding")
-                + " WHERE batch_no=?", String.class, batch));
+        return storeOrderStatus(storeOrder(batch));
+    }
+
+    private String storeOrder(String batch) {
+        return sql.queryForObject("SELECT store_order_no FROM " + ind("fnb_core_order_binding") + " WHERE batch_no=?",
+                String.class, batch);
     }
 }

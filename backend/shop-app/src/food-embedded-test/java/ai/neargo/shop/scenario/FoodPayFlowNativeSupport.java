@@ -695,16 +695,45 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
 
     /** 传菜打包后交给客人，当场回报零售 */
     void serve(String batch, String... dishes) throws Exception {
+        var handed = handover(batch, dishes);
+        assertThat(handed.path("code").asInt()).as(handed.toString()).isZero();
+        assertThat(handed.path("data").path("deliveryPending").asBoolean()).as(handed.toString()).isFalse();
+    }
+
+    /** 同 {@link #serve}，回原样的应答：零售没报成时页面会看到错误，交接已经记下 */
+    JsonNode handover(String batch, String... dishes) throws Exception {
         for (String dish : dishes)
             for (String task : sql.queryForList("SELECT task_no FROM " + ind("fnb_kitchen_task")
                     + " WHERE food_line_no=? AND task_role='PACK'", String.class, dish)) {
                 act(task, "start");
                 act(task, "ready");
             }
-        var handed = host.post("/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "DINE_IN", "lines",
+        return host.request("POST", "/biz/x/food/batch/handover", Map.of("batchNo", batch, "kind", "DINE_IN", "lines",
                 Arrays.stream(dishes).map(dish -> Map.of("foodLineNo", dish, "qty", 1)).toList(),
                 "reason", "native serve"), staff, host.key());
-        assertThat(handed.path("deliveryPending").asBoolean()).as(handed.toString()).isFalse();
+    }
+
+    /** 把这批的交接时间拨早五分钟：刚交接的不补 */
+    void ageHandovers(String batch) {
+        String earlier = Instant.now().minusSeconds(300).toString();
+        assertThat(sql.update("UPDATE " + ind("fnb_kitchen_event") + " e JOIN " + ind("fnb_kitchen_task")
+                + " t ON t.task_no=e.task_no JOIN " + ind("fnb_kitchen_ticket") + " k ON k.ticket_no=t.ticket_no"
+                + " SET e.created_at=e.created_at-INTERVAL 5 MINUTE,"
+                + " e.custody_snapshot=JSON_SET(e.custody_snapshot,'$.recordedAt',?)"
+                + " WHERE k.batch_no=? AND e.event_type='CUSTODY_HANDOVER' AND e.custody_snapshot IS NOT NULL",
+                earlier, batch)).isPositive();
+    }
+
+    /** 已经记下「报到零售了」的交接次数 */
+    int reportedHandovers(String batch) {
+        return sql.queryForObject("SELECT COUNT(*) FROM " + ind("fnb_operation_receipt") + " WHERE object_no=?"
+                + " AND action='HANDOVER_REPORTED'", Integer.class, batch);
+    }
+
+    /** 进销存里所有物料的账面数合计 */
+    BigDecimal ledgerOnHand() {
+        return FoodInventoryService.get().sql().queryForObject("SELECT SUM(on_hand) FROM inv_stock_balance",
+                BigDecimal.class);
     }
 
     /** 厨房把这批剩下的活做完、上桌：放台前不能还有没做完的（退菜时选了继续做的也算） */
