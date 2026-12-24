@@ -43,9 +43,23 @@ abstract class FoodPlatformStockNativeSupport extends FoodPayFlowNativeSupport {
                     "QUOTA", "quota", 500, "reason", "native limit"), staff, host.key());
     }
 
+    /** Pocket 点菜页认不认得这道菜不能点；判断条件照它的写。 */
+    boolean shownAsUnsellable(String fulfillment) throws Exception {
+        var view = host.ok("GET", "/biz/x/food/stores/" + STORE + "/catalog?orderSource=POS&fulfillment=" + fulfillment,
+                null, staff);
+        for (var item : view.path("items"))
+            for (var sku : item.path("skus"))
+                if (menu.skuNo().equals(sku.path("skuNo").asString()))
+                    return "STOCK_UNAVAILABLE".equals(sku.path("reason").asString())
+                            && "KNOWN".equals(sku.path("stockStatus").asString()) && sku.path("available").asInt() <= 0;
+        throw new AssertionError("餐牌上没有这道菜：" + view);
+    }
+
     /** 送单被拒：说出菜名，什么都没留下，购物车还能改；返回那辆车 */
     String refusedWithItsName(Map<String, Object> cart, Map<String, Object> place) throws Exception {
         limited();
+        assertThat(shownAsUnsellable((String) cart.getOrDefault("fulfillment", "DINE_IN")))
+                .as("送单会被拒的，菜单先标出来").isTrue();
         String cartNo = staffCart(cart);
         var body = quoted(cartNo, place);
         var before = traces();
@@ -61,7 +75,7 @@ abstract class FoodPlatformStockNativeSupport extends FoodPayFlowNativeSupport {
         return cartNo;
     }
 
-    /** 商城里有数的记库存的菜：菜单不挡，送单才被拒 */
+    /** 商城里有数的记库存的菜：菜单先标不能点，硬送也被拒 */
     void stockedAtThePlatform(Scene scene) throws Exception {
         String goods = sql.queryForObject("SELECT goods_no FROM prd_sku WHERE sku_no=? AND market='TW'",
                 String.class, menu.skuNo());
