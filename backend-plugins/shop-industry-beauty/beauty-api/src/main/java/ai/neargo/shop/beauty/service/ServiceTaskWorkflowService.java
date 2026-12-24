@@ -50,9 +50,12 @@ public interface ServiceTaskWorkflowService {
     WorkOrderDetailVO completeTask(String entity, String store, String actor, String workOrder, String task,
             ServiceTaskActionReq request, String requestKey);
 
-    /** 现在能接手这项任务的技师，不含正在做的；做完、作废的任务为空。权限同 {@link #assignTask}。 */
+    /**
+     * 现在能接手这项任务的技师，不含正在做的；做完、作废的任务为空。{@code includeUnavailable} 时把接不了的也列在后面，
+     * 带原因。权限同 {@link #assignTask}。
+     */
     List<AssigneeCandidateVO> listAssigneeCandidates(String entity, String store, String actor, String workOrder,
-            String task);
+            String task, boolean includeUnavailable);
 
     /** 换技师，没开工、服务中、暂停的都行，立即生效。技师本人只能换下自己；能管预约的人可以换任何一位。 */
     WorkOrderDetailVO assignTask(String entity, String store, String actor, String workOrder, String task,

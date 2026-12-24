@@ -53,6 +53,7 @@ import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.ApproveServiceAftersaleReq;
 import ai.neargo.shop.beauty.dto.AssignServiceTaskReq;
 import ai.neargo.shop.beauty.dto.AssigneeCandidateVO;
+import ai.neargo.shop.beauty.dto.AssigneeUnavailableReason;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
 import ai.neargo.shop.beauty.dto.CreateScheduleExceptionReq;
 import ai.neargo.shop.beauty.dto.CloseServiceAftersaleReq;
@@ -279,11 +280,18 @@ class BeautyNoIdPathTest {
 
     /** 换技师、提前结束（TDD-美业换人接手与提前结束）。权限在服务层判：本人任务或能管预约。 */
     @Test void service_tasks_are_reassigned_and_stopped_through_flat_bodies() throws Exception {
-        when(workflows.listAssigneeCandidates("E", "S", "U", "W1", "T1"))
-                .thenReturn(List.of(new AssigneeCandidateVO("P2", "小美")));
+        var able = new AssigneeCandidateVO("P2", "小美", null);
+        when(workflows.listAssigneeCandidates("E", "S", "U", "W1", "T1", false)).thenReturn(List.of(able));
+        when(workflows.listAssigneeCandidates("E", "S", "U", "W1", "T1", true)).thenReturn(
+                List.of(able, new AssigneeCandidateVO("P3", "小安", AssigneeUnavailableReason.ON_LEAVE)));
         perform(get("/biz/x/beauty/service-task/assignee-candidate/list").param("workOrderNo", "W1")
                 .param("taskNo", "T1")).andExpect(jsonPath("$[0].personnelNo").value("P2"))
-                .andExpect(jsonPath("$[0].displayName").value("小美"));
+                .andExpect(jsonPath("$[0].displayName").value("小美"))
+                .andExpect(jsonPath("$[0].unavailableReason").doesNotExist());
+        perform(get("/biz/x/beauty/service-task/assignee-candidate/list").param("workOrderNo", "W1")
+                .param("taskNo", "T1").param("includeUnavailable", "true"))
+                .andExpect(jsonPath("$[0].unavailableReason").doesNotExist())
+                .andExpect(jsonPath("$[1].unavailableReason").value("ON_LEAVE"));
         String assign = "/biz/x/beauty/service-task/assign", stop = "/biz/x/beauty/service-task/stop";
         String task = "{\"workOrderNo\":\"W1\",\"taskNo\":\"T1\",\"expectedTaskRevision\":3,";
         String assignBody = task + "\"fromPersonnelNo\":\"P1\",\"toPersonnelNo\":\"P2\",\"reason\":\"臨時有事\"}";
@@ -302,7 +310,8 @@ class BeautyNoIdPathTest {
                 .andExpect(jsonPath("$.code").value(10400));
         for (var foreign : List.of(json(assign, assignBody), json(stop, stopBody.formatted("0.25", "先走"))))
             perform(foreign.header("X-Store-No", "FOREIGN")).andExpect(jsonPath("$.code").value(10403));
-        verify(workflows).listAssigneeCandidates("E", "S", "U", "W1", "T1");
+        verify(workflows).listAssigneeCandidates("E", "S", "U", "W1", "T1", false);
+        verify(workflows).listAssigneeCandidates("E", "S", "U", "W1", "T1", true);
         verifyNoMoreInteractions(workflows);
     }
 

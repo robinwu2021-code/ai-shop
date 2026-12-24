@@ -63,9 +63,37 @@ class ServiceTaskHandoverIT extends StoreSaleFixture {
     }
 
     private List<String> candidates(ApplicationContext context, WorkOrderVO order, String task) {
-        return flow(context).listAssigneeCandidates("E", "S", "A", order.workOrderNo(), task).stream()
+        return flow(context).listAssigneeCandidates("E", "S", "A", order.workOrderNo(), task, false).stream()
+                .peek(person -> assertThat(person.unavailableReason()).isNull())
                 .map(AssigneeCandidateVO::personnelNo).toList();
     }
+
+    /** 每一位能不能接：{@code 人员:原因}，能接的原因是 null。 */
+    private List<String> everyone(ApplicationContext context, WorkOrderVO order, String task) {
+        return flow(context).listAssigneeCandidates("E", "S", "A", order.workOrderNo(), task, true).stream()
+                .map(person -> person.personnelNo() + ":" + person.unavailableReason()).toList();
+    }
+
+    /** 这位技师的班从预约开始后 {@code from} 分钟上到 {@code to} 分钟。 */
+    private void shift(int technician, int from, int to) {
+        int base = start.withOffsetSameInstant(ZoneOffset.UTC).toLocalTime().toSecondOfDay() / 60;
+        sql.update("UPDATE rsv_schedule_rule SET start_minute=?,end_minute=?,end_day_offset=0 WHERE resource_no=?",
+                base + from, base + to, "R" + technician);
+    }
+
+    /** P2 能接，P3 起一人一种接不了的原因；要用的是 {@code from} 到 {@code to} 分钟。 */
+    private void onePerReason(ApplicationContext context, int from, int to) {
+        for (int n = 3; n <= 7; n++) BookingSeed.technician(sql, n);
+        shift(3, from - 60, from - 10);
+        shift(4, from - 60, to - 10);
+        leave(context, "P5");
+        sql.update("UPDATE rsv_personnel_skill SET status='REVOKED' WHERE personnel_no='P6'");
+        bookWith(context, "P7", start.plusMinutes(to), "OTHER");
+        login(LoginUser.merchant("A", "operator"));
+    }
+
+    private static final List<String> ONE_PER_REASON = List.of("P2:null", "P3:OFF_DUTY", "P4:SHIFT_TOO_SHORT",
+            "P5:ON_LEAVE", "P6:SKILL_MISSING", "P7:BUSY");
 
     private void pause(ApplicationContext context, WorkOrderVO order, String task, String key) {
         flow(context).pauseTask("E", "S", "A", order.workOrderNo(), task, taskRevision(task), key);
@@ -257,6 +285,56 @@ class ServiceTaskHandoverIT extends StoreSaleFixture {
             assertThat(candidates(context, opened, task)).containsExactly("P2");
             finishAt(context, opened.workOrderNo(), task, 18);
             assertThat(candidates(context, opened, task)).isEmpty();
+        });
+    }
+
+    /** AC15：过了时间没开工、从此刻重排的：接不了的一人一种原因，能接手的名单不变，提交时也确实都不行。 */
+    @Test
+    void thoseWhoCannotTakeOverComeWithTheReason() {
+        staff = List.of("P1", "P2", "P3", "P4", "P5", "P6", "P7");
+        withTechnician().run(context -> {
+            var opened = paidWorkOrder(context, 1);
+            String task = taskAt(1);
+            onePerReason(context, 60, 85);
+            at(60);
+            assertThat(everyone(context, opened, task)).isEqualTo(ONE_PER_REASON);
+            assertThat(candidates(context, opened, task)).containsExactly("P2");
+            for (var no : List.of("P3", "P4", "P5", "P6", "P7"))
+                unavailable(() -> assign(context, opened, task, "P1", no, "K-" + no));
+            shift(3, 70, 200); // 晚点才上班，此刻也是不在班
+            assertThat(everyone(context, opened, task)).contains("P3:OFF_DUTY");
+            assign(context, opened, task, "P1", "P2", "K-ASSIGN");
+        });
+    }
+
+    /** AC15：服务中的同一套原因；做完了谁都不列。 */
+    @Test
+    void reasonsAreTheSameWhileServing() {
+        staff = List.of("P1", "P2", "P3", "P4", "P5", "P6", "P7");
+        withTechnician().run(context -> {
+            var opened = paidWorkOrder(context, 1);
+            String task = taskAt(1);
+            onePerReason(context, 5, 20);
+            startAt(context, opened.workOrderNo(), task, 1);
+            at(6);
+            assertThat(everyone(context, opened, task)).isEqualTo(ONE_PER_REASON);
+            finishAt(context, opened.workOrderNo(), task, 18);
+            assertThat(everyone(context, opened, task)).isEmpty();
+        });
+    }
+
+    /** AC15：重排时卡在房间，不说成是技师没空。 */
+    @Test
+    void busyRoomIsNotBlamedOnTheTechnician() {
+        rooms();
+        requirements(new Requirement("REQ", "MAIN", "STAFF", "G", 1, 0, 0, 17, "ANY_QUALIFIED"),
+                new Requirement("ROOM", "ROOM", "ROOM", null, 1, 0, 0, 17, "ANY_QUALIFIED"));
+        withTechnician().run(context -> {
+            var opened = paidWorkOrder(context, 1);
+            at(60);
+            sql.update("UPDATE rsv_resource SET status='INACTIVE' WHERE resource_type='ROOM'");
+            assertThat(everyone(context, opened, taskAt(1))).containsExactly("P2:SHARED_RESOURCE_UNAVAILABLE");
+            assertThat(candidates(context, opened, taskAt(1))).isEmpty();
         });
     }
 
@@ -485,6 +563,7 @@ class ServiceTaskHandoverIT extends StoreSaleFixture {
             linkedPersonnel = "P2";
             refused(() -> assign(context, opened, task, "P1", "P2", "K1"), ErrorCode.FORBIDDEN);
             refused(() -> candidates(context, opened, task), ErrorCode.FORBIDDEN);
+            refused(() -> everyone(context, opened, task), ErrorCode.FORBIDDEN);
             linkedPersonnel = "P1";
             refused(() -> assign(context, opened, task, "P2", "P1", "K2"), ErrorCode.FORBIDDEN);
             assertThat(candidates(context, opened, task)).containsExactly("P2");
