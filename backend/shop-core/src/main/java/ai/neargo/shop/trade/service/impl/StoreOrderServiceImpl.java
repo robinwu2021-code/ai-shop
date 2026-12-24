@@ -431,10 +431,7 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 item.setTitle(blankToNull(line.name()));
                 item.setInvoiceName(blankToNull(line.name()));
                 if (settings == null) settings = storeSettings(scope);
-                if (settings.defaultTaxType() != null) {
-                    item.setTaxClass(InvoiceReadinessPolicy.taxClass(settings.defaultTaxType()));
-                    item.setInvoiceDataSource(SOURCE_STORE_DEFAULT);
-                }
+                LineInvoiceFacts.storeDefault(item, settings.defaultTaxType());
             } else if (OrdItem.LINE_SKU.equals(line.kind())
                     && !(offline && !sellsHere(scope, snapshots.get(line.skuNo())))) {
                 var sku = snapshots.get(line.skuNo());
@@ -457,19 +454,10 @@ public class StoreOrderServiceImpl implements StoreOrderService {
                 item.setSpec(sku.spec());
                 item.setCategoryType(sku.categoryType());
                 item.setCategoryNo(sku.categoryNo());
-                item.setInvoiceName(sku.title());
-                var taxClass = taxClasses.get(sku.skuNo());
-                item.setTaxClass(InvoiceReadinessPolicy.taxType(taxClass == null ? null : taxClass.name()) == null
-                        ? null : taxClass.name());
-                item.setInvoiceDataSource(SOURCE_GOODS);
-                if (item.getTaxClass() == null) {
-                    // 商品没设课税别（或 OUT_OF_SCOPE）：取门店默认课税别（用户 2026-11-24「用门店默认税别」）；
-                    // 门店也没设就留空 = 待补，不猜。默认值是店长设定的边界，零税率 / 免税不需另授权
+                // 商品没设课税别（或 OUT_OF_SCOPE）：取门店默认课税别（用户 2026-11-24「用门店默认税别」）
+                if (LineInvoiceFacts.goods(item, sku.title(), taxClasses.get(sku.skuNo()))) {
                     if (settings == null) settings = storeSettings(scope);
-                    if (settings.defaultTaxType() != null) {
-                        item.setTaxClass(InvoiceReadinessPolicy.taxClass(settings.defaultTaxType()));
-                        item.setInvoiceDataSource(SOURCE_STORE_DEFAULT);
-                    }
+                    LineInvoiceFacts.storeDefault(item, settings.defaultTaxType());
                 }
             } else {
                 // 离线单的货号已不在本店：照收，记成手输行

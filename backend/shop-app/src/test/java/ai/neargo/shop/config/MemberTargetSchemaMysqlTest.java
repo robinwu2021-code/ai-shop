@@ -4,8 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.AfterEach;
@@ -14,9 +24,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 /** 会员营销库 V13 起（库-14）：在 V12 的存量结构和存量数据上补约束、改金额列名。 */
 @EnabledIfEnvironmentVariable(named = "COMMERCE_MYSQL_URL", matches = "jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/\\?.*")
@@ -71,7 +83,8 @@ class MemberTargetSchemaMysqlTest {
         assertThat(count("pmt_quota")).isEqualTo(3);
         assertThat(count("ent_template")).isEqualTo(2);
         assertThat(db.queryForObject("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = ?"
-                + " AND column_name = 'updated_at' AND data_type = 'timestamp'", Integer.class, schema)).isZero();
+                + " AND column_name = 'updated_at' AND data_type = 'timestamp' AND table_name NOT LIKE 'rvw\\_%'",
+                Integer.class, schema)).as("评价三张表待迁出，设计里不改").isZero();
     }
 
     @Test
@@ -133,18 +146,148 @@ class MemberTargetSchemaMysqlTest {
                 + " AND column_name LIKE '%\\_ms'", Integer.class, schema)).isZero();
     }
 
+    /** V14、V15 动到的每张表放一行、每一列都有值，两份一起执行：金额只换列名，时间换成同一刻，其余一格不变。 */
+    @Test
+    void everyTouchedColumnKeepsItsValueThroughV14AndV15() {
+        migrateTo("13");
+        var renames = new TreeMap<String, Map<String, String>>();
+        String table = null;
+        for (String line : MemberSchemaMysqlTest.script("V14__amount_columns.sql").lines().toList()) {
+            var alter = Pattern.compile("^ALTER TABLE `(\\w+)`").matcher(line);
+            if (alter.find()) table = alter.group(1);
+            var rename = Pattern.compile("(?:RENAME|CHANGE) COLUMN `(\\w+)`(?: TO)? `(\\w+)`").matcher(line);
+            while (rename.find()) {
+                renames.computeIfAbsent(table, t -> new TreeMap<>()).put(rename.group(1), rename.group(2));
+            }
+        }
+        var times = new TreeSet<String>();
+        MemberSchemaMysqlTest.script("V15__time_columns.sql").lines().filter(line -> line.startsWith(CHECK))
+                .map(line -> line.split("'")[1]).forEach(times::add);
+        assertThat(renames.values().stream().mapToInt(Map::size).sum()).isEqualTo(41);
+        assertThat(times).hasSize(24);
+
+        var tables = new TreeSet<>(renames.keySet());
+        times.forEach(column -> tables.add(column.substring(0, column.indexOf('.'))));
+        var expected = new TreeMap<String, Map<String, String>>();
+        for (String name : tables) {
+            fillOneRow(name);
+            var row = new TreeMap<String, String>();
+            row(name).forEach((column, value) -> {
+                assertThat(value).as(name + "." + column + " 有值").isNotNull();
+                row.put(renames.getOrDefault(name, Map.of()).getOrDefault(column, column),
+                        times.contains(name + "." + column) ? utc(Long.parseLong(value)) : value);
+            });
+            expected.put(name, row);
+        }
+
+        assertThat(migrateTo("15")).isEqualTo(2);
+
+        for (String name : tables) {
+            assertThat(row(name)).as(name).containsExactlyInAnyOrderEntriesOf(expected.get(name));
+        }
+    }
+
+    /** 每列一个不同的值；数字当毫秒看是 2026 年里各不相同的时刻。 */
+    private void fillOneRow(String table) {
+        var columns = db.queryForList("SELECT column_name AS name, data_type AS type,"
+                + " character_maximum_length AS size FROM information_schema.columns WHERE table_schema = ?"
+                + " AND table_name = ? AND extra NOT LIKE '%auto_increment%' AND extra NOT LIKE '%GENERATED%'"
+                + " ORDER BY ordinal_position", schema, table);
+        var values = new ArrayList<Object>();
+        for (var column : columns) {
+            int n = values.size();
+            // 会员的范围有检查约束：主体会员两列同号
+            if ("scope_type".equals(column.get("name"))) {
+                values.add("ENTITY");
+                continue;
+            }
+            if (List.of("scope_no", "entity_no").contains(column.get("name"))) {
+                values.add("E1");
+                continue;
+            }
+            values.add(switch ((String) column.get("type")) {
+                case "bigint" -> 1767225600123L + n * 86_400_007L;
+                case "tinyint", "int", "smallint", "decimal" -> n % 100;
+                case "json" -> "{}";
+                case "date" -> "2026-12-01";
+                case "datetime", "timestamp" -> "2026-12-01 08:00:%02d".formatted(n);
+                default -> {
+                    String text = "v" + n;
+                    long size = ((Number) column.get("size")).longValue();
+                    yield text.length() <= size ? text : text.substring(0, (int) size);
+                }
+            });
+        }
+        db.update("INSERT INTO " + table + " ("
+                + columns.stream().map(c -> "`" + c.get("name") + "`").collect(Collectors.joining(", ")) + ") VALUES ("
+                + String.join(", ", Collections.nCopies(values.size(), "?")) + ")", values.toArray());
+    }
+
+    private Map<String, String> row(String table) {
+        var row = new TreeMap<String, String>();
+        db.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?",
+                String.class, schema, table).forEach(column -> row.put(column,
+                        db.queryForObject("SELECT CAST(`" + column + "` AS CHAR) FROM " + table, String.class)));
+        return row;
+    }
+
+    private static String utc(long millis) {
+        return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(ZoneOffset.UTC)
+                .format(Instant.ofEpochMilli(millis));
+    }
+
+    /** 程序建行不写这几列，靠库里的默认值；存量空着的补上，更新时间不动。租户号一张可空的都不能剩。 */
+    @Test
+    void activitiesWrittenWithoutTenantOrOwnerGetTheDefaults() {
+        migrateTo("15");
+        db.update("INSERT INTO pmt_activity (activity_no, updated_at) VALUES ('OLD', '2026-12-01')");
+
+        assertThat(migrateTo("16")).isOne();
+
+        db.update("INSERT INTO pmt_activity (activity_no) VALUES ('NEW')");
+        assertThat(db.queryForList("SELECT DISTINCT CONCAT(tenant_no, ' ', owner) FROM pmt_activity", String.class))
+                .containsExactly("MAIN MERCHANT");
+        assertThat(db.queryForObject("SELECT CAST(updated_at AS CHAR) FROM pmt_activity WHERE activity_no = 'OLD'",
+                String.class)).isEqualTo("2026-12-01 00:00:00.000");
+        assertThat(db.queryForList("SELECT table_name FROM information_schema.columns WHERE table_schema = ?"
+                + " AND column_name = 'tenant_no' AND (is_nullable = 'YES' OR column_default IS NULL)",
+                String.class, schema)).isEmpty();
+    }
+
+    /** 测试建表有默认值、正式库没有：程序漏写这一列时测试是绿的，现场却存成空值。 */
+    @Test
+    void everyDefaultTheTestsRelyOnExistsInTheRealSchema() {
+        migrateTo("latest");
+        String test = schema + "_test";
+        root.execute("CREATE DATABASE " + test);
+        try {
+            new ResourceDatabasePopulator(false, false, "UTF-8", new ClassPathResource("schema-mysql-test.sql")) {{
+                setSeparator("$$");
+            }}.execute(new DriverManagerDataSource(source.getUrl().replace("/" + schema + "?", "/" + test + "?"),
+                    source.getUsername(), source.getPassword()));
+            assertThat(root.queryForList("SELECT CONCAT(t.table_name, '.', t.column_name) FROM information_schema.columns t"
+                    + " JOIN information_schema.columns r ON r.table_schema = ? AND r.table_name = t.table_name"
+                    + " AND r.column_name = t.column_name WHERE t.table_schema = ? AND t.column_default IS NOT NULL"
+                    + " AND r.column_default IS NULL AND r.extra NOT LIKE '%auto_increment%'"
+                    + " AND t.table_name NOT LIKE 'rvw\\_%'", String.class, schema, test))
+                    .as("评价三张表待迁出，不比").isEmpty();
+        } finally {
+            root.execute("DROP DATABASE " + test);
+        }
+    }
+
     @ParameterizedTest(name = "{0}: {2}")
     @CsvSource(delimiter = '|', quoteCharacter = '~', textBlock = """
             pmt_activity | activity_no | ('A1'), ('A1')
             pmt_activity | activity_no | (NULL)
-            pmt_activity_version | tenant_no, version_no, activity_no, version_index | \
-                (NULL,'V1','A1',1), ('MAIN','V1','A1',2)
-            pmt_activity_version | tenant_no, version_no, activity_no, version_index | \
-                (NULL,'V1','A1',1), ('MAIN','V2','A1',1)
-            pmt_reservation | reservation_no, reservation_type, source_key | \
-                ('R1','SV_ISSUE','K1'), ('R1','SV_ISSUE','K2')
-            pmt_reservation | reservation_no, reservation_type, source_key | \
-                ('R1','SV_ISSUE','K1'), ('R2','SV_ISSUE','K1')
+            pmt_activity_version | tenant_no, version_no, activity_no, version_index, rule_hash | \
+                (NULL,'V1','A1',1,'H'), ('MAIN','V1','A1',2,'H')
+            pmt_activity_version | tenant_no, version_no, activity_no, version_index, rule_hash | \
+                (NULL,'V1','A1',1,'H'), ('MAIN','V2','A1',1,'H')
+            pmt_reservation | reservation_no, reservation_type, source_key, payload_hash | \
+                ('R1','SV_ISSUE','K1','H'), ('R1','SV_ISSUE','K2','H')
+            pmt_reservation | reservation_no, reservation_type, source_key, payload_hash | \
+                ('R1','SV_ISSUE','K1','H'), ('R2','SV_ISSUE','K1','H')
             pmt_quota | quota_no, target_type, target_no, quota_dimension, user_no | \
                 ('Q1','ACTIVITY','A1','TOTAL',NULL), ('Q2','ACTIVITY','A1','TOTAL','')
             pmt_quota | quota_no, target_type, target_no, quota_dimension, user_no | \
@@ -170,9 +313,11 @@ class MemberTargetSchemaMysqlTest {
         assertThat(hits()).as("执行前的核对语句能查出来").isNotEmpty()
                 .allMatch(sql -> sql.contains(" FROM " + table + " "));
         assertThatThrownBy(() -> migrateTo("13")).isInstanceOf(FlywayException.class)
-                .hasStackTraceContaining(table);
+                .hasStackTraceContaining("V13__target_constraints.sql");
 
         assertThat(count(table)).as("一行不丢").isEqualTo(before);
+        assertThat(hits()).as("停在这张表上：它还是老样子").isNotEmpty()
+                .allMatch(sql -> sql.contains(" FROM " + table + " "));
     }
 
     /** 有结果的核对语句。 */

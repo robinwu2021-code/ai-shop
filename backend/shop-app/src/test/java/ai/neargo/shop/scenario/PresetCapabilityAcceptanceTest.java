@@ -28,7 +28,6 @@ import org.springframework.test.context.ActiveProfiles;
         "shop.promotion.activity.enabled=true","shop.promotion.presets.enabled=true",
         "shop.pay.entitlement.catalog.enabled=true","shop.pay.entitlement.issue.enabled=true",
         "shop.pay.entitlement.use.enabled=true","shop.pay.paid-card.enabled=true",
-        "shop.pay.stored-value.enabled=true",
         "spring.datasource.url=jdbc:h2:mem:preset-acceptance;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1"})
 @ActiveProfiles("test")
 class PresetCapabilityAcceptanceTest {
@@ -58,8 +57,9 @@ class PresetCapabilityAcceptanceTest {
         features.getPresets().setEnabledCodes(all.stream().map(ActivityPreset::templateCode).collect(Collectors.toSet()));
         var views=new ArrayList<>(presets.list(owner,"ACTIVITY",null,null,null,1,100).records());
         views.addAll(presets.list(owner,"PAID_PRODUCT",null,null,null,1,100).records());
-        var executable=Set.of("AP004","AP008","AP009","AP010","AP024","AP030","AP034","AP037",
-                "EP001","EP002","EP003","EP004","EP005","EP006");
+        // 储值预置靠旧储值的能力证明开放，那套已随旧储值删掉；现在充值走储值方案，不经活动，所以如实报不可用
+        var recharge=Set.of("AP008","AP024","AP030","AP034","AP037");
+        var executable=Set.of("AP004","AP009","AP010","EP001","EP002","EP003","EP004","EP005","EP006");
         var report=new ArrayList<>(List.of("# 预置活动与付费卡能力矩阵", "",
                 "状态：后端能力验收矩阵；正式预置默认关闭，生产部署另行验收。", "",
                 "来源：PresetCapabilityAcceptanceTest。仅测试环境显式开启开关及预置；随包发布的46项仍默认关闭。",
@@ -68,7 +68,8 @@ class PresetCapabilityAcceptanceTest {
         for(PresetView p:views) {
             assertThat(p.available()).as(p.templateCode()+" "+p.missingCapabilities())
                     .isEqualTo(executable.contains(p.templateCode()));
-            if(!p.available()) assertThat(p.missingCapabilities()).contains("PRESET_EXECUTOR");
+            if(!p.available()) assertThat(p.missingCapabilities()).as(p.templateCode())
+                    .contains(recharge.contains(p.templateCode())?"PAY_CREDIT":"PRESET_EXECUTOR");
             report.add("| "+p.templateCode()+" | "+p.name()+" | "+p.category()+" | "
                     +String.join("、",p.industryTags())+" | "+p.draftSchema().path("usageModel").asText(p.scene())
                     +" | "+(p.available()?"是":"否")+" | "+String.join(", ",p.missingCapabilities())+" |");

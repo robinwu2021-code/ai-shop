@@ -1,5 +1,6 @@
 package ai.neargo.shop.promotion.service.impl;
 
+import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.common.time.UtcTime;
 import ai.neargo.shop.numbering.DocumentType;
@@ -618,7 +619,7 @@ public class ActivityServiceImpl implements ActivityService {
     }
 
     @Override
-    @Transactional
+    @Transactional(ModuleDataSources.MEMBER_MARKETING_TX_MANAGER)
     public ActivityVO setStatus(String entityNo, String activityNo, String status) {
         PmtActivity a = require(entityNo, activityNo);
         if (PmtActivity.ENDED.equals(a.getStatus())) {

@@ -13,7 +13,7 @@ sudo find $B -maxdepth 1 -name '.*lock' | grep . && { echo '有发布锁，停';
 HOLD=${HOLD:-}; [ -z "$HOLD" ] || [ -t 0 ] || { echo 'HOLD=1 要在终端里跑，停'; exit 2; }
 echo "$SHA  $HOME/shop-app-v2-$NEW.jar" | sha256sum -c
 NOBACK=${NO_ROLLBACK:-}; [ "$NOBACK" != 0 ] || NOBACK=
-member() { sudo grep -qaF 'db/n_member/V14__' "$1" && echo V15 || echo V13; }   # 包里套着的 jar 没有压缩，文件名直接搜得到
+member() { local v; for v in 16:V16 14:V15; do if sudo grep -qaF "db/n_member/V${v%:*}__" "$1"; then echo "${v#*:}"; return; fi; done; echo V13; }   # 包里套着的 jar 没有压缩，文件名直接搜得到
 WANT=; if [ -f $B/releases/shop-app-v2-$OLD.jar ]; then WANT=$(member "$HOME/shop-app-v2-$NEW.jar"); [ "$WANT" != "$(member $B/releases/shop-app-v2-$OLD.jar)" ] || WANT=; fi
 [ -z "$WANT" ] || [ -n "$HOLD" -a -n "$NOBACK" ] || { echo "两个包要的会员营销库不同（新包要停机后到 $WANT），自动退回会让会员功能全部报错。改用 HOLD=1 NO_ROLLBACK=1，停"; exit 2; }
 umask 077; mkdir -p "$K"; sudo touch $B/.swap-$NEW.lock; trap 'sudo rm -f $B/.swap-$NEW.lock' EXIT

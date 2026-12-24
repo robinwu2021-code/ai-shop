@@ -32639,30 +32639,6 @@
           "ar": null
         },
         {
-          "key": "issueTarget.ALL",
-          "zh-CN": "全体用户",
-          "en": "All users",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.COMMUNITY",
-          "zh-CN": "指定社区",
-          "en": "Selected communities",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.NEW_USER",
-          "zh-CN": "新客",
-          "en": "New customers",
-          "ar": null
-        },
-        {
-          "key": "issueTarget.SINGLE_USER",
-          "zh-CN": "指定用户",
-          "en": "Selected users",
-          "ar": null
-        },
-        {
           "key": "lang.label",
           "zh-CN": "语言",
           "en": "Language",
@@ -39836,23 +39812,9 @@
       },
       {
         "host": "BizKey",
-        "name": "SCOPE_MEMBER",
-        "value": "MSM",
-        "zh": "品牌、门店范围会员的旧号，不再发（新号用 MEMBER）。",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
         "name": "STORE_MEMBER_PROFILE",
         "value": "MSP",
         "zh": "",
-        "module": "shop-base"
-      },
-      {
-        "host": "BizKey",
-        "name": "MEMBER_SCOPE_LINK",
-        "value": "MSL",
-        "zh": "旧对照表的号，不再发",
         "module": "shop-base"
       },
       {
@@ -39977,8 +39939,8 @@
       {
         "host": "BizKey",
         "name": "PROMO_AUTO_COUPON",
-        "value": "PAC",
-        "zh": "自动发券规则（pmt_auto_coupon_rule）",
+        "value": "ACR",
+        "zh": "自动发券规则（pmt_auto_coupon_rule）。",
         "module": "shop-base"
       },
       {
@@ -53765,9 +53727,6 @@
         "name": "IssueTarget",
         "client": "ops-web",
         "values": [
-          "ALL",
-          "NEW_USER",
-          "COMMUNITY",
           "SINGLE_USER"
         ],
         "zh": "发放对象类型（P-7.1.2 发放留痕）。"

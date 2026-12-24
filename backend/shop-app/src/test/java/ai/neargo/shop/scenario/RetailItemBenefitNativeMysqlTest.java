@@ -13,13 +13,12 @@ import ai.neargo.shop.promotion.service.impl.ActivityPricingServiceImpl;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -27,14 +26,13 @@ import org.mockito.Mockito;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.SqlSessionTemplate;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Real mapper/service races on MySQL 9; no application or existing business database is changed. */
-@EnabledIfEnvironmentVariable(named = "R01_MYSQL_URL", matches = "jdbc:mysql://127\\.0\\.0\\.1:3308/.*")
+@EnabledIfEnvironmentVariable(named = "R01_MYSQL_URL", matches = "jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/.*")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class RetailItemBenefitNativeMysqlTest {
     private final String schema = "retail_r01_" + UUID.randomUUID().toString().replace("-", "");
@@ -48,19 +46,15 @@ class RetailItemBenefitNativeMysqlTest {
         String url = System.getenv("R01_MYSQL_URL");
         String user = System.getenv("R01_MYSQL_USER");
         String password = System.getenv("R01_MYSQL_PASSWORD");
-        assertThat(url).startsWith("jdbc:mysql://127.0.0.1:3308/information_schema");
+        assertThat(url).matches("jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/information_schema.*");
         admin = new JdbcTemplate(new DriverManagerDataSource(url, user, password));
         assertThat(admin.queryForObject("SELECT VERSION()", String.class)).startsWith("9.");
         admin.execute("CREATE DATABASE " + schema + " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin");
         var source = new DriverManagerDataSource(url.replace("information_schema", schema), user, password);
         jdbc = new JdbcTemplate(source);
-        String ddl = new ClassPathResource("schema-test.sql").getContentAsString(StandardCharsets.UTF_8);
-        for (String table : List.of("pmt_reservation", "ent_usage", "pmt_activity", "pmt_enrollment")) {
-            var matcher = Pattern.compile("(?s)CREATE TABLE IF NOT EXISTS " + table + "\\s*\\(.*?\n\\);")
-                    .matcher(ddl);
-            assertThat(matcher.find()).as(table).isTrue();
-            jdbc.execute(matcher.group());
-        }
+        // 按会员营销库的正式迁移建表
+        Flyway.configure().dataSource(source).locations("classpath:db/n_member").table("mbr_flyway_history")
+                .load().migrate();
         var manager = new DataSourceTransactionManager(source);
         transaction = new TransactionTemplate(manager);
         var configuration = new MybatisConfiguration();

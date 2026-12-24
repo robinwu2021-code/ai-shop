@@ -7599,7 +7599,7 @@ archiveCoupon
 | `couponNo` | `string` | 是 | 发放的券模板 |
 | `couponName` | `string` | 是 | 券名快照 |
 | `target` | [`IssueTarget`](#issuetarget) | 是 | 发放对象类型 |
-| `targetDesc` | `string` | 是 | 定向说明：社区名 / 用户昵称 / 人群名 |
+| `targetDesc` | `string` | 是 | 定向说明：用户昵称或发放原因 |
 | `count` | `number` | 是 | 本次发放张数 |
 | `amount` | `number` | 是 | 本次发放占用的预算（分） |
 | `operator` | `string` | 是 | 操作人（STAFF 账号）。**客服也持有发券权限**，留痕不能省 |
@@ -14714,7 +14714,7 @@ Trusted bank cash, independent of the sales quote.
 | `couponNo` | `string` | 是 | 发放的券模板 |
 | `couponName` | `string` | 是 | 券名快照 |
 | `target` | [`IssueTarget`](#issuetarget) | 是 | 发放对象类型 |
-| `targetDesc` | `string` | 是 | 定向说明：社区名 / 用户昵称 / 人群名 |
+| `targetDesc` | `string` | 是 | 定向说明：用户昵称或发放原因 |
 | `count` | `number` | 是 | 本次发放张数 |
 | `amount` | `number` | 是 | 本次发放占用的预算（分） |
 | `operator` | `string` | 是 | 操作人（STAFF 账号）。**客服也持有发券权限**，留痕不能省 |
@@ -15901,14 +15901,9 @@ Delivery state of an inventory/order synchronization event.
 
 ### IssueTarget
 
-发放对象类型（P-7.1.2 发放留痕）。
+发放对象类型（P-7.1.2 发放留痕）。后端只支持发给单个用户；全体、新客、社区没有收件人来源，不提供
 
-枚举取值：
-
-- `ALL`
-- `NEW_USER`
-- `COMMUNITY`
-- `SINGLE_USER`
+类型：`string`
 
 ### JobLogRow
 

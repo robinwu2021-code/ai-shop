@@ -268,7 +268,6 @@ export const zh = {
   platformSlotType: { SECKILL: "秒杀", FLASH: "限时特价", FULL_REDUCE: "满减", GIFT: "买赠", NEWCOMER: "新人礼包" },
   platformSlotStatus: { DRAFT: "草稿", SCHEDULED: "待开始", RUNNING: "进行中", ENDED: "已结束" },
   slotKind: { HOME_FLOOR: "首页楼层", BANNER: "Banner", CHANNEL: "频道位" },
-  issueTarget: { ALL: "全体用户", NEW_USER: "新客", COMMUNITY: "指定社区", SINGLE_USER: "指定用户" },
   reviewStatus: { PENDING: "待审核", PASSED: "已通过", REJECTED: "已下架" },
   appealStatus: { PENDING: "待裁决", UPHELD: "申诉成立", REJECTED: "维持原评价" },
   riskFlag: { SAME_DEVICE: "同设备", SAME_IP: "同 IP", TEXT_DUP: "文案雷同", BURST: "短时集中" },

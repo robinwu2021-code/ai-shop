@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 付款成功 → 自动开票：每张已付子单各开各的，「开不了」跳过，其他失败交回 outbox 重试（TDD-发票模块 §2.5）。 */
@@ -94,6 +96,58 @@ class InvoiceAutoIssueConsumerTest {
         when(invoices.issueIfAutomatic(any(), eq("SUB_ORDER"), eq("SUB2"))).thenReturn(Optional.empty());
         assertSame(exhausted, assertThrows(BizException.class, () -> consumer.consume(event("SO1"))));
         verify(invoices).issueIfAutomatic(any(), eq("SUB_ORDER"), eq("SUB2"));
+    }
+
+    /** X47：餐饮在门店下的先付单与结帐单同一做法，看门店的开票时机，不看主体的「自动开立」开关 */
+    @Test
+    void foodOrderPaidUpFrontInTheStoreFollowsTheStoreTiming() {
+        when(subs.selectList(any())).thenReturn(List.of(prepaid("SUB1", "FOOD", "STORE", "NORMAL")));
+        when(invoices.storeSettings(any())).thenReturn(
+                new InvoicePort.StoreSettings(null, InvoicePort.StoreSettings.MANUAL));
+        consumer.consume(event("SUB1"));
+        verify(invoices, never()).issue(any(), any(), any(), any());
+
+        when(invoices.storeSettings(any())).thenReturn(
+                new InvoicePort.StoreSettings(null, InvoicePort.StoreSettings.ON_PAID));
+        when(invoices.rememberedBuyer(any(), any(), any())).thenReturn(Optional.empty());
+        when(invoices.issue(any(), any(), any(), any())).thenReturn(
+                new InvoicePort.InvoiceReceipt("INV1", null, null, null, null, null, false, null, 0));
+        consumer.consume(event("SUB1"));
+        verify(invoices).issue(any(), eq("SUB_ORDER"), eq("SUB1"), any());
+        verify(invoices, never()).issueIfAutomatic(any(), any(), any());
+    }
+
+    /** 美业、顾客线上下的、后付的点菜单都不改：付合并支付单时照旧看主体开关，门店当面收清的照旧不自动开 */
+    @Test
+    void otherIndustryOrdersKeepTheEntitySwitch() {
+        for (var order : List.of(prepaid("SUB1", "BEAUTY", "STORE", "NORMAL"),
+                prepaid("SUB2", "FOOD", "ONLINE", "NORMAL"), prepaid("SUB3", "FOOD", "STORE", "DINE_BATCH"))) {
+            when(subs.selectList(any())).thenReturn(List.of(order));
+            when(invoices.issueIfAutomatic(any(), any(), any())).thenReturn(Optional.empty());
+            consumer.consume(event(order.getStoreOrderNo()));
+            verify(invoices, never()).issueIfAutomatic(any(), any(), eq(order.getStoreOrderNo()));
+            consumer.consume(event("PAY1"));
+            verify(invoices).issueIfAutomatic(any(), eq("SUB_ORDER"), eq(order.getStoreOrderNo()));
+        }
+        verify(invoices, never()).issue(any(), any(), any(), any());
+    }
+
+    /** 事件框架调的是 deliver，它也要停掉外层事务，否则发票提交后补发的打印事件发不出去 */
+    @Test
+    void deliveryIsNotRunInsideTheFrameworksTransaction() throws Exception {
+        for (var type : List.of(InvoiceAutoIssueConsumer.class, InvoiceRefundAdjustConsumer.class)) {
+            assertSame(Propagation.NOT_SUPPORTED, type.getMethod("deliver", SysOutbox.class)
+                    .getAnnotation(Transactional.class).propagation());
+        }
+    }
+
+    private static OrdSubOrder prepaid(String no, String caller, String channel, String kind) {
+        var s = sub(no, OrdSubOrder.WAIT_FULFILL);
+        s.setPayGroupNo("PAY1");
+        s.setCaller(caller);
+        s.setOrderChannel(channel);
+        s.setOrderKind(kind);
+        return s;
     }
 
     private SysOutbox event(String orderNo) {

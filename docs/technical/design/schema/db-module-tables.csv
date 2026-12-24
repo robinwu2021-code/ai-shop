@@ -1,5 +1,7 @@
 module,usage,database_cn,database,table,name_cn
 登录与账号,主用,平台基础库,n_base,mch_session,B 端会话
+登录与账号,主用,平台基础库,n_base,mch_login,商家登录人
+登录与账号,主用,平台基础库,n_base,mch_login_credential,商家登录凭证
 登录与账号,主用,平台基础库,n_base,mch_login_log,B 端登录日志
 登录与账号,主用,平台基础库,n_base,mch_trusted_device,受信任装置
 登录与账号,主用,平台基础库,n_base,auth_ticket,一次性票据
@@ -61,6 +63,11 @@ module,usage,database_cn,database,table,name_cn
 员工与权限,主用,平台基础库,n_base,mch_manager_grant,店长授权单
 员工与权限,主用,平台基础库,n_base,mch_role,B 端角色
 员工与权限,主用,平台基础库,n_base,mch_role_point,B 端角色权限码
+员工与权限,主用,平台基础库,n_base,mch_role_template,角色模板
+员工与权限,主用,平台基础库,n_base,mch_role_template_rev,角色模板的版本
+员工与权限,主用,平台基础库,n_base,mch_role_template_point,角色模板权限码
+员工与权限,主用,平台基础库,n_base,mch_role_template_scope,角色模板适用范围
+员工与权限,主用,平台基础库,n_base,mch_role_change_log,角色变更记录
 员工与权限,主用,平台基础库,n_base,mch_grant,B 端授权
 员工与权限,还用到,平台基础库,n_base,mch_store,门店
 员工与权限,还用到,平台基础库,n_base,mch_session,B 端会话
@@ -79,6 +86,7 @@ module,usage,database_cn,database,table,name_cn
 连锁,还用到,库存库,n_inventory,inv_document,库存单据
 连锁,还用到,报表库,n_report,rpt_metric_daily,每日指标
 套餐与平台商城,主用,平台基础库,n_base,mch_store_end_grant,门店开通的端
+套餐与平台商城,主用,平台基础库,n_base,mch_store_end_grant_revision,门店权益已应用的排期版本
 套餐与平台商城,主用,平台商城库,n_mall,mall_category,商城类目
 套餐与平台商城,主用,平台商城库,n_mall,mall_product,商城商品
 套餐与平台商城,主用,平台商城库,n_mall,mall_sku,商城 SKU
@@ -307,6 +315,7 @@ module,usage,database_cn,database,table,name_cn
 会员,主用,会员营销库,n_member,mbr_store_profile,门店档案
 会员,主用,会员营销库,n_member,mbr_customer_profile,顾客档案
 会员,主用,会员营销库,n_member,mbr_level_rule,会员等级规则
+会员,主用,会员营销库,n_member,mbr_setting,会员设置
 会员,主用,会员营销库,n_member,mbr_organization,单位客户
 美业,主用,行业库,n_industry,ind_guest_registration,散客登记
 美业,主用,行业库,n_industry,bty_service_aftersale,服务售后
@@ -333,11 +342,15 @@ module,usage,database_cn,database,table,name_cn
 活动与营销,主用,会员营销库,n_member,pmt_quota,额度
 活动与营销,主用,会员营销库,n_member,pmt_reservation,预留
 活动与营销,主用,会员营销库,n_member,mbr_reach_task,触达任务
+活动与营销,主用,会员营销库,n_member,mbr_reach_log,触达明细
 活动与营销,主用,会员营销库,n_member,mkt_attribution,归因关系
 活动与营销,主用,会员营销库,n_member,mkt_attribution_rule,归因规则
+活动与营销,主用,会员营销库,n_member,mkt_attribution_log,归因留痕
 活动与营销,主用,会员营销库,n_member,mkt_store_visit,到店访问
 活动与营销,主用,会员营销库,n_member,pmt_brand_cost_rule,分摊规则
 活动与营销,主用,会员营销库,n_member,pmt_brand_cost_source,分摊依据
+活动与营销,主用,会员营销库,n_member,pmt_auto_coupon_rule,自动发券规则
+活动与营销,主用,会员营销库,n_member,pmt_platform_subsidy,平台补贴明细
 活动与营销,还用到,平台基础库,n_base,mch_brand,品牌
 活动与营销,还用到,基础能力库,n_common,sys_approval,轻量审批
 活动与营销,还用到,门店交易库,n_trade,ord_price_quote_allocation,报价分摊
@@ -359,6 +372,12 @@ module,usage,database_cn,database,table,name_cn
 卡券与储值,主用,会员营销库,n_member,ent_code_token,核销码
 卡券与储值,主用,会员营销库,n_member,sv_issuer,储值发行方
 卡券与储值,主用,会员营销库,n_member,sv_issuer_store_access,发行方门店范围
+卡券与储值,主用,会员营销库,n_member,sv_account,储值账户
+卡券与储值,主用,会员营销库,n_member,sv_lot,储值批次
+卡券与储值,主用,会员营销库,n_member,sv_recharge,储值充值单
+卡券与储值,主用,会员营销库,n_member,sv_voucher,储值凭证
+卡券与储值,主用,会员营销库,n_member,sv_entry,储值凭证明细
+卡券与储值,主用,会员营销库,n_member,sv_hold_allocation,储值冻结明细
 卡券与储值,还用到,门店交易库,n_trade,prd_sku,SKU
 卡券与储值,还用到,门店交易库,n_trade,ord_price_quote_allocation,报价分摊
 卡券与储值,还用到,门店交易库,n_trade,ord_payment,订单收款记录

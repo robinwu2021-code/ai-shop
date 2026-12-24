@@ -658,6 +658,10 @@ export interface CouponRedeemView {
   redeemable: boolean;
   /** 不能核销时的原因码：`EXPIRED` / `USED_UP` / `REVOKED` / `NOT_STORE_CODE` / `COUPON_INACTIVE` */
   reason?: string | null;
+  /** `PAID_CARD` 次卡 / `STORE_EXCHANGE` 兑换券 */
+  kind?: string;
+  /** 次卡只能用在这几个商品上；空 = 不限。限了不止一种时，核销要带上用在哪个 */
+  goodsNos?: string[];
 }
 /**
  * 核销结果。

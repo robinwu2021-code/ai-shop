@@ -679,7 +679,7 @@ CREATE TABLE IF NOT EXISTS mbr_favorite (
   entity_no varchar(32) DEFAULT NULL,
   store_no varchar(32) DEFAULT NULL,
   goods_no varchar(32) DEFAULT NULL,
-  tenant_no varchar(32) DEFAULT NULL,
+  tenant_no varchar(32) NOT NULL DEFAULT 'MAIN',
   deleted tinyint NOT NULL DEFAULT 0,
   version int NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,

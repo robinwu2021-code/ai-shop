@@ -987,6 +987,8 @@ ALTER TABLE mbr_member_tag ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP
 ALTER TABLE mbr_member_tag ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE mbr_segment ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE mbr_segment ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE pmt_activity ADD COLUMN IF NOT EXISTS management_no varchar(32) DEFAULT NULL;
+ALTER TABLE pmt_activity ADD COLUMN IF NOT EXISTS brand_no varchar(32) DEFAULT NULL;
 ALTER TABLE pmt_activity ALTER COLUMN activity_no DROP NOT NULL;
 ALTER TABLE pmt_activity ALTER COLUMN entity_no DROP NOT NULL;
 ALTER TABLE pmt_activity ALTER COLUMN name DROP NOT NULL;
@@ -1333,35 +1335,34 @@ DROP TABLE IF EXISTS ord_offline_record;
 DROP TABLE IF EXISTS ord_store_collection;
 
 -- 会员营销库 V13：同一次触达任务里每个会员只有一行
-ALTER TABLE mbr_reach_log ADD CONSTRAINT uk_mbr_reach_task_member UNIQUE (task_no, member_no);
+ALTER TABLE mbr_reach_log ADD CONSTRAINT IF NOT EXISTS uk_mbr_reach_task_member UNIQUE (task_no, member_no);
 
 -- 会员营销库 V14：金额列统一 _amount（pmt_quota、pmt_reservation 上面直接按新名建）
-ALTER TABLE mbr_member RENAME COLUMN total_spent_minor TO total_spent_amount;
-ALTER TABLE mbr_member RENAME COLUMN d90_spent_minor TO d90_spent_amount;
-ALTER TABLE mbr_store_profile RENAME COLUMN total_spent_minor TO total_spent_amount;
-ALTER TABLE mbr_store_profile RENAME COLUMN d90_spent_minor TO d90_spent_amount;
-ALTER TABLE pmt_activity RENAME COLUMN trigger_amount_minor TO trigger_amount;
-ALTER TABLE pmt_activity RENAME COLUMN benefit_amount_minor TO benefit_amount;
-ALTER TABLE pmt_activity RENAME COLUMN budget_minor TO budget_amount;
-ALTER TABLE pmt_activity RENAME COLUMN budget_used_minor TO budget_used_amount;
-ALTER TABLE pmt_activity RENAME COLUMN enroll_reserved_minor TO enroll_reserved_amount;
-ALTER TABLE pmt_enrollment RENAME COLUMN platform_max_minor TO platform_max_amount;
-ALTER TABLE pmt_enrollment RENAME COLUMN merchant_max_minor TO merchant_max_amount;
-ALTER TABLE pmt_group RENAME COLUMN group_price_minor TO group_price_amount;
-ALTER TABLE pmt_group RENAME COLUMN origin_price_minor TO origin_price_amount;
-ALTER TABLE ent_template RENAME COLUMN benefit_cap_minor TO benefit_cap_amount;
-ALTER TABLE ent_template RENAME COLUMN min_amount_minor TO min_amount;
-ALTER TABLE ent_template RENAME COLUMN paid_amount_minor TO paid_amount;
-ALTER TABLE ent_template RENAME COLUMN bonus_amount_minor TO bonus_amount;
-ALTER TABLE ent_issue_batch RENAME COLUMN max_exposure_minor TO max_exposure_amount;
-ALTER TABLE ent_use_intent RENAME COLUMN discount_minor TO discount_amount;
-ALTER TABLE ent_use_intent RENAME COLUMN reversed_discount_minor TO reversed_discount_amount;
-ALTER TABLE ent_usage RENAME COLUMN amount_minor TO amount;
-ALTER TABLE mbr_reach_log RENAME COLUMN ordered_amount_minor TO ordered_amount;
--- 这张表的检查约束引用了旧列名，MySQL 不让直接改名；整张重建
+ALTER TABLE mbr_member ALTER COLUMN IF EXISTS total_spent_minor RENAME TO total_spent_amount;
+ALTER TABLE mbr_member ALTER COLUMN IF EXISTS d90_spent_minor RENAME TO d90_spent_amount;
+ALTER TABLE mbr_store_profile ALTER COLUMN IF EXISTS total_spent_minor RENAME TO total_spent_amount;
+ALTER TABLE mbr_store_profile ALTER COLUMN IF EXISTS d90_spent_minor RENAME TO d90_spent_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS trigger_amount_minor RENAME TO trigger_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS benefit_amount_minor RENAME TO benefit_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS budget_minor RENAME TO budget_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS budget_used_minor RENAME TO budget_used_amount;
+ALTER TABLE pmt_activity ALTER COLUMN IF EXISTS enroll_reserved_minor RENAME TO enroll_reserved_amount;
+ALTER TABLE pmt_enrollment ALTER COLUMN IF EXISTS platform_max_minor RENAME TO platform_max_amount;
+ALTER TABLE pmt_enrollment ALTER COLUMN IF EXISTS merchant_max_minor RENAME TO merchant_max_amount;
+ALTER TABLE pmt_group ALTER COLUMN IF EXISTS group_price_minor RENAME TO group_price_amount;
+ALTER TABLE pmt_group ALTER COLUMN IF EXISTS origin_price_minor RENAME TO origin_price_amount;
+ALTER TABLE ent_template ALTER COLUMN IF EXISTS benefit_cap_minor RENAME TO benefit_cap_amount;
+ALTER TABLE ent_template ALTER COLUMN IF EXISTS min_amount_minor RENAME TO min_amount;
+ALTER TABLE ent_template ALTER COLUMN IF EXISTS paid_amount_minor RENAME TO paid_amount;
+ALTER TABLE ent_template ALTER COLUMN IF EXISTS bonus_amount_minor RENAME TO bonus_amount;
+ALTER TABLE ent_issue_batch ALTER COLUMN IF EXISTS max_exposure_minor RENAME TO max_exposure_amount;
+ALTER TABLE ent_use_intent ALTER COLUMN IF EXISTS discount_minor RENAME TO discount_amount;
+ALTER TABLE ent_use_intent ALTER COLUMN IF EXISTS reversed_discount_minor RENAME TO reversed_discount_amount;
+ALTER TABLE ent_usage ALTER COLUMN IF EXISTS amount_minor RENAME TO amount;
+ALTER TABLE mbr_reach_log ALTER COLUMN IF EXISTS ordered_amount_minor RENAME TO ordered_amount;
+-- 旧结构对 total_minor 有检查约束，MySQL 不许改名，这里按新列名重建，其余照旧
 DROP TABLE IF EXISTS pmt_brand_cost_source;
-CREATE TABLE pmt_brand_cost_source
-(
+CREATE TABLE pmt_brand_cost_source (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
     source_type VARCHAR(16) NOT NULL,
@@ -1381,51 +1382,27 @@ CREATE TABLE pmt_brand_cost_source
 );
 
 -- 会员营销库 V15：毫秒时间列换成 datetime(3)，存 UTC
-ALTER TABLE mbr_member DROP COLUMN first_order_at;
-ALTER TABLE mbr_member ADD COLUMN first_order_at datetime(3) DEFAULT NULL;
-ALTER TABLE mbr_member DROP COLUMN last_order_at;
-ALTER TABLE mbr_member ADD COLUMN last_order_at datetime(3) DEFAULT NULL;
-ALTER TABLE mbr_member DROP COLUMN joined_at;
-ALTER TABLE mbr_member ADD COLUMN joined_at datetime(3) DEFAULT NULL;
-ALTER TABLE mbr_member DROP COLUMN claimed_at;
-ALTER TABLE mbr_member ADD COLUMN claimed_at datetime(3) DEFAULT NULL;
-ALTER TABLE mbr_member_source DROP COLUMN occurred_at;
-ALTER TABLE mbr_member_source ADD COLUMN occurred_at datetime(3) NOT NULL;
-ALTER TABLE mbr_store_profile DROP COLUMN first_order_at;
-ALTER TABLE mbr_store_profile ADD COLUMN first_order_at datetime(3) DEFAULT NULL;
-ALTER TABLE mbr_store_profile DROP COLUMN last_order_at;
-ALTER TABLE mbr_store_profile ADD COLUMN last_order_at datetime(3) DEFAULT NULL;
-ALTER TABLE mbr_member_tag DROP COLUMN tagged_at;
-ALTER TABLE mbr_member_tag ADD COLUMN tagged_at datetime(3) NOT NULL;
-ALTER TABLE mbr_segment DROP COLUMN counted_at;
-ALTER TABLE mbr_segment ADD COLUMN counted_at datetime(3) DEFAULT NULL;
-ALTER TABLE pmt_activity DROP COLUMN start_at;
-ALTER TABLE pmt_activity ADD COLUMN start_at datetime(3) DEFAULT NULL;
-ALTER TABLE pmt_activity DROP COLUMN end_at;
-ALTER TABLE pmt_activity ADD COLUMN end_at datetime(3) DEFAULT NULL;
-ALTER TABLE pmt_activity DROP COLUMN enroll_deadline;
-ALTER TABLE pmt_activity ADD COLUMN enroll_deadline datetime(3) DEFAULT NULL;
-ALTER TABLE pmt_enrollment DROP COLUMN reviewed_at;
-ALTER TABLE pmt_enrollment ADD COLUMN reviewed_at datetime(3) DEFAULT NULL;
-ALTER TABLE pmt_group DROP COLUMN end_at;
-ALTER TABLE pmt_group ADD COLUMN end_at datetime(3) NOT NULL;
-ALTER TABLE pmt_group DROP COLUMN notified_at;
-ALTER TABLE pmt_group ADD COLUMN notified_at datetime(3) DEFAULT NULL;
-ALTER TABLE pmt_group_member DROP COLUMN joined_at;
-ALTER TABLE pmt_group_member ADD COLUMN joined_at datetime(3) NOT NULL;
-ALTER TABLE mbr_reach_task DROP COLUMN scheduled_at;
-ALTER TABLE mbr_reach_task ADD COLUMN scheduled_at datetime(3) DEFAULT NULL;
-ALTER TABLE mbr_reach_task DROP COLUMN sent_at;
-ALTER TABLE mbr_reach_task ADD COLUMN sent_at datetime(3) NOT NULL;
-ALTER TABLE mbr_reach_task DROP COLUMN stats_until;
-ALTER TABLE mbr_reach_task ADD COLUMN stats_until datetime(3) NOT NULL;
-ALTER TABLE mbr_reach_log DROP COLUMN sent_at;
-ALTER TABLE mbr_reach_log ADD COLUMN sent_at datetime(3) DEFAULT NULL;
-ALTER TABLE mbr_reach_log DROP COLUMN opened_at;
-ALTER TABLE mbr_reach_log ADD COLUMN opened_at datetime(3) DEFAULT NULL;
-ALTER TABLE mbr_reach_log DROP COLUMN ordered_at;
-ALTER TABLE mbr_reach_log ADD COLUMN ordered_at datetime(3) DEFAULT NULL;
-ALTER TABLE mkt_attribution DROP COLUMN expire_at;
-ALTER TABLE mkt_attribution ADD COLUMN expire_at datetime(3) NOT NULL;
-ALTER TABLE mkt_attribution_log DROP COLUMN at;
-ALTER TABLE mkt_attribution_log ADD COLUMN at datetime(3) NOT NULL;
+ALTER TABLE mbr_member MODIFY COLUMN first_order_at datetime(3) NULL;
+ALTER TABLE mbr_member MODIFY COLUMN last_order_at datetime(3) NULL;
+ALTER TABLE mbr_member MODIFY COLUMN joined_at datetime(3) NULL;
+ALTER TABLE mbr_member MODIFY COLUMN claimed_at datetime(3) NULL;
+ALTER TABLE mbr_member_source MODIFY COLUMN occurred_at datetime(3) NOT NULL;
+ALTER TABLE mbr_store_profile MODIFY COLUMN first_order_at datetime(3) NULL;
+ALTER TABLE mbr_store_profile MODIFY COLUMN last_order_at datetime(3) NULL;
+ALTER TABLE mbr_member_tag MODIFY COLUMN tagged_at datetime(3) NOT NULL;
+ALTER TABLE mbr_segment MODIFY COLUMN counted_at datetime(3) NULL;
+ALTER TABLE pmt_activity MODIFY COLUMN start_at datetime(3) NULL;
+ALTER TABLE pmt_activity MODIFY COLUMN end_at datetime(3) NULL;
+ALTER TABLE pmt_activity MODIFY COLUMN enroll_deadline datetime(3) NULL;
+ALTER TABLE pmt_enrollment MODIFY COLUMN reviewed_at datetime(3) NULL;
+ALTER TABLE pmt_group MODIFY COLUMN end_at datetime(3) NOT NULL;
+ALTER TABLE pmt_group MODIFY COLUMN notified_at datetime(3) NULL;
+ALTER TABLE pmt_group_member MODIFY COLUMN joined_at datetime(3) NOT NULL;
+ALTER TABLE mbr_reach_task MODIFY COLUMN scheduled_at datetime(3) NULL;
+ALTER TABLE mbr_reach_task MODIFY COLUMN sent_at datetime(3) NOT NULL;
+ALTER TABLE mbr_reach_task MODIFY COLUMN stats_until datetime(3) NOT NULL;
+ALTER TABLE mbr_reach_log MODIFY COLUMN sent_at datetime(3) NULL;
+ALTER TABLE mbr_reach_log MODIFY COLUMN opened_at datetime(3) NULL;
+ALTER TABLE mbr_reach_log MODIFY COLUMN ordered_at datetime(3) NULL;
+ALTER TABLE mkt_attribution MODIFY COLUMN expire_at datetime(3) NOT NULL;
+ALTER TABLE mkt_attribution_log MODIFY COLUMN at datetime(3) NOT NULL;

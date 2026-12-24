@@ -33,7 +33,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.EncodedResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -54,9 +56,6 @@ class MemberMarketingMysqlDualDatabaseTest {
     private static final String USER = env("SHOP_TEST_MYSQL_USER", "root");
     private static final String PASSWORD = env("SHOP_TEST_MYSQL_PASSWORD", "shoptest");
     private static final String RIGHTS_DB = "shopt_mm_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-    private static final String[] TABLES = {"pmt_quota", "pmt_reservation", "ent_usage", "pmt_activity", "pmt_enrollment", "mbr_member", "mbr_member_source",
-            "mbr_store_profile", "mbr_tag", "mbr_member_tag", "mbr_segment", "mbr_setting", "mbr_level_rule",
-            "mkt_attribution", "mkt_attribution_log", "mkt_attribution_rule", "mbr_reach_task", "mbr_reach_log"};
     private static int seq = 9000;
 
     @Autowired ActivityOrderQuota quota;
@@ -82,12 +81,10 @@ class MemberMarketingMysqlDualDatabaseTest {
         try (Connection admin = DriverManager.getConnection(url(""), USER, PASSWORD); Statement st = admin.createStatement()) {
             st.execute("CREATE DATABASE `" + RIGHTS_DB + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
         }
-        String schema = new String(new ClassPathResource("schema-mysql-test.sql").getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        try (Connection c = DriverManager.getConnection(url(RIGHTS_DB), USER, PASSWORD); Statement st = c.createStatement()) {
-            for (String table : TABLES) {
-                int from = schema.indexOf("CREATE TABLE IF NOT EXISTS " + table + "\n");
-                st.execute(schema.substring(from, schema.indexOf("$$", from)));
-            }
+        // 整份脚本照跑：会员营销库的改名、换列在脚本后半段，只截建表语句会停在旧结构
+        try (Connection c = DriverManager.getConnection(url(RIGHTS_DB), USER, PASSWORD)) {
+            ScriptUtils.executeSqlScript(c, new EncodedResource(new ClassPathResource("schema-mysql-test.sql"), StandardCharsets.UTF_8),
+                    false, false, "--", "$$", "/*", "*/");
         }
         registry.add("shop.datasources.rights.url", () -> url(RIGHTS_DB));
         registry.add("shop.datasources.rights.username", () -> USER);
