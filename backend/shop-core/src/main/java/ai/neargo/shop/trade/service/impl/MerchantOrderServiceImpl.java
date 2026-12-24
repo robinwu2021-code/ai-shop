@@ -312,8 +312,8 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
         // 门店销售单一单可有多笔收款，付款明细读收款流水，不从合并支付单推
         if (StoreOrderGate.collectable(sub)) {
             return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                    storeSaleDetail.payments(sub), storeSaleDetail.operations(sub), storeSaleDetail.invoice(sub),
-                    lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
+                    named(sub, storeSaleDetail.payments(sub)), storeSaleDetail.operations(sub),
+                    storeSaleDetail.invoice(sub), lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
                     sub.getPayState(), receiptsOf(sub));
         }
 
@@ -325,7 +325,7 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             receipts = receiptsOf(sub);
         } else if (main != null && main.getOfflineConfirmedAt() != null) {
             payments.add(new MerchantOrderFullVO.Payment("OFFLINE", main.getPayChannel(), nz(sub.getPayAmount()),
-                    main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy(),
+                    main.getOfflineConfirmedAt(), null, main.getPayGroupNo(), main.getOfflineConfirmedBy(), null,
                     OfflineReceiptCodes.shownMethod(
                             offlineReceipts.groupOfflineMethod(sub.getEntityNo(), main.getPayGroupNo())), null, null));
         } else if (main != null && main.getPaidAt() != null) {
@@ -355,14 +355,18 @@ public class MerchantOrderServiceImpl implements MerchantOrderService {
             }
         }
         return new MerchantOrderFullVO(order, currency, sub.getRemark(), sub.getStoreRemark(), customer, source,
-                payments, operations, invoice, lineDelivery.progressOf(sub), paymentExceptions.ofStore(sub), payGroup,
-                sub.getPayState(), receipts);
+                named(sub, payments), operations, invoice, lineDelivery.progressOf(sub),
+                paymentExceptions.ofStore(sub), payGroup, sub.getPayState(), receipts);
     }
 
     /** 当面收齐的，或还没付清的（可能已当面收了一部分）；顾客线上付清的不算 */
     private static boolean collectedAtCounter(OrdOrder main) {
         return main.getPayTradeNo() == null ? main.getPaidAt() == null && main.getOfflineConfirmedAt() == null
                 : main.getPayTradeNo().startsWith(StoreOrderSettlementService.COUNTER_TRADE_PREFIX);
+    }
+
+    private List<MerchantOrderFullVO.Payment> named(OrdSubOrder sub, List<MerchantOrderFullVO.Payment> payments) {
+        return storeReceipts == null ? payments : storeReceipts.named(sub.getEntityNo(), payments);
     }
 
     private List<MerchantOrderFullVO.Receipt> receiptsOf(OrdSubOrder sub) {
