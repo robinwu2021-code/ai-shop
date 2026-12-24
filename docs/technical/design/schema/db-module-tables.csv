@@ -615,6 +615,7 @@ module,usage,database_cn,database,table,name_cn
 运营后台,主用,基础能力库,n_common,sys_function_point,功能点
 运营后台,主用,基础能力库,n_common,sys_api_resource,接口资源
 运营后台,主用,基础能力库,n_common,sys_api_resource_point,接口权限码
+运营后台,主用,基础能力库,n_common,sys_api_action_rule,接口按动作的权限规则
 运营后台,主用,支付商户库,n_pay_merchant,pay_permission_mapping,支付权限映射
 运营后台,主用,支付商户库,n_pay_merchant,pay_data_scope_grant,支付数据范围授权
 运营后台,还用到,基础能力库,n_common,sys_dict_item,统一字典
