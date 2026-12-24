@@ -6,8 +6,10 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.context.TestPropertySource;
 
 /** 后付与店员代客外带（首店-库存归谁管 §4 第 2、3 条） */
+@TestPropertySource(properties = "shop.food.takeaway-postpay-enabled=true")
 class FoodPlatformStockPostpayNativeIT extends FoodPlatformStockNativeSupport {
     @Override String payPolicy() { return "POSTPAY"; }
 
@@ -64,6 +66,32 @@ class FoodPlatformStockPostpayNativeIT extends FoodPlatformStockNativeSupport {
                     "verifyCode", code), staff, host.key());
             assertThat(storeOrderStatus(order)).isEqualTo("COMPLETED");
         });
+    }
+
+    /** 先付、后付外带各退一道：剩下的凭码取走，单走到完成（X53） */
+    @Test
+    void takeawayWithOneDishReturnedIsStillPickedUp() throws Exception {
+        for (String mode : List.of("PREPAY", "POSTPAY"))
+            withUntrackedDishAndNoStock(() -> {
+                var placed = staffPlace(Map.of("fulfillment", "PICKUP"), Map.of("payMode", mode, "partyName", "王小姐"));
+                String batch = placed.path("batchNo").asString(), order = placed.path("subOrderNo").asString();
+                if ("PREPAY".equals(mode)) {
+                    collect(order, placed.path("amountMinor").asLong());
+                    accepted(batch);
+                } else {
+                    toKitchen(batch);
+                }
+                stopAndReturn(batch, foodLines(batch).getLast());
+                if ("POSTPAY".equals(mode)) {
+                    var bill = host.post("/biz/x/food/batch/settlement/create", Map.of("batchNo", batch, "version",
+                            batchVersion(batch)), staff, host.key());
+                    collect(bill.path("storeOrderNo").asString(), bill.path("dueMinor").asLong());
+                }
+                packAndHandOver(batch, List.of(foodLines(batch).getFirst()));
+                var taken = takeAway(batch, order);
+                assertThat(taken.path("code").asInt()).as(mode + taken).isZero();
+                assertThat(storeOrderStatus(order)).as(mode).isEqualTo("COMPLETED");
+            });
     }
 
     @Test

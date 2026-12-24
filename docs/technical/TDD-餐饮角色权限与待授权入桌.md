@@ -2,7 +2,7 @@
 
 状态：已实现（未部署）
 关联需求：`docs/technical/design/餐饮系统-功能清单与代码对齐.md` §6 T04、T05，§7.2 第 2 项（用户已同意按建议做）
-创建：2026-12-22 · 最后更新：2026-12-24（三个角色加打印，店长加商品、库存与处理打印异常，用户 12-24 定）
+创建：2026-12-22 · 最后更新：2026-12-24（三个角色加打印，店长加商品、库存与处理打印异常；再照零售补发票与收款记录，店长加打印设备。都是用户 12-24 定）
 
 ## §0 对账一 · 需求 → 设计
 
@@ -21,8 +21,11 @@
 | AC11 | 店长能关账；服务员、收银员不能；更正与结转仍只给财务 | `BizBusinessCloseController` 三个接口认 `biz:finance` 或 `biz:store` |
 | AC13 | 三个角色都打得出预结单；看打印任务、补打只给收银员与店长 | 模板加 `biz:print:submit`；后两个另加 `biz:print:read`、`biz:print:reprint` |
 | AC14 | 店长能标停售、改菜单、报损、扣料；服务员、收银员不能 | `FNB_MANAGER` 加 `biz:goods`、`biz:stock` |
-| AC15 | 店长能处理打印异常；服务员、收银员不能。配对打印机、改地址三个角色都不能，归老板 | `FNB_MANAGER` 加 `biz:print:resolve`，不加 `biz:print:device` |
+| AC15 | 店长能处理打印异常，能设打印主机、换手机接手、加打印机、改地址；服务员、收银员不能 | `FNB_MANAGER` 加 `biz:print:resolve`、`biz:print:device` |
 | AC12 | 全店用桌记录只给店长；只查一张桌不变 | `table/occupancy/list` 不带桌号要 `biz:store` |
+
+| AC16 | 收银员能查、能开发票，能看本店收款记录；店长另能作废发票、发起原路退款、更正与作废场外收款；服务员都不能 | `FNB_CASHIER` 加 `biz:invoice:read`、`biz:invoice:issue`、`mch:pay:order:view`；`FNB_MANAGER` 再加 `biz:invoice:void`、`mch:pay:refund`、`mch:pay:offline:manage` |
+| AC17 | 发票设置、跨税别开票只归老板 | 三个模板都不带 `biz:invoice:setup`、`biz:invoice:tax-override` |
 
 **孤立项**：无。
 
@@ -88,6 +91,8 @@
 | | `pos:shift:own` | 开班、交自己的班 |
 | | `biz:verify` | 先付店由收银台开单送单；后付店收款后清台 |
 | | `biz:print:submit`、`biz:print:read`、`biz:print:reprint` | 打印预结单；看打印任务；补打 |
+| | `biz:invoice:read`、`biz:invoice:issue` | 查发票、开发票；重开也认开立 |
+| | `mch:pay:order:view` | 看本店收款记录：支付列表与详情、场外收款列表与汇总。没有它只看得到自己收的 |
 | `FNB_MANAGER` 餐饮店长 | 上面两个的全部 | 服务员、收银员能做的都能做 |
 | | `biz:aftersale` | 退菜审核、重试退款、撤回；作废未收的单；外带没付款时取消 |
 | | `biz:order:reprice` | 结账直接打折、直接赠菜；给店员签发店长授权单（PIN 认的也是这个码） |
@@ -96,6 +101,10 @@
 | | `biz:goods` | 标停售、设限量；改菜单、口味、加料、套餐、工位、配方。它是整块的商品权限，**也能改价格、上下架**；商品资料按主体保存，连锁时会影响其他门店 |
 | | `biz:stock` | 报损、手工扣料与冲正。同样是整块的：采购入库、出库、盘点、调拨、供应商、成本估值、线下销售登记都能做 |
 | | `biz:print:resolve` | 处理打印异常：查没有结果的单、确认已印出、重试、补打「打没打出来不清楚」的单、看告警与回执 |
+| | `biz:print:device` | 设打印主机、换手机接手、加打印机、停用启用、改名、试印；改地址与收回主机要再加 `biz:print:resolve`，店长两个都有 |
+| | `biz:invoice:void` | 作废发票、开折让 |
+| | `mch:pay:refund` | 在订单中心把刷卡、扫码、钱包收的钱原路退回 |
+| | `mch:pay:offline:manage` | 更正、作废场外收款记录；挂在已付清的单上的不能改，要走退款 |
 
 店长**不给 `biz:finance`**：它还管结算与收款进件。因此下面这些店长现在做不了，要不要给由用户定，代码没有扩权：
 
@@ -104,14 +113,17 @@
 | 经营报表（日报、趋势、收款、利润等） | `biz:finance` |
 | 报表导出 | `biz:finance` 与 `biz:report:export` |
 | 登记厨房屏与语音设备、改提醒规则 | `biz:store:admin` |
-| 配对打印机、改打印机地址、模板、路由；整台打印机解除「结果不明」 | `biz:print:device`、`biz:print:config`；要找老板 |
-| 在订单中心直接退款（退菜审核后的退款不用） | `mch:pay:refund`；现金 `mch:pay:cash:refund`，场外收的 `mch:pay:external:refund` |
+| 改打印模板、路由（哪种票出到哪台）、场景开关 | `biz:print:config`；要找老板 |
+| 在订单中心直接退现金、退场外收的钱（退菜审核后的退款不用） | 现金 `mch:pay:cash:refund`，场外收的 `mch:pay:external:refund`。一张单混着收时，每一种都要有权限，缺一种整笔不退 |
+| 发票设置、跨税别开票 | `biz:invoice:setup`、`biz:invoice:tax-override`；用户 12-24 定只给老板 |
 | 日结的更正、结转 | `biz:finance` |
 
 现有商家不用做什么：n_base 执行 V8 后，发布触发器（`25-shared-roles.sql`）把三个模板投影成共享内置角色 `SYS_FNB_WAITER`、`SYS_FNB_CASHIER`、`SYS_FNB_MANAGER`，餐饮门店的角色列表直接出现，分给员工即可。
 
 `checks/checkout` 的条件：有 `biz:order:create`，或同时有 `biz:verify` 和 `mch:pay:collect`；只有其中一样不行。取消结账（`/biz/store-order/cancel`）与零售共用，仍要 `biz:order:create`，服务员发起后要加菜，由收银台取消。
 门店的角色列表只列「全部权限在这家店都可用」的角色，少一个码，整个角色就不出现：
+- 判断看的是：码在 `sys_function_point` 里且后端已实现、商家角色可持有、所属功能在这家店可用。目录里的 `ui_ready` 不参与，所以 `mch:pay:order:view`、`mch:pay:offline:manage` 是 0 也不影响；它只影响自定义角色的勾选。
+- 发票的码不挂任何功能，没开通发票的店也看得到角色；`mch:pay:order:view`、`mch:pay:refund` 随收款功能，与 `mch:pay:collect` 同一个条件。
 - `mch:pay:collect` 随收银台功能开通，没开通收款的门店看不到这三个角色。
 - 打印的码由打印功能登记，**`SHOP_PRINT_ENABLED` 没开时，这三个角色都看不到**（12-24 加打印权限后才有）；中台的 `sys_function_point` 里也要有这三个码，正式库 12-24 由主会话只读查过，已有。
 - 要开商家服务（`commerce.enabled=true`），否则认不出门店行业；主体要在 `mch_role_local` 里（新主体自动有）。
@@ -154,8 +166,10 @@ i18n、配置项：无。
 | AC11 | `FoodRolePermissionTest#closingTheDay`、`StoreFeatureMatrixTest` | 通过 |
 | AC13 | `FoodRolePermissionTest#waiter`、`#cashier`、`#manager`：三个角色都过得了 `check/print`；整链 `FoodPostpayBaseCapabilityNativeIT#seededRolesPrintThePreBillAndOnlyTheManagerStopsSales`：照种子建三个员工，各自结账、定单、提交打印，打印任务真的生成；服务员看任务、补打回 70006，另两个补得了 | 通过 |
 | AC14 | 同上两处：店长标停售、再恢复都成功，服务员与收银员回 70006；报损与扣料只核对了权限码 `biz:stock` | 通过 |
-| AC13 AC14 | `scripts/test-role-catalog.sh`：投影后服务员 5 个、收银员 10 个、店长 17 个权限，重跑仍是 32 条；中途失败全部退回，重跑成功 | 通过 |
-| AC15 | `FoodRolePermissionTest#manager`、`#cashier`、`#waiter` 核对权限码；`scripts/test-role-catalog.sh`：投影后只有店长有 `biz:print:resolve`，三个角色都没有 `biz:print:device` | 通过 |
+| AC13 AC14 AC16 | `scripts/test-role-catalog.sh`：投影后服务员 5 个、收银员 13 个、店长 24 个权限，重跑仍是 42 条；中途失败全部退回，重跑成功 | 通过 |
+| AC15 | `FoodRolePermissionTest#manager`、`#cashier`、`#waiter` 核对权限码；`scripts/test-role-catalog.sh`：投影后只有店长有 `biz:print:resolve` 与 `biz:print:device` | 通过 |
+| AC16 | 同上两处：收银员、店长的发票与收款权限逐个核对，服务员一个都没有 | 通过 |
+| AC17 | `FoodRolePermissionTest#invoiceSetupStaysWithTheOwner`；另核对三个角色的码都在商家角色可持有的范围内 | 通过 |
 | AC12 | `FoodRolePermissionTest#wholeStoreTableHistoryIsForTheManager` | 通过 |
 
 权限与入桌服务的用例先在实现前跑红；推送与远程调用的用例是与实现一起补的。`DiningSessionTest`、`CartServiceTest` 在 H2 与本机 MySQL 各跑一遍。
@@ -180,7 +194,7 @@ i18n、配置项：无。
 
 由没参与编写的一方审查，在本机一次性 MySQL 9.7 库实跑，没连正式库。
 
-- 权限内容与批准一致：新旧两版实跑比对只多 9 行，服务员 5、收银员 10、店长 16，没有重复，权限码都存在、都可分配。审查之后又给店长加了 `biz:print:resolve`（用户 12-24 同意），变成 17，这一行没有再送审，用脚本测试复验。
+- 权限内容与批准一致：新旧两版实跑比对只多 9 行，服务员 5、收银员 10、店长 16，没有重复，权限码都存在、都可分配。审查之后又给店长加了 `biz:print:resolve`（用户 12-24 同意），之后照零售补发票与收款 9 行、店长加 `biz:print:device` 1 行（用户 12-24 定），现在是 5、13、24，共 42 行。这 11 行没有再送审，用脚本测试复验。
 - 全新执行、成功后重跑、`25` 先装或后装、运营端已建同码模板，结果都对。运营端已建同码的那个角色不会带上这次的权限。
 - 要改一处：中途失败后不能重跑。已改（见上表），改完用脚本测试复验，没有再请审查方看。
 - 提醒一处：连接字符集不是 utf8mb4 时，角色名会写成乱码。已在脚本里加 `SET NAMES utf8mb4`。
