@@ -1,5 +1,6 @@
 package ai.neargo.shop.spi.trade;
 
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.Fulfillments;
 
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.Set;
  * @param fulfillments      建单允许的履约方式，取 {@link Fulfillments} 的值
  * @param prepaidConcession 先付单可否带人工让价
  * @param ownsSaleLimit     行业自己已判过停售、占过限量（与零售同一张表）；建单不再判、不再扣
+ * @param stockUnsupported  库存不归库存服务管、单里却有要扣库存的东西时回哪个错误，参数是品名
  */
 public record IndustrySourceDeclaration(
         String sourceSystem,
@@ -31,7 +33,8 @@ public record IndustrySourceDeclaration(
         Set<String> fulfillmentTypes,
         Set<String> fulfillments,
         boolean prepaidConcession,
-        boolean ownsSaleLimit) {
+        boolean ownsSaleLimit,
+        ErrorCode stockUnsupported) {
 
     /** 零售按来源建单支持的履约方式 */
     public static final Set<String> SUPPORTED_FULFILLMENTS = Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN,
@@ -46,22 +49,24 @@ public record IndustrySourceDeclaration(
      */
     public static final IndustrySourceDeclaration FOOD = new IndustrySourceDeclaration("FOOD", "FOOD",
             List.of("CART", "CHECK"), Set.of("CART"), Set.of("CART"), Set.of("CART", "CHANNEL_ORDER"),
-            Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false, true);
+            Set.of(Fulfillments.STORE_PICKUP, Fulfillments.DINE_IN, Fulfillments.MERCHANT_DELIVERY), false, true,
+            ErrorCode.FOOD_DISH_STOCK_UNSUPPORTED);
 
     /** 插件还没有自己声明的行业 */
     public static final List<IndustrySourceDeclaration> TRANSITIONAL = List.of(FOOD);
 
-    /** 停售与限量由零售建单时判和扣 */
+    /** 停售与限量由零售建单时判和扣；要扣库存的一律按不支持拒绝 */
     public IndustrySourceDeclaration(String sourceSystem, String industryCode, List<String> pricingTypes,
             Set<String> orderTypes, Set<String> amendmentTypes, Set<String> fulfillmentTypes, Set<String> fulfillments,
             boolean prepaidConcession) {
         this(sourceSystem, industryCode, pricingTypes, orderTypes, amendmentTypes, fulfillmentTypes, fulfillments,
-                prepaidConcession, false);
+                prepaidConcession, false, ErrorCode.PRICING_OWNER_UNSUPPORTED);
     }
 
     public IndustrySourceDeclaration {
         Objects.requireNonNull(sourceSystem);
         Objects.requireNonNull(industryCode);
+        Objects.requireNonNull(stockUnsupported);
         pricingTypes = List.copyOf(pricingTypes);
         orderTypes = Set.copyOf(orderTypes);
         amendmentTypes = Set.copyOf(amendmentTypes);

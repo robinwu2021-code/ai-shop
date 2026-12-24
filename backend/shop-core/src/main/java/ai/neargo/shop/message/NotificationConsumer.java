@@ -64,10 +64,6 @@ public class NotificationConsumer implements OutboxConsumer {
             Set.of(MerchantStaffPort.ROLE_MANAGER, MerchantStaffPort.ROLE_CLERK);
     private static final Set<String> AFTER_SALE_ROLES =
             Set.of(MerchantStaffPort.ROLE_MANAGER, MerchantStaffPort.ROLE_CS);
-    /** 餐饮门店自己的角色，只通知这件事所在那家店的人（TDD-打印出票与消息门店配置 §3.3）；收银员不管售后。 */
-    private static final Set<String> FOOD_ORDER_ROLES =
-            Set.of(MerchantStaffPort.ROLE_FOOD_MANAGER, MerchantStaffPort.ROLE_FOOD_CASHIER);
-    private static final Set<String> FOOD_AFTER_SALE_ROLES = Set.of(MerchantStaffPort.ROLE_FOOD_MANAGER);
     /** 评价给店主 + 商家客服（回评价是客服的活），别吵到站柜台的。 */
     private static final Set<String> REVIEW_ROLES = Set.of(MerchantStaffPort.ROLE_CS);
 
@@ -332,8 +328,8 @@ public class NotificationConsumer implements OutboxConsumer {
                 // 断网时卖的单事后补传：货早给了，不提醒「来新单」
                 if (payload.path("offline").asBoolean(false)) return;
                 var placement = buyerPort.placementOf(nz(text(payload, "subOrderNo"), ""));
-                // 餐饮后付的结帐单：受理时已经出过厨房单、提醒过，付清不再当新单提醒
-                if (placement.map(SubOrderBuyerPort.Placement::foodBill).orElse(false)) return;
+                // 只是收钱的结帐单（例如餐饮后付：受理时已经出过厨房单、提醒过），付清不再当新单提醒
+                if (placement.map(SubOrderBuyerPort.Placement::alreadyAnnounced).orElse(false)) return;
                 var notice = NewOrderTexts.of(placement,
                         merchants == null ? null : merchants.marketOf(text(payload, "entityNo")));
                 /*
@@ -347,7 +343,8 @@ public class NotificationConsumer implements OutboxConsumer {
                 String detailLink = "/pages/order/index?orderNo=" + nz(text(payload, "subOrderNo"), "")
                         + (paidStore == null || paidStore.isBlank() ? "" : "&store=" + paidStore)
                         + "&src=notify";
-                fanOutToStaff(event, text(payload, "entityNo"), paidStore, ORDER_ROLES, FOOD_ORDER_ROLES,
+                fanOutToStaff(event, text(payload, "entityNo"), paidStore, ORDER_ROLES,
+                        MerchantStaffPort.INDUSTRY_ORDER_ROLES,
                         notice.title(), notice.body(),
                         detailLink,
                         // 来单：App 响铃与微信**都发**（wxFirst=false）—— 厂商通道没报备，App 在后台收不到（通知 TDD §13.3②）
@@ -415,7 +412,7 @@ public class NotificationConsumer implements OutboxConsumer {
                 String afterSaleLink = "/pages/after-sale/index?afterSaleNo=" + event.getAggregateId()
                         + (afterSaleStore == null || afterSaleStore.isBlank() ? "" : "&store=" + afterSaleStore);
                 fanOutToStaff(event, text(payload, "entityNo"),
-                    text(payload, "storeNo"), AFTER_SALE_ROLES, FOOD_AFTER_SALE_ROLES,
+                    text(payload, "storeNo"), AFTER_SALE_ROLES, MerchantStaffPort.INDUSTRY_AFTER_SALE_ROLES,
                     "新的售后申请", "买家提交了售后申请，尽早处理更容易协商解决",
                     afterSaleLink,
                     new WxStaff(WxSubscribePort.SCENE_MCH_AFTER_SALE, Map.of(

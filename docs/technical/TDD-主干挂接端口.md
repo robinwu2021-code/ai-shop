@@ -266,3 +266,16 @@ T1 `OrderPlacementPort` 的契约后写，但下面四条开单语义先定下�
 
 - 改成中性写法并从清单删掉：`OrderServiceImpl`、`IndustryCheckoutServiceImpl`。旧的支付业务类型统一问 `PaymentPort.legacyBizType(industry)`；「先付单能不能走门店统一退款」收进 `StoreOrderIndustryPolicy.prepayRefundable`；`StatusCasMapper` 的旧人工收款单只看受理方式，`StoreOrderProjectionMapper` 的堂食结帐单只看履约方式。
 - 登记三个例外：`StoreOrderValues`（`caller` 列的取值域，等行业改由来源声明登记后一起搬走）、交易库 `V1`、`V4` 两份脚本（已执行，不能改）。
+
+2026-12-24 又收一轮（餐饮清单 2.32）：11 个文件超出清单，6 个 Java 全部改成中性写法，5 份迁移脚本登记。对外接口、错误码、库表、配置键都没动。
+
+| 文件 | 原来 | 现在 |
+|---|---|---|
+| `DineBatchCollections` | 变量名带行业 | 改名 |
+| `PaymentExceptionNoticesImpl` | 写死餐饮的旧支付业务类型 | 问 `PaymentPort.legacyBizType` |
+| `IndustryOrderServiceImpl` | 库存不能扣时写死回餐饮的错误码 | 由来源声明 `IndustrySourceDeclaration.stockUnsupported` 给。餐饮仍是 80145；美业只收到店服务，走不到这一步 |
+| `SubOrderBuyerPortImpl` | 按 `caller` 是不是餐饮判断结帐单 | 问策略表 `StoreOrderIndustryPolicy.announcedBeforeBill`：餐饮是，美业、零售不是，与原来一样 |
+| `DefaultPricingConfig` | 代码里另写了一份默认行业 | 默认值只留在 `application.yml`；没配这个键就启动失败，不会悄悄不建 |
+| `NotificationConsumer` | 写死餐饮店长、收银员 | 收件角色放 `MerchantStaffPort.INDUSTRY_ORDER_ROLES`、`INDUSTRY_AFTER_SALE_ROLES`，与角色码在一处 |
+
+`MybatisStoreOrderReadStore` 此前已收敛到 0，清单里漏删，这次一并删掉。登记的是交易库 `V19`、`V20`、`V22`、`V23`、`V24`。`V23` 除了一处索引名，还有四处是建单意图表检查约束里的行业值：新行业要走这张表建单，得另写迁移放宽。
