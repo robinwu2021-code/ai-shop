@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.CashStepsFixture;
 import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.common.pricing.MoneyMinor;
 import ai.neargo.shop.common.pricing.PricingUnit;
 import ai.neargo.shop.common.pricing.TaxClass;
@@ -20,13 +21,20 @@ import ai.neargo.shop.spi.trade.PricingSourceFacts;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort;
 import ai.neargo.shop.spi.trade.PricingSourceFactsPort.Scope;
 import ai.neargo.shop.spi.trade.PricingSourceRef;
+import ai.neargo.shop.idem.SysIdempotentMapper;
+import ai.neargo.shop.idem.port.RequestIdempotencyPortImpl;
+import ai.neargo.shop.store.mapper.QuoteMappers.PricingDefinitionMapper;
 import ai.neargo.shop.trade.mapper.PricingFeeRuleMapper;
+import ai.neargo.shop.trade.policy.PricingDefinitions;
 import ai.neargo.shop.trade.service.PricingFeeRuleService.SaveReq;
 import ai.neargo.shop.trade.service.impl.PricingFeeRuleServiceImpl;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -110,10 +118,37 @@ public class PricingFeeScopePersistenceTest {
                 sql.replace("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", "")
                         .replace(" JSON ", " VARCHAR(100000) ");
         for (String statement : sql.split(";")) if (!statement.isBlank()) ddl.execute(statement);
+        ddl.execute("DROP TABLE ord_pricing_fee_rule");
+        ddl.execute("DROP TABLE ord_pricing_fee_revision");
+        // 唯一键与生成列在真 MySQL 上另验（IndustryServiceOrderMysqlTest）
+        ddl.execute("CREATE TABLE ord_pricing_definition(id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32),"
+                + "template_no VARCHAR(32),version_no BIGINT,revision_no VARCHAR(32),status VARCHAR(10),active_flag INT,"
+                + "effective_from TIMESTAMP,effective_to TIMESTAMP,definition_kind VARCHAR(24),scope_type VARCHAR(16),"
+                + "industry_code VARCHAR(32),entity_no VARCHAR(32),store_no VARCHAR(32),template_code VARCHAR(64),"
+                + "name VARCHAR(128),base_definition_no VARCHAR(32),base_version_no BIGINT,content VARCHAR(100000),"
+                + "schema_version INT,engine_spec_version VARCHAR(64),rule_catalog_version VARCHAR(64),currency VARCHAR(3),"
+                + "is_default INT,previous_version_no BIGINT,rollback_from_version_no BIGINT,seed_version VARCHAR(64),"
+                + "published_at TIMESTAMP,published_by VARCHAR(32),publish_reason VARCHAR(256),created_at TIMESTAMP,"
+                + "created_by VARCHAR(32),updated_at TIMESTAMP,updated_by VARCHAR(32),version BIGINT,deleted INT)");
+        ddl.execute("CREATE TABLE sys_idempotent(id BIGINT AUTO_INCREMENT PRIMARY KEY,idem_key VARCHAR(128),"
+                + "endpoint VARCHAR(128),user_no VARCHAR(64),request_hash CHAR(64),result_json VARCHAR(100000),"
+                + "created_at TIMESTAMP,expire_at TIMESTAMP,UNIQUE(idem_key,endpoint))");
+        var config = new MybatisConfiguration();
+        config.setMapUnderscoreToCamelCase(true);
+        config.addMapper(PricingDefinitionMapper.class);
+        config.addMapper(SysIdempotentMapper.class);
+        var factory = new MybatisSqlSessionFactoryBean();
+        factory.setDataSource(ds);
+        factory.setConfiguration(config);
+        factory.setPlugins(PricingDefinitionTable.optimisticLock());
+        var session = new SqlSessionTemplate(factory.getObject());
         service =
                 new PricingFeeRuleServiceImpl(
                         new PricingFeeRuleMapper(ds), JsonMapper.builder().build(),
-                        CashStepsFixture.taiwan());
+                        CashStepsFixture.taiwan(),
+                        new PricingDefinitions(session.getMapper(PricingDefinitionMapper.class)),
+                        new RequestIdempotencyPortImpl(session.getMapper(SysIdempotentMapper.class),
+                                JsonMapper.builder().build()));
         rule =
                 tx.execute(
                         t ->
@@ -134,6 +169,50 @@ public class PricingFeeScopePersistenceTest {
                                                 "ACTIVE",
                                                 "minimum policy"),
                                         "rule"));
+    }
+
+    /** 存一次一版，停用也是一版；同一个请求号重送拿回原来那版，旧页面拿旧版本号存不进去 */
+    @Test
+    void everySaveIsANewVersionAndTheLatestOneIsWhatTheRuleIs() {
+        assertThat(rule.version()).isZero();
+        var raised = save(0, minimum("ORDER", "CNY", 2000), "ACTIVE", "raise");
+        assertThat(List.of(raised.version(), raised.definition().unitAmountMinor())).containsExactly(1L, 2000L);
+        assertThat(save(0, minimum("ORDER", "CNY", 2000), "ACTIVE", "raise")).as("重送").isEqualTo(raised);
+        assertThat(service.get(scope, "MIN")).isEqualTo(raised);
+        refused(ErrorCode.CONFLICT, () -> save(0, minimum("ORDER", "CNY", 3000), "ACTIVE", "stale"));
+        refused(ErrorCode.CONFLICT, () -> save(1, minimum("ORDER", "CNY", 3000), "ACTIVE", "raise"));
+
+        var off = save(1, minimum("ORDER", "CNY", 2000), "DISABLED", "off");
+        assertThat(service.get(scope, "MIN")).isEqualTo(off);
+        assertThat(off.status()).isEqualTo("DISABLED");
+        save(2, minimum("ORDER", "CNY", 2000), "ACTIVE", "on");
+        assertThat(service.get(scope, "MIN").status()).isEqualTo("ACTIVE");
+        assertThat(db.queryForList("SELECT CONCAT_WS('|',version_no,status,previous_version_no,published_by) FROM"
+                + " ord_pricing_definition ORDER BY version_no", String.class))
+                .containsExactly("1|DISABLED|A", "2|DISABLED|1|A", "3|DISABLED|2|A", "4|ACTIVE|3|A");
+    }
+
+    /** 换单位会让行业传的数量变成别的意思，所以种类、单位、币种都不能改 */
+    @Test
+    void kindUnitAndCurrencyOfARuleNeverChange() {
+        refused(ErrorCode.BAD_REQUEST, () -> save(0, minimum("PERSON", "CNY", 1000), "ACTIVE", "unit"));
+        refused(ErrorCode.BAD_REQUEST, () -> save(0, minimum("ORDER", "TWD", 1000), "ACTIVE", "currency"));
+        refused(ErrorCode.BAD_REQUEST, () -> save(0, new Definition(Kind.TEA, Method.PER_QUANTITY, "ORDER", "CNY", 1000,
+                null, TaxClass.STANDARD), "ACTIVE", "kind"));
+        assertThat(service.get(scope, "MIN")).isEqualTo(rule);
+    }
+
+    private Rule save(long version, Definition definition, String status, String key) {
+        return tx.execute(t -> service.save(scope, "A", "MIN", new SaveReq(version, definition, status, "policy"), key));
+    }
+
+    private static Definition minimum(String unit, String currency, long amount) {
+        return new Definition(Kind.MINIMUM, Method.MINIMUM, unit, currency, amount, null, TaxClass.STANDARD);
+    }
+
+    private static void refused(ErrorCode code, Runnable action) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(BizException.class,
+                e -> assertThat(e.errorCode()).isEqualTo(code));
     }
 
     private PricingSourceFactsPort.Snapshot source(String cart, long amount) {
