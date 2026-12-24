@@ -1,6 +1,7 @@
 package ai.neargo.shop.food.service.impl;
 
 import ai.neargo.shop.food.service.support.RowTimes;
+import ai.neargo.shop.food.service.support.WrittenOffKitchenStop;
 import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
@@ -153,6 +154,7 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
         settleQuotas();
         dispatchMissingTickets(now);
         orderExceptions();
+        writtenOffKitchens();
         // Complete counts source projections, never full-batch refund or kitchen completion.
         return new Report(claimed, complete, pending, failed);
     }
@@ -235,6 +237,23 @@ public class DiningTransactionRecoveryServiceImpl implements DiningTransactionRe
             exceptions.stopRefunded(200);
         } catch (RuntimeException unavailable) {
             LOG.warn("FOOD refunded orders not stopped: {}", unavailable.toString());
+        }
+    }
+
+    private WrittenOffKitchenStop writtenOff;
+
+    /** 装上后，每轮恢复顺带把作废了还没停完菜的外带接着停。 */
+    public DiningTransactionRecoveryServiceImpl withWrittenOffStops(WrittenOffKitchenStop writtenOff) {
+        this.writtenOff = writtenOff;
+        return this;
+    }
+
+    private void writtenOffKitchens() {
+        if (writtenOff == null) return;
+        try {
+            writtenOff.recover(200);
+        } catch (RuntimeException unavailable) {
+            LOG.warn("FOOD written-off pickups not stopped: {}", unavailable.toString());
         }
     }
 

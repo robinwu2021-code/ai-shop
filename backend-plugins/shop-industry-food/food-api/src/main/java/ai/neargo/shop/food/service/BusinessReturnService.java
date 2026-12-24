@@ -75,6 +75,13 @@ public interface BusinessReturnService {
         throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
     }
     /**
+     * 没收到钱、已经作废的外带：把还没开始做的菜建成一张退菜，不退钱，批准后停做。做过的不在里面。
+     * 同一批重复调，接着上一张没停完的，不会停两次。店员撤回过的不再停。不能在事务里调。
+     */
+    default RefundedStop stopWrittenOff(String entity,String store,String batchNo,String currency) {
+        throw BizException.of(ErrorCode.RESOURCE_DEPENDENCY_UNAVAILABLE);
+    }
+    /**
      * @param returnNo 等批准的那张退菜；没有要停的为空
      * @param version 批准时带上
      * @param waiting 还有菜现在停不了（店员的退菜没定案、上一张还在停），之后要再试
