@@ -159,8 +159,28 @@ abstract class FoodBaseCapabilityNativeSupport extends FoodPayFlowNativeSupport 
         printed("KITCHEN_HOLD", step(task, "hold"), first, hotPrinter);
         printed("KITCHEN_FIRE", step(task, "fire"), first, hotPrinter);
         printed("URGE", step(task, "urge"), first, hotPrinter);
+        urgedOnce(host.ok("GET", stores("/kitchen/tasks?stationNo=" + hot), null, staff).path("records")
+                .valueStream().toList(), task);
+        if (first.check() != null)
+            urgedOnce(host.ok("POST", "/biz/x/food/check/line/list", Map.of("checkNo", first.check()), staff).path("lines")
+                    .valueStream().flatMap(line -> line.path("tasks").valueStream()).toList(), task);
         printed("KITCHEN_VOID", step(makeTask(added, 0), "void"), first, coldPrinter);
         cookAt(hot);
+    }
+
+    /** 催过的那个任务是 1 次、就在刚刚；其余的 0 次、没有时间（TDD-餐饮看板标出催菜） */
+    private static void urgedOnce(List<JsonNode> all, String urged) {
+        assertThat(all).extracting(t -> t.path("taskNo").asString()).contains(urged);
+        assertThat(all).allSatisfy(t -> {
+            if (!urged.equals(t.path("taskNo").asString())) {
+                assertThat(t.path("urgeCount").asInt(-1)).isZero();
+                assertThat(t.path("lastUrgedAt").isNull()).isTrue();
+                return;
+            }
+            assertThat(t.path("urgeCount").asInt()).isEqualTo(1);
+            assertThat(Instant.parse(t.path("lastUrgedAt").asString()))
+                    .isBetween(Instant.now().minusSeconds(120), Instant.now().plusSeconds(5));
+        });
     }
 
     /** A4.2：一台设了沽清，点单屏、收银机、商家 App 两秒内都收到「菜单变了」，重新拉到的菜单已经卖不了 */

@@ -442,19 +442,12 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         // transaction.
         revalidate(command, staff);
         confirmSource(command, prepared.preparationHash(), staff);
-        Result created =
-                transaction(
-                        () ->
-                                persist(
-                                        command,
-                                        hash,
-                                        claim.getPayNo(),
-                                        prepared,
-                                        quote,
-                                        guard,
-                                        staff,
-                                        fulfillment,
-                                        declaration.ownsSaleLimit()));
+        Supplier<Result> write = () -> persist(command, hash, claim.getPayNo(), prepared, quote, guard, staff,
+                fulfillment, declaration.ownsSaleLimit());
+        // 占用活动要求在主库事务里：与门店销售单一样，由锁门店归属的那一层主库事务包住交易库事务
+        var at = command.identity();
+        Result created = quote.discounts() == null ? transaction(write)
+                : ownershipWrites.withStoreLock(at.tenantNo(), at.entityNo(), at.storeNo(), () -> transaction(write));
         return command.mode() == Mode.POSTPAY
                 ? acceptUnpaidOriginal(command.identity(), created.orderNo())
                 : created;
@@ -995,6 +988,8 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
         sub.setPointsDeduct(0);
         sub.setPointsDeductMinor(0L);
         sub.setPayAmount(order.getPayAmount());
+        // 占用优惠紧接着就读它，不能等数据库的默认值
+        sub.setCurrency(order.getCurrency());
         sub.setStatus(OrdSubOrder.WAIT_PAY);
         sub.setCaller(order.getCaller());
         // 后付点菜单的钱由结账单收，统计不能再算一次

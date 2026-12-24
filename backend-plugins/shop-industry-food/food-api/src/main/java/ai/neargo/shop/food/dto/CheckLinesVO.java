@@ -49,5 +49,8 @@ public record CheckLinesVO(String checkNo, long checkVersion, List<CheckLineVO> 
             @JsonInclude(JsonInclude.Include.NON_NULL) String giftNo) {}
 
     /** 菜品行下的一个制作任务（含已作废）。taskRole：MAKE / ASSEMBLE / PACK；status 同 kitchenStatus 去掉 NOT_SENT。 */
-    public record KitchenTaskVO(String taskNo, String stationNo, String taskRole, String status, long version) {}
+    public record KitchenTaskVO(String taskNo, String stationNo, String taskRole, String status, long version,
+            /** 催过几次；没催过是 0，{@code lastUrgedAt} 为空。 */
+            int urgeCount,
+            Instant lastUrgedAt) {}
 }

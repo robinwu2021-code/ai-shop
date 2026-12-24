@@ -153,6 +153,17 @@ class ActivityOrderQuotaSeparateDatabaseTest {
         assertThat(status(r)).isEqualTo("COMMITTED");
     }
 
+    /** 外层回滚了，订单其实已经写成（交易库提交了，回应丢了）：名额算用掉，不能放回去 */
+    @Test void aRollbackKeepsWhatAnOrderAlreadyPlacedUses() {
+        String activity = activity();
+        var r = request(activity, "G" + activity);
+        doReturn(true).when(orders).placed(TENANT, r.orderNo());
+        fails(r);
+        assertThat(used(activity)).isEqualTo(1);
+        assertThat(status(r)).isEqualTo("COMMITTED");
+        assertThat(usages(activity)).isEqualTo(1);
+    }
+
     /** 占到名额后建单回滚；在它收尾之前（订单事务已经结束）做 {@code meanwhile} */
     private void failThen(Request r, Runnable meanwhile) {
         assertThatThrownBy(() -> new TransactionTemplate(mainTx).executeWithoutResult(s -> {
