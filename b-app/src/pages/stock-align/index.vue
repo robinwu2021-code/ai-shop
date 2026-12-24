@@ -129,7 +129,7 @@ onShow(() => {
       </text>
     </view>
 
-    <sh-actionbar v-if="rows.length && merchant.can('biz:store:admin')">
+    <sh-actionbar v-if="rows.length && merchant.can('biz:stock:align')">
       <view class="sh-actions">
       <view class="sh-btn sh-btn--soft" @tap="run('COUNT')">{{ $t("stockAlign.byCount") }}</view>
       <view class="sh-btn" @tap="run('MALL')">{{ $t("stockAlign.byMall") }}</view>
