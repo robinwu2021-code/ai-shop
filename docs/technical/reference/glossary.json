@@ -34101,6 +34101,36 @@
           "ar": "قسيمة لزيارتك التالية"
         },
         {
+          "key": "coupon.benefit.cash",
+          "zh-CN": "减 {0} 元",
+          "en": "{0} off",
+          "ar": "خصم {0}"
+        },
+        {
+          "key": "coupon.benefit.free_ship",
+          "zh-CN": "免运费",
+          "en": "Free shipping",
+          "ar": "شحن مجاني"
+        },
+        {
+          "key": "coupon.benefit.gift",
+          "zh-CN": "兑换 {0}",
+          "en": "Redeem {0}",
+          "ar": "استبدال {0}"
+        },
+        {
+          "key": "coupon.benefit.percent",
+          "zh-CN": "{0} 折",
+          "en": "Pay {0}/10 of the price",
+          "ar": "ادفع {0}/10 من السعر"
+        },
+        {
+          "key": "coupon.benefit.times",
+          "zh-CN": "次卡",
+          "en": "Multi-use pass",
+          "ar": "بطاقة متعددة الاستخدام"
+        },
+        {
           "key": "coupon.expiry.audience",
           "zh-CN": "{0} 到期的持券会员",
           "en": "Members holding coupons or cards that expire on {0}",
@@ -34573,6 +34603,12 @@
           "zh-CN": "{0} 还没有库存资料，没有送厨。请到库存里建好，再送单。",
           "en": "{0} has no stock record. The order was not sent. Set it up in Inventory, then send again.",
           "ar": "لا يوجد سجل مخزون للصنف {0}. لم يُرسل الطلب. أنشئ السجل في المخزون ثم أرسل مجددًا."
+        },
+        {
+          "key": "err.food.dish_stock_unsupported",
+          "zh-CN": "{0} 要扣库存，这家店暂时还不能卖，没有下单。请换一道菜；店家可以把它改成不记库存、不用配方。",
+          "en": "{0} deducts stock, which this store cannot sell yet. The order was not placed. Choose another dish; the store can turn off stock tracking and remove its recipe.",
+          "ar": "الصنف {0} يُخصم من المخزون، وهذا غير متاح للبيع في هذا المتجر بعد. لم يُنشأ الطلب. اختر طبقًا آخر، ويمكن للمتجر إيقاف تتبع مخزونه وإلغاء وصفته."
         },
         {
           "key": "err.food.line_gifted",
@@ -50108,6 +50144,7 @@
           "FOOD_CHECK_NOT_MERGEABLE",
           "FOOD_DISH_SOLD_OUT",
           "FOOD_DISH_LEFT_SHORT",
+          "FOOD_DISH_STOCK_UNSUPPORTED",
           "FOOD_TABLE_RESERVED",
           "SHIFT_ALREADY_OPEN",
           "SHIFT_DAY_CLOSED",

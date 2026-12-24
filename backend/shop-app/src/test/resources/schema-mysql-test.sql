@@ -28132,7 +28132,7 @@ DROP TABLE IF EXISTS pmt_brand_cost_source
 $$
 CREATE TABLE pmt_brand_cost_source (
     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    tenant_no VARCHAR(32) NOT NULL,
+    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
     source_type VARCHAR(16) NOT NULL,
     source_no VARCHAR(64) NOT NULL,
     resource_version VARCHAR(64) NOT NULL,
@@ -28144,7 +28144,7 @@ CREATE TABLE pmt_brand_cost_source (
     basis_json TEXT NOT NULL,
     refund_state_json TEXT NULL,
     payload_hash CHAR(64) NOT NULL,
-    created_at DATETIME(3) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     CONSTRAINT uk_brand_cost_source UNIQUE (tenant_no,source_type,source_no),
     CHECK (total_amount>0)
 )
