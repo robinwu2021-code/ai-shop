@@ -1,7 +1,7 @@
 # TDD-Outbox统一投递与封装
 
 状态：代码已实现并于 2026-10-19 部署到生产，平台 V471 与库存 V10 迁移成功；生产仍为 legacy 投递模式，尚未接管存量事件或启用 unified 模式。
-创建 / 更新：2026-10-19。
+创建：2026-10-19 · 最后更新：2026-12-24（加 §8：带稳定事件号的发布）。
 依据：本次 Outbox review 与用户对统一封装、复用 Spring 能力的要求；现有《PRD-定时任务管理》§三、《运营端-开发计划》链路健康、《PRD-积分模块》AC-PTS-33。
 档位：2；已同步 PRD 的过时调度描述并登记 ADR。用户于 2026-10-19 确认按建议执行；§2.12 保留执行计划，实际结果与偏差见 §5–§7。
 
@@ -445,3 +445,69 @@ Spring Modulith 官方参考：https://docs.spring.io/spring-modulith/reference/
 生产状态（2026-10-19）：`shop-app` 部署 SHA `4229159cc`，health=200；平台 Flyway V471、库存 `inv_flyway_history` V10 均成功。平台 `sys_outbox` 保留 1,413 条旧记录，库存 `inv_outbox` 保留 234 条旧记录；新 delivery 表当前为空。`SHOP_OUTBOX_PLATFORM_MODE` 与 `SHOP_OUTBOX_INVENTORY_MODE` 均未设置，按默认 `legacy` 运行；`SHOP_INVENTORY_ENABLED=true`。本次仅部署向后兼容代码与增量 DDL，没有自动接管历史事件，也没有切换 unified 模式。回滚包为 `shop-app-20261019-093615-357769ed9.jar`。
 
 后续启用 unified 前，仍须按 §2.11 为两库存量建立并审核完整接管清单、暂停旧投递并确认在途结果，再依据运行观测单独切换；不得仅通过设置模式变量启用。
+
+## §8 带稳定事件号的发布（D33，2026-12-24）
+
+状态：代码已实现，在分支上、未合入；核对与处置脚本已写，没有执行过。
+来源：[零售-核心链路验证](零售-核心链路验证-2026-12-23.md) §10.4 的 D33。
+
+### 8.1 要求
+
+| AC | 要求 | 落点 |
+|---|---|---|
+| D33-1 | 统一模式下，发布入口的每一种写法都写现行格式，能投递 | `OutboxEventBus`、`UnifiedOutboxFacade#publish(来源, 事件号, 事件)` |
+| D33-2 | 同号同内容重发只留一条，同号不同内容报错；切换前发过的旧格式行也算发过 | `JdbcOutboxStore#appendOnce` |
+| D33-3 | 以后不能再写进旧格式行 | `OutboxEventBus#legacyRow` 在统一模式下直接报错；两条约束测试 |
+| D33-4 | 已写进去的旧格式行有核对与处置办法 | [deploy/ume/outbox-legacy-rows](../../deploy/ume/outbox-legacy-rows/README.md) |
+
+### 8.2 原因
+
+发布入口有两个写法：`publish(事件)` 与 `publish(事件号, 事件)`。只有前一个判断统一模式，后一个一直照旧格式写，`source_system` 为空。启动检查 `OutboxConfiguration#outboxRegistration` 数到这种待发或失败的行就拒绝启动；统一模式的投递器只看 `sys_outbox_delivery`，所以它们也没投递过。
+
+受影响的不止打印，凡是走后一个写法的都是：
+
+| 调用点 | 事件 | 统一模式下 |
+|---|---|---|
+| `OrderPrintFactServiceImpl#recordControl` | `ORDER_PRINT_CONTROL_CHANGED` | 受影响。线上单**取消**、两条售后退款路都会触发，不只退款成功 |
+| `OpsKitApprovalPort#submit` | `APPROVAL_SUBMIT_REQUESTED` | 受影响：审核提交送不出去 |
+| `EntitlementEventReceiverServiceImpl#receive`（经 `forward`） | 支付权益类事件 | 不在中间件名单里时受影响 |
+| `SandboxSkuSettlement` | 沙箱退款事件 | 受影响，只在沙箱开着时 |
+| `StoreSyncPublisher` | `MERCHANT_STORE_CHANGED` | 不受影响，它自己判断了统一模式 |
+
+只有本进程有必达消费者、或在中间件名单里的类型才会落库；只有通知类消费者的（例如行业通知）不落库，不受影响。
+
+顺带修的一处：`RefundResultServiceImpl` 给打印控制事件传的合并支付单号，单店零售单上是空的。旧写法用 `INSERT IGNORE`，空值被静默改成空串；现行格式要求非空，会让退款收尾失败。改在 `OrderPrintFactServiceImpl` 里统一取「没有合并支付单就用门店订单号」。
+
+### 8.3 做法
+
+- 修在 `OutboxEventBus.publish(事件号, 事件)` 一处，调用点都不改。
+- 来源记 `PLATFORM`，来源事件号与本地事件号都是发布方给的号，下游收到的事件号不变。
+- 有业务事务就跟着它提交、回滚；没有事务的调用方，由发件箱起一个独立事务。在别的库的事务里发布照旧报错。
+- 比较「内容相同」按 JSON 的值比，不比字符串，也不含发生时刻。
+- 稳定事件号的事件不支持按根订单拆成多条（目前只有到货事件会拆，它不走这个写法）。
+- 契约没有动：没有端点、库表、配置、权限码的变化，不需要迁移。
+
+### 8.4 启动检查该不该因为几行旧数据就拒绝启动（待用户定，检查行为没有改）
+
+这道检查防的是：从旧模式切到统一模式时，还没投递的旧事件被悄悄丢下。它在**切换那一刻**有用，在切换**之后**代价过大：
+
+- 一行打印事件没投出去，收银、下单、支付全部起不来，而且要到下次重启才发作，离写入可能隔了很多天。
+- 切换之后它没有出路。报错让人去做接管，但接管入口在来源里已有现行格式事件时会拒绝，只能手工改库。
+
+| 方案 | 做法 | 评价 |
+|---|---|---|
+| A 不变 | 照旧拒绝 | 代码修好后不会再新增，但再有一个漏网的写法就重演一次 |
+| **B 按是否已切换区分（建议）** | 来源里还没有现行格式的事件：照旧拒绝。已经有了：照常启动，记错误日志，健康信息的 `unadopted` 不为 0 时告警 | 切换时的保护还在；切换后的几行旧数据只影响它们自己 |
+| C 只告警 | 任何时候都不拒绝 | 切换时漏了接管，会静默丢一批事件 |
+
+B 的健康字段 `unadopted` 已经有了，改动只在 `OutboxConfiguration` 一处，外加告警规则。
+
+### 8.5 测试
+
+| AC | 测试 |
+|---|---|
+| D33-1、D33-2 | `OutboxStableEventNoTest`（5 条，H2）：同事务提交与回滚、没有事务时、重发与冲突、旧格式行算发过、发布入口逐个方法过一遍。改之前 5 条全红 |
+| D33-3 | 上面最后一条，加 `OutboxWriteEntranceTest`（读源码：只有 `OutboxEventBus` 能往发件箱表写） |
+| 空的合并支付单号 | `OrderPrintControlEventTest` |
+
+没有验证：真 MySQL 上两个事务同时发同一个事件号（代码按唯一键冲突后用锁定读再比对）；真实重启一次；两份 SQL 脚本。

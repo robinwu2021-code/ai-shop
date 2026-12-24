@@ -43,6 +43,16 @@ public interface SubOrderBuyerPort {
     /** 订单收件人称呼快照，存量为空。 */
     Optional<String> receiverSalutationOf(String subOrderNo);
 
+    /** 这张单怎么交付，来单提醒按它选文案；查不到子单时为空。 */
+    Optional<Placement> placementOf(String subOrderNo);
+
+    /**
+     * @param fulfillment 履约方式（{@code Fulfillments}）；门店收银结帐即交付的为空
+     * @param foodBill    餐饮后付的结帐单：菜在付款前就下过、做过，付清不算来了新单
+     */
+    record Placement(String fulfillment, boolean foodBill) {
+    }
+
     record Buyer(String userNo, String orderNo) {
     }
 

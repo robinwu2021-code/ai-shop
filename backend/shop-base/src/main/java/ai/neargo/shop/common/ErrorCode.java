@@ -447,6 +447,16 @@ public enum ErrorCode {
     STORE_ORDER_REFUND_REQUIRED(20036, "err.trade.store_order_refund_required"),
     /** 售后要退的有一部分是当面收的现金，而这次没有店员在场：等店员在售后单上确认退款。与「可退的不够」分开 */
     AFTERSALE_CASH_RETURN_REQUIRED(20045, "err.trade.aftersale_cash_return_required"),
+    /** 线上单只退其中几件：这张单不开放（没开统一退款，或不是零售的线上单），只能整单退。与「金额不正确」分开 */
+    AFTERSALE_LINES_NOT_OPEN(20046, "err.trade.aftersale_lines_not_open"),
+    /** 同上：单里有没花钱的商品（赠品），只退付了钱的会把赠品留下 */
+    AFTERSALE_LINES_FREE_ITEM(20047, "err.trade.aftersale_lines_free_item"),
+    /** 同上：用了积分的单 */
+    AFTERSALE_LINES_POINTS_USED(20048, "err.trade.aftersale_lines_points_used"),
+    /** 同上：货还占着没出库，而占用只能整单放掉 */
+    AFTERSALE_LINES_STOCK_RESERVED(20049, "err.trade.aftersale_lines_stock_reserved"),
+    /** 可以只退几件，但要选「仅退款」：货还没发出，没有东西可寄回 */
+    AFTERSALE_LINES_REFUND_ONLY(20050, "err.trade.aftersale_lines_refund_only"),
 
     // 26xxx · 发票（ADR-063，TDD-发票模块 §2.1）
     INVOICE_REGIME_NOT_ENABLED(26001, "err.invoice.regime_not_enabled"),

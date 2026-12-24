@@ -13,26 +13,22 @@ import ai.neargo.shop.beauty.service.WorkOrderBillService;
 import ai.neargo.shop.beauty.service.WorkOrderService;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
-import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.product.ServiceProductFactsPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 import ai.neargo.shop.spi.trade.PricingCheckoutPort;
 import ai.neargo.shop.beauty.dto.CounterCustomerRef;
-import ai.neargo.shop.spi.user.MerchantQueryPort;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 
-import java.lang.reflect.Proxy;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -54,15 +50,7 @@ class StoreSaleBillIT extends SourceFixture {
                 .withBean(IndustryStoreOrderPort.class, this::storeOrders)
                 .withBean(PricingCheckoutPort.class, SourceFixture::pricingDisabled)
                 .withBean(ServiceProductFactsPort.class, () -> (entity, store, sku) ->
-                        new ServiceProductFactsPort.Fact(entity, store, sku, "G", 1000, 17, 7L, 0L))
-                .withBean(MerchantQueryPort.class, () -> (MerchantQueryPort) Proxy.newProxyInstance(
-                        MerchantQueryPort.class.getClassLoader(), new Class<?>[] {MerchantQueryPort.class},
-                        (proxy, method, args) -> "E".equals(args[0]) ? "TW" : null))
-                .withBean(MarketPort.class, () -> (MarketPort) Proxy.newProxyInstance(
-                        MarketPort.class.getClassLoader(), new Class<?>[] {MarketPort.class},
-                        (proxy, method, args) -> Optional.of(
-                                        new MarketPort.MarketBrief("TW", "台灣", "TWD", 0, "Asia/Taipei", 1, true))
-                                .filter(m -> m.market().equals(args[0]))));
+                        new ServiceProductFactsPort.Fact(entity, store, sku, "G", 1000, 17, 7L, 0L));
     }
 
     IndustryStoreOrderPort storeOrders() {

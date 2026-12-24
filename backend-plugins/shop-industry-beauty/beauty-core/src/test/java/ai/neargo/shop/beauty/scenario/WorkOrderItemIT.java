@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.beauty.BeautyReasons;
 import ai.neargo.shop.beauty.dto.AddWorkOrderItemReq;
 import ai.neargo.shop.beauty.dto.CancelAppointmentReq;
 import ai.neargo.shop.beauty.dto.CancelWorkOrderReq;
@@ -22,6 +23,7 @@ import ai.neargo.shop.beauty.service.impl.StoreSaleCheckout;
 import ai.neargo.shop.beauty.service.impl.WorkOrderItemServiceImpl;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.View;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -311,6 +313,39 @@ class WorkOrderItemIT extends StoreSaleFixture {
             assertThat(workOrderStatus(opened)).isEqualTo("FINISHED");
             assertThat(holdStatus()).isEqualTo("FINISHED");
             assertThat(reserved()).isZero();
+        });
+    }
+
+    /** 5.45：没收过钱的单取消被拒，不说「已收款」；收过一部分的才说。被拒时一项都不撤，之后能取消了照常撤。 */
+    @Test
+    void refusedCancelSaysPaidOnlyWhenMoneyWasReceived() {
+        withTechnician().run(context -> {
+            var opened = arrived(context, 1);
+            String order = resubmit(context, opened.workOrderNo(), "SALE", opened.taskNos()).storeOrder()
+                    .storeOrderNo();
+            cancelFailure = BizException.of(ErrorCode.PAY_FORBIDDEN);
+            unavailable(() -> cancel(context, opened, "C1"));
+            cancelFailure = new IllegalStateException("controlled pay timeout");
+            unavailable(() -> cancel(context, opened, "C2"));
+            assertThat(tradeState(order)).isEqualTo(TradeState.AWAITING_PAYMENT);
+
+            retailMoves(order, View.AWAITING_PAYMENT, 400);
+            cancelFailure = BizException.of(ErrorCode.STORE_ORDER_STATE_INVALID);
+            conflict(() -> cancel(context, opened, "C3"), StoreSaleCheckout.ALREADY_PAID);
+            assertThat(taskStatus(taskAt(1))).isEqualTo("PENDING");
+
+            retailMoves(order, View.AWAITING_PAYMENT, 0);
+            cancelFailure = null;
+            cancel(context, opened, "C4");
+            assertThat(tradeState(order)).isEqualTo(TradeState.CANCELLED);
+            assertThat(taskStatus(taskAt(1))).isEqualTo("VOIDED");
+        });
+    }
+
+    private static void unavailable(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(BizException.class, failure -> {
+            assertThat(failure.errorCode()).isEqualTo(ErrorCode.BEAUTY_DEPENDENCY_UNAVAILABLE);
+            assertThat(failure.args()).containsExactly(BeautyReasons.DEPENDENCY_UNAVAILABLE);
         });
     }
 

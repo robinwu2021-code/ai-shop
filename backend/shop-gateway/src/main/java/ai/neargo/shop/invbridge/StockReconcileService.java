@@ -26,7 +26,12 @@ import java.util.Objects;
 import java.util.List;
 import org.springframework.jdbc.core.RowMapper;
 
-/** Durable, idempotent entry point for merchant initiated stock reconciliation. */
+/**
+ * 单品对账与写回登记，按操作号幂等。
+ *
+ * <p>写回关着时（{@link StockFacts#writebackAllowed}）没有可对的账，登记表 {@code prd_stock_sync_operation} 一次都不碰
+ * （正式库没有这张表，X38）：记录为空、单笔当不存在、发起对账 403、自动写回当没写。
+ */
 @Service
 @ConditionalOnInventoryService
 public class StockReconcileService {
@@ -75,12 +80,15 @@ public class StockReconcileService {
         this.action = (entity, store, sku, sourceRef) -> writeback.syncOne(entity, store, sku, sourceRef);
         this.stockSync = null;
         this.invManaged = null;
-        this.facts = null;
+        this.facts = new StockFacts(null);
         this.merchants = null;
         this.json = json;
     }
 
     public OperationResult reconcile(String entityNo, String storeNo, String skuNo, String reason, String operationNo) {
+        if (!facts.writebackAllowed(entityNo)) {
+            throw BizException.of(ErrorCode.FORBIDDEN);
+        }
         requireText(entityNo, "entityNo");
         requireText(storeNo, "storeNo");
         requireText(skuNo, "skuNo");
@@ -116,6 +124,9 @@ public class StockReconcileService {
     /** Shared operation path for existing automatic triggers; sourceRef remains the legacy log idempotency key. */
     public StockSyncService.Result sync(String entityNo, String storeNo, String skuNo, String sourceRef,
                                         boolean requireEnabled, String reason) {
+        if (!facts.writebackAllowed(entityNo)) {
+            return null;
+        }
         String operationNo = "AUTO-" + hash(String.join("\n", entityNo, storeNo, skuNo, sourceRef)).substring(0, 60);
         String requestHash = hash(String.join("\n", entityNo, storeNo, skuNo, reason, sourceRef,
                 Boolean.toString(requireEnabled)));
@@ -147,7 +158,6 @@ public class StockReconcileService {
     private StockSyncService.Result syncRaw(String entityNo, String storeNo, String skuNo, String sourceRef,
                                            boolean requireEnabled) {
         if (requireEnabled && !stockSync.enabled(storeNo)) return null;
-        if (!facts.writebackAllowed(entityNo)) return null;
         if (invManaged.managedSkus(List.of(skuNo)).isEmpty()) return null;
         requireExclusiveSource(entityNo, storeNo);
         StockFacts.StockAt st = facts.stockAt(entityNo, storeNo, skuNo);
@@ -167,16 +177,22 @@ public class StockReconcileService {
     }
 
     public OperationResult result(String entityNo, String storeNo, String operationNo) {
+        if (!facts.writebackAllowed(entityNo)) {
+            throw BizException.of(ErrorCode.NOT_FOUND);
+        }
         var rows = jdbc.query("SELECT status,result_json FROM prd_stock_sync_operation WHERE operation_no=? AND entity_no=? AND store_no=?",
                 (rs, row) -> new OperationResult(operationNo, rs.getString(1), readResult(rs.getString(2))),
                 operationNo, entityNo, storeNo);
-        if (rows.isEmpty()) throw new IllegalArgumentException("库存操作不存在");
+        if (rows.isEmpty()) throw BizException.of(ErrorCode.NOT_FOUND);
         var row=rows.get(0);
         return new OperationResult(row.operationNo(),row.status(),row.result(),documentNo(operationNo));
     }
 
     /** Merchant-safe, newest-first operation history; raw outbox payloads are never exposed. */
     public List<OperationRecord> records(String entityNo, String storeNo, String skuNo, int page, int size) {
+        if (!facts.writebackAllowed(entityNo)) {
+            return List.of();
+        }
         int safePage = Math.max(0, page);
         int safeSize = Math.min(100, Math.max(1, size));
         String sql = "SELECT operation_no,sku_no,reason,status,result_json,updated_at FROM prd_stock_sync_operation " +

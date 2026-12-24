@@ -26,8 +26,8 @@ public interface DeviceBindingService {
     /**
      * 绑定并（有权时）签发设备密钥（19 号方案 §5.3、A3）。
      *
-     * <p>每次真正的改绑都换密钥、旧的立即作废；{@code issueSecret=false}（调用人在这家店没有 {@code pos:device}）
-     * 时清空密钥，这台设备暂时不能用门店代码登录。同一 Idempotency-Key 同店重放不换密钥：10 分钟内返回同一个原文，
+     * <p>有权的人每次真正的改绑都换密钥、旧的立即作废。{@code issueSecret=false}（调用人在这家店没有 {@code pos:device}）
+     * 时：还绑在同一家店就保留原密钥，不返回原文；换了店或已解绑就清空，这台设备暂时不能用门店代码登录。同一 Idempotency-Key 同店重放不换密钥：10 分钟内返回同一个原文，
      * 之后返回空（原文不落库，只在本实例内存里留 10 分钟）。
      *
      * @return 设备密钥原文；没签发时为空

@@ -1,7 +1,17 @@
 package ai.neargo.shop.trade.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import ai.neargo.common.data.scope.DataScopeContext;
+import ai.neargo.common.data.scope.DataScopeHandler;
+import ai.neargo.common.data.scope.DataScopeTableRegistry;
+import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.auth.ScopeDim;
+import ai.neargo.shop.spi.pay.MarketPort;
+import ai.neargo.shop.spi.pay.MarketPort.MarketBrief;
+import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.mapper.CashShiftMapper;
 import ai.neargo.shop.trade.mapper.CashShiftMapper.Sales;
 import ai.neargo.shop.trade.mapper.CashShiftMapper.ShiftRow;
@@ -12,8 +22,13 @@ import ai.neargo.shop.trade.payment.OrderPaymentCodes.Status;
 import ai.neargo.shop.trade.service.CashShiftCodes.ShiftStatus;
 import ai.neargo.shop.trade.service.CashShiftService.Counter;
 import ai.neargo.shop.trade.service.CashShiftService.MethodMoney;
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSession;
@@ -22,8 +37,12 @@ import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import tools.jackson.databind.json.JsonMapper;
 
 /** 一个班按付款方式收了、退了多少，优惠多少（TDD-Pocket只读数据补充 AC6）。直接跑 {@link CashShiftMapper} 的 SQL */
 class CashShiftMoneyTest {
@@ -51,9 +70,22 @@ class CashShiftMoneyTest {
         db.execute("CREATE TABLE ord_terminal_payment(tenant_no VARCHAR(32),pay_order_no VARCHAR(32),"
                 + "operator_no VARCHAR(32))");
         db.execute("CREATE TABLE ord_store_order(tenant_no VARCHAR(32),store_order_no VARCHAR(32),"
-                + "order_kind VARCHAR(16),discount_amount BIGINT,status VARCHAR(16),deleted INT)");
+                + "order_kind VARCHAR(16),discount_amount BIGINT,status VARCHAR(16),deleted INT,user_no VARCHAR(32))");
+        db.execute("CREATE TABLE ord_cash_shift(id BIGINT AUTO_INCREMENT PRIMARY KEY,tenant_no VARCHAR(32),"
+                + "entity_no VARCHAR(32),store_no VARCHAR(32),shift_no VARCHAR(32),day_no VARCHAR(32),"
+                + "business_date DATE,device_no VARCHAR(32),device_shift_id VARCHAR(32),cashier_no VARCHAR(32),"
+                + "currency CHAR(3),status VARCHAR(16),opened_at DATETIME(3),closed_at DATETIME(3),"
+                + "closed_by VARCHAR(32),close_count_no VARCHAR(32),cash_sale_amount BIGINT,cash_refund_amount BIGINT)");
+        db.execute("CREATE TABLE ord_cash_entry(tenant_no VARCHAR(32),entity_no VARCHAR(32),store_no VARCHAR(32),"
+                + "shift_no VARCHAR(32),kind VARCHAR(16),amount BIGINT)");
+        // 与线上同一道数据范围；登记的列照抄 DataScopeRegistration 里订单表那一行
+        var scopes = new DataScopeTableRegistry();
+        scopes.register("ord_store_order", Map.of(ScopeDim.SELF, "user_no", ScopeDim.MERCHANT, "entity_no"));
+        var scope = new MybatisPlusInterceptor();
+        scope.addInnerInterceptor(new DataPermissionInterceptor(new DataScopeHandler(scopes)));
         var config = new Configuration(new Environment("t", new JdbcTransactionFactory(), ds));
         config.setMapUnderscoreToCamelCase(true);
+        config.addInterceptor(scope);
         config.addMapper(CashShiftMapper.class);
         session = new SqlSessionFactoryBuilder().build(config).openSession(true);
         shifts = session.getMapper(CashShiftMapper.class);
@@ -61,6 +93,7 @@ class CashShiftMoneyTest {
 
     @AfterEach
     void close() {
+        DataScopeContext.clear();
         session.close();
     }
 
@@ -122,6 +155,43 @@ class CashShiftMoneyTest {
         assertThat(shifts.sales(DESK, EVENING, CashShiftServiceImpl.OPEN_END)).isEqualTo(new Sales(1, 40));
     }
 
+    static Stream<Arguments> cashiers() {
+        return Stream.of(
+                Arguments.of("店主：登录号与员工号不同", LoginUser.merchantByUser("U-9", "店主")),
+                Arguments.of("员工：登录号就是员工号", LoginUser.merchant("SF-1", "收银员")));
+    }
+
+    /** 商户会话的数据范围是「本人」，对着订单上的买家号；班次数的是店里的单，谁登录都一样（D31） */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("cashiers")
+    void whoeverIsLoggedInSeesEveryOrderOfTheShift(String who, LoginUser user) {
+        db.update("INSERT INTO ord_cash_shift(tenant_no,entity_no,store_no,shift_no,business_date,cashier_no,currency,"
+                + "status,opened_at) VALUES('MAIN','E1','S1','CS-1',?,'SF-1','TWD',?,?)", OPENED.toLocalDate(),
+                ShiftStatus.OPEN, OPENED);
+        order("SO1", 100, "COMPLETED");
+        order("SO2", 40, "COMPLETED");
+        db.update("UPDATE ord_store_order SET user_no='BUYER-1' WHERE store_order_no='SO2'");
+        cash("SO1", 500, "SF-1", 1);
+        cash("SO2", 300, "SF-1", 2);
+        DataScopeContext.set(user.dataScope());
+
+        var view = service().get(DESK, "CS-1");
+
+        assertThat(view.orderCount()).isEqualTo(2);
+        assertThat(view.discountMinor()).isEqualTo(140);
+        assertThat(view.moneyByMethod()).containsExactly(new MethodMoney("CASH", 2, 800, 0, 0, 0));
+        assertThat(view.cashSaleMinor()).isEqualTo(800);
+    }
+
+    private CashShiftServiceImpl service() {
+        var merchants = mock(MerchantQueryPort.class);
+        when(merchants.marketOf("E1")).thenReturn("TW");
+        var markets = mock(MarketPort.class);
+        when(markets.find("TW")).thenReturn(
+                Optional.of(new MarketBrief("TW", "台湾", "TWD", 0, "Asia/Taipei", 1, true)));
+        return new CashShiftServiceImpl(shifts, merchants, markets, JsonMapper.builder().build());
+    }
+
     /** 收款终端与外接刷卡机在库里都是 CARD，看钱是不是店员记的 */
     @Test
     void theExternalCardMachineIsToldApartFromTheTerminal() {
@@ -143,7 +213,7 @@ class CashShiftMoneyTest {
     }
 
     private void order(String no, long discount, String status) {
-        db.update("INSERT INTO ord_store_order VALUES('MAIN',?,'NORMAL',?,?,0)", no, discount, status);
+        db.update("INSERT INTO ord_store_order VALUES('MAIN',?,'NORMAL',?,?,0,NULL)", no, discount, status);
     }
 
     private void cash(String order, long amount, String by, int hours) {

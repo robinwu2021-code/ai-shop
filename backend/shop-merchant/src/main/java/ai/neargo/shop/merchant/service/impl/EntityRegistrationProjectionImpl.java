@@ -36,6 +36,7 @@ public class EntityRegistrationProjectionImpl implements EntityRegistrationProje
   static final String BLOCKED = "BLOCKED";
   static final String REJECTED = "REJECTED";
   static final String NEED_MORE = "NEED_MORE";
+  private static final String PROJECTED_QUAL_PREFIX = "EPQ-";
   private final JdbcTemplate jdbc;
   private final MasterDataPort master;
   private final ObjectMapper json;
@@ -193,8 +194,18 @@ public class EntityRegistrationProjectionImpl implements EntityRegistrationProje
         now,
         tenant,
         facts.entityNo());
-    String qualNo = "EPQ-" + StoreContentVersion.hash(facts.entityNo()).substring(0, 40);
-    var projected = registrations.stream().filter(r -> qualNo.equals(r.get("qual_no"))).findFirst();
+    // qual_no is varchar(32) in production. Rows projected before that was respected carry a longer
+    // number, so an existing projection is recognised by its prefix and keeps the number it has.
+    var projected =
+        registrations.stream()
+            .map(r -> (String) r.get("qual_no"))
+            .filter(no -> no.startsWith(PROJECTED_QUAL_PREFIX))
+            .findFirst();
+    String qualNo =
+        projected.orElseGet(
+            () ->
+                PROJECTED_QUAL_PREFIX
+                    + StoreContentVersion.hash(facts.entityNo()).substring(0, 28));
     if (projected.isPresent())
       jdbc.update(
           "UPDATE mch_qualification SET"

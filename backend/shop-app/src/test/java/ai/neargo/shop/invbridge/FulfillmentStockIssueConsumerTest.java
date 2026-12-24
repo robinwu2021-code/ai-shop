@@ -105,6 +105,45 @@ class FulfillmentStockIssueConsumerTest {
         consumer.routeIndustryStock(router);consumer.consume(event);
         verifyNoInteractions(stock,inventory,providers);
     }
+    /** 整件商品：计划写规格号，库存服务回物料号；定义指纹含物料号，指纹一致就是同一件 */
+    @Test void finishedDishIsProvedByItsDefinitionBecauseTheServiceAnswersWithItsOwnItemNumber() {
+        servedLine("SKU", "ITM-1", DEFINITION, "FINISHED_SKU");
+        consumer.consume(event);
+        verifyNoInteractions(stock, inventory, providers);
+    }
+    @Test void finishedDishWithAnotherDefinitionIsStillRejected() {
+        servedLine("SKU", "ITM-2", "1".repeat(64), "FINISHED_SKU");
+        assertThatThrownBy(() -> consumer.consume(event)).hasMessage("STOCK_FULFILLMENT_OWNER_PROOF_INVALID");
+    }
+    @Test void recipeMaterialMustStillBeTheVeryItemThatWasPlanned() {
+        servedLine("ITM-1", "ITM-2", DEFINITION, "RECIPE_MATERIAL");
+        assertThatThrownBy(() -> consumer.consume(event)).hasMessage("STOCK_FULFILLMENT_OWNER_PROOF_INVALID");
+    }
+    private static final String DEFINITION = "0".repeat(64);
+    /** 后付单上完菜：计划里一行，库存服务按给定的物料号与指纹回执 */
+    private void servedLine(String planned, String answered, String answeredDefinition, String kind) {
+        setup(3, false);
+        var two = new BigDecimal("2");
+        var branch = new Branch("C", "SUB-1", "S", kind, two, "EA",
+                List.of(new Leaf("L", planned, two, "EA", DEFINITION)));
+        var draft = new Plan(scope, "PLAN", "", List.of(branch));
+        var plan = new Plan(scope, "PLAN", InventoryDemandPlanFacts.hash(draft), draft.branches());
+        var source = new OrdIndustryOrderSource();
+        source.setInventoryOwner("INDUSTRY_INVENTORY_V2");
+        source.setOrderMode("POSTPAY");
+        source.setStatus("ACCEPTED");
+        source.setDemandPlanNo("PLAN");
+        source.setDemandPlanHash(plan.planHash());
+        source.setDemandPlanSnapshot(new ObjectMapper().writeValueAsString(plan));
+        when(sources.selectOne(any())).thenReturn(source);
+        var router = mock(IndustryStockOwnerRouter.class);
+        var owner = mock(InventoryDemandPlanPort.class);
+        when(router.exact("INDUSTRY_INVENTORY_V2", plan, 3)).thenReturn(owner);
+        when(owner.query(scope)).thenReturn(new Receipt(scope, "PLAN", plan.planHash(), "ACCEPTED_UNPAID", 3, null,
+                List.of(new Progress("L", "C", "SUB-1", kind, answered, two, two, BigDecimal.ZERO, "EA",
+                        answeredDefinition, "DOC", "MOV", null, null, "UNKNOWN"))));
+        consumer.routeIndustryStock(router);
+    }
     @Test void handoffFirstVerifiesOriginalPaymentThenAllocatesAndIssues() {
         setup(2,true); consumer.consume(event);
         var ordered=inOrder(stock); ordered.verify(stock).allocatePaid("PAY-1");

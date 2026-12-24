@@ -9,6 +9,7 @@ import ai.neargo.shop.svc.ServiceLocator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -82,7 +83,7 @@ class InventoryRemoteModeTest {
         InventoryClient.Session session = mock(InventoryClient.Session.class);
         when(client.owner("M1", null, "SYSTEM")).thenReturn(session);
         var consumer = new ServiceItemProjectionConsumer(client, mock(InventoryLedgers.class),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(), mock(ObjectProvider.class));
 
         consumer.consume(event(42, """
                 {"entityNo":"M1","skuNo":"S1","title":"蘋果","specText":"10斤裝","barcode":"471","saleUnit":"BOX"}"""));
@@ -102,7 +103,7 @@ class InventoryRemoteModeTest {
         InventoryClient.Session session = mock(InventoryClient.Session.class);
         when(client.owner(anyString(), any(), anyString())).thenReturn(session);
         var consumer = new ServiceItemProjectionConsumer(client, mock(InventoryLedgers.class),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(), mock(ObjectProvider.class));
         String payload = """
                 {"entityNo":"M1","skuNo":"S1","title":"蘋果"}""";
 
@@ -126,7 +127,7 @@ class InventoryRemoteModeTest {
         InventoryClient.Session session = mock(InventoryClient.Session.class);
         when(client.owner(anyString(), any(), anyString())).thenReturn(session);
         var consumer = new ServiceItemProjectionConsumer(client, mock(InventoryLedgers.class),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(), mock(ObjectProvider.class));
         assertThat(consumer.supports("SKU_INV_MODE_CHANGED")).isTrue();
 
         SysOutbox on = event(7, """
@@ -160,7 +161,7 @@ class InventoryRemoteModeTest {
         InventoryClient.Session session = mock(InventoryClient.Session.class);
         when(client.owner(anyString(), any(), anyString())).thenReturn(session);
         var consumer = new ServiceItemProjectionConsumer(client, mock(InventoryLedgers.class),
-                JsonMapper.builder().build());
+                JsonMapper.builder().build(), mock(ObjectProvider.class));
         assertThat(consumer.supports("SKU_RETIRED")).isTrue();
         assertThat(consumer.supports("GOODS_ON_SALE_CHANGED")).isTrue();
 

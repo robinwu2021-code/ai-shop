@@ -336,6 +336,21 @@
             "nullable": true,
             "description": "是否称重商品；空 = 没填过，按计件处理"
           },
+          "categoryNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "平台类目号"
+          },
+          "categoryName": {
+            "type": "string",
+            "nullable": true,
+            "description": "本店货架上的分类名：店主改过名用改的，没改用平台类目名；不在本店货架上为空"
+          },
+          "categorySort": {
+            "type": "integer",
+            "nullable": true,
+            "description": "店主排的分类顺序，小的在前；不在本店货架上为空"
+          },
           "skus": {
             "type": "array",
             "items": {

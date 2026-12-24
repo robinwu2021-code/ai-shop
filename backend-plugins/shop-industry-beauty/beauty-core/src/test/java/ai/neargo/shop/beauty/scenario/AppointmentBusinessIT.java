@@ -162,6 +162,11 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     .containsEntry("change_no", result.operationNo());
             assertThat(count("SELECT COALESCE(SUM(held_qty),0) FROM rsv_resource_bucket")).isZero();
             assertThat(sql.queryForObject("SELECT party_size FROM bty_appointment", Integer.class)).isEqualTo(1);
+            // 记门店时区；时刻照旧存 UTC（5.48）
+            assertThat(sql.queryForMap("SELECT timezone, start_at FROM bty_appointment"))
+                    .containsEntry("timezone", "Asia/Taipei").containsEntry("start_at", start.toLocalDateTime());
+            assertThat(sql.queryForObject("SELECT timezone FROM bty_appointment_revision", String.class))
+                    .isEqualTo("Asia/Taipei");
             assertThat(sql.queryForList("SELECT status FROM bty_appointment_item", String.class))
                     .containsExactly("CONFIRMED", "CONFIRMED");
             // 同一预览不能被另一个请求键再用一次
@@ -241,6 +246,7 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
             service.cancelMyAppointment("USR2", blocker.appointmentNo(),
                     new CancelAppointmentReq(blocker.revision(), "free"), "FREE");
             login(LoginUser.consumer("USR1", "customer"));
+            sql.update("UPDATE bty_appointment SET timezone='UTC'"); // 以前存成 UTC 的预约，改期后跟着记对
             var again = service.previewMyAppointmentChange("USR1", root.appointmentNo(), new
                     PreviewMyAppointmentChangeReq(root.revision(), start.plusHours(2),
                     List.of(new AppointmentItemReq("SKU", 1)), "P1"));
@@ -248,6 +254,9 @@ class AppointmentBusinessIT extends BeautyExecutionFixture {
                     new ChangeAppointmentReq(again.previewNo(), root.revision(), "change", null), "CHANGE");
             assertThat(accepted.status()).isEqualTo("CONFIRMED");
             assertThat(accepted.revision()).isGreaterThan(root.revision());
+            assertThat(sql.queryForMap("SELECT timezone, start_at FROM bty_appointment WHERE appointment_no=?",
+                    root.appointmentNo())).containsEntry("timezone", "Asia/Taipei")
+                    .containsEntry("start_at", start.plusHours(2).toLocalDateTime());
             assertThat(sql.queryForList("SELECT status FROM bty_appointment_revision WHERE appointment_no=? "
                     + "AND change_no IS NOT NULL ORDER BY arrangement_revision", String.class, root.appointmentNo()))
                     .containsExactly("SUPERSEDED", "REJECTED", "CONFIRMED");

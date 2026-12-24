@@ -9,6 +9,7 @@ import ai.neargo.shop.trade.order.refund.model.RefundPlan;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** 售后退款要不要归还库存、还哪几件。建退款时定下，之后订单状态再变也不改。 */
@@ -58,8 +59,9 @@ public final class AfterSaleRestock {
         return item.getSupplyStoreNo() == null ? order.getStoreNo() : item.getSupplyStoreNo();
     }
 
-    public static List<SkuQty> needs(OrdSubOrder order, List<OrdItem> items, RefundPlan plan) {
-        return plan.lines().stream().map(line -> {
+    /** 要还回去的几件。{@code unsaleable} 是收货时记了不能再卖的订单行，不还 */
+    public static List<SkuQty> needs(OrdSubOrder order, List<OrdItem> items, RefundPlan plan, Set<Long> unsaleable) {
+        return plan.lines().stream().filter(line -> line.qty() > 0 && !unsaleable.contains(line.itemId())).map(line -> {
             var item = items.stream().filter(i -> i.getId() == line.itemId()).findFirst().orElseThrow();
             return new SkuQty(item.getSkuNo(), line.qty(), supplyStore(order, item));
         }).toList();

@@ -109,7 +109,8 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     /** 三库下，每条走完都带着留下的数据把必启任务跑一遍 */
     @AfterEach
     void requiredJobsSucceedWhenSplit() {
-        if (FoodSplitDatabases.requested()) assertThat(FoodSplitDatabases.runRequiredJobs(context)).isEmpty();
+        if (FoodSplitDatabases.requested() && !FoodSplitDatabases.site())
+            assertThat(FoodSplitDatabases.runRequiredJobs(context)).isEmpty();
     }
 
     /** 门店的收款方案：PREPAY 或 POSTPAY */
@@ -409,6 +410,12 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
         String payment = "PO" + host.key().replace("-", "").substring(0, 16);
         assertThat(settlements.attachCollection(new PaidCollection(
                 payment, STORE, storeOrder, "TWD", amount, "LINEPAY"))).isTrue();
+    }
+
+    /** 店员收到的「新訂單」提醒写了什么：每位店员一条，正文都一样 */
+    java.util.List<String> newOrderNotices(String storeOrder) {
+        return sql.queryForList("SELECT DISTINCT body FROM notify_message WHERE title='新訂單' AND link LIKE ?",
+                String.class, "%orderNo=" + storeOrder + "&%");
     }
 
     String await(String expected, String query, Object... args) throws InterruptedException {

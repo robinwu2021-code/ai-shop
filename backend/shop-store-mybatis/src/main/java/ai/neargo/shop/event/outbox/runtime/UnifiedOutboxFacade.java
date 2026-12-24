@@ -44,7 +44,8 @@ public final class UnifiedOutboxFacade {
     private BiFunction<String, DomainEvent, List<Publication>> expansion;
     public void setExpansion(BiFunction<String, DomainEvent, List<Publication>> expansion) { this.expansion = expansion; }
     private record BatchKey(Object transaction, String source) { }
-    private record Pending(OutboxEnvelope envelope, Map<String, Boolean> targets, boolean archive) { }
+    /** @param stable 事件号由发布方给定，写入前要按它去重 */
+    private record Pending(OutboxEnvelope envelope, Map<String, Boolean> targets, boolean archive, boolean stable) { }
     private static final class Batch {
         final List<Pending> pending = new java.util.ArrayList<>();
         boolean flushed;
@@ -142,9 +143,30 @@ public final class UnifiedOutboxFacade {
     public void setWakeup(Consumer<String> wakeup) { this.wakeup = wakeup; }
 
     public PublishReceipt publish(String source, DomainEvent event, PublishOptions options) {
+        return enqueue(source, BizKey.next(BizKey.EVENT), event, options, false);
+    }
+
+    /**
+     * 以发布方给定的稳定事件号发布：重发同号同内容只留一条，同号不同内容报错。
+     * 有业务事务就跟着它提交；没有事务的调用方由这里起一个。
+     */
+    public PublishReceipt publish(String source, String eventNo, DomainEvent event) {
+        var publications = expansion == null ? List.of(new Publication(event, routes.apply(source, event)))
+                : expansion.apply(source, event);
+        if (publications.size() != 1) {
+            throw new IllegalArgumentException("Stable event number requires exactly one publication: " + eventNo);
+        }
+        var publication = publications.getFirst();
+        java.util.function.Supplier<PublishReceipt> work =
+                () -> enqueue(source, eventNo, publication.event(), publication.options(), true);
+        return TransactionSynchronizationManager.isActualTransactionActive()
+                ? work.get() : store(source).inNewTransaction(work);
+    }
+
+    private PublishReceipt enqueue(String source, String eventNo, DomainEvent event, PublishOptions options,
+                                   boolean stable) {
         if (maintenance) { throw new IllegalStateException("Outbox source is under maintenance"); }
         store(source).requireSourceTransaction();
-        String eventNo = BizKey.next(BizKey.EVENT);
         // Native PLATFORM V471 and Inventory V10 persist DATETIME(0). Choose representable time before first identity.
         // Supplied accept/forward envelopes retain their exact existing timestamp and fingerprint inputs.
         Instant occurredAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
@@ -154,6 +176,7 @@ public final class UnifiedOutboxFacade {
         Map<String, Boolean> targets = targets(source, event.eventType());
         boolean archive = archiveOnly.contains(source + ":" + event.eventType());
         if (archive && !targets.isEmpty()) { throw new IllegalStateException("Archive route conflicts with consumers"); }
+        if (stable && store(source).recorded(envelope)) { return new PublishReceipt(eventNo, false); }
         BatchKey key = new BatchKey(OutboxTransactions.currentIdentity(), source);
         Batch batch = batches.computeIfAbsent(key, ignored -> {
             Batch created = new Batch();
@@ -163,7 +186,11 @@ public final class UnifiedOutboxFacade {
                     created.flushed = true;
                     store(source).reserveStreams(created.pending.stream().map(p -> p.envelope().streamKey()).toList());
                     for (var pending : created.pending) {
-                        store(source).append(pending.envelope(), pending.targets(), pending.archive());
+                        if (pending.stable()) {
+                            store(source).appendOnce(pending.envelope(), pending.targets(), pending.archive());
+                        } else {
+                            store(source).append(pending.envelope(), pending.targets(), pending.archive());
+                        }
                     }
                 }
                 @Override public void afterCommit() { signalSafely(source); }
@@ -172,7 +199,7 @@ public final class UnifiedOutboxFacade {
             return created;
         });
         if (batch.flushed) { throw new IllegalStateException("Cannot publish after source outbox flush"); }
-        batch.pending.add(new Pending(envelope, targets, archive));
+        batch.pending.add(new Pending(envelope, targets, archive, stable));
         return new PublishReceipt(eventNo, true);
     }
 
