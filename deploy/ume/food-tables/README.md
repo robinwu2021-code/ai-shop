@@ -21,6 +21,8 @@
 | `13-n_industry-line-portion.sql` | `n_industry` | 建 2 张：菜品行分出的份 `fnb_order_line_portion`、赠菜记录 `fnb_line_gift`（12-23 新增） | 换包之前；启动校验要求有这两张表 |
 | `15-n_industry-reservation-preorder.sql` | `n_industry` | 建 1 张：预约单预点的菜 `fnb_reservation_preorder`（12-23 新增，本机建、重复建、回退、重建、有数据回退都试过） | 打开 `reservation-preorders` 之前；不开就不用建 |
 
+**还没有脚本的一张**：`fnb_menu_channel_binding`（菜单绑定外卖平台的店）。接外卖平台之前要补，放哪个库先定，见 [02-food-trade.sql](../industry-release/02-food-trade.sql) 开头；不接平台用不到，服务照常启动。
+
 每份都有同名的 `-rollback.sql`。改过任何一份，先在本机跑 `verify-local.sh`：从零建库、全部执行、逐份回退、重建，每步比对结构。建表都不带 `IF NOT EXISTS`：表已经存在就停下，不会悄悄跳过。
 
 ## 2 和旧结构的差别

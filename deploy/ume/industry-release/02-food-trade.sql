@@ -1,49 +1,55 @@
--- Target the verified n_trade_v2 schema. First verify each source table is empty.
--- Carry the current mapper contract across without copying any records.
--- 不要整份执行：fnb_bundle、fnb_bundle_choice、fnb_bundle_group、fnb_modifier、fnb_modifier_component 不要建，见下面两处注释。
--- 不要执行下面 3 张：套餐、加料 2026-12-24 已并入商品表，代码不再用（TDD-餐饮F1商品并入prd §8）。
-CREATE TABLE `fnb_bundle` LIKE `ai_shop_ume`.`fnb_bundle`;
-CREATE TABLE `fnb_bundle_choice` LIKE `ai_shop_ume`.`fnb_bundle_choice`;
-CREATE TABLE `fnb_bundle_group` LIKE `ai_shop_ume`.`fnb_bundle_group`;
-CREATE TABLE `fnb_business_day` LIKE `ai_shop_ume`.`fnb_business_day`;
-CREATE TABLE `fnb_business_share_plan` LIKE `ai_shop_ume`.`fnb_business_share_plan`;
-CREATE TABLE `fnb_cart_delivery` LIKE `ai_shop_ume`.`fnb_cart_delivery`;
-CREATE TABLE `fnb_channel_import_guard` LIKE `ai_shop_ume`.`fnb_channel_import_guard`;
-CREATE TABLE `fnb_channel_order_source` LIKE `ai_shop_ume`.`fnb_channel_order_source`;
-CREATE TABLE `fnb_channel_party` LIKE `ai_shop_ume`.`fnb_channel_party`;
-CREATE TABLE `fnb_charge_intent` LIKE `ai_shop_ume`.`fnb_charge_intent`;
-CREATE TABLE `fnb_check` LIKE `ai_shop_ume`.`fnb_check`;
-CREATE TABLE `fnb_check_cart` LIKE `ai_shop_ume`.`fnb_check_cart`;
-CREATE TABLE `fnb_check_cart_item` LIKE `ai_shop_ume`.`fnb_check_cart_item`;
-CREATE TABLE `fnb_core_line_allocation` LIKE `ai_shop_ume`.`fnb_core_line_allocation`;
-CREATE TABLE `fnb_core_order_binding` LIKE `ai_shop_ume`.`fnb_core_order_binding`;
-CREATE TABLE `fnb_dish` LIKE `ai_shop_ume`.`fnb_dish`;
-CREATE TABLE `fnb_dish_option_group` LIKE `ai_shop_ume`.`fnb_dish_option_group`;
-CREATE TABLE `fnb_menu` LIKE `ai_shop_ume`.`fnb_menu`;
-CREATE TABLE `fnb_menu_category` LIKE `ai_shop_ume`.`fnb_menu_category`;
-CREATE TABLE `fnb_menu_channel_binding` LIKE `ai_shop_ume`.`fnb_menu_channel_binding`;
-CREATE TABLE `fnb_menu_context` LIKE `ai_shop_ume`.`fnb_menu_context`;
-CREATE TABLE `fnb_menu_exception` LIKE `ai_shop_ume`.`fnb_menu_exception`;
-CREATE TABLE `fnb_menu_item` LIKE `ai_shop_ume`.`fnb_menu_item`;
-CREATE TABLE `fnb_menu_item_option_group` LIKE `ai_shop_ume`.`fnb_menu_item_option_group`;
-CREATE TABLE `fnb_menu_item_sku` LIKE `ai_shop_ume`.`fnb_menu_item_sku`;
-CREATE TABLE `fnb_menu_schedule` LIKE `ai_shop_ume`.`fnb_menu_schedule`;
-CREATE TABLE `fnb_menu_store` LIKE `ai_shop_ume`.`fnb_menu_store`;
--- 不要执行下面 2 张：套餐、加料 2026-12-24 已并入商品表，代码不再用（TDD-餐饮F1商品并入prd §8）。
-CREATE TABLE `fnb_modifier` LIKE `ai_shop_ume`.`fnb_modifier`;
-CREATE TABLE `fnb_modifier_component` LIKE `ai_shop_ume`.`fnb_modifier_component`;
-CREATE TABLE `fnb_option_group` LIKE `ai_shop_ume`.`fnb_option_group`;
-CREATE TABLE `fnb_option_group_item` LIKE `ai_shop_ume`.`fnb_option_group_item`;
-CREATE TABLE `fnb_order_batch` LIKE `ai_shop_ume`.`fnb_order_batch`;
-CREATE TABLE `fnb_order_component` LIKE `ai_shop_ume`.`fnb_order_component`;
-CREATE TABLE `fnb_order_line` LIKE `ai_shop_ume`.`fnb_order_line`;
-CREATE TABLE `fnb_order_modifier` LIKE `ai_shop_ume`.`fnb_order_modifier`;
-CREATE TABLE `fnb_return` LIKE `ai_shop_ume`.`fnb_return`;
-CREATE TABLE `fnb_return_amendment` LIKE `ai_shop_ume`.`fnb_return_amendment`;
-CREATE TABLE `fnb_return_item` LIKE `ai_shop_ume`.`fnb_return_item`;
-CREATE TABLE `fnb_sales_quota_claim` LIKE `ai_shop_ume`.`fnb_sales_quota_claim`;
-CREATE TABLE `fnb_sales_restriction` LIKE `ai_shop_ume`.`fnb_sales_restriction`;
-CREATE TABLE `fnb_seat` LIKE `ai_shop_ume`.`fnb_seat`;
-CREATE TABLE `fnb_settlement` LIKE `ai_shop_ume`.`fnb_settlement`;
-CREATE TABLE `fnb_settlement_item` LIKE `ai_shop_ume`.`fnb_settlement_item`;
-CREATE TABLE `fnb_sku_station` LIKE `ai_shop_ume`.`fnb_sku_station`;
+-- 【整份作废，不要执行】2026-12-24。留着只为查旧结构；目标库 n_trade_v2 已删，源库里的旧表也不再是现行结构。
+-- 餐饮建表现在只认 deploy/ume/food-tables/（行业库 01、02、10 等，交易库 03）。
+--
+-- 作废前逐张核对过这 44 张：
+--   21 张在 food-tables/ 按新结构另建：01 建 9 张，02 建 4 张，03 建 7 张，10 建 1 张（fnb_business_day）。
+--   21 张已并进商品表 prd_*，代码不再读写：菜品、选项、菜单、出品站、限量、套餐、加料（TDD-餐饮F1商品并入prd）。
+--    1 张退役：fnb_order_modifier（口味加料只写不读）。
+--    1 张还没有地方建：fnb_menu_channel_binding（菜单绑定外卖平台的店）。代码仍会查它，但只在菜单挂了渠道、
+--      或调用渠道绑定接口时；没有这张表服务照常启动，堂食、自取、外带不受影响。
+--      接外卖平台之前要补：在 food-tables/ 另写一份脚本。它现在走交易库连接，建在 n_trade_full 要先过审查单；
+--      改放行业库（与 02-n_industry-later.sql 那 3 张外卖平台表一起）则要先改代码里的连接。
+-- CREATE TABLE `fnb_bundle` LIKE `ai_shop_ume`.`fnb_bundle`;
+-- CREATE TABLE `fnb_bundle_choice` LIKE `ai_shop_ume`.`fnb_bundle_choice`;
+-- CREATE TABLE `fnb_bundle_group` LIKE `ai_shop_ume`.`fnb_bundle_group`;
+-- CREATE TABLE `fnb_business_day` LIKE `ai_shop_ume`.`fnb_business_day`;
+-- CREATE TABLE `fnb_business_share_plan` LIKE `ai_shop_ume`.`fnb_business_share_plan`;
+-- CREATE TABLE `fnb_cart_delivery` LIKE `ai_shop_ume`.`fnb_cart_delivery`;
+-- CREATE TABLE `fnb_channel_import_guard` LIKE `ai_shop_ume`.`fnb_channel_import_guard`;
+-- CREATE TABLE `fnb_channel_order_source` LIKE `ai_shop_ume`.`fnb_channel_order_source`;
+-- CREATE TABLE `fnb_channel_party` LIKE `ai_shop_ume`.`fnb_channel_party`;
+-- CREATE TABLE `fnb_charge_intent` LIKE `ai_shop_ume`.`fnb_charge_intent`;
+-- CREATE TABLE `fnb_check` LIKE `ai_shop_ume`.`fnb_check`;
+-- CREATE TABLE `fnb_check_cart` LIKE `ai_shop_ume`.`fnb_check_cart`;
+-- CREATE TABLE `fnb_check_cart_item` LIKE `ai_shop_ume`.`fnb_check_cart_item`;
+-- CREATE TABLE `fnb_core_line_allocation` LIKE `ai_shop_ume`.`fnb_core_line_allocation`;
+-- CREATE TABLE `fnb_core_order_binding` LIKE `ai_shop_ume`.`fnb_core_order_binding`;
+-- CREATE TABLE `fnb_dish` LIKE `ai_shop_ume`.`fnb_dish`;
+-- CREATE TABLE `fnb_dish_option_group` LIKE `ai_shop_ume`.`fnb_dish_option_group`;
+-- CREATE TABLE `fnb_menu` LIKE `ai_shop_ume`.`fnb_menu`;
+-- CREATE TABLE `fnb_menu_category` LIKE `ai_shop_ume`.`fnb_menu_category`;
+-- CREATE TABLE `fnb_menu_channel_binding` LIKE `ai_shop_ume`.`fnb_menu_channel_binding`;
+-- CREATE TABLE `fnb_menu_context` LIKE `ai_shop_ume`.`fnb_menu_context`;
+-- CREATE TABLE `fnb_menu_exception` LIKE `ai_shop_ume`.`fnb_menu_exception`;
+-- CREATE TABLE `fnb_menu_item` LIKE `ai_shop_ume`.`fnb_menu_item`;
+-- CREATE TABLE `fnb_menu_item_option_group` LIKE `ai_shop_ume`.`fnb_menu_item_option_group`;
+-- CREATE TABLE `fnb_menu_item_sku` LIKE `ai_shop_ume`.`fnb_menu_item_sku`;
+-- CREATE TABLE `fnb_menu_schedule` LIKE `ai_shop_ume`.`fnb_menu_schedule`;
+-- CREATE TABLE `fnb_menu_store` LIKE `ai_shop_ume`.`fnb_menu_store`;
+-- CREATE TABLE `fnb_modifier` LIKE `ai_shop_ume`.`fnb_modifier`;
+-- CREATE TABLE `fnb_modifier_component` LIKE `ai_shop_ume`.`fnb_modifier_component`;
+-- CREATE TABLE `fnb_option_group` LIKE `ai_shop_ume`.`fnb_option_group`;
+-- CREATE TABLE `fnb_option_group_item` LIKE `ai_shop_ume`.`fnb_option_group_item`;
+-- CREATE TABLE `fnb_order_batch` LIKE `ai_shop_ume`.`fnb_order_batch`;
+-- CREATE TABLE `fnb_order_component` LIKE `ai_shop_ume`.`fnb_order_component`;
+-- CREATE TABLE `fnb_order_line` LIKE `ai_shop_ume`.`fnb_order_line`;
+-- CREATE TABLE `fnb_order_modifier` LIKE `ai_shop_ume`.`fnb_order_modifier`;
+-- CREATE TABLE `fnb_return` LIKE `ai_shop_ume`.`fnb_return`;
+-- CREATE TABLE `fnb_return_amendment` LIKE `ai_shop_ume`.`fnb_return_amendment`;
+-- CREATE TABLE `fnb_return_item` LIKE `ai_shop_ume`.`fnb_return_item`;
+-- CREATE TABLE `fnb_sales_quota_claim` LIKE `ai_shop_ume`.`fnb_sales_quota_claim`;
+-- CREATE TABLE `fnb_sales_restriction` LIKE `ai_shop_ume`.`fnb_sales_restriction`;
+-- CREATE TABLE `fnb_seat` LIKE `ai_shop_ume`.`fnb_seat`;
+-- CREATE TABLE `fnb_settlement` LIKE `ai_shop_ume`.`fnb_settlement`;
+-- CREATE TABLE `fnb_settlement_item` LIKE `ai_shop_ume`.`fnb_settlement_item`;
+-- CREATE TABLE `fnb_sku_station` LIKE `ai_shop_ume`.`fnb_sku_station`;

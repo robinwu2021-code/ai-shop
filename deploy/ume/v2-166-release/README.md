@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | `01-beauty-tenant-default.sql` | `n_industry` | `bty_service_step.tenant_no` 默认 `MAIN`（只改默认值） | 是 | — |
 | `02-industry-commission-rule.sql` | `n_industry` | 补建设计 DDL 有、.61 没有的 `ind_commission_rule`（无代码读写，只为与设计一致） | 是（`IF NOT EXISTS`） | — |
-| `03-food-remaining-tables.sql` | `n_trade_v2` | 餐饮校验要求、但不在 `industry-release/02-food-trade.sql` 里的 60 张餐饮表，从 `ai_shop_ume` 取定义、不搬数据 | 否（执行一次） | 02 已执行；旧库这 60 张为 0 行（11-29 只读核对）；目标库无同名表 |
+| `03-food-remaining-tables.sql` | `n_trade_v2` | 餐饮校验要求、但不在 `industry-release/02-food-trade.sql`（2026-12-24 已作废）里的 60 张餐饮表，从 `ai_shop_ume` 取定义、不搬数据 | 否（执行一次） | 02 已执行；旧库这 60 张为 0 行（11-29 只读核对）；目标库无同名表 |
 | `04-food-flyway-history.sql` | `n_trade_v2` | 建 `fnb_flyway_history` 并补登基线 + V1–V37，校验和取自按冻结脚本真实执行的结果 | 否 | 03 已执行 |
 | `05-beauty-private-schema.sql` | `n_trade_v2` | 美业私有迁移 V1–V11（含 V9.1）的结果：30 张私有表、5 个触发器、`bty_flyway_history` 12 行 | 否 | 目标库无 `bty_` 表；含 DELIMITER，用 mysql 客户端 |
 | `07-platform-supplement-pending.sql` | `n_platform` | 平台换表第 2 步补充里 .61 上未满足的 103 条（逐条判定见 `07-platform-supplement-report.tsv`） | 否（执行前重新判定） | 先执行 `industry-release/03-store-role-backfill.sql` |

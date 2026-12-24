@@ -1,5 +1,7 @@
 # .61 三业测试发布前的增量结构
 
+> `02-food-trade.sql` 2026-12-24 **整份作废，不要执行**，语句已全部注释掉。下面第 2～4 条里关于它的步骤只是当时的记录；餐饮建表看 [food-tables](../food-tables/README.md)。
+
 本目录随 [美业迁移 TDD](../../../docs/technical/TDD-美业域迁移新库.md) 和 [餐饮迁移 TDD](../../../docs/technical/TDD-餐饮域迁移新库.md) 维护。
 
 1. 在维护窗口备份 `n_trade_v2`、`n_industry`、`n_platform` 和旧库源表。校验备份可读取，并保存 SHA-256。记录预约和修订行数。
