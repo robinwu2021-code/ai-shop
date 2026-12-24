@@ -9,6 +9,7 @@ import ai.neargo.shop.common.config.ModuleDataSources;
 import ai.neargo.shop.common.time.BusinessCalendar;
 import ai.neargo.shop.spi.pay.MarketPort;
 import ai.neargo.shop.spi.pay.MarketPort.MarketBrief;
+import ai.neargo.shop.spi.pay.PaymentMethods;
 import ai.neargo.shop.spi.user.MerchantQueryPort;
 import ai.neargo.shop.trade.mapper.CashShiftMapper;
 import ai.neargo.shop.trade.mapper.CashShiftMapper.Cash;
@@ -48,7 +49,7 @@ import tools.jackson.databind.ObjectMapper;
 public class CashShiftServiceImpl implements CashShiftService {
     /** 当班中的班没有交班时间，按规则归现金时用它当上界。 */
     static final LocalDateTime OPEN_END = LocalDateTime.of(9999, 12, 31, 0, 0);
-    private static final MethodMoney NO_EXTERNAL_CARD = new MethodMoney("CARD", 0, 0, 0, 0, 0);
+    private static final MethodMoney NO_EXTERNAL_CARD = new MethodMoney(PaymentMethods.CARD, 0, 0, 0, 0, 0);
     /** 收银机给的发生时间最多早这么久（与离线补单的下单时间同一个界）。 */
     private static final Duration BACKDATE = Duration.ofDays(30);
     /** 收银机时钟比服务器快的容忍量。 */

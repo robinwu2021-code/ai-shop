@@ -37,7 +37,8 @@ public class IndustryTerminalRefundPortImpl implements IndustryTerminalRefundPor
     @Override
     public List<Attempt> attempts(String entityNo, String storeNo, String storeOrderNo, String refundNo) {
         return DataScopeContext.executeWithoutScope(() -> {
-            var keys = plans.legs(refundNo).stream().filter(leg -> "CARD".equals(leg.get("kind")))
+            var keys = plans.legs(refundNo).stream()
+                    .filter(leg -> StoreOrderRefundService.LEG_CARD.equals(leg.get("kind")))
                     .map(leg -> StoreOrderRefundService.legKey(refundNo, (String) leg.get("source_no"))).toList();
             if (keys.isEmpty()) return List.of();
             return refunds.selectList(Wrappers.<OrdTerminalRefund>lambdaQuery()
