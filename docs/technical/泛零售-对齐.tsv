@@ -963,6 +963,10 @@ GN-O115	表	ord_refund_obligation	对上	已实现
 GN-O115	表	ord_terminal_refund	对上	已实现	
 GN-O115	表	ord_payment	对上	已实现	
 GN-O115	方法	IndustryOrderRefundPort#get	对上	已实现	
+GN-O180	接口	GET /biz/store-order/refund/list	底表外，代码里有	已实现	
+GN-O180	表	ord_refund_obligation	对上	已实现	
+GN-O180	表	ord_terminal_refund	对上	已实现	
+GN-O180	方法	StoreRefundListService#page	对上	已实现	
 GN-O116	接口	POST /biz/store-orders/{storeOrderNo}/terminal-refunds	对上	已实现	GS-27
 GN-O116	表	ord_terminal_refund	对上	已实现	GS-27
 GN-O116	方法	StoreTerminalRefundService#create	对上	已实现	GS-27
