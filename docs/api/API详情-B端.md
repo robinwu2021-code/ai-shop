@@ -16585,7 +16585,7 @@ Grant one resource capability; the management space travels in the body (09-API�
 | `goodsMinor` | `number` | 是 | 商品小计（最小货币单位），不含运费与优惠 |
 | `freightMinor` | `number` | 是 | 运费 |
 | `discountMinor` | `number` | 是 | 优惠合计（券 + 活动），正数表示减掉多少 |
-| `payableMinor` | `number` | 是 | 应付：`goodsMinor + freightMinor - discountMinor - pointsDeductMinor` |
+| `payableMinor` | `number` | 是 | 应付。下单前是 `goodsMinor + freightMinor - discountMinor - pointsDeductMinor`； 商家端已建好的单直接是这张单的应收，含服务费与税外加，可能不等于左边几项相加 |
 | `paidMinor` | `number` | 是 | 实付。未支付时为 0；称重差价补退后与 payableMinor 可能不等 |
 | `weighAdjustMinor` | `number` | 否 | 称重差价（正=补款 负=退款），仅 FRESH |
 | `pointsDeductMinor` | `number` | 是 | 积分抵扣的金额 |

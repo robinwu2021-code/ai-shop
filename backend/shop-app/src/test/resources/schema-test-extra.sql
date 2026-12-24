@@ -1358,7 +1358,27 @@ ALTER TABLE ent_use_intent RENAME COLUMN discount_minor TO discount_amount;
 ALTER TABLE ent_use_intent RENAME COLUMN reversed_discount_minor TO reversed_discount_amount;
 ALTER TABLE ent_usage RENAME COLUMN amount_minor TO amount;
 ALTER TABLE mbr_reach_log RENAME COLUMN ordered_amount_minor TO ordered_amount;
-ALTER TABLE pmt_brand_cost_source RENAME COLUMN total_minor TO total_amount;
+-- 这张表的检查约束引用了旧列名，MySQL 不让直接改名；整张重建
+DROP TABLE IF EXISTS pmt_brand_cost_source;
+CREATE TABLE pmt_brand_cost_source
+(
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_no VARCHAR(32) NOT NULL DEFAULT 'MAIN',
+    source_type VARCHAR(16) NOT NULL,
+    source_no VARCHAR(64) NOT NULL,
+    resource_version VARCHAR(64) NOT NULL,
+    order_no VARCHAR(64) NOT NULL,
+    sub_order_no VARCHAR(64) NOT NULL,
+    consumer_entity_no VARCHAR(64) NOT NULL,
+    store_no VARCHAR(64) NOT NULL,
+    total_amount BIGINT NOT NULL,
+    basis_json TEXT NOT NULL,
+    refund_state_json TEXT NULL,
+    payload_hash CHAR(64) NOT NULL,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    CONSTRAINT uk_brand_cost_source UNIQUE (tenant_no,source_type,source_no),
+    CHECK (total_amount>0)
+);
 
 -- 会员营销库 V15：毫秒时间列换成 datetime(3)，存 UTC
 ALTER TABLE mbr_member DROP COLUMN first_order_at;
