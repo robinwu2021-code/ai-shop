@@ -263,5 +263,4 @@ N914	看本人的一天	接口	GET /biz/x/beauty/my-schedule/get	有	一致
 N914	看本人的一天	读表	rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource rsv_schedule_rule	rsv_booking rsv_booking_segment rsv_booking_unit rsv_resource rsv_schedule_rule	一致	
 N915	查本店操作纪录	接口	GET /biz/x/beauty/audit-log/list	有	一致	
 N915	查本店操作纪录	零售或平台接口	AuditLogPort.storePage	AuditLogPort.storePage	一致	
-N915	查本店操作纪录	端	GET /biz/x/beauty/audit-log/list	没有页面在调	未接	Q23
 N917	看过期没收尾的单	接口	要有	没有	缺	Q24
