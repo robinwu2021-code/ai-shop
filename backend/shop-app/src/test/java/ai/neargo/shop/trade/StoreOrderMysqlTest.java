@@ -1676,6 +1676,8 @@ class StoreOrderMysqlTest {
                 + " WHERE store_order_no=?", online.storeOrderNo());
 
         var found = closings(cashed, split, code, standee, online);
+        // 立牌的用例按入口数收款，这一笔不留给它
+        jdbc.update("DELETE FROM ord_terminal_payment WHERE attempt_no='SOCCLSTD000000000000000000000001'");
 
         var clerk = new Actor("STAFF", "U1");
         var second = new Actor("STAFF", "U2");
