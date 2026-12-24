@@ -83,10 +83,10 @@ public class BeautyAppointmentConfiguration {
     AppointmentPreparation appointmentPreparationService(AppointmentPersistence db, AppointmentAccess access,
             ObjectProvider<CustomerIdentityPort> customers, ObjectProvider<ServiceCatalogFactsPort> products,
             ReceptionIdentity identity, BeautyMappers.ReceptionOperationMapper receptions,
-            WorkOrderPreparation workOrders, AppointmentCoordinator coordinator,
+            WorkOrderPreparation workOrders, AppointmentCoordinator coordinator, StorePrices market,
             @Qualifier("beautyReceptionClock") Clock clock) {
         return new AppointmentPreparation(db, access, customers, products, identity, receptions, workOrders,
-                coordinator, clock);
+                coordinator, market, clock);
     }
 
     @Bean
