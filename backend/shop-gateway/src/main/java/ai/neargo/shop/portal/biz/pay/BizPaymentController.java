@@ -34,6 +34,7 @@ import ai.neargo.shop.payclient.BizPaymentAppService;
 import ai.neargo.shop.payclient.PaymentReadRouter;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
@@ -330,14 +331,14 @@ public class BizPaymentController {
             @RequestHeader(value = PaymentReadRouter.HEADER, required = false) String environment) {
         Detail detail = reads.detail(environment, payOrderNo);
         if (BizContext.current().can(BizPerms.PAY_ORDER_VIEW)) return detail;
-        return ownStatus(detail, operator.currentNo(), payOrderNo);
+        return ownStatus(detail, operator::isCurrent, payOrderNo);
     }
 
     public record OwnStatus(String payOrderNo, String status, String currency, long paidMinor) {}
 
-    static OwnStatus ownStatus(Detail detail, String actor, String no) {
+    static OwnStatus ownStatus(Detail detail, Predicate<String> mine, String no) {
         var row = detail == null ? null : detail.row();
-        if (row == null || actor == null || actor.isBlank() || !actor.equals(row.operatorNo())
+        if (row == null || row.operatorNo() == null || !mine.test(row.operatorNo())
                 || !row.payOrderNo().equals(no)) {
             throw BizException.of(ErrorCode.NOT_FOUND);
         }

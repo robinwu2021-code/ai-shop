@@ -1,6 +1,7 @@
 package ai.neargo.shop.portal.biz.pay;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -10,6 +11,8 @@ import static org.mockito.Mockito.when;
 
 import ai.neargo.shop.auth.BizContext;
 import ai.neargo.shop.auth.LoginUser;
+import ai.neargo.shop.common.BizException;
+import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.pay.acquiring.service.MerchantPaymentQueryService.Detail;
 import ai.neargo.shop.pay.acquiring.service.MerchantPaymentQueryService.PaymentRow;
 import ai.neargo.shop.paybridge.StoreOrderCollectionService;
@@ -19,6 +22,7 @@ import ai.neargo.shop.portal.biz.BizStoredValuePaymentController;
 import ai.neargo.shop.spi.merchant.StaffOperatorPort;
 import ai.neargo.shop.storedvalue.service.StoredValuePaymentService;
 import ai.neargo.shop.trade.support.CounterOperator;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
@@ -62,20 +66,28 @@ class CollectionOperatorTest {
         verify(collections).collect(eq("E1"), eq("S1"), eq(STAFF), any());
     }
 
-    /** 没有查看收款单权限的人只能看自己发起的那笔，比对的号要与发起时记的一致 */
+    /** 没有查看收款单权限的人只能看自己发起的那笔：出码在 near-pay 记登录号，刷卡记员工号，都是本人 */
     @Test
     void theStarterStillSeesTheirOwnPayment() {
+        for (String mine : List.of(LOGIN, STAFF)) {
+            assertThat(detailStartedBy(mine)).isInstanceOfSatisfying(BizPaymentController.OwnStatus.class,
+                    own -> assertThat(own.status()).isEqualTo("SUCCEEDED"));
+        }
+        for (String other : Arrays.asList("SF-2", null)) {
+            assertThatThrownBy(() -> detailStartedBy(other)).isInstanceOfSatisfying(BizException.class,
+                    e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        }
+    }
+
+    private Object detailStartedBy(String operatorNo) {
         var row = mock(PaymentRow.class);
-        when(row.operatorNo()).thenReturn(STAFF);
+        when(row.operatorNo()).thenReturn(operatorNo);
         when(row.payOrderNo()).thenReturn("P1");
         when(row.status()).thenReturn("SUCCEEDED");
         var detail = mock(Detail.class);
         when(detail.row()).thenReturn(row);
         when(reads.detail(null, "P1")).thenReturn(detail);
-
-        assertThat(payments.paymentDetail("P1", null))
-                .isInstanceOfSatisfying(BizPaymentController.OwnStatus.class,
-                        own -> assertThat(own.status()).isEqualTo("SUCCEEDED"));
+        return payments.paymentDetail("P1", null);
     }
 
     /** 会员码引用只认扫码的那个登录号，换成员工号店主就收不了储值 */

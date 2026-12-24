@@ -32,6 +32,11 @@ public class CounterOperator {
         return SecurityUtils.currentUser().map(user -> of(merchantNo, user)).orElse(null);
     }
 
+    /** 是不是当前这个人：出码、付款链接在 near-pay 记的是登录号，其余记员工号，两个都算本人。 */
+    public boolean isCurrent(String operatorNo) {
+        return operatorNo.equals(currentNo()) || operatorNo.equals(SecurityUtils.currentUserNo());
+    }
+
     private String of(String merchantNo, LoginUser user) {
         String staffNo = staff.staffNo(merchantNo, user.userNo(), user.subjectKind() == SubjectKind.MCH);
         return staffNo == null || staffNo.isBlank() ? user.userNo() : staffNo;
