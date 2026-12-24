@@ -435,8 +435,8 @@ bash db.sh rollback 55
 | 类 | 红 / 总数 | 原因 | 表建齐时 |
 |---|---|---|---|
 | `FoodPrepayChargeNativeIT` | 1 / 2 | 缺 `ord_pricing_fee_revision`。服务费，首店关着 | 2 条全过（另一个会话跑的） |
-| `FoodPostpayFeeNativeIT` | 2 / 3 | 同上 | 本次没跑 |
-| `FoodMenuPricePostpayNativeIT` | 10 / 10 | 整类写死打开服务费，缺 `fnb_fee_source_binding`（9 条）、`ord_pricing_fee_revision`（1 条） | 本次没跑；不涉及服务费的 7 条另外补验，见下 |
+| `FoodPostpayFeeNativeIT` | 2 / 3 | 同上 | 3 条全过（主会话跑的） |
+| `FoodMenuPricePostpayNativeIT` | 10 / 10 | 整类写死打开服务费，缺 `fnb_fee_source_binding`（9 条）、`ord_pricing_fee_revision`（1 条） | 10 条全过（主会话跑的）；不涉及服务费的 7 条另照正式库结构补验，见下 |
 | `FoodPrepayCompositionNativeIT` | 2 / 3 | 缺 `fnb_modifier`。加料、套餐，首店关着 | 也红，要到 `v2` 才有 |
 | `FoodPrepayInvoiceNativeIT` | 1 / 7 | 同上，是加料和套餐开票那条 | 也红，要到 `v2` 才有 |
 | `FoodSalesQuotaPostpayNativeIT` | 1 / 5 | 同上，是套餐里含限量菜那条 | 本次没跑；建表稿里没有这张表 |
