@@ -56,6 +56,8 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             "DELIVERING", "DONE", "CANCELLED");
 
     static final Set<String> KINDS = Set.of(KIND_NORMAL, KIND_QUICK_PAY, KIND_DINE_BATCH);
+    /** 门店订单里，店员下的后付外带也由结帐单代表，点菜单不再列一次 */
+    private static final String WITHOUT_BATCHES = "(order_kind <> 'DINE_BATCH' OR paid_at IS NOT NULL)";
     static final String CASH = "CASH";
     static final Set<String> ENTRIES = Stream.of(CollectionEntry.TERMINAL, CollectionEntry.COLLECT,
             Set.of(CollectionEntry.STORED_VALUE, CASH))
@@ -246,7 +248,7 @@ public class OrderPageQueryServiceImpl implements OrderPageQueryService {
             w.eq("caller", q.caller());
         }
         if (q.orderKinds() == null || q.orderKinds().isEmpty()) {
-            w.ne("order_kind", KIND_QUICK_PAY).apply(WITHOUT_DINE_BATCHES);
+            w.ne("order_kind", KIND_QUICK_PAY).apply(store ? WITHOUT_BATCHES : WITHOUT_DINE_BATCHES);
         } else {
             if (!KINDS.containsAll(q.orderKinds())) throw BizException.of(ErrorCode.BAD_REQUEST);
             w.in("order_kind", q.orderKinds());

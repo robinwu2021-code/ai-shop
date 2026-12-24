@@ -422,6 +422,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                                         prepared,
                                         quote,
                                         guard,
+                                        staff,
                                         fulfillment,
                                         declaration.ownsSaleLimit()));
         return command.mode() == Mode.POSTPAY
@@ -898,6 +899,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
             Prepared prepared,
             PricingCheckoutPort.QuoteVO quote,
             Guard guard,
+            boolean staff,
             String fulfillment,
             boolean saleLimitTaken) {
         var intent = intents.lock(orderNo);
@@ -969,7 +971,7 @@ public class IndustryOrderServiceImpl implements IndustryOrderService {
                 : StoreOrderService.KIND_NORMAL);
         sub.setRequireBuyerConfirm(guard.buyerConfirm() ? 1 : 0);
         sub.setBuyerNickname(guard.buyerNickname());
-        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub);
+        ai.neargo.shop.trade.order.StoreOrderWriter.insert(subOrders, projection, sub, staff);
         var allocations = new ArrayList<Allocation>();
         var evidence = new ArrayList<Object>();
         for (var component : prepared.source().composition()) {
