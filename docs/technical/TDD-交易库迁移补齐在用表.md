@@ -83,9 +83,16 @@
 | 餐饮套餐与加料 | `fnb_bundle`、`fnb_bundle_group`、`fnb_bundle_choice`、`fnb_modifier`、`fnb_modifier_component`、`fnb_menu_channel_binding` | 开餐饮就会。设计是并入商品表 | 交餐饮线定 |
 | 旧权益支付 | `ord_ent_authorization`、`ord_ent_source_decision`、`ord_ent_service_order` | 只有旧权益入口 | 不建 |
 | 行业计价 | `ord_pricing_fee_rule`、`_revision`、`_scope`、`_application`、`_advice`、`_reconciliation`（前缀同为 `ord_pricing_fee`）、`ord_pricing_funding_source`、`ord_manual_price_adjustment` | 行业试算带费用、人工改价时；带费用的行业单开发票也会读 | 不建，等启用行业试算时一起定。12-23 批准不建的五张里没有这几张 |
-| 积分与旧退款 | `ord_points_refund_binding`、`ord_points_refund_execution`、`ord_refund_execution` | 前两张没建时读作空表；第三张只剩旧实体挂名，没找到读写它的语句 | 不建 |
+| 积分退款 | `ord_points_refund_execution`、`ord_points_refund_binding` | 普通退款会读，没建时读作空表，不报错。写只在退积分单时发生，积分抵扣还没启用 | 不建，见下 |
+| 旧退款 | `ord_refund_execution` | 只剩旧实体挂名，没找到读写它的语句 | 不建 |
 | 渠道订单 | `ord_channel_import`、`ord_channel_policy`、`ord_channel_quote`、`ord_channel_admission_guard`、`retail_channel_import_guard`、`retail_channel_order_source`、`retail_channel_party`、`rtl_channel_selection`、`rtl_channel_selection_revision`、`rtl_channel_selection_command`、`rtl_channel_selection_draft` | 只有渠道单；渠道开关默认关 | 不建，启用渠道时一起定 |
 | 渠道接入 | `cim_*` 18 张 | 开关默认关；另有自己的迁移 `db/commerce-integration` | 不建，归哪个库另定 |
+
+**`ord_points_refund_execution` 单独说明**（会员营销线的真 MySQL 测试也报了它）：
+
+- 用到它的不止一条语句，交易库的 Mapper 里有 14 条：10 条在查询或条件里读它，其中包括每次退款记账都执行的两条更新；4 条往里写。读的由 `AbsentTables` 改成空表，写的缺表时会失败。
+- **归属**：积分余额和流水归支付库。这张表记的不是积分账，是「这笔退款的积分退到哪一步」，属于退款义务，应并入交易库已有的 `ord_refund_obligation`（`kind='POINTS'`），所以交易库和支付库都不补建它。
+- 用户 2026-12-23 已批准[不建](审查单-交易库-行业履约与定价五张表-2026-12-23.md)。启用积分抵扣前，要先把写入改到 `ord_refund_obligation`。
 
 现场有而迁移建不出的旧表还有 18 张（预约、旧结账等），现在没有代码在交易库数据源下用它们，不处理。
 
@@ -99,7 +106,7 @@
 
 ### 2.1 迁移
 
-任务里写的下一个号 V22 已被 `V22__pricing_definition_versions.sql` 用掉，**这次用 V23**。写之前再查一次最大号。
+任务里写的下一个号 V22 已被 `V22__pricing_definition_versions.sql` 用掉，**这次用 V23**。2026-12-24 查过本机全部分支、已取到本地的远程分支和各工作树，没有别的线占用；真正写之前再查一次。
 
 | 动作 | 路径 | 说明 |
 |---|---|---|
