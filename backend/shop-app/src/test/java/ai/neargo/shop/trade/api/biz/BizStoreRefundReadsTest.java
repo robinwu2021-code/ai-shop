@@ -112,7 +112,7 @@ class BizStoreRefundReadsTest {
         var app = mock(BizPaymentAppService.class);
         when(app.refunds("S1")).thenReturn(List.of(payRefund("RF-1"), payRefund("RF-2")));
         when(refunds.paySources("E1", List.of("RF-1", "RF-2"))).thenReturn(Map.of("RF-1", new PaySource("SO1", "PO-1")));
-        var controller = new BizPaymentController(app, null, null);
+        var controller = new BizPaymentController(app, null, null, null);
         ReflectionTestUtils.setField(controller, "storeRefunds", refunds);
 
         assertThat(controller.refunds()).containsExactly(payRefund("RF-1").from("SO1", "PO-1"), payRefund("RF-2"));

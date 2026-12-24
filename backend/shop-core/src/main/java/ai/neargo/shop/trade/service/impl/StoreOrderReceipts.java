@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
 public class StoreOrderReceipts {
 
     /** 整笔都不算这张单的钱 */
-    private static final Set<String> NOT_FOR_THIS_ORDER = Set.of(AbnormalReason.LATE, AbnormalReason.DUPLICATE);
+    static final Set<String> NOT_FOR_THIS_ORDER = Set.of(AbnormalReason.LATE, AbnormalReason.DUPLICATE);
 
     private final StoreOrderReceiptMapper receipts;
     private final StoreCalendars calendars;
@@ -40,7 +40,7 @@ public class StoreOrderReceipts {
 
     public List<Receipt> of(OrdSubOrder sub) {
         var rows = DataScopeContext.executeWithoutScope(
-                () -> receipts.receipts(sub.getEntityNo(), sub.getStoreNo(), sub.getStoreOrderNo()));
+                () -> receipts.receipts(sub.getEntityNo(), sub.getStoreNo(), List.of(sub.getStoreOrderNo())));
         if (rows.isEmpty()) return List.of();
         var operators = rows.stream().map(ReceiptRow::operatorNo).filter(Objects::nonNull).collect(Collectors.toSet());
         var names = operators.isEmpty() ? Map.<String, String>of()

@@ -74,9 +74,10 @@ class OrderDeliveryGateTest {
     void everyPaidOrAcceptedPathRegistersDelivery() {
         var paid = Pattern.compile("OrderEvent\\.(PAY_CONFIRMED|PAID|ACCEPT_UNPAID)\\b"
                 + "|setStatus\\(OrdSubOrder\\.WAIT_FULFILL\\)");
-        // 状态机自己的定义不算；到店服务单由行业库记交付；PaymentPortImpl 是主干挂接，建单时就建了单元
+        // 状态机自己的定义不算；到店服务单由行业库记交付；PaymentPortImpl 是主干挂接，建单时就建了单元；
+        // StoreOrderClosingServiceImpl 只读流水，查已经发生的付清
         var exempt = Set.of("OrderTransitions.java", "OrderStateMachine.java", "OrderEvent.java",
-                "IndustryOrderServiceImpl.java", "PaymentPortImpl.java");
+                "IndustryOrderServiceImpl.java", "PaymentPortImpl.java", "StoreOrderClosingServiceImpl.java");
         var paths = sources(TRADE).stream().filter(f -> !exempt.contains(f.getFileName().toString()))
                 .filter(f -> paid.matcher(String.join("\n", code(f))).find()).toList();
         assertThat(paths.stream().map(f -> f.getFileName().toString())).containsExactlyInAnyOrder("OrderServiceImpl.java",

@@ -75,8 +75,8 @@ abstract class StoredValueOrderScenario {
     }
 
     StoredValuePaymentService.CreateCmd command(String storeOrderNo, long amount, String requestId) {
-        return new StoredValuePaymentService.CreateCmd(entity, store, "U1", requestId, storeOrderNo, null, member,
-                amount);
+        return new StoredValuePaymentService.CreateCmd(entity, store, "U1", "U1", requestId, storeOrderNo, null,
+                member, amount);
     }
 
     void cash(String storeOrderNo, long amount) {

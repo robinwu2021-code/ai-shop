@@ -91,10 +91,10 @@ class MerchantP0Test {
         when(row.operatorNo()).thenReturn("A");
         when(row.payOrderNo()).thenReturn("P1");
         when(row.status()).thenReturn("SUCCEEDED");
-        assertThat(BizPaymentController.ownStatus(detail, "A", "P1").status()).isEqualTo("SUCCEEDED");
-        assertThatThrownBy(() -> BizPaymentController.ownStatus(detail, "B", "P1")).isInstanceOf(BizException.class);
-        assertThatThrownBy(() -> BizPaymentController.ownStatus(detail, "A", "P2")).isInstanceOf(BizException.class);
+        assertThat(BizPaymentController.ownStatus(detail, "A"::equals, "P1").status()).isEqualTo("SUCCEEDED");
+        assertThatThrownBy(() -> BizPaymentController.ownStatus(detail, "B"::equals, "P1")).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> BizPaymentController.ownStatus(detail, "A"::equals, "P2")).isInstanceOf(BizException.class);
         when(row.operatorNo()).thenReturn(null);
-        assertThatThrownBy(() -> BizPaymentController.ownStatus(detail, "A", "P1")).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> BizPaymentController.ownStatus(detail, "A"::equals, "P1")).isInstanceOf(BizException.class);
     }
 }

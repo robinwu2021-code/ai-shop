@@ -160,7 +160,11 @@ import ai.neargo.shop.spi.merchant.ManagerGrantPort;
 import ai.neargo.shop.spi.settle.StoreTerminalRefundPort;
 import ai.neargo.shop.store.mapper.PaymentMappers.TerminalRefundMapper;
 import ai.neargo.shop.spi.trade.IndustryStoreOrderPort;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Actor;
+import ai.neargo.shop.spi.trade.IndustryStoreOrderPort.Closing;
 import ai.neargo.shop.trade.port.IndustryStoreOrderPortImpl;
+import ai.neargo.shop.trade.order.mapper.OrderStatusLogMapper;
+import ai.neargo.shop.trade.service.impl.StoreOrderClosingServiceImpl;
 import ai.neargo.shop.trade.port.StoreTerminalPaymentResultPortImpl;
 import ai.neargo.shop.trade.service.StoreTerminalRefundService;
 import ai.neargo.shop.trade.service.impl.StoreTerminalRefundServiceImpl;
@@ -1618,7 +1622,7 @@ class StoreOrderMysqlTest {
     /** 行业批量读（TDD-美业当日概览与服务历史 AC1、AC3）：每张与单张读相同，别店的读不到，查询次数不随张数增长。 */
     @Test
     void industryReadsManyOrdersInAFixedNumberOfQueries() {
-        var port = new IndustryStoreOrderPortImpl(orders, null, collectionRows);
+        var port = new IndustryStoreOrderPortImpl(orders, null, collectionRows, null);
         var split = create(CLERK, "POS-LIST-1", "K-LIST-1", List.of(custom(1, 1000, "清潔用品", "TAXABLE")), List.of(), null);
         pay(split, 400);
         assertTrue(settlements.attachCollection(collection("PYO-LIST-1", "S1", split.storeOrderNo(), "TWD", 600)));
@@ -1651,6 +1655,114 @@ class StoreOrderMysqlTest {
         assertEquals(List.of(), port.list(List.of(new IndustryStoreOrderPort.Ref("E1", "S2", split.storeOrderNo()),
                 new IndustryStoreOrderPort.Ref("E1", "S1", "OS-NONE"))));
         assertEquals(List.of(), port.list(List.of()));
+    }
+
+    /** 谁收清的（零售-门店订单收款与取消记录只读接口 §6）：每一笔各记各的人，付清的人是最后一笔的 */
+    @Test
+    void closingsNameWhoCollectedEachPayment() {
+        var cashed = sale("POS-CL-CASH");
+        pay(cashed, 1000);
+        var split = sale("POS-CL-SPLIT");
+        pay(split, 400);
+        var card = terminal.create(new StoreTerminalPaymentService.Scope("E1", "S1", "U2"), split.storeOrderNo(),
+                new StoreTerminalPaymentService.CreateCmd("CL-CARD", "P3-01", 600L, "TWD"));
+        terminalPay.pay(card.attemptNo(), 600);
+        assertEquals(Outcome.APPLIED, terminal.apply(card.attemptNo(), "EV-CL-CARD"));
+        var code = collectedSale("POS-CL-QR", "SOCCLQR0000000000000000000000001", "QR");
+        var standee = collectedSale("POS-CL-STD", "SOCCLSTD000000000000000000000001", "STANDEE");
+        var online = sale("POS-CL-ONLINE");
+        pay(online, 1000);
+        jdbc.update("UPDATE ord_payment SET source='ONLINE',method='LINEPAY',recorded_by=NULL,offline_request_hash=NULL"
+                + " WHERE store_order_no=?", online.storeOrderNo());
+
+        var found = closings(cashed, split, code, standee, online);
+        // 立牌的用例按入口数收款，这一笔不留给它
+        jdbc.update("DELETE FROM ord_terminal_payment WHERE attempt_no='SOCCLSTD000000000000000000000001'");
+
+        var clerk = new Actor("STAFF", "U1");
+        var second = new Actor("STAFF", "U2");
+        var customer = new Actor("CUSTOMER", null);
+        assertEquals(List.of("PAID", clerk, List.of("CASH:1000:U1")), summary(found, cashed));
+        assertEquals(List.of("PAID", second, List.of("CASH:400:U1", "CARD:600:U2")), summary(found, split));
+        assertEquals(List.of("PAID", clerk, List.of("WX_NATIVE:1000:U1")), summary(found, code));
+        assertEquals(List.of("PAID", customer, List.of("WX_NATIVE:1000:CUSTOMER")), summary(found, standee));
+        assertEquals(List.of("PAID", customer, List.of("LINEPAY:1000:CUSTOMER")), summary(found, online));
+        var paid = found.get(cashed.storeOrderNo());
+        assertNull(paid.reason());
+        assertTrue(Math.abs(System.currentTimeMillis() - paid.occurredAt()) < 60_000);
+        assertTrue(Math.abs(System.currentTimeMillis() - paid.receipts().getFirst().receivedAt()) < 60_000,
+                "实收时间不受时区影响");
+    }
+
+    /** 谁取消的；之后才到的钱、付清后重复到的钱都不列；付清后整笔退掉仍是付清 */
+    @Test
+    void closingsTellCancelledOrdersApartAndLeaveAbnormalMoneyOut() {
+        var byClerk = lateSale("POS-CL-LATE", "PYO-CL-LATE");
+        var bySystem = sale("POS-CL-SYS");
+        orders.cancelForIndustry(new Scope("E1", "S1", "SYSTEM", false, false), bySystem.storeOrderNo(), "NO_SHOW");
+        var twice = sale("POS-CL-TWICE");
+        pay(twice, 1000);
+        assertTrue(settlements.attachCollection(collection("PYO-CL-TWICE", "S1", twice.storeOrderNo(), "TWD", 1000)));
+        var refunded = sale("POS-CL-REFUND");
+        var received = pay(refunded, 1000);
+        cash.refundCash(cashScope(), received.recordNo(),
+                new OfflineRecordService.RefundCmd(1000, "退", received.version()));
+        assertEquals("REFUNDED", orders.get(CLERK, refunded.storeOrderNo()).status());
+
+        var found = closings(byClerk, bySystem, twice, refunded);
+
+        assertEquals(List.of("CANCELLED", new Actor("STAFF", "U1"), List.of()), summary(found, byClerk));
+        assertEquals("不要了", found.get(byClerk.storeOrderNo()).reason());
+        assertEquals(List.of("CANCELLED", new Actor("SYSTEM", null), List.of()), summary(found, bySystem));
+        assertEquals(List.of("PAID", new Actor("STAFF", "U1"), List.of("CASH:1000:U1")), summary(found, twice));
+        assertEquals(List.of("PAID", new Actor("STAFF", "U1"), List.of("CASH:1000:U1")), summary(found, refunded));
+    }
+
+    @Test
+    void closingsCoverOnlyFinishedOrdersOfThisStoreInTwoQueries() {
+        var paid = sale("POS-CL-MINE");
+        pay(paid, 1000);
+        var other = sale("POS-CL-MINE-2");
+        pay(other, 1000);
+        var open = sale("POS-CL-OPEN");
+        pay(open, 400);
+        var one = new java.util.concurrent.atomic.AtomicInteger();
+        counting(one, () -> closingReader().closings("E1", "S1", List.of(paid.storeOrderNo())));
+        var many = new java.util.concurrent.atomic.AtomicInteger();
+        var found = counting(many, () -> closingReader().closings("E1", "S1",
+                List.of(paid.storeOrderNo(), other.storeOrderNo(), open.storeOrderNo(), "OS-NONE")));
+
+        assertEquals(java.util.Set.of(paid.storeOrderNo(), other.storeOrderNo()),
+                found.stream().map(Closing::storeOrderNo).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(List.of(2, 2), List.of(one.get(), many.get()));
+        assertEquals(List.of(), closingReader().closings("E1", "S2", List.of(paid.storeOrderNo())));
+        assertEquals(List.of(), closingReader().closings("E2", "S1", List.of(paid.storeOrderNo())));
+        assertEquals(List.of(), closingReader().closings("E1", "S1", List.of()));
+        assertCode(ErrorCode.BAD_REQUEST, () -> closingReader().closings("E1", "S1",
+                java.util.Collections.nCopies(101, paid.storeOrderNo())));
+    }
+
+    private StoreOrderClosingServiceImpl closingReader() {
+        return new StoreOrderClosingServiceImpl(statusLogs, receiptRows);
+    }
+
+    private Map<String, Closing> closings(StoreSaleView... views) {
+        return closingReader().closings("E1", "S1", java.util.Arrays.stream(views).map(StoreSaleView::storeOrderNo)
+                .toList()).stream().collect(java.util.stream.Collectors.toMap(Closing::storeOrderNo, c -> c));
+    }
+
+    private static List<Object> summary(Map<String, Closing> found, StoreSaleView view) {
+        var closing = found.get(view.storeOrderNo());
+        return List.of(closing.action(), closing.actor(), closing.receipts().stream().map(r -> r.method() + ":"
+                + r.amountMinor() + ":" + (r.actor().no() == null ? r.actor().kind() : r.actor().no())).toList());
+    }
+
+    private StoreSaleView collectedSale(String clientNo, String attemptNo, String presentAs) {
+        var view = sale(clientNo);
+        collect(view, attemptNo, presentAs);
+        collected(attemptNo);
+        assertTrue(settlements.attachCollection(collection("PYO-" + attemptNo, "S1", view.storeOrderNo(), "TWD", 1000)));
+        return view;
     }
 
     private <T> T counting(java.util.concurrent.atomic.AtomicInteger queries, java.util.function.Supplier<T> body) {
@@ -3673,6 +3785,8 @@ class StoreOrderMysqlTest {
     }
 
     @Autowired OfflinePaymentMapper collectionRows;
+    @Autowired ai.neargo.shop.trade.mapper.StoreOrderReceiptMapper receiptRows;
+    @Autowired OrderStatusLogMapper statusLogs;
 
     @Test
     void terminalCardFactsComeFromTheQueryAndOnlyFallBackToThePushMarkedAsEvent() {

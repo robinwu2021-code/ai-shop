@@ -41402,6 +41402,41 @@
         "module": "shop-base"
       },
       {
+        "host": "Closing",
+        "name": "PAID",
+        "value": "PAID",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Closing",
+        "name": "CANCELLED",
+        "value": "CANCELLED",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Actor",
+        "name": "STAFF",
+        "value": "STAFF",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Actor",
+        "name": "CUSTOMER",
+        "value": "CUSTOMER",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
+        "host": "Actor",
+        "name": "SYSTEM",
+        "value": "SYSTEM",
+        "zh": "",
+        "module": "shop-base"
+      },
+      {
         "host": "OrderEvents",
         "name": "AGG_ORDER",
         "value": "ORDER",
