@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import ai.neargo.common.data.scope.DataScopeContext;
 import ai.neargo.shop.common.BizException;
 import ai.neargo.shop.common.ErrorCode;
 import ai.neargo.shop.spi.trade.IndustryOrderPort;
@@ -23,6 +24,7 @@ import ai.neargo.shop.event.OutboxEventBus;
 import ai.neargo.shop.spi.pay.PaidCollectionPort.PaidCollection;
 import ai.neargo.shop.spi.trade.OrderEvents;
 import ai.neargo.shop.trade.mapper.PosActivitySaleMapper;
+import ai.neargo.shop.trade.service.MerchantOrderService;
 import ai.neargo.shop.trade.service.OrderService;
 import ai.neargo.shop.trade.service.StoreOrderSettlementService;
 import java.util.List;
@@ -46,6 +48,7 @@ class FoodPrepayCounterCollectionTest {
 
     @Autowired private StoreOrderSettlementService settlements;
     @Autowired private OrderService orders;
+    @Autowired private MerchantOrderService merchantOrders;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private IndustryOrderPort industry;
     @Autowired private IndustryStoreOrderPort storeOrders;
@@ -190,6 +193,30 @@ class FoodPrepayCounterCollectionTest {
         assertThat(closing(o).actor()).isEqualTo(new Actor(Actor.STAFF, "STAFF"));
         verify(events).publish(argThat((DomainEvent d) -> d instanceof OrderEvents.StoreOrderCancelled e
                 && o.so().equals(e.storeOrderNo()) && "CANCEL".equals(e.event())));
+    }
+
+    @Test
+    @DisplayName("从通用订单入口取消先付单：店员取消的记店员，平台代取消的记系统")
+    void theGenericCancelRemembersWhoCancelled() {
+        var byStaff = foodPrepay(1000);
+        orders.cancelByMerchant(byStaff.pg(), "客人不要了", "STAFF");
+        assertThat(sub(byStaff.so())).isEqualTo("CANCELLED");
+        assertThat(closing(byStaff).actor()).isEqualTo(new Actor(Actor.STAFF, "STAFF"));
+
+        var byPlatform = foodPrepay(1000);
+        orders.cancelByPlatform(byPlatform.pg(), "顾客来电", "OP1");
+        assertThat(closing(byPlatform).actor()).isEqualTo(new Actor(Actor.SYSTEM, null));
+    }
+
+    @Test
+    @DisplayName("先付单不走线上单的「确认当面收款」：一直是待付款，当面收的都记在收款行上")
+    void aPrepaidOrderIsNotConfirmedAsPaidAtTheCounter() {
+        var o = foodPrepay(1000);
+        assertThatThrownBy(() -> DataScopeContext.executeWithoutScope(
+                () -> merchantOrders.confirmOfflinePay("FPE", "FPS", o.so(), "STAFF", "CASH")))
+                .isInstanceOfSatisfying(BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.ORDER_STATE_ILLEGAL));
+        assertThat(sub(o.so())).isEqualTo("WAIT_PAY");
     }
 
     @Test

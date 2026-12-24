@@ -1,6 +1,7 @@
 package ai.neargo.shop.trade.mapper;
 
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.CONFIRMED;
+import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.OFFLINE;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.PAY;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.REFUND;
 import static ai.neargo.shop.trade.payment.OrderPaymentCodes.Sql.RETURN;
@@ -55,5 +56,21 @@ public interface StoreOrderReceiptMapper extends TradeSqlMapper {
             + " AND t.pay_order_no IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ord_payment p WHERE p.tenant_no='MAIN'"
             + " AND p.source=" + STORE_COLLECT + " AND p.pay_order_no=t.pay_order_no)</script>")
     List<ReceiptRow> receipts(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
+            @Param("storeOrderNos") Collection<String> storeOrderNos);
+
+    /**
+     * 线上单由店员确认当面收款的那一笔（{@link OfflinePaymentMapper#insertGroupOffline}）。整笔只记一行、挂在第一张单上，
+     * 这里按盖住的每张单各回一行，金额是那张单自己的应付，加起来就是整笔。
+     */
+    @Select("<script>SELECT o.store_order_no,p.record_no,p.source,p.method,p.pay_channel,p.pay_entry,p.pay_order_no,"
+            + " LEAST(p.amount_minor,o.pay_amount) AS amount_minor,p.currency,p.status,p.exception_reason,"
+            + " NULL AS attempt_status,p.recorded_by AS operator_no,NULL AS attempt_paid_at,p.received_at,p.created_at,"
+            + " p.version,1 AS entered,0 AS refunded_minor,0 AS returned_minor"
+            + " FROM ord_store_order o JOIN ord_payment p ON p.tenant_no=o.tenant_no AND p.entity_no=o.entity_no"
+            + " AND p.source=" + OFFLINE + " AND p.request_key=CONCAT('GROUP:',o.pay_group_no)"
+            + " WHERE o.tenant_no='MAIN' AND o.entity_no=#{entityNo} AND o.store_no=#{storeNo}"
+            + " AND o.store_order_no" + ORDERS + " AND o.pay_amount>0 AND p.purpose=" + PAY
+            + " AND p.deleted=0</script>")
+    List<ReceiptRow> groupReceipts(@Param("entityNo") String entityNo, @Param("storeNo") String storeNo,
             @Param("storeOrderNos") Collection<String> storeOrderNos);
 }

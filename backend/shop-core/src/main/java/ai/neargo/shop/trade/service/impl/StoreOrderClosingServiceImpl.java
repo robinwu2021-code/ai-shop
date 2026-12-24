@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 /** 见 {@link StoreOrderClosingService}。付清、取消看状态流水；流水的付清那行只记系统，收款的人从收款行取。 */
@@ -50,8 +51,8 @@ public class StoreOrderClosingServiceImpl implements StoreOrderClosingService {
 
     @Override
     public List<Closing> closings(String entityNo, String storeNo, List<String> storeOrderNos) {
+        if (storeOrderNos == null || storeOrderNos.isEmpty()) return List.of();
         if (storeOrderNos.size() > IndustryStoreOrderPort.CLOSINGS_MAX) throw BizException.of(ErrorCode.BAD_REQUEST);
-        if (storeOrderNos.isEmpty()) return List.of();
         return DataScopeContext.executeWithoutScope(() -> {
             var ends = ends(entityNo, storeNo, storeOrderNos);
             var paid = ends.stream().filter(StoreOrderClosingServiceImpl::paid).map(OrdStatusLog::getSubOrderNo).toList();
@@ -74,13 +75,15 @@ public class StoreOrderClosingServiceImpl implements StoreOrderClosingService {
     }
 
     private Map<String, List<Receipt>> receipts(String entityNo, String storeNo, List<String> storeOrderNos) {
-        return payments.receipts(entityNo, storeNo, storeOrderNos).stream().filter(StoreOrderClosingServiceImpl::counted)
+        return Stream.concat(payments.receipts(entityNo, storeNo, storeOrderNos).stream(),
+                        payments.groupReceipts(entityNo, storeNo, storeOrderNos).stream())
+                .filter(StoreOrderClosingServiceImpl::counted)
                 .sorted(Comparator.comparing(StoreOrderClosingServiceImpl::at).thenComparing(ReceiptRow::createdAt))
                 .collect(Collectors.groupingBy(ReceiptRow::storeOrderNo,
                         Collectors.mapping(StoreOrderClosingServiceImpl::receipt, Collectors.toList())));
     }
 
-    /** 算进这张单的钱：作废的、没记进订单的、整笔重复或晚到的不算；没有请求摘要的线下行不是店员在端上记的，也不算 */
+    /** 算进这张单的钱：作废的、没记进订单的、整笔重复或晚到的不算；没有请求摘要的线下行不算，其中线上单的当面收款另查 */
     private static boolean counted(ReceiptRow row) {
         return row.recordNo() != null && COUNTED.contains(row.status())
                 && !StoreOrderReceipts.NOT_FOR_THIS_ORDER.contains(Objects.requireNonNullElse(row.exceptionReason(), ""))

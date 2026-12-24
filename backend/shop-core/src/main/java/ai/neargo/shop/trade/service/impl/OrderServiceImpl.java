@@ -3478,8 +3478,10 @@ public class OrderServiceImpl implements OrderService {
             entitlementOrderUses.decideForTerminalOrder(order.getTenantNo(), order.getPayGroupNo());
         }
 
+        // 谁取消的照实记；平台代取消不是门店订单自己的一种发起方，跟着合并支付单取消，记系统
+        Actor canceller = actor == Actor.PLATFORM ? Actor.SYSTEM : actor;
         for (OrdSubOrder sub : subOrders(order.getPayGroupNo())) {
-            var fired = statusWriter.order(sub, OrderEvent.CANCEL, Actor.SYSTEM, operatorNo, label,
+            var fired = statusWriter.order(sub, OrderEvent.CANCEL, canceller, operatorNo, label,
                     OrderContext.authorizedOnly());
             // 与超时关单、店员取消一致：行业靠取消事件收尾（零售任务 T4.7），先付单占的活动与券也靠它放回
             if (fired.changed()) eventBus.publish(new OrderEvents.StoreOrderCancelled(sub.getStoreOrderNo(),

@@ -1718,8 +1718,31 @@ class StoreOrderMysqlTest {
         assertEquals(List.of("PAID", new Actor("STAFF", "U1"), List.of("CASH:1000:U1")), summary(found, refunded));
     }
 
+    /** 线上单由店员确认当面收款：整笔只记一行，盖住的每张单都列得出，各列自己的应付，加起来就是那一笔 */
     @Test
-    void closingsCoverOnlyFinishedOrdersOfThisStoreInTwoQueries() {
+    void closingsShareOneCounterPaymentAmongTheOrdersItCovers() {
+        var first = sale("POS-CL-GROUP-1");
+        pay(first, 1000);
+        var second = sale("POS-CL-GROUP-2");
+        pay(second, 1000);
+        for (var view : List.of(first, second)) {
+            jdbc.update("DELETE FROM ord_payment WHERE store_order_no=?", view.storeOrderNo());
+            jdbc.update("UPDATE ord_store_order SET pay_group_no='PG-CL-GROUP' WHERE store_order_no=?",
+                    view.storeOrderNo());
+        }
+        assertEquals(1, collectionRows.insertGroupOffline("E1", "S1", "R-CL-GROUP", 2000, "TWD", "CASH", "PG-CL-GROUP",
+                first.storeOrderNo(), "U2",
+                ai.neargo.shop.trade.payment.OrderPaymentTimes.utc(java.time.Instant.now())));
+
+        var found = closings(first, second);
+
+        var expected = List.of("PAID", new Actor("STAFF", "U2"), List.of("CASH:1000:U2"));
+        assertEquals(expected, summary(found, first));
+        assertEquals(expected, summary(found, second));
+    }
+
+    @Test
+    void closingsCoverOnlyFinishedOrdersOfThisStoreInThreeQueries() {
         var paid = sale("POS-CL-MINE");
         pay(paid, 1000);
         var other = sale("POS-CL-MINE-2");
@@ -1734,10 +1757,11 @@ class StoreOrderMysqlTest {
 
         assertEquals(java.util.Set.of(paid.storeOrderNo(), other.storeOrderNo()),
                 found.stream().map(Closing::storeOrderNo).collect(java.util.stream.Collectors.toSet()));
-        assertEquals(List.of(2, 2), List.of(one.get(), many.get()));
+        assertEquals(List.of(3, 3), List.of(one.get(), many.get()));
         assertEquals(List.of(), closingReader().closings("E1", "S2", List.of(paid.storeOrderNo())));
         assertEquals(List.of(), closingReader().closings("E2", "S1", List.of(paid.storeOrderNo())));
         assertEquals(List.of(), closingReader().closings("E1", "S1", List.of()));
+        assertEquals(List.of(), closingReader().closings("E1", "S1", null));
         assertCode(ErrorCode.BAD_REQUEST, () -> closingReader().closings("E1", "S1",
                 java.util.Collections.nCopies(101, paid.storeOrderNo())));
     }
