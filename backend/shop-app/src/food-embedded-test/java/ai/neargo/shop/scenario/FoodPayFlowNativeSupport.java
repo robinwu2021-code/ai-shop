@@ -11,6 +11,7 @@ import ai.neargo.shop.auth.LoginUser;
 import ai.neargo.shop.auth.Realm;
 import ai.neargo.shop.auth.TokenStore;
 import ai.neargo.shop.common.pricing.TaxClass;
+import ai.neargo.shop.food.policy.FoodCommandFingerprint;
 import ai.neargo.shop.food.service.OrderExceptionService;
 import ai.neargo.shop.pay.client.PayCatalogInternalApi.CatalogChannel;
 import ai.neargo.shop.spi.food.FoodOutboxRouting;
@@ -423,6 +424,19 @@ abstract class FoodPayFlowNativeSupport extends FoodEmbeddedStartupIT {
     java.util.List<String> newOrderNotices(String storeOrder) {
         return sql.queryForList("SELECT DISTINCT body FROM notify_message WHERE title='新訂單' AND link LIKE ?",
                 String.class, "%orderNo=" + storeOrder + "&%");
+    }
+
+    record Notice(String text, String status) {}
+
+    /** 给店员的提醒：通用收件箱开着时在 rt_inbox（通知号按来源取哈希），没开在餐饮自己的待播表；两边合起来只有一条 */
+    Notice notice(String source) {
+        var found = new ArrayList<>(sql.query("SELECT payload,status FROM rt_inbox WHERE notice_id LIKE ?",
+                (row, n) -> new Notice(json.readTree(row.getString(1)).path("text").asString(), row.getString(2)),
+                "FN:" + FoodCommandFingerprint.hash(source).substring(0, 32) + ":%"));
+        found.addAll(sql.query("SELECT text,status FROM " + ind("fnb_notice_delivery") + " WHERE source_event_no=?",
+                (row, n) -> new Notice(row.getString(1), row.getString(2)), source));
+        assertThat(found).as(source).hasSize(1);
+        return found.getFirst();
     }
 
     String await(String expected, String query, Object... args) throws InterruptedException {
