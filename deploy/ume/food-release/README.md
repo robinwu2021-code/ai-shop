@@ -149,7 +149,7 @@ bash swap.sh <新标签> <新包 sha256> 66755bacf-beauty
 | `SHOP_PRINT_ENABLED` | `true` | 不开就不打印，三个餐饮角色也不会出现在门店的角色列表里 |
 | `SHOP_OUTBOX_PLATFORM_MODE` | `unified` | 不设就不能开台、下单。`.81` 美业换包时已设，核对即可 |
 | `SHOP_JOB_ENABLED`、`SHOP_JOB_INTERNAL_TOKEN` | `true`、与任务进程相同 | 不设，补做任务都不跑 |
-| `SHOP_FOOD_MENU_PUBLICATION_ENABLED`、`SHOP_FOOD_STATION_PUBLICATION_ENABLED`、`SHOP_FOOD_RECIPE_PUBLICATION_ENABLED` | `true` | 不开就发布不了菜单、工位、配方 |
+| `SHOP_FOOD_MENU_PUBLICATION_ENABLED`、`SHOP_FOOD_STATION_PUBLICATION_ENABLED`、`SHOP_FOOD_RECIPE_PUBLICATION_ENABLED` | `true` | 不开就发布不了菜单、工位、配方。**首店先不要建配方**：小数用量扣过一次库存后，库存服务当天的快照对所有商家都会失败，修好前（清单第 47 项）不用 |
 | `shop.food.fees.enabled` | 保持关 | 服务费、茶位费。打开会读正式库没有的表 |
 | `SHOP_FOOD_BUNDLE_PUBLICATION_ENABLED`、`SHOP_FOOD_PREPAY_COMPOSITION_ENABLED` | 保持关 | 套餐与加料，表还没建 |
 | `shop.food.<名>.enabled`：`service-forms`、`delivery`、`reservation-preorders`、`operation-cases`、`queue-notices`、`offline-drafts`、`service-entitlements`、`channel` | 保持关 | 除预点外都缺表；预点的表由 `15` 建好，但首店先不开 |
