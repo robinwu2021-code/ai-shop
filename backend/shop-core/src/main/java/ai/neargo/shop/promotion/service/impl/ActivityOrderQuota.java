@@ -105,6 +105,13 @@ public class ActivityOrderQuota {
      */
     public record Taken(String usageNo, boolean held, boolean replayed) {}
 
+    /**
+     * 这一次要不要管收尾。
+     *
+     * @param version 台账在这一次手里的版本；空 = 早就收尾了，不用管。同一单重试接手时会加一，前一次就收不走了
+     */
+    private record Hold(Taken taken, Long version) {}
+
     private final ActivityMapper activities;
     private final EnrollmentMapper enrollments;
     private final PmtActivityBudgetMapper budgets;
@@ -146,8 +153,9 @@ public class ActivityOrderQuota {
     /** 占名额并记账。同一单、同一活动重复提交不再占。 */
     public Taken reserve(Request r) {
         String key = r.sourceKey();
-        Taken taken = run(joined, () -> take(r, key));
-        if (shared || taken.replayed()) {
+        Hold hold = run(joined, () -> take(r, key));
+        Taken taken = hold.taken();
+        if (shared || hold.version() == null) {
             return taken;
         }
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
@@ -161,7 +169,10 @@ public class ActivityOrderQuota {
                     if (status == STATUS_COMMITTED) {
                         run(isolated, () -> confirm(r.tenantNo(), key));
                     } else if (status == STATUS_ROLLED_BACK) {
-                        run(isolated, () -> rollBack(r.tenantNo(), key));
+                        // 接手来的：前一次可能已经成了，只是还没来得及收尾，先问订单
+                        boolean placed = taken.replayed() && orders.placed(r.tenantNo(), r.orderNo());
+                        run(isolated, () -> placed ? confirm(r.tenantNo(), key)
+                                : rollBack(r.tenantNo(), key, hold.version()));
                     }
                 } catch (RuntimeException deferred) {
                     // 订单的结局已定，这里失败不能再影响它；台账留着，由恢复任务收尾
@@ -172,7 +183,7 @@ public class ActivityOrderQuota {
         return taken;
     }
 
-    private Taken take(Request r, String key) {
+    private Hold take(Request r, String key) {
         // 先锁计数那一行，同一活动的写入在这里排队。台账靠唯一键防重：先查再插会在空行上留间隙锁
         PmtActivityBudget budget = null;
         if (r.counter() == Counter.PUBLISHED) {
@@ -212,10 +223,10 @@ public class ActivityOrderQuota {
         if (shared) {
             endWhenUsedUp(r.activityNo(), held ? quotaNo : NOT_HELD);
         }
-        return new Taken(usageNo, held, false);
+        return new Hold(new Taken(usageNo, held, false), row.getVersion());
     }
 
-    private Taken replayed(Request r, String key) {
+    private Hold replayed(Request r, String key) {
         PmtActivityReservation prior = reservations.lockOrder(r.tenantNo(), key);
         // 取消过的单不能再占；同一单换了金额也不是同一次
         if (r.mustHold() && (RELEASED.equals(prior.getStatus()) || !payloadHash(r, key).equals(prior.getPayloadHash()))) {
@@ -224,7 +235,14 @@ public class ActivityOrderQuota {
         EntUsage usage = usages.selectList(Wrappers.<EntUsage>lambdaQuery().eq(EntUsage::getTenantNo, r.tenantNo())
                 .eq(EntUsage::getSourceOrderNo, r.orderNo()).eq(EntUsage::getOperationNo, prior.getReservationNo())
                 .eq(EntUsage::getUsageType, EntUsage.USE).orderByAsc(EntUsage::getId)).stream().findFirst().orElse(null);
-        return new Taken(usage == null ? null : usage.getUsageNo(), !NOT_HELD.equals(prior.getQuotaNo()), true);
+        var taken = new Taken(usage == null ? null : usage.getUsageNo(), !NOT_HELD.equals(prior.getQuotaNo()), true);
+        if (!RESERVED.equals(prior.getStatus())) {
+            return new Hold(taken, null);
+        }
+        // 前一次还没收尾：接过来。不接的话，它回滚后的收尾会把这一单正用着的名额退掉
+        changed(reservations.update(Wrappers.<PmtActivityReservation>lambdaUpdate()
+                .eq(PmtActivityReservation::getId, prior.getId()).setSql("version = version + 1")));
+        return new Hold(taken, prior.getVersion() + 1);
     }
 
     private PmtActivity lockActivity(String activityNo) {
@@ -352,10 +370,12 @@ public class ActivityOrderQuota {
     /**
      * 订单没成：名额退回，台账与使用记录都删掉（没有成立的单，不留账），与并进订单事务时回滚的结果一样。
      * 同一张单再下一次要能重新占；台账上 {@code RELEASED} 的只剩成过又取消的，那种不能再占。
+     *
+     * @param version 占用时的版本；已经被后一次接手的不动
      */
-    private Object rollBack(String tenant, String key) {
+    private Object rollBack(String tenant, String key, long version) {
         var row = lock(find(tenant, key));
-        if (row != null && RESERVED.equals(row.getStatus())) {
+        if (row != null && RESERVED.equals(row.getStatus()) && row.getVersion() == version) {
             changed(reservations.discardOrder(tenant, key));
             giveBack(row);
             usages.discard(tenant, row.getSourceNo(), row.getReservationNo());
@@ -480,7 +500,7 @@ public class ActivityOrderQuota {
             try {
                 boolean placed = orders.placed(row.getTenantNo(), row.getSourceNo());
                 run(isolated, () -> placed ? confirm(row.getTenantNo(), row.getSourceKey())
-                        : rollBack(row.getTenantNo(), row.getSourceKey()));
+                        : rollBack(row.getTenantNo(), row.getSourceKey(), row.getVersion()));
                 settled = true;
                 count++;
             } catch (RuntimeException failed) {

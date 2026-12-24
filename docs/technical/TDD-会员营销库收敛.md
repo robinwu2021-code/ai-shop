@@ -280,6 +280,7 @@ C 批每一项按 expand → 切代码 → contract 三步各出独立迁移，�
 **实施记录（2026-12-03）。**
 - 新增 `ActivityOrderQuota`（`promotion/service/impl`）：`reserve`/`reverseApplied`/`recoverPending`，台账用 `pmt_reservation`，`reservation_type='ORDER_ACT'`，键为租户+活动+子订单的摘要，同键幂等。与会员营销库共用主事务管理器时直接加入订单事务，否则独立事务提交，靠完成回调补偿。
 - `PmtActivityBudgetMapper`、`PmtActivityParticipantMapper`、`UnifiedOrderActivityAccountingMapper` 已路由到会员营销句柄；订单提交与取消改走 `ActivityOrderQuota`，头锁只在能共用主事务时才在主事务里取。
+- 同一单重试进来、前一次还没收尾（2026-12-24 补）：重试把台账接过去，`version` 加一；前一次回滚后的收尾看到版本变了就不动，名额归重试那一次。接手的也失败时先问订单成没成，成了就确认，没成才退。不加列。
 - 对账任务：`ActivityReservationRecoveryJob` 同时调用 `ActivityOrderQuota.recoverPending`，有未撤销的 `pmt_apply` 就确认，没有就释放；取消订单时先还名额再标记撤销，名额侧幂等。
 - **实施中发现的一处与方案不同：** `ActivityParticipationServiceImpl`（充值参与）切到会员营销事务后，调用方（充值意向，主事务）回滚时名额不会跟着回滚。Spring 在不同事务管理器之间会把调用方的完成回调挂起，所以回调必须在会员营销事务**返回之后**注册。现在 `reserve` 拆成「会员营销事务内预留」与「调用方回滚时 `abandon`：删除预留行并还名额，同一原请求可重试」。`ActivityParticipationService` 接口新增 `abandon`。
 - 未绑句柄时会员营销句柄落在支付域那一组（`payTxManager`，另一个连接池、同一个库），所以**默认配置下它与主事务也是分开的**；H2 回归因此走的是补偿路径，不是共事务路径。
